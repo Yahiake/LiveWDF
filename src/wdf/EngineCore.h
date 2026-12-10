@@ -67,6 +67,18 @@ inline bool blockBound() {
     return bound;
 }
 
+/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
+/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
+/// or a comma list of these names plays that list in both modes instead, so a route can be null-tested against the mode's own
+/// solver before it is promoted; none installs the prepared transfer with no route on, the control for that test.
+namespace exact {
+enum Route : unsigned {
+    pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
+    zerorows = 128, optical = 256, mixed = 512, repair = 1024, bipolar = 2048, lamp = 4096, none = 1u << 31
+};
+unsigned routes(bool fast);
+}
+
 /// Level 1 of the engine: topology and state.
 class EngineCore : public state::DenseState, public state::DenseDiagnostics {
     friend class engine::DenseDc;
@@ -155,23 +167,6 @@ public:
                                RectifierType rectifier = RectifierType::SolidState) {
         for (size_t i = 0; i < opAmps_.size(); ++i) {
             enableOpAmpRailSag(i, impedance, filterCap, rectifier);
-        }
-    }
-
-    void disableOpAmpRailSag(size_t opAmpIndex) {
-        if (opAmpIndex < opAmpSagActive_.size()) {
-            opAmpSagActive_[opAmpIndex] = false;
-            if (opAmpIndex < opAmps_.size() && opAmpIndex < opAmpNominalRailPos_.size()) {
-                opAmps_[opAmpIndex].setVRails(opAmpNominalRailPos_[opAmpIndex], opAmpNominalRailNeg_[opAmpIndex]);
-            }
-            bool anyActive = false;
-            for (bool a : opAmpSagActive_) {
-                if (a) {
-                    anyActive = true;
-                    break;
-                }
-            }
-            powerSagEnabled_ = anyActive;
         }
     }
 
@@ -314,6 +309,8 @@ public:
     /// The solve stops at this wall-clock time, and a sample it leaves unsolved is rolled back like a reject
     /// without counting toward recovery. `max()` means none; `min()` aborts every step (a test's forced abort).
     void setDeadline(std::chrono::steady_clock::time_point at) { deadline_ = at; }
+    /// Offline, a failed sample may retry without a deadline bounding the cost.
+    void setUnboundedRetry(bool on) { unboundedRetry_ = on; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
     long long abortCount() const { return aborts_; }
@@ -616,13 +613,10 @@ protected:
         // it, which allocates and is exactly the kind of work a parameter update
         // must not do. A missing backing resistor stays -1 and the move is
         // refused, as before.
-        potResA_.assign(circuit_.pots.size(), -1);
-        potResB_.assign(circuit_.pots.size(), -1);
-        for (size_t i = 0; i < circuit_.pots.size(); ++i) {
-            const auto& pot = circuit_.pots[i];
-            potResA_[i] = resIndexByNameCore(pot.name + "_1");
-            potResB_[i] = resIndexByNameCore(pot.name + "_2");
-        }
+        potRes_.assign(circuit_.pots.size(), {-1, -1, -1, -1, -1});
+        for (size_t i = 0; i < circuit_.pots.size(); ++i)
+            for (int k = 0; k < circuit_.pots[i].segmentCount(); ++k)
+                potRes_[i][k] = resIndexByNameCore(circuit_.pots[i].segmentName(k));
         varResResIndex_.assign(circuit_.varRes.size(), -1);
         for (size_t i = 0; i < circuit_.varRes.size(); ++i)
             varResResIndex_[i] = resIndexByNameCore(circuit_.varRes[i].name);
@@ -666,8 +660,7 @@ protected:
     bool embedOpAmpOutputResistance() {
         bool embedded = false;
         for (auto& model : opAmps_) {
-            if (model.hasClassABOutput() || !(model.outputImpedance > 0.0) ||
-                !std::isfinite(model.outputImpedance))
+            if (!(model.outputImpedance > 0.0) || !std::isfinite(model.outputImpedance))
                 continue;
             model.outputResistanceEmbedded = true;
             embedded = true;
@@ -677,6 +670,16 @@ protected:
             P_ = static_cast<int>(net_.eG.size());
         }
         return embedded;
+    }
+
+    // A group of nodes joined to the rest only through device ports, such as a diode ladder's rungs, has
+    // no reference in the port-current transfer. A gigaohm from one node of each group anchors it, as
+    // SPICE's gmin does; a teraohm leaves the port Newton too ill-conditioned to converge.
+    bool keepFloatingNodes() {
+        const auto floating = floatingNodes(net_.elems, N_, &net_.rp);
+        for (const int n : floating)
+            net_.elems.push_back({n, -1, 1e-9});
+        return !floating.empty();
     }
 
     void buildRootDeviceTable() {
@@ -934,6 +937,8 @@ protected:
             eoff_[static_cast<size_t>(j)] = net_.eoffAff[static_cast<size_t>(j)].c0;
         u_.assign(static_cast<size_t>(N_) + 1, 0.0);
         vOc_.assign(K_, 0.0);
+        vOcTarget_.assign(K_, 0.0);
+        vOcStart_.assign(K_, 0.0);
         roff_.assign(K_, 0.0);
         for (size_t r = 0; r < net_.roffAff.size(); ++r)
             roff_[r] = net_.roffAff[r].c0;
@@ -1186,7 +1191,8 @@ protected:
     };
     std::vector<RmsDetectorConnection> rmsDetectors_;
     /// Resistor indices a pot/rheostat writes, resolved in the constructor.
-    std::vector<int> potResA_, potResB_, varResResIndex_;
+    std::vector<std::array<int, 5>> potRes_;
+    std::vector<int> varResResIndex_;
     std::vector<Pentode> pentodes_;
     std::vector<OpAmpModel> opAmps_;
     // Runtime state for the op-amp three-port law. `opAmpVp_` is the internal
@@ -1216,7 +1222,7 @@ protected:
     std::vector<double> xeVals_;
     std::vector<int> xrRowOffsets_, xrCols_;
     std::vector<double> xrVals_;
-    std::vector<double> eoff_, u_, vOc_, roff_;
+    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, roff_;
     std::vector<double> vv_, ii_, J_, vvPrev_, vvPrev2_;
     // Last state accepted by `step()`. A non-converged or non-physical iterate
     // is rejected and these are restored before the next sample, so a bad
@@ -1232,6 +1238,8 @@ protected:
     solver::SharedNewtonColumns sharedNewtonColumns_;
     solver::TriodeDomainTransfer triodeDomainTransfer_;
     bool loadedJunctionEnabled_ = false;
+    unsigned exactRoutes_ = exact::routes(true);
+    bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
     /// Experimental runtime partition, selected per sample when enabled. It has
@@ -1277,6 +1285,7 @@ protected:
     long long stateRejections_ = 0;
     int consecutiveStateRejects_ = 0;
     std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
+    bool unboundedRetry_ = false;
     bool lastAborted_ = false;
     long long aborts_ = 0;
     long long recoveries_ = 0;

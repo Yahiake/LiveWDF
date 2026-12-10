@@ -492,6 +492,9 @@ void PresetLibraryPanel::rebuild() {
     favourites_.clear();
     if (favouritesKey.isNotEmpty())
         favourites_.addLines(favouritesFile().loadFileAsString());
+    if (renamed)
+        for (auto& name : favourites_)
+            name = renamed(name);
     favourites_.removeEmptyStrings();
     const auto factoryRoot = factoryFolder();
     if (mode_ == Mode::Editor && folder_.isDirectory()) {

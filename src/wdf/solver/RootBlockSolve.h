@@ -103,6 +103,7 @@ struct BlockSolveContext {
     bool looseAccept = false;
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
+    bool exactRepair = false;
     bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
 };
 
@@ -253,7 +254,7 @@ public:
         // sample's state converged and never advance a slewing or railed
         // stage.
         bool hasOpAmp = Reduced;
-        const bool capCandidate = ctx.previewMode && view.count > 1;
+        const bool capCandidate = (ctx.previewMode || ctx.exactRepair) && view.count > 1;
         for (int di : devices) {
             if (ctx.rootDevices[di].kind == DeviceKind::OpAmp) {
                 hasOpAmp = true;
@@ -716,42 +717,6 @@ public:
 
         if (acceptedDeviceCurrents)
             *acceptedDeviceCurrents = true;
-        return true;
-    }
-
-    /// Whether every affine device in the block is still on the piece the
-    /// elimination plan was built for.  Op-amps are only reduced in their
-    /// linear region; a rail, a slew limit, or soft clipping sends the block
-    /// back to the full block Newton, which has the exact device law.
-    static inline bool canUseLinearReduction(
-        const NewtonBlock& block,
-        const BlockSolveContext& ctx) noexcept
-    {
-        for (int d = 0; d < static_cast<int>(block.linearDevices.size()); ++d) {
-            const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(block.linearDevices[static_cast<size_t>(d)])];
-            if (dev.kind != DeviceKind::OpAmp)
-                continue;
-            if (dev.compIndex >= ctx.opAmps.size() ||
-                dev.compIndex >= ctx.opAmpVp.size() ||
-                dev.compIndex >= ctx.opAmpAlpha.size() ||
-                dev.compIndex >= ctx.opAmpMaxDv.size())
-                return false;
-            const OpAmpModel& oa = ctx.opAmps[dev.compIndex];
-            double vDiff = ctx.vv[static_cast<size_t>(dev.portBase + 1)] -
-                           ctx.vv[static_cast<size_t>(dev.portBase + 2)];
-            if (!std::isfinite(vDiff))
-                vDiff = 0.0;
-            double derivative = 0.0;
-            const double vSource = OpAmpEngineLaw::sourceVoltage(
-                oa, vDiff, ctx.opAmpVp[dev.compIndex], ctx.opAmpAlpha[dev.compIndex],
-                ctx.opAmpMaxDv[dev.compIndex], ctx.staticMode, &derivative);
-            if (!std::isfinite(vSource) || !std::isfinite(derivative))
-                return false;
-            const double g = block.linearG[static_cast<size_t>(d)];
-            const double scale = std::max(1.0, std::abs(g));
-            if (std::abs(derivative - g) > 1e-9 * scale)
-                return false;
-        }
         return true;
     }
 
@@ -1218,7 +1183,11 @@ public:
                 ctx.vv.data(), ctx.rootDevices.data(), ctx.K);
             return true;
         }
-        if (isScalarBlock(block, ctx.rootDevices.data()))
+        // An embedded class-AB output has no scalar closed form, the block Newton takes its law.
+        const RootDevice& first = ctx.rootDevices[static_cast<size_t>(block.devices[0])];
+        const bool embeddedClassAB = first.kind == DeviceKind::OpAmp && ctx.opAmps[first.compIndex].hasClassABOutput() &&
+                                     ctx.opAmps[first.compIndex].outputResistanceEmbedded;
+        if (isScalarBlock(block, ctx.rootDevices.data()) && !embeddedClassAB)
             return solveScalarBlock(view, b, s, relaxed, ctx);
         return solveBlockNewton(view, b, s, maxIter, tol, relaxed, ctx, nullptr, acceptedDeviceCurrents);
     }
@@ -1291,7 +1260,7 @@ public:
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
                 return isPushPullPentodeBlock(block, ctx);
             });
-        const bool resweepWorthwhile = ctx.previewMode && view.count > 1 &&
+        const bool resweepWorthwhile = (ctx.previewMode || ctx.exactRepair) && view.count > 1 &&
             (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
         // Generalized fine blocks are a Gauss-Seidel splitting of a single
@@ -1391,7 +1360,7 @@ public:
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
+        const bool acceptNearMiss = (repairSweeps > 0 && ctx.previewMode && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= 3e-2) ||
             (ctx.looseAccept && ctx.lastBlockResidual <= kPreviewVerifyAccept);
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {

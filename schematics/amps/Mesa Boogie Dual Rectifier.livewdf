@@ -72,7 +72,8 @@
     {
       "id": "V1",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -155,7 +156,9 @@
       "id": "SPDT1",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -230,7 +233,9 @@
       "id": "SPDT2",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -299,13 +304,15 @@
       "id": "SPDT3",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
       "visual": {
         "flipped": false,
-        "rotation": 270,
+        "rotation": 90,
         "x": 53,
         "y": 36
       }
@@ -327,9 +334,10 @@
     {
       "id": "POT1",
       "properties": {
-        "label": "GAIN",
+        "label": "Orange Gain",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: Gain 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: OR gain 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -342,6 +350,70 @@
         "rotation": 0,
         "x": 57,
         "y": 42
+      }
+    },
+    {
+      "id": "POT8",
+      "properties": {
+        "label": "Red Gain",
+        "taper": "Log",
+        "taperNote": "RP-1F drawing: RED gain 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5811999894823117,
+        "totalR": 1000000,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 57,
+        "y": 56
+      }
+    },
+    {
+      "id": "C5b",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 60,
+        "y": 52
+      }
+    },
+    {
+      "id": "GND5b",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 57,
+        "y": 62
+      }
+    },
+    {
+      "id": "SPDT3b",
+      "properties": {
+        "label": "RED",
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 180,
+        "x": 66,
+        "y": 40
       }
     },
     {
@@ -399,7 +471,8 @@
     {
       "id": "V2",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -482,7 +555,9 @@
       "id": "SPDT4",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -618,7 +693,8 @@
     {
       "id": "V3",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -770,7 +846,8 @@
     {
       "id": "V4",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -853,7 +930,9 @@
       "id": "SPDT5",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -893,7 +972,8 @@
     {
       "id": "V5",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -952,7 +1032,9 @@
       "id": "SPDT6",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -967,7 +1049,9 @@
       "id": "SPDT7",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -982,7 +1066,9 @@
       "id": "SPDT8",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1291,8 +1377,8 @@
       "id": "VR3",
       "properties": {
         "label": "Red Presence",
-        "taper": "Log",
-        "taperNote": "RP-1F drawing: Red presence 25K rheostat, no code; generic Log kept (open)"
+        "taper": "Linear",
+        "taperNote": "RP-1F drawing: Red presence 25K rheostat, no code; linear like the Mesa 25KL presence"
       },
       "type": "varres",
       "values": {
@@ -1323,7 +1409,8 @@
       "properties": {
         "label": "Red Master",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: Red master 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: Red master 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1451,7 +1538,8 @@
       "properties": {
         "label": "Orange Master",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: Orange master 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: Orange master 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1497,7 +1585,9 @@
       "properties": {
         "label": "RED",
         "preampTap": "in",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {
@@ -1549,7 +1639,8 @@
       "id": "Power PI A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1566,7 +1657,8 @@
       "id": "Power PI B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2189,7 +2281,9 @@
       "properties": {
         "label": "RED",
         "powerAmp": "1",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {
@@ -2446,7 +2540,8 @@
       "id": "1N4007 rectifier 1",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2461,7 +2556,8 @@
       "id": "1N4007 rectifier 2",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2508,7 +2604,8 @@
       "id": "1N4007 rectifier 3",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2523,7 +2620,8 @@
       "id": "1N4007 rectifier 4",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2914,7 +3012,8 @@
       "id": "D10 bias rectifier",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -3088,7 +3187,7 @@
   },
   "layout": {
     "pots": [
-      "GAIN",
+      "Orange Gain",
       "Red Treble",
       "Red Bass",
       "Red Middle",
@@ -3098,7 +3197,8 @@
       "Orange Bass",
       "Orange Middle",
       "Orange Master",
-      "Orange Presence"
+      "Orange Presence",
+      "Red Gain"
     ],
     "switches": [
       "RED",
@@ -3106,6 +3206,10 @@
     ]
   },
   "name": "Mesa Boogie Dual Rectifier",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
@@ -3460,31 +3564,7 @@
       "points": [
         {
           "x": 51,
-          "y": 35
-        },
-        {
-          "x": 51,
-          "y": 32
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 48,
-          "y": 32
-        },
-        {
-          "x": 51,
-          "y": 32
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 51,
-          "y": 37
+          "y": 36
         },
         {
           "x": 51,
@@ -3501,6 +3581,10 @@
         {
           "x": 55,
           "y": 36
+        },
+        {
+          "x": 55,
+          "y": 35
         }
       ]
     },
@@ -3559,7 +3643,7 @@
           "y": 36
         },
         {
-          "x": 66,
+          "x": 64,
           "y": 36
         }
       ]
@@ -6849,6 +6933,106 @@
         {
           "x": 306,
           "y": 21
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 55,
+          "y": 37
+        },
+        {
+          "x": 55,
+          "y": 52
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 52
+        },
+        {
+          "x": 55,
+          "y": 52
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 57,
+          "y": 54
+        },
+        {
+          "x": 57,
+          "y": 52
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 57,
+          "y": 58
+        },
+        {
+          "x": 57,
+          "y": 60
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 60,
+          "y": 56
+        },
+        {
+          "x": 67,
+          "y": 56
+        },
+        {
+          "x": 67,
+          "y": 42
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 62,
+          "y": 52
+        },
+        {
+          "x": 67,
+          "y": 52
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 64,
+          "y": 42
+        },
+        {
+          "x": 65,
+          "y": 42
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 66,
+          "y": 38
+        },
+        {
+          "x": 66,
+          "y": 36
         }
       ]
     }

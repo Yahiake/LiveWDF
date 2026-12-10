@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "ssl-4000-g-bus.json",
   "author": "LiveWDF",
-  "description": "One signal lane of the SSL 4000 G master compressor, based on T82026 and T82027. The audio and sidechain use THAT2180 Blackmer equivalents and a precision full-wave detector. The six-position Attack and five-position Release selectors use the drawing's RC values, including the exclusive two-stage Auto network. Ratio is a single three-position selector, Compressor In/Out removes the compression control voltage, Threshold covers -15 to +15 dB and Make-up covers -5 to +15 dB. A linked stereo detector, external patching, fader, panel meter electronics and autofade circuits are outside this model.",
+  "description": "One signal lane of the SSL 4000 G master compressor, based on T82026 and T82027. The audio and sidechain use THAT2180 Blackmer equivalents and a precision full-wave detector. The six-position Attack and five-position Release selectors use the drawing's RC values, including the exclusive two-stage Auto network. Both VCAs share one control voltage and the three-position Ratio selector switches the detector's slope network, Compressor In/Out removes the compression control voltage, Threshold covers -15 to +15 dB and Make-up covers -5 to +15 dB. External patching, fader, panel meter electronics and autofade circuits are outside this model. With Stereo circuits on, both lanes link as the console's card does: each keeps its own audio path, sidechain VCA, rectifier and slope network, and both detectors diode-OR into the one timing network whose control voltage drives all four VCAs.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -125,10 +125,10 @@
       "id": "V15",
       "type": "rail",
       "properties": {
-        "label": "+15 V"
+        "label": "+18 V"
       },
       "values": {
-        "dc": 15
+        "dc": 18
       },
       "visual": {
         "x": 46,
@@ -141,10 +141,10 @@
       "id": "VM15",
       "type": "rail",
       "properties": {
-        "label": "-15 V"
+        "label": "-18 V"
       },
       "values": {
-        "dc": -15
+        "dc": -18
       },
       "visual": {
         "x": 46,
@@ -354,7 +354,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 47000
+        "value": 138000
       },
       "visual": {
         "x": 29,
@@ -479,7 +479,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -493,7 +494,8 @@
       "id": "D3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -546,24 +548,11 @@
       }
     },
     {
-      "id": "R38",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 20000
-      },
-      "visual": {
-        "x": 122,
-        "y": 64,
-        "rotation": 90,
-        "flipped": false
-      }
-    },
-    {
-      "id": "D7",
+      "id": "D6",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -576,7 +565,9 @@
     {
       "id": "RA0",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 100
       },
@@ -591,7 +582,9 @@
       "id": "ATTACK",
       "type": "switch_res",
       "properties": {
-        "label": "Attack 0.1 / 0.3 / 1 / 3 / 10 / 30 ms",
+        "channel": "both",
+        "label": "Attack",
+        "steps": "0.1 ms|0.3 ms|1 ms|3 ms|10 ms|30 ms",
         "select": "4",
         "throws": "6"
       },
@@ -606,7 +599,9 @@
     {
       "id": "RATT01",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 820
       },
@@ -620,7 +615,9 @@
     {
       "id": "RATT03",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 2700
       },
@@ -634,7 +631,9 @@
     {
       "id": "RATT1",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 8200
       },
@@ -648,7 +647,9 @@
     {
       "id": "RATT3",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 27000
       },
@@ -662,7 +663,9 @@
     {
       "id": "RATT10",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 82000
       },
@@ -676,7 +679,9 @@
     {
       "id": "RATT30",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 270000
       },
@@ -691,7 +696,9 @@
       "id": "RELEASE",
       "type": "switch_res",
       "properties": {
-        "label": "Release 0.1 / 0.3 / 0.6 / 1.2 s / Auto",
+        "channel": "both",
+        "label": "Release",
+        "steps": "0.1 s|0.3 s|0.6 s|1.2 s|Auto",
         "select": "4",
         "throws": "5"
       },
@@ -706,7 +713,9 @@
     {
       "id": "RREL01",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 180000
       },
@@ -720,7 +729,9 @@
     {
       "id": "CREL01",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -734,7 +745,9 @@
     {
       "id": "RREL03",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 270000
       },
@@ -748,7 +761,9 @@
     {
       "id": "CREL03",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -762,7 +777,9 @@
     {
       "id": "RREL06",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 560000
       },
@@ -776,7 +793,9 @@
     {
       "id": "CREL06",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -790,7 +809,9 @@
     {
       "id": "RREL12",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 1200000
       },
@@ -804,7 +825,9 @@
     {
       "id": "CREL12",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -818,7 +841,9 @@
     {
       "id": "RAUTOFAST",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 91000
       },
@@ -832,7 +857,9 @@
     {
       "id": "CAUTOFAST",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 4.7e-07
       },
@@ -846,7 +873,9 @@
     {
       "id": "RAUTOSLOW",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 750000
       },
@@ -860,7 +889,9 @@
     {
       "id": "CAUTOSLOW",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
         "value": 6.8e-06
       },
@@ -884,55 +915,11 @@
       }
     },
     {
-      "id": "E2",
-      "type": "vcvs",
-      "properties": {},
-      "values": {
-        "gain": 0.07,
-        "ro": 10
-      },
-      "visual": {
-        "x": 119,
-        "y": 117,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "E4",
-      "type": "vcvs",
-      "properties": {},
-      "values": {
-        "gain": 0.039,
-        "ro": 10
-      },
-      "visual": {
-        "x": 119,
-        "y": 128,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "E10",
-      "type": "vcvs",
-      "properties": {},
-      "values": {
-        "gain": 0.02935,
-        "ro": 10
-      },
-      "visual": {
-        "x": 119,
-        "y": 139,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "RATIO",
       "type": "switch_res",
       "properties": {
-        "label": "Ratio 2:1 / 4:1 / 10:1",
+        "label": "Ratio",
+        "steps": "2:1|4:1|10:1",
         "select": "1",
         "throws": "3"
       },
@@ -947,9 +934,11 @@
     {
       "id": "EGAIN",
       "type": "vcvs",
-      "properties": {},
+      "properties": {
+        "channel": "both"
+      },
       "values": {
-        "gain": 0.061,
+        "gain": 0.0666,
         "ro": 10
       },
       "visual": {
@@ -963,8 +952,10 @@
       "id": "INOUT",
       "type": "switch_res",
       "properties": {
+        "channel": "both",
         "label": "Compressor In / Out",
-        "select": "0"
+        "select": "0",
+        "steps": "In|Out"
       },
       "values": {},
       "visual": {
@@ -1022,6 +1013,7 @@
       "id": "THRESH",
       "type": "pot",
       "properties": {
+        "channel": "both",
         "label": "Threshold",
         "taper": "Linear",
         "taperNote": "T82027: front-panel threshold, value/code not printed; pin 40 CW, bench CW = higher threshold; Linear kept"
@@ -1073,6 +1065,7 @@
       "id": "MAKEUP",
       "type": "pot",
       "properties": {
+        "channel": "both",
         "label": "Make-up",
         "taper": "Linear",
         "taperNote": "T82027: MAKE UP 25K LIN; model 100K is a DC-command equivalent between sources, behaviour same, left"
@@ -1231,8 +1224,596 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "NET SC_X 1",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 122,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_T7 2",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_T7"
+      },
+      "values": {},
+      "visual": {
+        "x": 128,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET VCACV 3",
+      "type": "net_label",
+      "properties": {
+        "name": "VCACV"
+      },
+      "values": {},
+      "visual": {
+        "x": 46,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET VCACV 4",
+      "type": "net_label",
+      "properties": {
+        "name": "VCACV"
+      },
+      "values": {},
+      "visual": {
+        "x": 77,
+        "y": 22,
+        "rotation": 270,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_X 5",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 146,
+        "y": 128,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_W 6",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 117,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_P38 7",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_P38"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 128,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_P37 8",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_P37"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 139,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R38",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000
+      },
+      "visual": {
+        "x": 222,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_X 9",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 224,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Y 10",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Y"
+      },
+      "values": {},
+      "visual": {
+        "x": 224,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D4",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148",
+        "tol": "10% gauss3"
+      },
+      "values": {},
+      "visual": {
+        "x": 230,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_T7 11",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_T7"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Y 12",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Y"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D5",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148",
+        "tol": "10% gauss3"
+      },
+      "values": {},
+      "visual": {
+        "x": 238,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_X 13",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_X"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_T7 14",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_T7"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R41",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 68000
+      },
+      "visual": {
+        "x": 246,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Y 15",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Y"
+      },
+      "values": {},
+      "visual": {
+        "x": 248,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Z 16",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Z"
+      },
+      "values": {},
+      "visual": {
+        "x": 248,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R45",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 620000
+      },
+      "visual": {
+        "x": 254,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Z 17",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Z"
+      },
+      "values": {},
+      "visual": {
+        "x": 256,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VN12_18",
+      "type": "rail",
+      "properties": {
+        "label": "-12 V"
+      },
+      "values": {
+        "dc": -12.0
+      },
+      "visual": {
+        "x": 254,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D7",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148",
+        "tol": "10% gauss3"
+      },
+      "values": {},
+      "visual": {
+        "x": 262,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Z 19",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Z"
+      },
+      "values": {},
+      "visual": {
+        "x": 264,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_W 20",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 264,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R39",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 510000
+      },
+      "visual": {
+        "x": 222,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Y 21",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Y"
+      },
+      "values": {},
+      "visual": {
+        "x": 224,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_P38 22",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_P38"
+      },
+      "values": {},
+      "visual": {
+        "x": 224,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R43",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1800000
+      },
+      "visual": {
+        "x": 230,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_P38 23",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_P38"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VP12_24",
+      "type": "rail",
+      "properties": {
+        "label": "+12 V"
+      },
+      "values": {
+        "dc": 12.0
+      },
+      "visual": {
+        "x": 230,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R40",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 270000
+      },
+      "visual": {
+        "x": 238,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_Y 25",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_Y"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_W 26",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R44",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3900000
+      },
+      "visual": {
+        "x": 246,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_W 27",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 248,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VP12_28",
+      "type": "rail",
+      "properties": {
+        "label": "+12 V"
+      },
+      "values": {
+        "dc": 12.0
+      },
+      "visual": {
+        "x": 246,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R42",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1200000
+      },
+      "visual": {
+        "x": 254,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NET SC_P37 29",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_P37"
+      },
+      "values": {},
+      "visual": {
+        "x": 256,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VP12_30",
+      "type": "rail",
+      "properties": {
+        "label": "+12 V"
+      },
+      "values": {
+        "dc": 12.0
+      },
+      "visual": {
+        "x": 254,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [
@@ -1737,52 +2318,8 @@
     {
       "points": [
         {
-          "x": 148,
-          "y": 128
-        },
-        {
-          "x": 145,
-          "y": 128
-        },
-        {
-          "x": 145,
-          "y": 131
-        },
-        {
-          "x": 48,
-          "y": 131
-        },
-        {
-          "x": 48,
-          "y": 64
-        },
-        {
-          "x": 44,
-          "y": 64
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 133,
           "y": 80
-        },
-        {
-          "x": 126,
-          "y": 80
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 124,
-          "y": 64
-        },
-        {
-          "x": 126,
-          "y": 64
         },
         {
           "x": 126,
@@ -2593,46 +3130,6 @@
     {
       "points": [
         {
-          "x": 116,
-          "y": 117
-        },
-        {
-          "x": 116,
-          "y": 115
-        },
-        {
-          "x": 169,
-          "y": 115
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 116,
-          "y": 128
-        },
-        {
-          "x": 116,
-          "y": 117
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 116,
-          "y": 139
-        },
-        {
-          "x": 116,
-          "y": 128
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 170,
           "y": 90
         },
@@ -2819,6 +3316,282 @@
         {
           "x": 188,
           "y": 126
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 126,
+          "y": 80
+        },
+        {
+          "x": 126,
+          "y": 64
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 68
+        },
+        {
+          "x": 222,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 72
+        },
+        {
+          "x": 222,
+          "y": 74
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 230,
+          "y": 68
+        },
+        {
+          "x": 230,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 230,
+          "y": 72
+        },
+        {
+          "x": 230,
+          "y": 74
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 238,
+          "y": 68
+        },
+        {
+          "x": 238,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 238,
+          "y": 72
+        },
+        {
+          "x": 238,
+          "y": 74
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 246,
+          "y": 68
+        },
+        {
+          "x": 246,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 246,
+          "y": 72
+        },
+        {
+          "x": 246,
+          "y": 74
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 254,
+          "y": 68
+        },
+        {
+          "x": 254,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 254,
+          "y": 72
+        },
+        {
+          "x": 254,
+          "y": 74
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 262,
+          "y": 68
+        },
+        {
+          "x": 262,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 262,
+          "y": 72
+        },
+        {
+          "x": 262,
+          "y": 74
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 84
+        },
+        {
+          "x": 222,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 222,
+          "y": 88
+        },
+        {
+          "x": 222,
+          "y": 90
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 230,
+          "y": 84
+        },
+        {
+          "x": 230,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 230,
+          "y": 88
+        },
+        {
+          "x": 230,
+          "y": 90
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 238,
+          "y": 84
+        },
+        {
+          "x": 238,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 238,
+          "y": 88
+        },
+        {
+          "x": 238,
+          "y": 90
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 246,
+          "y": 84
+        },
+        {
+          "x": 246,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 246,
+          "y": 88
+        },
+        {
+          "x": 246,
+          "y": 90
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 254,
+          "y": 84
+        },
+        {
+          "x": 254,
+          "y": 82
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 254,
+          "y": 88
+        },
+        {
+          "x": 254,
+          "y": 90
         }
       ]
     }

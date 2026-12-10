@@ -389,6 +389,8 @@ SpiceExportResult spiceExport(const Circuit& c,
             f << " RS=" << spiceNum(rs);
         if (d.model.bv > 0.0)
             f << " BV=" << spiceNum(d.model.bv) << " IBV=" << spiceNum(d.model.ibv);
+        if (d.model.bv > 0.0 && d.model.nbv > 0.0)
+            f << " NBV=" << spiceNum(d.model.nbv);
         f << ")\n";
         f << devName << " " << a << " " << b << " " << modelName << "\n";
 
@@ -406,10 +408,7 @@ SpiceExportResult spiceExport(const Circuit& c,
         const auto& p = c.pent[i];
         const std::string base = p.name.empty() ? ("P" + std::to_string(i)) : p.name;
         const std::string subName = spiceUnique("X_" + spiceSafe(base), used);
-        const std::string pk = nodeOrGround(p.p) + " " + nodeOrGround(p.k);
-        const std::string sk = nodeOrGround(p.s) + " " + nodeOrGround(p.k);
-        const std::string gk = nodeOrGround(p.g) + " " + nodeOrGround(p.k);
-        const std::string pg = nodeOrGround(p.p) + " " + nodeOrGround(p.g);
+        const std::string pk = "plate cathode", sk = "screen cathode", gk = "grid cathode", pg = "plate grid";
 
         const auto& pent = p.model;
         const bool useReefman = pent.useReefman;

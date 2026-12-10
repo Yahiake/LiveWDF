@@ -11,7 +11,7 @@ import numpy as np
 import soundfile as sf
 
 SIGNAL = Path.home() / "Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav"
-REF = "origin/integration/rig"
+REF = os.environ.get("POOL_REF", "origin/main")  # a branch whose documents are not on main yet
 PIECE, LEAD_IN, PIECES = 32768, 8192, 1600
 SHARES = (0.5, 0.2, 0.3)  # corners, around the default, anywhere
 CORNER_SPREAD, DEFAULT_SPREAD = 0.08, 0.12

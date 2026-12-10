@@ -19,6 +19,7 @@
 
 #include "CircuitSession.h"
 #include "format/LiveWDFFile.h"
+#include "support/Part.h"
 
 #include <catch2.hpp>
 
@@ -39,11 +40,7 @@ wdf::LiveWDFDocument spdtDoc(const std::string& select = "0",
     doc.inputNode = "in";
     doc.outputNode = "out";
 
-    wdf::SchematicComponent src;
-    src.id = "Vin"; src.type = "src";
-    src.pins = {{"pos", "in"}, {"neg", "0"}};
-    src.values = {{"dc", 1.0}, {"ac", 1.0}};
-    doc.components.push_back(src);
+    doc.components.push_back(part("Vin", "src", {{"pos", "in"}, {"neg", "0"}}, {{"dc", 1.0}, {"ac", 1.0}}));
 
     wdf::SchematicComponent sw;
     sw.id = "S1"; sw.type = "switch_res";
@@ -53,23 +50,11 @@ wdf::LiveWDFDocument spdtDoc(const std::string& select = "0",
         sw.properties["label"] = label;
     doc.components.push_back(sw);
 
-    wdf::SchematicComponent ra;
-    ra.id = "R_A"; ra.type = "res";
-    ra.pins = {{"a", "nA"}, {"b", "out"}};
-    ra.values = {{"value", 1000000.0}};
-    doc.components.push_back(ra);
+    doc.components.push_back(part("R_A", "res", {{"a", "nA"}, {"b", "out"}}, {{"value", 1000000.0}}));
 
-    wdf::SchematicComponent rb;
-    rb.id = "R_B"; rb.type = "res";
-    rb.pins = {{"a", "nB"}, {"b", "out"}};
-    rb.values = {{"value", 680000.0}};
-    doc.components.push_back(rb);
+    doc.components.push_back(part("R_B", "res", {{"a", "nB"}, {"b", "out"}}, {{"value", 680000.0}}));
 
-    wdf::SchematicComponent rout;
-    rout.id = "R_out"; rout.type = "res";
-    rout.pins = {{"a", "out"}, {"b", "0"}};
-    rout.values = {{"value", 100000.0}};
-    doc.components.push_back(rout);
+    doc.components.push_back(part("R_out", "res", {{"a", "out"}, {"b", "0"}}, {{"value", 100000.0}}));
 
     return doc;
 }
@@ -166,11 +151,7 @@ TEST_CASE("toCircuit connects exactly one of three throws", "[editor]") {
     sw.properties["throws"] = "3";
     sw.pins["outC"] = "nC";
 
-    wdf::SchematicComponent rc;
-    rc.id = "R_C"; rc.type = "res";
-    rc.pins = {{"a", "nC"}, {"b", "out"}};
-    rc.values = {{"value", 470000.0}};
-    doc.components.push_back(rc);
+    doc.components.push_back(part("R_C", "res", {{"a", "nC"}, {"b", "out"}}, {{"value", 470000.0}}));
 
     const auto circuit = doc.toCircuit();
     for (const char suffix : {'A', 'B', 'C'}) {
@@ -343,24 +324,18 @@ TEST_CASE("Ganging: two switch_res with the same label toggle together", "[edito
     doc.inputNode = "in";
     doc.outputNode = "out";
 
-    wdf::SchematicComponent src;
-    src.id = "Vin"; src.type = "src";
-    src.pins = {{"pos", "in"}, {"neg", "0"}};
-    src.values = {{"dc", 0.0}, {"ac", 1.0}};
-    doc.components.push_back(src);
+    doc.components.push_back(part("Vin", "src", {{"pos", "in"}, {"neg", "0"}}, {{"dc", 0.0}, {"ac", 1.0}}));
 
     // Two switches, same label "CHOICE".
-    wdf::SchematicComponent sw1;
-    sw1.id = "S1"; sw1.type = "switch_res";
-    sw1.pins = {{"in", "in"}, {"outA", "n1a"}, {"outB", "n1b"}};
-    sw1.properties = {{"select", "0"}, {"label", "CHOICE"}};
-    doc.components.push_back(sw1);
+    doc.components.push_back(part("S1", "switch_res",
+        {{"in", "in"}, {"outA", "n1a"}, {"outB", "n1b"}},
+        {},
+        {{"select", "0"}, {"label", "CHOICE"}}));
 
-    wdf::SchematicComponent sw2;
-    sw2.id = "S2"; sw2.type = "switch_res";
-    sw2.pins = {{"in", "in"}, {"outA", "n2a"}, {"outB", "n2b"}};
-    sw2.properties = {{"select", "0"}, {"label", "CHOICE"}};
-    doc.components.push_back(sw2);
+    doc.components.push_back(part("S2", "switch_res",
+        {{"in", "in"}, {"outA", "n2a"}, {"outB", "n2b"}},
+        {},
+        {{"select", "0"}, {"label", "CHOICE"}}));
 
     // The plugin builds one switch control from this same group list.
     const auto groups = wdf::switchControlGroups(doc);
@@ -385,12 +360,10 @@ TEST_CASE("Ganging: two switch_res with the same label toggle together", "[edito
 TEST_CASE("Unlabelled switches remain separate controls", "[editor]") {
     wdf::LiveWDFDocument doc;
     for (const char* id : {"S1", "S2"}) {
-        wdf::SchematicComponent sw;
-        sw.id = id;
-        sw.type = "switch_res";
-        sw.pins = {{"in", "in"}, {"outA", "a"}, {"outB", "b"}};
-        sw.properties = {{"select", "0"}};
-        doc.components.push_back(sw);
+        doc.components.push_back(part(id, "switch_res",
+            {{"in", "in"}, {"outA", "a"}, {"outB", "b"}},
+            {},
+            {{"select", "0"}}));
     }
 
     const auto groups = wdf::switchControlGroups(doc);
@@ -480,28 +453,16 @@ TEST_CASE("An SPDT feeding only the output terminal compiles", "[editor]") {
     doc.inputNode = "in";
     doc.outputNode = "out";
 
-    wdf::SchematicComponent src;
-    src.id = "Vin"; src.type = "src";
-    src.pins = {{"pos", "in"}, {"neg", "0"}};
-    src.values = {{"dc", 1.0}, {"ac", 1.0}};
-    doc.components.push_back(src);
+    doc.components.push_back(part("Vin", "src", {{"pos", "in"}, {"neg", "0"}}, {{"dc", 1.0}, {"ac", 1.0}}));
 
-    wdf::SchematicComponent r;
-    r.id = "R1"; r.type = "res";
-    r.pins = {{"a", "in"}, {"b", "0"}};
-    r.values = {{"value", 1000000.0}};
-    doc.components.push_back(r);
+    doc.components.push_back(part("R1", "res", {{"a", "in"}, {"b", "0"}}, {{"value", 1000000.0}}));
 
-    wdf::SchematicComponent sw;
-    sw.id = "S1"; sw.type = "switch_res";
-    sw.pins = {{"in", "in"}, {"outA", "out"}, {"outB", "n_S1_outB"}};
-    sw.properties = {{"select", "0"}};
-    doc.components.push_back(sw);
+    doc.components.push_back(part("S1", "switch_res",
+        {{"in", "in"}, {"outA", "out"}, {"outB", "n_S1_outB"}},
+        {},
+        {{"select", "0"}}));
 
-    wdf::SchematicComponent out;
-    out.id = "OUT"; out.type = "out";
-    out.pins = {{"sig", "out"}};
-    doc.components.push_back(out);
+    doc.components.push_back(part("OUT", "out", {{"sig", "out"}}));
 
     livewdf::editor::CircuitSession session;
     const bool compiled = session.compile(doc, 48000.0);
@@ -515,23 +476,17 @@ TEST_CASE("Ganging does not touch switches with a different label", "[editor]") 
     doc.inputNode = "in";
     doc.outputNode = "out";
 
-    wdf::SchematicComponent src;
-    src.id = "Vin"; src.type = "src";
-    src.pins = {{"pos", "in"}, {"neg", "0"}};
-    src.values = {{"dc", 0.0}, {"ac", 1.0}};
-    doc.components.push_back(src);
+    doc.components.push_back(part("Vin", "src", {{"pos", "in"}, {"neg", "0"}}, {{"dc", 0.0}, {"ac", 1.0}}));
 
-    wdf::SchematicComponent sw1;
-    sw1.id = "S1"; sw1.type = "switch_res";
-    sw1.pins = {{"in", "in"}, {"outA", "n1a"}, {"outB", "n1b"}};
-    sw1.properties = {{"select", "0"}, {"label", "CHOICE"}};
-    doc.components.push_back(sw1);
+    doc.components.push_back(part("S1", "switch_res",
+        {{"in", "in"}, {"outA", "n1a"}, {"outB", "n1b"}},
+        {},
+        {{"select", "0"}, {"label", "CHOICE"}}));
 
-    wdf::SchematicComponent sw2;
-    sw2.id = "S2"; sw2.type = "switch_res";
-    sw2.pins = {{"in", "in"}, {"outA", "n2a"}, {"outB", "n2b"}};
-    sw2.properties = {{"select", "0"}, {"label", "OTHER"}};
-    doc.components.push_back(sw2);
+    doc.components.push_back(part("S2", "switch_res",
+        {{"in", "in"}, {"outA", "n2a"}, {"outB", "n2b"}},
+        {},
+        {{"select", "0"}, {"label", "OTHER"}}));
 
     InspectorPanel panel;
     panel.setTarget(&doc, "S1");

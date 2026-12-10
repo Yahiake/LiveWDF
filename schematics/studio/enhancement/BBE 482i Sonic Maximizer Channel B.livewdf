@@ -32,7 +32,9 @@
     },
     {
       "id": "C18",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -407,7 +409,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -891,7 +895,9 @@
     },
     {
       "id": "C20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -1105,6 +1111,11 @@
   },
   "name": "BBE 482i Sonic Maximizer Channel B",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

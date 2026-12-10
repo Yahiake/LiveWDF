@@ -106,34 +106,9 @@ public:
                 // A nonzero diagonal only says a node has conductance to a
                 // neighbor. Find the connected components and give each one
                 // without a reference a single weak path to ground.
-                const int ground = eng.N_;
-                std::vector<int> parent(static_cast<size_t>(eng.N_ + 1));
-                for (int n = 0; n <= eng.N_; ++n)
-                    parent[static_cast<size_t>(n)] = n;
-                const auto root = [&](int nodeIndex) {
-                    while (parent[static_cast<size_t>(nodeIndex)] != nodeIndex) {
-                        const int next = parent[static_cast<size_t>(nodeIndex)];
-                        parent[static_cast<size_t>(nodeIndex)] =
-                            parent[static_cast<size_t>(next)];
-                        nodeIndex = next;
-                    }
-                    return nodeIndex;
-                };
-                for (const auto& e : elements) {
-                    if (e.g <= 0.0)
-                        continue;
-                    const int a = root(e.a >= 0 ? e.a : ground);
-                    const int b = root(e.b >= 0 ? e.b : ground);
-                    parent[static_cast<size_t>(a)] = b;
-                }
-                const int groundRoot = root(ground);
-                std::vector<int> floating;
-                for (int n = 0; n < eng.N_; ++n) {
-                    if (root(n) == n && n != groundRoot) {
-                        floating.push_back(n);
-                        leaky.push_back({n, -1, gminOverride});
-                    }
-                }
+                const std::vector<int> floating = floatingNodes(elements, eng.N_);
+                for (int n : floating)
+                    leaky.push_back({n, -1, gminOverride});
                 if (std::getenv("LIVEWDF_DEBUG_DC")) {
                     std::fprintf(stderr, "solveDcAt scale %.6g gmin %.3g: %zu floating of %d:",
                                  sourceScale, gminOverride, floating.size(), eng.N_);
@@ -506,15 +481,24 @@ public:
         DcStart start = shared ? DcStart{} : eng.ownDcStart_;
         const bool found = shared ? findDcStart(key, static_cast<size_t>(eng.K_), start)
                                   : start.rootV.size() == static_cast<size_t>(eng.K_);
-        const bool warm = found &&
-                          solveDcAt(eng, node, rootV, 1.0, start.gmin, start.tol, &start.rootV,
-                                    currentOverrides, 0.0, nullptr, &direct);
-        if (!warm && !solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
-            return false;
-        start.rootV = rootV;
-        if (shared)
-            keepDcStart(key, start);
-        eng.ownDcStart_ = start;
+        const auto fromStart = [&](std::vector<double>& n, std::vector<double>& r) {
+            return solveDcAt(eng, n, r, 1.0, start.gmin, start.tol, &start.rootV, currentOverrides, 0.0,
+                             nullptr, &direct);
+        };
+        // The start is kept, not replaced by each answer: Newton stops anywhere inside its
+        // tolerance, so chaining starts gave the two channels and every recompile different
+        // last bits, and a free-running LFO carries such a difference as a phase offset.
+        if (!found || !fromStart(node, rootV)) {
+            if (!solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
+                return false;
+            start.rootV = rootV;
+            if (shared && eng.circuit_.unit == 0)  // a unit seeds from the drawn device's start and keeps none, so rerolls never grow the cache
+                keepDcStart(key, start);
+            std::vector<double> warmNode, warmRoot;
+            if (fromStart(warmNode, warmRoot))
+                node = std::move(warmNode), rootV = std::move(warmRoot);
+        }
+        eng.ownDcStart_ = {rootV, start.gmin, start.tol};
         return true;
     }
 

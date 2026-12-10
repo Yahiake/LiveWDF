@@ -4,26 +4,25 @@
   "category": "Dynamics",
   "powerAmpProfile": "neve-33609j.json",
   "author": "LiveWDF",
-  "description": "One channel based on Neve EX11475. A four-diode bridge and balanced pad lead through JFET buffers and transformer equivalents to the makeup and output stage. Compressor and limiter use independent feedback paths, thresholds and RC memories. The BA340-C signal stage and transistor detector amplifiers use bounded amplifier equivalents. Ratio and recovery controls are continuous. Stereo link, remote control, meters and power regulation are excluded.",
+  "description": "One channel based on Neve EX11475. A four-diode bridge and balanced pad lead through JFET buffers and transformer equivalents to the makeup and output stage. Compressor and limiter use independent feedback paths, thresholds and RC memories. The compressor sidechain amplifier TR2/TR15 and its threshold switch are drawn from EX11475; the BA340-C signal stage and the detectors after it use bounded amplifier equivalents, with a fixed reference standing in for the TR5 threshold detector. Threshold, ratio, recovery and make-up are stepped switches. Stereo link, remote control, meters and power regulation are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
     "outputNode": "out"
   },
   "layout": {
-    "pots": [
-      "CTH",
-      "CRATIO",
-      "CREC",
-      "LTH",
-      "LREC",
-      "MAKEUP"
-    ],
+    "pots": [],
     "switches": [
       "CENGAGE",
       "LENGAGE",
       "LFAST",
-      "BYPASS"
+      "BYPASS",
+      "CTH",
+      "CRATIO",
+      "CREC",
+      "LREC",
+      "LTH",
+      "MAKEUP"
     ]
   },
   "components": [
@@ -59,7 +58,7 @@
       "id": "T2",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -152,7 +151,8 @@
       "id": "D14",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -166,7 +166,8 @@
       "id": "D15",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -180,7 +181,8 @@
       "id": "D16",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -194,7 +196,8 @@
       "id": "D17",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -236,18 +239,10 @@
       "id": "TR16",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 24,
@@ -259,18 +254,10 @@
       "id": "TR17",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 43,
@@ -338,7 +325,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -498,25 +485,6 @@
       }
     },
     {
-      "id": "MAKEUP",
-      "type": "varres",
-      "properties": {
-        "label": "Make-up",
-        "taper": "Linear",
-        "taperNote": "33609: make-up gain is a stepped switch; synthesized rheostat, left"
-      },
-      "values": {
-        "maxR": 21600,
-        "pos": 0.0
-      },
-      "visual": {
-        "x": 199,
-        "y": 20,
-        "rotation": 90,
-        "flipped": false
-      }
-    },
-    {
       "id": "C16",
       "type": "cap",
       "properties": {},
@@ -548,7 +516,7 @@
       "id": "T3",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -586,7 +554,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -643,11 +612,11 @@
       }
     },
     {
-      "id": "CSRC",
+      "id": "R59",
       "type": "res",
       "properties": {},
       "values": {
-        "value": 20000
+        "value": 430.0
       },
       "visual": {
         "x": 13,
@@ -702,7 +671,8 @@
       "id": "CD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -716,7 +686,8 @@
       "id": "CD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -856,10 +827,10 @@
       "id": "CVTH",
       "type": "rail",
       "properties": {
-        "label": "+1.1 V"
+        "label": "+0.0197 V"
       },
       "values": {
-        "dc": 1.1
+        "dc": 0.0197
       },
       "visual": {
         "x": 70,
@@ -869,30 +840,13 @@
       }
     },
     {
-      "id": "CTH",
-      "type": "pot",
-      "properties": {
-        "label": "Compress Threshold",
-        "taper": "Linear",
-        "taperNote": "33609: compressor threshold is a stepped switch; synthesized, CW higher threshold, left"
-      },
-      "values": {
-        "totalR": 50000,
-        "pos": 0.37
-      },
-      "visual": {
-        "x": 70,
-        "y": 100,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "CENGAGE",
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compressor Off"
+        "label": "Compressor Off",
+        "steps": "In|Out",
+        "display": "Compressor"
       },
       "values": {},
       "visual": {
@@ -903,30 +857,11 @@
       }
     },
     {
-      "id": "CRATIO",
-      "type": "pot",
-      "properties": {
-        "label": "Ratio",
-        "taper": "Linear",
-        "taperNote": "33609: ratio is a stepped switch; continuous synthesized equivalent, left"
-      },
-      "values": {
-        "totalR": 50000,
-        "pos": 0.57
-      },
-      "visual": {
-        "x": 123,
-        "y": 93,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "CBOOST",
       "type": "vcvs",
       "properties": {},
       "values": {
-        "gain": 2.8,
+        "gain": 8.21,
         "ro": 1
       },
       "visual": {
@@ -940,7 +875,8 @@
       "id": "CD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -974,39 +910,6 @@
       "visual": {
         "x": 180,
         "y": 96,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "CREC",
-      "type": "varres",
-      "properties": {
-        "label": "Compress Recovery",
-        "taper": "Log",
-        "taperNote": "33609: recovery is a stepped switch; continuous synthesized equivalent, left"
-      },
-      "values": {
-        "maxR": 220000,
-        "pos": 0.45
-      },
-      "visual": {
-        "x": 189,
-        "y": 96,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "CRL",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 4700
-      },
-      "visual": {
-        "x": 189,
-        "y": 107,
         "rotation": 0,
         "flipped": false
       }
@@ -1071,18 +974,6 @@
       "visual": {
         "x": 88,
         "y": 73,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "GND24",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "x": 70,
-        "y": 106,
         "rotation": 0,
         "flipped": false
       }
@@ -1171,7 +1062,8 @@
       "id": "LD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1185,7 +1077,8 @@
       "id": "LD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1338,30 +1231,13 @@
       }
     },
     {
-      "id": "LTH",
-      "type": "pot",
-      "properties": {
-        "label": "Limit Threshold",
-        "taper": "Linear",
-        "taperNote": "33609: limit threshold is a stepped switch; synthesized, left"
-      },
-      "values": {
-        "totalR": 50000,
-        "pos": 0.63
-      },
-      "visual": {
-        "x": 70,
-        "y": 159,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "LENGAGE",
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Limiter Off"
+        "label": "Limiter Off",
+        "steps": "In|Out",
+        "display": "Limiter"
       },
       "values": {},
       "visual": {
@@ -1390,7 +1266,8 @@
       "id": "LD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1419,7 +1296,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Fast Limit Attack"
+        "label": "Fast Limit Attack",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1452,25 +1330,6 @@
       },
       "visual": {
         "x": 180,
-        "y": 155,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "LREC",
-      "type": "varres",
-      "properties": {
-        "label": "Limit Recovery",
-        "taper": "Log",
-        "taperNote": "33609: limit recovery is a stepped switch; synthesized, left"
-      },
-      "values": {
-        "maxR": 140000,
-        "pos": 0.42
-      },
-      "visual": {
-        "x": 189,
         "y": 155,
         "rotation": 0,
         "flipped": false
@@ -1812,6 +1671,2388 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "NL_CTH_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 72,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CTH_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 75,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compress Threshold",
+        "steps": "-20 dBu|-18 dBu|-16 dBu|-14 dBu|-12 dBu|-10 dBu|-8 dBu|-6 dBu|-4 dBu|-2 dBu|+0 dBu|+2 dBu|+4 dBu|+6 dBu|+8 dBu|+10 dBu",
+        "select": "11",
+        "throws": "16",
+        "stepsNote": "33609 handbook PL20236: 240R then 68R..5K1 string on C5, TR2/TR15 gain 1 + 15K/R (EX11475 p.29)"
+      },
+      "values": {},
+      "visual": {
+        "x": 325,
+        "y": 304,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 125,
+        "y": 91,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 128,
+        "y": 93,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 125,
+        "y": 95,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 808.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 370.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 709.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1304.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 8285.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 38524.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 272,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_H1",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 272,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO",
+      "type": "switch_res",
+      "properties": {
+        "label": "Ratio",
+        "steps": "1.5:1|2:1|3:1|4:1|6:1",
+        "select": "4",
+        "throws": "5",
+        "stepsNote": "33609 handbook (barryrudolph.com neve33609.pdf) ratio test (+10 dB step 20 dB over threshold: 6.5/5/3.5/2.5/1.5 dB out), taps set by render"
+      },
+      "values": {},
+      "visual": {
+        "x": 280,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_W1",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 282,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 191,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 191,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREC_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 24000.0
+      },
+      "visual": {
+        "x": 271,
+        "y": 110,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREC_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 99000.0
+      },
+      "visual": {
+        "x": 273,
+        "y": 110,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREC_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 249000.0
+      },
+      "visual": {
+        "x": 275,
+        "y": 110,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREC_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 579000.0
+      },
+      "visual": {
+        "x": 277,
+        "y": 110,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 285,
+        "y": 108,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREC",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compress Recovery",
+        "steps": "100 ms|400 ms|800 ms|1500 ms|Auto 1|Auto 2",
+        "select": "0",
+        "throws": "6",
+        "stepsNote": "33609 handbook PL20235: 24K/75K/150K/330K string on C13 10 uF; Auto adds 47 uF with 120K, 18K/7K5 and two BAX13"
+      },
+      "values": {},
+      "visual": {
+        "x": 276,
+        "y": 114,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 278,
+        "y": 116,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LREC_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "LREC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 191,
+        "y": 153,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LREC_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "LREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 191,
+        "y": 157,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LREC_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 300.0
+      },
+      "visual": {
+        "x": 271,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LREC_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 5300.0
+      },
+      "visual": {
+        "x": 273,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LREC_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 15300.0
+      },
+      "visual": {
+        "x": 275,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LREC_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 75300.0
+      },
+      "visual": {
+        "x": 277,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LREC_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 145300.0
+      },
+      "visual": {
+        "x": 279,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LREC_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 295300.0
+      },
+      "visual": {
+        "x": 281,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LREC_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "LREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 285,
+        "y": 124,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LREC",
+      "type": "switch_res",
+      "properties": {
+        "label": "Limit Recovery",
+        "steps": "50 ms|100 ms|200 ms|800 ms|Auto 1|Auto 2",
+        "select": "1",
+        "throws": "6",
+        "stepsNote": "33609 handbook (barryrudolph.com neve33609.pdf); R+LRL on the 10 uF memory gives each time constant; Auto 1/2 are fixed 1500/3000 ms here"
+      },
+      "values": {},
+      "visual": {
+        "x": 276,
+        "y": 130,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LREC_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "LREC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 278,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LTH_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "LTH_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 72,
+        "y": 157,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LTH_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "LTH_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 75,
+        "y": 159,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LTH_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "LTH_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 72,
+        "y": 161,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 8550.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 190,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1879.9999999999998
+      },
+      "visual": {
+        "x": 270,
+        "y": 186,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2169.9999999999995
+      },
+      "visual": {
+        "x": 270,
+        "y": 182,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2549.9999999999995
+      },
+      "visual": {
+        "x": 270,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3015.000000000001
+      },
+      "visual": {
+        "x": 270,
+        "y": 174,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3179.9999999999995
+      },
+      "visual": {
+        "x": 270,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3450.0000000000005
+      },
+      "visual": {
+        "x": 270,
+        "y": 166,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3684.9999999999995
+      },
+      "visual": {
+        "x": 270,
+        "y": 162,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R8",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3675.0000000000005
+      },
+      "visual": {
+        "x": 270,
+        "y": 158,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R9",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3615.0000000000014
+      },
+      "visual": {
+        "x": 270,
+        "y": 154,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R10",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3494.999999999998
+      },
+      "visual": {
+        "x": 270,
+        "y": 150,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R11",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3234.999999999999
+      },
+      "visual": {
+        "x": 270,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH_R12",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 7500.000000000001
+      },
+      "visual": {
+        "x": 270,
+        "y": 142,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LTH_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "LTH_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 272,
+        "y": 192,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LTH_H1",
+      "type": "net_label",
+      "properties": {
+        "name": "LTH_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 272,
+        "y": 140,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LTH",
+      "type": "switch_res",
+      "properties": {
+        "label": "Limit Threshold",
+        "steps": "+4 dBu|+5 dBu|+6 dBu|+7 dBu|+8 dBu|+9 dBu|+10 dBu|+11 dBu|+12 dBu|+13 dBu|+14 dBu|+15 dBu",
+        "select": "8",
+        "throws": "12",
+        "stepsNote": "33609 handbook (barryrudolph.com neve33609.pdf) limit level (output at +20 dBu in), taps set by render"
+      },
+      "values": {},
+      "visual": {
+        "x": 287,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LTH_W1",
+      "type": "net_label",
+      "properties": {
+        "name": "LTH_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 289,
+        "y": 200,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MAKEUP_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "MAKEUP_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 203,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MAKEUP_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "MAKEUP_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 199,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1.0
+      },
+      "visual": {
+        "x": 271,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2589.3
+      },
+      "visual": {
+        "x": 273,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 5848.9
+      },
+      "visual": {
+        "x": 275,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 9952.6
+      },
+      "visual": {
+        "x": 277,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 15118.9
+      },
+      "visual": {
+        "x": 279,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 21622.8
+      },
+      "visual": {
+        "x": 281,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 29810.7
+      },
+      "visual": {
+        "x": 283,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 40118.7
+      },
+      "visual": {
+        "x": 285,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R8",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 53095.7
+      },
+      "visual": {
+        "x": 287,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R9",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 69432.8
+      },
+      "visual": {
+        "x": 289,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP_R10",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 90000.0
+      },
+      "visual": {
+        "x": 291,
+        "y": 210,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MAKEUP_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "MAKEUP_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 295,
+        "y": 208,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "MAKEUP",
+      "type": "switch_res",
+      "properties": {
+        "label": "Make-up",
+        "steps": "+0 dB|+2 dB|+4 dB|+6 dB|+8 dB|+10 dB|+12 dB|+14 dB|+16 dB|+18 dB|+20 dB",
+        "select": "0",
+        "throws": "11",
+        "stepsNote": "33609 handbook (barryrudolph.com neve33609.pdf); gain is 1 + R/RGB(10k), R per 2 dB step"
+      },
+      "values": {},
+      "visual": {
+        "x": 281,
+        "y": 214,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_MAKEUP_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "MAKEUP_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 283,
+        "y": 216,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_B5",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B5"
+      },
+      "values": {},
+      "visual": {
+        "x": 281,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREC_B6",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B6"
+      },
+      "values": {},
+      "visual": {
+        "x": 283,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU18",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 18000.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU18_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B5"
+      },
+      "values": {},
+      "visual": {
+        "x": 302,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU18_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B6"
+      },
+      "values": {},
+      "visual": {
+        "x": 302,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 7500.0
+      },
+      "visual": {
+        "x": 308,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU7_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B6"
+      },
+      "values": {},
+      "visual": {
+        "x": 310,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU7_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 310,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CDAU2",
+      "type": "diode",
+      "properties": {
+        "model": "1N914",
+        "tol": "10% gauss3"
+      },
+      "values": {},
+      "visual": {
+        "x": 316,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU2_anode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 318,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU2_cathode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_J"
+      },
+      "values": {},
+      "visual": {
+        "x": 318,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CDAU1",
+      "type": "diode",
+      "properties": {
+        "model": "1N914",
+        "tol": "10% gauss3"
+      },
+      "values": {},
+      "visual": {
+        "x": 324,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU1_anode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_J"
+      },
+      "values": {},
+      "visual": {
+        "x": 326,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CDAU1_cathode",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B5"
+      },
+      "values": {},
+      "visual": {
+        "x": 326,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CCAU",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 4.7e-05
+      },
+      "visual": {
+        "x": 332,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CCAU_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 334,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CCAU_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 334,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 120000.0
+      },
+      "visual": {
+        "x": 340,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU1_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 342,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU1_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 342,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRAU2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 120000.0
+      },
+      "visual": {
+        "x": 348,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU2_a",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 350,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRAU2_b",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_WA"
+      },
+      "values": {},
+      "visual": {
+        "x": 350,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRECA",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compress Recovery",
+        "steps": "100 ms|400 ms|800 ms|1500 ms|Auto 1|Auto 2",
+        "select": "0",
+        "throws": "6"
+      },
+      "values": {},
+      "visual": {
+        "x": 361,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRECA_in",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_WA"
+      },
+      "values": {},
+      "visual": {
+        "x": 363,
+        "y": 102,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRECA_t4",
+      "type": "net_label",
+      "properties": {
+        "name": "CREC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 366,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_R591",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_R59"
+      },
+      "values": {},
+      "visual": {
+        "x": 13,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_IN2",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 128,
+        "y": 42,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C12",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 3.3e-05
+      },
+      "visual": {
+        "x": 150,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_IN3",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 152,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_B24",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B2"
+      },
+      "values": {},
+      "visual": {
+        "x": 152,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R46",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "x": 158,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_E25",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_E2"
+      },
+      "values": {},
+      "visual": {
+        "x": 160,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_B26",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B2"
+      },
+      "values": {},
+      "visual": {
+        "x": 160,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R57",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "x": 166,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_B27",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B2"
+      },
+      "values": {},
+      "visual": {
+        "x": 168,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_08",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_0"
+      },
+      "values": {},
+      "visual": {
+        "x": 168,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C22",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 1e-10
+      },
+      "visual": {
+        "x": 174,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_B29",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B2"
+      },
+      "values": {},
+      "visual": {
+        "x": 176,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C210",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C2"
+      },
+      "values": {},
+      "visual": {
+        "x": 176,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R14",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 4700.0
+      },
+      "visual": {
+        "x": 182,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C211",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C2"
+      },
+      "values": {},
+      "visual": {
+        "x": 184,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_012",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_0"
+      },
+      "values": {},
+      "visual": {
+        "x": 184,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "x": 190,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_E213",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_E2"
+      },
+      "values": {},
+      "visual": {
+        "x": 192,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_RV514",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_RV5"
+      },
+      "values": {},
+      "visual": {
+        "x": 192,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RV5",
+      "type": "res",
+      "properties": {
+        "label": "RV5 Compress Threshold preset (50K)",
+        "valueNote": "set to 5K: the threshold legend steps follow 1 + 15K/R"
+      },
+      "values": {
+        "value": 5000.0
+      },
+      "visual": {
+        "x": 198,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_RV515",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_RV5"
+      },
+      "values": {},
+      "visual": {
+        "x": 200,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C1516",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C15"
+      },
+      "values": {},
+      "visual": {
+        "x": 200,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R58",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 680.0
+      },
+      "visual": {
+        "x": 206,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C1517",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C15"
+      },
+      "values": {},
+      "visual": {
+        "x": 208,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_24F18",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_24F"
+      },
+      "values": {},
+      "visual": {
+        "x": 208,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R9",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100.0
+      },
+      "visual": {
+        "x": 214,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_24F19",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_24F"
+      },
+      "values": {},
+      "visual": {
+        "x": 216,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_2420",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_24"
+      },
+      "values": {},
+      "visual": {
+        "x": 216,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C3",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 0.0001
+      },
+      "visual": {
+        "x": 222,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_24F21",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_24F"
+      },
+      "values": {},
+      "visual": {
+        "x": 224,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_022",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_0"
+      },
+      "values": {},
+      "visual": {
+        "x": 224,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C7",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 3.3e-05
+      },
+      "visual": {
+        "x": 230,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C1523",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C15"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_R5924",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_R59"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C5",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 0.0001
+      },
+      "visual": {
+        "x": 238,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_E225",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_E2"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_CTH26",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_CTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TR2",
+      "type": "bjt",
+      "properties": {
+        "model": "BC557B",
+        "label": "TR2 BC214C"
+      },
+      "values": {},
+      "visual": {
+        "x": 158,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C227",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C2"
+      },
+      "values": {},
+      "visual": {
+        "x": 161,
+        "y": 261,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_B228",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B2"
+      },
+      "values": {},
+      "visual": {
+        "x": 157,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_E229",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_E2"
+      },
+      "values": {},
+      "visual": {
+        "x": 161,
+        "y": 267,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TR15",
+      "type": "bjt",
+      "properties": {
+        "model": "2N2222A",
+        "label": "TR15 BC441"
+      },
+      "values": {},
+      "visual": {
+        "x": 174,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C1530",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C15"
+      },
+      "values": {},
+      "visual": {
+        "x": 177,
+        "y": 261,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_C231",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C2"
+      },
+      "values": {},
+      "visual": {
+        "x": 173,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_032",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_0"
+      },
+      "values": {},
+      "visual": {
+        "x": 177,
+        "y": 267,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V24",
+      "type": "rail",
+      "properties": {
+        "label": "+24 V"
+      },
+      "values": {
+        "dc": 24.0
+      },
+      "visual": {
+        "x": 190,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_2433",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_24"
+      },
+      "values": {},
+      "visual": {
+        "x": 192,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "GND_SC34",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 206,
+        "y": 266,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_035",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_0"
+      },
+      "values": {},
+      "visual": {
+        "x": 208,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 240.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 300,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 68.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 296,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 75.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 292,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 110.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 288,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 130.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 284,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 180.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 280,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 200.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 276,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 300.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 272,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R8",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 360.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 268,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R9",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 510.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 264,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R10",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 680.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 260,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R11",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 910.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 256,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R12",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1200.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R13",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2000.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 248,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R14",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3000.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 244,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R15",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 5100.0
+      },
+      "visual": {
+        "x": 300,
+        "y": 240,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "GND_SC36",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 300,
+        "y": 304,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_CTH37",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_CTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 327,
+        "y": 306,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "GND_SC38",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 250,
+        "y": 252,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_SC_039",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_0"
+      },
+      "values": {},
+      "visual": {
+        "x": 252,
+        "y": 250,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
   "wires": [
@@ -2040,18 +4281,6 @@
         {
           "x": 88,
           "y": 71
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 70,
-          "y": 102
-        },
-        {
-          "x": 70,
-          "y": 104
         }
       ]
     },
@@ -3814,26 +6043,6 @@
     {
       "points": [
         {
-          "x": 11,
-          "y": 77
-        },
-        {
-          "x": 11,
-          "y": 60
-        },
-        {
-          "x": 156,
-          "y": 60
-        },
-        {
-          "x": 156,
-          "y": 33
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 198,
           "y": 34
         },
@@ -4504,6 +6713,594 @@
         {
           "x": 202,
           "y": 95
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 88
+        },
+        {
+          "x": 276,
+          "y": 88
+        },
+        {
+          "x": 276,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 84
+        },
+        {
+          "x": 278,
+          "y": 84
+        },
+        {
+          "x": 278,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 80
+        },
+        {
+          "x": 280,
+          "y": 80
+        },
+        {
+          "x": 280,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 76
+        },
+        {
+          "x": 282,
+          "y": 76
+        },
+        {
+          "x": 282,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 72
+        },
+        {
+          "x": 284,
+          "y": 72
+        },
+        {
+          "x": 284,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 271,
+          "y": 108
+        },
+        {
+          "x": 283,
+          "y": 108
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 271,
+          "y": 124
+        },
+        {
+          "x": 283,
+          "y": 124
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 188
+        },
+        {
+          "x": 276,
+          "y": 188
+        },
+        {
+          "x": 276,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 184
+        },
+        {
+          "x": 278,
+          "y": 184
+        },
+        {
+          "x": 278,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 180
+        },
+        {
+          "x": 280,
+          "y": 180
+        },
+        {
+          "x": 280,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 176
+        },
+        {
+          "x": 282,
+          "y": 176
+        },
+        {
+          "x": 282,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 172
+        },
+        {
+          "x": 284,
+          "y": 172
+        },
+        {
+          "x": 284,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 168
+        },
+        {
+          "x": 286,
+          "y": 168
+        },
+        {
+          "x": 286,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 164
+        },
+        {
+          "x": 288,
+          "y": 164
+        },
+        {
+          "x": 288,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 160
+        },
+        {
+          "x": 290,
+          "y": 160
+        },
+        {
+          "x": 290,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 156
+        },
+        {
+          "x": 292,
+          "y": 156
+        },
+        {
+          "x": 292,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 152
+        },
+        {
+          "x": 294,
+          "y": 152
+        },
+        {
+          "x": 294,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 148
+        },
+        {
+          "x": 296,
+          "y": 148
+        },
+        {
+          "x": 296,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 270,
+          "y": 144
+        },
+        {
+          "x": 298,
+          "y": 144
+        },
+        {
+          "x": 298,
+          "y": 196
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 271,
+          "y": 208
+        },
+        {
+          "x": 293,
+          "y": 208
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 189,
+          "y": 105
+        },
+        {
+          "x": 189,
+          "y": 109
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 11,
+          "y": 77
+        },
+        {
+          "x": 11,
+          "y": 70
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 310,
+          "y": 302
+        },
+        {
+          "x": 310,
+          "y": 298
+        },
+        {
+          "x": 300,
+          "y": 298
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 312,
+          "y": 302
+        },
+        {
+          "x": 312,
+          "y": 294
+        },
+        {
+          "x": 300,
+          "y": 294
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 314,
+          "y": 302
+        },
+        {
+          "x": 314,
+          "y": 290
+        },
+        {
+          "x": 300,
+          "y": 290
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 316,
+          "y": 302
+        },
+        {
+          "x": 316,
+          "y": 286
+        },
+        {
+          "x": 300,
+          "y": 286
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 318,
+          "y": 302
+        },
+        {
+          "x": 318,
+          "y": 282
+        },
+        {
+          "x": 300,
+          "y": 282
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 320,
+          "y": 302
+        },
+        {
+          "x": 320,
+          "y": 278
+        },
+        {
+          "x": 300,
+          "y": 278
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 322,
+          "y": 302
+        },
+        {
+          "x": 322,
+          "y": 274
+        },
+        {
+          "x": 300,
+          "y": 274
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 324,
+          "y": 302
+        },
+        {
+          "x": 324,
+          "y": 270
+        },
+        {
+          "x": 300,
+          "y": 270
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 326,
+          "y": 302
+        },
+        {
+          "x": 326,
+          "y": 266
+        },
+        {
+          "x": 300,
+          "y": 266
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 328,
+          "y": 302
+        },
+        {
+          "x": 328,
+          "y": 262
+        },
+        {
+          "x": 300,
+          "y": 262
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 330,
+          "y": 302
+        },
+        {
+          "x": 330,
+          "y": 258
+        },
+        {
+          "x": 300,
+          "y": 258
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 332,
+          "y": 302
+        },
+        {
+          "x": 332,
+          "y": 254
+        },
+        {
+          "x": 300,
+          "y": 254
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 334,
+          "y": 302
+        },
+        {
+          "x": 334,
+          "y": 250
+        },
+        {
+          "x": 300,
+          "y": 250
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 336,
+          "y": 302
+        },
+        {
+          "x": 336,
+          "y": 246
+        },
+        {
+          "x": 300,
+          "y": 246
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 338,
+          "y": 302
+        },
+        {
+          "x": 338,
+          "y": 242
+        },
+        {
+          "x": 300,
+          "y": 242
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 340,
+          "y": 302
+        },
+        {
+          "x": 340,
+          "y": 238
+        },
+        {
+          "x": 300,
+          "y": 238
         }
       ]
     }

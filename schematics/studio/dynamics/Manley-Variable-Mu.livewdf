@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "manley-variable-mu.json",
   "author": "LiveWDF",
-  "description": "One transformer-coupled, balanced Vari-Mu lane reconstructed from Manley\u2019s 5670 service documentation. Paired 5670 gain stages, 12AX7 drivers, 5687 output tubes and a 12AL5 space-charge detector equivalent retain valve operation. The two compression modes share a physical attack and recovery network. Component and transformer values are estimated from published valve curves and device specifications. Stereo linking and metering are excluded.",
+  "description": "One transformer-coupled, balanced Vari-Mu lane reconstructed from Manley’s 5670 service documentation. Paired 5670 gain stages, 12AX7 drivers, 5687 output tubes and a 12AL5 space-charge detector equivalent retain valve operation. The two compression modes share a physical attack and recovery network. Component and transformer values are estimated from published valve curves and device specifications. Stereo linking and metering are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -15,13 +15,13 @@
       "INPUT",
       "OUTPUT",
       "THRESH",
-      "ATTACK",
-      "RECOVERY"
+      "ATTACK"
     ],
     "switches": [
       "LIMIT",
       "COMPRESS",
-      "BYPASS"
+      "BYPASS",
+      "RECOVERY"
     ]
   },
   "components": [
@@ -59,7 +59,7 @@
       "properties": {
         "label": "Input",
         "taper": "Log",
-        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept \u2014 undecidable"
+        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept — undecidable"
       },
       "values": {
         "totalR": 10000,
@@ -90,7 +90,7 @@
       "id": "T1",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -382,7 +382,8 @@
       "type": "triode",
       "properties": {
         "model": "12AX7",
-        "label": "12AX7 driver A"
+        "label": "12AX7 driver A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -397,7 +398,8 @@
       "type": "triode",
       "properties": {
         "model": "12AX7",
-        "label": "12AX7 driver B"
+        "label": "12AX7 driver B",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -561,7 +563,7 @@
       "id": "T2",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -600,7 +602,7 @@
       "properties": {
         "label": "Output",
         "taper": "Log",
-        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept \u2014 undecidable"
+        "taperNote": "Manley manual: continuous, full attenuation CCW = pos 0, matches; Log no code, kept — undecidable"
       },
       "values": {
         "totalR": 10000,
@@ -618,7 +620,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -661,7 +664,7 @@
       "id": "T3",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -718,7 +721,7 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "Manley manual: most reduction fully CCW; bench pos 0.1 compresses more, matches; Linear no code, kept \u2014 undecidable"
+        "taperNote": "Manley manual: most reduction fully CCW; bench pos 0.1 compresses more, matches; Linear no code, kept — undecidable"
       },
       "values": {
         "totalR": 50000,
@@ -798,20 +801,6 @@
       }
     },
     {
-      "id": "RRA",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 220000.0
-      },
-      "visual": {
-        "x": 84,
-        "y": 106,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "RA0",
       "type": "res",
       "properties": {},
@@ -853,25 +842,6 @@
       },
       "visual": {
         "x": 119,
-        "y": 114,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RECOVERY",
-      "type": "varres",
-      "properties": {
-        "label": "Recovery",
-        "taper": "Log",
-        "taperNote": "Manley manual: recovery is a 5-position switch (.2..8 s); synthesized rheostat, left"
-      },
-      "values": {
-        "maxR": 1650000.0,
-        "pos": 0.32
-      },
-      "visual": {
-        "x": 132,
         "y": 114,
         "rotation": 0,
         "flipped": false
@@ -926,7 +896,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Limit"
+        "label": "Limit",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -941,7 +912,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compression Off"
+        "label": "Compression Off",
+        "steps": "In|Out",
+        "display": "Compression"
       },
       "values": {},
       "visual": {
@@ -1132,18 +1105,6 @@
       }
     },
     {
-      "id": "GND34",
-      "type": "gnd",
-      "properties": {},
-      "values": {},
-      "visual": {
-        "x": 84,
-        "y": 112,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "GND35",
       "type": "gnd",
       "properties": {},
@@ -1166,8 +1127,155 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "NL_RECOVERY_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 134,
+        "y": 112,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECOVERY_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 134,
+        "y": 116,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3553.1914893617068
+      },
+      "visual": {
+        "x": 257,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 46106.38297872341
+      },
+      "visual": {
+        "x": 259,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 88659.5744680851
+      },
+      "visual": {
+        "x": 261,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 812063.8297872341
+      },
+      "visual": {
+        "x": 263,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1663127.6595744682
+      },
+      "visual": {
+        "x": 265,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECOVERY_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 269,
+        "y": 7,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RECOVERY",
+      "type": "switch_res",
+      "properties": {
+        "label": "Recovery",
+        "steps": "0.2 s|0.4 s|0.6 s|4 s|8 s",
+        "select": "2",
+        "throws": "5",
+        "stepsNote": "Manley Vari-Mu manual p.9 recovery switch; R = time / 4.7 uF CENV less RREL"
+      },
+      "values": {},
+      "visual": {
+        "x": 261,
+        "y": 13,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RECOVERY_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "RECOVERY_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 263,
+        "y": 15,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [
@@ -1350,18 +1458,6 @@
         {
           "x": 48,
           "y": 112
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 84,
-          "y": 108
-        },
-        {
-          "x": 84,
-          "y": 110
         }
       ]
     },
@@ -2662,6 +2758,18 @@
         {
           "x": 103,
           "y": 106
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 257,
+          "y": 7
+        },
+        {
+          "x": 267,
+          "y": 7
         }
       ]
     }

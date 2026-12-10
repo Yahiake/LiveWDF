@@ -34,7 +34,7 @@ std::string netOf(const wdf::LiveWDFDocument& doc, const std::string& part, cons
 } // namespace
 
 TEST_CASE("The Major's drawn tap is a clean cut with its feedback loop inside the power section", "[format][sections]") {
-    const auto doc = load("schematics/amps/Marshall Major 1967 - Jumped.livewdf");
+    const auto doc = load("schematics/amps/Marshall Major 1967.livewdf");
     const auto detected = doc.detectedSections();
     const auto power = found(detected, "power-amp");
     const auto preamp = found(detected, "preamp");
@@ -47,7 +47,7 @@ TEST_CASE("The Major's drawn tap is a clean cut with its feedback loop inside th
 }
 
 TEST_CASE("No section takes a jack", "[format][sections]") {
-    const auto doc = load("schematics/amps/Marshall JCM800 2203 - High Input.livewdf");
+    const auto doc = load("schematics/amps/Marshall JCM800 2203.livewdf");
     for (const auto& section : doc.sections())
         for (const auto* jack : {"IN1", "OUT1"})
             CHECK_FALSE(doc.inSection(*std::ranges::find(doc.components, jack, &wdf::SchematicComponent::id), section));
@@ -74,16 +74,39 @@ TEST_CASE("A Lite fitted before a wire moved inside its section is refused", "[f
     REQUIRE(part != doc.components.end());
     part->pins.begin()->second = std::prev(part->pins.end())->second;
     CHECK(section.fingerprint != doc.sectionFingerprint(section));
-    // A rig saved before its factory amp was rewired keeps the old wiring, checked against the factory file's.
-    const auto drawn = load("schematics/amps/Marshall 2555 Silver Jubilee - Lead.livewdf");
-    auto rig = drawn;
-    auto& preamp = *std::ranges::find(rig.profileSections, "preamp", &wdf::ProfileSection::type);
-    REQUIRE(preamp.fingerprint.empty());
-    auto cap = std::ranges::find_if(rig.components, [&](const auto& p) { return p.type == "cap" && rig.inSection(p, preamp); });
-    cap->pins.begin()->second = std::prev(cap->pins.end())->second;
-    rig.fingerprintSectionsAs(drawn);
-    CHECK(preamp.fingerprint == drawn.sectionFingerprint(preamp));
-    CHECK(preamp.fingerprint != rig.sectionFingerprint(preamp));
+}
+
+TEST_CASE("A rig saved with an older factory amp plays the factory file and its Lites", "[format][sections]") {
+    const auto drawn = load("schematics/amps/Fender Twin Reverb AB763.livewdf");
+    auto saved = drawn;
+    std::erase_if(saved.components, [](const auto& p) { return p.id == "BRIGHT"; });
+    saved.profileSections.resize(2);
+    for (auto& section : saved.profileSections)
+        section.fingerprint = "0b6bf53f6a3b9781";
+    saved.followFactory(drawn);
+    for (const auto& section : saved.sections()) {
+        CHECK((section.fingerprint.empty() || section.fingerprint == saved.sectionFingerprint(section)));
+        CHECK(saved.sectionSwitchedAsFitted(section));
+    }
+    CHECK(saved.sections().size() == drawn.sections().size());
+}
+
+TEST_CASE("A session from when the Pultec's rotaries were toggles opens at the toggle that played", "[format][sections]") {
+    const auto drawn = load("schematics/studio/eq/Pultec EQP-1A Program Equalizer.livewdf");
+    auto saved = drawn;
+    std::erase_if(saved.components, [](const auto& p) { return p.type == "switch_res" && p.id != "SW2A" && p.id != "SW2B"; });
+    for (const auto* id : {"SW3A-2", "SW3A-3", "SW3A-4", "SW4-2"}) {
+        auto& toggle = saved.components.emplace_back();
+        toggle.id = id;
+        toggle.type = "switch_res";
+    }
+    std::ranges::find(saved.components, "SW3A-2", &wdf::SchematicComponent::id)->properties["select"] = "1";
+    std::ranges::find(saved.components, "SW3A-3", &wdf::SchematicComponent::id)->properties["select"] = "1";
+    saved.followFactory(drawn);
+    const auto position = [&](const char* id) { return wdf::switchResPosition(*std::ranges::find(saved.components, id, &wdf::SchematicComponent::id)); };
+    CHECK(position("SW3A") == 2);
+    CHECK(position("SW4") == 0);
+    CHECK(position("SW1") == 0);
 }
 
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {

@@ -197,7 +197,8 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Linear",
-        "taperNote": "591722 Rev C: 1M LIN (1968 manual says Log); drawing kept"
+        "taperNote": "591722 Rev C: 1M LIN (1968 manual says Log); drawing kept",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -319,7 +320,8 @@
       "properties": {
         "label": "BASS",
         "taper": "Log",
-        "taperNote": "591722 Rev C: 1M LOG (manual says Lin); drawing kept, no maker, 15%"
+        "taperNote": "591722 Rev C: 1M LOG (manual says Lin); drawing kept, no maker, 15%",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -381,7 +383,8 @@
       "properties": {
         "label": "TREBLE",
         "taper": "Log",
-        "taperNote": "591722 Rev C: 1M LOG (manual says Lin); drawing kept, no maker, 15%"
+        "taperNote": "591722 Rev C: 1M LOG (manual says Lin); drawing kept, no maker, 15%",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -450,7 +453,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 129.43779,
-        "powerAmpFullScaleVolts": 92.682033
+        "powerAmpFullScaleVolts": 80.634109
       },
       "visual": {
         "flipped": true,
@@ -1145,6 +1148,9 @@
     ]
   },
   "name": "Ampeg B-15N Portaflex",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -14,11 +14,6 @@
     "pots": [
       "INPUT",
       "OUTPUT",
-      "CTH",
-      "CRATIO",
-      "CATK",
-      "CREL",
-      "LTH",
       "XTH",
       "XREL"
     ],
@@ -29,7 +24,12 @@
       "GATEKEY",
       "GATEGAIN",
       "EXP",
-      "BYPASS"
+      "BYPASS",
+      "CTH",
+      "CRATIO",
+      "CATK",
+      "CREL",
+      "RX7"
     ]
   },
   "components": [
@@ -171,7 +171,8 @@
       "id": "DVG",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -400,7 +401,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -517,7 +519,8 @@
       "id": "CD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -531,7 +534,8 @@
       "id": "CD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -638,25 +642,6 @@
       }
     },
     {
-      "id": "CTH",
-      "type": "pot",
-      "properties": {
-        "label": "Compress Threshold",
-        "taper": "Linear",
-        "taperNote": "F760X: compressor threshold is an 11-step resistor switch; continuous synthesized equivalent, left"
-      },
-      "values": {
-        "totalR": 50000,
-        "pos": 0.43
-      },
-      "visual": {
-        "x": 79,
-        "y": 94,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "CETH",
       "type": "vcvs",
       "properties": {},
@@ -749,7 +734,7 @@
       "type": "vcvs",
       "properties": {},
       "values": {
-        "gain": 7.5,
+        "gain": 300.0,
         "ro": 1
       },
       "visual": {
@@ -760,29 +745,11 @@
       }
     },
     {
-      "id": "CRATIO",
-      "type": "pot",
-      "properties": {
-        "label": "Ratio",
-        "taper": "Linear",
-        "taperNote": "F760X: ratio is a 6-position switch (1:1..20:1); synthesized equivalent, left"
-      },
-      "values": {
-        "totalR": 50000,
-        "pos": 0.48
-      },
-      "visual": {
-        "x": 137,
-        "y": 84,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "CD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -807,25 +774,6 @@
       }
     },
     {
-      "id": "CATK",
-      "type": "varres",
-      "properties": {
-        "label": "Compress Attack",
-        "taper": "Log",
-        "taperNote": "F760X: compressor attack is a 3-position switch; synthesized rheostat, left"
-      },
-      "values": {
-        "maxR": 27000,
-        "pos": 0.28
-      },
-      "visual": {
-        "x": 167,
-        "y": 82,
-        "rotation": 90,
-        "flipped": false
-      }
-    },
-    {
       "id": "CCT",
       "type": "cap",
       "properties": {},
@@ -834,25 +782,6 @@
       },
       "visual": {
         "x": 179,
-        "y": 87,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "CREL",
-      "type": "varres",
-      "properties": {
-        "label": "Compress Release",
-        "taper": "Log",
-        "taperNote": "F760X: compressor release is a 10-step ladder (15K..2M2); synthesized rheostat, left"
-      },
-      "values": {
-        "maxR": 2800000,
-        "pos": 0.39
-      },
-      "visual": {
-        "x": 188,
         "y": 87,
         "rotation": 0,
         "flipped": false
@@ -877,7 +806,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Auto Release"
+        "label": "Auto Release",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -947,7 +877,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compressor Off"
+        "label": "Compressor Off",
+        "steps": "In|Out",
+        "display": "Compressor"
       },
       "values": {},
       "visual": {
@@ -1066,7 +998,8 @@
       "id": "LD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1080,7 +1013,8 @@
       "id": "LD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1192,11 +1126,12 @@
       "properties": {
         "label": "Limit Threshold",
         "taper": "Linear",
-        "taperNote": "F760X: limit threshold is a 1M preset on the B board, no panel pot; synthesized DC divider, left"
+        "taperNote": "F760X: limit threshold is a 1M preset on the B board, no panel pot; internal, set for the +14 dBu limit level",
+        "internal": "true"
       },
       "values": {
         "totalR": 50000,
-        "pos": 0.66
+        "pos": 0.64
       },
       "visual": {
         "x": 79,
@@ -1312,7 +1247,8 @@
       "id": "LD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1398,7 +1334,9 @@
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Peak Limit Off"
+        "label": "Peak Limit Off",
+        "steps": "In|Out",
+        "display": "Peak Limit"
       },
       "values": {},
       "visual": {
@@ -1491,7 +1429,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Gate"
+        "label": "Gate",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1547,7 +1486,8 @@
       "id": "XD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1561,7 +1501,8 @@
       "id": "XD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1866,7 +1807,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Gate"
+        "label": "Gate",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1924,20 +1866,6 @@
       }
     },
     {
-      "id": "RX7",
-      "type": "res",
-      "properties": {},
-      "values": {
-        "value": 1000
-      },
-      "visual": {
-        "x": 180,
-        "y": 235,
-        "rotation": 90,
-        "flipped": false
-      }
-    },
-    {
       "id": "CX2",
       "type": "cap",
       "properties": {},
@@ -1985,7 +1913,9 @@
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Expander Off"
+        "label": "Expander Off",
+        "steps": "In|Out",
+        "display": "Expander"
       },
       "values": {},
       "visual": {
@@ -2249,8 +2179,886 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "NL_CTH_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 81,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CTH_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 84,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CTH_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 81,
+        "y": 96,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3930.0
+      },
+      "visual": {
+        "x": 265,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1109.9999999999998
+      },
+      "visual": {
+        "x": 265,
+        "y": 46,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1404.9999999999993
+      },
+      "visual": {
+        "x": 265,
+        "y": 42,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1765.0000000000014
+      },
+      "visual": {
+        "x": 265,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2234.9999999999995
+      },
+      "visual": {
+        "x": 265,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2789.9999999999995
+      },
+      "visual": {
+        "x": 265,
+        "y": 30,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3384.999999999999
+      },
+      "visual": {
+        "x": 265,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 4045.0000000000014
+      },
+      "visual": {
+        "x": 265,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R8",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 4625.000000000001
+      },
+      "visual": {
+        "x": 265,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R9",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 5390.0
+      },
+      "visual": {
+        "x": 265,
+        "y": 14,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R10",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 6914.999999999999
+      },
+      "visual": {
+        "x": 265,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH_R11",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 12405.0
+      },
+      "visual": {
+        "x": 265,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CTH_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 267,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CTH_H1",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 267,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CTH",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compress Threshold",
+        "steps": "0 dB|2 dB|4 dB|6 dB|8 dB|10 dB|12 dB|14 dB|16 dB|18 dB|20 dB",
+        "select": "3",
+        "throws": "11",
+        "stepsNote": "F760X-RS spec sheet (barryrudolph.com compexspecs.pdf): dB below the peak limiter threshold, taps set by render (1 dB gain reduction point)"
+      },
+      "values": {},
+      "visual": {
+        "x": 281,
+        "y": 58,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CTH_W1",
+      "type": "net_label",
+      "properties": {
+        "name": "CTH_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 283,
+        "y": 60,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 142,
+        "y": 84,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 265,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 660.0
+      },
+      "visual": {
+        "x": 265,
+        "y": 86,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1360.0
+      },
+      "visual": {
+        "x": 265,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 5455.0
+      },
+      "visual": {
+        "x": 265,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 42525.0
+      },
+      "visual": {
+        "x": 265,
+        "y": 74,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 265,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 267,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_H1",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 267,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CRATIO",
+      "type": "switch_res",
+      "properties": {
+        "label": "Ratio",
+        "steps": "1:1|2:1|3:1|5:1|10:1|20:1",
+        "select": "1",
+        "throws": "6",
+        "stepsNote": "F760X-RS spec sheet (barryrudolph.com compexspecs.pdf); taps set by render (slope 2-10 dB over threshold); 20:1 is the 10:1 tap, the FET law tops out near 9:1"
+      },
+      "values": {},
+      "visual": {
+        "x": 276,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CRATIO_W1",
+      "type": "net_label",
+      "properties": {
+        "name": "CRATIO_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 278,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CATK_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "CATK_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 171,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CATK_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "CATK_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 167,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CATK_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 130.0
+      },
+      "visual": {
+        "x": 266,
+        "y": 110,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CATK_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2380.0
+      },
+      "visual": {
+        "x": 268,
+        "y": 110,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CATK_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 24880.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 110,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CATK_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "CATK_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 274,
+        "y": 108,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CATK",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compress Attack",
+        "steps": "250 us|2.5 ms|25 ms",
+        "select": "1",
+        "throws": "3",
+        "stepsNote": "F760X-RS spec sheet (barryrudolph.com compexspecs.pdf); R + CRA on CCT 1 uF gives each time constant"
+      },
+      "values": {},
+      "visual": {
+        "x": 268,
+        "y": 114,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CATK_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "CATK_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 270,
+        "y": 116,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREL_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "CREL_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 190,
+        "y": 85,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREL_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "CREL_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 190,
+        "y": 89,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000.0
+      },
+      "visual": {
+        "x": 266,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 26000.0
+      },
+      "visual": {
+        "x": 268,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 76000.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 176000.0
+      },
+      "visual": {
+        "x": 272,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 376000.0
+      },
+      "visual": {
+        "x": 274,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 776000.0
+      },
+      "visual": {
+        "x": 276,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1576000.0
+      },
+      "visual": {
+        "x": 278,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 3176000.0
+      },
+      "visual": {
+        "x": 280,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREL_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "CREL_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 284,
+        "y": 124,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "CREL",
+      "type": "switch_res",
+      "properties": {
+        "label": "Compress Release",
+        "steps": "25 ms|50 ms|100 ms|200 ms|400 ms|800 ms|1.6 s|3.2 s",
+        "select": "4",
+        "throws": "8",
+        "stepsNote": "F760X-RS spec sheet (barryrudolph.com compexspecs.pdf); R + CRR on CCT 1 uF gives each time constant"
+      },
+      "values": {},
+      "visual": {
+        "x": 273,
+        "y": 130,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_CREL_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "CREL_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 275,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RX7_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "RX7_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 184,
+        "y": 235,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RX7_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "RX7_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 180,
+        "y": 235,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RX7_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 13.3
+      },
+      "visual": {
+        "x": 266,
+        "y": 142,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RX7_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1333.0
+      },
+      "visual": {
+        "x": 268,
+        "y": 142,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RX7_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 26667.0
+      },
+      "visual": {
+        "x": 270,
+        "y": 142,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RX7_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "RX7_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 274,
+        "y": 140,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RX7",
+      "type": "switch_res",
+      "properties": {
+        "label": "Expander Attack",
+        "steps": "20 us|2 ms|40 ms",
+        "select": "1",
+        "throws": "3",
+        "stepsNote": "F760X-RS spec sheet (barryrudolph.com compexspecs.pdf); R on CX2 1.5 uF gives each time constant"
+      },
+      "values": {},
+      "visual": {
+        "x": 268,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RX7_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "RX7_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 270,
+        "y": 148,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [
@@ -5289,6 +6097,314 @@
         {
           "x": 67,
           "y": 201
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 8
+        },
+        {
+          "x": 271,
+          "y": 8
+        },
+        {
+          "x": 271,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 12
+        },
+        {
+          "x": 273,
+          "y": 12
+        },
+        {
+          "x": 273,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 16
+        },
+        {
+          "x": 275,
+          "y": 16
+        },
+        {
+          "x": 275,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 20
+        },
+        {
+          "x": 277,
+          "y": 20
+        },
+        {
+          "x": 277,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 24
+        },
+        {
+          "x": 279,
+          "y": 24
+        },
+        {
+          "x": 279,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 28
+        },
+        {
+          "x": 281,
+          "y": 28
+        },
+        {
+          "x": 281,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 32
+        },
+        {
+          "x": 283,
+          "y": 32
+        },
+        {
+          "x": 283,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 36
+        },
+        {
+          "x": 285,
+          "y": 36
+        },
+        {
+          "x": 285,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 40
+        },
+        {
+          "x": 287,
+          "y": 40
+        },
+        {
+          "x": 287,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 44
+        },
+        {
+          "x": 289,
+          "y": 44
+        },
+        {
+          "x": 289,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 48
+        },
+        {
+          "x": 291,
+          "y": 48
+        },
+        {
+          "x": 291,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 88
+        },
+        {
+          "x": 271,
+          "y": 88
+        },
+        {
+          "x": 271,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 84
+        },
+        {
+          "x": 273,
+          "y": 84
+        },
+        {
+          "x": 273,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 80
+        },
+        {
+          "x": 275,
+          "y": 80
+        },
+        {
+          "x": 275,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 76
+        },
+        {
+          "x": 277,
+          "y": 76
+        },
+        {
+          "x": 277,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 72
+        },
+        {
+          "x": 279,
+          "y": 72
+        },
+        {
+          "x": 279,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 265,
+          "y": 72
+        },
+        {
+          "x": 281,
+          "y": 72
+        },
+        {
+          "x": 281,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 266,
+          "y": 108
+        },
+        {
+          "x": 272,
+          "y": 108
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 266,
+          "y": 124
+        },
+        {
+          "x": 282,
+          "y": 124
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 266,
+          "y": 140
+        },
+        {
+          "x": 272,
+          "y": 140
         }
       ]
     }

@@ -1,18 +1,12 @@
 # LiveWDF
 
-[![Tests](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml) [![Nightly](https://github.com/Yahiake/LiveWDF/workflows/Nightly/badge.svg)](https://github.com/Yahiake/LiveWDF/actions/workflows/nightly.yml)
+[![Tests](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Yahiake/LiveWDF/actions/workflows/tests.yml) [![Beta](https://github.com/Yahiake/LiveWDF/workflows/Beta/badge.svg)](https://github.com/Yahiake/LiveWDF/actions/workflows/beta.yml)
 
 **An open-source, real-time Wave Digital Filter circuit simulator for audio.**
 
-LiveWDF simulates real circuits from their schematics, part by part: pedals, amps and studio gear. **LiveWDF Rig** plays them as one chain, as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi, and as an Android app that can play through a USB audio interface.
+LiveWDF simulates real circuits from their schematics, part by part: pedals, amps and studio gear. **LiveWDF Rig** plays them as one chain, as a standalone app and a VST3 plugin on Windows, macOS, Linux and Raspberry Pi.
 
 ![LiveWDF Rig on the desktop: the chain from gate to reverb, with the Hiwatt DR103 amp open below it](docs/assets/screens/rig-desktop.webp)
-
-<p>
-  <img src="docs/assets/screens/rig-phone.webp" width="240" alt="The Rig chain on a phone">
-  <img src="docs/assets/screens/amp-phone.webp" width="240" alt="The amp page on a phone">
-  <img src="docs/assets/screens/picker-phone.webp" width="240" alt="The device picker on a phone">
-</p>
 
 <p>
   <img src="docs/assets/screens/picker-desktop.webp" width="49%" alt="The device picker with drawn pedals and a CPU bar per device">
@@ -22,15 +16,23 @@ LiveWDF simulates real circuits from their schematics, part by part: pedals, amp
 What's in the Rig:
 
 - A chain of gate, wah, compressor, drive, distortion, amp, modulation, EQ, cab, delay and reverb. Drag blocks to reorder them, or into the amp's effects loop.
-- About 120 modelled devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
-- Factory rig presets by player and band, your own, and on the desktop four quick rigs to switch between.
+- 33 amps, 52 pedals and effects and 40 studio devices, each drawn in the picker with its CPU cost. The Delay slot also has a Digital and a Tape Echo.
+- Factory rig presets by player and band, your own, and four quick rigs to switch between.
 - A tuner, and Preview, Fast and Accurate modes to trade CPU for detail.
-- Full or Lite power amp, where Lite is a fitted copy that costs far less CPU.
+- A Full, Auto or Lite switch per block, the Preview configuration. Lite is a fitted copy that costs far less CPU. It applies in Preview only: Fast and Accurate play every block Full, and exports never use a Lite.
 - Cab and reverb impulse responses.
 
 The [LiveWDF website](https://yahiake.github.io/LiveWDF/) has the details: the [guide](https://yahiake.github.io/LiveWDF/guide.html), [how it works](https://yahiake.github.io/LiveWDF/how-it-works.html), [optimizations and decisions](https://yahiake.github.io/LiveWDF/optimizations.html) and the searchable [factory preset catalogue](https://yahiake.github.io/LiveWDF/#presets).
 
-The nightly workflow builds LiveWDF Rig, the single-circuit plugin and the editor for Windows, macOS and Linux. Find nightly builds under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+Download the [latest stable release](https://github.com/Yahiake/LiveWDF/releases/latest) of LiveWDF Rig, the single-circuit plugin and the editor. It has a setup.exe and zip for Windows x64 and arm64, a pkg and zip for macOS arm64 and x86_64, and a deb and zip for Linux x86_64, aarch64 and armv6 (Raspberry Pi), plus an rpm and an Arch package. SHA256SUMS lists the checksums. Nightly builds are under prereleases on [GitHub Releases](https://github.com/Yahiake/LiveWDF/releases).
+
+On Ubuntu, Debian and Raspberry Pi OS, install it with apt instead:
+
+```sh
+sudo curl -fsSLo /etc/apt/keyrings/livewdf-archive-keyring.gpg https://jopdorp.github.io/livewdf-apt/livewdf-archive-keyring.gpg
+echo "deb [signed-by=/etc/apt/keyrings/livewdf-archive-keyring.gpg] https://jopdorp.github.io/livewdf-apt stable main" | sudo tee /etc/apt/sources.list.d/livewdf.list
+sudo apt update && sudo apt install livewdf
+```
 
 ![The Fuzz Face schematic in the editor, then the factory preset browser and Fuzz Factory in the VST3 plugin](media/livewdf.gif)
 
@@ -65,13 +67,12 @@ LiveWDF is open source and under active development.
 
 The C++ simulation core builds and its test suite passes. Some tests can also compare results against ngspice, when it is installed.
 
-The editor and audio plugin are still being worked on, and their builds have not yet been fully confirmed across platforms.
 
 **Contributions, testing, bug reports and ideas are welcome.** There is still a lot to build, and the project would benefit from people interested in working on it.
 
 ## Getting started
 
-For now, the simulation core is the part you can build and test reliably.
+This builds the simulation core and runs its tests. To just use LiveWDF, download a [release](https://github.com/Yahiake/LiveWDF/releases/latest).
 
 ### Requirements
 
@@ -128,7 +129,7 @@ cmake --build build/core
 ctest --test-dir build/core --output-on-failure
 ```
 
-To build Rig, the plugin and the editor the way the nightly does:
+To build Rig, the plugin and the editor the way the beta does:
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF
@@ -136,6 +137,14 @@ cmake --build build --config Release --parallel 4 --target LiveWDF_Plugin_VST3 L
 ```
 
 The first build may take several minutes. The [circuit regression suite](tests/regression/README.md) requires Python 3.8 or newer and compares saved waveforms, control motion, and ngspice responses. Tests that run ngspice directly are skipped when it is unavailable.
+
+### CI
+
+A pull request into main runs what its files need: docs alone run nothing, schematics and fixtures build on Linux
+and audit the devices they change, workflow and packaging files get actionlint, and anything else builds and tests on
+Linux, macOS and Windows. A push to main runs that light set, with the live run of saved sessions for information.
+Staging and `release/**` run everything, every factory device audited and the live run blocking, and a staging push
+that passes publishes the beta. The `ci-ok` check passes when every job the change needed passed.
 
 ### LiveWDF VST3 in Carla
 
@@ -164,8 +173,8 @@ Found a bug? Have an idea? Want to work on something? Open an issue or join the 
 
 ## License
 
-LiveWDF is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+The desktop apps and plugins are licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
 
-Android and iOS apps and hardware products using this code are not covered by it, see [LICENSE-MOBILE.md](LICENSE-MOBILE.md).
+Any Android or iOS app and any hardware product using this code is not covered by it, and only Yahiake and jopdorp may ship one, see [LICENSE-MOBILE.md](LICENSE-MOBILE.md).
 
 Third-party dependencies and their respective licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

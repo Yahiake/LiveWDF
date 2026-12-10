@@ -44,7 +44,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -307,13 +309,14 @@
       "id": "POT1",
       "properties": {
         "label": "TONE",
-        "taper": "Linear",
-        "taperNote": "Cerutti TS-808 redraw: 20KG tone, was 10k: now 20k; inverting-input end = CW = brighter; G kept Linear"
+        "taper": "W",
+        "taperNote": "Cerutti TS-808 redraw: 20k tone, Ibanez's S/W taper (symmetric, flat in the middle; Electric Druid, ElectroSmash) as the W law, taperMid .15 per half; inverting-input end = CW = brighter"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 20000
+        "totalR": 20000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": true,
@@ -392,7 +395,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -483,6 +488,13 @@
     "outputNode": "out"
   },
   "name": "Ibanez TS808",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "diode": "10%",
+    "pot": "20% unif",
+    "res": "5% gauss2",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

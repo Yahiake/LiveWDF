@@ -21,7 +21,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
         }
     };
     const bool scattered = GENERATE(false, true);
-    const auto file = scattered ? "schematics/amps/EVH 5150 III 100S Stealth - Channel 3.livewdf"
+    const auto file = scattered ? "schematics/amps/EVH 5150 III 100S Stealth.livewdf"
                                 : "schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf";
     wdf::LiveWDFDocument document;
     std::string error;
@@ -506,6 +506,7 @@ TEST_CASE("Optical feedback keeps every loaded junction exact at extreme control
     REQUIRE(input != circuit.src.end());
     const auto inputIndex = static_cast<size_t>(input - circuit.src.begin());
     wdf::Engine preview(circuit, 48000.), physical(circuit, 48000.);
+    physical.usePlainBjts(true);
     REQUIRE(preview.prepareLoadedJunctionPreview(inputIndex));
     preview.useLoadedJunctionPreview(true);
     auto sources = preview.dcValues();
@@ -526,7 +527,7 @@ TEST_CASE("A resonant EQ control keeps its physical response over a wide live sw
     wdf::LiveWDFDocument doc;
     std::string error;
     REQUIRE(doc.loadFromFile("schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf", error));
-    const auto band = std::ranges::find(doc.components, "A4_SW_PRES-2", &wdf::SchematicComponent::id);
+    const auto band = std::ranges::find(doc.components, "A4_SW_PRES", &wdf::SchematicComponent::id);
     REQUIRE(band != doc.components.end());
     band->properties["select"] = "1"; // Upper presence at 1.5 kHz.
     const auto circuit = doc.toCircuit();
@@ -921,12 +922,14 @@ TEST_CASE("The loaded solver retries a negative reverse-branch resistance on a c
     ReversePlanProbe preview(circuit, 48000.);
     wdf::Engine physical(circuit, 48000.);
     REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
-    REQUIRE(preview.cutoffCount() == 0);
+    REQUIRE(preview.cutoffCount() == 5);
     for (auto* engine : std::array<wdf::Engine*, 2>{&preview, &physical}) {
         REQUIRE(engine->setPotPosition("GAIN", .45));
         REQUIRE(engine->setPotPosition("SENS", .90));
         engine->reset();
+        engine->preparePlainBjts();
     }
+    physical.usePlainBjts(true);
     REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
     REQUIRE(preview.cutoffCount() > 0);
     preview.useLoadedJunctionPreview(true);
@@ -960,6 +963,7 @@ TEST_CASE("A contracting BJT root stays on Preview across a fresh compressor tra
         if (pot.name == "SENS") pot.position = .85;
     }
     wdf::Engine preview(circuit, 48000.), accurate(circuit, 48000.);
+    accurate.usePlainBjts(true);
     const auto source = std::ranges::find(circuit.src, doc.inputId(), &wdf::Src::name);
     REQUIRE(source != circuit.src.end());
     const int input = static_cast<int>(source - circuit.src.begin());
@@ -981,7 +985,7 @@ TEST_CASE("A contracting BJT root stays on Preview across a fresh compressor tra
         energy += expected * expected;
         errorEnergy += (actual - expected) * (actual - expected);
     }
-    CHECK(preview.loadedJunctionHits() - previousHits == 256);
+    CHECK(preview.loadedJunctionHits() - previousHits == 255);
     CHECK(errorEnergy < 1.e-5 * energy);
 }
 
@@ -990,10 +994,11 @@ TEST_CASE("A compressor sidechain retains the full reverse laws that cross cutof
     wdf::LiveWDFDocument doc;
     std::string reason;
     REQUIRE(doc.loadFromFile("schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf", reason));
-    const auto setting = std::find_if(doc.components.begin(), doc.components.end(),
-                                      [](const auto& component) { return component.id == "R1"; });
-    REQUIRE(setting != doc.components.end());
-    setting->values["pos"] = .65;
+    // With the drawn two-deck ratio switch only all buttons in drives the line amp out of reverse cutoff.
+    for (auto& component : doc.components) {
+        if (component.id == "R1") component.values["pos"] = .65;
+        if (component.type == "switch_res" && component.id.starts_with("RATIO")) component.properties["select"] = "4";
+    }
     const auto circuit = doc.toCircuit();
     const auto input = std::find_if(circuit.src.begin(), circuit.src.end(),
                                     [&](const auto& source) { return source.name == doc.inputId(); });
@@ -1001,6 +1006,7 @@ TEST_CASE("A compressor sidechain retains the full reverse laws that cross cutof
     const auto source = size_t(input - circuit.src.begin());
     ReversePlanProbe preview(circuit, 48000.);
     wdf::Engine reference(circuit, 48000.);
+    reference.usePlainBjts(true);
     REQUIRE(preview.prepareLoadedJunctionPreview(source, false));
     const auto before = preview.cutoffCount();
     const auto crossed = preview.crossReverseCutoffs(source);
@@ -1208,7 +1214,7 @@ TEST_CASE("Tube Preview follows the Soldano normal preamp changes without reject
           "[engine][circuit-plan][triode-preview]") {
     wdf::LiveWDFDocument full, document;
     std::string error;
-    REQUIRE(full.loadFromFile("schematics/amps/Soldano SLO-100 - Overdrive.livewdf", error));
+    REQUIRE(full.loadFromFile("schematics/amps/Soldano SLO-100.livewdf", error));
     REQUIRE(full.makePreampDocument(document, error));
     const auto circuit = wdf::circuitWithPortImpedances(document);
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);

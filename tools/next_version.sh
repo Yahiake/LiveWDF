@@ -1,8 +1,9 @@
 #!/bin/sh
-# Prints the version after the highest vX.Y.Z tag in HEAD's history: `patch` for a nightly, `minor` or `major` for a release.
+# Prints the version after the highest vX.Y.Z tag in the repository, release branches included: `patch`, `minor` or `major`. Only releases make vX.Y.Z tags;
+# a beta is the upcoming patch, built under that number on the rolling `beta` tag so a release can promote it.
 # Before the first tag it counts from the version in CMakeLists.txt.
 set -e
-last=$(git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+last=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
 [ -n "$last" ] || last=$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
 IFS=. read -r major minor patch <<EOV
 ${last#v}

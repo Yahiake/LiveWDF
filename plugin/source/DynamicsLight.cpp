@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 namespace livewdf {
@@ -49,7 +50,9 @@ bool DynamicsLight::load(const std::string& json, double rate) {
     std::string error;
     if (!wdf::json::Value::parse(json, root, error) || root["format"].asString("") != "livewdf-dynamics-light")
         return false;
-    DynamicsLight next;
+    // On the heap: it holds a power-amp model of hundreds of KB and macOS gives worker threads 512 KB of stack.
+    const auto owned = std::make_unique<DynamicsLight>();
+    auto& next = *owned;
     for (const auto& id : root["removed"].arrVal)
         next.removed.push_back(id.asString(""));
     next.controlPart = root["control"]["part"].asString("");
@@ -178,6 +181,11 @@ int DynamicsLight::knobIndex(const std::string& name) const noexcept {
     return layer < 0 ? -1 : static_cast<int>(laws_.size()) + layer;
 }
 
+int DynamicsLight::switchKnobIndex(const std::string& name, int throws) const noexcept {
+    const int law = knobIndex(name);
+    return law >= 0 && law < static_cast<int>(laws_.size()) && laws_[static_cast<size_t>(law)].points == throws ? law : -1;
+}
+
 void DynamicsLight::setKnob(int index, float position) noexcept {
     if (index >= static_cast<int>(laws_.size())) {
         layers_.setKnob(index - static_cast<int>(laws_.size()), position);
@@ -222,7 +230,7 @@ double DynamicsLight::Biquad::settle(double x) noexcept {
     return y;
 }
 
-double DynamicsLight::process(double input) noexcept {
+double DynamicsLight::rectify(double input) noexcept {
     // The sense pin starts at its operating point, not at zero: settle the filters there so the first samples
     // do not read a step and open the gain element before anything plays.
     if (!settled_ && input != 0.) {
@@ -232,7 +240,10 @@ double DynamicsLight::process(double input) noexcept {
     const double driven = gain_ * peak_.process(highPass_.process(input));
     const double clipped = clip_ * std::tanh(driven / clip_);
     const double over = (std::sqrt(clipped * clipped + 1.e-8) - diode_) * sharpness_;
-    const double rectified = (over > 30. ? over : std::log1p(std::exp(over))) / sharpness_;
+    return (over > 30. ? over : std::log1p(std::exp(over))) / sharpness_;
+}
+
+double DynamicsLight::follow(double rectified) noexcept {
     level_ += (rectified > level_ ? attackMix_ : releaseMix_) * (rectified - level_);
     double control = quiescent_;
     for (size_t j = 0; j < knots_.size(); ++j) {

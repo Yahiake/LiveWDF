@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
@@ -55,6 +56,13 @@ struct SchematicComponent {
 
     VisualPlacement visual;
 };
+
+/// A part's `channel`: "R" for the right lane's `in` or `out` of a stereo netlist, "both" for a part the two lanes
+/// of a linked stereo unit share.
+inline bool onChannel(const SchematicComponent& part, const char* channel) {
+    const auto it = part.properties.find("channel");
+    return it != part.properties.end() && it->second == channel;
+}
 
 // ---------------------------------------------------------------------------
 // A source's mode: DC or AC.
@@ -111,7 +119,7 @@ inline std::vector<std::string> sourceValueKeys(SourceMode mode) {
 inline constexpr double kSpdtClosedOhms = 0.01;
 inline constexpr double kSpdtOpenOhms = 1.0e9;
 inline constexpr int kMinSwitchThrows = 2;
-inline constexpr int kMaxSwitchThrows = 8;
+inline constexpr int kMaxSwitchThrows = 16;
 
 inline int switchResThrowCount(const SchematicComponent& part) {
     const auto it = part.properties.find("throws");
@@ -137,6 +145,22 @@ inline int switchResPosition(const SchematicComponent& part) {
 
 inline std::string switchResThrowPin(int position) {
     return "out" + std::string(1, static_cast<char>('A' + position));
+}
+
+/// The throw whose contact `position` closes. A selector standing in for toggles (`toggles`) wires several throws to
+/// each net an old toggle throw was on; those throws are one contact, the first on the net, so each net leaks once
+/// as it did through the toggles instead of once per open throw.
+inline int switchResContact(const SchematicComponent& part, int position) {
+    if (!part.properties.contains("toggles"))
+        return position;
+    const auto net = [&](int throwIndex) {
+        const auto it = part.pins.find(switchResThrowPin(throwIndex));
+        return it != part.pins.end() ? it->second : std::string();
+    };
+    int first = 0;
+    while (first < position && (net(first).empty() || net(first) != net(position)))
+        ++first;
+    return first;
 }
 
 /// True when a `switch_res` is on throw B.
@@ -216,13 +240,7 @@ struct ProbeMarker {
 inline constexpr int kLiveWDFVersion = 3;
 
 inline bool validNetLabelName(const std::string& name, const std::string& groundName = "0") {
-    if (name.empty() || name == groundName || name == "in" || name == "out")
-        return false;
-    if (name[0] != 'n' || name.size() == 1)
-        return true;
-    return !std::all_of(name.begin() + 1, name.end(), [](char c) {
-        return c >= '0' && c <= '9';
-    });
+    return !name.empty() && name != groundName && name != "in" && name != "out";
 }
 
 /// A part of the sheet that can play a Light model instead of being solved. Parts join it by
@@ -236,6 +254,12 @@ struct ProfileSection {
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
     std::map<std::string, int> when{};  // switch label -> throw the model was fitted at; none: the drawn throws
+    // A tremolo the Lite plays beside it, fitted with it off: the parts `sw` gates plus `parts` run exactly, and `gain` (an
+    // LDR shunting a pot's wiper, or part:pin at a grid biased from the rail `bias`) sets the gain at the cut.
+    struct Tremolo {
+        std::string sw, gain, bias;
+        std::vector<std::string> parts;
+    } tremolo{};
     // Found at load, never saved: members when no part names the section, the ungated switches
     // inside (fitted per position, each a discrete knob), and why a Lite buys little or was refused.
     std::vector<std::string> parts{}, switches{};
@@ -256,6 +280,12 @@ struct LiveWDFDocument {
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.
     double previewPadDb = 0.;
     static constexpr bool validPreviewPadDb(double db) noexcept { return db >= 0. && db <= 24.; }
+    // The factor the card plays at on a 44.1 or 48 kHz host unless its player picks another: its top end warps at 1x.
+    int oversampling = 1;
+    /// Part tolerances by part type or `type.param`, drawn per unit; see `format/Unit.h`.
+    std::map<std::string, std::string> tolerances;
+    /// The unit this copy plays, as `withUnit` made it; 0 is the drawn device. Its engines keep no DC start of their own.
+    std::uint64_t unit = 0;
 
     // Standard I/O Nodes
     //
@@ -307,42 +337,48 @@ struct LiveWDFDocument {
     // a hand-written file looks like.
     // -------------------------------------------------------------------------
 
-    /// The component of type `type`, or nullptr when the sheet has none.
-    const SchematicComponent* terminal(const std::string& type) const {
+    /// The component of type `type` on the left (or only) lane, or on the
+    /// right lane, or nullptr when the sheet has none.
+    const SchematicComponent* terminal(const std::string& type, bool right = false) const {
         for (const auto& comp : components)
-            if (comp.type == type)
+            if (comp.type == type && onChannel(comp, "R") == right)
                 return &comp;
         return nullptr;
     }
 
     /// The net the audio enters: the Input terminal's pin, or the fallback
     /// name when the sheet has no Input terminal.
-    std::string inputNet() const {
-        if (const auto* in = terminal("in")) {
+    std::string inputNet(bool right = false) const {
+        if (const auto* in = terminal("in", right)) {
             const auto it = in->pins.find("sig");
             if (it != in->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return inputNode;
+        return right ? std::string{} : inputNode;
     }
 
     /// The net the audio leaves: the Output terminal's pin, or the fallback
     /// name when the sheet has no Output terminal.
-    std::string outputNet() const {
-        if (const auto* out = terminal("out")) {
+    std::string outputNet(bool right = false) const {
+        if (const auto* out = terminal("out", right)) {
             const auto it = out->pins.find("sig");
             if (it != out->pins.end() && !it->second.empty())
                 return it->second;
         }
-        return outputNode;
+        return right ? std::string{} : outputNode;
     }
 
     /// The id of the Input terminal, or "" when the sheet has none. The plugin
     /// needs it because the Input converts to a *source* named after it, and a
     /// source is what the engine drives.
-    std::string inputId() const {
-        const auto* in = terminal("in");
+    std::string inputId(bool right = false) const {
+        const auto* in = terminal("in", right);
         return in ? in->id : std::string{};
+    }
+
+    /// A sheet whose parts after a stereo unit's link point carry `channel: both` can play as the linked unit.
+    bool linkable() const {
+        return std::ranges::any_of(components, [](const auto& part) { return onChannel(part, "both"); });
     }
 
     /// The parts that are joined to nothing at all -- an island.
@@ -522,7 +558,7 @@ struct LiveWDFDocument {
             const auto labelName = comp.properties.find("name");
             if (labelName == comp.properties.end() || !validNetLabelName(labelName->second, groundNode))
                 warnings.emplace_back(comp.id, "Net label " + comp.id +
-                    " needs a name other than ground, in, out, or n<digits>");
+                    " needs a name other than ground, in, or out");
             else if (counts[labelName->second] == 1)
                 warnings.emplace_back(comp.id, "Net label '" + labelName->second + "' occurs only once");
         }
@@ -677,23 +713,33 @@ struct LiveWDFDocument {
     /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
     std::vector<ProfileSection> detectedSections() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
-    /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit.
+    /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit; on a selector
+    /// with more throws `enabledAt` names the ones it plays on ("0|2").
     bool partEnabled(const SchematicComponent& part) const;
     /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
     /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
     /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at, or at the
-    /// throw the section's `when` names.
+    /// throw the section's `when` names. A tremolo's parts play beside the Lite, so its switch may be on.
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
-    /// Sections without a fingerprint take the one of the same section in `drawn`, the circuit their Lites were fitted on.
-    void fingerprintSectionsAs(const LiveWDFDocument& drawn);
+    /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
+    /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself; a selector once drawn as
+    /// toggles takes its position from the old ids its `toggles` names per position, the empty one for all off
+    /// ("|SW-2|SW-3", "|CHAN|BANK|BANK+CHAN").
+    void followFactory(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
-    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error) const;
+    /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp
+    /// split at its loop hands over the preamp's volts and plays at the whole amp's level.
+    bool makePowerAmpDocument(LiveWDFDocument& powerAmp, std::string& error, bool positionLevel = true) const;
     /// The drawing without a dynamics device's heavy sidechain, with a rail on its gain element's control pin.
     bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
                                    int controlPin, double volts, const std::string& railId,
                                    LiveWDFDocument& light, std::string& error) const;
+    /// Both lanes of a linked stereo unit as one netlist, the way the hardware links them: every part but rails
+    /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
+    /// rails and ground are on. The copy's `in` and `out` are the right channel's.
+    LiveWDFDocument linkedStereo() const;
 
     /// One source's AC settings: how big the swing is, and how fast it moves.
     struct SourceAc {

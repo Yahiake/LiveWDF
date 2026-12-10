@@ -154,15 +154,16 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 90,
+        "rotation": 0,
         "x": 10,
-        "y": 26
+        "y": 80
       }
     },
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -233,12 +234,15 @@
       "id": "Volume",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OR100 trace: 1M LOG; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -256,15 +260,16 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 90,
-        "x": 36,
-        "y": 22
+        "rotation": 0,
+        "x": 90,
+        "y": 80
       }
     },
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -349,7 +354,8 @@
       "id": "Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -395,7 +401,8 @@
       "id": "Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -503,7 +510,8 @@
       "id": "Feedback driver",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -633,7 +641,8 @@
       "id": "Cathodyne",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -926,7 +935,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 917.94638,
-        "powerAmpFullScaleVolts": 770.90053,
+        "powerAmpFullScaleVolts": 850.99982,
         "previewTrim": 0.9999999,
         "powerAmpPreviewTrim": 1.0
       },
@@ -1204,6 +1213,842 @@
         "x": 200,
         "y": 38
       }
+    },
+    {
+      "id": "NL Input 1",
+      "properties": {
+        "name": "Input"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 10,
+        "y": 26
+      }
+    },
+    {
+      "id": "NL V1 Grid 2",
+      "properties": {
+        "name": "V1 Grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 14,
+        "y": 26
+      }
+    },
+    {
+      "id": "NL Input 3",
+      "properties": {
+        "name": "Input"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 12,
+        "y": 82
+      }
+    },
+    {
+      "id": "NL Input Junction 4",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 12,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Vol Wiper 5",
+      "properties": {
+        "name": "Vol Wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 40,
+        "y": 22
+      }
+    },
+    {
+      "id": "NL Vol Top 6",
+      "properties": {
+        "name": "Vol Top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 36,
+        "y": 22
+      }
+    },
+    {
+      "id": "NL Vol Wiper 7",
+      "properties": {
+        "name": "Vol Wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 92,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Bright Pole 8",
+      "properties": {
+        "name": "Bright Pole"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 92,
+        "y": 82
+      }
+    },
+    {
+      "id": "Stage Studio V1 grid",
+      "properties": {
+        "label": "Stage/Studio",
+        "steps": "Stage 1|Stage 2|Studio 1|Studio 2",
+        "select": "0",
+        "throws": "4"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 80
+      }
+    },
+    {
+      "id": "NL V1 Grid 9",
+      "properties": {
+        "name": "V1 Grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 82
+      }
+    },
+    {
+      "id": "NL Input Junction 10",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 59,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Input Junction 11",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 61,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Depth Wiper 12",
+      "properties": {
+        "name": "Depth Wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 63,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Depth Wiper 13",
+      "properties": {
+        "name": "Depth Wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 65,
+        "y": 78
+      }
+    },
+    {
+      "id": "Stage Studio volume",
+      "properties": {
+        "label": "Stage/Studio",
+        "steps": "Stage 1|Stage 2|Studio 1|Studio 2",
+        "select": "0",
+        "throws": "4"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": 80
+      }
+    },
+    {
+      "id": "NL Vol Top 14",
+      "properties": {
+        "name": "Vol Top"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 82
+      }
+    },
+    {
+      "id": "NL Stage Bright 15",
+      "properties": {
+        "name": "Stage Bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 71,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Stage Bright 16",
+      "properties": {
+        "name": "Stage Bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 73,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Studio Feedback 17",
+      "properties": {
+        "name": "Studio Feedback"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 75,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Studio Feedback 18",
+      "properties": {
+        "name": "Studio Feedback"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 77,
+        "y": 78
+      }
+    },
+    {
+      "id": "Stage Studio bright",
+      "properties": {
+        "label": "Stage/Studio",
+        "steps": "Stage 1|Stage 2|Studio 1|Studio 2",
+        "select": "0",
+        "throws": "4"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 80
+      }
+    },
+    {
+      "id": "NL Bright Pole 19",
+      "properties": {
+        "name": "Bright Pole"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 86,
+        "y": 82
+      }
+    },
+    {
+      "id": "NL Stage Bright 20",
+      "properties": {
+        "name": "Stage Bright"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 83,
+        "y": 78
+      }
+    },
+    {
+      "id": "NL Studio Feedback 21",
+      "properties": {
+        "name": "Studio Feedback"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 87,
+        "y": 78
+      }
+    },
+    {
+      "id": "Depth",
+      "properties": {
+        "label": "Depth",
+        "steps": "1n|2n2|4n7|10n|47n|100n",
+        "select": "0",
+        "throws": "6"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Depth Wiper 22",
+      "properties": {
+        "name": "Depth Wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 22,
+        "y": 98
+      }
+    },
+    {
+      "id": "NL Depth 1n 23",
+      "properties": {
+        "name": "Depth 1n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 17,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 2n2 24",
+      "properties": {
+        "name": "Depth 2n2"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 4n7 25",
+      "properties": {
+        "name": "Depth 4n7"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 10n 26",
+      "properties": {
+        "name": "Depth 10n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 47n 27",
+      "properties": {
+        "name": "Depth 47n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 25,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 100n 28",
+      "properties": {
+        "name": "Depth 100n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 27,
+        "y": 94
+      }
+    },
+    {
+      "id": "C-Depth-1n",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Input Junction 29",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 36,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 1n 30",
+      "properties": {
+        "name": "Depth 1n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 36,
+        "y": 98
+      }
+    },
+    {
+      "id": "C-Depth-2n2",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2.2e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 40,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Input Junction 31",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 42,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 2n2 32",
+      "properties": {
+        "name": "Depth 2n2"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 42,
+        "y": 98
+      }
+    },
+    {
+      "id": "C-Depth-4n7",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Input Junction 33",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 4n7 34",
+      "properties": {
+        "name": "Depth 4n7"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 98
+      }
+    },
+    {
+      "id": "C-Depth-10n",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 52,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Input Junction 35",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 54,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 10n 36",
+      "properties": {
+        "name": "Depth 10n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 54,
+        "y": 98
+      }
+    },
+    {
+      "id": "C-Depth-47n",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 58,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Input Junction 37",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 47n 38",
+      "properties": {
+        "name": "Depth 47n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 60,
+        "y": 98
+      }
+    },
+    {
+      "id": "C-Depth-100n",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-07
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 64,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Input Junction 39",
+      "properties": {
+        "name": "Input Junction"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 66,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Depth 100n 40",
+      "properties": {
+        "name": "Depth 100n"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 66,
+        "y": 98
+      }
+    },
+    {
+      "id": "R-Studio-In",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 72,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Depth Wiper 41",
+      "properties": {
+        "name": "Depth Wiper"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Studio Mid 42",
+      "properties": {
+        "name": "Studio Mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 74,
+        "y": 98
+      }
+    },
+    {
+      "id": "C-Studio",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Studio Mid 43",
+      "properties": {
+        "name": "Studio Mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 80,
+        "y": 94
+      }
+    },
+    {
+      "id": "GND 44",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 78,
+        "y": 100
+      }
+    },
+    {
+      "id": "R-Studio-Feedback",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 84,
+        "y": 96
+      }
+    },
+    {
+      "id": "NL Studio Mid 45",
+      "properties": {
+        "name": "Studio Mid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 86,
+        "y": 94
+      }
+    },
+    {
+      "id": "NL Studio Feedback 46",
+      "properties": {
+        "name": "Studio Feedback"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 86,
+        "y": 98
+      }
     }
   ],
   "description": "Orange OR100 serial 94, from Soeren Poulsen's hand trace of the preamp: Stage input, V1a, Volume with its 150 pF bright cap, V1b and the passive Baxandall Bass and Treble, then the feedback driver with its 50 kΩ Boost on the cathode, the direct-coupled cathodyne and four EL34. The trace has no output stage, so the OR120 MkII rails, bias and transformer stand in. Source: https://el34world.com/charts/Schematics/files/Orange/Orange100.pdf",
@@ -1221,6 +2066,9 @@
     ]
   },
   "name": "Orange OR100",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

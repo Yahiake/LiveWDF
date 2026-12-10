@@ -33,7 +33,7 @@ grid-aligned starts that nobody had decided. Pools are made only with `tools/lit
 10. Switches stay at the positions the document ships with. The Lite is for those positions; a moved switch plays Full.
 
 ## The render
-11. The document is the one on `origin/integration/rig` (`git show`), never a working tree.
+11. The document is the one on `origin/main` (`git show`), never a working tree.
 12. Preview path: every render passes `--live-preview`. Never Accurate.
 13. Lite profiles off (`--power-profile off`, every lite switch on Full): the target is the exact circuit.
 14. Each piece is rendered from the circuit's settled state at its own knob setting (`--reset-every 32768` with a knob

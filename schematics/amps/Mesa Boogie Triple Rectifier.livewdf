@@ -84,7 +84,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -239,7 +240,9 @@
       "id": "RY3b",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -254,12 +257,14 @@
       "id": "Orange Gain",
       "properties": {
         "label": "Orange Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "3ch drawing: CH2 gain 250KA; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 250000.0
+        "pos": 0.5811999894823117,
+        "totalR": 250000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -286,12 +291,14 @@
       "id": "Red Gain",
       "properties": {
         "label": "Red Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "3ch drawing: CH3 gain 250KA; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 250000.0
+        "pos": 0.5811999894823117,
+        "totalR": 250000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -318,7 +325,9 @@
       "id": "RY3a",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -374,7 +383,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -500,7 +510,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -612,7 +623,8 @@
     {
       "id": "V3A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -682,7 +694,8 @@
     {
       "id": "V3B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -711,7 +724,9 @@
       "id": "RY4b",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -800,12 +815,15 @@
       "id": "Orange Bass",
       "properties": {
         "label": "Orange Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "3ch drawing: CH2 bass 1MA; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -836,12 +854,15 @@
       "id": "Orange Master",
       "properties": {
         "label": "Orange Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "3ch drawing: CH2 master 1MA; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -945,7 +966,9 @@
       "id": "RY7a",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1034,12 +1057,15 @@
       "id": "Red Bass",
       "properties": {
         "label": "Red Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "3ch drawing: CH3 bass 1MA; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1070,12 +1096,15 @@
       "id": "Red Master",
       "properties": {
         "label": "Red Master",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "3ch drawing: CH3 master 1MA; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 1000000.0
+        "pos": 0.5811999894823117,
+        "totalR": 1000000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1148,7 +1177,9 @@
       "id": "RY4a",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1227,7 +1258,8 @@
       "id": "V5B",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1242,7 +1274,8 @@
       "id": "V5A",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1482,7 +1515,9 @@
       "properties": {
         "label": "RED",
         "select": "0",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -2420,6 +2455,9 @@
     ]
   },
   "name": "Mesa Boogie Triple Rectifier",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

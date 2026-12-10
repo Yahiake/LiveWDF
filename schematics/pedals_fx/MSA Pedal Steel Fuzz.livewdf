@@ -1,0 +1,1026 @@
+{
+  "author": "LiveWDF User",
+  "category": "Fuzz",
+  "components": [
+    {
+      "id": "IN1",
+      "properties": {},
+      "type": "in",
+      "values": {
+        "externalDefaultOhms": 5900,
+        "externalMaxOhms": 150000,
+        "externalMinOhms": 100,
+        "referenceMillivoltsRms": 77.5
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 2,
+        "y": 10
+      }
+    },
+    {
+      "id": "POT1",
+      "properties": {
+        "label": "Attack",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": 13
+      }
+    },
+    {
+      "id": "C1",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 2.2000000000000002e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 18,
+        "y": 13
+      }
+    },
+    {
+      "id": "GND1",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": 19
+      }
+    },
+    {
+      "id": "R2",
+      "properties": {
+        "label": "R2"
+      },
+      "type": "res",
+      "values": {
+        "value": 18000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 26,
+        "y": 4
+      }
+    },
+    {
+      "id": "R3",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 560000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 10
+      }
+    },
+    {
+      "id": "C2",
+      "properties": {
+        "label": "C2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2000000000000002e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 15,
+        "y": 10
+      }
+    },
+    {
+      "id": "C4",
+      "properties": {
+        "label": "C4"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2000000000000002e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 40,
+        "y": 5
+      }
+    },
+    {
+      "id": "C5",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": -4
+      }
+    },
+    {
+      "id": "GND3",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 2
+      }
+    },
+    {
+      "id": "D1",
+      "properties": {
+        "model": "1N914",
+        "tol": "10% gauss3"
+      },
+      "type": "diode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 40,
+        "y": 12
+      }
+    },
+    {
+      "id": "D2",
+      "properties": {
+        "model": "1N914",
+        "tol": "10% gauss3"
+      },
+      "type": "diode",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 12
+      }
+    },
+    {
+      "id": "GND4",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 43,
+        "y": 18
+      }
+    },
+    {
+      "id": "R8",
+      "properties": {
+        "label": "R8"
+      },
+      "type": "res",
+      "values": {
+        "value": 100
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 49,
+        "y": -7
+      }
+    },
+    {
+      "id": "V1",
+      "properties": {
+        "mode": "DC"
+      },
+      "type": "src",
+      "values": {
+        "ac": 0,
+        "dc": 9,
+        "freq": 1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 52,
+        "y": -4
+      }
+    },
+    {
+      "id": "GND5",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 52,
+        "y": 2
+      }
+    },
+    {
+      "id": "POT2",
+      "properties": {
+        "label": "Volume",
+        "taper": "Linear"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 49,
+        "y": 8
+      }
+    },
+    {
+      "id": "GND6",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 49,
+        "y": 14
+      }
+    },
+    {
+      "id": "OUT1",
+      "properties": {},
+      "type": "out",
+      "values": {
+        "externalDefaultOhms": 1000000,
+        "externalMaxOhms": 1000000,
+        "externalMinOhms": 5000,
+        "fullScaleVolts": 2.06029
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 62,
+        "y": 8
+      }
+    },
+    {
+      "id": "GND7",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 26,
+        "y": 22
+      }
+    },
+    {
+      "id": "R1",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 150000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 16
+      }
+    },
+    {
+      "id": "R4",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 560000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 4
+      }
+    },
+    {
+      "id": "R5",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 18000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 43,
+        "y": -7
+      }
+    },
+    {
+      "id": "C3",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-11
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 40,
+        "y": -1
+      }
+    },
+    {
+      "id": "Q1",
+      "properties": {
+        "label": "",
+        "model": "2N2222"
+      },
+      "type": "bjt",
+      "values": {
+        "bf": 200,
+        "br": 3,
+        "is": 1e-14,
+        "nf": 1,
+        "nr": 1,
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 25,
+        "y": 13
+      }
+    },
+    {
+      "id": "Q2",
+      "properties": {
+        "label": "Q2",
+        "model": "2N3906"
+      },
+      "type": "bjt",
+      "values": {
+        "bf": 200,
+        "br": 4,
+        "is": 1e-14,
+        "nf": 1,
+        "nr": 1,
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 36,
+        "y": 9
+      }
+    },
+    {
+      "id": "R6",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 5100
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 12,
+        "y": 13
+      }
+    },
+    {
+      "id": "R7",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 47000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 56,
+        "y": 8
+      }
+    }
+  ],
+  "description": "The Boss Tone's third version with linear pots: a 2N2222A stage into a 2N3906 that the drawing leaves switched off, with Attack and Volume.",
+  "io": {
+    "groundNode": "0",
+    "inputNode": "in",
+    "outputNode": "out"
+  },
+  "name": "MSA Pedal Steel Fuzz",
+  "version": 3,
+  "tolerances": {
+    "pot": "20% unif"
+  },
+  "wires": [
+    {
+      "points": [
+        {
+          "x": 4,
+          "y": 10
+        },
+        {
+          "x": 5,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": 10
+        },
+        {
+          "x": 5,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 5,
+          "y": 15
+        },
+        {
+          "x": 5,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 14,
+          "y": 13
+        },
+        {
+          "x": 16,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 21,
+          "y": 12
+        },
+        {
+          "x": 21,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 20,
+          "y": 13
+        },
+        {
+          "x": 22,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 15,
+          "y": 8
+        },
+        {
+          "x": 15,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 21,
+          "y": 6
+        },
+        {
+          "x": 21,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": 6
+        },
+        {
+          "x": 26,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": 16
+        },
+        {
+          "x": 26,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": 12
+        },
+        {
+          "x": 37,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 46,
+          "y": -7
+        },
+        {
+          "x": 46,
+          "y": -6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 46,
+          "y": -2
+        },
+        {
+          "x": 46,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": 5
+        },
+        {
+          "x": 38,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 42,
+          "y": 5
+        },
+        {
+          "x": 49,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 43,
+          "y": 5
+        },
+        {
+          "x": 43,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 40,
+          "y": 10
+        },
+        {
+          "x": 40,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 40,
+          "y": 9
+        },
+        {
+          "x": 46,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 46,
+          "y": 9
+        },
+        {
+          "x": 46,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 40,
+          "y": 14
+        },
+        {
+          "x": 40,
+          "y": 15
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 40,
+          "y": 15
+        },
+        {
+          "x": 46,
+          "y": 15
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 46,
+          "y": 15
+        },
+        {
+          "x": 46,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 43,
+          "y": 15
+        },
+        {
+          "x": 43,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 51,
+          "y": -7
+        },
+        {
+          "x": 52,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": -7
+        },
+        {
+          "x": 52,
+          "y": -6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": -2
+        },
+        {
+          "x": 52,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 49,
+          "y": 10
+        },
+        {
+          "x": 49,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 49,
+          "y": 5
+        },
+        {
+          "x": 49,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": 8
+        },
+        {
+          "x": 54,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 15,
+          "y": 7
+        },
+        {
+          "x": 21,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 15,
+          "y": 19
+        },
+        {
+          "x": 26,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 21,
+          "y": 18
+        },
+        {
+          "x": 21,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 21,
+          "y": 13
+        },
+        {
+          "x": 21,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": 9
+        },
+        {
+          "x": 33,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": 19
+        },
+        {
+          "x": 37,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": -7
+        },
+        {
+          "x": 37,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": 2
+        },
+        {
+          "x": 40,
+          "y": 2
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 40,
+          "y": 2
+        },
+        {
+          "x": 40,
+          "y": 1
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 37,
+          "y": -4
+        },
+        {
+          "x": 40,
+          "y": -4
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 40,
+          "y": -4
+        },
+        {
+          "x": 40,
+          "y": -3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 21,
+          "y": -7
+        },
+        {
+          "x": 41,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 45,
+          "y": -7
+        },
+        {
+          "x": 47,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 21,
+          "y": 2
+        },
+        {
+          "x": 21,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 26,
+          "y": 2
+        },
+        {
+          "x": 26,
+          "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 15,
+          "y": 12
+        },
+        {
+          "x": 15,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 8,
+          "y": 13
+        },
+        {
+          "x": 10,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 8
+        },
+        {
+          "x": 60,
+          "y": 8
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "pots": [
+      "Attack",
+      "Volume"
+    ]
+  },
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "msa-pedal-steel-fuzz.json"
+      }
+    }
+  ]
+}

@@ -13,7 +13,7 @@
 
 namespace livewdf {
 
-// A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent miss.
+// A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent late or cut block, an amber one a helper take-over.
 // Under each ring the slots its thread plays, their circuits in its tooltip. A click lists every thread.
 class CpuMeterView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
@@ -54,7 +54,7 @@ public:
                 g.setFont(editor::Fonts::monoSemiBold(area.getWidth() * .32f));
                 g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
             }
-            // Red for a late callback; a helper's dot is the audio thread taking its stage back, in time.
+            // Red for a late callback or a Lite fallback; a helper's dot is the audio thread taking its stage back, in time.
             if (now - s.missAt < 3000.0) {
                 g.setColour(juce::Colour(i == 0 ? 0xFFE77870 : 0xFFE3B85E));
                 g.fillEllipse(juce::Rectangle<float>(4.0f, 4.0f).withCentre({area.getCentreX(), area.getBottom() - 2.0f}));
@@ -121,7 +121,7 @@ private:
                 s.hold = peak;
                 s.holdAt = now;
             }
-            if (const int misses = t.misses.load(); misses != s.seenMisses) {
+            if (const int misses = t.misses.load() + (i == 0 ? meter_.cuts.load() : 0); misses != s.seenMisses) {
                 s.missTimes.insert(s.missTimes.end(), static_cast<size_t>(misses - s.seenMisses), now);
                 s.seenMisses = misses;
                 s.missAt = now;

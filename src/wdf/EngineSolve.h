@@ -229,13 +229,14 @@ protected:
         std::vector<double> held, input, lastGrid;
     } pipe_;
 
-    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && loadedJunctionEnabled_; }
+    bool lampEnabled() const noexcept { return loadedJunctionEnabled_ || exactRoute(exact::lamp); }
+    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && lampEnabled(); }
 
     solver::NewtonContext makeNewtonContext() {
         return solver::NewtonContext{
             vv_, ii_, J_, F_, vOc_, lampFolded() ? lamp_.Z : Z_, lampFolded() ? lamp_.Zred : Zred_,
-            loadedJunctionEnabled_ && sharedNewtonColumns_.hasPackedResidual() ? &sharedNewtonColumns_ : nullptr,
-            loadedJunctionEnabled_ ? &triodeDomainTransfer_ : nullptr,
+            (loadedJunctionEnabled_ || exactRoute(exact::shared)) && sharedNewtonColumns_.hasPackedResidual() ? &sharedNewtonColumns_ : nullptr,
+            loadedJunctionEnabled_ || exactRoute(exact::triode) ? &triodeDomainTransfer_ : nullptr,
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
             redToActive_, activeRedCol_, Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
             bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
@@ -246,7 +247,9 @@ protected:
             jointLastIters_, jointLastTrials_, bestFn_, keptBest_, lastConverged_, lastResidual_,
             loadedJunctionEnabled_, triodePreviewEnabled_ && nPent_ > 0, modeTol_,
             loadedJunctionEnabled_ && blockCount_ == 0,
-            lampFolded() ? lamp_.frozen.data() : nullptr, deadline_
+            lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
+            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::pentode),
+            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows)
         };
     }
 
@@ -266,9 +269,11 @@ protected:
             runtimeBlockFallbacks_, runtimeBlockUsed_, lastConverged_,
             lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_,
             jfetFallbacks_, mosfetFallbacks_, gridLag_,
-            mixedAffineEnabled_ && (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_),
+            (mixedAffineEnabled_ || exactRoute(exact::mixed)) &&
+                (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_ || exactRoute(exact::mixed)),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_
+            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_,
+            exactRoute(exact::repair)
         };
     }
 
@@ -470,7 +475,7 @@ protected:
         // A lone op-amp has ports out, pos, neg and only output current.
         // Z[3] <= Z[6] gives negative feedback and Z[0] a passive load line.
         return K_ == 3 && nOpAmp_ == 1 && opAmps_.front().hasClassABOutput() &&
-               !opAmps_.front().softRails && Z_[0] >= 0.0 && Z_[3] <= Z_[6];
+               !opAmps_.front().outputResistanceEmbedded && !opAmps_.front().softRails && Z_[0] >= 0.0 && Z_[3] <= Z_[6];
     }
 
     /// Solve the root in block order, using the scalar closed form for a
@@ -521,7 +526,7 @@ protected:
         ctx.reductions = !adjusted;
         auto newtonCtx = makeNewtonContext();
         BlockView view = slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
-        if ((lamp_.period && loadedJunctionEnabled_) || !lamp_.alone.empty()) {
+        if ((lamp_.period && lampEnabled()) || !lamp_.alone.empty()) {
             const auto& skip = lamp_.alone.empty() ? lamp_.frozen : lamp_.alone;
             lamp_.order.clear();
             for (int s = 0; s < view.count; ++s)
@@ -676,108 +681,6 @@ protected:
         dearJointFallback_ = blockCount_ > 1 && ports * ports * ports > 8.0 * blockWork;
         prepareLinearReductions();
         compileZred();
-    }
-
-    /// Break a large coupled Newton block into one block per nonlinear device.
-    ///
-    /// This is not called by the stage experiment: per-device splitting was
-    /// measured at ~92 iterations/sample on the Mark IIC+ poweramp (the four
-    /// output pentodes are one strongly coupled SCC), so the stage partition
-    /// stays at the SCC level. Kept as the reference implementation for a
-    /// future partitioner that can prove a weaker coupling graph.
-    ///
-    /// The original SCC is usually the whole output stage; the per-device
-    /// blocks are then coupled only through the (linear) network, so repeated
-    /// block Gauss-Seidel sweeps can reach the same fixed point as the joint
-    /// Newton.
-    ///
-    /// Blocks with affine devices are left alone: the linear elimination is a
-    /// stronger reduction than splitting, and mixing the two would rebuild the
-    /// op-amp coupling as a relaxation. Anti-parallel pairs keep their closed
-    /// form for the same reason.
-    ///
-    /// Intentional: this reallocates and recompiles `blockZ`/`predFold`. It
-    /// runs at topology or switch time, never per sample.
-    void splitLargeBlocks() {
-        const int nGroups = static_cast<int>(rootDevices_.size());
-        if (!fineBlockSolver_ || nGroups <= 0)
-            return;
-        if (static_cast<int>(newtonBlocks_.size()) != nGroups)
-            return;
-
-        std::vector<NewtonBlock> old;
-        old.swap(newtonBlocks_);
-        newtonBlocks_.resize(static_cast<size_t>(nGroups));
-        for (auto& b : newtonBlocks_) {
-            b.devices.clear();
-            b.ports.clear();
-            b.portDevice.clear();
-            b.clearLinearReduction();
-        }
-        std::fill(blockOf_.begin(), blockOf_.end(), -1);
-
-        int nb = 0;
-        // `newtonBlocks_` is sized to the device count, but only the first
-        // `blockCount_` entries are live. Trailing entries are empty scratch;
-        // iterating them would append empty blocks past the end of the vector
-        // when the live block is split one-device-per-block.
-        for (int bi = 0; bi < blockCount_; ++bi) {
-            auto& ob = old[static_cast<size_t>(bi)];
-            bool hasAffine = false;
-            for (int di : ob.devices) {
-                const DeviceKind kind = rootDevices_[static_cast<size_t>(di)].kind;
-                if (kind == DeviceKind::OpAmp || kind == DeviceKind::ControlledRes) {
-                    hasAffine = true;
-                    break;
-                }
-            }
-
-            const bool split = !hasAffine && !ob.isAntiParallelDiodePair &&
-                               ob.devices.size() > 1 && ob.ports.size() > 8;
-            if (!split) {
-                newtonBlocks_[static_cast<size_t>(nb)] = std::move(ob);
-                for (int di : newtonBlocks_[static_cast<size_t>(nb)].devices)
-                    blockOf_[static_cast<size_t>(di)] = nb;
-                ++nb;
-                continue;
-            }
-
-            for (int di : ob.devices) {
-                NewtonBlock& block = newtonBlocks_[static_cast<size_t>(nb)];
-                const RootDevice& dev = rootDevices_[static_cast<size_t>(di)];
-                block.devices.push_back(di);
-                for (int rr = 0; rr < activePortCount(dev); ++rr) {
-                    block.ports.push_back(activePort(dev, rr));
-                    block.portDevice.push_back(di);
-                }
-                blockOf_[static_cast<size_t>(di)] = nb;
-                ++nb;
-            }
-        }
-
-        blockCount_ = nb;
-        groupCount_ = nb;
-        for (int s = 0; s < nb; ++s)
-            groupOrder_[static_cast<size_t>(s)] = s;
-
-        scalarBlockCount_ = 0;
-        int closedBlockCount = 0;
-        hasAntiParallelBlock_ = false;
-        for (int b = 0; b < nb; ++b) {
-            const NewtonBlock& block = newtonBlocks_[static_cast<size_t>(b)];
-            const bool scalar = isScalarBlock(block, rootDevices_.data());
-            if (scalar)
-                ++scalarBlockCount_;
-            if (scalar || block.isAntiParallelDiodePair)
-                ++closedBlockCount;
-            if (block.isAntiParallelDiodePair)
-                hasAntiParallelBlock_ = true;
-        }
-        allClosedFormBlocks_ = (closedBlockCount == nb);
-
-        solver::RootGroups::compileBlockZAndPredFold(
-            newtonBlocks_, groupOrder_.data(), blockCount_, rootDevices_.data(),
-            Z_.data(), K_);
     }
 
     /// Build the affine-device elimination for every block that admits one.

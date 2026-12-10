@@ -331,16 +331,10 @@
       "id": "Q1",
       "type": "bjt",
       "properties": {
-        "model": "2N3906",
+        "model": "BC212A",
         "label": "BC212"
       },
-      "values": {
-        "is": 7e-15,
-        "bf": 220,
-        "br": 4.0,
-        "nf": 1.0,
-        "nr": 1.0
-      },
+      "values": {},
       "visual": {
         "x": 90,
         "y": 30,
@@ -352,16 +346,10 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "2N3906",
+        "model": "BC212A",
         "label": "BC212"
       },
-      "values": {
-        "is": 7e-15,
-        "bf": 220,
-        "br": 4.0,
-        "nf": 1.0,
-        "nr": 1.0
-      },
+      "values": {},
       "visual": {
         "x": 105,
         "y": 30,
@@ -550,7 +538,8 @@
       "id": "DGATE",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -682,16 +671,11 @@
       "id": "Q4",
       "type": "bjt",
       "properties": {
-        "model": "2N3904",
-        "label": "BC182"
+        "model": "BC182B",
+        "label": "BC182",
+        "tol": "-50%/+50% gauss3"
       },
-      "values": {
-        "is": 8e-15,
-        "bf": 110,
-        "br": 4.0,
-        "nf": 1.0,
-        "nr": 1.0
-      },
+      "values": {},
       "visual": {
         "x": 172,
         "y": 59,
@@ -762,7 +746,8 @@
       "id": "ZD56",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -796,7 +781,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -811,7 +797,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Key Listen",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -924,7 +911,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 680
+        "value": 654
       },
       "visual": {
         "x": 14,
@@ -938,7 +925,8 @@
       "type": "switch_res",
       "properties": {
         "label": "External Key",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -981,20 +969,21 @@
     },
     {
       "id": "LP1",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Key Low-pass",
-        "taper": "Linear",
-        "taperNote": "DS201 key LP 250 Hz-35 kHz, ganged with LP2; linear rheostat on a 140:1 sweep is suspect, no drawing \u2014 undecidable"
+        "taper": "RevLog",
+        "taperNote": "DS201 manual p.5: key LP 250 Hz-35 kHz, CW raises; Sallen-Key 10n/4.7n, 654R end stop + 92.2K track (high to wiper, RevLog), mid set so half turn is the geometric middle (~3 kHz)"
       },
       "values": {
-        "maxR": 100000.0,
-        "pos": 0.012
+        "totalR": 92200.0,
+        "pos": 1.0,
+        "taperMid": 0.078
       },
       "visual": {
-        "x": 24,
-        "y": 87,
-        "rotation": 90,
+        "x": 272,
+        "y": 32,
+        "rotation": 0,
         "flipped": false
       }
     },
@@ -1003,7 +992,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 680
+        "value": 654
       },
       "visual": {
         "x": 34,
@@ -1014,20 +1003,21 @@
     },
     {
       "id": "LP2",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Key Low-pass",
-        "taper": "Linear",
-        "taperNote": "ganged with LP1 (Key Low-pass); same note \u2014 undecidable without the service drawing"
+        "taper": "RevLog",
+        "taperNote": "DS201 manual p.5: key LP 250 Hz-35 kHz, CW raises; Sallen-Key 10n/4.7n, 654R end stop + 92.2K track (high to wiper, RevLog), mid set so half turn is the geometric middle (~3 kHz)"
       },
       "values": {
-        "maxR": 100000.0,
-        "pos": 0.012
+        "totalR": 92200.0,
+        "pos": 1.0,
+        "taperMid": 0.078
       },
       "visual": {
-        "x": 43,
-        "y": 87,
-        "rotation": 90,
+        "x": 272,
+        "y": 44,
+        "rotation": 0,
         "flipped": false
       }
     },
@@ -1103,19 +1093,20 @@
     },
     {
       "id": "HP1",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Key High-pass",
-        "taper": "Linear",
-        "taperNote": "DS201 key HP 25 Hz-4 kHz, ganged with HP2; linear rheostat on a 160:1 sweep is suspect, no drawing \u2014 undecidable"
+        "taper": "RevLog",
+        "taperNote": "DS201 manual p.5: key HP 25 Hz-4 kHz, CW raises; Sallen-Key 2x100n, 390R end stop + 63.27K track (high to wiper, RevLog), mid set so half turn is the geometric middle (~320 Hz)"
       },
       "values": {
-        "maxR": 100000.0,
-        "pos": 0.88
+        "totalR": 63270.0,
+        "pos": 0.0,
+        "taperMid": 0.0734
       },
       "visual": {
-        "x": 84,
-        "y": 98,
+        "x": 272,
+        "y": 8,
         "rotation": 0,
         "flipped": false
       }
@@ -1125,7 +1116,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 680
+        "value": 390
       },
       "visual": {
         "x": 98,
@@ -1136,19 +1127,20 @@
     },
     {
       "id": "HP2",
-      "type": "varres",
+      "type": "pot",
       "properties": {
         "label": "Key High-pass",
-        "taper": "Linear",
-        "taperNote": "ganged with HP1 (Key High-pass); same note \u2014 undecidable without the service drawing"
+        "taper": "RevLog",
+        "taperNote": "DS201 manual p.5: key HP 25 Hz-4 kHz, CW raises; Sallen-Key 2x100n, 390R end stop + 63.27K track (high to wiper, RevLog), mid set so half turn is the geometric middle (~320 Hz)"
       },
       "values": {
-        "maxR": 100000.0,
-        "pos": 0.88
+        "totalR": 63270.0,
+        "pos": 0.0,
+        "taperMid": 0.0734
       },
       "visual": {
-        "x": 97,
-        "y": 92,
+        "x": 272,
+        "y": 20,
         "rotation": 0,
         "flipped": false
       }
@@ -1158,7 +1150,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 680
+        "value": 390
       },
       "visual": {
         "x": 97,
@@ -1302,7 +1294,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1316,7 +1309,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1512,7 +1506,8 @@
       "id": "DH1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1559,7 +1554,8 @@
       "id": "DH2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1743,7 +1739,8 @@
       "id": "DDECAY",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1790,7 +1787,8 @@
       "id": "DATTACK",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1950,7 +1948,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Duck",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -2187,8 +2186,236 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "NL_HP1_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "HP1_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 86,
+        "y": 96,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HP1_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "HP1_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 86,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HP1_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "HP1_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 274,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HP1_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "HP1_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 277,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HP2_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "HP2_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 99,
+        "y": 90,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HP2_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "HP2_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 99,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HP2_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "HP2_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 274,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_HP2_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "HP2_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 277,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP1_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "LP1_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 87,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP1_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "LP1_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 24,
+        "y": 87,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP1_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "LP1_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 274,
+        "y": 30,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP1_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "LP1_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 277,
+        "y": 32,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP2_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "LP2_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 47,
+        "y": 87,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP2_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "LP2_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 43,
+        "y": 87,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP2_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "LP2_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 274,
+        "y": 42,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_LP2_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "LP2_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 277,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [
@@ -5503,6 +5730,70 @@
         {
           "x": 212,
           "y": 168
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 275,
+          "y": 8
+        },
+        {
+          "x": 275,
+          "y": 10
+        },
+        {
+          "x": 272,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 275,
+          "y": 20
+        },
+        {
+          "x": 275,
+          "y": 22
+        },
+        {
+          "x": 272,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 275,
+          "y": 32
+        },
+        {
+          "x": 275,
+          "y": 34
+        },
+        {
+          "x": 272,
+          "y": 34
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 275,
+          "y": 44
+        },
+        {
+          "x": 275,
+          "y": 46
+        },
+        {
+          "x": 272,
+          "y": 46
         }
       ]
     }

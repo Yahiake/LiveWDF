@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""kq: the autolite queue on the cluster (README "Cluster queue"). One Kubernetes Job per device runs autolite.py at a git ref: the
+pools and Full references render in its init container, the fits, Lite scoring and pick in its main container, all on the volume
+kq-data, so the queue goes on while this laptop sleeps. The volume mirrors $HOME, so every path a fit records reads as on the laptop.
+  kq setup                       apply k8s/store.yaml (volume, pod cap, the store pod things are shipped into)
+  kq submit <document> [ref]     ship the ref, its bench (built by livewdf-build) and the inputs once each, create the Job
+  kq status                      one line per Job: queued, rendering, fitting, done, failed, collected; age
+  kq collect [job ...]           every finished Job not collected yet: results (no pools, no references), log, lites.sqlite3 rows
+  kq logs <job> | kq cancel <job>"""
+import calendar, hashlib, io, json, os, re, sqlite3, subprocess, sys, tarfile, tempfile, time
+
+H = os.path.expanduser("~")
+HERE = os.path.dirname(os.path.abspath(__file__)); FIT = os.path.dirname(HERE); REPO = os.path.dirname(FIT)
+DATA = os.path.abspath(os.environ.get("LIVEWDF_FIT_DATA", f"{H}/Documents/livewdf-power-profile-data"))
+PY = os.environ.get("AUTOLITE_PY", f"{H}/development/rpi-pedal-buildroot/.venv/bin/python")
+K = ["kubectl", "--kubeconfig", f"{H}/.kube/mini-pc.fresh", "-n", "livewdf-fit"]
+MARK = f"{H}/.cache/kq/collected"
+SIGNAL = f"{H}/Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav"  # gen_pool's fixed input
+OUT = "autolite-2026-12-03"
+
+
+def run(*a, **kw):
+    return subprocess.run(a, check=True, capture_output=True, **kw).stdout
+
+
+def pod():
+    p = run(*K, "get", "pod", "-l", "app=livewdf-fit-queue,kq/role=store", "--field-selector=status.phase=Running", "-o", "jsonpath={.items[0].metadata.name}").decode()
+    if not p:
+        sys.exit("kq: no running kq-store pod (kq setup)")
+    return p
+
+
+def x(script, *args, data=None):
+    """sh -c script in the store pod; stdin from data."""
+    return subprocess.run([*K, "exec", *(["-i"] if data is not None else []), POD, "--", "sh", "-c", script, "sh", *args], input=data, capture_output=True)
+
+
+def send(data, path):
+    """data to path on the volume, whole or not at all: kubectl exec can end a stream early with exit 0."""
+    h = hashlib.sha256(data).hexdigest()
+    for _ in range(3):
+        if x('mkdir -p "$(dirname "$1")" && cat > "$1.kq$$" && [ "$(sha256sum < "$1.kq$$" | cut -c1-64)" = "$2" ] && mv "$1.kq$$" "$1" || { rm -f "$1.kq$$"; exit 1; }',
+             path, h, data=data).returncode == 0:
+            return
+    sys.exit(f"kq: could not send {path}")
+
+
+def fetch(path):
+    for _ in range(3):
+        d, h = x('cat "$1"', path).stdout, x('sha256sum < "$1" | cut -c1-64', path).stdout.decode().strip()
+        if hashlib.sha256(d).hexdigest() == h:
+            return d
+    sys.exit(f"kq: could not fetch {path}")
+
+
+def ship(local):
+    """A file under $HOME to the same path under /kq/home, unless it is there already."""
+    rel = os.path.relpath(local, H)
+    data = open(local, "rb").read()
+    if x('sha256sum < "/kq/home/$1" | cut -c1-64', rel).stdout.decode().strip() != hashlib.sha256(data).hexdigest():
+        send(data, f"/kq/home/{rel}")
+
+
+def tar(files):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for arc, f in files:
+            t.add(f, arc)
+    return b.getvalue()
+
+
+def ship_bench(sha):
+    d = f"{H}/.cache/livewdf-builds/{sha}"
+    if x('test -f "/kq/home/.cache/livewdf-builds/$1/.kq"', sha).returncode == 0:
+        return
+    if not os.path.exists(f"{d}/LiveWDF_PluginBench"):
+        sys.exit(f"kq: no bench for {sha}: livewdf-build {sha} LiveWDF_PluginBench")
+    # The pod's Debian is older than the laptop's glibc: the bench runs on the laptop's own loader and libraries (as livewdf-krender does).
+    libs = sorted(set(re.findall(r"(/\S+) \(0x", run("ldd", f"{d}/LiveWDF_PluginBench").decode())))
+    t = f"/kq/home/.cache/livewdf-builds/{sha}"
+    send(tar([("LiveWDF_PluginBench", f"{d}/LiveWDF_PluginBench")] + [(f"lib/{os.path.basename(l)}", os.path.realpath(l)) for l in libs]), f"{t}.tar")
+    r = x('mkdir -p "$1" && tar -C "$1" -xf "$1.tar" && rm "$1.tar" && cd "$1" && /kq/venv/bin/patchelf --set-interpreter "$2/lib/$(basename "$3")" '
+          '--force-rpath --set-rpath "\\$ORIGIN/lib" LiveWDF_PluginBench && touch .kq', t, f"{H}/.cache/livewdf-builds/{sha}",
+          next(l for l in libs if "ld-linux" in l))
+    if r.returncode:
+        sys.exit(f"kq: bench unpack failed: {r.stderr.decode()[-300:]}")
+
+
+def submit(doc, ref="origin/main"):
+    sha = run("git", "-C", REPO, "rev-parse", f"{ref}^{{commit}}").decode().strip()
+    run("git", "-C", REPO, "cat-file", "-e", f"{sha}:{doc}")
+    if not DATA.startswith(H + "/"):
+        sys.exit("kq: LIVEWDF_FIT_DATA must lie under $HOME (the volume mirrors $HOME)")
+    slug = re.sub(r"[^a-z0-9]+", "-", os.path.basename(doc)[:-8].lower()).strip("-")
+    name = f"kq-{slug[:40].strip('-')}-{sha[:8]}"
+    if subprocess.run([*K, "get", "job", name], capture_output=True).returncode == 0:
+        return print(f"{name} is queued already")
+    if x('test -d "/kq/src/$1"', sha).returncode:
+        git = " ".join(K).replace("-n livewdf-fit", f"-n livewdf-fit exec -i {POD} --")
+        run("git", "-C", REPO, "-c", "protocol.ext.allow=always", "push", "-q", f"ext::{git} %S /kq/repo.git", f"{sha}:refs/kq/{sha}")
+        r = x('git -C /kq/repo.git worktree add -q --detach "/kq/src/$1.tmp" "$1" && git -C /kq/repo.git worktree move "/kq/src/$1.tmp" "/kq/src/$1"', sha)
+        if r.returncode:
+            sys.exit(f"kq: checkout failed: {r.stderr.decode()[-300:]}")
+    ship_bench(sha)
+    sys.path.insert(0, FIT); [os.environ.setdefault(v, "/tmp") for v in ("SCHEM", "WORK")]
+    import scorepass  # noqa: E402  the scorer's inputs, by its own table
+    for f in [SIGNAL, *scorepass.INPUTS.values()]:
+        ship(f)
+    if x('test -f "/kq/home/$1/lites.sqlite3"', os.path.relpath(DATA, H)).returncode:
+        ship(f"{DATA}/lites.sqlite3")  # seeded once; rows made on the cluster come back with kq collect
+    js = open(f"{HERE}/kq-job", "rb").read()
+    jobscript = f"/kq/bin/{hashlib.sha256(js).hexdigest()[:12]}/kq-job"
+    if x('test -x "$1"', jobscript).returncode:
+        send(js, jobscript); x('chmod +x "$1"', jobscript)
+    x('rm -rf "/kq/jobs/$1"', name)  # a fresh run of the same device and ref is collected again
+    if os.path.exists(f"{MARK}/{name}"):
+        os.remove(f"{MARK}/{name}")
+    send(json.dumps(dict(doc=doc, sha=sha, slug=slug, data=DATA)).encode(), f"/kq/jobs/{name}/meta.json")
+    y = open(f"{HERE}/k8s/job.yaml").read()
+    for k, v in dict(NAME=name, SLUG=slug[:63].strip("-"), DOC=doc, SHA=sha, HOME=H, DATA=DATA, JOBSCRIPT=jobscript).items():
+        y = y.replace(f"@{k}@", json.dumps(v))
+    run(*K, "create", "-f", "-", input=y.encode())
+    print(f"{name} submitted: {doc} at {sha[:8]}")
+
+
+def jobs():
+    """{name: (state, age s, doc)} from the Job objects and the volume (a Job deleted by its ttl lives on there)."""
+    now, res = time.time(), {}
+    ts = lambda s: calendar.timegm(time.strptime(s, "%Y-%m-%dT%H:%M:%SZ"))
+    pods = {}
+    for p in json.loads(run(*K, "get", "pod", "-l", "kq/job", "-o", "json"))["items"]:
+        pods.setdefault(p["metadata"]["labels"]["kq/job"], []).append(p)
+    for j in json.loads(run(*K, "get", "job", "-l", "app=livewdf-fit-queue", "-o", "json"))["items"]:
+        n, st = j["metadata"]["name"], j.get("status", {})
+        cond = {c["type"] for c in st.get("conditions", []) if c["status"] == "True"}
+        p = max(pods.get(n, []), key=lambda p: p["metadata"]["creationTimestamp"], default=None)
+        running = lambda k: any("running" in c.get("state", {}) for c in (p or {}).get("status", {}).get(k, []))
+        s = ("done" if "Complete" in cond else "failed" if "Failed" in cond else "rendering" if running("initContainerStatuses")
+             else "fitting" if running("containerStatuses") else "queued")
+        res[n] = [s, now - ts(j["metadata"]["creationTimestamp"]), j["metadata"]["annotations"]["kq/doc"]]
+    for l in x('cd /kq/jobs && for j in *; do [ -f $j/meta.json ] && echo "$j $(stat -c %Y $j/meta.json) $(cut -d" " -f1 $j/fit.rc 2>/dev/null)"; done').stdout.decode().splitlines():
+        n, t, *rc = l.split()
+        if n not in res:
+            res[n] = ["done" if rc == ["0"] else "failed" if rc else "gone", now - int(t), ""]
+    for n in res:
+        if os.path.exists(f"{MARK}/{n}"):
+            res[n][0] = "collected"
+    return res
+
+
+def status():
+    for n, (s, age, doc) in sorted(jobs().items(), key=lambda i: -i[1][1]):
+        print(f"{n:52s} {s:9s} {age / 3600:5.1f} h  {doc}")
+
+
+def collect(names):
+    js = jobs()
+    for n in names or [n for n, v in js.items() if v[0] == "done"]:
+        if js.get(n, [""])[0] != "done":
+            print(f"{n}: {js.get(n, ['unknown'])[0]}, not collected"); continue
+        m = json.loads(fetch(f"/kq/jobs/{n}/meta.json"))
+        rel = os.path.relpath(f"{m['data']}/{OUT}/{m['slug']}", H)
+        r = x('cd "/kq/home/$1" && tar --exclude="./pool-*" --exclude="./refs-*" --exclude=./autolite.log -cf "/kq/jobs/$2/back.tar" .', rel, n)
+        if r.returncode:
+            sys.exit(f"kq: {n}: {r.stderr.decode()[-300:]}")
+        back, log = fetch(f"/kq/jobs/{n}/back.tar"), b"".join(x('cat "/kq/jobs/$1/$2.log"', n, s).stdout for s in ("render", "fit"))
+        rows = json.loads(x("""python3 - "$@" <<'E'
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); c.row_factory = sqlite3.Row
+fits = [dict(r) for r in c.execute("select * from fit where id > ? and command_or_log like ?", (int(open(sys.argv[2]).read().strip() or 0), sys.argv[3] + "/%"))]
+q = lambda t, i: [dict(r) for r in c.execute(f"select * from {t} where fit_id = ?", (i,))]
+print(json.dumps([dict(f, result=q("result", f["id"]), gap=q("gap", f["id"])) for f in fits]))
+E""", f"/kq/home/{os.path.relpath(m['data'], H)}/lites.sqlite3", f"/kq/jobs/{n}/dbmax", f"{m['data']}/{OUT}/{m['slug']}").stdout)
+        dst = f"{m['data']}/{OUT}/{m['slug']}"
+        os.makedirs(dst, exist_ok=True)
+        tarfile.open(fileobj=io.BytesIO(back)).extractall(dst, filter="data")
+        open(f"{dst}/autolite.log", "ab").write(f"## kq {n} (cluster)\n".encode() + log)
+        with sqlite3.connect(f"{m['data']}/lites.sqlite3", timeout=60) as c:  # the cluster's rows, as autolite would have added them here
+            for f in rows:
+                c.execute("update fit set status='superseded' where device=? and kind=? and status='experiment' and note like ?",
+                          (f["device"], f["kind"], f["note"].split(";")[0] + ";%"))
+                sub, cols = {t: f.pop(t) for t in ("result", "gap")}, [k for k in f if k != "id"]
+                fid = c.execute(f"insert into fit ({','.join(cols)}) values ({','.join('?' * len(cols))})", [f[k] for k in cols]).lastrowid
+                for t, rs in sub.items():
+                    for r in rs:
+                        rc = [k for k in r if k != "id"]
+                        c.execute(f"insert into {t} ({','.join(rc)}) values ({','.join('?' * len(rc))})", [fid if k == "fit_id" else r[k] for k in rc])
+        env = dict(os.environ, LIVEWDF_FIT_DATA=m["data"])
+        subprocess.run(["python3", f"{FIT}/litesdb.py", "render"], env=env, check=True, capture_output=True)
+        subprocess.run([PY, "-c", f"import sys; sys.path.insert(0, {FIT!r}); import autolite; autolite.results_md()"], env=env, check=True, capture_output=True)
+        x('rm -f "/kq/jobs/$1/back.tar"', n)
+        os.makedirs(MARK, exist_ok=True); open(f"{MARK}/{n}", "w").write(time.strftime("%F %T\n"))
+        print(f"{n}: {len(back) >> 10} kB of results and {len(rows)} fit rows into {dst}")
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:] or ["-h"]
+    if a[0] in ("-h", "--help"):
+        sys.exit(__doc__)
+    if a[0] == "setup":
+        sys.exit(subprocess.run([*K, "apply", "-f", f"{HERE}/k8s/store.yaml"]).returncode)
+    POD = pod()
+    if a[0] == "submit" and len(a) in (2, 3):
+        submit(*a[1:])
+    elif a[0] == "status":
+        status()
+    elif a[0] == "collect":
+        collect(a[1:])
+    elif a[0] == "logs" and len(a) == 2:
+        sys.stdout.buffer.write(b"".join(x('cat "/kq/jobs/$1/$2.log" 2>/dev/null', a[1], s).stdout for s in ("render", "fit")))
+    elif a[0] == "cancel" and len(a) == 2:
+        sys.exit(subprocess.run([*K, "delete", "job", a[1]]).returncode)
+    else:
+        sys.exit(__doc__)

@@ -6,8 +6,9 @@ bool EngineStep::tryTriodePreview() noexcept {
     // Fold the other stages into each triode's load line, using the current
     // transfer matrix even while a control is moving. Reuse the exact local
     // plate and grid laws and keep the trial separate from the accepted state.
-    constexpr int sweeps = 8;
-    constexpr double maxCorrectionVolts = 0.3;
+    // Sweep on until no port would still move by more than the 3 mV the pentode Preview tolerates.
+    constexpr int sweeps = 8, maxSweeps = 32;
+    constexpr double maxCorrectionVolts = 3e-3;
     std::copy(ii_.begin(), ii_.end(), iv_.begin());
     const auto visit = [&](const RootDevice& device, double& plate, double& grid) {
         const int port = device.portBase;
@@ -22,23 +23,31 @@ bool EngineStep::tryTriodePreview() noexcept {
         return solver::RootClosedForms::solveTriode(comp_.tri[device.compIndex].model,
             openPlate, openGrid, Z_.data(), port, K_, plate, grid);
     };
-    for (int sweep = 0; sweep < sweeps; ++sweep)
+    double maxCorrection = 0.;
+    for (int sweep = 1;; ++sweep) {
         for (const auto& device : rootDevices_)
             visit(device, iv_[device.portBase], iv_[device.portBase + 2]);
-
-    double maxCorrection = 0.;
-    for (const auto& device : rootDevices_) {
-        const int port = device.portBase;
-        double plate = 0., grid = 0.;
-        const auto domain = visit(device, plate, grid);
-        const double dp = plate - iv_[port], dg = grid - iv_[port + 2];
-        for (const int row : {port, port + 2}) {
-            const double* z = Z_.data() + static_cast<size_t>(row) * K_;
-            const double correction = std::abs(z[port] * dp + z[port + 2] * dg);
-            if (!(correction <= maxCorrectionVolts)) return false;
-            maxCorrection = std::max(maxCorrection, correction);
+        if (sweep < sweeps)
+            continue;
+        maxCorrection = 0.;
+        bool settled = true;
+        for (const auto& device : rootDevices_) {
+            const int port = device.portBase;
+            double plate = 0., grid = 0.;
+            const auto domain = visit(device, plate, grid);
+            const double dp = plate - iv_[port], dg = grid - iv_[port + 2];
+            for (const int row : {port, port + 2}) {
+                const double* z = Z_.data() + static_cast<size_t>(row) * K_;
+                const double correction = std::abs(z[port] * dp + z[port + 2] * dg);
+                settled &= correction <= maxCorrectionVolts;
+                maxCorrection = std::max(maxCorrection, correction);
+            }
+            vt_[port] = static_cast<double>(domain);
         }
-        vt_[port] = static_cast<double>(domain);
+        if (settled)
+            break;
+        if (sweep == maxSweeps)
+            return false;
     }
 
     for (int row = 0; row < K_; ++row) {
@@ -201,13 +210,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
 
-    if (loadedJunctionEnabled_ && affineNodes_.revision == linearRebuilds() &&
+    if ((loadedJunctionEnabled_ || exactRoute(exact::affine)) && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
         return finishStep(sourceValues, sourceCount, tPhase);
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
-    const bool compiled = circuitPlanEnabled_ && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
+    const bool compiled = (circuitPlanEnabled_ || exactRoute(exact::plan)) && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
     double* LIVEWDF_RESTRICT uData = u_.data();
     if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
         tock(prof_.offsets);
@@ -239,7 +248,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             for (const auto& e : xeRows2_) {
                 uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
             }
-            const bool packed = loadedJunctionEnabled_ && hasPackedDrivePlan();
+            const bool packed = (loadedJunctionEnabled_ || exactRoute(exact::packed)) && hasPackedDrivePlan();
             if (packed)
                 detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
                     packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
@@ -292,7 +301,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool pipeline = pipelineReady();
     plainBjtsActive_ = (plainBjtsEnabled_ || loadedJunctionEnabled_) && plainBjtsRevision_ == linearRebuilds();
     const bool loadedRoot = !pipeline && !folded && loadedJunctionEnabled_ && hasLoadedJunctionPreview() && tryLoadedJunctionRoot();
-    const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && loadedJunctionEnabled_ && affineNodes_.motion &&
+    const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && (loadedJunctionEnabled_ || exactRoute(exact::motion)) && affineNodes_.motion &&
                               affineNodes_.revision == linearRebuilds() && tryAffineMotion(tol);
     const bool compiledRoot = movingAffine || (!pipeline && !folded && !loadedRoot && compiled && maxIter >= 4 &&
                               (!rootFactors_.empty() || !affineRoot_.rows.empty()) && explicitRootsAllowed_ &&
@@ -351,6 +360,38 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         keptBest_ = false;
         newtonIters_ = 0;
         deviceEvals_ = 0;
+    }
+    // SPICE's source stepping within one sample: a solve that failed from its seed walks the drive
+    // from the one the last accepted root solves to this sample's, each step seeding the next. It
+    // runs where its cost is bounded, before a deadline or offline.
+    const bool bounded = deadline_ != deadline_.max() && blockBound();
+    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && (bounded || unboundedRetry_)) {
+        constexpr int steps = 4;
+        for (int r = 0; r < K_; ++r) {
+            double start = vvSafe_[static_cast<size_t>(r)];
+            for (int c = 0; c < K_; ++c)
+                start += Z_[static_cast<size_t>(r) * K_ + c] * iiSafe_[static_cast<size_t>(c)];
+            vOcStart_[static_cast<size_t>(r)] = start;
+        }
+        vOcTarget_ = vOc_;
+        vv_ = vvSafe_;
+        vvPrev_ = vvSafe_;
+        int s = 1;
+        for (; s <= steps; ++s) {
+            if (bounded && std::chrono::steady_clock::now() >= deadline_)
+                break;
+            for (int r = 0; r < K_; ++r) {
+                const double start = vOcStart_[static_cast<size_t>(r)], target = vOcTarget_[static_cast<size_t>(r)];
+                vOc_[static_cast<size_t>(r)] = s == steps ? target : start + s * (target - start) / steps;
+            }
+            solveRootsNewtonPass(maxIter, tol, false, true);
+            if (!lastConverged_)
+                break;
+        }
+        vOc_ = vOcTarget_;
+        lastConverged_ = lastConverged_ && s > steps;
+        if (lastConverged_)
+            vvPrev_ = vv_;
     }
     if (folded) {
         auto& L = lamp_;

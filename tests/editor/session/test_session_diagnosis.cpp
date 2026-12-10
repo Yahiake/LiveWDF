@@ -13,24 +13,11 @@
 
 #include "CircuitSession.h"
 #include "format/LiveWDFFile.h"
+#include "support/Part.h"
 
 #include <string>
 
 namespace {
-
-/// A part, with its pins on the given nets.
-wdf::SchematicComponent part(const std::string& id, const std::string& type,
-                              const std::vector<std::pair<std::string, std::string>>& pins,
-                              const std::vector<std::pair<std::string, double>>& values = {}) {
-    wdf::SchematicComponent c;
-    c.id = id;
-    c.type = type;
-    for (const auto& [pin, net] : pins)
-        c.pins[pin] = net;
-    for (const auto& [key, value] : values)
-        c.values[key] = value;
-    return c;
-}
 
 /// The RC lowpass, drawn the way the editor draws it.
 ///

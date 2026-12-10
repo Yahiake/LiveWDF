@@ -40,8 +40,8 @@ public:
     /// with the plate-only law.
     Engine(const Circuit& circuit, double fs, bool gridCurrent = true)
         : EngineStep(circuit, fs, gridCurrent), gridCurrent_(gridCurrent) {
-        if (!rebuildLinear() &&
-            (!embedOpAmpOutputResistance() || !rebuildLinear()))
+        if (!rebuildLinear() && !(embedOpAmpOutputResistance() && rebuildLinear()) &&
+            !(keepFloatingNodes() && rebuildLinear()))
             throw std::runtime_error("rootTransfer failed (singular linear network)");
         allocateBuffers();
         reset();
@@ -127,6 +127,7 @@ public:
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad);
         bool needsLampRefinement() const noexcept;
+        void prepareExactRoutes(size_t inputSource, int outputNode, unsigned routes);
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);
 
@@ -135,7 +136,7 @@ public:
         const Engine* owner_ = nullptr;
         Circuit circuit_;
         double rate_ = 0.0;
-        bool gridCurrent_ = true, planOnly_ = false, compiledPreview_ = false;
+        bool gridCurrent_ = true, planOnly_ = false, compiledPreview_ = false, exactRoutes_ = false;
         std::array<unsigned, planLimit> affineMasks_{};
         size_t maskCount_ = 0;
         long long linearRevision_ = 0, controlRevision_ = 0, affineRevision_ = 0;
@@ -153,6 +154,7 @@ public:
     void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
                                 double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
                                 const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
+    void prepareExactRoutes(size_t inputSource, int outputNode);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 
@@ -172,9 +174,5 @@ private:
                                                             double tol = kDefaultTolerance,
                                                             long long* evaluations = nullptr);
 };
-
-/// Accurate keeps the op-amps' class-AB output stages where Newton holds them: a DC point, then a
-/// loud burst at `input` that converges every sample. Elsewhere it uses their linear output law and says why.
-std::string keepClassABWhereItHolds(Circuit& circuit, size_t input, double fs);
 
 }  // namespace wdf

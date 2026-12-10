@@ -89,18 +89,13 @@ Circuit LiveWDFDocument::toCircuit() const {
             } else if (comp.type == "ind") {
                 c.addInd(getPin("a"), getPin("b"), getVal("value", 1e-3), comp.id);
             } else if (comp.type == "pot") {
-                const std::string taperStr = getProp("taper", "Linear");
-                PotTaper taper = PotTaper::Linear;
-                if (taperStr == "Log") taper = PotTaper::Log;
-                else if (taperStr == "RevLog") taper = PotTaper::RevLog;
+                const PotTaper taper = potTaperNamed(getProp("taper", "Linear"));
                 c.addPot(getPin("high"), getPin("wiper"), getPin("low"),
                          getVal("totalR", 100000.0), getVal("pos", 0.5), taper, comp.id,
-                         getVal("taperMid", 0.0));
+                         getVal("taperMid", 0.0), comp.values.contains("tapAt") ? getPin("tap") : "",
+                         getVal("tapAt"));
             } else if (comp.type == "varres") {
-                const std::string taperStr = getProp("taper", "Linear");
-                PotTaper taper = PotTaper::Linear;
-                if (taperStr == "Log") taper = PotTaper::Log;
-                else if (taperStr == "RevLog") taper = PotTaper::RevLog;
+                const PotTaper taper = potTaperNamed(getProp("taper", "Linear"));
                 c.addVarRes(getPin("a"), getPin("b"), getVal("maxR", 10000.0), getVal("pos", 0.5), taper, comp.id,
                             getVal("taperMid", 0.0));
             } else if (comp.type == "ctrlres") {
@@ -129,6 +124,10 @@ Circuit LiveWDFDocument::toCircuit() const {
                 photo.extinguishVolts = getVal("extinguishVolts", 0.0);
                 c.addPhotoresistor(getPin("a"), getPin("b"), getVal("darkOhms", 1e6),
                                    photo, comp.id);
+            } else if (comp.type == "lm386") {
+                opAmpsOnSupplyPins.push_back(c.opamp.size());
+                c.addLm386(getPin("neg"), getPin("pos"), getPin("gain1"), getPin("gain8"), getPin("bypass"),
+                           getPin("out"), getPin("vs"), getPin("gnd"), comp.id);
             } else if (comp.type == "ne570") {
                 opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addNe570(getPin("rectIn"), getPin("rectCap"), getPin("cellIn"), getPin("invIn"),
@@ -142,7 +141,9 @@ Circuit LiveWDFDocument::toCircuit() const {
                 DiodeModel dm = entry ? entry->model()
                                       : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
                                                    getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
-                                                   getVal("ibv", 1e-3));
+                                                   getVal("ibv", 1e-3), getVal("nbv", 0.0));
+                if (entry && comp.values.contains("isat"))
+                    dm = DiodeModel(comp.values.at("isat"), entry->n, entry->rs, entry->rp, entry->bv, entry->ibv, entry->nbv);
                 c.addDiode(getPin("anode"), getPin("cathode"), dm, comp.id);
             } else if (comp.type == "triode") {
                 const std::string modelName = getProp("model", "12AX7");
@@ -338,6 +339,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                     userModel.Br = comp.values.at("br");
                     userModel.Nf = comp.values.at("nf");
                     userModel.Nr = comp.values.at("nr");
+                    userModel.Ise = getVal("ise", userModel.Ise);
                     userModel.prepare();
                     if (!userModel.valid())
                         throw std::runtime_error("BJT '" + comp.id + "' has invalid model values");
@@ -556,13 +558,13 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // These are Celine's constants: 0.01 ohm closed, 1 Gohm open.
                 const std::string common = getPin("in", "");
                 if (!common.empty()) {
-                    const int selected = switchResPosition(comp);
+                    const int closed = switchResContact(comp, switchResPosition(comp));
                     for (int i = 0; i < switchResThrowCount(comp); ++i) {
                         const auto pin = switchResThrowPin(i);
                         const auto output = getPin(pin, "");
-                        if (!output.empty())
+                        if (!output.empty() && switchResContact(comp, i) == i)
                             c.addRes(common, output,
-                                     i == selected ? kSpdtClosedOhms : kSpdtOpenOhms,
+                                     i == closed ? kSpdtClosedOhms : kSpdtOpenOhms,
                                      comp.id + "_" + pin.back());
                     }
                 }
@@ -597,6 +599,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                 model.setVRailBounds(model.railLow() + (*vee + model.supplyVolts),
                                      model.railHigh() + (*vcc - model.supplyVolts));
         }
+        c.unit = unit;
         return c;
     }
 

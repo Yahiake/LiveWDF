@@ -16,6 +16,16 @@
       "model": {
         "file": "fender-dual-showman-ab763-preamp.json"
       }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-dual-showman-ab763-bright-0-preamp.json"
+      },
+      "when": {
+        "Bright": 0
+      }
     }
   ],
   "components": [
@@ -82,7 +92,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -138,7 +149,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -308,7 +320,8 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Log",
-        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -338,10 +351,27 @@
       }
     },
     {
+      "id": "BRIGHT",
+      "properties": {
+        "label": "Bright",
+        "select": "1",
+        "steps": "Off|On"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 59,
+        "y": 16
+      }
+    },
+    {
       "id": "VIdle",
       "properties": {
         "label": "Vibrato channel, idle",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -449,7 +479,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 73.176702,
-        "powerAmpFullScaleVolts": 31.162645,
+        "powerAmpFullScaleVolts": 57.351847,
         "powerAmpPreviewTrim": 1.0109831,
         "previewTrim": 1.0046558
       },
@@ -1223,6 +1253,9 @@
     ]
   },
   "name": "Fender Dual Showman AB763",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
@@ -1569,22 +1602,6 @@
         },
         {
           "x": 66,
-          "y": 20
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 58,
-          "y": 13
-        },
-        {
-          "x": 58,
-          "y": 20
-        },
-        {
-          "x": 59,
           "y": 20
         }
       ]
@@ -2866,6 +2883,30 @@
         {
           "x": 70,
           "y": 40
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 58,
+          "y": 13
+        },
+        {
+          "x": 58,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 59,
+          "y": 18
+        },
+        {
+          "x": 59,
+          "y": 20
         }
       ]
     }

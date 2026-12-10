@@ -14,7 +14,7 @@ namespace wdf {
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
-    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = enabled && sharedLamps_; }
+    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = (enabled || exactRoute(exact::optical)) && sharedLamps_; }
 
     /// Seed the reactive states so sample 1 reproduces the DC operating point.
     void reset() {
@@ -48,16 +48,6 @@ public:
             } else {
                 node.assign(static_cast<size_t>(N_), 0.0);
                 rootV.assign(static_cast<size_t>(K_), 0.0);
-            }
-        } else if (bucketBrigades_.empty() && rmsDetectors_.empty()) {
-            std::vector<double> biasNode;
-            if (solveNetworkBias(biasNode)) {
-                for (int n = 0; n < N_; ++n) {
-                    if (std::abs(node[static_cast<size_t>(n)]) < 1e-9 &&
-                        std::abs(biasNode[static_cast<size_t>(n)]) > 1e-3) {
-                        node[static_cast<size_t>(n)] = biasNode[static_cast<size_t>(n)];
-                    }
-                }
             }
         }
         for (std::size_t i = 0; i < bucketBrigades_.size(); ++i) {
@@ -186,6 +176,7 @@ public:
 
     void prepareCircuitPlan();
     void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
+    void useExactRoutes(bool fast) noexcept { exactRoutes_ = exact::routes(fast); }
     /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
     void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
     void preparePlainBjts();

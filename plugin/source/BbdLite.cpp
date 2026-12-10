@@ -67,21 +67,22 @@ bool BbdLite::load(const std::string& json, const wdf::Circuit& full, double rat
             } else if (item["knob"].isString()) {
                 layer.kind = Kind::knob;
                 numbers("curve");
+                layer.potChange = PotChange::read(item);
                 const auto name = item["knob"].asString();
                 const auto known = std::ranges::find(next.knobNames_, name);
                 layer.knob = static_cast<int>(known - next.knobNames_.begin());
                 if (known == next.knobNames_.end())
                     next.knobNames_.push_back(name);
             } else if (item["compander"].isObject()) {
-                DynamicsLight detector;
-                if (!detector.load(item["compander"].serialize(), rate))
+                const auto detector = std::make_unique<DynamicsLight>();
+                if (!detector->load(item["compander"].serialize(), rate))
                     return false;
-                detector.prepare(rate);
+                detector->prepare(rate);
                 layer.kind = Kind::compander;
                 layer.p = {item["k"].asDouble(), item["e0"].asDouble(), item["gamma"].asDouble()};
                 layer.feedback = item["feedback"].asBool();
                 layer.compander = static_cast<int>(next.companders_.size());
-                next.companders_.push_back(std::move(detector));
+                next.companders_.push_back(std::move(*detector));
             } else {
                 return false;
             }
@@ -146,7 +147,7 @@ double BbdLite::run(Layer& layer, double v, double control) noexcept {
         const auto* knob = layer.kind == Kind::knob ? knobs_[static_cast<size_t>(layer.knob)] : nullptr;
         const size_t first = layer.kind == Kind::control ? 2 : 0;
         const double position = layer.kind == Kind::control ? (control - p[0]) / (p[1] - p[0])
-            : knob != nullptr ? knob->load(std::memory_order_relaxed) : .5;
+            : knob != nullptr ? layer.potChange.fittedPosition(knob->load(std::memory_order_relaxed)) : .5;
         const double at = std::clamp(position, 0., 1.) * static_cast<double>(p.size() - 1 - first);
         const auto i = std::min(static_cast<size_t>(at), p.size() - 2 - first);
         return v * (p[first + i] + (p[first + i + 1] - p[first + i]) * (at - static_cast<double>(i)));

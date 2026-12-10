@@ -118,7 +118,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2e-05
@@ -239,7 +241,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2e-05
@@ -510,6 +514,12 @@
   },
   "name": "Maestro FZ-1 Fuzz-Tone 1962",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

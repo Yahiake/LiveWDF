@@ -83,7 +83,7 @@ private:
     juce::TextButton reloadBtn_ { "Reload" };
     CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
-    juce::ComboBox oversamplingCombo_;
+    juce::ComboBox oversamplingCombo_, cardOversampling_;
     juce::ComboBox solveQualityCombo_;
 
     /// Mono is the default. One engine instead of two is the single largest
@@ -121,6 +121,10 @@ private:
     juce::ToggleButton slotMakeupBtn_{"Level match"};
     std::array<juce::ComboBox, 2> blockLite_; // the shown block's Full / Auto / Lite, then an amp's preamp's
     juce::Label blockLiteCaption_{{}, "In Preview"};
+    juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
+    void showUnits();
+    void showService();
+    void calibrate(int slot);
     struct TooHeavy final : juce::Component {
         void paint(juce::Graphics& g) override {
             g.setColour(juce::Colour(0xFFE77870));
@@ -165,6 +169,8 @@ private:
     bool detailOpen_ = false;
     juce::Component mobileControls_;
     juce::Viewport mobileControlsViewport_;
+    juce::Component switchStrip_;
+    juce::Viewport switchStripViewport_;
     void resizedMobile();
 
     // Dynamic circuit controls: one knob per pot/rheostat group and one button
@@ -173,15 +179,14 @@ private:
     // since it owns the `pot_*` parameters; asking for more than it has is a
     // document the strip cannot drive, not a second buffer to grow.
     static constexpr int kMaxDynamicPots = LiveWDFPluginProcessor::kMaxPotKnobs;
-    static constexpr int kMaxDynamicSwitches = 8;
     // Below this width a knob's label stops being readable, so once a row
     // cannot hold every pot the strip wraps onto another row rather than
     // squeezing them (an amp with a graphical equalizer has twelve groups).
     static constexpr int kMinDynamicKnobWidth = 78;
     std::vector<std::unique_ptr<VintageKnob>> dynamicPotKnobs_;
-    std::vector<std::unique_ptr<juce::TextButton>> dynamicSwitchButtons_;
+    std::vector<std::unique_ptr<juce::Component>> dynamicSwitchButtons_;
+    int switchStripRows_ = 1;
     std::vector<juce::String> dynamicSwitchNames_;
-    std::vector<int> dynamicSwitchThrowCounts_;
 
     // APVTS Attachments
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -192,7 +197,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_, outputRouteAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_, ampMakeUpAttach_;
     std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
-    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
+    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_, cardOversamplingAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;

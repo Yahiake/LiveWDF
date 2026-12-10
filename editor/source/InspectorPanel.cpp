@@ -317,7 +317,7 @@ void InspectorPanel::rebuild() {
                                    glow::getColourBorder());
         ed->setSelectAllWhenFocused(true);
         ed->setTooltip(netLabel
-            ? "Case-sensitive net name. Ground, in, out, and n followed by digits are reserved."
+            ? "Case-sensitive net name. Ground, in, and out are reserved."
             : "The name shown on the sheet. Blank uses the part id.");
         ed->setColour(juce::TextEditor::backgroundColourId,
                       juce::Colour(0xFF161A22));
@@ -398,7 +398,7 @@ void InspectorPanel::rebuild() {
         if (!choices.empty()) {
             auto* box = new juce::ComboBox();
             for (const auto& choice : choices)
-                box->addItem(choice, box->getNumItems() + 1);
+                box->addItem(choiceDisplayText(key, choice), box->getNumItems() + 1);
 
             // The part's current value is shown if it is in the list; if it is
             // not -- a hand-edited file, or a model this build does not carry --
@@ -873,8 +873,7 @@ void InspectorPanel::commitPicker(const std::string& key, juce::ComboBox& box) {
     // story attached instead of a guess.
     diagLog("picker: change '" + key + "' -> '" + text.toStdString() + "'");
 
-    // The picker shows "On"/"Off" for grid conduction; the file stores
-    // "true"/"false". Every other choice is stored exactly as shown.
+    // The picker shows "1N746 (3.3 V)" for a zener; the file stores "1N746".
     commitEdit(key, juce::String(choiceStorageText(key, text.toStdString())));
 
     // Did the widget survive its own callback? If the panel rebuilt inside the

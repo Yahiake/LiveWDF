@@ -14,11 +14,13 @@
     <div class="header-inner">
       <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">∿</span> LiveWDF</a>
       <nav aria-label="Main navigation">
+        <a href="index.html#rig">The Rig</a>
         <a href="index.html#presets">Factory presets</a>
         <a href="index.html#demos">Sound demos</a>
         <a href="index.html#architecture">Architecture</a>
         <a href="how-it-works.html" aria-current="page">How it works</a>
         <a href="optimizations.html">Optimizations</a>
+        <a href="downloads.html">Downloads</a>
         <a href="guide.html">Guide</a>
         <a href="branding.html">Branding</a>
         <a class="repo-link" href="https://github.com/Yahiake/LiveWDF">GitHub</a>
@@ -58,6 +60,7 @@
     <section id="big-picture" class="doc-section">
       <h2>The big picture</h2>
       <p>LiveWDF plays a circuit, not a recording of one. You give it a schematic and it works out every voltage in that circuit, one sample at a time, while you play.</p>
+      <p>In LiveWDF Rig a whole chain plays this way, from the gate to the reverb: every block is its own simulated circuit, and each one ships a Lite that steps in when time runs short.</p>
       <p>A schematic file lists the parts, their values and how they are wired. The part library adds what each part does: how a 12AX7 or a 2N3904 turns voltage into current.</p>
       <p>Before playing, the circuit is compiled. The linear parts (resistors, capacitors, inductors) are folded into one network that is cheap to step. The parts that bend the signal, such as tubes, transistors and diodes, are split into stages: small groups of parts that pull on each other within a sample.</p>
       <p>On every sample the engine solves each stage in order and updates the capacitors and inductors for the next one. At 48 kHz with 128-frame buffers it has 2.67 ms for each buffer, so every stage has to settle fast.</p>
@@ -113,8 +116,8 @@
     <section id="poweramp" class="doc-section">
       <h2>Power amp: Full and Lite</h2>
       <p>The power amp has two options, separate from the three modes. Full solves the power section as drawn. Lite uses a profile fitted to that power section, which costs much less. Every amp has a Lite profile.</p>
-      <p>The choice is made once, when an amp loads, from the CPU budget. After that your choice always wins: it never switches by itself while you play.</p>
-      <p>In Full on two cores, a block that is predicted to finish late (past 75% of its time) plays through the Lite profile with a crossfade, instead of crackling. On a heavy amp in Full this is a few percent of the playing, on hard picks. The limit is kept low on purpose: no crackles matters more than always being exact.</p>
+      <p>Each block has a Full, Auto or Lite switch, the Preview configuration, and it applies in Preview only. Fast and Accurate play every block Full. The choice is made once, when an amp loads, from the CPU budget. After that your choice always wins: it never switches by itself while you play.</p>
+      <p>While playing, on two cores, a block that is predicted to finish late (past 75% of its time) plays through the Lite profile with a crossfade, instead of crackling. Exports never use a Lite. On a heavy amp in Full this is a few percent of the playing, on hard picks. The limit is kept low on purpose: no crackles matters more than always being exact.</p>
     </section>
 
     <section id="bbd" class="doc-section">
@@ -167,7 +170,7 @@
   <footer class="site-footer">
     <div class="shell footer-inner">
       <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">∿</span> LiveWDF</a>
-      <div><a href="guide.html">Guide</a><a href="branding.html">Branding</a><a href="https://github.com/Yahiake/LiveWDF/blob/main/LICENSE">AGPL-3.0</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="disclaimer.html">Disclaimer</a></div>
+      <div><a href="downloads.html">Downloads</a><a href="guide.html">Guide</a><a href="branding.html">Branding</a><a href="https://github.com/Yahiake/LiveWDF/blob/main/LICENSE">AGPL-3.0</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="disclaimer.html">Disclaimer</a></div>
     </div>
     <p class="shell footer-note">LiveWDF is not affiliated with, endorsed by or sponsored by any maker named here. Product names are trademarks of their owners and are used only to identify the equipment whose circuits were studied. See the <a href="disclaimer.html">disclaimer</a>.</p>
   </footer>

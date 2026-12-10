@@ -13,20 +13,19 @@
   "layout": {
     "pots": [
       "THRESH",
-      "RATIO_FF",
-      "RATIO_FB",
-      "ATTACK",
-      "RELEASE",
-      "MAKEUP"
+      "MAKEUP",
+      "RELEASE_VAR"
     ],
     "switches": [
       "OLD_TAP",
       "OLD_RATIO",
-      "MED",
-      "LOUD",
-      "MEDK",
-      "SOFTK",
-      "BYPASS"
+      "THRUST",
+      "KNEE",
+      "BYPASS",
+      "RATIO_FF",
+      "RATIO_FB",
+      "ATTACK",
+      "RELEASE"
     ]
   },
   "components": [
@@ -337,7 +336,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -375,7 +374,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -404,7 +404,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Old Feedback"
+        "label": "Old Feedback",
+        "steps": "New|Old",
+        "display": "Type"
       },
       "values": {},
       "visual": {
@@ -928,36 +930,6 @@
       }
     },
     {
-      "id": "MED",
-      "type": "switch_res",
-      "properties": {
-        "select": "0",
-        "label": "Thrust Medium"
-      },
-      "values": {},
-      "visual": {
-        "x": 119,
-        "y": 79,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "LOUD",
-      "type": "switch_res",
-      "properties": {
-        "select": "0",
-        "label": "Thrust Loud"
-      },
-      "values": {},
-      "visual": {
-        "x": 136,
-        "y": 79,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "RMS",
       "type": "rmsdet",
       "properties": {
@@ -1014,7 +986,7 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "API 2500: continuous threshold, no drawing; Linear no code, kept \u2014 undecidable"
+        "taperNote": "API 2500: continuous threshold, no drawing; Linear no code, kept — undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -1238,7 +1210,8 @@
       "id": "DKM",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1325,7 +1298,8 @@
       "id": "DKS",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1377,36 +1351,6 @@
       }
     },
     {
-      "id": "MEDK",
-      "type": "switch_res",
-      "properties": {
-        "select": "0",
-        "label": "Medium Knee"
-      },
-      "values": {},
-      "visual": {
-        "x": 128,
-        "y": 115,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "SOFTK",
-      "type": "switch_res",
-      "properties": {
-        "select": "0",
-        "label": "Soft Knee"
-      },
-      "values": {},
-      "visual": {
-        "x": 143,
-        "y": 128,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "EFFLO",
       "type": "vcvs",
       "properties": {},
@@ -1426,31 +1370,12 @@
       "type": "vcvs",
       "properties": {},
       "values": {
-        "gain": 0.985,
+        "gain": 1.028,
         "ro": 1
       },
       "visual": {
         "x": 60,
         "y": 177,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RATIO_FF",
-      "type": "pot",
-      "properties": {
-        "label": "Ratio",
-        "taper": "Linear",
-        "taperNote": "API 2500 ratio is a 7-position switch; ganged FF/FB pair with different laws is a synthesized mix, left"
-      },
-      "values": {
-        "totalR": 250000.0,
-        "pos": 0.62
-      },
-      "visual": {
-        "x": 83,
-        "y": 171,
         "rotation": 0,
         "flipped": false
       }
@@ -1486,30 +1411,13 @@
       }
     },
     {
-      "id": "RATIO_FB",
-      "type": "pot",
-      "properties": {
-        "label": "Ratio",
-        "taper": "Log",
-        "taperNote": "API 2500 ratio is a 7-position switch; ganged with RATIO_FF (Linear), synthesized, left"
-      },
-      "values": {
-        "totalR": 250000.0,
-        "pos": 0.62
-      },
-      "visual": {
-        "x": 83,
-        "y": 203,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
       "id": "OLD_RATIO",
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Old Feedback"
+        "label": "Old Feedback",
+        "steps": "New|Old",
+        "display": "Type"
       },
       "values": {},
       "visual": {
@@ -1540,7 +1448,8 @@
       "id": "DATT",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1565,25 +1474,6 @@
       }
     },
     {
-      "id": "ATTACK",
-      "type": "varres",
-      "properties": {
-        "label": "Attack",
-        "taper": "Log",
-        "taperNote": "API 2500 attack is a stepped switch (.03..30 ms); synthesized rheostat, CW slower, left"
-      },
-      "values": {
-        "maxR": 6400,
-        "pos": 0.3
-      },
-      "visual": {
-        "x": 156,
-        "y": 188,
-        "rotation": 90,
-        "flipped": false
-      }
-    },
-    {
       "id": "CENV",
       "type": "cap",
       "properties": {},
@@ -1592,25 +1482,6 @@
       },
       "visual": {
         "x": 168,
-        "y": 196,
-        "rotation": 0,
-        "flipped": false
-      }
-    },
-    {
-      "id": "RELEASE",
-      "type": "varres",
-      "properties": {
-        "label": "Release",
-        "taper": "Log",
-        "taperNote": "API 2500 release is stepped .05..2 s plus Var; synthesized rheostat, left"
-      },
-      "values": {
-        "maxR": 680000.0,
-        "pos": 0.36
-      },
-      "visual": {
-        "x": 181,
         "y": 196,
         "rotation": 0,
         "flipped": false
@@ -1788,8 +1659,1049 @@
         "rotation": 0,
         "flipped": false
       }
+    },
+    {
+      "id": "NL_RATIO_FF_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FF_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 169,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FF_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FF_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 88,
+        "y": 171,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FF_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FF_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 173,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 4950.0
+      },
+      "visual": {
+        "x": 211,
+        "y": 37,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 61974.99999999999
+      },
+      "visual": {
+        "x": 211,
+        "y": 33,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 61949.99999999999
+      },
+      "visual": {
+        "x": 211,
+        "y": 29,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 30875.000000000015
+      },
+      "visual": {
+        "x": 211,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 31074.999999999993
+      },
+      "visual": {
+        "x": 211,
+        "y": 21,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 24800.00000000002
+      },
+      "visual": {
+        "x": 211,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 34374.999999999985
+      },
+      "visual": {
+        "x": 211,
+        "y": 13,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 211,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FF_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FF_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 213,
+        "y": 39,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FF_H1",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FF_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 213,
+        "y": 7,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FF",
+      "type": "switch_res",
+      "properties": {
+        "label": "Ratio",
+        "steps": "1.5:1|2:1|3:1|4:1|6:1|10:1|inf:1",
+        "select": "2",
+        "throws": "7",
+        "stepsNote": "API 2500 manual p.11 ratio switch; feed-forward taps fitted to the measured slope, feedback taps on the old log law of the same knob"
+      },
+      "values": {},
+      "visual": {
+        "x": 223,
+        "y": 45,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FF_W1",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FF_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 225,
+        "y": 47,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FB_H0",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FB_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 201,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FB_W0",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FB_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 88,
+        "y": 203,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FB_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FB_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 205,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1295.734404227675
+      },
+      "visual": {
+        "x": 211,
+        "y": 85,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 22377.92368613271
+      },
+      "visual": {
+        "x": 211,
+        "y": 81,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 39581.27991107624
+      },
+      "visual": {
+        "x": 211,
+        "y": 77,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 29942.8046889991
+      },
+      "visual": {
+        "x": 211,
+        "y": 73,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 40088.115605566454
+      },
+      "visual": {
+        "x": 211,
+        "y": 69,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 41330.30129100554
+      },
+      "visual": {
+        "x": 211,
+        "y": 65,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 75383.84041299229
+      },
+      "visual": {
+        "x": 211,
+        "y": 61,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB_R7",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 211,
+        "y": 57,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FB_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FB_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 213,
+        "y": 87,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FB_H1",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FB_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 213,
+        "y": 55,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATIO_FB",
+      "type": "switch_res",
+      "properties": {
+        "label": "Ratio",
+        "steps": "1.5:1|2:1|3:1|4:1|6:1|10:1|inf:1",
+        "select": "2",
+        "throws": "7",
+        "stepsNote": "API 2500 manual p.11 ratio switch; feed-forward taps fitted to the measured slope, feedback taps on the old log law of the same knob"
+      },
+      "values": {},
+      "visual": {
+        "x": 223,
+        "y": 93,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RATIO_FB_W1",
+      "type": "net_label",
+      "properties": {
+        "name": "RATIO_FB_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 225,
+        "y": 95,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_ATTACK_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "ATTACK_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 160,
+        "y": 188,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_ATTACK_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "ATTACK_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 188,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 212,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 11.276595744680854
+      },
+      "visual": {
+        "x": 214,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 53.82978723404255
+      },
+      "visual": {
+        "x": 216,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 202.76595744680853
+      },
+      "visual": {
+        "x": 218,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 628.2978723404256
+      },
+      "visual": {
+        "x": 220,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 2117.6595744680853
+      },
+      "visual": {
+        "x": 222,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK_R6",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 6372.978723404255
+      },
+      "visual": {
+        "x": 224,
+        "y": 105,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_ATTACK_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "ATTACK_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 228,
+        "y": 103,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "ATTACK",
+      "type": "switch_res",
+      "properties": {
+        "label": "Attack",
+        "steps": "0.03 ms|0.1 ms|0.3 ms|1 ms|3 ms|10 ms|30 ms",
+        "select": "4",
+        "throws": "7",
+        "stepsNote": "API 2500 manual p.11; R = time / 4.7 uF CENV less RATK0, 0.03 ms floors at RATK0 alone"
+      },
+      "values": {},
+      "visual": {
+        "x": 218,
+        "y": 109,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_ATTACK_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "ATTACK_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 220,
+        "y": 111,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RELEASE_A0",
+      "type": "net_label",
+      "properties": {
+        "name": "RELEASE_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 183,
+        "y": 194,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RELEASE_B0",
+      "type": "net_label",
+      "properties": {
+        "name": "RELEASE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 183,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE_R0",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 0.01
+      },
+      "visual": {
+        "x": 212,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE_R1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 10276.595744680853
+      },
+      "visual": {
+        "x": 214,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE_R2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 31553.191489361707
+      },
+      "visual": {
+        "x": 216,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE_R3",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 95382.97872340426
+      },
+      "visual": {
+        "x": 218,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE_R4",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 201765.95744680852
+      },
+      "visual": {
+        "x": 220,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE_R5",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 414531.91489361704
+      },
+      "visual": {
+        "x": 222,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE_VAR",
+      "type": "varres",
+      "properties": {
+        "label": "Var Release",
+        "taper": "Log",
+        "taperNote": "API 2500 manual p.12: Var release 50 ms-3 s, R = time / 4.7 uF less RREL0"
+      },
+      "values": {
+        "maxR": 627000.0,
+        "pos": 0.36
+      },
+      "visual": {
+        "x": 224,
+        "y": 121,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RELEASE_B1",
+      "type": "net_label",
+      "properties": {
+        "name": "RELEASE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 228,
+        "y": 119,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RELEASE",
+      "type": "switch_res",
+      "properties": {
+        "label": "Release",
+        "steps": "0.05 s|0.1 s|0.2 s|0.5 s|1 s|2 s|Var",
+        "select": "3",
+        "throws": "7",
+        "stepsNote": "API 2500 manual p.12; R = time / 4.7 uF CENV less RREL0, Var throw to the 50 ms-3 s rheostat"
+      },
+      "values": {},
+      "visual": {
+        "x": 218,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_RELEASE_A1",
+      "type": "net_label",
+      "properties": {
+        "name": "RELEASE_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 220,
+        "y": 127,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_C0",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 145,
+        "y": 130,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_T00",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_T0"
+      },
+      "values": {},
+      "visual": {
+        "x": 129,
+        "y": 113,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_T10",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_T1"
+      },
+      "values": {},
+      "visual": {
+        "x": 131,
+        "y": 113,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_T20",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_T2"
+      },
+      "values": {},
+      "visual": {
+        "x": 146,
+        "y": 126,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_T01",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_T0"
+      },
+      "values": {},
+      "visual": {
+        "x": 218,
+        "y": 135,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_T11",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_T1"
+      },
+      "values": {},
+      "visual": {
+        "x": 220,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_T21",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_T2"
+      },
+      "values": {},
+      "visual": {
+        "x": 222,
+        "y": 131,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "KNEE",
+      "type": "switch_res",
+      "properties": {
+        "label": "Knee",
+        "steps": "Hard|Med|Soft",
+        "select": "0",
+        "throws": "3",
+        "stepsNote": "API 2500 manual p.13: one 3-way knee switch; throws are the old Medium/Soft toggle paths"
+      },
+      "values": {},
+      "visual": {
+        "x": 218,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_KNEE_C1",
+      "type": "net_label",
+      "properties": {
+        "name": "KNEE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 220,
+        "y": 143,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_C0",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 138,
+        "y": 81,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_T00",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_T0"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 77,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_T10",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_T1"
+      },
+      "values": {},
+      "visual": {
+        "x": 122,
+        "y": 77,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_T20",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_T2"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 77,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_T01",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_T0"
+      },
+      "values": {},
+      "visual": {
+        "x": 218,
+        "y": 153,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_T11",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_T1"
+      },
+      "values": {},
+      "visual": {
+        "x": 220,
+        "y": 151,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_T21",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_T2"
+      },
+      "values": {},
+      "visual": {
+        "x": 222,
+        "y": 149,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "THRUST",
+      "type": "switch_res",
+      "properties": {
+        "label": "Thrust",
+        "steps": "Normal|Med|Loud",
+        "select": "0",
+        "throws": "3",
+        "stepsNote": "API 2500 manual p.15: one 3-way Thrust switch; throws are the old Medium/Loud toggle paths"
+      },
+      "values": {},
+      "visual": {
+        "x": 218,
+        "y": 159,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL_THRUST_C1",
+      "type": "net_label",
+      "properties": {
+        "name": "THRUST_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 220,
+        "y": 161,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [
@@ -3988,6 +4900,326 @@
         {
           "x": 43,
           "y": 71
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 35
+        },
+        {
+          "x": 217,
+          "y": 35
+        },
+        {
+          "x": 217,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 31
+        },
+        {
+          "x": 219,
+          "y": 31
+        },
+        {
+          "x": 219,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 27
+        },
+        {
+          "x": 221,
+          "y": 27
+        },
+        {
+          "x": 221,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 23
+        },
+        {
+          "x": 223,
+          "y": 23
+        },
+        {
+          "x": 223,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 19
+        },
+        {
+          "x": 225,
+          "y": 19
+        },
+        {
+          "x": 225,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 15
+        },
+        {
+          "x": 227,
+          "y": 15
+        },
+        {
+          "x": 227,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 11
+        },
+        {
+          "x": 229,
+          "y": 11
+        },
+        {
+          "x": 229,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 83
+        },
+        {
+          "x": 217,
+          "y": 83
+        },
+        {
+          "x": 217,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 79
+        },
+        {
+          "x": 219,
+          "y": 79
+        },
+        {
+          "x": 219,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 75
+        },
+        {
+          "x": 221,
+          "y": 75
+        },
+        {
+          "x": 221,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 71
+        },
+        {
+          "x": 223,
+          "y": 71
+        },
+        {
+          "x": 223,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 67
+        },
+        {
+          "x": 225,
+          "y": 67
+        },
+        {
+          "x": 225,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 63
+        },
+        {
+          "x": 227,
+          "y": 63
+        },
+        {
+          "x": 227,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 211,
+          "y": 59
+        },
+        {
+          "x": 229,
+          "y": 59
+        },
+        {
+          "x": 229,
+          "y": 91
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 212,
+          "y": 103
+        },
+        {
+          "x": 226,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 212,
+          "y": 119
+        },
+        {
+          "x": 226,
+          "y": 119
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 216,
+          "y": 139
+        },
+        {
+          "x": 216,
+          "y": 135
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 218,
+          "y": 139
+        },
+        {
+          "x": 218,
+          "y": 133
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 220,
+          "y": 139
+        },
+        {
+          "x": 220,
+          "y": 131
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 216,
+          "y": 157
+        },
+        {
+          "x": 216,
+          "y": 153
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 218,
+          "y": 157
+        },
+        {
+          "x": 218,
+          "y": 151
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 220,
+          "y": 157
+        },
+        {
+          "x": 220,
+          "y": 149
         }
       ]
     }

@@ -194,7 +194,6 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
         sources.push_back(source.dc);
 
     const auto fs = GENERATE(48000.0, 96000.0);
-    wdf::keepClassABWhereItHolds(circuit, inputIndex, fs);
     wdf::Engine engine(circuit, fs);
     for (int sample = 0; sample < static_cast<int>(fs * .12); ++sample)
         engine.step(sources);
@@ -497,6 +496,8 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     preview.prepareMixedAffineReduction(input);
     preview.prepareCompiledPreview(input, output, false);
     REQUIRE(preview.lampDevicesCoverBlocks());
+    // A reset while the lamp records would loop a cycle of the restart transient, off the oscillator's rate.
+    CHECK(preview.recoveryCount() == 0);
     preview.useMixedAffineReduction(true);
     preview.useLoadedJunctionPreview(true);
     preview.useTriodePreview(true);
