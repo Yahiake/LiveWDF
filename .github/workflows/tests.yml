@@ -1,12 +1,15 @@
 name: Tests
 
-# A pull request runs what its files need, main the light set, staging and release branches everything.
+# A pull request runs what its files need, a push to main, staging or a release branch everything,
+# but main audits every factory amp and pedal only in the nightly run.
 on:
   pull_request:
     branches: [main, staging]
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, staging, 'release/**']
+  schedule:
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       full_audit:
@@ -30,6 +33,8 @@ jobs:
       desktop: ${{ steps.classify.outputs.desktop }}
       lint: ${{ steps.classify.outputs.lint }}
       full: ${{ steps.classify.outputs.full }}
+      fast: ${{ steps.classify.outputs.fast }}
+      python: ${{ steps.classify.outputs.python }}
       audit: ${{ steps.classify.outputs.audit }}
       files: ${{ steps.classify.outputs.files }}
     steps:
@@ -39,38 +44,44 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.base_ref }}
-          BEFORE: ${{ github.event.before }}
-          FULL_AUDIT: ${{ inputs.full_audit }}
+          FULL_AUDIT: ${{ inputs.full_audit || github.event_name == 'schedule' }}
         run: |
-          linux=true desktop=true lint=false full=false audit=default files=
-          # Removed files and the old name of a renamed one count too. An API error or a truncated list leaves files empty,
-          # and an empty list gets the broad set.
+          linux=false desktop=false lint=false full=false fast=false python=false circuits=false app=false audit=none files=
+          # Removed files and the old name of a renamed one count too. A push, an API error or a truncated list leaves files empty,
+          # and an empty list gets the full set.
           if [[ -n $PR ]]; then
             # The pull request API lists at most 3000 files.
             files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)') || files=
             (($(grep -c . <<< "$files") < 3000)) || files=
-          elif [[ $GITHUB_REF == refs/heads/main && $BEFORE =~ [1-9a-f] ]]; then
-            # The compare API lists at most 300 files.
-            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq 'select(.files | length < 300) | .files[] | .filename, (.previous_filename // empty)') || files=
           fi
-          if [[ $GITHUB_REF == refs/heads/staging || $GITHUB_REF == refs/heads/release/* || $BASE == staging || $FULL_AUDIT == true ]]; then
-            full=true lint=true audit=all
-          elif [[ -n $files ]]; then
-            linux=false desktop=false
-            # Unknown paths count as code, so a file nobody classified gets the light CI.
+          if [[ -z $files || $BASE == staging || $FULL_AUDIT == true ]]; then
+            full=true
+          else
             while read -r file; do
               case $file in
                 docs/* | media/* | *.md | LICENSE*) ;;
-                schematics/* | tests/fixtures/*) linux=true audit=changed ;;
-                .github/workflows/tests.yml) linux=true desktop=true lint=true ;;
-                .github/* | packaging/* | tools/next_version.sh) lint=true ;;
-                editor/*) linux=true ;;
-                *) linux=true desktop=true ;;
+                fit-tools/*) python=true ;;
+                schematics/* | tests/fixtures/*) linux=true circuits=true ;;
+                .github/*) lint=true ;;
+                editor/* | tests/editor/*) linux=true app=true ;;
+                tests/smoke/*) full=true ;;
+                plugin/* | src/* | tests/*) linux=true fast=true ;;
+                *) full=true ;;
               esac
             done <<< "$files"
-            [[ $desktop == false ]] || audit=default
           fi
-          printf '%s\n' "linux=$linux" "desktop=$desktop" "lint=$lint" "full=$full" "audit=$audit" | tee -a "$GITHUB_OUTPUT"
+          if [[ $full == true ]]; then
+            linux=true desktop=true lint=true python=true audit=all
+            [[ ${BASE:-$GITHUB_REF_NAME} != main || $FULL_AUDIT == true ]] || audit=default
+          elif [[ $circuits == true ]]; then
+            audit=changed
+          elif [[ $app == true ]]; then
+            audit=default
+          elif [[ $fast == true ]]; then
+            audit=fast
+          fi
+          [[ $audit == fast ]] || fast=false
+          printf '%s\n' "linux=$linux" "desktop=$desktop" "lint=$lint" "full=$full" "fast=$fast" "python=$python" "audit=$audit" | tee -a "$GITHUB_OUTPUT"
           delimiter=$(cat /proc/sys/kernel/random/uuid)
           printf 'files<<%s\n%s\n%s\n' "$delimiter" "$files" "$delimiter" >> "$GITHUB_OUTPUT"
 
@@ -85,11 +96,19 @@ jobs:
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
           ./actionlint -color -shellcheck= -pyflakes=
 
+  python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m compileall -q fit-tools
+
   linux:
     needs: changes
     if: needs.changes.outputs.linux == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 150 || 60 }}
+    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 200 || 60 }}
     env:
       CCACHE_MAXSIZE: 500M
     steps:
@@ -114,7 +133,13 @@ jobs:
 
       - name: Build
         id: build
-        run: cmake --build build --parallel "$(nproc)"
+        run: |
+          if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
+            cmake --build build --parallel "$(nproc)" --target livewdf_tests livewdf_circuit_render livewdf_test_generated livewdf_test_delayed_codegen \
+              LiveWDF_PluginBench livewdf_block_worker_test livewdf_lite_plan_test livewdf_split_reverb_test livewdf_cab_shape_test
+          else
+            cmake --build build --parallel "$(nproc)"
+          fi
 
       - uses: actions/cache/save@v6
         if: always() && steps.build.outcome != 'skipped'
@@ -123,15 +148,23 @@ jobs:
           key: ccache-${{ runner.os }}-${{ github.sha }}
 
       - name: Unit tests
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
+            # The slowest checks and the editor wait for main; the end-to-end step audits one amp instead of livewdf_audit.
+            ctest --test-dir build --output-on-failure -E '^(livewdf_amp_cuts|livewdf_audit|livewdf_modulation_lite|livewdf_stereo_link|livewdf_lite_latency|livewdf_editor_tests)$'
+          else
+            ctest --test-dir build --output-on-failure
+          fi
 
       # Chain helpers only take work from a real-time caller, as the audio thread is in the app.
       - name: Helper tests with a real-time caller
+        if: needs.changes.outputs.fast != 'true'
         run: |
           sudo prlimit --pid $$ --rtprio=99
           chrt -f 20 ctest --test-dir build -R 'livewdf_lite_chain_cut|livewdf_block_worker' --output-on-failure
 
       - name: Test CPU dispatch under QEMU
+        if: needs.changes.outputs.fast != 'true'
         run: |
           LIVEWDF_TEST_EXPECT_AVX2=0 qemu-x86_64 -cpu SandyBridge build/tests/livewdf_tests '[cpu-kernels]'
           LIVEWDF_TEST_EXPECT_AVX2=1 qemu-x86_64 -cpu Haswell build/tests/livewdf_tests '[cpu-kernels]'
@@ -144,11 +177,12 @@ jobs:
           AUDIT: ${{ needs.changes.outputs.audit }}
           FILES: ${{ needs.changes.outputs.files }}
         run: |
-          xvfb-run -a "build/editor/LiveWDF_Editor_artefacts/Release/LiveWDF Editor" --selftest
+          if [[ $AUDIT != fast ]]; then
+            xvfb-run -a "build/editor/LiveWDF_Editor_artefacts/Release/LiveWDF Editor" --selftest
+          fi
           if [[ $AUDIT == all ]]; then
             circuits=(schematics/*/*.livewdf)
           elif [[ $AUDIT == changed ]]; then
-            # The devices whose schematic or fitted profile the pull request changed.
             mapfile -t circuits < <(while read -r file; do
                 case $file in
                   schematics/*.livewdf) [[ ! -e $file ]] || echo "$file" ;;
@@ -158,13 +192,14 @@ jobs:
           else
             # CTest already renders the full factory catalog.
             circuits=(
-              "schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
+              "schematics/amps/Fender Tweed Champ 5F1.livewdf"
               "schematics/amps/Roland JC-120.livewdf"
-              "schematics/amps/EVH 5150 III 100S Stealth - Channel 3.livewdf"
+              "schematics/amps/EVH 5150 III 100S Stealth.livewdf"
               "schematics/pedals_fx/Boss MT-2 Metal Zone.livewdf"
               "schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf"
             )
           fi
+          [[ $AUDIT != fast ]] || circuits=("schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf")
           failed=()
           for circuit in "${circuits[@]}"; do
             # A DSP device has no circuit for the reference solver to check.
@@ -175,22 +210,22 @@ jobs:
           ((${#failed[@]} == 0)) || { printf 'Failed: %s\n' "${failed[@]}"; exit 1; }
 
       - name: Start the apps
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.fast != 'true' }}
         run: tests/smoke/start_apps.sh build
 
       - name: Play a DI through the apps
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.fast != 'true' }}
         run: tests/smoke/live_di.sh build
 
       # Blocking on staging; main runs it for information until it has proven stable there.
       - name: Live run of saved sessions
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && (needs.changes.outputs.full == 'true' || github.event_name == 'push') }}
-        continue-on-error: ${{ needs.changes.outputs.full != 'true' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.full == 'true' }}
+        continue-on-error: ${{ github.ref == 'refs/heads/main' || github.base_ref == 'main' }}
         timeout-minutes: 15
         run: tests/smoke/live_run.sh build
 
       - name: Open the VST3 editors in Carla
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.fast != 'true' }}
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y carla fluxbox x11-utils
           # Carla's X11 plugin window needs a window manager, or the editor dies on a BadAtom.
@@ -207,8 +242,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-x64, runner: windows-2025, cmake: -A x64 }
-          - { os: macos-arm64, runner: macos-15 }
+          - { os: windows-x64, runner: windows-2025, cmake: -A x64 "-DCMAKE_VS_GLOBALS=CLToolExe=cl.exe;CLToolPath=C:/ccache;TrackFileAccess=false;UseMultiToolTask=true;DebugInformationFormat=OldStyle" }
+          - { os: macos-arm64, runner: macos-15, cmake: -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -222,12 +257,14 @@ jobs:
         with:
           submodules: true
 
+      # The Visual Studio generator ignores compiler launchers, so MSBuild runs ccache under cl.exe's name.
       - name: Install ccache
-        if: matrix.os == 'macos-arm64'
-        run: brew install ccache
+        run: |
+          if [[ $RUNNER_OS == macOS ]]; then brew install ccache; exit; fi
+          choco install ccache -y --no-progress
+          mkdir -p /c/ccache && cp "$(find /c/ProgramData/chocolatey/lib/ccache -name ccache.exe | head -1)" /c/ccache/cl.exe
 
       - uses: actions/cache/restore@v6
-        if: matrix.os == 'macos-arm64'
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
@@ -236,12 +273,12 @@ jobs:
       - name: Build
         id: build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }} ${{ matrix.os == 'macos-arm64' && '-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache' || '' }}
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLIVEWDF_BUILD_TESTS=OFF ${{ matrix.cmake }}
           cmake --build build --config Release --parallel 4 --target LiveWDF_Editor LiveWDF_Plugin_Standalone LiveWDF_Rig_Standalone LiveWDF_Plugin_VST3 LiveWDF_Rig_VST3
-          if [[ "${{ matrix.os }}" == macos-arm64 ]]; then ccache -s; fi
+          ccache -s
 
       - uses: actions/cache/save@v6
-        if: ${{ !cancelled() && matrix.os == 'macos-arm64' }}
+        if: ${{ !cancelled() }}
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-${{ github.sha }}
@@ -253,7 +290,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: tests/smoke/start_apps.sh build
 
-      # macOS gives worker threads 512 KB of stack, where the Lites load.
       - name: Load every factory device on a 512 KB thread
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.os == 'macos-arm64' }}
         run: |
@@ -279,7 +315,7 @@ jobs:
 
   # The one check to require: passes when every job the change needed passed.
   ci-ok:
-    needs: [changes, lint, linux, desktop]
+    needs: [changes, lint, python, linux, desktop]
     if: always()
     runs-on: ubuntu-24.04
     steps:

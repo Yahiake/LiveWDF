@@ -183,6 +183,11 @@
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Time</th><td>Not measured here; the solve runs once per oversampled sample.</td></tr>
       </table></div>
+      <p>A studio card whose drawing asks for 2× or 4× gets it in Accurate only. In Preview and Fast it plays at the host rate, and a 128-tap filter after it takes the top end to the same circuit stepped near 192 kHz, which undoes the bend of the trapezoidal step. Both responses come from the engine's own linearisation, worked out again on the timer when a knob moves. The filter is minimum phase so it adds no latency, and its gain is capped at 12 dB.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Time</th><td>About 2.6 points of a 128-sample block p50 on the Batocera, Full or Lite; the Pultec EQP-1A at 2× costs about 19 points more than at 1×.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Within 0.02 dB of 4× at 10, 15 and 20 kHz on the boosted Harrison 3232, Neve 1073, Pultec EQP-1A, Boss PQ-4, Sontec and API 312 settings at 48 kHz, also at 0.4 V. At a 44.1 kHz host the Harrison's 20 kHz stays 2.2 dB short at the cap.</td></tr>
+      </table></div>
     </section>
 
     <section id="fast" class="doc-section">
@@ -448,6 +453,14 @@
         <tr><th scope="row">Band difference</th><td>Level within about 0.5 dB of Full. In the fit study, the worst held-out band error of a three-layer fit was 1.97 to 2.60 dB on the SLO-100, Dual Rectifier, Laney and JCM800.</td></tr>
       </table></div>
       <p>When an amp is picked, Full or Lite is chosen once from the CPU budget. After that it is your setting: it never switches by itself, and Full over budget only shows a warning. A power amp played alone on Lite solves nothing at all, since its input is already the signal at the cut.</p>
+
+      <h3>Lite played stage by stage</h3>
+      <p>Every Lite, power section, preamp, drive, compressor or EQ, plays each stage over 64 samples before the next instead of the whole chain one sample at a time. The filters keep their input in one line instead of shifting a history every sample, four outputs share each pass over the taps, and a band limit that does nothing is skipped. The sums run in the same order, so the output stays the same to the bit.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Power section Lites; preamps with many knob controls gain least.</td></tr>
+        <tr><th scope="row">Time</th><td>The Lite alone, 64-sample buffers, all 146 shipped Lites: 1.8 times faster in total. Power sections 2.6 to 3 times (Super Lead, Twin Reverb, JC-120, SLO-100), preamps with many knobs 1.1 to 1.2 times (5150 III, OR100).</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Exact, bit-identical to the sample-by-sample player.</td></tr>
+      </table></div>
 
       <h3>Full, with the profile as a safety net</h3>
       <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens while playing: every export stays exact, and offline renders never let the clock decide.</p>

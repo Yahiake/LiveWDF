@@ -162,7 +162,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -234,7 +235,8 @@
       "properties": {
         "label": "Volume",
         "taper": "Log",
-        "taperNote": "OR100 trace: 1M LOG; no maker printed, 15% (alt 10%)"
+        "taperNote": "OR100 trace: 1M LOG; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -266,7 +268,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -351,7 +354,8 @@
       "id": "Treble",
       "properties": {
         "label": "Treble",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -397,7 +401,8 @@
       "id": "Bass",
       "properties": {
         "label": "Bass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -505,7 +510,8 @@
       "id": "Feedback driver",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -635,7 +641,8 @@
       "id": "Cathodyne",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -928,7 +935,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 917.94638,
-        "powerAmpFullScaleVolts": 770.90053,
+        "powerAmpFullScaleVolts": 850.99982,
         "previewTrim": 0.9999999,
         "powerAmpPreviewTrim": 1.0
       },
@@ -2059,6 +2066,9 @@
     ]
   },
   "name": "Orange OR100",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

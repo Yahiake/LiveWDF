@@ -203,7 +203,8 @@
         "label": "Ch2 Volume",
         "taper": "Log",
         "enabledBy": "CHANNEL",
-        "section": "preamp-ch2"
+        "section": "preamp-ch2",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -312,7 +313,8 @@
       "id": "V1",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -329,7 +331,8 @@
       "id": "V2",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -507,7 +510,8 @@
         "label": "Master Bypass",
         "select": "0",
         "powerAmp": "1",
-        "steps": "Off|On"
+        "steps": "In|Bypassed",
+        "display": "Master"
       },
       "type": "switch_res",
       "values": {},
@@ -523,7 +527,8 @@
       "properties": {
         "label": "Master",
         "taper": "Log",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -955,7 +960,7 @@
       "type": "out",
       "values": {
         "fullScaleVolts": 469.7883,
-        "powerAmpFullScaleVolts": 338.55055
+        "powerAmpFullScaleVolts": 461.12855
       },
       "visual": {
         "flipped": false,
@@ -1441,7 +1446,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1576,7 +1582,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1669,7 +1676,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1769,7 +1777,8 @@
         "label": "Treble",
         "taper": "Log",
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1789,7 +1798,8 @@
         "label": "Bass",
         "taper": "Log",
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2166,6 +2176,9 @@
     ]
   },
   "name": "Matchless DC30",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
