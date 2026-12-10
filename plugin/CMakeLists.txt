@@ -183,11 +183,11 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_rig_presets_check PRIVATE livewdf_options juce::juce_core)
 endif()
 
-# Manual instrument, not a test and not part of the default build: times the
-# real processor's processBlock() path at several block sizes and oversampling
-# factors. Build target `LiveWDF_PluginBench`, run it from the repository root.
+# Manual instrument and ctest host, not part of the default build: times the
+# real processor's processBlock() over a WAV, renders and fits Lites, and runs
+# the plugin checks. Build target `LiveWDF_PluginBench`, run it from the repository root.
 juce_add_console_app(LiveWDF_PluginBench PRODUCT_NAME "LiveWDF Plugin Bench")
-target_sources(LiveWDF_PluginBench PRIVATE bench_plugin.cpp)
+target_sources(LiveWDF_PluginBench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/checks.cpp)
 target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
