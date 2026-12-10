@@ -65,7 +65,7 @@ struct Setting {
     std::vector<std::string> layers;
     std::vector<int> sections;
     int points = 0, taps = 0, table = 8;
-    double curvature = 1e-3;
+    double curvature = 1e-2;
 };
 Setting setting(Kind kind);
 
