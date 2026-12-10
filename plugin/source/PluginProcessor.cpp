@@ -1713,8 +1713,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                return modulated;
            }())) {
         auto cut = playbackDoc;
-        std::erase_if(cut.components, [&](const auto& part) {
-            return std::ranges::find(lfoParts, part.id) == lfoParts.end();
+        std::erase_if(cut.components, [&](const auto& part) {  // a sheet loads only with its terminals
+            return part.type != "in" && part.type != "out" && std::ranges::find(lfoParts, part.id) == lfoParts.end();
         });
         wdf::LiveWDFDocument lfoDoc;
         if (std::string error; wdf::LiveWDFDocument::fromJson(cut.toJson(), lfoDoc, error)) {
