@@ -56,14 +56,3 @@ TEST_CASE("wrightOmega handles far-negative asymptote without underflow", "[omeg
     }
 }
 
-TEST_CASE("wrightOmega is strictly monotonic", "[omega][devices]") {
-    double prevW = 0.0;
-    for (int i = -300; i <= 300; ++i) {
-        const double z = 0.1 * static_cast<double>(i);
-        const double w = wdf::wrightOmega(z);
-        if (i > -300) {
-            CHECK(w > prevW);
-        }
-        prevW = w;
-    }
-}

@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <numbers>
 #include <random>
+#include <sstream>
 #include <thread>
 
 namespace livewdf::litefit {
@@ -276,8 +277,24 @@ Flat flatten(const Pool& pool) {
 Setting setting(Kind kind) {
     Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : Setting{128, 60, 300, 512, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
-        s = {};
-        std::sscanf(direct, "%d,%d,%d,%d,%d,%d", &s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch);
+        int* list[] = {&s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch};
+        size_t next = 0;
+        std::stringstream items(direct);
+        for (std::string item; std::getline(items, item, ',');) {
+            const auto eq = item.find('=');
+            if (eq == std::string::npos) {
+                if (next == 0)
+                    s = {};
+                if (next < std::size(list))
+                    *list[next++] = std::atoi(item.c_str());
+            } else if (item.compare(0, eq, "layers") == 0) {
+                std::stringstream names(item.substr(eq + 1));
+                for (std::string name; std::getline(names, name, '.');)
+                    s.layers.push_back(name);
+            } else if (item.compare(0, eq, "points") == 0) {
+                s.points = std::atoi(item.c_str() + eq + 1);
+            }
+        }
     }
     return s;
 }
