@@ -68,9 +68,7 @@ inline bool blockBound() {
 }
 
 /// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
-/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
-/// or a comma list of these names plays that list in both modes instead, so a route can be null-tested against the mode's own
-/// solver before it is promoted; none installs the prepared transfer with no route on, the control for that test.
+/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual.
 namespace exact {
 enum Route : unsigned {
     pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
@@ -527,11 +525,6 @@ protected:
         : circuit_(foldDiodeStacks(circuit)), fs_(fs), T_(1.0 / fs) {
         // Resolve CPU features during circuit setup, before the first sample.
         detail::runtimeKernels();
-        // Diagnostic knob for A/B measurements of the block-fallback gate.
-        // Default 16 samples (measured A/B sweep 0/2/4/8/16/32); zero disables
-        // the cooldown entirely for control runs.
-        if (const char* cd = std::getenv("LIVEWDF_BLOCK_COOLDOWN"))
-            blockFallbackCooldownLimit_ = std::clamp(std::atoi(cd), 0, 64);
         comp_ = compile(circuit_, {});
         for (auto& t : comp_.tri)
             t.model.gridConducts = gridCurrent;
