@@ -20,9 +20,8 @@ struct ListPiece {
     int source = 0, row = 0;
     std::int64_t start = 0;
 };
-// The best `count` training pieces of a kind, the first lines of its order (assets/training/lite-order-<kind>.txt: signal section x
-// input level strata interleaved at the target mix, each by facility location on input features), so every prefix is balanced; fit
-// experiments: LIVEWDF_LITE_LIST=<file>.
+// The best `count` training pieces of a kind, the first lines of its order (assets/training/lite-order-<kind>.txt: v3 pieces spread
+// over input level, in van der Corput order so every prefix is spread too); fit experiments: LIVEWDF_LITE_LIST=<file>.
 std::vector<ListPiece> bestPieces(Kind kind, int count);
 // callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; a list renders only its pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,

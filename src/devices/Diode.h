@@ -687,6 +687,7 @@ struct DiodeDevice {
     static std::array<PortPins, 1> rootPorts(const Diode& e) { return {{{e.a, e.b}}}; }
     static constexpr std::string_view prefix = "D";
     static FlowPins flow(const Diode& e, const auto&) { return {{e.a, e.b}, {e.a, e.b}}; }
+    static std::array<std::string_view, 2> nodes(const Diode& e) { return {e.a, e.b}; }
     static constexpr std::array active{0};
 };
 
