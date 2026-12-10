@@ -34,7 +34,7 @@ std::string netOf(const wdf::LiveWDFDocument& doc, const std::string& part, cons
 } // namespace
 
 TEST_CASE("The Major's drawn tap is a clean cut with its feedback loop inside the power section", "[format][sections]") {
-    const auto doc = load("schematics/amps/Marshall Major 1967 - Jumped.livewdf");
+    const auto doc = load("schematics/amps/Marshall Major 1967.livewdf");
     const auto detected = doc.detectedSections();
     const auto power = found(detected, "power-amp");
     const auto preamp = found(detected, "preamp");
@@ -47,7 +47,7 @@ TEST_CASE("The Major's drawn tap is a clean cut with its feedback loop inside th
 }
 
 TEST_CASE("No section takes a jack", "[format][sections]") {
-    const auto doc = load("schematics/amps/Marshall JCM800 2203 - High Input.livewdf");
+    const auto doc = load("schematics/amps/Marshall JCM800 2203.livewdf");
     for (const auto& section : doc.sections())
         for (const auto* jack : {"IN1", "OUT1"})
             CHECK_FALSE(doc.inSection(*std::ranges::find(doc.components, jack, &wdf::SchematicComponent::id), section));
@@ -91,6 +91,24 @@ TEST_CASE("A rig saved with an older factory amp plays the factory file and its 
     CHECK(saved.sections().size() == drawn.sections().size());
 }
 
+TEST_CASE("A session from when the Pultec's rotaries were toggles opens at the toggle that played", "[format][sections]") {
+    const auto drawn = load("schematics/studio/eq/Pultec EQP-1A Program Equalizer.livewdf");
+    auto saved = drawn;
+    std::erase_if(saved.components, [](const auto& p) { return p.type == "switch_res" && p.id != "SW2A" && p.id != "SW2B"; });
+    for (const auto* id : {"SW3A-2", "SW3A-3", "SW3A-4", "SW4-2"}) {
+        auto& toggle = saved.components.emplace_back();
+        toggle.id = id;
+        toggle.type = "switch_res";
+    }
+    std::ranges::find(saved.components, "SW3A-2", &wdf::SchematicComponent::id)->properties["select"] = "1";
+    std::ranges::find(saved.components, "SW3A-3", &wdf::SchematicComponent::id)->properties["select"] = "1";
+    saved.followFactory(drawn);
+    const auto position = [&](const char* id) { return wdf::switchResPosition(*std::ranges::find(saved.components, id, &wdf::SchematicComponent::id)); };
+    CHECK(position("SW3A") == 2);
+    CHECK(position("SW4") == 0);
+    CHECK(position("SW1") == 0);
+}
+
 TEST_CASE("A section fitted at a moved switch plays in place of the drawn one", "[format][sections]") {
     auto doc = load("schematics/amps/Mesa Boogie Dual Rectifier.livewdf");
     for (auto& part : doc.components)
@@ -113,41 +131,3 @@ TEST_CASE("The LA-2A sidechain is found as the pilot cut it", "[format][sections
     CHECK(netOf(doc, control->part, control->pin) == netOf(doc, "RE", "a"));
 }
 
-TEST_CASE("Print the sections of every factory schematic", "[.][sections]") {
-    std::set<std::filesystem::path> files;
-    for (const auto& file : std::filesystem::recursive_directory_iterator("schematics"))
-        if (file.path().extension() == ".livewdf")
-            files.insert(file.path());
-    for (const auto& file : files) {
-        const auto doc = load(file.string());
-        const auto detected = doc.detectedSections();
-        std::cout << "DEVICE\t" << file.parent_path().filename().string() << '\t' << doc.name << '\n';
-        for (const auto& section : doc.sections()) {
-            std::size_t members = 0;
-            for (const auto& part : doc.components)
-                members += part.type != "gnd" && part.type != "net_label" && doc.inSection(part, section);
-            std::cout << "SECTION\t" << doc.name << '\t' << section.type << '\t' << (section.detected ? "detected" : "drawn") << '\t' << members << '\t';
-            for (const auto& port : section.ports)
-                std::cout << port.role << '=' << port.part << '.' << port.pin << ' ';
-            std::cout << '\t';
-            for (const auto& name : section.switches)
-                std::cout << name << "; ";
-            std::cout << '\t' << (section.lowPriority ? "low" : "") << '\t' << section.note << '\t';
-            // How the nets alone would draw a section the file draws.
-            const auto same = std::ranges::find_if(detected, [&](const auto& s) { return s.type == section.type && !s.parts.empty(); });
-            if (!section.detected && same != detected.end()) {
-                std::size_t drawnOnly = 0, detectedOnly = 0;
-                for (const auto& part : doc.components) {
-                    const bool drawn = doc.inSection(part, section), nets = has(*same, part.id);
-                    drawnOnly += drawn && !nets && part.type != "gnd" && part.type != "net_label";
-                    detectedOnly += nets && !drawn;
-                }
-                std::cout << "nets: -" << drawnOnly << " +" << detectedOnly;
-            }
-            std::cout << '\n';
-        }
-        for (const auto& refused : detected)
-            if (refused.parts.empty())
-                std::cout << "REFUSED\t" << doc.name << '\t' << refused.type << '\t' << refused.note << '\n';
-    }
-}

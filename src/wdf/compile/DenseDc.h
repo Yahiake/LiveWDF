@@ -87,9 +87,6 @@ public:
         }
         Dense Xe = transfer.Xe, Xr = transfer.Xr;
         const bool directTransfer = transfer.ok;
-        if (std::getenv("LIVEWDF_DEBUG_DC"))
-            std::fprintf(stderr, "solveDcAt scale %.6g gmin %.3g directTransfer %d\n",
-                         sourceScale, gminOverride, directTransfer ? 1 : 0);
 
         // The other outputs move only if an unloaded output makes the passive
         // system singular or the direct nonlinear pass failed.
@@ -106,41 +103,9 @@ public:
                 // A nonzero diagonal only says a node has conductance to a
                 // neighbor. Find the connected components and give each one
                 // without a reference a single weak path to ground.
-                const int ground = eng.N_;
-                std::vector<int> parent(static_cast<size_t>(eng.N_ + 1));
-                for (int n = 0; n <= eng.N_; ++n)
-                    parent[static_cast<size_t>(n)] = n;
-                const auto root = [&](int nodeIndex) {
-                    while (parent[static_cast<size_t>(nodeIndex)] != nodeIndex) {
-                        const int next = parent[static_cast<size_t>(nodeIndex)];
-                        parent[static_cast<size_t>(nodeIndex)] =
-                            parent[static_cast<size_t>(next)];
-                        nodeIndex = next;
-                    }
-                    return nodeIndex;
-                };
-                for (const auto& e : elements) {
-                    if (e.g <= 0.0)
-                        continue;
-                    const int a = root(e.a >= 0 ? e.a : ground);
-                    const int b = root(e.b >= 0 ? e.b : ground);
-                    parent[static_cast<size_t>(a)] = b;
-                }
-                const int groundRoot = root(ground);
-                std::vector<int> floating;
-                for (int n = 0; n < eng.N_; ++n) {
-                    if (root(n) == n && n != groundRoot) {
-                        floating.push_back(n);
-                        leaky.push_back({n, -1, gminOverride});
-                    }
-                }
-                if (std::getenv("LIVEWDF_DEBUG_DC")) {
-                    std::fprintf(stderr, "solveDcAt scale %.6g gmin %.3g: %zu floating of %d:",
-                                 sourceScale, gminOverride, floating.size(), eng.N_);
-                    for (int n : floating)
-                        std::fprintf(stderr, " %d", n);
-                    std::fprintf(stderr, "\n");
-                }
+                const std::vector<int> floating = floatingNodes(elements, eng.N_);
+                for (int n : floating)
+                    leaky.push_back({n, -1, gminOverride});
             } else {
                 for (int n = 0; n < eng.N_; ++n)
                     leaky.push_back({n, -1, kGminDc});
@@ -401,35 +366,10 @@ public:
             dcCurrents(v, i, Jm);
             const std::vector<double> F = eng.residual(v, vOc, Z, i);
             double m = 0.0;
-            int worst = 0;
-            for (int r = 0; r < eng.K_; ++r) {
-                const double e = std::fabs(F[static_cast<size_t>(r)]);
-                if (e > m) {
-                    m = e;
-                    worst = r;
-                }
-            }
-            if (std::getenv("LIVEWDF_DEBUG_DC")) {
-                std::fprintf(stderr,
-                             "solveDcAt scale %.6g gmin %.3g fallback residual %.17g at port %d"
-                             " (v=%.17g vOc=%.17g i=%.17g)\n",
-                             sourceScale, gminOverride, m, worst,
-                             v[static_cast<size_t>(worst)],
-                             vOc[static_cast<size_t>(worst)],
-                             i[static_cast<size_t>(worst)]);
-                for (const auto& dev : eng.rootLayout_.devices) {
-                    if (worst >= dev.portBase && worst < dev.portBase + dev.numPorts)
-                        std::fprintf(stderr,
-                                     "  worst port: device kind %d comp %d base %d ports %d\n",
-                                     static_cast<int>(dev.kind), dev.compIndex, dev.portBase,
-                                     dev.numPorts);
-                }
-            }
+            for (int r = 0; r < eng.K_; ++r)
+                m = std::max(m, std::fabs(F[static_cast<size_t>(r)]));
             converged = m < 1e-10;
         }
-        if (std::getenv("LIVEWDF_DEBUG_DC"))
-            std::fprintf(stderr, "solveDcAt scale %.6g gmin %.3g tol %.1g iters %d conv %d\n",
-                         sourceScale, gminOverride, tol, lastIt + 1, converged ? 1 : 0);
         // A NaN residual passes every max-and-compare test above.
         for (double x : v)
             converged = converged && std::isfinite(x);
@@ -517,7 +457,7 @@ public:
             if (!solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
                 return false;
             start.rootV = rootV;
-            if (shared)
+            if (shared && eng.circuit_.unit == 0)  // a unit seeds from the drawn device's start and keeps none, so rerolls never grow the cache
                 keepDcStart(key, start);
             std::vector<double> warmNode, warmRoot;
             if (fromStart(warmNode, warmRoot))

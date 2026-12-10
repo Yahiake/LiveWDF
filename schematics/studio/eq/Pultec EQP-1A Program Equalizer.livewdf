@@ -370,51 +370,6 @@
       }
     },
     {
-      "id": "SW3B-2",
-      "properties": {
-        "label": "Low Frequency 30 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 124,
-        "y": 141
-      }
-    },
-    {
-      "id": "SW3B-3",
-      "properties": {
-        "label": "Low Frequency 60 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 136,
-        "y": 141
-      }
-    },
-    {
-      "id": "SW3B-4",
-      "properties": {
-        "label": "Low Frequency 100 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 148,
-        "y": 141
-      }
-    },
-    {
       "id": "C_LF_A1",
       "properties": {},
       "type": "cap",
@@ -480,51 +435,6 @@
         "rotation": 0,
         "x": 159,
         "y": 21
-      }
-    },
-    {
-      "id": "SW3A-2",
-      "properties": {
-        "label": "Low Frequency 30 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 124,
-        "y": 29
-      }
-    },
-    {
-      "id": "SW3A-3",
-      "properties": {
-        "label": "Low Frequency 60 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 136,
-        "y": 29
-      }
-    },
-    {
-      "id": "SW3A-4",
-      "properties": {
-        "label": "Low Frequency 100 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 148,
-        "y": 29
       }
     },
     {
@@ -822,96 +732,6 @@
       }
     },
     {
-      "id": "SW1-2",
-      "properties": {
-        "label": "High Boost 4 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 19,
-        "y": 122
-      }
-    },
-    {
-      "id": "SW1-3",
-      "properties": {
-        "label": "High Boost 5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 31,
-        "y": 122
-      }
-    },
-    {
-      "id": "SW1-4",
-      "properties": {
-        "label": "High Boost 8 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 43,
-        "y": 122
-      }
-    },
-    {
-      "id": "SW1-5",
-      "properties": {
-        "label": "High Boost 10 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 55,
-        "y": 122
-      }
-    },
-    {
-      "id": "SW1-6",
-      "properties": {
-        "label": "High Boost 12 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 67,
-        "y": 122
-      }
-    },
-    {
-      "id": "SW1-7",
-      "properties": {
-        "label": "High Boost 16 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 79,
-        "y": 122
-      }
-    },
-    {
       "id": "R_HF_WIDTH",
       "properties": {
         "label": "High Bandwidth",
@@ -948,7 +768,8 @@
       "id": "SW2A",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1028,40 +849,11 @@
       }
     },
     {
-      "id": "SW4-2",
-      "properties": {
-        "label": "High Attenuation 10 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 82,
-        "y": 24
-      }
-    },
-    {
-      "id": "SW4-3",
-      "properties": {
-        "label": "High Attenuation 20 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 94,
-        "y": 24
-      }
-    },
-    {
       "id": "SW2B",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1160,7 +952,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1174,7 +967,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1766,9 +1560,585 @@
         "x": 267,
         "y": 30
       }
+    },
+    {
+      "id": "SW3B",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Frequency",
+        "throws": "4",
+        "steps": "20 Hz|30 Hz|60 Hz|100 Hz",
+        "select": "0",
+        "toggles": "|SW3B-2|SW3B-3|SW3B-4"
+      },
+      "values": {},
+      "visual": {
+        "x": 148,
+        "y": 145,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 20 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 147,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 20 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 125,
+        "y": 139,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 30 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 151,
+        "y": 147,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 30 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 127,
+        "y": 139,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 60 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 149,
+        "y": 147,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 60 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 139,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 147,
+        "y": 147,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3B 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz SW3B"
+      },
+      "values": {},
+      "visual": {
+        "x": 151,
+        "y": 139,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW3A",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Frequency",
+        "throws": "4",
+        "steps": "20 Hz|30 Hz|60 Hz|100 Hz",
+        "select": "0",
+        "toggles": "|SW3A-2|SW3A-3|SW3A-4"
+      },
+      "values": {},
+      "visual": {
+        "x": 148,
+        "y": 33,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 20 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 35,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 20 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 125,
+        "y": 27,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 30 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 151,
+        "y": 35,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 30 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 127,
+        "y": 27,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 60 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 149,
+        "y": 35,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 60 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 27,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 147,
+        "y": 35,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW3A 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz SW3A"
+      },
+      "values": {},
+      "visual": {
+        "x": 151,
+        "y": 27,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW1",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Frequency",
+        "throws": "7",
+        "steps": "3 kHz|4 kHz|5 kHz|8 kHz|10 kHz|12 kHz|16 kHz",
+        "select": "0",
+        "toggles": "|SW1-2|SW1-3|SW1-4|SW1-5|SW1-6|SW1-7"
+      },
+      "values": {},
+      "visual": {
+        "x": 79,
+        "y": 122,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 3 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 75,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 3 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 4 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 77,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 4 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 22,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 79,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 34,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 8 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 81,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 8 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 46,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 83,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 70,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 7a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 16 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 87,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW1 7b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 16 kHz SW1"
+      },
+      "values": {},
+      "visual": {
+        "x": 82,
+        "y": 120,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW4",
+      "type": "switch_res",
+      "properties": {
+        "label": "Atten Select",
+        "throws": "3",
+        "steps": "5 kHz|10 kHz|20 kHz",
+        "select": "0",
+        "toggles": "|SW4-2|SW4-3"
+      },
+      "values": {},
+      "visual": {
+        "x": 94,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW4 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Atten Select 5 kHz SW4"
+      },
+      "values": {},
+      "visual": {
+        "x": 94,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW4 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Atten Select 5 kHz SW4"
+      },
+      "values": {},
+      "visual": {
+        "x": 83,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW4 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Atten Select 10 kHz SW4"
+      },
+      "values": {},
+      "visual": {
+        "x": 96,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW4 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Atten Select 10 kHz SW4"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW4 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Atten Select 20 kHz SW4"
+      },
+      "values": {},
+      "visual": {
+        "x": 98,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW4 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Atten Select 20 kHz SW4"
+      },
+      "values": {},
+      "visual": {
+        "x": 97,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
-  "description": "Pultec EQP-1A passive equalizer and EQP-1A3 dual-triode makeup amplifier (drawing E-72,658-3). Includes the interacting bass boost and attenuation bridge, independent treble controls, switched resonators, 12AX7 and 12AU7 push-pull stages, transformer line connections and feedback winding. The linear coil and transformer parasitics are estimates, and the tertiary feedback winding is represented with an auxiliary transformer. The highest engaged frequency switch in each band wins, with the lowest frequency chosen when all are off. The tube rectifier and heater supply are represented by the nominal B+ rail.",
+  "description": "Pultec EQP-1A passive equalizer and EQP-1A3 dual-triode makeup amplifier (drawing E-72,658-3). Includes the interacting bass boost and attenuation bridge, independent treble controls, switched resonators, 12AX7 and 12AU7 push-pull stages, transformer line connections and feedback winding. The linear coil and transformer parasitics are estimates, and the tertiary feedback winding is represented with an auxiliary transformer. The low, high boost and attenuation frequencies are rotary selectors. The tube rectifier and heater supply are represented by the nominal B+ rail.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -1780,22 +2150,19 @@
       "High Attenuation"
     ],
     "switches": [
-      "Low Frequency 30 Hz",
-      "Low Frequency 60 Hz",
-      "Low Frequency 100 Hz",
-      "High Boost 4 kHz",
-      "High Boost 5 kHz",
-      "High Boost 8 kHz",
-      "High Boost 10 kHz",
-      "High Boost 12 kHz",
-      "High Boost 16 kHz",
-      "High Attenuation 10 kHz",
-      "High Attenuation 20 kHz",
+      "Low Frequency",
+      "High Frequency",
+      "Atten Select",
       "EQ Bypass"
     ]
   },
   "name": "Pultec EQP-1A Program Equalizer",
   "outputNode": "out",
+  "oversampling": 4,
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
@@ -2741,50 +3108,6 @@
     {
       "points": [
         {
-          "x": 124,
-          "y": 143
-        },
-        {
-          "x": 126,
-          "y": 143
-        },
-        {
-          "x": 126,
-          "y": 139
-        },
-        {
-          "x": 135,
-          "y": 139
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 136,
-          "y": 143
-        },
-        {
-          "x": 136,
-          "y": 144
-        },
-        {
-          "x": 139,
-          "y": 144
-        },
-        {
-          "x": 139,
-          "y": 139
-        },
-        {
-          "x": 147,
-          "y": 139
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 119,
           "y": 13
         },
@@ -2853,46 +3176,6 @@
     {
       "points": [
         {
-          "x": 124,
-          "y": 31
-        },
-        {
-          "x": 126,
-          "y": 31
-        },
-        {
-          "x": 126,
-          "y": 27
-        },
-        {
-          "x": 135,
-          "y": 27
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 136,
-          "y": 31
-        },
-        {
-          "x": 146,
-          "y": 31
-        },
-        {
-          "x": 146,
-          "y": 27
-        },
-        {
-          "x": 147,
-          "y": 27
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 15,
           "y": 98
         },
@@ -3166,106 +3449,6 @@
         },
         {
           "x": 80,
-          "y": 120
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 19,
-          "y": 124
-        },
-        {
-          "x": 21,
-          "y": 124
-        },
-        {
-          "x": 21,
-          "y": 120
-        },
-        {
-          "x": 30,
-          "y": 120
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 31,
-          "y": 124
-        },
-        {
-          "x": 33,
-          "y": 124
-        },
-        {
-          "x": 33,
-          "y": 120
-        },
-        {
-          "x": 42,
-          "y": 120
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 43,
-          "y": 124
-        },
-        {
-          "x": 45,
-          "y": 124
-        },
-        {
-          "x": 45,
-          "y": 120
-        },
-        {
-          "x": 54,
-          "y": 120
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 55,
-          "y": 124
-        },
-        {
-          "x": 57,
-          "y": 124
-        },
-        {
-          "x": 57,
-          "y": 120
-        },
-        {
-          "x": 66,
-          "y": 120
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 67,
-          "y": 124
-        },
-        {
-          "x": 69,
-          "y": 124
-        },
-        {
-          "x": 69,
-          "y": 120
-        },
-        {
-          "x": 78,
           "y": 120
         }
       ]
@@ -3334,26 +3517,6 @@
         },
         {
           "x": 95,
-          "y": 22
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 82,
-          "y": 26
-        },
-        {
-          "x": 84,
-          "y": 26
-        },
-        {
-          "x": 84,
-          "y": 22
-        },
-        {
-          "x": 93,
           "y": 22
         }
       ]

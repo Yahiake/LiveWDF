@@ -668,7 +668,8 @@
       "id": "EQ_Defeat",
       "properties": {
         "label": "EQ / Defeat",
-        "select": "0"
+        "select": "0",
+        "steps": "EQ|Defeat"
       },
       "type": "switch_res",
       "values": {},
@@ -725,7 +726,8 @@
       "id": "HiCut",
       "properties": {
         "label": "Hi Cut",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -810,7 +812,8 @@
       "id": "Bypass",
       "properties": {
         "label": "Effect / Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Effect|Bypass"
       },
       "type": "switch_res",
       "values": {},
@@ -925,7 +928,8 @@
     {
       "id": "D6",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -939,7 +943,8 @@
     {
       "id": "Q5",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1068,7 +1073,8 @@
     {
       "id": "D7",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1082,7 +1088,8 @@
     {
       "id": "Q6",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1176,6 +1183,10 @@
   },
   "name": "Diamond CPR-1 (Quartz Reference)",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

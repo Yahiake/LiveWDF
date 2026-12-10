@@ -277,7 +277,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -291,7 +292,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -305,7 +307,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -319,7 +322,8 @@
     {
       "id": "D4",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -539,7 +543,9 @@
     },
     {
       "id": "C11",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -648,6 +654,11 @@
   },
   "name": "Marshall Bluesbreaker Mk I",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

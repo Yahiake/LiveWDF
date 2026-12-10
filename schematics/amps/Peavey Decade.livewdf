@@ -158,7 +158,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -247,7 +249,8 @@
     {
       "id": "CR3",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -261,7 +264,8 @@
     {
       "id": "CR4",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -316,7 +320,9 @@
     },
     {
       "id": "C8",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -345,7 +351,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -386,7 +393,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00047
@@ -416,7 +425,9 @@
       "id": "SAT",
       "properties": {
         "label": "SAT",
-        "select": "1"
+        "select": "1",
+        "steps": "Normal|Sat",
+        "display": "Normal/Sat"
       },
       "type": "switch_res",
       "values": {},
@@ -444,7 +455,8 @@
     {
       "id": "CR17",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -458,7 +470,8 @@
     {
       "id": "CR18",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -471,7 +484,9 @@
     },
     {
       "id": "C10",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -712,7 +727,9 @@
     },
     {
       "id": "C16",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -754,7 +771,9 @@
     },
     {
       "id": "C18",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -769,7 +788,8 @@
     {
       "id": "CR5",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -783,7 +803,8 @@
     {
       "id": "CR6",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -857,7 +878,8 @@
     {
       "id": "CR7",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -871,7 +893,8 @@
     {
       "id": "CR8",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -915,7 +938,9 @@
     },
     {
       "id": "C20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00047
@@ -957,7 +982,9 @@
     },
     {
       "id": "C22",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.001
@@ -1387,6 +1414,11 @@
     ]
   },
   "version": 3,
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "wires": [
     {
       "points": [

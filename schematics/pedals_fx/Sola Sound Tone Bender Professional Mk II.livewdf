@@ -85,7 +85,9 @@
     {
       "id": "C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -101,7 +103,8 @@
       "type": "bjt",
       "properties": {
         "model": "AC128",
-        "polarity": "PNP"
+        "polarity": "PNP",
+        "tol": "-50%/+83% unif"
       },
       "values": {},
       "visual": {
@@ -309,7 +312,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -396,6 +401,11 @@
       }
     }
   ],
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "wires": [
     {
       "points": [

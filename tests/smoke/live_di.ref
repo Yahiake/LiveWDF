@@ -1,3 +1,3 @@
-# live_di.sh on a fresh profile, the Strat DI clip: level, then octave bands 63 Hz to 8 kHz, all dB (d3154e1e)
-LiveWDF: -25.0 -40.3 -34.4 -28.8 -25.7 -27.7 -32.3 -37.0 -41.6
-LiveWDF Rig: -25.0 -40.3 -34.4 -28.8 -25.7 -27.7 -32.3 -37.0 -41.6
+# live_di.sh on a fresh profile, the Strat DI clip: level, then octave bands 63 Hz to 8 kHz, all dB (732bf1cd, both start empty and play the DI dry)
+LiveWDF: -30.3 -44.8 -38.9 -33.4 -30.7 -33.3 -38.7 -44.8 -51.4
+LiveWDF Rig: -30.3 -44.8 -38.9 -33.4 -30.7 -33.3 -38.7 -44.8 -51.4

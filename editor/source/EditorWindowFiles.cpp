@@ -50,12 +50,12 @@ bool applySavedPlaybackControls(const wdf::LiveWDFDocument& doc, wdf::Engine& en
     for (const auto& group : wdf::switchControlGroups(doc)) {
         const int selected = wdf::switchResPosition(component(group.members.front().id));
         for (const auto& member : group.members) {
-            const int count = wdf::switchResThrowCount(component(member.id));
-            for (int position = 0; position < count; ++position)
-                if (const int index = engine.resIndexByName(
-                        member.id + "_" + static_cast<char>('A' + position)); index >= 0)
-                    switches.emplace_back(index, position == selected ? wdf::kSpdtClosedOhms
-                                                                      : wdf::kSpdtOpenOhms);
+            const auto& part = component(member.id);
+            const int closed = wdf::switchResContact(part, selected);
+            for (int position = 0; position < wdf::switchResThrowCount(part); ++position)
+                if (const int contact = wdf::switchResContact(part, position), index = engine.resIndexByName(
+                        member.id + "_" + static_cast<char>('A' + contact)); index >= 0)
+                    switches.emplace_back(index, contact == closed ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
         }
     }
     return engine.setParametersByIndex(pots, rheostats, switches);

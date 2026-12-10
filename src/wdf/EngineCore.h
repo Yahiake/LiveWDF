@@ -68,9 +68,7 @@ inline bool blockBound() {
 }
 
 /// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
-/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
-/// or a comma list of these names plays that list in both modes instead, so a route can be null-tested against the mode's own
-/// solver before it is promoted; none installs the prepared transfer with no route on, the control for that test.
+/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual.
 namespace exact {
 enum Route : unsigned {
     pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
@@ -167,23 +165,6 @@ public:
                                RectifierType rectifier = RectifierType::SolidState) {
         for (size_t i = 0; i < opAmps_.size(); ++i) {
             enableOpAmpRailSag(i, impedance, filterCap, rectifier);
-        }
-    }
-
-    void disableOpAmpRailSag(size_t opAmpIndex) {
-        if (opAmpIndex < opAmpSagActive_.size()) {
-            opAmpSagActive_[opAmpIndex] = false;
-            if (opAmpIndex < opAmps_.size() && opAmpIndex < opAmpNominalRailPos_.size()) {
-                opAmps_[opAmpIndex].setVRails(opAmpNominalRailPos_[opAmpIndex], opAmpNominalRailNeg_[opAmpIndex]);
-            }
-            bool anyActive = false;
-            for (bool a : opAmpSagActive_) {
-                if (a) {
-                    anyActive = true;
-                    break;
-                }
-            }
-            powerSagEnabled_ = anyActive;
         }
     }
 
@@ -544,11 +525,6 @@ protected:
         : circuit_(foldDiodeStacks(circuit)), fs_(fs), T_(1.0 / fs) {
         // Resolve CPU features during circuit setup, before the first sample.
         detail::runtimeKernels();
-        // Diagnostic knob for A/B measurements of the block-fallback gate.
-        // Default 16 samples (measured A/B sweep 0/2/4/8/16/32); zero disables
-        // the cooldown entirely for control runs.
-        if (const char* cd = std::getenv("LIVEWDF_BLOCK_COOLDOWN"))
-            blockFallbackCooldownLimit_ = std::clamp(std::atoi(cd), 0, 64);
         comp_ = compile(circuit_, {});
         for (auto& t : comp_.tri)
             t.model.gridConducts = gridCurrent;
@@ -687,6 +663,16 @@ protected:
             P_ = static_cast<int>(net_.eG.size());
         }
         return embedded;
+    }
+
+    // A group of nodes joined to the rest only through device ports, such as a diode ladder's rungs, has
+    // no reference in the port-current transfer. A gigaohm from one node of each group anchors it, as
+    // SPICE's gmin does; a teraohm leaves the port Newton too ill-conditioned to converge.
+    bool keepFloatingNodes() {
+        const auto floating = floatingNodes(net_.elems, N_, &net_.rp);
+        for (const int n : floating)
+            net_.elems.push_back({n, -1, 1e-9});
+        return !floating.empty();
     }
 
     void buildRootDeviceTable() {

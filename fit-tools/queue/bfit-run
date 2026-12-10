@@ -1,0 +1,8 @@
+#!/bin/bash
+# livewdf-bfit, retried while the box says no (75: timing run, load, emulator), up to 4 h; the box takes one fit at a time
+for i in $(seq 120); do
+    livewdf-bfit "$@"; rc=$?
+    [ $rc = 75 ] || exit $rc
+    echo "bfit-run: box said no (75), retry $i in 2 min" >&2; sleep 120
+done
+exit 75

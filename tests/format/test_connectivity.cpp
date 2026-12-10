@@ -14,6 +14,7 @@
 
 #include "format/LiveWDFFile.h"
 #include "wdf/Engine.h"
+#include "support/Part.h"
 
 #include <catch2.hpp>
 
@@ -24,20 +25,6 @@
 using namespace wdf;
 
 namespace {
-
-/// A part, with its pins on the given nets.
-SchematicComponent part(const std::string& id, const std::string& type,
-                         const std::vector<std::pair<std::string, std::string>>& pins,
-                         const std::vector<std::pair<std::string, double>>& values = {}) {
-    SchematicComponent c;
-    c.id = id;
-    c.type = type;
-    for (const auto& [pin, net] : pins)
-        c.pins[pin] = net;
-    for (const auto& [key, value] : values)
-        c.values[key] = value;
-    return c;
-}
 
 /// The RC lowpass: an Input terminal, a resistor, a capacitor and a ground.
 LiveWDFDocument rcLowpass() {
@@ -239,6 +226,11 @@ TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity
     CHECK(named.res[0].b == "feedback");
     CHECK(named.res[0].value == wired.res[0].value);
     CHECK(named.cap[0].value == wired.cap[0].value);
+
+    labels.components[4].properties["name"] = labels.components[5].properties["name"] = "n1";
+    const auto numbered = loaded(labels).toCircuit();
+    CHECK(numbered.res[0].b == "n1");
+    CHECK(numbered.cap[0].a == "n1");
 }
 
 TEST_CASE("A net label used once is a warning", "[connectivity][net-label]") {
@@ -251,6 +243,5 @@ TEST_CASE("A net label used once is a warning", "[connectivity][net-label]") {
     CHECK(warnings[0].first == "NET1");
     CHECK(warnings[0].second.find("only once") != std::string::npos);
     CHECK_FALSE(validNetLabelName("0"));
-    CHECK_FALSE(validNetLabelName("n12"));
     CHECK(validNetLabelName("Feedback"));
 }

@@ -20,6 +20,7 @@
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
+#include "format/Unit.h"
 #include "gui/DualOscilloscope.h"
 #include "ChainSlots.h"
 
@@ -34,6 +35,7 @@
 #include <string>
 
 namespace livewdf {
+namespace litefit { struct PoolWorker; }
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -67,8 +69,8 @@ public:
     std::array<long long, 3> standInLog() const noexcept { return {static_cast<long long>(deferred_.size()), standInSamples_, coverSamples_}; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
-    /// Pipelined blocks per thread count, and how often the measured plan changed.
-    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, planChanges_}; }
+    /// Pipelined blocks per thread count; the plan no longer changes during play.
+    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, 0}; }
     /// The output effects' time in the last block, when the circuits before them were done, and what the cutoff keeps for them.
     std::array<double, 3> outputTimes() const noexcept {
         return {outputBlockNs_ * 1e-3, chainDoneNs_ * 1e-3, (outputSampleCost_.load(std::memory_order_relaxed) * hostBlock_ + kOutputReserve) * 1e6};
@@ -211,6 +213,8 @@ public:
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);
+    /// The card name a factory circuit saved as `name` (its file name without extension) is now under.
+    static juce::String mergedCircuitName(const juce::String& name);
     /// Rig presets one click away. Each is built whole beside the chain ahead of time, so a switch never builds
     /// on the audio thread. Message thread only.
     static constexpr int kQuickRigs = 4;
@@ -353,6 +357,11 @@ public:
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
+    /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
+    void setUnits(const wdf::Unit& left, const wdf::Unit& right);
+    std::array<wdf::Unit, 2> units() const;
+    /// Whether the device grades any part, so a unit can differ from Ideal.
+    bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
     bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
@@ -362,6 +371,7 @@ private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
                                      juce::MidiBuffer&, bool preview, bool report);
     friend struct LikeApp;
+    friend struct litefit::PoolWorker;
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
@@ -378,6 +388,7 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
@@ -422,8 +433,10 @@ private:
     const float* sidechain_ = nullptr;
     static constexpr size_t kJacks = 3;
     // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
-    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled.
+    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled and
+    // whether the tap is a cable into Power Amp In.
     std::atomic<std::uint32_t> feeds_{0};
+    static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
@@ -448,7 +461,7 @@ private:
     void storeLitePlaying();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
-    void setCost(std::string_view name) noexcept;
+    void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
@@ -458,6 +471,7 @@ private:
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
     void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
@@ -467,7 +481,7 @@ private:
     int ampAt_ = chain::ampSlot, cabAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
-    bool attemptedLoopSplit_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
@@ -477,24 +491,7 @@ private:
     void splitOverloadedThread();
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::atomic<long long> rightBusyNs_{0};
-    // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
-    // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
-    struct MeasuredLoad {
-        float typical = 0.f, high = 0.f;
-        int key = -1;
-        void add(float level, std::pair<int, float> table) noexcept {
-            if (std::exchange(key, table.first) != table.first)
-                typical = high = table.second;
-            typical += (level - typical) / 64.f;
-            high += typical * (level > high ? .95f : -.05f) / 16.f;
-        }
-    } measuredLoad_, outputLoad_;
-    std::pair<int, float> tableLoad(float perUs) const noexcept;
-    unsigned planPlaces_ = 0, planStarts_ = 1;
-    int planBlocks_ = 0;
-    bool planGrown_ = false;
     std::array<long long, 8> planThreadBlocks_{};
-    long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
     chain::LitePlan litePlan_;
     std::atomic<bool> liteReplan_{false};
@@ -544,6 +541,7 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler4x_;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler8x_;
     int attemptedOversamplingChoice_ = 0;
+    static constexpr std::array<int, 6> kOversamplingFactors{1, 2, 4, 8, 2, 4};
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
     int attemptedPreampLite_ = 1;
@@ -594,7 +592,7 @@ private:
     static constexpr int kFallbackCheck = 16;
     static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
     static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
-    static constexpr double kCutGainMax = 4.; // +12 dB: a compressor's makeup, never a burst from a near-silent fit
+    static constexpr double kCutGainDecay = 1. - 1. / 128; // long enough that a low note's phase shift averages out
     juce::AudioBuffer<float> profileFallback_;
     int powerAmpTapIndex_ = -1;
     // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
@@ -618,7 +616,6 @@ private:
     int railCount_ = 0;
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
-    float powerOnlyProfileGain_ = 1.f;
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
@@ -760,6 +757,7 @@ private:
     juce::AudioBuffer<float> dryBuffer_;
     juce::AudioBuffer<float> cutInput_;
     double cutGain_ = 0.;
+    std::array<double, 3> cutSums_{};
     std::array<float, 2> cutEnd_{}, cutOffset_{};
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
@@ -797,6 +795,13 @@ private:
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
     bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false;
+    mutable std::mutex unitsMutex_;
+    std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
+    std::atomic<bool> unitsChanged_{false};
+    std::atomic<bool> unitsOffered_{false};
+    bool unitsFolded_ = false, unitsSplit_ = false; // the last load: mono played the left unit on both engines; the engines play different units
+    bool rightOwnUnit_ = false; // the right engine plays another unit, so it cannot run half of the left channel
+    static bool unitsDiffer(const std::array<wdf::Unit, 2>& units) { return units[0].toJson() != units[1].toJson(); }
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
     // A circuit whose cards differ per mode rebuilds on a mode switch.
@@ -862,6 +867,14 @@ private:
             pipeAbort_.store(false, std::memory_order_relaxed);
             rightEngine_->setDeadline(std::chrono::steady_clock::time_point::max());
         }
+    }
+    // Audio thread: the timer holds the engine for microseconds, a load for much longer, so wait out only the first
+    // instead of playing the block dry.
+    std::unique_lock<std::mutex> tryLockEngine() const noexcept {
+        std::unique_lock lock(engineMutex_, std::defer_lock);
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
+             !lock.try_lock() && std::chrono::steady_clock::now() < until;) {}
+        return lock;
     }
     // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
     std::unique_lock<std::mutex> lockEngines() noexcept {
@@ -960,10 +973,11 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    struct EqDerivation { std::unique_ptr<EqLight::Model> model; std::string error; };
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; };
     std::future<EqDerivation> eqJob_;
-    EqLight eqLeft_, eqRight_;
-    bool eqLight_ = false, eqDerived_ = false;
+    EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
+    // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
+    bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;
     double eqRate_ = 0.;
     std::vector<std::string> eqSeries_;
     std::vector<double> eqDerivedKey_;
@@ -981,7 +995,7 @@ private:
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters, bool readyBeforeSwap = false);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
-    int effectiveOversamplingChoice() const;
+    int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
     void timerCallback() override;
     void prepareFastLiveAffine(long long audioRevision);

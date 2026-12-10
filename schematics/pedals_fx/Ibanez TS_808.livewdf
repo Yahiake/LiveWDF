@@ -44,7 +44,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -393,7 +395,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -484,6 +488,13 @@
     "outputNode": "out"
   },
   "name": "Ibanez TS808",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "diode": "10%",
+    "pot": "20% unif",
+    "res": "5% gauss2",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

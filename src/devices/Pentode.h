@@ -738,16 +738,6 @@ struct Pentode {
         return p;
     }
 
-    static Pentode makeKorenFromParams(double mu, double ex, double kg1, double kg2, double kp,
-                              double kvb, double kvb2 = 18.0, double vg2 = 470.0, double rp = 15000.0,
-                              double v_max = 500.0, double count = 1.0) {
-        KorenPentode k;
-        k.mu = mu; k.ex = ex; k.kg1 = kg1; k.kg2 = kg2; k.kp = kp; k.kvb = kvb; k.count = count;
-        Pentode p = makeKoren(k);
-        p.kvb2 = kvb2; p.vg2 = vg2; p.rp = rp; p.v_max = v_max;
-        return p;
-    }
-
     PentodeCurrents eval(double vgk, double vsk, double vpk) const noexcept {
         if (modelKind == PentodeModelKind::Reefman && useReefman) {
             return reefman.eval(vgk, vsk, vpk);
