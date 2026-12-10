@@ -42,7 +42,7 @@ PEDAL = set()                                    # measured.json pedal: devices 
 CTL_CPI, CTL_SHARE, CTL_MHZ = 2.4, 0.65, 288
 CTL_KINDS = ()                                  # kinds measured on the pedal inside the control CPU's share: none yet
                                                 # (Santana's amp + power amp there overran its block, image 51d)
-LINK_BYTE = 192                                 # DSP cycles per byte on the link at stock's SPI-1 clock
+LINK_BYTE = 111                                 # DSP cycles per byte on the link at SPI-1 divider 7 (session 22: 1778 per 16)
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
 # nulling and best known of each kind

@@ -26,8 +26,8 @@
 #define LEAN_LOOP_PLAY_CYCLES 10087u
 #define LEAN_RAM_ARENA 7560u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
- * the link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */
-#define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 192u * 64u / GP5_BLOCK)
+ * the link's exchange; the wire's bytes up to it per 64 samples, 111 cycles a byte (SPI-1 divider 7) */
+#define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 111u * 64u / GP5_BLOCK)
 /* the control CPU: 2.4 cycles a measured instruction (pedal, 12-08), 288 MHz; the exchange's bytes are the sync word
  * and pad, the firmware's rounded words and USB audio's, at the build's block */
 #define LEAN_CTL_CPI_X10 24u
