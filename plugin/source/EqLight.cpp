@@ -5,6 +5,7 @@
 #include "wdf/Engine.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <functional>
@@ -677,7 +678,7 @@ void EqLight::drop() {
     drop_.store(true, std::memory_order_release);
 }
 
-std::optional<double> EqLight::process(double inputVolts) noexcept {
+void EqLight::take() noexcept {
     if (drop_.exchange(false, std::memory_order_acquire) && current_)
         leaving_ = current_->fadeSamples;
     if (fade_ == 0 && hasPending_.load(std::memory_order_acquire))
@@ -688,16 +689,12 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
             fade_ = first ? 0 : next_->fadeSamples;
             leaving_ = 0;
         }
-    if (!current_)
-        return std::nullopt;
-    const auto play = [&](Model& model) {
-        auto sample = static_cast<float>(inputVolts - model.inputDc);
-        model.layers.process(&sample, 1);
-        return model.outputDc + sample;
-    };
-    double volts = play(*current_);
+}
+
+// `volts` from the current model, `fresh` from the next one while it fades in.
+double EqLight::step(double volts, double fresh) noexcept {
     if (fade_ > 0) {
-        volts += (1. - static_cast<double>(fade_) / next_->fadeSamples) * (play(*next_) - volts);
+        volts += (1. - static_cast<double>(fade_) / next_->fadeSamples) * (fresh - volts);
         if (--fade_ == 0)
             std::swap(current_, next_);
     }
@@ -709,6 +706,48 @@ std::optional<double> EqLight::process(double inputVolts) noexcept {
             std::swap(current_, pending_);
     }
     return volts;
+}
+
+std::optional<double> EqLight::process(double inputVolts) noexcept {
+    take();
+    if (!current_)
+        return std::nullopt;
+    const auto play = [&](Model& model) {
+        auto sample = static_cast<float>(inputVolts - model.inputDc);
+        model.layers.process(&sample, 1);
+        return model.outputDc + sample;
+    };
+    const double volts = play(*current_);
+    return step(volts, fade_ > 0 ? play(*next_) : 0.);
+}
+
+void EqLight::process(float* samples, int frames) noexcept {
+    constexpr int chunk = SuperSimplePowerAmp::chunk;
+    for (int at = 0; at < frames; at += chunk) {
+        take();
+        if (!current_)
+            return;
+        const int n = std::min(chunk, frames - at);
+        float* const block = samples + at;
+        std::array<float, chunk> dry, played, fresh;
+        std::copy_n(block, n, dry.begin());
+        const auto play = [&](Model& model, std::array<float, chunk>& out) {
+            for (int i = 0; i < n; ++i)
+                out[static_cast<size_t>(i)] = static_cast<float>(dry[static_cast<size_t>(i)] - model.inputDc);
+            model.layers.process(out.data(), n);
+        };
+        const Model* const first = current_.get();
+        play(*current_, played);
+        if (fade_ > 0)
+            play(*next_, fresh);
+        // Once the fade ends the next model is current; once Full has taken over there is none.
+        for (int i = 0; i < n && current_; ++i) {
+            const auto& now = current_.get() == first ? played : fresh;
+            const double volts = step(current_->outputDc + now[static_cast<size_t>(i)],
+                                      fade_ > 0 ? next_->outputDc + fresh[static_cast<size_t>(i)] : 0.);
+            block[i] = static_cast<float>(volts + fullShare_ * (dry[static_cast<size_t>(i)] - volts));
+        }
+    }
 }
 
 } // namespace livewdf

@@ -51,8 +51,12 @@ public:
     double fullShare() const noexcept { return fullShare_; }
     /// The output node's volts, or none before the first model arrives.
     std::optional<double> process(double inputVolts) noexcept;
+    /// `process` over a block in place, with Full mixed in by `fullShare`: the layers play a chunk at a time.
+    void process(float* samples, int frames) noexcept;
 
 private:
+    void take() noexcept;
+    double step(double volts, double fresh) noexcept;
     std::mutex mutex_;
     std::atomic<bool> hasPending_{false}, drop_{false};
     // The audio thread swaps pointers only; the model it lets go waits in `pending_` to be freed off it.
