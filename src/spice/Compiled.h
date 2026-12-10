@@ -219,13 +219,11 @@ inline Compiled compile(const Circuit& c, const std::vector<double>& /*sourceVal
     }
     RootDevices::forEach([&]<class D>(D) {
         for (const auto& e : c.of<D>()) {
-            auto model = [&] {
-                if constexpr (requires { D::model(e); })
-                    return D::model(e);
-                else
-                    return e.model;
-            };
-            CompiledRoot<D> r{{}, model(), e.name};
+            CompiledRoot<D> r{{}, {}, e.name};
+            if constexpr (requires { D::model(e); })
+                r.model = D::model(e);
+            else
+                r.model = e.model;
             if constexpr (requires { r.model.valid(); })
                 r.valid = r.model.valid();
             const auto pins = D::rootPorts(e);
