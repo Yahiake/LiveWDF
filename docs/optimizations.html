@@ -131,6 +131,7 @@
         <li>In coupled stages the first guess comes from the last two accepted samples.</li>
         <li>A block keeps its factorised matrix for its following steps instead of factorising every step.</li>
         <li>When a block has already computed the currents it accepted, they are not computed again. All 90 catalogue renders stayed bit-identical, and the BD-2 used 15.4% fewer device evaluations.</li>
+        <li>A transistor's model is checked once when the circuit compiles and the residual only reads that flag. Checking it on every evaluation (12-10 refactor) made Preview 6.6% slower on the Fuzz Face and 5% on the Neve 1073 on the Batocera; the flag took them to 0.98 and 0.85 of the old cost, renders bit-identical.</li>
         <li>A step that stalls at the rounding floor of the arithmetic counts as converged, so a solve does not grind on noise.</li>
       </ul>
       <p>Accurate stops at 1 nV with up to 60 iterations. Fast stops at 100 nV, Preview at 20 µV (see <a href="#newton">Newton stops</a>).</p>
