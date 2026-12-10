@@ -59,6 +59,7 @@ constexpr double sectionLo[] = {20, 40, 150, 150, 150}, sectionHi[] = {120, 1200
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
 constexpr int sectionKind[] = {0, 1, 2, 2, 2};
 constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak"};
+double sectionTop(int s, bool shelf) { return s == 0 && shelf ? sectionHi[1] : sectionHi[s]; }
 constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
 
 // autolite RECIPE per kind with the fitter defaults it leaves in place (lbfgsPieces 0: the power amp, which continues its shipped profile)
@@ -116,9 +117,10 @@ D5 dclamp(const D5& a, double lo, double hi) { return a.v < lo ? D5(lo) : a.v > 
 
 // fastfit.group_coefficients for one section: (b0, b1, b2, a1, a2) and their derivatives by (freq, gain, q raw, knob
 // octave move, knob dB move)
-void sectionCoefficients(int s, double fr, double gr, double qr, double mf, double mg, double c[5], double dc[5][5]) {
+void sectionCoefficients(int s, bool shelf, double fr, double gr, double qr, double mf, double mg, double c[5], double dc[5][5]) {
     const D5 F = var(fr, 0), G = var(gr, 1), Q = var(qr, 2), MF = var(mf, 3), MG = var(mg, 4);
-    const double lo = sectionLo[s], hi = sectionHi[s];
+    const double lo = sectionLo[s], hi = sectionTop(s, shelf);
+    const int kind = s == 0 && shelf ? 1 : sectionKind[s];
     D5 f = dexp(D5(std::log(lo)) + D5(std::log(hi) - std::log(lo)) * dsig(F));
     f = dclamp(f * dexp(MF * D5(std::log(2.0))), lo, hi);
     const D5 g = dclamp(D5(-18.0) + D5(36.0) * dsig(G) + MG * D5(6.0), -30, 30);
@@ -126,9 +128,9 @@ void sectionCoefficients(int s, double fr, double gr, double qr, double mf, doub
     const D5 w0 = D5(2 * pi / sampleRate) * f, cw = dcos(w0), sw = dsin(w0), alpha = sw / (D5(2.0) * q);
     const D5 A = dexp(g * D5(ln10 / 40.0)), one(1.0), two(2.0);
     D5 b0, b1, b2, a0, a1, a2;
-    if (sectionKind[s] == 0) {
+    if (kind == 0) {
         b0 = (one + cw) * D5(.5); b1 = D5(0) - (one + cw); b2 = b0; a0 = one + alpha; a1 = D5(-2.0) * cw; a2 = one - alpha;
-    } else if (sectionKind[s] == 1) {
+    } else if (kind == 1) {
         const D5 sq = two * dsqrt(A) * alpha;
         b0 = A * ((A + one) - (A - one) * cw + sq); b1 = two * A * ((A - one) - (A + one) * cw); b2 = A * ((A + one) - (A - one) * cw - sq);
         a0 = (A + one) + (A - one) * cw + sq; a1 = D5(-2.0) * ((A - one) + (A + one) * cw); a2 = (A + one) + (A - one) * cw - sq;
@@ -328,7 +330,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
                     mg += eq[(sec * 2 + 0) * s.nk + j] * ln.k[j];
                     mf += eq[(sec * 2 + 1) * s.nk + j] * ln.k[j];
                 }
-                sectionCoefficients(sec, th[at.freq + sec], th[at.gain + sec], th[at.q + sec], mf, mg, ln.coef[l][sec], ln.dcoef[l][sec]);
+                sectionCoefficients(sec, m.shelf, th[at.freq + sec], th[at.gain + sec], th[at.q + sec], mf, mg, ln.coef[l][sec], ln.dcoef[l][sec]);
             }
             double e = 0;
             for (int j = 0; j < s.nk; j++)
@@ -1961,10 +1963,11 @@ Model loadProfile(const std::string& text, int points) {
         for (int c = 1; m.pattern[l] == kfir && c < 1 << kfirs.size(); c++)
             for (int j = 0; j < kernelSize; j++)
                 set(at.taps + c * kernelSize + j, value(e["kfir_taps"][c][j]));
+        m.shelf = m.shelf || (at.freq >= 0 && e["biquad_sections"][0]["type"].toString() == "low_shelf");
         for (int i = 0; at.freq >= 0 && i < sections; i++) {
             const juce::var& sec = e["biquad_sections"][i];
-            const double f = std::clamp(value(sec["freq_hz"]), sectionLo[i], sectionHi[i]);
-            set(at.freq + i, rawBounded(std::log(f / sectionLo[i]) / std::log(sectionHi[i] / sectionLo[i]), 0, 1));
+            const double f = std::clamp(value(sec["freq_hz"]), sectionLo[i], sectionTop(i, m.shelf));
+            set(at.freq + i, rawBounded(std::log(f / sectionLo[i]) / std::log(sectionTop(i, m.shelf) / sectionLo[i]), 0, 1));
             set(at.gain + i, rawBounded(value(sec["gain_db"]), -18, 18));
             set(at.q + i, rawBounded(value(sec["q"]), .3, 4));
             for (int j = 0; j < nk && sec["knob_gain_db"].isArray(); j++) {
@@ -2015,16 +2018,16 @@ std::string Model::profileJson(double fullScaleVolts) const {
         std::string sectionsJson = "[";
         for (int sec = 0; mode == biquad && sec < sectionCount[static_cast<size_t>(l)]; sec++) {
             double c[5], unused[5][5];
-            sectionCoefficients(sec, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
-            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[sectionKind[sec]] + "\", \"freq_hz\": " +
-                number(std::exp(std::log(sectionLo[sec]) + std::log(sectionHi[sec] / sectionLo[sec]) * sigmoid(th(at.freq + sec)))) +
+            sectionCoefficients(sec, shelf, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
+            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[sec == 0 && shelf ? 1 : sectionKind[sec]] + "\", \"freq_hz\": " +
+                number(std::exp(std::log(sectionLo[sec]) + std::log(sectionTop(sec, shelf) / sectionLo[sec]) * sigmoid(th(at.freq + sec)))) +
                 ", \"gain_db\": " + number(bounded(th(at.gain + sec), -18, 18)) + ", \"q\": " + number(bounded(th(at.q + sec), .3, 4)) +
                 ", \"b0\": " + number(c[0]) + ", \"b1\": " + number(c[1]) + ", \"b2\": " + number(c[2]) + ", \"a1\": " + number(c[3]) +
                 ", \"a2\": " + number(c[4]);
             if (nk)
                 sectionsJson += ", \"knob_gain_db\": " + list(nk, [&](int j) { return number(6 * th(at.eq + sec * 2 * nk + j)); }) +
                     ", \"knob_octaves\": " + list(nk, [&](int j) { return number(th(at.eq + (sec * 2 + 1) * nk + j)); }) +
-                    ", \"freq_min\": " + number(sectionLo[sec]) + ", \"freq_max\": " + number(sectionHi[sec]);
+                    ", \"freq_min\": " + number(sectionLo[sec]) + ", \"freq_max\": " + number(sectionTop(sec, shelf));
             sectionsJson += "}";
         }
         sectionsJson += "]";
@@ -2580,9 +2583,29 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 model.theta = x;
                 return kernel.evaluate(model, pool, first, &g);
             };
+            // the first sections low cuts (coupling caps) or low shelves (a tone stack): whichever fits the pieces better after a
+            // short L-BFGS from the same start goes on, a low cut's zeros on the unit circle turn the bass by up to half a cycle
+            constexpr int trialIterations = 15;
+            if (directPieces) {
+                std::vector<Model> trials;
+                std::vector<double> loss;
+                for (const bool shelf : {false, true}) {
+                    trials.push_back(model);
+                    std::swap(model, trials.back());
+                    model.shelf = shelf;
+                    for (size_t l = 0; shelf && l < model.pattern.size(); l++)  // the shelf starts as a cut where the low cut was
+                        if (model.pattern[l] == biquad)
+                            model.theta[static_cast<size_t>(model.layer[l].gain)] = rawBounded(-12, -18, 18);
+                    model.theta = lbfgs(objective, model.theta, trialIterations, [](int, double, int) {});
+                    loss.push_back(kernel.evaluate(model, pool, first, nullptr));
+                    std::swap(model, trials.back());
+                }
+                model = trials[loss[1] < loss[0]];
+                log("first sections " + std::string(model.shelf ? "low_shelf" : "low_cut") + ", trial loss low_cut " + number(loss[0]) + " low_shelf " + number(loss[1]));
+            }
             int evaluations = 0;
             double lbfgsLoss = 0;
-            model.theta = lbfgs(objective, model.theta, directPieces ? directIterations : r.lbfgsIterations, [&](int it, double loss, int evals) {
+            model.theta = lbfgs(objective, model.theta, directPieces ? directIterations - trialIterations : r.lbfgsIterations, [&](int it, double loss, int evals) {
                 report("L-BFGS", (evals - evaluations) * unit);
                 evaluations = evals;
                 lbfgsLoss = loss;
