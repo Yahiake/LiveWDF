@@ -34,6 +34,7 @@ struct CompiledRoot {
     std::array<Port, std::tuple_size_v<decltype(D::rootPorts(std::declval<typename D::Element>()))>> port;
     typename D::Model model;
     std::string name;
+    bool valid = true;  // the model's own checks, done here once so the per-sample law can skip them
 };
 
 struct Compiled {
@@ -225,6 +226,8 @@ inline Compiled compile(const Circuit& c, const std::vector<double>& /*sourceVal
                     return e.model;
             };
             CompiledRoot<D> r{{}, model(), e.name};
+            if constexpr (requires { r.model.valid(); })
+                r.valid = r.model.valid();
             const auto pins = D::rootPorts(e);
             for (size_t q = 0; q < pins.size(); ++q)
                 r.port[q] = port(pins[q][0], pins[q][1]);
