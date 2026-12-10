@@ -580,9 +580,10 @@ int band(int k, int n) {  // fastfit.GAP_BANDS: the band of bin k of an n-point 
 // (the compression curve), level and nonlinear share (1 - input/output coherence) per band, frame kurtosis; w: the frames
 // within 50 dB of the input's loudest
 constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1;
-constexpr double amountEdges[] = {40, 150, 400, 2000, 8000};
+constexpr double amountEdges[] = {40, 150, 400, 2000, 3000, 4500, 7000, 10000};
+constexpr int amountBands = static_cast<int>(std::size(amountEdges)) - 1;
 struct Amount {
-    double gain[amountFrames], kurt[kurtFrames], level[4], share[4], w[amountFrames], on;
+    double gain[amountFrames], kurt[kurtFrames], level[amountBands], share[amountBands], w[amountFrames], on;
 };
 
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
@@ -670,15 +671,15 @@ struct Work {
                 b[2] += X[2 * u] * Y[2 * u] + X[2 * u + 1] * Y[2 * u + 1];
                 b[3] += X[2 * u] * Y[2 * u + 1] - X[2 * u + 1] * Y[2 * u];
             }
-        const auto bandOf = [&](int k) { const double hz = sampleRate * k / spectra.n; int b = -1; for (int i = 0; i < 4; i++) if (hz >= amountEdges[i] && hz < amountEdges[i + 1]) b = i; return b; };
-        double sum[4] = {}, nonlinear[4] = {};
+        const auto bandOf = [&](int k) { const double hz = sampleRate * k / spectra.n; int b = -1; for (int i = 0; i < amountBands; i++) if (hz >= amountEdges[i] && hz < amountEdges[i + 1]) b = i; return b; };
+        double sum[amountBands] = {}, nonlinear[amountBands] = {};
         for (int k = 0; k < K; k++)
             if (const int b = bandOf(k); b >= 0) {
                 const double* v = syy.data() + k * 4;
                 sum[b] += v[0];
                 nonlinear[b] += (1 - std::min((v[2] * v[2] + v[3] * v[3]) / (v[0] * v[1] + 1e-20), 1.0)) * v[0];
             }
-        for (int b = 0; b < 4; b++) {
+        for (int b = 0; b < amountBands; b++) {
             a.level[b] = 10 * std::log10(sum[b] + 1e-12);
             a.share[b] = 10 * std::log10(nonlinear[b] / (sum[b] + 1e-12) + 1e-4);
         }
@@ -694,13 +695,13 @@ struct Work {
         }
         if (!t)
             return 0;
-        double loss = 0, gFrame[amountFrames], gBand[4], gShare[4];
+        double loss = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
         for (int f = 0; f < F; f++) {
             const double e = a.gain[f] - t->gain[f];
             loss += scale[0] * t->w[f] * e * e;
             gFrame[f] = 2 * scale[0] * t->w[f] * e * k10 / (py[f] + 1e-12);
         }
-        for (int b = 0; b < 4; b++) {
+        for (int b = 0; b < amountBands; b++) {
             const double el = a.level[b] - t->level[b], es = a.share[b] - t->share[b], d = sum[b] + 1e-12;
             loss += scale[2] * t->on * (el * el + es * es);
             gBand[b] = 2 * scale[2] * t->on * el * k10 / d;
@@ -1568,7 +1569,7 @@ public:
             for (const Amount& a : T.amount) {
                 frames += std::accumulate(a.w, a.w + amountFrames, 0.0);
                 kurt += std::accumulate(a.w + 1, a.w + 1 + kurtFrames, 0.0);
-                on += 4 * a.on;
+                on += amountBands * a.on;
             }
         b.amountScale[0] = r_.amount / std::max(frames, 1.0);
         b.amountScale[1] = r_.amount / std::max(kurt, 1.0);
