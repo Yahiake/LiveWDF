@@ -2321,37 +2321,25 @@
       }
     },
     {
-      "id": "10K-L bias pot upper",
+      "id": "Bias pot",
       "properties": {
+        "calibrate": "-52 at Bias pot.wiper",
+        "internal": "true",
+        "label": "Bias",
         "powerAmp": "1",
-        "tol": "0"
+        "taper": "Linear",
+        "taperNote": "AB763 10K-L bias pot, set to the 8.1K / 1.9K split as drawn; the sheet's -52 V on the 6V6 grids"
       },
-      "type": "res",
+      "type": "pot",
       "values": {
-        "value": 8100.0
+        "pos": 0.19,
+        "totalR": 10000.0
       },
       "visual": {
-        "flipped": false,
+        "flipped": true,
         "rotation": 0,
         "x": 348,
         "y": 138
-      }
-    },
-    {
-      "id": "10K-L bias pot lower",
-      "properties": {
-        "powerAmp": "1",
-        "tol": "0"
-      },
-      "type": "res",
-      "values": {
-        "value": 1900.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 352,
-        "y": 148
       }
     },
     {
@@ -5377,32 +5365,20 @@
           "y": 140
         },
         {
-          "x": 348,
-          "y": 143
+          "x": 356,
+          "y": 140
         }
       ]
     },
     {
       "points": [
         {
-          "x": 352,
+          "x": 345,
+          "y": 138
+        },
+        {
+          "x": 345,
           "y": 143
-        },
-        {
-          "x": 352,
-          "y": 146
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 352,
-          "y": 150
-        },
-        {
-          "x": 352,
-          "y": 153
         }
       ]
     },

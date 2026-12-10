@@ -15,6 +15,7 @@
 #include "source/PluginEditor.h"
 #include "source/SplitReverb.h"
 
+#include "format/Calibrate.h"
 #include "format/AcSource.h"
 #include "format/Document.h"
 #include "format/PortImpedance.h"
@@ -5222,7 +5223,7 @@ int main(int argc, char** argv) {
         std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> [--validate] [--b1-diag] [--audit] [--wiring] "
                     "[--sweep] [--runtime-check] [--spice <dir>] [--probe <csv>] "
                     "[--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>] [--plugin-probe <csv>] "
-                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
+                    "[--wav <file> [--block <n>] [--peak-db <dBFS>] [--dimed] [--no-power-profile] [--no-fallback] [--timer] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... [--series <csv> [--expect <f32>]] [--slot <index> <circuit>]...] [--calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--slot-costs] [--set <parameter> <value>]...] [--grid-current on|off] [--accurate | --fast-live | --live-preview]\n");
         return 1;
     }
 
@@ -5322,10 +5323,12 @@ int main(int argc, char** argv) {
         std::optional<livewdf::LiteAdapt::Layers> adapt;
         bool likeApp = false, paced = false;
         wdf::Unit unit;
+        bool calibrate = false;
         for (int i = 5; i < argc; ++i) {
             const std::string flag(argv[i]);
             if (flag == "--fast-live") fastLive = true;
             else if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
+            else if (flag == "--calibrate") calibrate = true;
             else if (flag == "--live-preview") fastLive = livePreview = true;
             else if (flag == "--preamp-only") preampOnly = true;
             else if (flag == "--power-amp-only") powerAmpOnly = true;
@@ -5387,6 +5390,19 @@ int main(int argc, char** argv) {
                 slots.emplace_back(index, juce::File(argv[++i]));
             }
             else return 1;
+        }
+        if (calibrate) {
+            wdf::LiveWDFDocument doc;
+            std::string error;
+            if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error))
+                return 1;
+            const auto start = std::chrono::steady_clock::now();
+            unit = wdf::calibrated(doc, unit, kSampleRate);
+            std::printf("calibrated in %.2f s: %s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), unit.toJson().c_str());
+            for (const auto& part : doc.components)
+                if (const auto spec = part.properties.find("calibrate"); spec != part.properties.end())
+                    std::printf("  %s: %s reads %.3f V\n", part.id.c_str(), spec->second.c_str(),
+                                wdf::testPointVolts(doc, unit, spec->second.substr(spec->second.find(" at ") + 4), kSampleRate));
         }
         return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
                                  preampOnly, powerAmpOnly, chainInput, chainOutput,

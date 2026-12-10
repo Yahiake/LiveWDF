@@ -3,6 +3,7 @@
 #include "FactorySchematics.h"
 #include "Fonts.h"
 #include "RigPresets.h"
+#include "format/Calibrate.h"
 #include "format/PortImpedance.h"
 #include "format/ValueFormat.h"
 #include "gui/AboutDialog.h"
@@ -532,9 +533,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     }
     addChildComponent(blockLiteCaption_);
     unitBox_.setEditableText(true);
-    unitBox_.addItemList({"Ideal", "Reroll", "Reroll right"}, 1);
+    unitBox_.addItemList({"Ideal", "Reroll", "Reroll right", "Calibrate", "Service..."}, 1);
     unitBox_.setTooltip("Which build of this device plays: Ideal is the drawing, a serial draws every part inside its tolerance. "
-                        "Type a serial, or two for left / right. A Lite plays the Ideal unit.");
+                        "Type a serial, or two for left / right. Calibrate sets the internal trimmers the way the service manual does, "
+                        "Service moves them by hand. A Lite plays the Ideal unit.");
     unitBox_.onChange = [this] {
         auto& circuit = processor_.slot(circuitSlot_);
         auto units = circuit.units();
@@ -546,7 +548,20 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             units[0].serial = units[1].serial = reroll();
         else if (picked == 3)
             units[1].serial = reroll();
-        else {
+        else if (picked == 4) {
+            const auto& doc = circuit.getCurrentDocument();
+            const bool same = units[0].toJson() == units[1].toJson();
+            juce::MouseCursor::showWaitCursor();
+            try {
+                units[0] = wdf::calibrated(doc, units[0], 48000.);
+                units[1] = same ? units[0] : wdf::calibrated(doc, units[1], 48000.);
+            } catch (const std::exception&) {
+            }
+            juce::MouseCursor::hideWaitCursor();
+        } else if (picked == 5) {
+            showUnits();
+            return showService();
+        } else {
             const auto serials = juce::StringArray::fromTokens(unitBox_.getText().retainCharacters("0123456789 /"), " /", "");
             units[0].serial = static_cast<std::uint64_t>(serials[0].getLargeIntValue());
             units[1].serial = serials.size() > 1 ? static_cast<std::uint64_t>(serials[serials.size() - 1].getLargeIntValue()) : units[0].serial;
@@ -1196,15 +1211,61 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
     });
 }
 
+void LiveWDFPluginEditor::showService() {
+    struct Panel : juce::Component {
+        juce::OwnedArray<juce::Label> labels;
+        juce::OwnedArray<juce::Slider> trims;
+        void resized() override {
+            auto area = getLocalBounds().reduced(8);
+            for (int i = 0; i < trims.size(); ++i) {
+                auto row = area.removeFromTop(28);
+                labels[i]->setBounds(row.removeFromLeft(110));
+                trims[i]->setBounds(row);
+            }
+        }
+    };
+    auto panel = std::make_unique<Panel>();
+    const int slot = circuitSlot_;
+    const auto units = circuit().units();
+    for (const auto& part : circuit().getCurrentDocument().components) {
+        if (!wdf::isTrimmer(part))
+            continue;
+        const auto key = part.id + ".pos";
+        const auto label = part.properties.find("label");
+        auto* trim = panel->trims.add(new juce::Slider(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
+        panel->addAndMakeVisible(panel->labels.add(new juce::Label({}, label != part.properties.end() ? label->second : part.id)));
+        panel->addAndMakeVisible(trim);
+        trim->setRange(0., 1., 0.001);
+        trim->setValue(units[0].set.contains(key) ? units[0].set.at(key) : part.values.at("pos"), juce::dontSendNotification);
+        trim->setChangeNotificationOnlyOnRelease(true);
+        trim->onValueChange = [this, slot, key, trim] {
+            auto& circuit = processor_.slot(slot);
+            auto now = circuit.units();
+            for (auto& unit : now)
+                unit.set[key] = trim->getValue();
+            circuit.setUnits(now[0], now[1]);
+            showUnits();
+        };
+    }
+    panel->setSize(360, 16 + 28 * panel->trims.size());
+    juce::CallOutBox::launchAsynchronously(std::move(panel), getLocalArea(&unitBox_, unitBox_.getLocalBounds()), this);
+}
+
 void LiveWDFPluginEditor::showUnits() {
     const auto units = circuit().units();
     const auto name = [](const wdf::Unit& unit) { return unit.serial == 0 ? juce::String("Ideal") : juce::String(static_cast<juce::int64>(unit.serial)); };
     const bool ideal = units[0].ideal() && units[1].ideal();
     juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
+    if (!units[0].set.empty() || !units[1].set.empty())
+        text << ", trimmed";
     if (!ideal && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0)
         text << ", Lite Ideal";
     unitBox_.setText(text, juce::dontSendNotification);
-    if (const bool shown = circuit().unitsOffered(); shown != unitBox_.isVisible()) {
+    const auto& parts = circuit().getCurrentDocument().components;
+    const bool trimmable = std::ranges::any_of(parts, wdf::isTrimmer);
+    unitBox_.setItemEnabled(4, std::ranges::any_of(parts, [](const auto& part) { return wdf::isTrimmer(part) && part.properties.contains("calibrate"); }));
+    unitBox_.setItemEnabled(5, trimmable);
+    if (const bool shown = circuit().unitsOffered() || trimmable; shown != unitBox_.isVisible()) {
         unitBox_.setVisible(shown);
         resized();
     }

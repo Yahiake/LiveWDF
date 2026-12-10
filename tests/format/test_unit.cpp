@@ -1,6 +1,6 @@
 #include <catch2.hpp>
 
-#include "format/Unit.h"
+#include "format/Calibrate.h"
 
 #include <algorithm>
 #include <tuple>
@@ -28,4 +28,18 @@ TEST_CASE("A unit's serial draws the same parts forever, whatever their order", 
         CHECK(value("POT1", "totalR") == Approx(101010.12106708359).epsilon(1e-12));
         CHECK(value("POT1", "pos") == Approx(.5));
     }
+}
+
+TEST_CASE("Calibrate moves a trimmer into its test point's window only when it reads outside", "[format][unit]") {
+    wdf::LiveWDFDocument doc;
+    auto& rail = doc.components.emplace_back();
+    rail.id = "V1", rail.type = "rail", rail.pins["pos"] = "top", rail.values["dc"] = 10.;
+    auto& trim = doc.components.emplace_back();
+    trim.id = "Trim", trim.type = "pot", trim.values = {{"totalR", 1e4}, {"pos", .5}};
+    trim.pins = {{"high", "top"}, {"wiper", "w"}, {"low", "0"}};
+    trim.properties = {{"internal", "true"}, {"calibrate", "3..4 at Trim.wiper"}};
+    const auto set = wdf::calibrated(doc, {}, 48000.);
+    CHECK(wdf::testPointVolts(doc, set, "Trim.wiper", 48000.) == Approx(4.).margin(1e-3));
+    doc.components[1].values["pos"] = .35;
+    CHECK(wdf::calibrated(doc, {}, 48000.).set.empty());
 }

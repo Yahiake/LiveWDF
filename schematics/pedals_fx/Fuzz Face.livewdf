@@ -106,10 +106,18 @@
     },
     {
       "id": "R2",
-      "properties": {},
-      "type": "res",
+      "properties": {
+        "calibrate": "-5..-4.5 at Q2.collector",
+        "internal": "true",
+        "label": "Q2 bias",
+        "taper": "Linear",
+        "taperNote": "Dunlop's later Q2 collector trimmer, 10K set to 8.2K as drawn; builders set Q2's collector to -4.5 V",
+        "tol": "20% unif"
+      },
+      "type": "varres",
       "values": {
-        "value": 8200
+        "maxR": 10000,
+        "pos": 0.82
       },
       "visual": {
         "flipped": false,
