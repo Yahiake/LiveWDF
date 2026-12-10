@@ -3529,6 +3529,53 @@ bool checkGainReduction(const juce::File& file) {
     return ok;
 }
 
+// A dynamics Lite reduces gain as Full does: a 1 kHz tone at -40 then at `loud` dBFS, after `settings` (name=position,
+// a switch's throw or a pot's travel), reduces within 2 dB of Full, which reduces by more than 3 dB.
+bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings) {
+    const auto reduction = [&](bool lite) {
+        LiveWDFPluginProcessor device(false);
+        device.timedFallback_ = false;
+        device.forcedFallback_ = [](int) { return false; };
+        device.getAPVTS().getParameter("lite_dynamics")->setValueNotifyingHost(lite ? 1.f : 0.f);
+        device.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!device.loadCircuitFromFile(file))
+            return 0.;
+        const auto switches = device.getSwitchGroups();
+        const auto pots = device.getPotGroups();
+        for (const auto& setting : juce::StringArray::fromTokens(settings, ",", "")) {
+            const auto name = setting.upToFirstOccurrenceOf("=", false, false).toStdString();
+            const auto value = setting.fromFirstOccurrenceOf("=", false, false).getFloatValue();
+            if (const auto sw = std::ranges::find(switches, name, &wdf::LiveControlGroup::name); sw != switches.end())
+                device.setSwitchGroupPosition(static_cast<int>(sw - switches.begin()), static_cast<int>(value));
+            else if (const auto pot = std::ranges::find(pots, name, &wdf::LiveControlGroup::name); pot != pots.end())
+                device.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(pot - pots.begin())))->setValueNotifyingHost(value);
+        }
+        device.applyPendingCircuitOptions();
+        if (!waitForBenchmarkPlan(device, block, midi, true) || device.litePlaying() != lite)
+            return 0.;
+        long long sample = 0;
+        const auto play = [&](double dbfs) {
+            double power = 0.;
+            for (int b = 0; b < 750; ++b) {
+                for (int i = 0; i < 128; ++i, ++sample)
+                    for (int ch = 0; ch < 2; ++ch)
+                        block.setSample(ch, i, static_cast<float>(std::pow(10., dbfs / 20.) * std::sin(2. * kPi * 1000. * sample / kSampleRate)));
+                device.processBlock(block, midi);
+                for (int i = 0; b >= 562 && i < 128; ++i)
+                    power += block.getSample(0, i) * block.getSample(0, i);
+            }
+            return 10. * std::log10(power / (188 * 128) + 1e-30);
+        };
+        const double quiet = play(-40.);
+        return loud + 40. - (play(loud) - quiet);
+    };
+    const double full = reduction(false), lite = reduction(true);
+    std::printf("%s at %+.0f dBFS: Full reduces %.2f dB, Lite %.2f dB\n", settings.toRawUTF8(), loud, full, lite);
+    return full > 3. && std::abs(lite - full) < 2.;
+}
+
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
 // trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
 bool checkKeyedGate(const juce::File& file) {
@@ -5283,6 +5330,8 @@ int main(int argc, char** argv) {
         return livewdf::checkAmpJacks(file, juce::File(argv[3]), juce::File(argv[4]), std::string(argv[2]) == "--check-loop-cables") ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-gain-reduction")
         return livewdf::checkGainReduction(file) ? 0 : 1;
+    if ((argc == 4 || argc == 5) && std::string(argv[2]) == "--check-dynamics-lite")
+        return livewdf::checkDynamicsLite(file, std::stod(argv[3]), argc == 5 ? argv[4] : "") ? 0 : 1;
 
     if (argc >= 4 && std::string(argv[2]) == "--prepare-pool") {
         int threads = 1, pieces = 1600;
