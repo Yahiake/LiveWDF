@@ -138,16 +138,21 @@ struct LiteBiquad<float> {
         a1 = static_cast<float>(first), a2 = static_cast<float>(g * first), a3 = static_cast<float>(g * g * first);
         m0 = static_cast<float>(c2), m1 = static_cast<float>(c1 - c2 * k), m2 = static_cast<float>(c0 - c2);
     }
+    // With a2 = g a1 and a3 = g a2 taken out, v2 = s2 + g v1: the output is m0 x + (m1 + m2 g) v1 + m2 s2 and s2 moves
+    // by 2 g v1, eight operations a sample.
     struct Step {
-        float g1, g2, g3, n0, n1, n2;
+        float g1, g2, g, n0, n1, n2;
         float operator()(float input, float& s1, float& s2) const noexcept {
-            const float v3 = input - s2, v1 = g1 * s1 + g2 * v3, v2 = s2 + g2 * s1 + g3 * v3;
+            const float v1 = g1 * s1 + g2 * (input - s2), output = n0 * input + n1 * v1 + n2 * s2;
             s1 = 2.f * v1 - s1;
-            s2 = 2.f * v2 - s2;
-            return n0 * input + n1 * v1 + n2 * v2;
+            s2 += g * v1;
+            return output;
         }
     };
-    Step step(float gain) const noexcept { return {a1, a2, a3, m0 * gain, m1 * gain, m2 * gain}; }
+    Step step(float gain) const noexcept {
+        const float g = a3 / a2;
+        return {a1, a2, 2.f * g, m0 * gain, (m1 + m2 * g) * gain, m2 * gain};
+    }
     // Sections in pairs, so a sample is loaded and stored once per two; `gain` scales the last section's output.
     static void process(std::span<LiteBiquad> sections, float* samples, int frames, float gain) noexcept {
         size_t at = 0;

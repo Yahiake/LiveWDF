@@ -74,13 +74,14 @@ GP5_CODE_RAM static void cab_block(float *x, float level)
     for (unsigned i = 0; i < 2u * LEAN_CAB_ALLPASS; i++) allpass[i] += 0.03125f * (allpass_to[i] - allpass[i]);
     for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = cab_data.direct * x[n];
     for (unsigned i = 0; i < cab_sections; i += 2u) {        /* two sections a pass, as the Lite player pairs them */
-        cab_section c = cab_data.s[i], d = cab_data.s[i + 1u];
+        cab_section c = cab_data.s[i], d = cab_data.s[i + 1u];   /* v2 = s2 + g v1, as mod_sect_step */
+        float cg = c.g3 / c.g2, dg = d.g3 / d.g2, cn1 = c.n1 + c.n2 * cg, dn1 = d.n1 + d.n2 * dg;
         float s1 = cab_state[i][0], s2 = cab_state[i][1], t1 = cab_state[i + 1u][0], t2 = cab_state[i + 1u][1];
+        cg *= 2.0f, dg *= 2.0f;
         for (unsigned n = 0; n < GP5_BLOCK; n++) {
-            float v3 = x[n] - s2, v1 = c.g1 * s1 + c.g2 * v3, v2 = s2 + c.g2 * s1 + c.g3 * v3;
-            float w3 = x[n] - t2, w1 = d.g1 * t1 + d.g2 * w3, w2 = t2 + d.g2 * t1 + d.g3 * w3;
-            s1 = 2.0f * v1 - s1, s2 = 2.0f * v2 - s2, t1 = 2.0f * w1 - t1, t2 = 2.0f * w2 - t2;
-            y[n] += c.n1 * v1 + c.n2 * v2 + d.n1 * w1 + d.n2 * w2;
+            float v1 = c.g1 * s1 + c.g2 * (x[n] - s2), w1 = d.g1 * t1 + d.g2 * (x[n] - t2);
+            y[n] += cn1 * v1 + c.n2 * s2 + dn1 * w1 + d.n2 * t2;
+            s1 = 2.0f * v1 - s1, s2 += cg * v1, t1 = 2.0f * w1 - t1, t2 += dg * w1;
         }
         cab_state[i][0] = s1, cab_state[i][1] = s2, cab_state[i + 1u][0] = t1, cab_state[i + 1u][1] = t2;
     }

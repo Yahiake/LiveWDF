@@ -172,6 +172,30 @@ MOD_INLINE float mod_svf(const float *c, float *s, float x)
     return c[3] * x + c[4] * v1 + c[5] * v2;
 }
 
+/* mod_svf with g2 = g g1 and g3 = g g2 taken out: v2 = s2 + g v1, so the output is n0 x + (n1 + n2 g) v1 + n2 s2 and
+ * s2 moves by 2 g v1, eight operations a sample */
+typedef struct { float g1, g2, g, n0, n1, n2; } mod_sect;
+MOD_INLINE mod_sect mod_sect_of(const float *c)
+{
+    float g = c[2] / c[1];
+    return (mod_sect){ c[0], c[1], 2.0f * g, c[3], c[4] + c[5] * g, c[5] };
+}
+MOD_INLINE float mod_sect_step(const mod_sect *c, float *s1, float *s2, float x)
+{
+    float v1 = c->g1 * *s1 + c->g2 * (x - *s2), y = c->n0 * x + c->n1 * v1 + c->n2 * *s2;
+    *s1 = 2.0f * v1 - *s1, *s2 += c->g * v1;
+    return y;
+}
+
+/* two sections a pass, so a sample is loaded and stored once per two */
+GP5_CODE_RAM static void mod_sect_pair(float *q, float *r, float *v, int n)
+{
+    mod_sect c = mod_sect_of(q), d = mod_sect_of(r);
+    float s1 = q[6], s2 = q[7], t1 = r[6], t2 = r[7];
+    for (int i = 0; i < n; i++) v[i] = mod_sect_step(&d, &t1, &t2, mod_sect_step(&c, &s1, &s2, v[i]));
+    q[6] = s1, q[7] = s2, r[6] = t1, r[7] = t2;
+}
+
 static inline int16_t *mod_cells(mod_player *p) { return (int16_t *)(void *)((uint8_t *)p + sizeof *p + 4u * p->words); }
 static inline mod_phaser *mod_phaser_of(mod_player *p) { return (mod_phaser *)(void *)((uint8_t *)p + sizeof *p); }
 static inline mod_rotary *mod_rotary_of(mod_player *p) { return (mod_rotary *)(void *)((uint8_t *)p + sizeof *p); }
@@ -403,9 +427,10 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, float *v, int n, 
     float *q = (float *)(void *)(w + 1);
     switch (kind) {
     case MOD_BIQUAD: {                                  /* the coefficients as locals: v might alias them */
-        float s[2] = { q[6], q[7] }, c[6] = { q[0], q[1], q[2], q[3], q[4], q[5] };
-        for (int i = 0; i < n; i++) v[i] = mod_svf(c, s, v[i]);
-        q[6] = s[0], q[7] = s[1];
+        mod_sect c = mod_sect_of(q);
+        float s1 = q[6], s2 = q[7];
+        for (int i = 0; i < n; i++) v[i] = mod_sect_step(&c, &s1, &s2, v[i]);
+        q[6] = s1, q[7] = s2;
         break;
     }
     case MOD_CLIP: {                                    /* drive, bias, out / drive, the bias's own value */
@@ -465,7 +490,13 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, f
         }
         float sum[MOD_BLOCK], *v = add & MOD_ADD ? sum : sig[out];
         if (v != sig[in]) memcpy(v, sig[in], 4u * (unsigned)n);
-        for (uint32_t l = 0; l < layers; l++) mod_layer(p, w, v, n, c0, dc), w += 1 + (w[0] >> 16);
+        for (uint32_t l = 0; l < layers; l++) {
+            uint32_t *u = w + 1 + (w[0] >> 16);
+            if ((w[0] & 0xFFu) == MOD_BIQUAD && l + 1 < layers && (u[0] & 0xFFu) == MOD_BIQUAD)
+                mod_sect_pair((float *)(void *)(w + 1), (float *)(void *)(u + 1), v, n), w = u + 1 + (u[0] >> 16), l++;
+            else
+                mod_layer(p, w, v, n, c0, dc), w = u;
+        }
         if (add & MOD_ADD) for (int i = 0; i < n; i++) sig[out][i] += v[i];
     }
 }
