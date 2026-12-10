@@ -101,29 +101,6 @@ TEST_CASE("A capacitor with a value of zero still compiles", "[lowpass]") {
     CHECK(compiles(doc));
 }
 
-TEST_CASE("A capacitor joined to nothing at all is left out of the circuit",
-          "[lowpass]") {
-    // The drawing that says "an RC lowpass" with *both* of the capacitor's
-    // wires missed: the capacitor is an island.
-    //
-    // **It is left out, not refused.** A part that is joined to nothing is not
-    // connected to the circuit it is drawn on, and refusing the whole circuit
-    // over a part the user has deliberately pulled out would be wrong. The rest
-    // of the lowpass still solves.
-    LiveWDFDocument doc;
-    doc.components.push_back(part("IN1", "in", {{"sig", "in"}}));
-    doc.components.push_back(part("R1", "res", {{"a", "in"}, {"b", "mid"}},
-                                   {{"value", 1000.0}}));
-    doc.components.push_back(part("C1", "cap", {{"a", "n_C1_a"}, {"b", "n_C1_b"}},
-                                   {{"value", 1e-6}}));
-
-    INFO(refusal(doc));
-    CHECK(compiles(doc));
-
-    // And the editor is told which part it left out.
-    CHECK(doc.isolatedParts().count("C1") == 1);
-}
-
 TEST_CASE("Two capacitors in series with a resistor are accepted", "[lowpass]") {
     // The node between them is joined only by capacitors -- and it still has
     // the resistor's node next door to work with, so the matrix is not

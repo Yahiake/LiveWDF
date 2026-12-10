@@ -721,6 +721,8 @@ struct LiveWDFDocument {
     bool hasLite() const { return !profileSections.empty() || !powerAmpProfile.empty(); }
     /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
     std::vector<ProfileSection> detectedSections() const;
+    /// Rails, mains and the filter nodes fed from them, by net name (SectionDetect.cpp's rule, rail pins included).
+    std::set<std::string> supplyNets() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
     /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit; on a selector
     /// with more throws `enabledAt` names the ones it plays on ("0|2").

@@ -62,7 +62,8 @@ file(GLOB factory_impulse_files CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/*.wav"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.flac"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.flac")
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.flac"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.txt")
 juce_add_binary_data(LiveWDF_FactoryImpulseData
     HEADER_NAME FactoryImpulseData.h
     NAMESPACE FactoryImpulseData
@@ -91,7 +92,11 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/LiteAdapt.h
         source/LiteFit.cpp
         source/LiteFit.h
+        source/LiteFitCore.cpp
+        source/LiteFitCore.h
         source/LitePool.cpp
+        source/LiteFitDynamics.cpp
+        source/LiteFitModulation.cpp
         source/LitePool.h
         source/SectionModel.h
         source/FittedRate.h
@@ -175,7 +180,7 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
     add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
 
-    add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp)
+    add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp source/LiteFitCore.cpp)
     target_compile_definitions(livewdf_lite_fit_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_lite_fit_test PRIVATE livewdf_options juce::juce_dsp)
     add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lite_fit_gradient.txt")
@@ -187,11 +192,11 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_rig_presets_check PRIVATE livewdf_options juce::juce_core)
 endif()
 
-# Manual instrument, not a test and not part of the default build: times the
-# real processor's processBlock() path at several block sizes and oversampling
-# factors. Build target `LiveWDF_PluginBench`, run it from the repository root.
+# Manual instrument and ctest host, not part of the default build: times the
+# real processor's processBlock() over a WAV, renders and fits Lites, and runs
+# the plugin checks. Build target `LiveWDF_PluginBench`, run it from the repository root.
 juce_add_console_app(LiveWDF_PluginBench PRODUCT_NAME "LiveWDF Plugin Bench")
-target_sources(LiveWDF_PluginBench PRIVATE bench_plugin.cpp)
+target_sources(LiveWDF_PluginBench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/engine.cpp bench/checks.cpp bench/ui.cpp)
 target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/source"

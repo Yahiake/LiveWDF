@@ -70,8 +70,8 @@ public:
     std::array<long long, 3> standInLog() const noexcept { return {static_cast<long long>(deferred_.size()), standInSamples_, coverSamples_}; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
-    /// Pipelined blocks per thread count, and how often the measured plan changed.
-    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, planChanges_}; }
+    /// Pipelined blocks per thread count; the plan no longer changes during play.
+    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, 0}; }
     /// The output effects' time in the last block, when the circuits before them were done, and what the cutoff keeps for them.
     std::array<double, 3> outputTimes() const noexcept {
         return {outputBlockNs_ * 1e-3, chainDoneNs_ * 1e-3, (outputSampleCost_.load(std::memory_order_relaxed) * hostBlock_ + kOutputReserve) * 1e6};
@@ -379,7 +379,6 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
-    friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
     friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
@@ -391,7 +390,6 @@ private:
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
-    friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
@@ -500,24 +498,7 @@ private:
     void splitOverloadedThread();
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::atomic<long long> rightBusyNs_{0};
-    // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
-    // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
-    struct MeasuredLoad {
-        float typical = 0.f, high = 0.f;
-        int key = -1;
-        void add(float level, std::pair<int, float> table) noexcept {
-            if (std::exchange(key, table.first) != table.first)
-                typical = high = table.second;
-            typical += (level - typical) / 64.f;
-            high += typical * (level > high ? .95f : -.05f) / 16.f;
-        }
-    } measuredLoad_, outputLoad_;
-    std::pair<int, float> tableLoad(float perUs) const noexcept;
-    unsigned planPlaces_ = 0, planStarts_ = 1;
-    int planBlocks_ = 0;
-    bool planGrown_ = false;
     std::array<long long, 8> planThreadBlocks_{};
-    long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
     chain::LitePlan litePlan_;
     std::atomic<bool> liteReplan_{false};
@@ -887,6 +868,12 @@ private:
     void earlyStep(double sample, double scale) noexcept;
     // Stage 1 the audio thread did not wait for: until it finishes the amp plays on one core and leaves the right engine alone.
     bool rightBusy_ = false;
+    // Which engines and Lites play a block, decided once at its start.
+    struct BlockRoute {
+        bool profileOnly, lightOnly, modulationLite, modulationPlays, rightBusy, linked, lanesShared, processStereo, twoCores,
+            secondEngine;
+    };
+    BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
     void waitRight() noexcept {
         if (std::exchange(rightBusy_, false)) {
             rightWorker_.join();

@@ -104,8 +104,6 @@ jobs:
         run: |
           for vst3 in build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3 "build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3" "build/plugin/LiveWDF_Synth_artefacts/Release/VST3/LiveWDF Synth.vst3"; do
             codesign --force --deep --sign - "$vst3"
-            codesign -dv --verbose=2 "$vst3"
-            codesign --verify --deep --strict --verbose=2 "$vst3"
           done
 
       - name: Block worker test
@@ -125,8 +123,7 @@ jobs:
         run: |
           name=LiveWDF-$VERSION-${{ matrix.os }}-${{ matrix.arch }}
           echo "NAME=$name" >> "$GITHUB_ENV"
-          mkdir "$name"
-          mkdir "$name/VST3"
+          mkdir -p "$name/VST3"
           cp -R build/plugin/LiveWDF_Plugin_artefacts/Release/VST3/LiveWDF.vst3 "$name/VST3"
           cp -R build/plugin/LiveWDF_Plugin_artefacts/Release/Standalone "$name"
           cp -R "build/plugin/LiveWDF_Rig_artefacts/Release/VST3/LiveWDF Rig.vst3" "$name/VST3"

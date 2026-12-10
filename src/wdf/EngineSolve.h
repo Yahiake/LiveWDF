@@ -224,9 +224,9 @@ protected:
         bool lagView = false, paused = true;
         long long revision = -1;
         std::vector<NewtonBlock> blocks;
-        std::vector<int> order, ownPorts, inPorts, gridInputs;
+        std::vector<int> order, ownPorts, inPorts;
         std::vector<unsigned char> frozen;
-        std::vector<double> held, input, lastGrid;
+        std::vector<double> held, input;
     } pipe_;
 
     bool lampEnabled() const noexcept { return loadedJunctionEnabled_ || exactRoute(exact::lamp); }
@@ -543,13 +543,6 @@ protected:
             ii_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[k];
             vv_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[n + k];
         }
-        // Stage 1 reads the power side's grid currents two steps late; carry them forward along their slope.
-        static const bool extrapolateGrids = std::getenv("LIVEWDF_CUT_GRID_EXTRAPOLATE");
-        for (size_t g = 0; extrapolateGrids && g < pipe_.gridInputs.size(); ++g) {
-            const auto k = static_cast<size_t>(pipe_.gridInputs[g]);
-            ii_[static_cast<size_t>(pipe_.inPorts[k])] = std::max(0.0, 3.0 * pipe_.input[k] - 2.0 * pipe_.lastGrid[g]);
-            pipe_.lastGrid[g] = pipe_.input[k];
-        }
         auto ctx = makeBlockSolveContext();
         ctx.mixedEnabled &= !adjusted;
         ctx.reductions = !adjusted;
@@ -619,20 +612,6 @@ protected:
         solver::RootClosedForms::solveCtrlResGroup(
             g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
             ctrlResValues_.data(), rootDevices_.data(), K_);
-    }
-
-    /// One general JFET in scalar closed form / bracketed reference.
-    void solveJfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveJfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, jfetFallbacks_, jfetSolveFailed_);
-    }
-
-    /// One general n-channel MOSFET in scalar closed form / bracketed reference.
-    void solveMosfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveMosfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, mosfetFallbacks_, mosfetSolveFailed_);
     }
 
     /// One operational amplifier stage in Harold Black negative feedback closed form.

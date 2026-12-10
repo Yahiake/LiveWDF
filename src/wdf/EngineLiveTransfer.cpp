@@ -143,34 +143,10 @@ void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
                                      folded ? lamp_.devices : rootDevices_);
     if (exactRoute(exact::triode))
         triodeDomainTransfer_.prepare(folded ? lamp_.Z : Z_, K_, rootDevices_);
-    if (std::getenv("LIVEWDF_EXACT_ROUTES"))
-        std::fprintf(stderr, "exact routes prepared:%s%s%s%s%s%s\n", hasPackedDrivePlan() ? " packed" : "",
-                     affineNodes_.revision == linearRebuilds() ? " affine" : "", affineNodes_.motion ? " motion" : "",
-                     bipolarPreview_ ? " bipolar" : "", lamp_.period ? " lamp" : "", sharedNewtonColumns_.available() ? " shared" : "");
 }
 
 unsigned exact::routes(bool fast) {
-    static const char* list = std::getenv("LIVEWDF_EXACT_ROUTES");
-    if (!list)
-        return packed | triode | optical | (fast ? 0 : plan | affine | motion | shared | zerorows);
-    static const unsigned routes = [] {
-        constexpr std::pair<std::string_view, unsigned> names[] = {
-            {"pentode", pentode}, {"plan", plan}, {"affine", affine}, {"motion", motion}, {"packed", packed},
-            {"shared", shared}, {"triode", triode}, {"zerorows", zerorows}, {"optical", optical}, {"mixed", mixed},
-            {"repair", repair}, {"bipolar", bipolar}, {"lamp", lamp}, {"none", none}, {"all", ~0u & ~bipolar & ~lamp}};
-        unsigned chosen = 0;
-        for (std::string_view rest = list; !rest.empty();) {
-            const auto name = rest.substr(0, rest.find(','));
-            rest.remove_prefix(std::min(rest.size(), name.size() + 1));
-            const auto found = std::ranges::find(names, name, &std::pair<std::string_view, unsigned>::first);
-            if (found == std::end(names))
-                std::fprintf(stderr, "LIVEWDF_EXACT_ROUTES: unknown route %.*s\n", int(name.size()), name.data());
-            else
-                chosen |= found->second;
-        }
-        return chosen;
-    }();
-    return routes;
+    return packed | triode | optical | (fast ? 0 : plan | affine | motion | shared | zerorows);
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
@@ -542,13 +518,6 @@ bool EngineStep::preparePipelineStage(int stage) {
         solver::RootGroups::compileBlockZAndPredFold(pipe_.blocks, order.data(), nb, rootDevices_.data(), Z_.data(), K_,
                                                      lag.data(), int(groups));
     }
-    pipe_.gridInputs.clear();
-    for (size_t k = 0; stage == 1 && k < pipe_.inPorts.size(); ++k) {
-        const auto& dev = rootDevices_[size_t(deviceOf[size_t(pipe_.inPorts[k])])];
-        if (dev.kind == DeviceKind::Triode && pipe_.inPorts[k] == dev.portBase + 2)
-            pipe_.gridInputs.push_back(int(k));
-    }
-    pipe_.lastGrid.assign(pipe_.gridInputs.size(), 0.0);
     pipe_.held.assign(size_t(K_), 0.0);
     pipe_.input.resize(2 * pipe_.inPorts.size());
     pipe_.lagView = lagView;
