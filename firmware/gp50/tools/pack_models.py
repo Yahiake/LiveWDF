@@ -35,13 +35,12 @@ FIXED = 100340                                   # lean_models.h LEAN_FIXED_CYCL
 LOOPER = {'yes': 10087, 'play-only': 10087}      # lean_models.h LEAN_LOOP_*
 PEDAL = set()                                    # measured.json pedal: devices with a mark on the pedal, the only ones packed
 # The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering in the next exchange:
-# its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4 until ctl_bench measures the pedal) within CTL_SHARE
+# its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4, not measured on the pedal) within CTL_SHARE
 # of the block and before the next exchange starts, next to the delay, hall and link (about a tenth). The DSP sends the
 # run's input in the block's exchange, which must end before the block does (USB audio's words ride it) and waits for
 # the answer (lean_models.h).
 CTL_CPI, CTL_SHARE, CTL_MHZ = 2.4, 0.65, 288
-CTL_KINDS = ()                                  # kinds measured on the pedal inside the control CPU's share: none yet
-                                                # (Santana's amp + power amp there overran its block, image 51d)
+CTL_KINDS = ('Wah', 'Drive', 'Dist', 'Amp', 'EQ', 'Power')   # every Lite kind
 LINK_BYTE = 111                                 # DSP cycles per byte on the link at SPI-1 divider 7 (session 22: 1778 per 16)
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
