@@ -64,6 +64,7 @@ struct PoolWorker {
     juce::AudioBuffer<float> wet{2, block};
     juce::MidiBuffer midi;
     bool callTimers = true;
+    const wdf::LiveWDFDocument* loaded = nullptr;
 
     void set(const char* id, float value) {
         auto* p = processor.getAPVTS().getParameter(id);
@@ -129,6 +130,29 @@ struct PoolWorker {
         return !cancel;
     }
 };
+
+bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
+                const std::atomic<bool>& cancel) {
+    std::atomic<size_t> next{0};
+    std::atomic<bool> ok{true};
+    std::vector<std::thread> running;
+    for (int t = 0; t < threads; ++t)
+        running.emplace_back([&] {
+            lowerThreadPriority();
+            const juce::ScopedNoDenormals noDenormals;
+            std::unique_ptr<PoolWorker> worker;
+            for (size_t i; ok && !cancel && (i = next++) < jobs.size();) {
+                if (!worker || worker->loaded != jobs[i].document) {
+                    (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+                    ok = ok && worker->load(*(worker->loaded = jobs[i].document), 2.f);
+                }
+                ok = ok && worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel);
+            }
+        });
+    for (auto& thread : running)
+        thread.join();
+    return ok && !cancel;
+}
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
@@ -384,20 +408,19 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
                     type = slotKind.at(slot.id);
     }
     static const std::map<std::string, std::string> notAutomatic{
-        {"dynamics", "a dynamics Lite needs its sidechain cut chosen by hand"},
         {"modulation", "modulation has no pool rule yet: its LFO needs continuous stretches"},
         {"bucket-brigade", "a bucket-brigade Lite is fitted per clock range, there is no pool rule for it yet"},
         {"delay", "digital and tape delays have no Lite"},
         {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     const auto kind = covered.find(type);
-    if (kind == covered.end()) {
+    if (kind == covered.end() && type != "dynamics") {
         result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
         return result;
     }
     std::string start;
     FactorySchematics::ensureInstalled();
-    if (kind->second == Kind::power) {
+    if (kind != covered.end() && kind->second == Kind::power) {
         start = !section.modelInline.empty() ? section.modelInline
             : section.modelFile.empty() ? std::string()
             : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
@@ -437,6 +460,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         result.message = "the training signal is missing";
         return result;
     }
+    if (kind == covered.end())
+        return prepareDynamicsLite(doc, section, signal, threads, callTimers, cancel, report, log);
     // the kind's training list (fit experiments: LIVEWDF_LITE_LIST=<file>), lines of "signal start row"
     static const char* listName[] = {"drive", "eq", "preamp", "power"};
     const char* listFile = std::getenv("LIVEWDF_LITE_LIST");
