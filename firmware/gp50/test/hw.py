@@ -12,9 +12,9 @@
   hw.py OPENGP5_TREE latch             the late-block latch's words (build.py --late-latch, OpenGP5 audio.h)
   hw.py OPENGP5_TREE patches MANIFEST OUT [N ...]
                                        a latch build's marks per factory patch (all, or N ...) into OUT/sweep.csv and
-                                       OUT/sweep.md: load, 2 s, then 4 s idle and, where the image's manifest lets the
-                                       looper, a record (yes) and playback, each window from cleared marks, the input the
-                                       latch build's noise (the looper coder's worst case)"""
+                                       OUT/sweep.md: load, 2 s, then 4 s idle and, for the patches named or the manifest's
+                                       looper patches, a record and a playback window, each from cleared marks and its
+                                       command, the input the latch build's noise (the looper coder's worst case)"""
 import csv, json, os, struct, subprocess, sys, time
 from pathlib import Path
 
@@ -23,7 +23,9 @@ NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'ri
          'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips', 'ovf_miss',
          'busy_worst', 'ovf_wait_worst', 'gap_worst', 'late_armed']
 WORDS = len(NAMES) + 2 * len(KINDS)
-LATCH = 20 + 1024 + 48                      # header, the first and last 16 late blocks with the one before, the firmware's
+LATCH = 20 + 1024 + 48 + 17 + 10            # header, the first and last 16 late blocks with the one before, the firmware's,
+                                            # the longest poll gap's command, the last block (0x7F0B [FFFFFFFE]), the
+                                            # audio interrupt's (OpenGP5 audio.h IRQ_ST)
 CHUNK = 7                                   # one 64-byte USB packet: longer 7E 11 replies come back cut since image 36
 
 
@@ -56,7 +58,7 @@ def status(g, l):
 
 def sweep(g, l, patches, out, only):
     put = lambda id_, v: g.ask(l, [0x7E, 0x10, id_ & 0xFF, id_ >> 8, *struct.pack('<I', v)])[2] == 1
-    press = lambda c: put(0x201, c) and put(0x201, 7)     # a footswitch: its press, then its commit
+    press = lambda c: put(0x203, c) and put(0x203, 7)     # a footswitch's press, then its commit, past the budget check
 
     def head():                                            # the latch's header (OpenGP5 audio.h lat)
         w = []
@@ -75,9 +77,11 @@ def sweep(g, l, patches, out, only):
 
     def marks():
         st, h, v = status(g, l), head(), load()
+        cmd = g.ask(l, [0x7E, 0x20, *struct.pack('<I', 1092)])[12:16]
         return dict(whole=h[16], dt=h[1], lag=h[15], late=v[10], ctl_pct=round(100 * v[2] / v[0], 1), rig=st['rig_worst'],
                     looper=st['looper_worst'], busy=st['busy_worst'], gap=st['gap_worst'],
-                    **{k: st['slots'].get(k, (0, 0))[1] for k in KINDS}, state=st['loop'] & 15)
+                    **{k: st['slots'].get(k, (0, 0))[1] for k in KINDS}, state=st['loop'] & 15,
+                    pump=h[17], pump_cmd=hex(struct.unpack('<I', bytes(cmd))[0]))
 
     out.mkdir(parents=True, exist_ok=True)
     put(0x200, 1)
@@ -85,11 +89,11 @@ def sweep(g, l, patches, out, only):
     w = csv.writer(f)
     if not f.tell():
         w.writerow(['patch', 'name', 'looper', 'ctl', 'window', 'whole', 'dt', 'lag', 'late', 'ctl_pct', 'rig', 'looper_worst',
-                    'busy', 'gap', *KINDS, 'state'])
+                    'busy', 'gap', *KINDS, 'state', 'pump', 'pump_cmd'])
     for n in only or range(len(patches)):
         p = patches[n]
-        if status(g, l)['loop'] & 15 in (1, 2, 3):
-            press(4)
+        if status(g, l)['loop'] & 15:
+            press(5)
             time.sleep(2)
         if not put(0x100 + n, 1):
             print(f'P{n} {p["name"]}: load refused')
@@ -97,14 +101,12 @@ def sweep(g, l, patches, out, only):
         time.sleep(2)
         clear(), time.sleep(4)
         got = [('idle', marks())]
-        if p['looper'] == 'yes':
-            put(0x201, 5)                                  # B held: the loop cleared
-            time.sleep(2)
-            clear(), press(1), time.sleep(2.5), press(1), time.sleep(2.5)
-            got.append(('record+play', marks()))
-        elif p['looper'] == 'play-only' and status(g, l)['loop'] & 15 == 4:
-            clear(), press(1), time.sleep(3)
+        if only or p['looper'] != 'no':                    # each window from its command on, the loop cleared after
+            clear(), press(1), time.sleep(2.5)
+            got.append(('record', marks()))
+            clear(), press(1), time.sleep(2.5)
             got.append(('play', marks()))
+            press(5), time.sleep(2)                       # the UI holds the loop's share 1.5 s after it drops
         for name, r in got:
             w.writerow([n, p['name'], p['looper'], p['ctl'], name, *r.values()])
             rows.append((n, p['name'], name, r))
@@ -125,8 +127,9 @@ def main():
     g, l = link(tree)
     if cmd == 'status':
         print(status(g, l))
-    elif cmd in ('patch', 'test', 'looper', 'knob'):
-        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201 if cmd == 'looper' else 0x202
+    elif cmd in ('patch', 'test', 'looper', 'knob', 'tuner'):
+        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201 if cmd == 'looper' \
+            else 0x202 if cmd == 'knob' else 0x204
         v = 1 if cmd == 'patch' else int(sys.argv[3]) << 16 | int(sys.argv[4]) << 8 | int(sys.argv[5]) if cmd == 'knob' else int(sys.argv[3])
         pl = g.ask(l, [0x7E, 0x10, id_ & 0xFF, id_ >> 8, *struct.pack('<I', v)])
         print('taken' if pl and pl[2] == 1 else f'refused {pl}')
@@ -136,6 +139,19 @@ def main():
         w = words(g, l, 0x3A0, 10)
         for c, n in zip(w[::2], w[1::2]):
             print(c, n, f'{c / max(n, 1):.2f}')
+    elif cmd == 'irqoff':                   # the DSP's audio interrupt off, back to polling (OpenGP5 0x7F0C)
+        print(g.ask(l, [0x7E, 0x21]))
+    elif cmd == 'inplace':                  # image 55: link words read in place on/off (toggles)
+        print(g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFD)]))
+    elif cmd == 'reset':                    # the latch's worst marks start again
+        print(g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFF)]))
+    elif cmd == 'snap':                     # the last block's record (OpenGP5 audio.h lat.snap, latch word 1093)
+        g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFE)])
+        w = []
+        while len(w) < 16:
+            pl = g.ask(l, [0x7E, 0x20, *struct.pack('<I', 1093 + len(w))])
+            w += struct.unpack(f'<{(pl[3] - 8) // 4}I', bytes(pl[12:4 + pl[3]]))
+        print(w[:16])
     elif cmd == 'latch':
         w = []
         while len(w) < LATCH:
