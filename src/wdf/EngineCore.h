@@ -342,7 +342,6 @@ public:
     /// Diagnostics for the block pass: its size, whether the last sample had to
     /// fall back to the joint Newton, and how many samples have done so.
     int rootBlockCount() const { return blockCount_; }
-    bool fineBlockSolver() const { return fineBlockSolver_; }
     bool lastBlockFallback() const { return lastBlockFallback_; }
     long long blockFallbackCount() const { return blockFallbacks_; }
     double lastBlockResidual() const { return lastBlockResidual_; }
@@ -1208,12 +1207,6 @@ protected:
     int runtimeGateCooldown_ = 0;
     int blockFallbackCooldown_ = 0;  // joint samples after a static-block fallback
     int blockFallbackCooldownLimit_ = 16;  // env-overridable A/B knob (0..64)
-    /// Experimental relaxed stage partition: non-scalar SCC blocks are split by
-    /// the directed signal-flow analysis and solved with residual-verified
-    /// Gauss-Seidel sweeps. Off by default; the production SCC + Schur path is
-    /// faster on the measured pedals and the poweramp remains one global-feedback
-    /// SCC. The joint Newton is always the fallback and reference.
-    bool fineBlockSolver_ = false;
     long long jointLastIters_ = 0;
     long long jointLastTrials_ = 0;
     bool lastConverged_ = false;

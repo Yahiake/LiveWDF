@@ -369,29 +369,21 @@ public:
     void setMode(int mode) {
         reset();
         if (mode == 1) {
-            // Mode 1: Prediction-enabled block solving (relaxSweeps = 0, gridLag active)
+            // Mode 1: Prediction-enabled block solving (gridLag active)
             explicitRootsAllowed_ = true;
             explicitRootsActive_ = false;
-            fineBlockSolver_ = false;
         } else if (mode == 2) {
             // Mode 2: Prediction-disabled block solving (gridLag cleared)
             explicitRootsAllowed_ = true;
             explicitRootsActive_ = false;
-            fineBlockSolver_ = false;
             gridLag_.clear();
         } else if (mode == 3) {
-            // Mode 3: Block solving with relaxation sweeps (6 sweeps)
-            explicitRootsAllowed_ = true;
-            explicitRootsActive_ = false;
-            fineBlockSolver_ = true;
-        } else if (mode == 4) {
-            // Mode 4: Full joint Newton reference
+            // Mode 3: Full joint Newton reference
             setExplicitRoots(false);
-        } else if (mode == 5) {
-            // Mode 5: The unmodified explicit closed-form path.
+        } else if (mode == 4) {
+            // Mode 4: The unmodified explicit closed-form path.
             explicitRootsAllowed_ = true;
             explicitRootsActive_ = true;
-            fineBlockSolver_ = false;
         }
     }
 
@@ -531,7 +523,7 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation",
     constexpr int warm = 200;
     constexpr int samples = 2400;
 
-    for (int mode = 1; mode <= 5; ++mode) {
+    for (int mode = 1; mode <= 4; ++mode) {
         CascadeAuditProbe probe(circuit, kFs);
         probe.setMode(mode);
 
@@ -609,7 +601,7 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
 
         const wdf::Circuit circuit = (*tc.build)();
 
-        for (int mode = 1; mode <= 4; ++mode) {
+        for (int mode = 1; mode <= 3; ++mode) {
             CascadeAuditProbe probe(circuit, kFs);
             probe.setMode(mode);
             const bool engaged = probe.blockRootsEngaged();
@@ -655,9 +647,9 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
             REQUIRE(rejected == unconverged);
         }
     }
-    // The anti-parallel diode pair engages the block path on modes 1-3; the
+    // The anti-parallel diode pair engages the block path on modes 1-2; the
     // dedicated multi-block fixture below adds the shared-cathode-pair re-solve.
-    REQUIRE(blockEngagements >= 3);
+    REQUIRE(blockEngagements >= 2);
 
     // The genuine multi-device, multi-block re-solve: a shared-cathode pair
     // (one two-device block, non-scalar) plus two independent diodes gives
@@ -667,9 +659,9 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
     // have this shape.
     {
         const wdf::Circuit multi = sharedCathodePairAndDiodes();
-        // Modes 1-3 are the block-solve modes; mode 4 is the joint-Newton
+        // Modes 1-2 are the block-solve modes; mode 3 is the joint-Newton
         // reference, which deliberately does not engage the block path.
-        for (int mode = 1; mode <= 3; ++mode) {
+        for (int mode = 1; mode <= 2; ++mode) {
             CascadeAuditProbe probe(multi, kFs);
             probe.setMode(mode);
             // Force the multi-block path: assert the fixture actually engages
@@ -718,7 +710,7 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
 TEST_CASE("two-stage cascade grid conduction convergence", "[reproduce][grid]") {
     const wdf::Circuit circuit = lwdf_test::twoStageCascade();
 
-    for (int mode = 1; mode <= 4; ++mode) {
+    for (int mode = 1; mode <= 3; ++mode) {
         CascadeAuditProbe probe(circuit, kFs);
         probe.setMode(mode);
 
