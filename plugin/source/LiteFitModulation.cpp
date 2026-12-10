@@ -391,7 +391,8 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     const auto [lo, hi] = std::minmax_element(control.begin(), control.end());
     profile["control"]["lo"] = *lo;
     profile["control"]["hi"] = *hi;
-    const int throwAt = color == document.components.end() ? 0 : std::stoi(color->properties.contains("select") ? color->properties.at("select") : "0");
+    // the pool holds the switches where the document ships them (POOL-SPEC rule 10), so the Lite claims no Color: a moved one plays Full
+    profile["lfo"].objVal.erase("color");
 
     // parameters: knots, then per stage offset, Nyquist gain, signal k and q; per Color loop gain (atanh), input gain, dry, thump gain;
     // the loop highpass (log2 Hz, gain), the in, out and three thump biquads as pole-pair mixes
@@ -422,7 +423,7 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     };
     std::vector<size_t> active;
     for (size_t d = 0; d < size; ++d)
-        if (color != document.components.end() || d < perColor || d >= highpass || d % 2 == perColor % 2)
+        if (d < perColor || d >= highpass || d % 2 == perColor % 2)
             active.push_back(d);
 
     // the loss: squared error after the lead-in, each piece over its own power, down to 15 dB under the mean (fit.py loss_terms)
@@ -452,7 +453,7 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
             const float *input = pool.input.data() + i * length, *target = pool.target.data() + i * length;
             double sum = 0;
             for (size_t t = 0; t < length; ++t)
-                if (const double e = lite.process(input[t], control[i * length + t], throwAt) - target[t]; t >= leadIn)
+                if (const double e = lite.process(input[t], control[i * length + t], 0) - target[t]; t >= leadIn)
                     sum += e * e;
             each[job] = std::isfinite(sum) ? sum * weight[i] : 1e30;
             return true;
