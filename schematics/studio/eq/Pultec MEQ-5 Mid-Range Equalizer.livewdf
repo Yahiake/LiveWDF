@@ -454,66 +454,6 @@
       }
     },
     {
-      "id": "SW_L-2",
-      "properties": {
-        "label": "Low Boost 300 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 14,
-        "y": 28
-      }
-    },
-    {
-      "id": "SW_L-3",
-      "properties": {
-        "label": "Low Boost 500 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 26,
-        "y": 28
-      }
-    },
-    {
-      "id": "SW_L-4",
-      "properties": {
-        "label": "Low Boost 700 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 38,
-        "y": 28
-      }
-    },
-    {
-      "id": "SW_L-5",
-      "properties": {
-        "label": "Low Boost 1000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 50,
-        "y": 28
-      }
-    },
-    {
       "id": "R8",
       "properties": {},
       "type": "res",
@@ -751,66 +691,6 @@
         "rotation": 0,
         "x": 138,
         "y": 25
-      }
-    },
-    {
-      "id": "SW_H-2",
-      "properties": {
-        "label": "High Boost 2000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 97,
-        "y": 28
-      }
-    },
-    {
-      "id": "SW_H-3",
-      "properties": {
-        "label": "High Boost 3000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 109,
-        "y": 28
-      }
-    },
-    {
-      "id": "SW_H-4",
-      "properties": {
-        "label": "High Boost 4000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 121,
-        "y": 28
-      }
-    },
-    {
-      "id": "SW_H-5",
-      "properties": {
-        "label": "High Boost 5000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 133,
-        "y": 28
       }
     },
     {
@@ -1438,156 +1318,6 @@
       }
     },
     {
-      "id": "SW_M-2",
-      "properties": {
-        "label": "Mid Dip 300 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 21,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-3",
-      "properties": {
-        "label": "Mid Dip 500 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 33,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-4",
-      "properties": {
-        "label": "Mid Dip 700 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 45,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-5",
-      "properties": {
-        "label": "Mid Dip 1000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 57,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-6",
-      "properties": {
-        "label": "Mid Dip 1500 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 69,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-7",
-      "properties": {
-        "label": "Mid Dip 2000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 81,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-8",
-      "properties": {
-        "label": "Mid Dip 3000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 93,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-9",
-      "properties": {
-        "label": "Mid Dip 4000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 105,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-10",
-      "properties": {
-        "label": "Mid Dip 5000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 117,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_M-11",
-      "properties": {
-        "label": "Mid Dip 7000 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 129,
-        "y": 94
-      }
-    },
-    {
       "id": "R3",
       "properties": {},
       "type": "res",
@@ -1965,9 +1695,651 @@
         "x": 302,
         "y": 50
       }
+    },
+    {
+      "id": "SW_L",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Peak",
+        "throws": "5",
+        "steps": "200 Hz|300 Hz|500 Hz|700 Hz|1 kHz",
+        "select": "0",
+        "toggles": "|SW_L-2|SW_L-3|SW_L-4|SW_L-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 50,
+        "y": 32,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 200 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 56,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 200 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 15,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 300 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 54,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 300 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 17,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 500 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 52,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 500 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 29,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 700 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 50,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 700 Hz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 41,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 1 kHz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 48,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_L 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Peak 1 kHz SW_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 53,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_H",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Peak",
+        "throws": "5",
+        "steps": "1.5 kHz|2 kHz|3 kHz|4 kHz|5 kHz",
+        "select": "0",
+        "toggles": "|SW_H-2|SW_H-3|SW_H-4|SW_H-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 133,
+        "y": 32,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 1.5 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 1.5 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 98,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 2 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 137,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 2 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 100,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 3 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 135,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 3 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 112,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 4 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 133,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 4 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 5 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 131,
+        "y": 34,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_H 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Peak 5 kHz SW_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 136,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_M",
+      "type": "switch_res",
+      "properties": {
+        "label": "Dip",
+        "throws": "11",
+        "steps": "200 Hz|300 Hz|500 Hz|700 Hz|1 kHz|1.5 kHz|2 kHz|3 kHz|4 kHz|5 kHz|7 kHz",
+        "select": "0",
+        "toggles": "|SW_M-2|SW_M-3|SW_M-4|SW_M-5|SW_M-6|SW_M-7|SW_M-8|SW_M-9|SW_M-10|SW_M-11"
+      },
+      "values": {},
+      "visual": {
+        "x": 129,
+        "y": 98,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 200 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 141,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 200 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 22,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 300 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 300 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 24,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 500 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 137,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 500 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 36,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 700 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 135,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 700 Hz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 48,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 1 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 133,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 1 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 1.5 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 131,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 1.5 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 72,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 7a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 2 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 129,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 7b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 2 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 84,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 8a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 3 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 127,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 8b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 3 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 96,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 9a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 4 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 125,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 9b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 4 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 10a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 5 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 123,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 10b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 5 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 11a",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 7 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 121,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_M 11b",
+      "type": "net_label",
+      "properties": {
+        "name": "Dip 7 kHz SW_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 132,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
-  "description": "Pultec MEQ-5 passive mid-range equalizer with five low boost, eleven dip and five high boost settings and the E-301,461-1 tube amplifier. Uses the published tapped-inductor values with individual switched series branches and nominal-frequency capacitor estimates where passive redraws disagree with the panel settings. A Koren 6V6S model stands in for the triode-strapped 6AQ5. Linear transformer parasitics are estimates and the rectifier and heaters are represented by a nominal B+ supply. The highest engaged frequency switch in each band takes precedence, with the lowest frequency selected when all are off. EQ Bypass leaves the tube amplifier in circuit.",
+  "description": "Pultec MEQ-5 passive mid-range equalizer with five low boost, eleven dip and five high boost settings and the E-301,461-1 tube amplifier. Uses the published tapped-inductor values with individual switched series branches and nominal-frequency capacitor estimates where passive redraws disagree with the panel settings. A Koren 6V6S model stands in for the triode-strapped 6AQ5. Linear transformer parasitics are estimates and the rectifier and heaters are represented by a nominal B+ supply. The low boost, high boost and dip frequencies are rotary selectors. EQ Bypass leaves the tube amplifier in circuit.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -1977,24 +2349,9 @@
       "High Mid Boost"
     ],
     "switches": [
-      "Low Boost 300 Hz",
-      "Low Boost 500 Hz",
-      "Low Boost 700 Hz",
-      "Low Boost 1000 Hz",
-      "High Boost 2000 Hz",
-      "High Boost 3000 Hz",
-      "High Boost 4000 Hz",
-      "High Boost 5000 Hz",
-      "Mid Dip 300 Hz",
-      "Mid Dip 500 Hz",
-      "Mid Dip 700 Hz",
-      "Mid Dip 1000 Hz",
-      "Mid Dip 1500 Hz",
-      "Mid Dip 2000 Hz",
-      "Mid Dip 3000 Hz",
-      "Mid Dip 4000 Hz",
-      "Mid Dip 5000 Hz",
-      "Mid Dip 7000 Hz",
+      "Low Peak",
+      "High Peak",
+      "Dip",
       "EQ Bypass"
     ]
   },
@@ -2976,66 +3333,6 @@
     {
       "points": [
         {
-          "x": 14,
-          "y": 30
-        },
-        {
-          "x": 21,
-          "y": 30
-        },
-        {
-          "x": 21,
-          "y": 26
-        },
-        {
-          "x": 25,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 26,
-          "y": 30
-        },
-        {
-          "x": 33,
-          "y": 30
-        },
-        {
-          "x": 33,
-          "y": 26
-        },
-        {
-          "x": 37,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 38,
-          "y": 30
-        },
-        {
-          "x": 46,
-          "y": 30
-        },
-        {
-          "x": 46,
-          "y": 26
-        },
-        {
-          "x": 49,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 70,
           "y": 33
         },
@@ -3273,66 +3570,6 @@
         },
         {
           "x": 134,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 97,
-          "y": 30
-        },
-        {
-          "x": 105,
-          "y": 30
-        },
-        {
-          "x": 105,
-          "y": 26
-        },
-        {
-          "x": 108,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 109,
-          "y": 30
-        },
-        {
-          "x": 116,
-          "y": 30
-        },
-        {
-          "x": 116,
-          "y": 26
-        },
-        {
-          "x": 120,
-          "y": 26
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 121,
-          "y": 30
-        },
-        {
-          "x": 128,
-          "y": 30
-        },
-        {
-          "x": 128,
-          "y": 26
-        },
-        {
-          "x": 132,
           "y": 26
         }
       ]
@@ -3798,186 +4035,6 @@
         {
           "x": 134,
           "y": 108
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 21,
-          "y": 96
-        },
-        {
-          "x": 27,
-          "y": 96
-        },
-        {
-          "x": 27,
-          "y": 92
-        },
-        {
-          "x": 32,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 33,
-          "y": 96
-        },
-        {
-          "x": 39,
-          "y": 96
-        },
-        {
-          "x": 39,
-          "y": 92
-        },
-        {
-          "x": 44,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 45,
-          "y": 96
-        },
-        {
-          "x": 51,
-          "y": 96
-        },
-        {
-          "x": 51,
-          "y": 92
-        },
-        {
-          "x": 56,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 57,
-          "y": 96
-        },
-        {
-          "x": 63,
-          "y": 96
-        },
-        {
-          "x": 63,
-          "y": 92
-        },
-        {
-          "x": 68,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 69,
-          "y": 96
-        },
-        {
-          "x": 75,
-          "y": 96
-        },
-        {
-          "x": 75,
-          "y": 92
-        },
-        {
-          "x": 80,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 81,
-          "y": 96
-        },
-        {
-          "x": 87,
-          "y": 96
-        },
-        {
-          "x": 87,
-          "y": 92
-        },
-        {
-          "x": 92,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 93,
-          "y": 96
-        },
-        {
-          "x": 99,
-          "y": 96
-        },
-        {
-          "x": 99,
-          "y": 92
-        },
-        {
-          "x": 104,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 105,
-          "y": 96
-        },
-        {
-          "x": 111,
-          "y": 96
-        },
-        {
-          "x": 111,
-          "y": 92
-        },
-        {
-          "x": 116,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 117,
-          "y": 96
-        },
-        {
-          "x": 123,
-          "y": 96
-        },
-        {
-          "x": 123,
-          "y": 92
-        },
-        {
-          "x": 128,
-          "y": 92
         }
       ]
     },

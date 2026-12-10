@@ -169,6 +169,8 @@ private:
     bool detailOpen_ = false;
     juce::Component mobileControls_;
     juce::Viewport mobileControlsViewport_;
+    juce::Component switchStrip_;
+    juce::Viewport switchStripViewport_;
     void resizedMobile();
 
     // Dynamic circuit controls: one knob per pot/rheostat group and one button
@@ -177,16 +179,14 @@ private:
     // since it owns the `pot_*` parameters; asking for more than it has is a
     // document the strip cannot drive, not a second buffer to grow.
     static constexpr int kMaxDynamicPots = LiveWDFPluginProcessor::kMaxPotKnobs;
-    static constexpr int kMaxDynamicSwitches = 8;
     // Below this width a knob's label stops being readable, so once a row
     // cannot hold every pot the strip wraps onto another row rather than
     // squeezing them (an amp with a graphical equalizer has twelve groups).
     static constexpr int kMinDynamicKnobWidth = 78;
     std::vector<std::unique_ptr<VintageKnob>> dynamicPotKnobs_;
-    std::vector<std::unique_ptr<juce::TextButton>> dynamicSwitchButtons_;
+    std::vector<std::unique_ptr<juce::Component>> dynamicSwitchButtons_;
+    int switchStripRows_ = 1;
     std::vector<juce::String> dynamicSwitchNames_;
-    std::vector<int> dynamicSwitchThrowCounts_;
-    std::vector<juce::StringArray> dynamicSwitchSteps_;
 
     // APVTS Attachments
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;

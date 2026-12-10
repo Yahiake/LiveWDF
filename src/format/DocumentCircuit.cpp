@@ -558,13 +558,13 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // These are Celine's constants: 0.01 ohm closed, 1 Gohm open.
                 const std::string common = getPin("in", "");
                 if (!common.empty()) {
-                    const int selected = switchResPosition(comp);
+                    const int closed = switchResContact(comp, switchResPosition(comp));
                     for (int i = 0; i < switchResThrowCount(comp); ++i) {
                         const auto pin = switchResThrowPin(i);
                         const auto output = getPin(pin, "");
-                        if (!output.empty())
+                        if (!output.empty() && switchResContact(comp, i) == i)
                             c.addRes(common, output,
-                                     i == selected ? kSpdtClosedOhms : kSpdtOpenOhms,
+                                     i == closed ? kSpdtClosedOhms : kSpdtOpenOhms,
                                      comp.id + "_" + pin.back());
                     }
                 }

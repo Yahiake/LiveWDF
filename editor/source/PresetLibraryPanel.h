@@ -136,6 +136,8 @@ public:
     std::function<juce::String(const juce::File&)> note;
     /// Cards get a star, and starred ones list first; the user's stars are kept per key (the rig's slot). Set before the folder.
     juce::String favouritesKey;
+    /// The name a star saved under a card's old name now belongs to.
+    std::function<juce::String(const juce::String&)> renamed;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
