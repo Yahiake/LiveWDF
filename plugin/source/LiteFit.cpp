@@ -146,7 +146,7 @@ void sectionCoefficients(int s, double fr, double gr, double qr, double mf, doub
 // eight float lanes per V in the lanes build: GCC and Clang left the lane loops below mostly scalar
 typedef float Lanes __attribute__((vector_size(lanes * sizeof(float))));
 typedef int LaneBits __attribute__((vector_size(lanes * sizeof(float))));
-struct alignas(sizeof(Lanes)) V {  // without AVX enabled the type itself would get 16, what code allocated there gives it
+struct alignas(sizeof(Lanes)) V {  // where AVX is off the vector type alone gets 16, and std::vector<V> allocates there
     Lanes a = {};
 };
 #define LITEFIT_VOP(op)                                                                      \
@@ -1917,9 +1917,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
 #if defined(LITEFIT_HAS_LANES)
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
-    if (directFit() && !std::getenv("LIVEWDF_LITE_BASELINE") && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
+    if (directFit() && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
 #else
-    if (directFit() && !std::getenv("LIVEWDF_LITE_BASELINE"))
+    if (directFit())
 #endif
         return fitLanes(kind, std::move(pool), start, threads, cancel, progress, logLine);
 #endif
