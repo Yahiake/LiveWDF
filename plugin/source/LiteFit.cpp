@@ -79,7 +79,7 @@ struct Recipe {
 Recipe recipe(Kind kind) {
     return kind == Kind::preamp ? Recipe{512, 100, 17, 2, 1, 1e-6, 0, .01, true, true, wAmount}
         : kind == Kind::power   ? Recipe{0, 0, 5, -1, .03, .003, 1e-4, .003, false, false, 0}
-                                : Recipe{256, 50, 5, 5, 1, 1e-6, 0, .01, true, true, wAmount};
+                                : Recipe{256, 50, 9, 5, 1, 1e-6, 0, .01, true, true, wAmount};
 }
 
 struct Cancelled {};
