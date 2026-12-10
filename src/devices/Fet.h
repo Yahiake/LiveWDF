@@ -277,12 +277,12 @@ struct FetModel {
                 GroupSolution& r = out.roots[static_cast<size_t>(i)];
                 if (std::abs(r.id - id) <= 1.0e-8 * (1.0 + std::abs(id))) {
                     if (residual < r.residual)
-                        r = {true, id, e.region, residual, false};
+                        r = {true, id, e.region, residual};
                     return;
                 }
             }
             if (out.count < static_cast<int>(out.roots.size()))
-                out.roots[static_cast<size_t>(out.count++)] = {true, id, e.region, residual, false};
+                out.roots[static_cast<size_t>(out.count++)] = {true, id, e.region, residual};
         };
 
         const auto g = [&](double id) {
