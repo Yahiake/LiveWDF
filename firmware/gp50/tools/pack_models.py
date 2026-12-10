@@ -41,6 +41,7 @@ PEDAL = set()                                    # measured.json pedal: devices 
 # block does (USB audio's words ride it).
 CTL_CPI, CTL_DEADLINE, CTL_WET = 2.4, 130000, 13700
 CTL_ARENA = 8192                                # lean_firmware.c ovf_arena, a slot's room there
+OVF_MAX = 4                                     # lean_firmware.c, the run's slots
 LINK_BYTE = 111                                 # DSP cycles per byte on the link at SPI-1 divider 7 (session 22: 1778 per 16)
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
@@ -210,7 +211,7 @@ def overflow(models, slots, order):
     for i in range(len(order)):
         for j in range(i, len(order)):
             run = [s for s in order[i:j + 1] if s in slots]
-            if not run or any(models[slots[s][0]]['engine'] not in (LITE, MOD) or models[slots[s][0]]['ram'] > CTL_ARENA for s in run):
+            if not run or len(run) > OVF_MAX or any(models[slots[s][0]]['engine'] not in (LITE, MOD, CAB, GATE) or models[slots[s][0]]['ram'] > CTL_ARENA for s in run):
                 continue
             ctl = sum(1 << s for s in order[i:j + 1])
             pre = sum(cycles(models[slots[s][0]]['slots']) for s in order[:i] if s in slots) * SAMPLES // 64
@@ -563,7 +564,7 @@ def main():
     for m in models:                              # the desktop's suggested cabinet for the amp (OutputEffects.cpp)
         m['cab'] = next((cab_of.get(c, 0xFF) for p, c in re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)
                          if m['kind'] in ('Amp', 'Power') and (m['source'] + '-').startswith(slug(p) + '-')), 0xFF)
-        m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD) else 0
+        m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD, CAB, GATE) else 0
 
     rigs = artist_rigs(models, collection)
     for pname, slots, order, left in rigs:

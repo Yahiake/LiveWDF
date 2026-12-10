@@ -16,6 +16,7 @@
 #pragma GCC optimize ("O2")                /* the overflow Lites: -Os costs the player about a third more */
 #include "../../../embedded/lite_player.c"
 #include "../../../embedded/mod_player.h"
+#include "../../rig/lean_cab.h"
 #pragma GCC pop_options
 
 #define STRIP_ROWS 24u                    /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
@@ -88,9 +89,33 @@ static int needs_data(unsigned s)
  * block, which comes back with its tag; set up in the main loop, which the link's interrupt never runs inside of. */
 #define OVF_MAX 4u
 static uint8_t ovf_arena[OVF_MAX][8192] __attribute__((aligned(8)));
-static struct { uint8_t slot, knob[LEAN_KNOBS]; lite_player *lite; mod_player *mod; } ovf[OVF_MAX];
+static struct { uint8_t slot, engine, knob[LEAN_KNOBS]; lite_player *lite; mod_player *mod; } ovf[OVF_MAX];
+static lean_cab ovf_cab;                       /* the cab and gate when they are in the run (rig/lean_cab.h, as the DSP's) */
+static lean_gate ovf_gate;
+static float ovf_cab_level;
+static volatile uint8_t ovf_cab_remix;         /* "Adjusted for" refitted the cab: its mixes glide over in on_block */
 static float ovf_sig[MOD_SIGNALS][MOD_BLOCK];
 static volatile uint8_t ovf_count, ovf_busy;   /* busy: a new run is being set up, the DSP's old one is answered dry */
+
+static void ovf_knob(unsigned i, unsigned k, uint8_t v)
+{
+    ovf[i].knob[k] = v;
+    if (ovf[i].mod) mod_player_set_knob(ovf[i].mod, (int)k, (float)v / 255.0f);
+    else if (ovf[i].lite) lite_player_set_knob(ovf[i].lite, (int)k, (float)v / 255.0f);
+    else if (ovf[i].engine == LEAN_ENGINE_CAB) ovf_cab_level = cab_level(ovf[i].knob[0]), cab_mix(&ovf_cab, ovf[i].knob);
+    else if (ovf[i].engine == LEAN_ENGINE_GATE) ovf_gate.at = gate_threshold(ovf[i].knob[0]);
+}
+
+/* the level the DSP's rig hands the cab: the last playing Lite's before it, as lean_rig.c's run.out_gain */
+static float cab_in_gain(void)
+{
+    float g = 1.0f / RIG_VOLTS;
+    for (unsigned i = 0; i < LEAN_SLOTS && rig_want.order[i] != LEAN_CAB; i++) {
+        const lean_slot *s = &rig_want.slot[rig_want.order[i]];
+        if (s->model < lean_model_count && s->on && lean_model_table[s->model].engine == LEAN_ENGINE_LITE) g = lean_model_table[s->model].gain;
+    }
+    return g;
+}
 
 static void ovf_setup(void)
 {
@@ -101,19 +126,23 @@ static void ovf_setup(void)
         unsigned s = rig_want.order[i], m = rig_want.slot[s].model;
         if (!(rig_want.ctl >> s & 1u) || m >= lean_model_count) continue;
         const lean_model *d = &lean_model_table[m];
-        ovf[n].lite = 0, ovf[n].mod = 0;
-        if (d->engine == LEAN_ENGINE_MOD && mod_player_fits(d->data, d->bytes, sizeof ovf_arena[n])) {
+        ovf[n].lite = 0, ovf[n].mod = 0, ovf[n].engine = d->engine;
+        if (d->engine == LEAN_ENGINE_CAB && cab_refit()) {
+            uint32_t count;
+            memcpy(&count, model_data(s) + 8, 4);
+            memcpy(ovf_cab.blob, model_data(s) + LEAN_BLOB_HEADER, d->bytes - LEAN_BLOB_HEADER < sizeof ovf_cab.blob ? d->bytes - LEAN_BLOB_HEADER : sizeof ovf_cab.blob);
+            if (!cab_load(&ovf_cab, count, d->bytes, rig_want.slot[s].knob)) continue;
+        } else if (d->engine == LEAN_ENGINE_GATE) memset(&ovf_gate, 0, sizeof ovf_gate);
+        else if (d->engine == LEAN_ENGINE_MOD && mod_player_fits(d->data, d->bytes, sizeof ovf_arena[n])) {
             memcpy(ovf_arena[n], d->data + LEAN_BLOB_HEADER, d->bytes - LEAN_BLOB_HEADER);
             mod_player_reset(ovf[n].mod = (mod_player *)(void *)ovf_arena[n]);
         } else if (d->engine == LEAN_ENGINE_LITE && lite_player_size(d->data, d->bytes) <= sizeof ovf_arena[n])
             ovf[n].lite = lite_player_load(ovf_arena[n], d->data, d->bytes);
-        if (!ovf[n].lite && !ovf[n].mod) continue;
+        if (d->engine == LEAN_ENGINE_LITE ? !ovf[n].lite : d->engine == LEAN_ENGINE_MOD ? !ovf[n].mod
+            : d->engine != LEAN_ENGINE_CAB && d->engine != LEAN_ENGINE_GATE) continue;
         ovf[n].slot = (uint8_t)s;
-        for (unsigned k = 0; k < LEAN_KNOBS; k++) {
-            float v = (float)(ovf[n].knob[k] = rig_want.slot[s].knob[k]) / 255.0f;
-            if (ovf[n].mod) mod_player_set_knob(ovf[n].mod, (int)k, v);
-            else lite_player_set_knob(ovf[n].lite, (int)k, v);
-        }
+        for (unsigned k = 0; k < LEAN_KNOBS; k++) ovf_knob(n, k, rig_want.slot[s].knob[k]);
+        if (!ovf[n].lite && !ovf[n].mod) { n++; continue; }
         /* its first block runs here on silence, not in the link's interrupt: on the pedal E Mistress's first block
          * switched on took 130k of the 131k the answer may take, a second switch-on 103k (as the DSP's warm-up) */
         static float hush[GP5_BLOCK];
@@ -131,7 +160,8 @@ static unsigned next_frame(uint8_t *p)
 {
     unsigned s = 0;
     if (cab_for_new && cab_refit()) {                  /* the cab already playing glides to the new mixes */
-        if (dsp_model[LEAN_CAB] == rig_want.slot[LEAN_CAB].model) cab_mix_at = 0;
+        if (rig_want.ctl >> LEAN_CAB & 1u) ovf_cab_remix = 1;
+        else if (dsp_model[LEAN_CAB] == rig_want.slot[LEAN_CAB].model) cab_mix_at = 0;
         else blob_at = -1;                             /* an upload under way starts again with the new data */
     }
     cab_for_new = 0;
@@ -413,14 +443,16 @@ static void on_block(const int32_t *in, int32_t *out)
         for (unsigned i = 0; i < ovf_count && !hold_sent; i++) {   /* under a load's hold the DSP is muted: answered dry */
             const lean_slot *s = &rig_want.slot[ovf[i].slot];
             for (unsigned k = 0; k < LEAN_KNOBS; k++)
-                if (s->knob[k] != ovf[i].knob[k]) {
-                    float v = (float)(ovf[i].knob[k] = s->knob[k]) / 255.0f;
-                    if (ovf[i].mod) mod_player_set_knob(ovf[i].mod, (int)k, v);
-                    else lite_player_set_knob(ovf[i].lite, (int)k, v);
-                }
+                if (s->knob[k] != ovf[i].knob[k]) ovf_knob(i, k, s->knob[k]);
+            if (ovf[i].engine == LEAN_ENGINE_CAB && ovf_cab_remix) {
+                memcpy(ovf_cab.blob, model_data(LEAN_CAB) + LEAN_BLOB_HEADER, 4u * (3u * ovf_cab.sections + LEAN_CAB_STEPS * (1u + 2u * ovf_cab.sections + 2u * LEAN_CAB_ALLPASS)));
+                cab_mix(&ovf_cab, s->knob), ovf_cab_remix = 0;
+            }
             if (!s->on) continue;
             if (ovf[i].mod) mod_player_process(ovf[i].mod, y, (int)GP5_BLOCK, ovf_sig);
-            else lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
+            else if (ovf[i].lite) lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
+            else if (ovf[i].engine == LEAN_ENGINE_CAB) cab_block(&ovf_cab, y, ovf_cab_level * cab_in_gain());
+            else gate_block(&ovf_gate, y);
         }
         out[GP5_BLOCK] = (int32_t)tag;
     }

@@ -58,6 +58,11 @@ enum { LEAN_ST_LOOP, LEAN_ST_POS, LEAN_ST_LEN, LEAN_ST_REC, LEAN_ST_CAP, LEAN_ST
 
 /* the cab's model data after its 16-byte header {magic, version, sections, bytes}: direct gain, then per section the
  * trapezoidal SVF's g1 g2 g3 and its band-pass and low-pass weights (Bank 2008's fixed-pole parallel filter) */
+/* ADC full scale at the jack over the plugin's Instrument full scale (-18 dBFS sine = 77.5 mV rms, 0.8706 V peak), so the
+ * models hear a guitar as the plugin does. ES7243 AVDD/3.3 = 1 Vrms at 3.3 V with stock's PGA (0x08 = 0x11) gives 1.26 V
+ * peak, but the owner's playing reads 24 dB lower at the ADC than in his desktop takes (12-09): the front end attenuates. */
+#define RIG_VOLTS (15.848932f * 1.26f / 0.8706f)
+
 #define LEAN_BLOB_HEADER 16u
 #define LEAN_CAB_MAGIC 0x4243574Cu       /* "LWCB" */
 #define LEAN_CAB_SECTIONS 8u        /* the pack's fit (pack_models.py CAB_SECTIONS) */

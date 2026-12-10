@@ -13,6 +13,9 @@ float lite_expf(float x);               /* the maths' copy in code RAM (build.py
 #define expf lite_expf
 #endif
 #include "../../../embedded/mod_player.h"
+#define LEAN_CAB_CODE GP5_CODE_RAM
+#define LEAN_CAB_FAST GP5_FAST
+#include "lean_cab.h"
 
 #ifndef GP5_HOST
 float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took
@@ -28,10 +31,6 @@ float lite_expf(float x);               /* the maths' copy in code RAM (build.py
 #define RIG_DELAY_EXTRA LEAN_DELAY_EXTRA
 #define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
 #define RIG_ROOM(a) ((a) == LEAN_LITE_SLOTS - 1u ? RIG_LITE_ARENA + RIG_DELAY_EXTRA : RIG_LITE_ARENA)
-/* ADC full scale at the jack over the plugin's Instrument full scale (-18 dBFS sine = 77.5 mV rms, 0.8706 V peak), so the
- * models hear a guitar as the plugin does. ES7243 AVDD/3.3 = 1 Vrms at 3.3 V with stock's PGA (0x08 = 0x11) gives 1.26 V
- * peak, but the owner's playing reads 24 dB lower at the ADC than in his desktop takes (12-09): the front end attenuates. */
-#define RIG_VOLTS (15.848932f * 1.26f / 0.8706f)
 
 typedef struct {
     uint8_t model, on, engine, ready, warm, knob[LEAN_KNOBS];   /* warm: new data, one silent block still to run */
@@ -43,89 +42,20 @@ typedef struct {
     uint8_t header[LEAN_BLOB_HEADER];
 } rig_slot;
 
-typedef struct { float g1, g2, g3, n1, n2; } cab_section;
-
 static rig_slot rig[LEAN_SLOTS];
 static uint8_t rig_lite_arena[LEAN_LITE_SLOTS * RIG_LITE_ARENA + RIG_DELAY_EXTRA] __attribute__((aligned(8))) GP5_LARGE;
 static float rig_mod_signals[MOD_SIGNALS][MOD_BLOCK];
 static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 0xFF, 9, 0xFF };
-static struct { float direct; cab_section s[LEAN_CAB_SECTIONS]; } cab_data;
-static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS + 2u * LEAN_CAB_ALLPASS)];   /* poles, mixes, all-passes */
-static float cab_to[1u + 2u * LEAN_CAB_SECTIONS];         /* the mix the knobs ask for, reached over a few blocks */
-static float cab_state[LEAN_CAB_SECTIONS][2];
-static float allpass[2u * LEAN_CAB_ALLPASS], allpass_to[2u * LEAN_CAB_ALLPASS], allpass_state[2];   /* a1, a2 */
-static uint32_t cab_sections;
-static float gate_env, gate_gain, gate_at;
-static uint32_t gate_open;
+static lean_cab cab;
+static lean_gate gate;
 static uint8_t rig_hold = 1;                      /* silent until the first patch is in: the ADC start-up passes no full-scale samples */
 static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 static float rig_level = 1.0f, pedal_gain = 1.0f, hold_gain;
 static uint32_t rig_total_worst;
 
-GP5_CODE_RAM static void cab_block(float *x, float level)
-{
-    static float y[GP5_BLOCK];
-    /* a 32nd of the way a block: a whole new cab (Adjusted for) glides in without a click, a quarter clicked */
-    cab_data.direct += 0.03125f * (cab_to[0] - cab_data.direct);
-    for (unsigned i = 0; i < cab_sections; i++) {
-        cab_data.s[i].n1 += 0.03125f * (cab_to[1u + 2u * i] - cab_data.s[i].n1);
-        cab_data.s[i].n2 += 0.03125f * (cab_to[2u + 2u * i] - cab_data.s[i].n2);
-    }
-    for (unsigned i = 0; i < 2u * LEAN_CAB_ALLPASS; i++) allpass[i] += 0.03125f * (allpass_to[i] - allpass[i]);
-    for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = cab_data.direct * x[n];
-    for (unsigned i = 0; i < cab_sections; i += 2u) {        /* two sections a pass, as the Lite player pairs them */
-        cab_section c = cab_data.s[i], d = cab_data.s[i + 1u];   /* v2 = s2 + g v1, as mod_sect_step */
-        float cg = c.g3 / c.g2, dg = d.g3 / d.g2, cn1 = c.n1 + c.n2 * cg, dn1 = d.n1 + d.n2 * dg;
-        float s1 = cab_state[i][0], s2 = cab_state[i][1], t1 = cab_state[i + 1u][0], t2 = cab_state[i + 1u][1];
-        cg *= 2.0f, dg *= 2.0f;
-        for (unsigned n = 0; n < GP5_BLOCK; n++) {
-            float v1 = c.g1 * s1 + c.g2 * (x[n] - s2), w1 = d.g1 * t1 + d.g2 * (x[n] - t2);
-            y[n] += cn1 * v1 + c.n2 * s2 + dn1 * w1 + d.n2 * t2;
-            s1 = 2.0f * v1 - s1, s2 += cg * v1, t1 = 2.0f * w1 - t1, t2 += dg * w1;
-        }
-        cab_state[i][0] = s1, cab_state[i][1] = s2, cab_state[i + 1u][0] = t1, cab_state[i + 1u][1] = t2;
-    }
-    float a1 = allpass[0], a2 = allpass[1], d1 = allpass_state[0], d2 = allpass_state[1];
-    for (unsigned n = 0; n < GP5_BLOCK; n++) {               /* Tightness moves only the phase, as the plugin's CabShape */
-        float v = y[n], o = a2 * v + d1;
-        d1 = a1 * (v - o) + d2, d2 = v - a2 * o;
-        x[n] = level * o;
-    }
-    allpass_state[0] = d1, allpass_state[1] = d2;
-}
-
-GP5_CODE_RAM static void gate_block(float *x)
-{
-    const float open_at = gate_at;
-    for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        float a = x[n] < 0.0f ? -x[n] : x[n];
-        gate_env += (a > gate_env ? 0.2f : 0.0005f) * (a - gate_env);
-        gate_open = gate_open ? gate_env > 0.7f * open_at : gate_env > open_at;
-        gate_gain += (gate_open ? 0.01f : 0.0002f) * ((float)gate_open - gate_gain);
-        x[n] *= gate_gain;
-    }
-}
-
 static void rig_reset(void)
 {
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].model = LEAN_NO_MODEL, rig[s].gain = 1.0f;
-}
-
-GP5_FAST static void cab_step(const float *table, unsigned n, uint8_t knob, float *to)
-{
-    float t = (float)knob * ((float)(LEAN_CAB_STEPS - 1u) / 255.0f), f;
-    unsigned k = (unsigned)t;
-    if (k >= LEAN_CAB_STEPS - 1u) k = LEAN_CAB_STEPS - 2u;
-    f = t - (float)k;
-    const float *a = table + k * n, *b = a + n;
-    for (unsigned i = 0; i < n; i++) to[i] = a[i] + f * (b[i] - a[i]);
-}
-
-GP5_CODE_RAM static void cab_mix(const uint8_t *knob)        /* transparency's mix, tightness's all-passes */
-{
-    unsigned n = 1u + 2u * cab_sections;
-    cab_step(cab_blob + 3u * cab_sections, n, knob[1], cab_to);
-    cab_step(cab_blob + 3u * cab_sections + LEAN_CAB_STEPS * n, 2u * LEAN_CAB_ALLPASS, knob[2], allpass_to);
 }
 
 static void slot_knobs(rig_slot *s)
@@ -136,8 +66,8 @@ static void slot_knobs(rig_slot *s)
     if (s->engine == LEAN_ENGINE_MOD && s->mod)
         for (unsigned k = 0; k < LEAN_KNOBS; k++)
             if (s->knob_new >> k & 1u) mod_player_set_knob(s->mod, (int)k, (float)s->knob[k] / 255.0f);
-    if (s->engine == LEAN_ENGINE_CAB) s->gain = expf(((float)s->knob[0] - 128.0f) * (12.0f / 128.0f * 0.115129255f)), cab_mix(s->knob);
-    if (s->engine == LEAN_ENGINE_GATE) gate_at = 1e-5f * expf((float)s->knob[0] * (3.0f / 255.0f * 2.30258509f));   /* -100..-40 dB of a volt */
+    if (s->engine == LEAN_ENGINE_CAB) s->gain = cab_level(s->knob[0]), cab_mix(&cab, s->knob);
+    if (s->engine == LEAN_ENGINE_GATE) gate.at = gate_threshold(s->knob[0]);
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
@@ -178,10 +108,10 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
             if (!run.cabbed) run.out_gain = s->gain;
             break;
         case LEAN_ENGINE_CAB:
-            cab_block(run.x, s->gain * run.out_gain);
+            cab_block(&cab, run.x, s->gain * run.out_gain);
             run.out_gain = 1.0f, run.cabbed = 1;
             break;
-        case LEAN_ENGINE_GATE: gate_block(run.x); break;
+        case LEAN_ENGINE_GATE: gate_block(&gate, run.x); break;
         case LEAN_ENGINE_MOD: mod_player_process(s->mod, run.x, (int)GP5_BLOCK, rig_mod_signals); break;
         }
         s->last = GP5_CYCLE_COUNT() - t0;
@@ -208,6 +138,7 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
         rig_slot *s = &rig[rig_order[run.at]];
         s->knob_new = 0, s->warm = 0, s->last = 0;
         if (s->engine == LEAN_ENGINE_LITE && s->model != LEAN_NO_MODEL && s->on && !run.cabbed) run.out_gain = s->gain;
+        if (s->engine == LEAN_ENGINE_CAB && s->model != LEAN_NO_MODEL && s->on) run.out_gain = 1.0f, run.cabbed = 1;   /* the run's cab took the level */
     }
     rig_slots(0);
 #ifdef GP5_LATE_LATCH
@@ -244,19 +175,7 @@ static int blob_check(rig_slot *s, unsigned arena)
         mod_player_reset(s->mod);
         return 1;
     }
-    if (s->engine == LEAN_ENGINE_CAB && magic == LEAN_CAB_MAGIC && count <= LEAN_CAB_SECTIONS && !(count & 1u)
-        && s->bytes == LEAN_BLOB_HEADER + 4u * (3u * count + LEAN_CAB_STEPS * (1u + 2u * count + 2u * LEAN_CAB_ALLPASS))) {
-        cab_sections = count;
-        for (unsigned i = 0; i < count; i++) {
-            cab_data.s[i].g1 = cab_blob[3u * i], cab_data.s[i].g2 = cab_blob[3u * i + 1u], cab_data.s[i].g3 = cab_blob[3u * i + 2u];
-            cab_state[i][0] = cab_state[i][1] = 0.0f;
-        }
-        cab_mix(s->knob);
-        memcpy(allpass, allpass_to, sizeof allpass), memset(allpass_state, 0, sizeof allpass_state);
-        cab_data.direct = cab_to[0];
-        for (unsigned i = 0; i < count; i++) cab_data.s[i].n1 = cab_to[1u + 2u * i], cab_data.s[i].n2 = cab_to[2u + 2u * i];
-        return 1;
-    }
+    if (s->engine == LEAN_ENGINE_CAB && magic == LEAN_CAB_MAGIC) return cab_load(&cab, count, s->bytes, s->knob);
     return 0;
 }
 
@@ -282,9 +201,9 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         return 1;
     }
     if (cmd == LEAN_CMD_CAB_MIX && n >= 10u && slot < LEAN_SLOTS) {
-        uint32_t at = p[5], count = (n - 6u) / 4u, mixes = LEAN_CAB_STEPS * (1u + 2u * cab_sections);
+        uint32_t at = p[5], count = (n - 6u) / 4u, mixes = LEAN_CAB_STEPS * (1u + 2u * cab.sections);
         if (rig[slot].engine == LEAN_ENGINE_CAB && rig[slot].ready && count <= 2u && at + count <= mixes) {
-            memcpy(cab_blob + 3u * cab_sections + at, p + 6, 4u * count);
+            memcpy(cab.blob + 3u * cab.sections + at, p + 6, 4u * count);
             if (at + count == mixes) rig[slot].knob_new |= 2u;
         }
         return 1;
@@ -301,8 +220,8 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     } else if (cmd == LEAN_CMD_BLOB_DATA && n >= 12u) {
         uint32_t at = rig_get32(p + 8), len = n - 12u;
         int arenas = s->engine == LEAN_ENGINE_LITE || s->engine == LEAN_ENGINE_MOD;
-        uint8_t *dst = arenas && arena != 0xFFu ? RIG_ARENA(arena) : s->engine == LEAN_ENGINE_CAB ? (uint8_t *)cab_blob : 0;
-        uint32_t room = arenas ? RIG_ROOM(arena) : sizeof cab_blob;
+        uint8_t *dst = arenas && arena != 0xFFu ? RIG_ARENA(arena) : s->engine == LEAN_ENGINE_CAB ? (uint8_t *)cab.blob : 0;
+        uint32_t room = arenas ? RIG_ROOM(arena) : sizeof cab.blob;
         if (!dst || at != s->received || at + len > s->bytes) return 1;
         for (uint32_t i = 0; i < len; i++, at++) {
             if (!(i & 63u)) gp5_yield();
