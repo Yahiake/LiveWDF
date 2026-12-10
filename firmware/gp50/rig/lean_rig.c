@@ -151,7 +151,7 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
     for (; run.at < LEAN_SLOTS && !(stop >> rig_order[run.at] & 1u); run.at++) {
         rig_slot *s = &rig[rig_order[run.at]];
         uint32_t t0 = GP5_CYCLE_COUNT();
-        if (s->knob_new && s->ready && !run.knobbed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
+        if (s->knob_new && s->ready && !run.knobbed && !run.warmed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
             slot_knobs(s);
             if (s->engine == LEAN_ENGINE_LITE) lite_player_process(s->lite, run.x, 0);   /* its layers follow the knobs now */
             s->knob_new = 0, run.knobbed = 1 + rig_order[run.at];
@@ -160,7 +160,7 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
             GP5_LAT_EXTRA[46u + run.quiet]++;
 #endif
         }
-        if (run.quiet && s->warm && s->ready && !s->knob_new && !run.warmed) {
+        if (run.quiet && s->warm && s->ready && !s->knob_new && !run.warmed && !run.knobbed) {   /* a setup and a warm-up never share a block */
             /* a new device's first block runs muted, on silence: on the pedal a first block cost 2.5x the steady one
              * (Phase 90 60.6k against 23.7k), the emulator shows nothing */
             static float hush[GP5_BLOCK];
@@ -169,7 +169,7 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
             if (s->engine == LEAN_ENGINE_MOD) mod_player_process(s->mod, hush, (int)GP5_BLOCK, rig_mod_signals);
             s->warm = 0, run.warmed = 1;
         }
-        if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || run.quiet) { s->last = 0; continue; }
+        if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || run.quiet) { s->last = run.quiet ? GP5_CYCLE_COUNT() - t0 : 0u; run.total += s->last; continue; }
         if (s->engine == LEAN_ENGINE_LITE && rig_order[run.at] == LEAN_WAH)
             for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] *= pedal_gain;   /* the treadle rides this slot: gain here, the wah curve in the player */
         switch (s->engine) {
@@ -270,7 +270,10 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         unsigned seen = 0;
         for (unsigned i = 0; i < LEAN_SLOTS; i++) seen |= 1u << (p[4 + i] & 31u);
         if (seen == (1u << LEAN_SLOTS) - 1u) memcpy(rig_order, p + 4, LEAN_SLOTS);   /* only a whole permutation */
-        rig_ctl = (uint16_t)(p[4 + LEAN_SLOTS] | p[5 + LEAN_SLOTS] << 8);
+        uint16_t ctl = (uint16_t)(p[4 + LEAN_SLOTS] | p[5 + LEAN_SLOTS] << 8);
+        for (unsigned s = 0; s < LEAN_SLOTS; s++)   /* off the control CPU: rig_back dropped its setup, it gets one here */
+            if ((rig_ctl & ~ctl) >> s & 1u) rig[s].knob_new = 0xFFFFu, rig[s].warm = rig[s].ready;
+        rig_ctl = ctl;
         return 1;
     }
     if (cmd == LEAN_CMD_KNOB && n >= 7u && slot < LEAN_SLOTS) {
