@@ -205,6 +205,8 @@ TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity
     wire.components.back().visual = {10, 0};
     wire.components.push_back(part("GND1", "gnd", {}));
     wire.components.back().visual = {10, 4};
+    wire.components.push_back(part("OUT1", "out", {}));
+    wire.components.back().visual = {30, 30};
     wire.wires.push_back({{}, {{0, 2}, {0, -2}, {10, -2}}});
 
     LiveWDFDocument labels = wire;
@@ -227,7 +229,7 @@ TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity
     CHECK(named.res[0].value == wired.res[0].value);
     CHECK(named.cap[0].value == wired.cap[0].value);
 
-    labels.components[4].properties["name"] = labels.components[5].properties["name"] = "n1";
+    labels.components[5].properties["name"] = labels.components[6].properties["name"] = "n1";
     const auto numbered = loaded(labels).toCircuit();
     CHECK(numbered.res[0].b == "n1");
     CHECK(numbered.cap[0].a == "n1");
