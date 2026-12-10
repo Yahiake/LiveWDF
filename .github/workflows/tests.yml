@@ -122,7 +122,12 @@ jobs:
 
       - name: Build
         id: build
-        run: cmake --build build --parallel "$(nproc)"
+        run: |
+          if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
+            cmake --build build --parallel "$(nproc)" --target livewdf_tests LiveWDF_PluginBench
+          else
+            cmake --build build --parallel "$(nproc)"
+          fi
 
       - uses: actions/cache/save@v6
         if: always() && steps.build.outcome != 'skipped'
@@ -140,11 +145,13 @@ jobs:
 
       # Chain helpers only take work from a real-time caller, as the audio thread is in the app.
       - name: Helper tests with a real-time caller
+        if: needs.changes.outputs.fast != 'true'
         run: |
           sudo prlimit --pid $$ --rtprio=99
           chrt -f 20 ctest --test-dir build -R 'livewdf_lite_chain_cut|livewdf_block_worker' --output-on-failure
 
       - name: Test CPU dispatch under QEMU
+        if: needs.changes.outputs.fast != 'true'
         run: |
           LIVEWDF_TEST_EXPECT_AVX2=0 qemu-x86_64 -cpu SandyBridge build/tests/livewdf_tests '[cpu-kernels]'
           LIVEWDF_TEST_EXPECT_AVX2=1 qemu-x86_64 -cpu Haswell build/tests/livewdf_tests '[cpu-kernels]'
@@ -157,7 +164,9 @@ jobs:
           AUDIT: ${{ needs.changes.outputs.audit }}
           FILES: ${{ needs.changes.outputs.files }}
         run: |
-          xvfb-run -a "build/editor/LiveWDF_Editor_artefacts/Release/LiveWDF Editor" --selftest
+          if [[ $AUDIT != fast ]]; then
+            xvfb-run -a "build/editor/LiveWDF_Editor_artefacts/Release/LiveWDF Editor" --selftest
+          fi
           if [[ $AUDIT == all ]]; then
             circuits=(schematics/*/*.livewdf)
           elif [[ $AUDIT == changed ]]; then
@@ -189,11 +198,11 @@ jobs:
           ((${#failed[@]} == 0)) || { printf 'Failed: %s\n' "${failed[@]}"; exit 1; }
 
       - name: Start the apps
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.fast != 'true' }}
         run: tests/smoke/start_apps.sh build
 
       - name: Play a DI through the apps
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.fast != 'true' }}
         run: tests/smoke/live_di.sh build
 
       # Blocking on staging; main runs it for information until it has proven stable there.
@@ -204,7 +213,7 @@ jobs:
         run: tests/smoke/live_run.sh build
 
       - name: Open the VST3 editors in Carla
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.fast != 'true' }}
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y carla fluxbox x11-utils
           # Carla's X11 plugin window needs a window manager, or the editor dies on a BadAtom.
