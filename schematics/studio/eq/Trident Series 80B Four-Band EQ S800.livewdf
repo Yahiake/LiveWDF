@@ -292,7 +292,8 @@
       "id": "SWEQa",
       "properties": {
         "label": "EQ bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -907,7 +908,8 @@
       "id": "SWEQb",
       "properties": {
         "label": "EQ bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

@@ -242,7 +242,8 @@
       "id": "SW1",
       "properties": {
         "label": "Tremolo",
-        "select": "1"
+        "select": "1",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

@@ -1992,7 +1992,8 @@
       "id": "ULTRA HIGH",
       "properties": {
         "label": "Ultra-High",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2131,7 +2132,7 @@
       "id": "MIDRANGE SELECT",
       "properties": {
         "label": "Midrange Select",
-        "steps": "1|2|3",
+        "steps": "100 mH|300 mH|800 mH",
         "select": "1",
         "throws": "3"
       },

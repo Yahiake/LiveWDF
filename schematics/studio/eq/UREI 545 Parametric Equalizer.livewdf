@@ -3169,7 +3169,8 @@
       "id": "S2",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

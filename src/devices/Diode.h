@@ -589,10 +589,9 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // https://www.eevblog.com/forum/projects/led-spice-model-in-eagle/
     {"Red-LED-1V8", 93.2e-12, 3.73, 0.042, 1e6, 4.0, 10e-6},
     // From jopdorp/MiSTer-Discrete circuit-compiler@692e777, circuits/parts/.
-    // The MA150 and 1S1588 cards there both use the Nexperia 1N4148 fit as a
-    // proxy. Name the substitution explicitly in the picker too. The 1S2075
-    // and 1N4002 source cards have no parallel resistor.
-    {"1S1588-Proxy",   4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
+    // The MA150 card there uses the Nexperia 1N4148 fit as a proxy. Name the
+    // substitution explicitly in the picker too. The 1S2075 and 1N4002 source
+    // cards have no parallel resistor.
     {"MA150-Proxy",    4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
     {"1S2075",        1.387e-9, 1.702, 1.53,   0.0, 75.0, 100e-15},
     {"1N4002",        14.11e-9, 1.984, 0.03389, 0.0},
@@ -613,6 +612,10 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // The Randall RG100's unnumbered "4V Z": no 4.0 V zener exists, 3.9 V is
     // the nearest. Vishay BZX55 IZT of 5 mA, same typical shape as the 1N748.
     {"BZX55C3V9", 1e-14, 1.0, 3.6, 1e8, 3.9 - 0.005 * 3.6, 0.005, 0.0, 12.51},
+    // Fit to Toshiba's typical 25 °C IF-VF curve, 0.15-100 mA, within 3 mV:
+    // ~/Documents/livewdf-datasheets/diodes/1S1588/. The LTspice card reads 60-90 mV low
+    // where the DS-1A clips and 0.5 V high at 100 mA.
+    {"1S1588", 1.188e-11, 1.505, 2.804, 0.0},
     // RCA 5U4-GB (1954), p. 2, one plate, filament at 5 V. Fit to the 20–110 V curve.
     // https://frank.pocnet.net/sheets/049/5/5U4GB.pdf
     {"5U4GB", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.00079},

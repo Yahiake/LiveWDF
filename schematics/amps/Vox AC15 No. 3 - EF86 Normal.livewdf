@@ -268,7 +268,9 @@
     {
       "id": "Brilliance",
       "properties": {
-        "select": "0"
+        "select": "0",
+        "label": "Brilliance",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -964,7 +966,8 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0"
+        "select": "0",
+        "steps": "High|Low"
       },
       "type": "switch_res",
       "values": {},

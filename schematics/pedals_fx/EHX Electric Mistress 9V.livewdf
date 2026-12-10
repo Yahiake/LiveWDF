@@ -509,7 +509,7 @@
         "outputOhms": 1000,
         "periodMicrosecondsPerVolt": 4.4,
         "stages": 512,
-        "transferLoss": 9.3e-4,
+        "transferLoss": 0.00093,
         "kneeWidth": 0.17,
         "evenOrder": 0.017,
         "slowClockLossDb": 0
@@ -1033,7 +1033,7 @@
     {
       "id": "LFO_CPAIR",
       "properties": {
-        "label": "33\u00b5 + 33\u00b5",
+        "label": "33µ + 33µ",
         "tol": "20% gauss3"
       },
       "type": "cap",
@@ -1134,7 +1134,9 @@
       "id": "SW1A",
       "properties": {
         "label": "Filter Matrix",
-        "select": "0"
+        "select": "0",
+        "steps": "Flanger|Matrix",
+        "display": "Mode"
       },
       "type": "switch_res",
       "values": {},
@@ -1149,7 +1151,9 @@
       "id": "SW1B",
       "properties": {
         "label": "Filter Matrix",
-        "select": "0"
+        "select": "0",
+        "steps": "Flanger|Matrix",
+        "display": "Mode"
       },
       "type": "switch_res",
       "values": {},

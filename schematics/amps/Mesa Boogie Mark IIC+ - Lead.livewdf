@@ -2471,7 +2471,8 @@
       "id": "MODE",
       "properties": {
         "label": "Mode",
-        "select": "1"
+        "select": "1",
+        "steps": "Rhythm|Lead"
       },
       "type": "switch_res",
       "values": {},
@@ -2516,7 +2517,8 @@
         "label": "Treble Shift",
         "select": "0",
         "section": "preamp",
-        "enabledBy": "MODE"
+        "enabledBy": "MODE",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2643,7 +2645,8 @@
       "id": "BRIGHT",
       "properties": {
         "label": "Bright",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2700,7 +2703,8 @@
       "id": "BASS SHIFT",
       "properties": {
         "label": "Bass Shift",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2755,7 +2759,8 @@
       "id": "DEEP",
       "properties": {
         "label": "Deep",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2812,7 +2817,8 @@
         "label": "Lead Bright",
         "select": "0",
         "section": "preamp",
-        "enabledBy": "MODE"
+        "enabledBy": "MODE",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

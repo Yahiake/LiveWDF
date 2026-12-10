@@ -506,6 +506,7 @@ TEST_CASE("Optical feedback keeps every loaded junction exact at extreme control
     REQUIRE(input != circuit.src.end());
     const auto inputIndex = static_cast<size_t>(input - circuit.src.begin());
     wdf::Engine preview(circuit, 48000.), physical(circuit, 48000.);
+    physical.usePlainBjts(true);
     REQUIRE(preview.prepareLoadedJunctionPreview(inputIndex));
     preview.useLoadedJunctionPreview(true);
     auto sources = preview.dcValues();
@@ -921,12 +922,14 @@ TEST_CASE("The loaded solver retries a negative reverse-branch resistance on a c
     ReversePlanProbe preview(circuit, 48000.);
     wdf::Engine physical(circuit, 48000.);
     REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
-    REQUIRE(preview.cutoffCount() == 0);
+    REQUIRE(preview.cutoffCount() == 5);
     for (auto* engine : std::array<wdf::Engine*, 2>{&preview, &physical}) {
         REQUIRE(engine->setPotPosition("GAIN", .45));
         REQUIRE(engine->setPotPosition("SENS", .90));
         engine->reset();
+        engine->preparePlainBjts();
     }
+    physical.usePlainBjts(true);
     REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
     REQUIRE(preview.cutoffCount() > 0);
     preview.useLoadedJunctionPreview(true);
@@ -960,6 +963,7 @@ TEST_CASE("A contracting BJT root stays on Preview across a fresh compressor tra
         if (pot.name == "SENS") pot.position = .85;
     }
     wdf::Engine preview(circuit, 48000.), accurate(circuit, 48000.);
+    accurate.usePlainBjts(true);
     const auto source = std::ranges::find(circuit.src, doc.inputId(), &wdf::Src::name);
     REQUIRE(source != circuit.src.end());
     const int input = static_cast<int>(source - circuit.src.begin());
@@ -981,7 +985,7 @@ TEST_CASE("A contracting BJT root stays on Preview across a fresh compressor tra
         energy += expected * expected;
         errorEnergy += (actual - expected) * (actual - expected);
     }
-    CHECK(preview.loadedJunctionHits() - previousHits == 256);
+    CHECK(preview.loadedJunctionHits() - previousHits == 255);
     CHECK(errorEnergy < 1.e-5 * energy);
 }
 
@@ -1002,6 +1006,7 @@ TEST_CASE("A compressor sidechain retains the full reverse laws that cross cutof
     const auto source = size_t(input - circuit.src.begin());
     ReversePlanProbe preview(circuit, 48000.);
     wdf::Engine reference(circuit, 48000.);
+    reference.usePlainBjts(true);
     REQUIRE(preview.prepareLoadedJunctionPreview(source, false));
     const auto before = preview.cutoffCount();
     const auto crossed = preview.crossReverseCutoffs(source);

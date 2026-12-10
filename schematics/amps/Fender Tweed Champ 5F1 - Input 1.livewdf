@@ -23,7 +23,7 @@
       }
     }
   ],
-  "description": "Fender 5F1, Input picks jack 1 (default, both 68k in parallel) or jack 2 (68k into a 68k shunt), two 12AX7 stages and a cathode-biased 6V6 with transformer feedback. Uses a fixed rectifier supply, a 4 \u03a9 resistive load and an estimated single-ended transformer.",
+  "description": "Fender 5F1, Input picks jack 1 (default, both 68k in parallel) or jack 2 (68k into a 68k shunt), two 12AX7 stages and a cathode-biased 6V6 with transformer feedback. Uses a fixed rectifier supply, a 4 Ω resistive load and an estimated single-ended transformer.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -476,7 +476,7 @@
         "turnsSecondary": 1.0
       },
       "properties": {
-        "model": "Real \u2014 Manual",
+        "model": "Real — Manual",
         "powerAmp": "1"
       },
       "visual": {
@@ -551,7 +551,8 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0"
+        "select": "0",
+        "steps": "1|2"
       },
       "type": "switch_res",
       "values": {},

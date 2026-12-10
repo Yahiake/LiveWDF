@@ -240,7 +240,9 @@
       "id": "RY3b",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -323,7 +325,9 @@
       "id": "RY3a",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -720,7 +724,9 @@
       "id": "RY4b",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -960,7 +966,9 @@
       "id": "RY7a",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1169,7 +1177,9 @@
       "id": "RY4a",
       "properties": {
         "label": "RED",
-        "select": "0"
+        "select": "0",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},
@@ -1505,7 +1515,9 @@
       "properties": {
         "label": "RED",
         "select": "0",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "steps": "Orange|Red",
+        "display": "Red/Orange"
       },
       "type": "switch_res",
       "values": {},

@@ -955,7 +955,8 @@
       "properties": {
         "channel": "both",
         "label": "Compressor In / Out",
-        "select": "0"
+        "select": "0",
+        "steps": "In|Out"
       },
       "values": {},
       "visual": {

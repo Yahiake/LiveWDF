@@ -1994,7 +1994,8 @@
       "properties": {
         "label": "Bright",
         "select": "0",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2093,7 +2094,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Clean|Lead"
       },
       "type": "switch_res",
       "values": {},
@@ -2109,7 +2111,8 @@
       "properties": {
         "label": "Channel",
         "select": "1",
-        "enabledBy": "!GAIN"
+        "enabledBy": "!GAIN",
+        "steps": "Clean|Lead"
       },
       "type": "switch_res",
       "values": {},
@@ -2208,7 +2211,8 @@
       "id": "GAIN",
       "properties": {
         "label": "Gain Lo/Hi",
-        "select": "1"
+        "select": "1",
+        "steps": "Lo|Hi"
       },
       "type": "switch_res",
       "values": {},

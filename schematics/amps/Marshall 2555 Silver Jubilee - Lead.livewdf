@@ -2181,7 +2181,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Rhythm|Lead"
       },
       "type": "switch_res",
       "values": {},
@@ -2250,7 +2251,8 @@
       "id": "RHYTHM CLIP",
       "properties": {
         "label": "Rhythm Clip",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

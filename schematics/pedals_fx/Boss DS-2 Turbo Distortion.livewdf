@@ -519,7 +519,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Turbo I / II",
-        "select": "0"
+        "select": "0",
+        "steps": "I|II",
+        "display": "Turbo"
       },
       "values": {},
       "visual": {
@@ -808,7 +810,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Turbo I / II",
-        "select": "0"
+        "select": "0",
+        "steps": "I|II",
+        "display": "Turbo"
       },
       "values": {},
       "visual": {
@@ -1167,7 +1171,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Turbo I / II",
-        "select": "0"
+        "select": "0",
+        "steps": "I|II",
+        "display": "Turbo"
       },
       "values": {},
       "visual": {

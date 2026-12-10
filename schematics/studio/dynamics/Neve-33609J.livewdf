@@ -58,7 +58,7 @@
       "id": "T2",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -239,18 +239,10 @@
       "id": "TR16",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 24,
@@ -262,18 +254,10 @@
       "id": "TR17",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 43,
@@ -341,7 +325,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -532,7 +516,7 @@
       "id": "T3",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -570,7 +554,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -859,7 +844,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compressor Off"
+        "label": "Compressor Off",
+        "steps": "In|Out",
+        "display": "Compressor"
       },
       "values": {},
       "visual": {
@@ -1248,7 +1235,9 @@
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Limiter Off"
+        "label": "Limiter Off",
+        "steps": "In|Out",
+        "display": "Limiter"
       },
       "values": {},
       "visual": {

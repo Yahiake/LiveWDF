@@ -510,7 +510,8 @@
         "label": "Master Bypass",
         "select": "0",
         "powerAmp": "1",
-        "steps": "Off|On"
+        "steps": "In|Bypassed",
+        "display": "Master"
       },
       "type": "switch_res",
       "values": {},

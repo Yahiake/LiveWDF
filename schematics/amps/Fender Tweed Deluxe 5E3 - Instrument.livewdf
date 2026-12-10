@@ -910,7 +910,8 @@
       "id": "CHANNEL I",
       "properties": {
         "label": "Channel",
-        "select": "0"
+        "select": "0",
+        "steps": "Instrument|Mic"
       },
       "type": "switch_res",
       "values": {},
@@ -1007,7 +1008,8 @@
       "id": "CHANNEL M",
       "properties": {
         "label": "Channel",
-        "select": "0"
+        "select": "0",
+        "steps": "Instrument|Mic"
       },
       "type": "switch_res",
       "values": {},
@@ -1119,7 +1121,8 @@
       "id": "INPUT",
       "properties": {
         "label": "Input",
-        "select": "0"
+        "select": "0",
+        "steps": "High|Low"
       },
       "type": "switch_res",
       "values": {},

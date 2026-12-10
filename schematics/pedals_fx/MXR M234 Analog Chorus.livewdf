@@ -1701,7 +1701,9 @@
       "id": "SW1",
       "properties": {
         "label": "Thru Connected",
-        "select": "0"
+        "select": "0",
+        "steps": "Mix|Wet only",
+        "display": "Output"
       },
       "type": "switch_res",
       "values": {},

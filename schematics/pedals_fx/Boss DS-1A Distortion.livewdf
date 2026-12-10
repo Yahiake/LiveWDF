@@ -457,7 +457,7 @@
     {
       "id": "D008",
       "properties": {
-        "model": "1N4148",
+        "model": "1S1588",
         "tol": "10% gauss3"
       },
       "type": "diode",
@@ -657,7 +657,7 @@
     {
       "id": "D004",
       "properties": {
-        "model": "1N4148",
+        "model": "1S1588",
         "tol": "10% gauss3"
       },
       "type": "diode",
@@ -672,7 +672,7 @@
     {
       "id": "D005",
       "properties": {
-        "model": "1N4148",
+        "model": "1S1588",
         "tol": "10% gauss3"
       },
       "type": "diode",
@@ -974,7 +974,7 @@
       }
     }
   ],
-  "description": "Engaged signal path from Roland DS-1A December 1994 second-edition PSA service notes. Representative 1N4148 diodes stand in for 1S1588 or 1S2473 signal diodes; the input protection diode is represented by 1N4007. Bypass FETs remain in effect-on state. The op-amps use 1.5 V nominal headroom from both ends of the 9 V supply.",
+  "description": "Engaged signal path from Roland DS-1A December 1994 second-edition PSA service notes. The 1S1588 or 1S2473 signal diodes use the 1S1588 card; the input protection diode is represented by 1N4007. Bypass FETs remain in effect-on state. The op-amps use 1.5 V nominal headroom from both ends of the 9 V supply.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",

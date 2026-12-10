@@ -104,7 +104,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Compress / Limit",
-        "select": "0"
+        "select": "0",
+        "steps": "Compress|Limit"
       },
       "values": {},
       "visual": {

@@ -584,7 +584,8 @@
       "id": "SPDT1",
       "properties": {
         "label": "OD1/OD2",
-        "select": "0"
+        "select": "0",
+        "steps": "OD1|OD2"
       },
       "type": "switch_res",
       "values": {},

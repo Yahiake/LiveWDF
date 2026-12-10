@@ -296,7 +296,8 @@
       "id": "Return_Normal",
       "properties": {
         "label": "External Return",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -567,7 +568,8 @@
       "id": "Bypass",
       "properties": {
         "label": "Effect / Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Effect|Bypass"
       },
       "type": "switch_res",
       "values": {},

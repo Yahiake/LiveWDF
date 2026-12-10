@@ -401,7 +401,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -805,7 +806,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Auto Release"
+        "label": "Auto Release",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -875,7 +877,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compressor Off"
+        "label": "Compressor Off",
+        "steps": "In|Out",
+        "display": "Compressor"
       },
       "values": {},
       "visual": {
@@ -1330,7 +1334,9 @@
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Peak Limit Off"
+        "label": "Peak Limit Off",
+        "steps": "In|Out",
+        "display": "Peak Limit"
       },
       "values": {},
       "visual": {
@@ -1423,7 +1429,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Gate"
+        "label": "Gate",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1800,7 +1807,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Gate"
+        "label": "Gate",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1905,7 +1913,9 @@
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Expander Off"
+        "label": "Expander Off",
+        "steps": "In|Out",
+        "display": "Expander"
       },
       "values": {},
       "visual": {

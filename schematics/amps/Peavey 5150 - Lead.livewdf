@@ -2509,7 +2509,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Rhythm|Lead"
       },
       "type": "switch_res",
       "values": {},
@@ -2595,7 +2596,8 @@
       "properties": {
         "label": "Crunch",
         "select": "0",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "steps": "Clean|Crunch"
       },
       "type": "switch_res",
       "values": {},
@@ -2961,7 +2963,8 @@
       "properties": {
         "label": "Bright",
         "select": "0",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -3005,7 +3008,8 @@
       "properties": {
         "label": "Crunch",
         "select": "0",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "steps": "Clean|Crunch"
       },
       "type": "switch_res",
       "values": {},
@@ -3241,7 +3245,8 @@
       "properties": {
         "label": "Channel",
         "select": "1",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "steps": "Rhythm|Lead"
       },
       "type": "switch_res",
       "values": {},
@@ -3406,7 +3411,8 @@
       "id": "CHANNEL post",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Rhythm|Lead"
       },
       "type": "switch_res",
       "values": {},
