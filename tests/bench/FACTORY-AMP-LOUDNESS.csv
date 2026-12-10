@@ -1,6 +1,6 @@
 schematic_path,profile,status,input_full_scale_V_peak,measured_output_divisor_V,recommended_output_divisor_V,target_LUFS,mean_LUFS,pf300-high-bends_LUFS,pf300-major-chords_LUFS,pf300-palm-mutes_LUFS,sire-t7-performance-11_LUFS,strat-neck-middle-di_LUFS,max_output_peak_dBFS,loudest_peak_clip,error
 schematics/amps/Ampeg B-15N Portaflex.livewdf,amp,measured,0.87059607,129.43779,128.67866,-29.817456,-29.868548,-26.372169,-29.488801,-37.016915,-31.112695,-25.352158,-10.866086,pf300-major-chords,
-schematics/amps/Ampeg VH140C.livewdf,amp,measured,0.87059607,4.0623065,4.0623065,-29.817457,-29.817457,-29.925778,-29.926862,-31.111784,-28.811118,-29.311744,-19.641464,sire-t7-performance-11,
+schematics/amps/Ampeg VH140C.livewdf,amp,measured,0.87059607,3.1426473,3.1426473,-29.817457,-29.817458,-29.610849,-29.693324,-32.044954,-28.773448,-28.964713,-19.411545,sire-t7-performance-11,
 schematics/amps/Ampeg VT-40.livewdf,amp,measured,0.87059607,431.8042,431.8042,-29.817456,-29.817456,-27.189886,-29.146943,-37.223576,-30.395737,-25.131141,-18.955269,pf300-major-chords,
 schematics/amps/Diezel VH4.livewdf,amp,measured,0.87059607,181.18761,181.18762,-29.817456,-29.817456,-30.563344,-30.066251,-30.798401,-27.669996,-29.989287,-12.188433,strat-neck-middle-di,
 schematics/amps/ENGL E530.livewdf,amp,measured,1.1233498,0.88187901,0.87436519,-29.817456,-29.891779,-25.175328,-26.784906,-39.853336,-32.748411,-24.896917,-3.3293662,sire-t7-performance-11,
