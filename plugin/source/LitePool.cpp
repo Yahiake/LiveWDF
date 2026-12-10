@@ -27,12 +27,14 @@
 namespace livewdf::litefit {
 namespace {
 
-// The Lite's fixed shape by circuit (owner, 2026-12-10): a drive by its card's category, else by whether an op-amp makes its
-// gain; a preamp is crunch until its gain stages are counted from the netlist
+// The Lite's fixed shape by circuit (owner, 2026-12-10): a preamp or drive by its card's category (Amps / Clean, Pedals / Fuzz),
+// a drive without one by whether an op-amp makes its gain, a preamp without one crunch
 std::string category(const wdf::LiveWDFDocument& document, Kind kind) {
-    if (kind != Kind::drive)
-        return kind == Kind::power ? "power" : kind == Kind::preamp ? "crunch" : "";
     const auto card = juce::String(document.category).toLowerCase();
+    if (kind == Kind::preamp)
+        return card.contains("clean") ? "clean" : card.contains("high gain") ? "high gain" : "crunch";
+    if (kind != Kind::drive)
+        return kind == Kind::power ? "power" : "";
     for (const char* name : {"fuzz", "distortion", "overdrive"})
         if (card.contains(name))
             return name;

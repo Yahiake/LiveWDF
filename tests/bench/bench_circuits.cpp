@@ -136,7 +136,6 @@ struct Result {
     int roots = 0;
     int blocks = 0;
     int blockPorts[16] = {};
-    long long runtimeBlockSamples = 0;
     long long blockStructureSamples = 0;
     long long stateRejectSamples = 0;
     long long gridLimitHitsTotal = 0;
@@ -246,7 +245,6 @@ Result run(const lwdf_test::CircuitCase& tc, bool allowExplicit, bool profile) {
         r.peak = 0.0;
         r.nonFinite = 0;
         r.converged = 0;
-        r.runtimeBlockSamples = 0;
         r.blockStructureSamples = 0;
         r.stateRejectSamples = 0;
         r.gridLimitHitsTotal = 0;
@@ -271,8 +269,6 @@ Result run(const lwdf_test::CircuitCase& tc, bool allowExplicit, bool profile) {
             // one sample's iterations and divides them by all of them, which is
             // how this column used to print 0.00 for every Newton circuit.
             iters += e.newtonIterations();
-            if (e.lastRuntimeBlockUsed())
-                ++r.runtimeBlockSamples;
             if (e.rootBlockCount() > 0)
                 ++r.blockStructureSamples;
             if (e.lastStateRejected())
@@ -491,7 +487,6 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
         r.peak = 0.0;
         r.nonFinite = 0;
         r.converged = 0;
-        r.runtimeBlockSamples = 0;
         r.blockStructureSamples = 0;
         r.stateRejectSamples = 0;
         r.gridLimitHitsTotal = 0;
@@ -552,8 +547,6 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
             iters += first.newtonIterations();
             trials += first.lineSearchTrials();
             devEvals += first.deviceEvaluations();
-            if (first.lastRuntimeBlockUsed())
-                ++r.runtimeBlockSamples;
             if (first.rootBlockCount() > 0)
                 ++r.blockStructureSamples;
             if (first.lastStateRejected())
@@ -1084,8 +1077,8 @@ int main(int argc, char** argv) {
                                 r.lastBlockFallback ? " (last sample fell back)" : "");
                 }
                 if (profile && fs == 48000.0 && channels == 1) {
-                    std::printf("  paths: runtime-block %lld/%d, block-structured %lld/%d, state-rejects %lld, grid-limits %lld, line-trials %.2f, dev-evals %.2f\n",
-                                r.runtimeBlockSamples, static_cast<int>(fs), r.blockStructureSamples,
+                    std::printf("  paths: block-structured %lld/%d, state-rejects %lld, grid-limits %lld, line-trials %.2f, dev-evals %.2f\n",
+                                r.blockStructureSamples,
                                 static_cast<int>(fs), r.stateRejectSamples, r.gridLimitHitsTotal,
                                 r.lineTrialsPerSample, r.deviceEvalsPerSample);
                     std::printf("  root ports %d, static blocks %d [", r.roots, r.blocks);
@@ -1140,8 +1133,8 @@ int main(int argc, char** argv) {
                     ntBuf, a.itersPerSample, a.converged, kSamples, a.jfetFallbacks,
                     kSamples - a.converged, diff);
 
-        std::printf("    %-26s paths: runtime-block %lld/%d, block-structured %lld/%d, state-rejects %lld, grid-limits %lld\n",
-                    tc.name, a.runtimeBlockSamples, kSamples, a.blockStructureSamples, kSamples,
+        std::printf("    %-26s paths: block-structured %lld/%d, state-rejects %lld, grid-limits %lld\n",
+                    tc.name, a.blockStructureSamples, kSamples,
                     a.stateRejectSamples, a.gridLimitHitsTotal);
 
         printPhaseShares(tc.name, p.roots, p.prof);

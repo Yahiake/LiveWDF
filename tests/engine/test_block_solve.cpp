@@ -256,56 +256,6 @@ TEST_CASE("block solve stands down where the joint Newton measured no win",
     REQUIRE_FALSE(e2.explicitRoots());
 }
 
-TEST_CASE("runtime active-set block solve matches joint Newton",
-          "[blocksolve][runtime]") {
-    // The static partition does not pay here (one non-scalar block, one
-    // scalar-capable block), so the runtime partition is the path that has to
-    // reproduce the reference solve on its own.
-    const wdf::Circuit circuit = sharedCathodePairAndOneDiode();
-    wdf::Engine fast(circuit, kFs);
-    wdf::Engine slow(circuit, kFs);
-    REQUIRE(fast.setRuntimeBlockSolver(true));
-    REQUIRE_FALSE(fast.blockRoots());
-    REQUIRE_FALSE(slow.blockRoots());
-
-    fast.reset();
-    slow.reset();
-
-    std::vector<double> sv(circuit.src.size(), 0.0);
-    for (size_t i = 0; i < circuit.src.size(); ++i)
-        sv[i] = circuit.src[i].dc;
-
-    // Zero input: the runtime graph splits the pair from the diode, so it must
-    // be the block pass that runs.
-    fast.step(sv);
-    slow.step(sv);
-    REQUIRE(fast.lastRuntimeBlockUsed());
-    REQUIRE(fast.runtimeBlockCount() == 2);
-
-    double worst = 0.0;
-    for (int n = 0; n < 4800; ++n) {
-        for (size_t i = 0; i < circuit.src.size(); ++i)
-            sv[i] = circuit.src[i].dc;
-        for (size_t i = 0; i < circuit.src.size(); ++i)
-            if (circuit.src[i].dc == 0.0)
-                sv[i] = sine(0.25, n);
-
-        const std::vector<double>& a = fast.step(sv);
-        const std::vector<double>& b = slow.step(sv);
-        REQUIRE(a.size() == b.size());
-        for (size_t i = 0; i < a.size(); ++i)
-            worst = std::max(worst, std::abs(a[i] - b[i]));
-    }
-    CAPTURE(worst, fast.runtimeBlockCount(), fast.runtimeBlockFallbackCount(),
-            fast.lastBlockResidual());
-    WARN("runtime block: max node diff="
-         << worst << " V, fallbacks=" << fast.runtimeBlockFallbackCount()
-         << ", last residual=" << fast.lastBlockResidual());
-    REQUIRE(worst < 1e-8);
-    REQUIRE(fast.lastConverged());
-    REQUIRE(fast.lastResidual() < 1e-9);
-}
-
 TEST_CASE("block solver falls back when the static graph is stale",
           "[blocksolve]") {
     const wdf::Circuit circuit = sharedCathodePairAndDiodes();
