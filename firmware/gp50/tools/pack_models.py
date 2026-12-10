@@ -34,13 +34,13 @@ CYCLES_PER_KSLOT, BLOCK = 2590, 278464
 FIXED = 100340                                   # lean_models.h LEAN_FIXED_CYCLES, measured on the pedal
 LOOPER = {'yes': 10087, 'play-only': 10087}      # lean_models.h LEAN_LOOP_*
 PEDAL = set()                                    # measured.json pedal: devices with a mark on the pedal, the only ones packed
-# The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering in the next exchange:
+# The control CPU (lean_firmware.c on_block) takes a run of Lites and mod pedals that don't fit the DSP, answering in the next exchange:
 # its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4, not measured on the pedal) within CTL_SHARE
 # of the block and before the next exchange starts, next to the delay, hall and link (about a tenth). The DSP sends the
 # run's input in the block's exchange, which must end before the block does (USB audio's words ride it) and waits for
 # the answer (lean_models.h).
 CTL_CPI, CTL_SHARE, CTL_MHZ = 2.4, 0.65, 288
-CTL_KINDS = ('Wah', 'Drive', 'Dist', 'Amp', 'EQ', 'Power')   # every Lite kind
+CTL_ARENA = 8192                                # lean_firmware.c ovf_arena, a slot's room there
 LINK_BYTE = 111                                 # DSP cycles per byte on the link at SPI-1 divider 7 (session 22: 1778 per 16)
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
@@ -199,8 +199,8 @@ def ovf_wait():                                 # lean_models.h LEAN_OVF_WAIT_CY
 
 
 def overflow(models, slots, order):
-    """the slots to play on the control CPU when the rig does not fit the DSP: of the runs in signal order (Lites and
-    empty slots) that make it fit and that the control CPU can take, the one with the least work there; 0 when none"""
+    """the slots to play on the control CPU when the rig does not fit the DSP: of the runs in signal order (Lites, mod
+    pedals and empty slots) that make it fit and that the control CPU can take, the one with the least work there; 0 when none"""
     if dsp_cycles(models, slots, 0) <= limit():
         return 0
     block = BLOCK * SAMPLES // 64
@@ -210,7 +210,7 @@ def overflow(models, slots, order):
     for i in range(len(order)):
         for j in range(i, len(order)):
             run = [s for s in order[i:j + 1] if s in slots]
-            if not run or any(models[slots[s][0]]['engine'] != LITE or KINDS[s] not in CTL_KINDS for s in run):
+            if not run or any(models[slots[s][0]]['engine'] not in (LITE, MOD) or models[slots[s][0]]['ram'] > CTL_ARENA for s in run):
                 continue
             ctl = sum(1 << s for s in order[i:j + 1])
             pre = sum(cycles(models[slots[s][0]]['slots']) for s in order[:i] if s in slots) * SAMPLES // 64

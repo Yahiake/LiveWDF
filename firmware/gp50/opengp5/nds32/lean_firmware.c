@@ -15,6 +15,7 @@
 #pragma GCC push_options
 #pragma GCC optimize ("O2")                /* the overflow Lites: -Os costs the player about a third more */
 #include "../../../embedded/lite_player.c"
+#include "../../../embedded/mod_player.h"
 #pragma GCC pop_options
 
 #define STRIP_ROWS 24u                    /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
@@ -83,11 +84,12 @@ static int needs_data(unsigned s)
     return m < lean_model_count && lean_model_table[m].data && dsp_model[s] != m && !(rig_want.ctl >> s & 1u);
 }
 
-/* The patch's slots on the control CPU, in signal order: their Lites play here in on_block on the DSP's block, which
- * comes back with its tag; set up in the main loop, which the link's interrupt never runs inside of. */
+/* The patch's slots on the control CPU, in signal order: their Lites and mod pedals play here in on_block on the DSP's
+ * block, which comes back with its tag; set up in the main loop, which the link's interrupt never runs inside of. */
 #define OVF_MAX 4u
 static uint8_t ovf_arena[OVF_MAX][8192] __attribute__((aligned(8)));
-static struct { uint8_t slot, knob[LEAN_KNOBS]; lite_player *lite; } ovf[OVF_MAX];
+static struct { uint8_t slot, knob[LEAN_KNOBS]; lite_player *lite; mod_player *mod; } ovf[OVF_MAX];
+static float ovf_sig[MOD_SIGNALS][MOD_BLOCK];
 static volatile uint8_t ovf_count;
 
 static void ovf_setup(void)
@@ -96,14 +98,21 @@ static void ovf_setup(void)
     ovf_count = 0;
     for (unsigned i = 0; i < LEAN_SLOTS && n < OVF_MAX; i++) {
         unsigned s = rig_want.order[i], m = rig_want.slot[s].model;
-        if (!(rig_want.ctl >> s & 1u) || m >= lean_model_count || lean_model_table[m].engine != LEAN_ENGINE_LITE) continue;
+        if (!(rig_want.ctl >> s & 1u) || m >= lean_model_count) continue;
         const lean_model *d = &lean_model_table[m];
-        if (lite_player_size(d->data, d->bytes) > sizeof ovf_arena[n]) continue;
-        ovf[n].lite = lite_player_load(ovf_arena[n], d->data, d->bytes);
-        if (!ovf[n].lite) continue;
+        ovf[n].lite = 0, ovf[n].mod = 0;
+        if (d->engine == LEAN_ENGINE_MOD && mod_player_fits(d->data, d->bytes, sizeof ovf_arena[n])) {
+            memcpy(ovf_arena[n], d->data + LEAN_BLOB_HEADER, d->bytes - LEAN_BLOB_HEADER);
+            mod_player_reset(ovf[n].mod = (mod_player *)(void *)ovf_arena[n]);
+        } else if (d->engine == LEAN_ENGINE_LITE && lite_player_size(d->data, d->bytes) <= sizeof ovf_arena[n])
+            ovf[n].lite = lite_player_load(ovf_arena[n], d->data, d->bytes);
+        if (!ovf[n].lite && !ovf[n].mod) continue;
         ovf[n].slot = (uint8_t)s;
-        for (unsigned k = 0; k < LEAN_KNOBS; k++)
-            lite_player_set_knob(ovf[n].lite, (int)k, (float)(ovf[n].knob[k] = rig_want.slot[s].knob[k]) / 255.0f);
+        for (unsigned k = 0; k < LEAN_KNOBS; k++) {
+            float v = (float)(ovf[n].knob[k] = rig_want.slot[s].knob[k]) / 255.0f;
+            if (ovf[n].mod) mod_player_set_knob(ovf[n].mod, (int)k, v);
+            else lite_player_set_knob(ovf[n].lite, (int)k, v);
+        }
         n++;
     }
     ovf_count = (uint8_t)n;
@@ -396,8 +405,14 @@ static void on_block(const int32_t *in, int32_t *out)
         for (unsigned i = 0; i < ovf_count; i++) {
             const lean_slot *s = &rig_want.slot[ovf[i].slot];
             for (unsigned k = 0; k < LEAN_KNOBS; k++)
-                if (s->knob[k] != ovf[i].knob[k]) lite_player_set_knob(ovf[i].lite, (int)k, (float)(ovf[i].knob[k] = s->knob[k]) / 255.0f);
-            if (s->on) lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
+                if (s->knob[k] != ovf[i].knob[k]) {
+                    float v = (float)(ovf[i].knob[k] = s->knob[k]) / 255.0f;
+                    if (ovf[i].mod) mod_player_set_knob(ovf[i].mod, (int)k, v);
+                    else lite_player_set_knob(ovf[i].lite, (int)k, v);
+                }
+            if (!s->on) continue;
+            if (ovf[i].mod) mod_player_process(ovf[i].mod, y, (int)GP5_BLOCK, ovf_sig);
+            else lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
         }
         out[GP5_BLOCK] = (int32_t)tag;
     }
