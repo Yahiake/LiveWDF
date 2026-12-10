@@ -376,12 +376,12 @@ void lean_ui_para_turn(int detents)
         break;
     case S_DETAIL: {
         const lean_model *m = model_of(ui.focus);
-        if (ui.assigning) {
+        if (ui.assigning && m && m->knobs) {
             ui.knob_sel = (uint8_t)wrap(ui.knob_sel + detents, m->knobs);
             ui.page = ui.knob_sel / 3u;
             break;
         }
-        unsigned pages = m ? (m->knobs + 2u) / 3u + (m->kind == LEAN_CAB) : 1u;
+        unsigned pages = m && (m->knobs || m->kind == LEAN_CAB) ? (m->knobs + 2u) / 3u + (m->kind == LEAN_CAB) : 1u;
         ui.page = (uint8_t)wrap(ui.page + detents, (int)pages);
         break;
     }
