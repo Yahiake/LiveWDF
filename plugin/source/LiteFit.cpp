@@ -150,25 +150,25 @@ struct V {
     Lanes a = {};
 };
 #define LITEFIT_VOP(op)                                                                      \
-    inline V operator op(V x, V y) { return {x.a op y.a}; }                                  \
-    inline V operator op(V x, double y) { return {x.a op static_cast<float>(y)}; }           \
-    inline V operator op(double x, V y) { return {static_cast<float>(x) op y.a}; }           \
-    inline V& operator op##=(V& x, V y) { return x = x op y; }
+    LITEFIT_HOT inline V operator op(V x, V y) { return {x.a op y.a}; }                                  \
+    LITEFIT_HOT inline V operator op(V x, double y) { return {x.a op static_cast<float>(y)}; }           \
+    LITEFIT_HOT inline V operator op(double x, V y) { return {static_cast<float>(x) op y.a}; }           \
+    LITEFIT_HOT inline V& operator op##=(V& x, V y) { return x = x op y; }
 LITEFIT_VOP(+)
 LITEFIT_VOP(-)
 LITEFIT_VOP(*)
 LITEFIT_VOP(/)
-inline V operator-(V x) { return {-x.a}; }
-inline V load(const float* p) { V r; std::memcpy(&r.a, p, sizeof r.a); return r; }
-inline void store(float* p, V v) { std::memcpy(p, &v.a, sizeof v.a); }
-inline V atLeast(V x, double lo) { return {x.a > static_cast<float>(lo) ? x.a : Lanes{} + static_cast<float>(lo)}; }
-inline V above(V x, double edge, V g) { return {x.a > static_cast<float>(edge) ? g.a : Lanes{}}; }
+LITEFIT_HOT inline V operator-(V x) { return {-x.a}; }
+LITEFIT_HOT inline V load(const float* p) { V r; std::memcpy(&r.a, p, sizeof r.a); return r; }
+LITEFIT_HOT inline void store(float* p, V v) { std::memcpy(p, &v.a, sizeof v.a); }
+LITEFIT_HOT inline V atLeast(V x, double lo) { return {x.a > static_cast<float>(lo) ? x.a : Lanes{} + static_cast<float>(lo)}; }
+LITEFIT_HOT inline V above(V x, double edge, V g) { return {x.a > static_cast<float>(edge) ? g.a : Lanes{}}; }
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
 LITEFIT_HOT inline V root(V x) { return {_mm256_sqrt_ps(x.a)}; }
 #else
 inline V root(V x) { for (int i = 0; i < lanes; i++) x.a[i] = std::sqrt(x.a[i]); return x; }
 #endif
-inline V expv(V x) {  // |rel err| < 2e-7 on [-87, 87]
+LITEFIT_HOT inline V expv(V x) {  // |rel err| < 2e-7 on [-87, 87]
     const Lanes c = x.a < -87.f ? Lanes{} - 87.f : x.a > 87.f ? Lanes{} + 87.f : x.a, magic = Lanes{} + 12582912.f;
     const Lanes t = c * 1.44269504f + magic, n = t - magic, r = c - n * .693359375f + n * 2.12194440e-4f;
     Lanes p = Lanes{} + 1.f / 5040;
@@ -207,8 +207,8 @@ inline V expv(V x) {  // |rel err| < 1e-14 on [-700, 700]
     return x;
 }
 #endif
-inline V sigmoidv(V z) { return 1.0 / (1.0 + expv(-z)); }
-template <typename F> V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
+LITEFIT_HOT inline V sigmoidv(V z) { return 1.0 / (1.0 + expv(-z)); }
+template <typename F> LITEFIT_HOT V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
 
 // ---------------------------------------------------------------- per evaluation and per piece derived values
 struct Shared {
@@ -676,8 +676,8 @@ struct Pack {
             store(at(w.c[0], t), s0); store(at(w.c[1], t), s1); store(at(w.c[2], t), s2);
         }
     }
-    V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l]; }); }
-    V coef(int l, int sec, int c) const { return gather([&](int i) { return ln[i].coef[l][sec][c]; }); }
+    LITEFIT_HOT V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l]; }); }
+    LITEFIT_HOT V coef(int l, int sec, int c) const { return gather([&](int i) { return ln[i].coef[l][sec][c]; }); }
     LITEFIT_HOT void biquadForward(int l, std::vector<float>& out) {
         for (int sec = 0; sec < sections; sec++) {
             const V b0 = coef(l, sec, 0), b1 = coef(l, sec, 1), b2 = coef(l, sec, 2), a1 = coef(l, sec, 3), a2 = coef(l, sec, 4);
@@ -706,7 +706,7 @@ struct Pack {
             store(at(out, t), a * gain);
         }
     }
-    V base(int l, int j) const { return gather([&](int i) { return ln[i].base[l][j]; }); }
+    LITEFIT_HOT V base(int l, int j) const { return gather([&](int i) { return ln[i].base[l][j]; }); }
     LITEFIT_HOT void clipForward(int l, std::vector<float>& out) {
         const int nc = signals + s.nk;
         const double* p = s.p[l];
