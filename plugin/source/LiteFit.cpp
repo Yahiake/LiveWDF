@@ -11,6 +11,9 @@
 #if defined(LIVEWDF_BUILD_AVX2)
 #include "wdf/RuntimeKernelsX86.h"
 #endif
+#if defined(LITEFIT_AVX2)
+#include <immintrin.h>
+#endif
 
 #if defined(_WIN32)
 #define NOMINMAX
@@ -127,6 +130,38 @@ void sectionCoefficients(int s, double fr, double gr, double qr, double mf, doub
 }
 
 // ---------------------------------------------------------------- four pieces side by side
+#if defined(LITEFIT_AVX2) && defined(__GNUC__)
+// one ymm register per V: GCC and Clang left the lane loops below mostly scalar
+typedef double Lanes __attribute__((vector_size(lanes * sizeof(double))));
+typedef long long LaneBits __attribute__((vector_size(lanes * sizeof(double))));
+typedef float LaneFloats __attribute__((vector_size(lanes * sizeof(float))));
+struct V {
+    Lanes a = {};
+};
+#define LITEFIT_VOP(op)                                                     \
+    inline V operator op(V x, V y) { return {x.a op y.a}; }                 \
+    inline V operator op(V x, double y) { return {x.a op y}; }              \
+    inline V operator op(double x, V y) { return {x op y.a}; }              \
+    inline V& operator op##=(V& x, V y) { return x = x op y; }
+LITEFIT_VOP(+)
+LITEFIT_VOP(-)
+LITEFIT_VOP(*)
+LITEFIT_VOP(/)
+inline V operator-(V x) { return {-x.a}; }
+inline V load(const float* p) { LaneFloats f; std::memcpy(&f, p, sizeof f); return {__builtin_convertvector(f, Lanes)}; }
+inline void store(float* p, V v) { const LaneFloats f = __builtin_convertvector(v.a, LaneFloats); std::memcpy(p, &f, sizeof f); }
+inline V atLeast(V x, double lo) { return {x.a > lo ? x.a : Lanes{} + lo}; }
+inline V above(V x, double edge, V g) { return {x.a > edge ? g.a : Lanes{}}; }
+inline V root(V x) { return {_mm256_sqrt_pd(x.a)}; }
+inline V expv(V x) {
+    const Lanes c = x.a < -700.0 ? Lanes{} - 700.0 : x.a > 700.0 ? Lanes{} + 700.0 : x.a, magic = Lanes{} + 6755399441055744.0;
+    const Lanes t = c * 1.4426950408889634 + magic, n = t - magic, r = c - n * .6931471805599453 - n * 2.3190468138462996e-17;
+    Lanes p = Lanes{} + 1.0 / 39916800;
+    for (const double k : {1.0 / 3628800, 1.0 / 362880, 1.0 / 40320, 1.0 / 5040, 1.0 / 720, 1.0 / 120, 1.0 / 24, 1.0 / 6, .5, 1.0, 1.0})
+        p = p * r + k;
+    return {p * reinterpret_cast<Lanes>((reinterpret_cast<LaneBits>(t) + 1023) << 52)};
+}
+#else
 struct V {
     double a[lanes] = {};
 };
@@ -156,6 +191,7 @@ inline V expv(V x) {  // |rel err| < 1e-14 on [-700, 700]
     }
     return x;
 }
+#endif
 inline V sigmoidv(V z) { return 1.0 / (1.0 + expv(-z)); }
 template <typename F> V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
 
