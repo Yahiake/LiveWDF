@@ -12,7 +12,7 @@
 //   Res, Cap, Ind, MutualInd (transformers), Src, Isrc, VCVS (op-amps),
 //   Triode (quadric DAFx-23), Diode (extended Shockley or warm vacuum plate),
 //   Pentode (Reefman DerkD/DerkE and Koren, via behavioural subcircuits),
-//   Jfet, Mosfet, Bjt (Ebers-Moll via behavioural subcircuits).
+//   Jfet, Mosfet, Bjt (native, from their device definitions).
 //
 // Devices without a single SPICE primitive are exported as `.subckt`s built
 // from behavioural current sources (B elements). Self-referential `I(Bx)`
@@ -57,5 +57,14 @@ struct SpiceExportResult {
 SpiceExportResult spiceExport(const Circuit& c,
                               double fs = 48000.0,
                               double durationSeconds = 0.2);
+
+/// The element lines alone, for a caller that writes its own options and analyses.
+SpiceExportResult spiceElements(const Circuit& c);
+
+/// `s` with everything but letters and digits replaced by `_`.
+std::string spiceSafe(const std::string& s);
+
+/// `v` at full precision; a non-finite value is written as 0.
+std::string spiceNum(double v);
 
 }  // namespace wdf

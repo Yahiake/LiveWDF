@@ -1,9 +1,14 @@
 #include <catch2.hpp>
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
+#include <tuple>
+#include <vector>
 
+#include "format/Document.h"
 #include "spice/Compiled.h"
+#include "spice/SpiceExport.h"
 #include "spice/SpiceNet.h"
 
 // The parser's contract, asserted instead of assumed (PLAN section 6, item #0).
@@ -128,4 +133,36 @@ TEST_CASE("the parser builds VR and CR elements correctly", "[spice]") {
 TEST_CASE("compilation refuses coupled inductors naming a non-existent inductor", "[spice]") {
     const wdf::Circuit c = wdf::buildFromString("L1 a 0 1m\nK1 L1 L_missing 0.99\n");
     REQUIRE_THROWS_AS(wdf::compile(c, {}), std::runtime_error);
+}
+
+// The writer keeps a device's parasitics as their own elements, so the reader
+// must not add them a second time.
+TEST_CASE("SPICE export reads back to the same circuit", "[spice-export]") {
+    for (const char* path : {"schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf"}) {
+        CAPTURE(path);
+        wdf::LiveWDFDocument doc;
+        std::string error;
+        REQUIRE(wdf::LiveWDFDocument::loadFromFile(path, doc, error));
+        wdf::Circuit c = doc.toCircuit();
+        c.opamp.clear();  // behavioural sources and diode shunts have no reader
+        c.diode.clear();
+        c.bjt.clear();
+        const wdf::Circuit back = wdf::buildFromString(wdf::spiceExport(c, 48000.0, 0.0).netlist);
+        const auto twoPin = [](const auto& list) {
+            std::vector<std::tuple<std::string, std::string, double>> out;
+            for (const auto& e : list)
+                out.emplace_back(e.a, e.b, e.value);
+            std::ranges::sort(out);
+            return out;
+        };
+        CHECK(twoPin(back.res) == twoPin(c.res));
+        CHECK(twoPin(back.cap) == twoPin(c.cap));
+        REQUIRE(back.jfet.size() == c.jfet.size());
+        for (size_t i = 0; i < c.jfet.size(); ++i) {
+            const auto &a = c.jfet[i], &b = back.jfet[i];
+            CHECK(std::tie(b.d, b.g, b.s, b.model.p.Vp, b.model.p.lambda, b.model.p.pChannel) ==
+                  std::tie(a.d, a.g, a.s, a.model.p.Vp, a.model.p.lambda, a.model.p.pChannel));
+            CHECK(b.model.p.Is0 == Approx(a.model.p.Is0).epsilon(1e-15));
+        }
+    }
 }

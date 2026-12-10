@@ -3,8 +3,12 @@
 #include "Bench.h"
 
 #include "runtime/Runtime.h"
+#include "spice/SpiceExport.h"
 
 namespace {
+
+using wdf::spiceNum;
+using wdf::spiceSafe;
 
 
 // ==============================================================================
@@ -747,29 +751,6 @@ int runAudit(const juce::File& file) {
 // `--plugin-probe` runs the real processor on the same 1 kHz / 1 mV sine.
 // ==============================================================================
 
-std::string spiceSafe(const std::string& s) {
-    std::string out;
-    out.reserve(s.size());
-    for (const unsigned char c : s)
-        out += std::isalnum(c) ? static_cast<char>(c) : '_';
-    return out.empty() ? std::string("x") : out;
-}
-
-std::string spiceNum(double v) {
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "%.17g", v);
-    return std::string(buf);
-}
-
-std::string spiceUnique(const std::string& base, std::set<std::string>& used) {
-    std::string name = base;
-    int n = 2;
-    while (used.count(name) != 0)
-        name = base + "_" + std::to_string(n++);
-    used.insert(name);
-    return name;
-}
-
 struct SpiceProbePlan {
     std::vector<std::string> nets;
     std::vector<int> engineIndex;  // -1 when the engine has no variable for the net
@@ -894,101 +875,19 @@ int runSpice(const juce::File& file, const std::string& outDir) {
         }
     }
 
-    std::set<std::string> used;
-    for (size_t i = 0; i < c.res.size(); ++i) {
-        const auto& r = c.res[i];
-        const std::string base = r.name.empty() ? ("R" + std::to_string(i)) : r.name;
-        f << spiceUnique("R_" + spiceSafe(base), used) << " " << r.a << " " << r.b << " "
-          << spiceNum(r.value) << "\n";
+    wdf::Circuit deck = c;
+    if (plan.inputSrc >= 0) {
+        auto& input = deck.src[static_cast<size_t>(plan.inputSrc)];
+        input.dc = 0.0;
+        input.ac = 1.0;
+        input.sin = {0.0, 0.001, 1000.0};
     }
-    for (size_t i = 0; i < c.cap.size(); ++i) {
-        const auto& e = c.cap[i];
-        const std::string base = e.name.empty() ? ("C" + std::to_string(i)) : e.name;
-        f << spiceUnique("C_" + spiceSafe(base), used) << " " << e.a << " " << e.b << " "
-          << spiceNum(e.value) << "\n";
+    const wdf::SpiceExportResult elements = wdf::spiceElements(deck);
+    if (!elements.ok) {
+        std::printf("spice: %s\n", elements.diagnostics.c_str());
+        return 1;
     }
-
-    std::map<std::string, std::string> indNames;
-    for (size_t i = 0; i < c.ind.size(); ++i) {
-        const auto& e = c.ind[i];
-        const std::string base = e.name.empty() ? ("L" + std::to_string(i)) : e.name;
-        const std::string name = spiceUnique("L_" + spiceSafe(base), used);
-        indNames[e.name] = name;
-        f << name << " " << e.a << " " << e.b << " " << spiceNum(e.value) << "\n";
-    }
-    for (const auto& m : c.mutual) {
-        std::vector<std::string> ls;
-        for (const auto& n : m.indNames) {
-            const auto it = indNames.find(n);
-            if (it != indNames.end())
-                ls.push_back(it->second);
-        }
-        if (ls.size() < 2)
-            continue;
-        const std::string kn = spiceUnique("K_" + spiceSafe(m.name.empty() ? "k" : m.name), used);
-        f << kn;
-        for (const auto& n : ls)
-            f << " " << n;
-        f << " " << spiceNum(m.k) << "\n";
-    }
-
-    for (size_t i = 0; i < c.src.size(); ++i) {
-        const auto& s = c.src[i];
-        const std::string base = s.name.empty() ? ("V" + std::to_string(i)) : s.name;
-        const std::string name = spiceUnique("V_" + spiceSafe(base), used);
-        if (static_cast<int>(i) == plan.inputSrc) {
-            f << name << " " << s.a << " " << s.b << " DC 0 AC 1 SIN(0 0.001 1000)\n";
-        } else {
-            f << name << " " << s.a << " " << s.b << " DC " << spiceNum(s.dc);
-            if (s.ac != 0.0)
-                f << " AC " << spiceNum(s.ac);
-            f << "\n";
-        }
-    }
-    for (size_t i = 0; i < c.isrc.size(); ++i) {
-        const auto& s = c.isrc[i];
-        const std::string base = s.name.empty() ? ("I" + std::to_string(i)) : s.name;
-        const std::string name = spiceUnique("I_" + spiceSafe(base), used);
-        f << name << " " << s.a << " " << s.b << " DC " << spiceNum(s.dc);
-        if (s.ac != 0.0)
-            f << " AC " << spiceNum(s.ac);
-        f << "\n";
-    }
-
-    for (size_t i = 0; i < c.vcvs.size(); ++i) {
-        const auto& v = c.vcvs[i];
-        const std::string base = v.name.empty() ? ("E" + std::to_string(i)) : v.name;
-        const std::string en = spiceUnique("E_" + spiceSafe(base), used);
-        const std::string rn = spiceUnique("R_" + spiceSafe(base) + "_ro", used);
-        std::string mid = "x_" + spiceSafe(base) + "_out";
-        while (engine->nodeIndex(mid) >= 0)
-            mid += "_";
-        f << en << " " << mid << " " << v.outB << " " << v.inA << " " << v.inB << " "
-          << spiceNum(v.gain) << "\n";
-        f << rn << " " << mid << " " << v.outA << " " << spiceNum(v.ro) << "\n";
-    }
-
-    for (size_t i = 0; i < c.tri.size(); ++i) {
-        const auto& t = c.tri[i];
-        const std::string base = t.name.empty() ? ("B" + std::to_string(i)) : t.name;
-        const std::string bn = spiceUnique("B_" + spiceSafe(base), used);
-        const auto& p = t.model.p;
-        const double cg = p.kPg / (2.0 * p.kP2);
-        const double c0 = p.kP / (2.0 * p.kP2);
-        const std::string q = "V(" + t.p + "," + t.k + ") + " + spiceNum(cg) + "*V(" + t.gi + "," +
-                              t.k + ") + " + spiceNum(c0);
-        f << bn << " " << t.p << " " << t.k << " I = {" << spiceNum(p.kP2)
-          << " * pow(0.5*(" << q << " + abs(" << q << ")), 2)}\n";
-    }
-
-    if (!c.pent.empty())
-        std::printf("spice: %zu pentode(s) not exported\n", c.pent.size());
-    if (!c.opamp.empty())
-        std::printf("spice: %zu opamp(s) not exported\n", c.opamp.size());
-    if (!c.diode.empty())
-        std::printf("spice: %zu diode(s) not exported\n", c.diode.size());
-    if (!c.jfet.empty() || !c.mosfet.empty() || !c.bjt.empty())
-        std::printf("spice: transistor devices not exported\n");
+    f << elements.netlist;
 
     f << "\n.control\nset wr_singlescale\nset wr_vecnames\nop\nwrdata dc.csv";
     for (const auto& n : plan.nets)
