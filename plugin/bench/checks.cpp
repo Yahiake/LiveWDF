@@ -867,19 +867,21 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
         processor.getAPVTS().getParameter(pedal.potParameterId(0))->setValueNotifyingHost(gain);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
-        float level = 0.f;
+        if (choice == 0.f && !livewdf::waitForBenchmarkPlan(pedal, block, midi, true, false))
+            return -200.f;
+        double power = 0.;
         for (int at = 0; at < 80 * 128; at += 128) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .1f * std::sin(juce::MathConstants<float>::twoPi * 1000.f * static_cast<float>(at + i) / static_cast<float>(kSampleRate)));
             pedal.processBlock(block, midi);
-            level = block.getRMSLevel(0, 0, 128);
+            power += at < 40 * 128 ? 0. : std::pow(block.getRMSLevel(0, 0, 128), 2) / 40.;
         }
-        return juce::Decibels::gainToDecibels(level, -200.f);
+        return juce::Decibels::gainToDecibels(static_cast<float>(std::sqrt(power)), -200.f);
     };
-    const float liteHigh = play(1.f, 1.f), liteLow = play(1.f, 0.f), full = play(0.f, 1.f);
-    std::printf("lite gain 1: %.1f dB, lite gain 0: %.1f dB, full gain 1: %.1f dB\n", liteHigh, liteLow, full);
-    return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
+    const float liteHigh = play(1.f, 1.f), liteLow = play(1.f, 0.f), full = play(0.f, 1.f), fullLow = play(0.f, 0.f);
+    std::printf("lite gain 1: %.1f dB, lite gain 0: %.1f dB, full gain 1: %.1f dB, full gain 0: %.1f dB\n", liteHigh, liteLow, full, fullLow);
+    return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f && full - fullLow > 20.f;
 }
 
 // A drive pedal's Lite, fitted at 48 kHz, plays quiet tones at 44.1 kHz as loud as at 48 kHz.
