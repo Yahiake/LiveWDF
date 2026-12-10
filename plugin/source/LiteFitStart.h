@@ -171,7 +171,8 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
         log("DEBUG grid " + seconds());
         fitNonlinear(chosen, std::getenv("LIVEWDF_START_ITS") ? std::atoi(std::getenv("LIVEWDF_START_ITS")) : 30);
         if (std::getenv("LIVEWDF_START_DEBUG")) { Model d = chosen; std::vector<int> f8; for (size_t j = 0; j < pieces.size(); j += 8) f8.push_back(pieces[j]); align(d, pool, f8); log("DEBUG fitted list " + number(kernel.evaluate(d, pool, first, nullptr))); }
-        fill(chosen);
+        if (!data)
+            fill(chosen);
         align(chosen, pool, few);
         const double listLoss = kernel.evaluate(chosen, pool, first, nullptr);
         log("start " + std::string(rectified ? "rect" : "clip") + ": probe loss grid " + number(gridLoss) + ", list loss " + number(listLoss) + ", " + seconds() + " s");
