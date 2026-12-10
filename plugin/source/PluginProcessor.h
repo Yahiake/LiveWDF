@@ -256,7 +256,13 @@ public:
     void selectQuickRig(int index);
     void assignQuickRig(int index, const juce::File& file);
     std::function<bool()> rigPresetLoad(const juce::File& file) {
-        return [this, file] { const auto preset = juce::parseXML(file); return preset != nullptr && loadRigPreset(*preset); };
+        return [this, file] {
+            const auto preset = juce::parseXML(file);
+            // Kept in the state, so a session reopens with the preset's name.
+            if (preset != nullptr)
+                preset->setAttribute("preset", file.getFileNameWithoutExtension());
+            return preset != nullptr && loadRigPreset(*preset);
+        };
     }
     /// Runs a load on a worker so only its install touches the message thread; `done` gets the result there. A newer
     /// request replaces one still waiting. Message thread only, and the timers skip their work while a load runs.

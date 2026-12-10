@@ -463,7 +463,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         // using them silently is a circuit that runs somewhere the user cannot
         // point at. Saying so is the whole point of putting the fallback here
         // rather than in every caller.
-        if (doc.terminal("in") == nullptr)
+        // An instrument makes its own sound, from its MIDI sources.
+        if (doc.terminal("in") == nullptr && !doc.instrument)
             doc.loadWarnings.push_back("This sheet has no `in` terminal: the audio enters at the name the file carries ('" +
                 doc.inputNode + "'), which is a name the drawing never made. Draw an `in` part where the signal enters.");
         if (doc.terminal("out") == nullptr)

@@ -463,10 +463,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 
     loadFileBtn_.onClick = [this] { openCircuitFileChooser(); };
     addAndMakeVisible(loadFileBtn_);
-    if (chain::rig) {
-        rigPresetsBtn_.setTooltip("Load a whole rig: every device, its knobs, the cab and reverb");
+    if (chain::rig || chain::synth) {
+        rigPresetsBtn_.setTooltip(chain::synth ? "Load a preset: the voice's knobs and the reverb"
+                                               : "Load a whole rig: every device, its knobs, the cab and reverb");
         rigPresetsBtn_.onClick = [this] { showRigPresets(); };
-        if (compactLayout)
+        if (compactLayout || chain::synth)
             addAndMakeVisible(rigPresetsBtn_);
         else for (int i = 0; i < LiveWDFPluginProcessor::kQuickRigs; ++i) {
             auto& block = quickRigBtns_[static_cast<size_t>(i)];
@@ -484,7 +485,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             };
             addAndMakeVisible(block);
         }
-        titleLabel_.setVisible(false);
+        titleLabel_.setVisible(chain::synth);
     }
 
     // 3. Reload Button
@@ -713,6 +714,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     }
     if (compactLayout || LiveWDFPluginProcessor::phoneSettings)
         for (auto* control : std::initializer_list<juce::Component*>{&inputRoute_, &oversamplingCombo_, &stereoBtn_, &solveQualityCombo_})
+            control->setVisible(false);
+    if (chain::synth)
+        for (auto* control : std::initializer_list<juce::Component*>{&inputRouteLabel_, &inputRoute_, &tunerBtn_})
             control->setVisible(false);
 
     // The status line says what is playing, so the plugin is never a mystery.
@@ -1100,7 +1104,8 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
                 return;
             safe->refreshCircuitView();
             safe->refreshOutputSelectors();
-            safe->presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
+            if (!loaded || !chain::synth)
+                safe->presetStepper_.setName((loaded ? "" : "Could not load rig preset ") + file.getFileNameWithoutExtension());
         });
     };
     panel->onSave = [this, block] { saveRigPreset(block); };
@@ -1302,6 +1307,7 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
                                                           : "Could not open circuit -- " + reason);
             return;
         }
+        safe->processor_.getAPVTS().state.removeProperty("preset", nullptr);
         safe->refreshCircuitView();
     });
 }
@@ -1449,6 +1455,8 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     if (chain::rig)
         circuitLabel_.setText(ChainView::titles[circuitSlot_], juce::dontSendNotification);
     presetStepper_.setName(currentCircuitDescription(doc) + suffix + " " + juce::String::charToString(0x25BE));
+    if (chain::synth)
+        rigPresetsBtn_.setButtonText(processor_.getAPVTS().state.getProperty("preset", "Presets").toString() + " " + juce::String::charToString(0x25BE));
     presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     refreshChain();
 }
@@ -1602,6 +1610,10 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
             return load;
         };
     }
+    browser_->onLoadFile = [this] {
+        closeBrowser();
+        openCircuitFileChooser();
+    };
     browser_->setFactoryFolder(FactorySchematics::folder());
     browser_->setCurrentFile(circuit().getCurrentCircuitFile());
     auto view = factoryView_;
@@ -2020,7 +2032,7 @@ void LiveWDFPluginEditor::resized() {
     chain_.setBounds(bounds.removeFromTop(ChainView::heightFor(bounds.getWidth())));
     chainBottom_ = chain_.getBottom();
     auto chainEnds = chain_.getBounds().removeFromTop(ChainView::stripHeight).reduced(16, 12);
-    auto chainIn = chainEnds.removeFromLeft(170), chainOut = chainEnds.removeFromRight(190);
+    auto chainIn = chainEnds.removeFromLeft(chain::synth ? 0 : 170), chainOut = chainEnds.removeFromRight(190);
     auto quickRigs = chainEnds.withRight(chain_.getX() + chain_.knobsLeft() - 8);
     quickRigs = quickRigs.withSizeKeepingCentre(juce::jmin(quickRigs.getWidth(), 4 * 120), 36);
     for (auto& block : quickRigBtns_)
@@ -2041,6 +2053,10 @@ void LiveWDFPluginEditor::resized() {
         end->toFront(false);
     for (auto& block : quickRigBtns_)
         block.toFront(false);
+    if (chain::synth) {
+        rigPresetsBtn_.setBounds(quickRigBtns_.front().getBounds().getUnion(quickRigBtns_[1].getBounds()));
+        rigPresetsBtn_.toFront(false);
+    }
     auto sources = bounds.removeFromTop(sourceRowsHeight).reduced(12, 0);
     auto files = sources.removeFromRight(206).reduced(0, 6);
     reloadBtn_.setBounds(files.removeFromLeft(78).reduced(4, 0));
@@ -2196,7 +2212,7 @@ void LiveWDFPluginEditor::resizedMobile() {
         bounds.removeFromTop(Ui::gap);
     const auto below = wide ? bounds.withTrimmedTop(chain_.topStrip() + Ui::gap) : bounds;
     backBtn_.setVisible(detailOpen_);
-    rigPresetsBtn_.setVisible(chain::rig && !detailOpen_);
+    rigPresetsBtn_.setVisible((chain::rig || chain::synth) && !detailOpen_);
     // Header buttons: one height, one width for the words, ••• square, gap apart; the CPU meter takes the rest.
     constexpr int wordButton = 88;
     (detailOpen_ ? backBtn_ : static_cast<juce::Component&>(rigPresetsBtn_)).setBounds(header.removeFromLeft(wordButton));
