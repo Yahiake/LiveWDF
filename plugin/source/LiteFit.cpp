@@ -45,7 +45,12 @@ constexpr int skip = 8192, lbfgsHistory = 30, adamSteps = 1000, adamBatch = 16, 
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
                  wDc = 1, wLateTap = .005;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
-constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 11 + 5 * (signals + maxKnobs), lanes = 4, maxLayers = 7;
+constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 11 + 5 * (signals + maxKnobs), maxLayers = 7;
+#if defined(LITEFIT_AVX2) && defined(__GNUC__)
+constexpr int lanes = 8;  // eight floats in a ymm register
+#else
+constexpr int lanes = 4;
+#endif
 constexpr double sampleRate = 48000, ln10 = 2.302585092994046, pi = 3.14159265358979323846;
 enum Mode { biquad, clip, kfir, fir };
 constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
@@ -131,35 +136,34 @@ void sectionCoefficients(int s, double fr, double gr, double qr, double mf, doub
 
 // ---------------------------------------------------------------- four pieces side by side
 #if defined(LITEFIT_AVX2) && defined(__GNUC__)
-// one ymm register per V: GCC and Clang left the lane loops below mostly scalar
-typedef double Lanes __attribute__((vector_size(lanes * sizeof(double))));
-typedef long long LaneBits __attribute__((vector_size(lanes * sizeof(double))));
-typedef float LaneFloats __attribute__((vector_size(lanes * sizeof(float))));
+// one ymm register of floats per V in the AVX2 build: GCC and Clang left the lane loops below mostly scalar
+typedef float Lanes __attribute__((vector_size(lanes * sizeof(float))));
+typedef int LaneBits __attribute__((vector_size(lanes * sizeof(float))));
 struct V {
     Lanes a = {};
 };
-#define LITEFIT_VOP(op)                                                     \
-    inline V operator op(V x, V y) { return {x.a op y.a}; }                 \
-    inline V operator op(V x, double y) { return {x.a op y}; }              \
-    inline V operator op(double x, V y) { return {x op y.a}; }              \
+#define LITEFIT_VOP(op)                                                                      \
+    inline V operator op(V x, V y) { return {x.a op y.a}; }                                  \
+    inline V operator op(V x, double y) { return {x.a op static_cast<float>(y)}; }           \
+    inline V operator op(double x, V y) { return {static_cast<float>(x) op y.a}; }           \
     inline V& operator op##=(V& x, V y) { return x = x op y; }
 LITEFIT_VOP(+)
 LITEFIT_VOP(-)
 LITEFIT_VOP(*)
 LITEFIT_VOP(/)
 inline V operator-(V x) { return {-x.a}; }
-inline V load(const float* p) { LaneFloats f; std::memcpy(&f, p, sizeof f); return {__builtin_convertvector(f, Lanes)}; }
-inline void store(float* p, V v) { const LaneFloats f = __builtin_convertvector(v.a, LaneFloats); std::memcpy(p, &f, sizeof f); }
-inline V atLeast(V x, double lo) { return {x.a > lo ? x.a : Lanes{} + lo}; }
-inline V above(V x, double edge, V g) { return {x.a > edge ? g.a : Lanes{}}; }
-inline V root(V x) { return {_mm256_sqrt_pd(x.a)}; }
-inline V expv(V x) {
-    const Lanes c = x.a < -700.0 ? Lanes{} - 700.0 : x.a > 700.0 ? Lanes{} + 700.0 : x.a, magic = Lanes{} + 6755399441055744.0;
-    const Lanes t = c * 1.4426950408889634 + magic, n = t - magic, r = c - n * .6931471805599453 - n * 2.3190468138462996e-17;
-    Lanes p = Lanes{} + 1.0 / 39916800;
-    for (const double k : {1.0 / 3628800, 1.0 / 362880, 1.0 / 40320, 1.0 / 5040, 1.0 / 720, 1.0 / 120, 1.0 / 24, 1.0 / 6, .5, 1.0, 1.0})
+inline V load(const float* p) { V r; std::memcpy(&r.a, p, sizeof r.a); return r; }
+inline void store(float* p, V v) { std::memcpy(p, &v.a, sizeof v.a); }
+inline V atLeast(V x, double lo) { return {x.a > static_cast<float>(lo) ? x.a : Lanes{} + static_cast<float>(lo)}; }
+inline V above(V x, double edge, V g) { return {x.a > static_cast<float>(edge) ? g.a : Lanes{}}; }
+inline V root(V x) { return {_mm256_sqrt_ps(x.a)}; }
+inline V expv(V x) {  // |rel err| < 2e-7 on [-87, 87]
+    const Lanes c = x.a < -87.f ? Lanes{} - 87.f : x.a > 87.f ? Lanes{} + 87.f : x.a, magic = Lanes{} + 12582912.f;
+    const Lanes t = c * 1.44269504f + magic, n = t - magic, r = c - n * .693359375f + n * 2.12194440e-4f;
+    Lanes p = Lanes{} + 1.f / 5040;
+    for (const float k : {1.f / 720, 1.f / 120, 1.f / 24, 1.f / 6, .5f, 1.f, 1.f})
         p = p * r + k;
-    return {p * reinterpret_cast<Lanes>((reinterpret_cast<LaneBits>(t) + 1023) << 52)};
+    return {p * reinterpret_cast<Lanes>((reinterpret_cast<LaneBits>(t) + 127) << 23)};
 }
 #else
 struct V {
