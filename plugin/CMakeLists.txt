@@ -57,7 +57,8 @@ endif()
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/*.wav"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.flac"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md")
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.flac")
 juce_add_binary_data(LiveWDF_FactoryImpulseData
     HEADER_NAME FactoryImpulseData.h
     NAMESPACE FactoryImpulseData
@@ -84,6 +85,10 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/TremoloLite.h
         source/LiteAdapt.cpp
         source/LiteAdapt.h
+        source/LiteFit.cpp
+        source/LiteFit.h
+        source/LitePool.cpp
+        source/LitePool.h
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp
@@ -161,6 +166,11 @@ if(LIVEWDF_BUILD_TESTS)
         CAB_IR="${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/air-twin-oxford-sm57.wav")
     target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
     add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
+
+    add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp)
+    target_compile_definitions(livewdf_lite_fit_test PRIVATE JUCE_USE_CURL=0)
+    target_link_libraries(livewdf_lite_fit_test PRIVATE livewdf_options juce::juce_dsp)
+    add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lite_fit_gradient.txt")
 
     # A manual check, not a test: most iconic rigs do not fit the low-end budget it prints against.
     add_executable(livewdf_rig_presets_check tests/check_rig_presets.cpp)
