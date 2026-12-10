@@ -22,8 +22,6 @@
 
 namespace wdf {
 
-namespace solver { class RootResidual; }
-
 enum class BjtRegion {
     Invalid,
     Cutoff,
@@ -327,10 +325,6 @@ public:
     }
 
 private:
-    friend class solver::RootResidual;
-
-    /// The compiled engine validates the fixed model once. Trial voltages
-    /// and computed currents still receive the same checks on every solve.
     BjtCurrents evaluateValidatedTerminals(double vce, double vbe) const noexcept {
         BjtCurrents out{};
         const double p = pnp ? -1.0 : 1.0;
@@ -482,11 +476,25 @@ inline const BjtEntry* findBjtByName(std::string_view name) noexcept {
     return nullptr;
 }
 
+/// A three-terminal BJT with Ebers-Moll model (Ebers-Moll + Early effect).
+/// Three terminals: collector (c), base (b), emitter (e).
+struct Bjt {
+    std::string c, b, e;    // collector, base, emitter
+    BjtModel model;
+    std::string name;
+};
+
 struct BjtDevice {
     static constexpr std::string_view type = "bjt", cardKey = "model", defaultCard = "2N3904";
     static constexpr std::array<std::string_view, 3> pins{"collector", "base", "emitter"};
     static constexpr bool polarityChoice = false;
     using Model = BjtModel;
+    using Element = Bjt;
+    // The emitter-to-ground port is a third voltage variable; its current is
+    // the return of the other two, so node reconstruction skips it.
+    static std::array<PortPins, 3> rootPorts(const Bjt& e) { return {{{e.c, e.e}, {e.b, e.e}, {e.e, "0"}}}; }
+    static constexpr std::array active{0, 1};
+    static constexpr int nodePorts = 2;
     using Values = BjtModel;
     static constexpr Param<Values> params[] = {
         {"is", "Is", "A", 0.0, true, &Values::Is},

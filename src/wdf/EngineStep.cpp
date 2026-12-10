@@ -20,7 +20,7 @@ bool EngineStep::tryTriodePreview() noexcept {
             openPlate -= zp[other] * iv_[other] + zp[other + 2] * iv_[other + 2];
             openGrid -= zg[other] * iv_[other] + zg[other + 2] * iv_[other + 2];
         }
-        return solver::RootClosedForms::solveTriode(comp_.tri[device.compIndex].model,
+        return solver::RootClosedForms::solveTriode(comp_.of<TriodeDevice>()[device.compIndex].model,
             openPlate, openGrid, Z_.data(), port, K_, plate, grid);
     };
     double maxCorrection = 0.;

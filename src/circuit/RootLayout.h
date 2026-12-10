@@ -13,19 +13,11 @@
 // solver: the device laws and the group solve still live in the engine, but the
 // port order, the active rows/columns and the reduced-system mapping do not.
 //
-// Order is part of the contract because the existing closed forms and tests
-// address ports by offset. It is:
-//
-//   triodes (3 ports each: plate, external grid, internal grid)
-//   diodes (1 port each)
-//   controlled resistors (1 port each)
-//   pentodes (3 ports each: plate, control grid, screen (passive))
-//   JFETs (2 ports each: drain-source, gate-source)
-//   MOSFETs (2 ports each: drain-source, gate-source)
-//
-// New devices are appended, never inserted, so an existing circuit's offsets do
-// not move.
+// Order is part of the contract because the closed forms and tests address
+// ports by offset: devices come in `RootDevices` order, each with the ports
+// its definition's `rootPorts` lists.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <vector>
@@ -34,6 +26,7 @@
 
 namespace wdf {
 
+/// A root device's place in `RootDevices`.
 enum class RootKind {
     Triode,
     Diode,
@@ -75,81 +68,34 @@ struct RootLayout {
 
 inline RootLayout buildRootLayout(const Compiled& c) {
     RootLayout layout;
-
-    auto add = [&](RootKind kind, int compIndex, const Port* ports, int numPorts,
-                   int numActiveRows, std::array<int, 3> activePorts) {
-        RootDeviceLayout dev;
-        dev.kind = kind;
-        dev.compIndex = compIndex;
-        dev.portBase = layout.K;
-        dev.numPorts = numPorts;
-        dev.activeRowBase = layout.nRed;
-        dev.numActiveRows = numActiveRows;
-        dev.activePorts = activePorts;
-        layout.devices.push_back(dev);
-
-        for (int q = 0; q < numPorts; ++q)
-            layout.ports.push_back(ports[q]);
-
-        layout.K += numPorts;
-        layout.nRed += numActiveRows;
-    };
-
-    for (int t = 0; t < static_cast<int>(c.tri.size()); ++t) {
-        const auto& ct = c.tri[static_cast<size_t>(t)];
-        const Port ports[3] = {ct.pk, ct.gk, ct.gik};
-        // The plate conducts, and the internal grid too when grid current is
-        // on; the external grid is passive.
-        add(RootKind::Triode, t, ports, 3, ct.model.gridConducts ? 2 : 1, {0, 2, 0});
-    }
-
-    for (int q = 0; q < static_cast<int>(c.diode.size()); ++q) {
-        const Port ports[1] = {c.diode[static_cast<size_t>(q)].first};
-        add(RootKind::Diode, q, ports, 1, 1, {0, 0, 0});
-    }
-
-    for (int q = 0; q < static_cast<int>(c.ctrlRes.size()); ++q) {
-        const Port ports[1] = {c.ctrlRes[static_cast<size_t>(q)].first};
-        add(RootKind::ControlledRes, q, ports, 1, 1, {0, 0, 0});
-    }
-
-    for (int q = 0; q < static_cast<int>(c.pent.size()); ++q) {
-        const auto& cp = c.pent[static_cast<size_t>(q)];
-        // The three-port pentode model contributes plate, grid and screen
-        // currents. All 3 ports (plate pk, control grid gk, screen sk) are
-        // active unknowns in the nonlinear equations.
-        const Port ports[3] = {cp.pk, cp.gk, cp.sk};
-        add(RootKind::Pentode, q, ports, 3, 3, {0, 1, 2});
-    }
-
-    for (int q = 0; q < static_cast<int>(c.jfet.size()); ++q) {
-        const auto& cj = c.jfet[static_cast<size_t>(q)];
-        const Port ports[2] = {cj.ds, cj.gs};
-        add(RootKind::Jfet, q, ports, 2, 2, {0, 1, 0});
-    }
-
-    for (int q = 0; q < static_cast<int>(c.mosfet.size()); ++q) {
-        const auto& cm = c.mosfet[static_cast<size_t>(q)];
-        const Port ports[2] = {cm.ds, cm.gs};
-        add(RootKind::Mosfet, q, ports, 2, 2, {0, 1, 0});
-    }
-
-    for (int q = 0; q < static_cast<int>(c.bjt.size()); ++q) {
-        const auto& bc = c.bjt[static_cast<size_t>(q)];
-        const Port ports[3] = {bc.ce, bc.be, bc.e0};
-        add(RootKind::Bjt, q, ports, 3, 2, {0, 1, 0});
-    }
-
-    for (int q = 0; q < static_cast<int>(c.opamp.size()); ++q) {
-        const auto& ca = c.opamp[static_cast<size_t>(q)];
-        // Three-port VCVS: output, non-inverting input, inverting input,
-        // all referenced to the negative supply. All three currents are
-        // solved: the output current drives the feedback network, while the
-        // two input currents are identically zero and their equations pin the
-        // input port voltages to the passive network.
-        const Port ports[3] = {ca.out, ca.pos, ca.neg};
-        add(RootKind::OpAmp, q, ports, 3, 3, {0, 1, 2});
-    }
+    int kind = 0;
+    RootDevices::forEach([&]<class D>(D) {
+        const auto& list = c.of<D>();
+        for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+            const auto& e = list[static_cast<size_t>(i)];
+            RootDeviceLayout dev;
+            dev.kind = static_cast<RootKind>(kind);
+            dev.compIndex = i;
+            dev.portBase = layout.K;
+            dev.numPorts = static_cast<int>(e.port.size());
+            dev.activeRowBase = layout.nRed;
+            if constexpr (requires { D::activeRows(e.model); })
+                dev.numActiveRows = D::activeRows(e.model);
+            else
+                dev.numActiveRows = static_cast<int>(D::active.size());
+            std::copy(D::active.begin(), D::active.end(), dev.activePorts.begin());
+            int nodePorts = dev.numPorts;
+            if constexpr (requires { D::nodePorts; })
+                nodePorts = D::nodePorts;
+            for (int q = 0; q < nodePorts; ++q)
+                layout.nodeCol.push_back(dev.portBase + q);
+            layout.devices.push_back(dev);
+            layout.ports.insert(layout.ports.end(), e.port.begin(), e.port.end());
+            layout.K += dev.numPorts;
+            layout.nRed += dev.numActiveRows;
+        }
+        ++kind;
+    });
 
     layout.redCol.resize(static_cast<size_t>(layout.nRed), 0);
     layout.redRow.assign(static_cast<size_t>(layout.K), -1);
@@ -158,21 +104,6 @@ inline RootLayout buildRootLayout(const Compiled& c) {
             const int port = dev.portBase + dev.activePorts[static_cast<size_t>(q)];
             layout.redCol[static_cast<size_t>(dev.activeRowBase + q)] = port;
             layout.redRow[static_cast<size_t>(port)] = dev.activeRowBase + q;
-        }
-    }
-
-    // Node reconstruction uses terminal currents, not the reduced Newton
-    // columns. Keep every port except the BJT's dependent emitter port: its
-    // current is already the return path of `ce` and `be`, so summing it a
-    // second time doubles the emitter voltage drop. The remaining non-active
-    // ports are identically zero (triode external grid, JFET/MOSFET gate), so
-    // they are harmless and preserve the existing node response.
-    layout.nodeCol.clear();
-    for (const auto& dev : layout.devices) {
-        for (int q = 0; q < dev.numPorts; ++q) {
-            if (dev.kind == RootKind::Bjt && q == 2)
-                continue;
-            layout.nodeCol.push_back(dev.portBase + q);
         }
     }
 

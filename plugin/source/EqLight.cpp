@@ -451,7 +451,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
 
     // One tap per series op-amp pole, clamped where the op-amp rails, then the output node.
-    const auto& opAmps = base.compiled().opamp;
+    const auto& opAmps = base.compiled().of<wdf::OpAmpDevice>();
     const auto opAmpTap = [&](size_t index) {
         auto tap = linear->row(caps + inductors + index);
         const double bias = base.opAmpPole(index);
@@ -463,7 +463,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     for (size_t index = 0; index < opAmps.size(); ++index)
         if (std::ranges::find(series, opAmps[index].name) == series.end()) others.push_back(opAmpTap(index));
     for (const auto& id : series)
-        if (const auto found = std::ranges::find(opAmps, id, &wdf::Compiled::CompiledOpAmp::name); found != opAmps.end()) {
+        if (const auto found = std::ranges::find(opAmps, id, &wdf::CompiledRoot<wdf::OpAmpDevice>::name); found != opAmps.end()) {
             taps.push_back(opAmpTap(static_cast<size_t>(found - opAmps.begin())));
             taps.back().clamp = true;
         }

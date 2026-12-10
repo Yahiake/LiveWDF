@@ -680,7 +680,7 @@ protected:
         solver::RootGroups::refreshBlockZValues(lagBlocks_, lagCount_, rootDevices_.data(), Z_.data(), K_);
         for (int q = 0; q < nD_ && static_cast<int>(grpDiode_.size()) == nD_; ++q) {
             const RootDevice& dev = rootDevices_[static_cast<size_t>(nTri_ + q)];
-            const DiodeModel& m = comp_.diode[dev.compIndex].second;
+            const DiodeModel& m = comp_.of<DiodeDevice>()[dev.compIndex].model;
             grpDiode_[static_cast<size_t>(q)] = m.withSeriesResistance(Z_[static_cast<size_t>(dev.portBase) * K_ + dev.portBase] + m.rs);
         }
     }

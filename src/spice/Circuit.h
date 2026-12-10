@@ -244,6 +244,15 @@ struct ControlledRes {
     double dbx200Crossover = 0.0;
 };
 
+struct ControlledResDevice {
+    static constexpr std::string_view type = "ctrlres";
+    using Model = double;  // the starting resistance; the engine moves it every sample
+    using Element = ControlledRes;
+    static double model(const ControlledRes& e) { return e.initialOhms; }
+    static std::array<PortPins, 1> rootPorts(const ControlledRes& e) { return {{{e.a, e.b}}}; }
+    static constexpr std::array active{0};
+};
+
 struct Res {
     std::string a, b;
     double value = 0.0;
@@ -321,32 +330,6 @@ struct Src {
     double heldFarads = 0.0;  // > 0: a held capacitor, starting at `dc`, that the engine steps from its current
 };
 
-/// One tube: the nonlinear part of the Tubes.lib subckt.
-/// `g`/`k` are the external grid and cathode (the grid diode sits between them),
-/// `gi` the internal grid behind rgi + vct, `p` the plate.
-struct Tri {
-    std::string g, p, k, gi;
-    TriodeModel model;
-    std::string name;       // device name (from LiveWDFDocument component ID)
-};
-
-/// A diode, as an element (`D1 anode cathode <model>`). LiveWDF step G.
-///
-/// Unlike `Res`/`Cap`/`Ind` this is **not** an element port: it is nonlinear, so
-/// it does not reduce to a conductance. It becomes a *root port* instead --
-/// exactly like each of a tube's three -- and the Newton solve finds its
-/// current. That is the whole point of the element: it is the test of whether
-/// the root abstraction is genuinely device-independent, or whether it only ever
-/// worked because every root happened to be a triode.
-///
-/// `model` is SPICE's junction law with its own `RS` inside it; the rest of the
-/// series resistance a diode sees is the network's, and stays in `Z`.
-struct Diode {
-    std::string a, b;  // anode, cathode
-    DiodeModel model;
-    std::string name;
-};
-
 /// An ideal or finite-output-resistance Voltage-Controlled Voltage Source (SPICE `E` element).
 /// In linear MNA / WDF scattering, it acts as a Thevenin/Norton source with output conductance
 /// Go = 1/ro and transconductance gm = gain * Go from input (inA, inB) to output (outA, outB).
@@ -355,48 +338,6 @@ struct VCVS {
     std::string inA, inB;    // positive, negative controlling input terminals
     double gain = 1.0;
     double ro = 1e-4;        // output resistance, ohms (default 0.1 mOhm)
-    std::string name;
-};
-
-/// One power pentode tube (e.g. EL34, 6L6GC, EL84, 6V6S, KT66, KT77).
-/// Terminals: plate p, screen grid s, control grid g, cathode k.
-/// Root ports: (p, k), (s, k), (g, k).
-struct Pent {
-    std::string p, s, g, k;
-    Pentode model;
-    std::string name;
-};
-
-/// One n-channel JFET (`J1 drain gate source model`). The intrinsic device has
-/// three terminals and two nonlinear root ports: drain-source and gate-source.
-/// `d`/`s` are the intrinsic nodes behind the model's `rd`/`rs`; `dExt`/`sExt`
-/// are the nodes the schematic connects. `addJfet` creates the series
-/// resistors, the gate resistor and the intrinsic capacitances, so the
-/// converter only has to name the three visible pins.
-struct Jfet {
-    std::string d, g, s;          // intrinsic drain, gate, source
-    std::string dExt, gExt, sExt; // visible terminals
-    JfetModel model;
-    std::string name;
-};
-
-/// One n-channel MOSFET (`M1 drain gate source model`). The paper's device is
-/// three-terminal and the gate carries no current, so this is the intrinsic
-/// two-port root device: (drain, source) and (gate, source). No model-card
-/// parasitics are invented or added here. A SPICE bulk terminal may be supplied
-/// only when it is tied to the source, because the body effect is outside this
-/// model.
-struct Mosfet {
-    std::string d, g, s;
-    MosfetModel model;
-    std::string name;
-};
-
-/// Operational Amplifier (Op-Amp) model.
-/// Pins: out, neg (inverting input), pos (non-inverting input), vcc, vee (supply rails)
-struct OpAmp {
-    std::string out, neg, pos, vcc, vee;
-    OpAmpModel model;
     std::string name;
 };
 
@@ -510,15 +451,6 @@ struct MutualInd {
     std::vector<std::vector<double>> L;
 };
 
-/// A three-terminal BJT with Ebers-Moll model (Ebers-Moll + Early effect).
-/// Three terminals: collector (c), base (b), emitter (e).
-/// Root ports: (collector, emitter), (base, emitter).
-struct Bjt {
-    std::string c, b, e;    // collector, base, emitter
-    BjtModel model;
-    std::string name;
-};
-
 /// A clocked audio delay whose output drives a Norton equivalent.
 struct BucketBrigade {
     std::string input, control, common, name;
@@ -540,6 +472,10 @@ struct Dbx200Bias {
     size_t pnp, npn;
     std::string ni, pi;
 };
+
+/// A new root device is one line here, appended so existing port offsets stay.
+using RootDevices = RootList<TriodeDevice, DiodeDevice, ControlledResDevice, PentodeDevice,
+                             JfetDevice, MosfetDevice, BjtDevice, OpAmpDevice>;
 
 struct Circuit {
     std::vector<Res> res;
@@ -564,6 +500,12 @@ struct Circuit {
     // An instrument's oscillator pitch rides on when its comparators flip, so the engine times each flip inside the sample.
     bool timesSwitchEvents = false;
     std::uint64_t unit = 0;  // LiveWDFDocument::unit
+
+    template <class D>
+    const std::vector<typename D::Element>& of() const {
+        return std::get<const std::vector<typename D::Element>&>(
+            std::tie(tri, diode, ctrlRes, pent, jfet, mosfet, bjt, opamp));
+    }
 
     /// Accurate solves the op-amps' class-AB output stages, Fast and Preview their linear output.
     bool hasClassABOutputs() const {

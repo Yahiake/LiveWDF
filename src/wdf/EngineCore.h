@@ -450,7 +450,7 @@ public:
             }
             case DeviceKind::Diode: {
                 const int e = dev.portBase;
-                const bool vacuum = comp_.diode[dev.compIndex].second.perveance > 0.0;
+                const bool vacuum = comp_.of<DiodeDevice>()[dev.compIndex].model.perveance > 0.0;
                 predUp_[static_cast<size_t>(e)] = vacuum ? lim_.predPlateUp : lim_.predDiodeUp;
                 predDown_[static_cast<size_t>(e)] = vacuum ? lim_.predPlateDown : lim_.predDiodeDown;
                 stepUp_[static_cast<size_t>(e)] = vacuum ? lim_.stepPlateUp : lim_.stepDiodeUp;
@@ -539,7 +539,7 @@ protected:
         // Resolve CPU features during circuit setup, before the first sample.
         detail::runtimeKernels();
         comp_ = compile(circuit_, {});
-        for (auto& t : comp_.tri)
+        for (auto& t : comp_.of<TriodeDevice>())
             t.model.gridConducts = gridCurrent;
         N_ = comp_.N;
         nsrc_ = comp_.nsrc;
@@ -551,20 +551,20 @@ protected:
         nInds_ = static_cast<int>(circuit_.ind.size());
         nIsrc_ = static_cast<int>(circuit_.isrc.size());
         nVCVS_ = static_cast<int>(circuit_.vcvs.size());
-        nTri_ = static_cast<int>(comp_.tri.size());
-        nD_ = static_cast<int>(comp_.diode.size());
-        nCtrl_ = static_cast<int>(comp_.ctrlRes.size());
-        nPent_ = static_cast<int>(comp_.pent.size());
-        nJfet_ = static_cast<int>(comp_.jfet.size());
-        nMosfet_ = static_cast<int>(comp_.mosfet.size());
-        nBjt_ = static_cast<int>(comp_.bjt.size());
-        nOpAmp_ = static_cast<int>(comp_.opamp.size());
+        nTri_ = static_cast<int>(comp_.of<TriodeDevice>().size());
+        nD_ = static_cast<int>(comp_.of<DiodeDevice>().size());
+        nCtrl_ = static_cast<int>(comp_.of<ControlledResDevice>().size());
+        nPent_ = static_cast<int>(comp_.of<PentodeDevice>().size());
+        nJfet_ = static_cast<int>(comp_.of<JfetDevice>().size());
+        nMosfet_ = static_cast<int>(comp_.of<MosfetDevice>().size());
+        nBjt_ = static_cast<int>(comp_.of<BjtDevice>().size());
+        nOpAmp_ = static_cast<int>(comp_.of<OpAmpDevice>().size());
         rootLayout_ = buildRootLayout(comp_);
         K_ = rootLayout_.K;
         ctrlResValues_.resize(static_cast<size_t>(nCtrl_));
         ctrlResNames_.resize(static_cast<size_t>(nCtrl_));
         for (int c = 0; c < nCtrl_; ++c) {
-            ctrlResValues_[static_cast<size_t>(c)] = comp_.ctrlRes[static_cast<size_t>(c)].second;
+            ctrlResValues_[static_cast<size_t>(c)] = comp_.of<ControlledResDevice>()[static_cast<size_t>(c)].model;
             ctrlResNames_[static_cast<size_t>(c)] = circuit_.ctrlRes[static_cast<size_t>(c)].name;
         }
         photoresistors_.reserve(comp_.photoSensePorts.size());
@@ -627,13 +627,13 @@ protected:
         for (size_t i = 0; i < circuit_.varRes.size(); ++i)
             varResResIndex_[i] = resIndexByNameCore(circuit_.varRes[i].name);
         pentodes_.clear();
-        for (const auto& cp : comp_.pent) {
+        for (const auto& cp : comp_.of<PentodeDevice>()) {
             pentodes_.push_back(cp.model);
             pentodes_.back().ensureTable();
         }
 
         opAmps_.clear();
-        for (const auto& oa : comp_.opamp) {
+        for (const auto& oa : comp_.of<OpAmpDevice>()) {
             opAmps_.push_back(oa.model);
         }
         // Per-op-amp runtime state for the three-port VCVS law: the internal
@@ -651,7 +651,7 @@ protected:
         }
 
         bjts_.clear();
-        for (const auto& bj : comp_.bjt)
+        for (const auto& bj : comp_.of<BjtDevice>())
             bjts_.push_back(bj.model);
 
         // `rebuildLinear()` calls `refreshRootGroups()`, which asks the root
@@ -698,7 +698,7 @@ protected:
                                     static_cast<size_t>(dev.compIndex)});
             switch (dev.kind) {
             case RootKind::Triode: {
-                const auto& tri = comp_.tri[static_cast<size_t>(dev.compIndex)].model;
+                const auto& tri = comp_.of<TriodeDevice>()[static_cast<size_t>(dev.compIndex)].model;
                 if (tri.gridConducts) {
                     gridJunctionLimiters_.push_back({dev.portBase + 2, nullptr, &tri});
                 }
@@ -706,7 +706,7 @@ protected:
             }
             case RootKind::Diode:
                 junctionLimiters_.push_back(
-                    {dev.portBase, &comp_.diode[static_cast<size_t>(dev.compIndex)].second});
+                    {dev.portBase, &comp_.of<DiodeDevice>()[static_cast<size_t>(dev.compIndex)].model});
                 break;
             case RootKind::Pentode:
                 // The pentode grid is a bare exponential; its owner is
@@ -952,7 +952,7 @@ protected:
         vv_.assign(K_, 0.0);
         vvSafe_.assign(K_, 0.0);
         triodeDomainPin_.assign(K_, 0);
-        gridLag_.assign(comp_.tri.empty() || !comp_.tri[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
+        gridLag_.assign(comp_.of<TriodeDevice>().empty() || !comp_.of<TriodeDevice>()[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
         vvPrev_.assign(K_, 0.0);
         vvPrev2_.assign(K_, 0.0);
         ii_.assign(K_, 0.0);
