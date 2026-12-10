@@ -491,7 +491,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
     if (kind->second == Kind::dynamics)
-        return prepareDynamicsLite(doc, section, rendered.pool, threads, callTimers, cancel, report, log);
+        return prepareDynamicsLite(doc, section, rendered.pool, threads, callTimers, cancel,
+                                   [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);
     // the start's type prior: never this device's own Lites (or their variants), so the start is what a user's own circuit gets
     std::vector<std::string> own{document.powerAmpProfile};
     for (const auto& s : document.profileSections)
