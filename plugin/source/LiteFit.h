@@ -54,9 +54,13 @@ struct Pool {
 
 // The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces
 // and iterations, Adam steps, then the list both train on (pool pieces spread over input level), the samples of each piece
-// used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage.
+// used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage. Named items after the list
+// set the Lite's size: layers=biquad.clip.kfir (a power amp given layers starts fresh, not from its shipped profile) and
+// points= knob-curve points; named items alone keep the kind's list.
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
+    std::vector<std::string> layers;
+    int points = 0;
 };
 Setting setting(Kind kind);
 // The pool pieces a direct fit trains on: `count` of them spread evenly over input level (a rendered training list: all of it).
