@@ -31,15 +31,18 @@ def words(g, l, at, n):
     for first in range(at, at + 2 * n, CHUNK):
         pl = g.ask(l, [0x7E, 0x11, first & 0xFF, first >> 8, min(CHUNK, at + 2 * n - first)])
         h += struct.unpack_from(f'<{pl[2]}H', bytes(pl), 3)
-    return [h[2 * i] | h[2 * i + 1] << 16 for i in range(n)]
+    return [h[2 * i] | h[2 * i + 1] << 16 for i in range(len(h) // 2)]
 
 
 def status(g, l):
     w = words(g, l, 0x300, WORDS)
     pl = g.ask(l, [0x7E, 0x11, 0xFE, 0x03, 2])
-    st = dict(zip(NAMES, w))
+    named = len(w) - 2 * len(KINDS)
+    if named not in (18, 20, len(NAMES)):       # 46b-combined and 48c answer 18 named words, gp50-all images 20
+        return {'raw_words': w}
+    st = dict(zip(NAMES[:named], w))
     st['usb_errors'], st['patch'] = struct.unpack_from('<2H', bytes(pl), 3)
-    st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
+    st['slots'] = {KINDS[s]: (w[named + 2 * s], w[named + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
     return st
 
 
