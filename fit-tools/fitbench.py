@@ -161,7 +161,7 @@ def device(dev, bench, setting, tag, x):
             fid = A.litesdb("add-fit", f"device={dev['shipped'][:-5] if dev['shipped'] else dev['name']}", f"section={dev['section'] or 'device'}",
                             f"kind={kind}", f"date={time.strftime('%F')}", "status=experiment", f"commit_sha={os.path.basename(os.path.dirname(bench))[:8]}",
                             f"data_folder={tdir}", "data_kind=v3 pool rendered in process by --prepare-lite", "rendered_in=Preview Full",
-                            f"optimizer=in-app C++ fit (LiteFit.cpp), LIVEWDF_LITE_DIRECT={setting}", f"shape={','.join(json.load(open(newp))['layer_pattern'])}",
+                            f"optimizer=in-app C++ fit (LiteFit.cpp), LIVEWDF_LITE_DIRECT={setting}", f"shape={','.join(json.load(open(newp)).get('layer_pattern', ['sidechain']))}",
                             "started_from=scratch" if kind != "power" else "started_from=shipped", f"loss_settings=RECIPE[{kind}] direct {setting}",
                             "fitter_file=plugin/source/LiteFit.cpp (in-app C++ fitter)", f"fitter_sha1={os.path.basename(os.path.dirname(bench))[:8]}",
                             f"command_or_log={newp[:-5]}.log", f"machine=laptop, {AT_ONCE} fits at once, {THREADS} threads, {' '.join(PREFIX)}", f"note=fitbench {tag}, in-app C++")

@@ -209,6 +209,8 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
         layer.overshootBeta = number(value["overshoot_beta"], 0.f);
         layer.outputGain = number(value["output_gain"], 1.f);
         layer.clipShape = number(value["clip_shape"], 1.f);
+        layer.clipKnee = number(value["clip_knee"], 1.f);
+        layer.tabulateKnee();
         layer.clipGateThreshold = number(value["clip_gate_threshold"], .55f);
         layer.clipGateSharpness = number(value["clip_gate_sharpness"], 6.f);
         layer.textureAmount = number(value["texture_amount"], 0.f);

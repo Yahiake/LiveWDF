@@ -15,9 +15,30 @@ struct PoolRender {
     std::vector<std::int64_t> starts;
     std::string dead;  // controls with no effect, dropped
 };
-// callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them
+// A training list's piece: 16384 samples from start in its signal (0 the v3 signal, 1 the owner's take 143950), at row of the pool's knob table.
+struct ListPiece {
+    int source = 0, row = 0;
+    std::int64_t start = 0;
+};
+// callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; a list renders only its pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
-                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error);
+                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,
+                const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {});
+
+// One render of `samples` through a document (Full, Preview, settled) at a row of knob positions, one per id.
+struct RenderJob {
+    const wdf::LiveWDFDocument* document;
+    std::vector<double> row;
+    const float* in;
+    float* out;
+};
+bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
+                const std::atomic<bool>& cancel);
+
+// prepareLite's dynamics devices (LiteFitDynamics.cpp)
+Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
+                           bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                           const std::function<void(const std::string&)>& log);
 
 // prepareLite for the bench: callTimers as above, and the fit's log
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
