@@ -300,6 +300,7 @@ Setting setting(Kind kind) {
             } else if (item.compare(0, eq, "clip") == 0) {
                 s.plainClip = item.compare(eq + 1, std::string::npos, "plain") == 0;
                 s.envBlock = item.compare(eq + 1, 5, "block") == 0 ? std::atoi(item.c_str() + eq + 6) : 0;
+                s.table = item.compare(eq + 1, 5, "table") == 0 ? std::atoi(item.c_str() + eq + 6) : 0;
             } else if (item.compare(0, eq, "taps") == 0) {
                 s.taps = std::atoi(item.c_str() + eq + 1);
             }

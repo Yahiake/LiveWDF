@@ -62,7 +62,7 @@ struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
     std::vector<int> sections;
-    int points = 0, taps = 0, envBlock = 0;  // clip=block16: envelopes once per 16-sample block, held; clip=plain: no envelope rows
+    int points = 0, taps = 0, envBlock = 0, table = 0;  // clip=table16: every clip a 16-segment linear table  // clip=block16: envelopes once per 16-sample block, held; clip=plain: no envelope rows
     bool plainClip = false;
 };
 Setting setting(Kind kind);
@@ -86,7 +86,7 @@ struct Model {
     int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
     std::vector<int> sectionCount;  // per layer: the sections it plays, its first ones; the rest stay flat
     int tapCount;  // the newest FIR taps it plays
-    int envBlock = 0;
+    int envBlock = 0, tableN = 0;
     bool plainClip = false;
     bool knobWarp = false, biasEnv = true, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
@@ -94,7 +94,7 @@ struct Model {
     std::vector<double> theta;
     struct Layer {
         int freq = -1, gain = -1, q = -1, eq = -1, level = -1, out = -1, mix = -1, in = -1, over = -1, bias = -1;
-        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1, kclip = -1, knee = -1;
+        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1, kclip = -1, knee = -1, table = -1;
         double unit = 1;  // rect: its thresholds' unit, the stage's measured input RMS, so they move apart from the knee
     };
     std::vector<Layer> layer;

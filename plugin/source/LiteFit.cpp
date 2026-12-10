@@ -44,6 +44,7 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 12 + 5 * (signals + maxKnobs), maxLayers = 7;
+constexpr double tableRange = 4, wCurvature = 1e-3;  // the table clip's knots span [-range, range], linear between them and past the ends
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
 constexpr int lanes = 8;  // a ymm register, two NEON registers
@@ -895,7 +896,59 @@ struct Pack {
         const V un = expv(lu * n), L = logv(1.0 + un), w = un / (1.0 + un);
         return {expv(L * (-1 / n)), w / u, (L * (1 / n) - w * lu) * (1 / n)};
     }
+    // the table clip at u, per lane: the knots' value, slope over u, segment and place in it
+    LITEFIT_HOT V tableAt(int l, V u, V* slope = nullptr, int* seg = nullptr, double* frac = nullptr) const {
+        const int n = s.m->tableN;
+        const double h = n / (2 * tableRange), *v = s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table;
+        V y;
+        for (int i = 0; i < lanes; i++) {
+            const double q = (u.a[i] + tableRange) * h;
+            const int k = std::clamp(static_cast<int>(std::floor(q)), 0, n - 1);
+            y.a[i] = v[k] + (v[k + 1] - v[k]) * (q - k);
+            if (slope)
+                slope->a[i] = (v[k + 1] - v[k]) * h, seg[i] = k, frac[i] = q - k;
+        }
+        return y;
+    }
+    LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
+        const V p0 = drive(l), p9 = level(l), p10 = bias(l), zero = tableAt(l, p10);
+        for (int t = 0; t < N; t++)
+            store(at(out, t), (tableAt(l, load(at(w.s[l][0], t)) * p0 + p10) - zero) * p9);
+    }
+    LITEFIT_HOT void tableBackward(int l, bool first) {
+        const V p0 = drive(l), p9 = level(l), p10 = bias(l), zero = tableAt(l, p10);
+        V acc0, acc9, acc10, rest, slope;
+        int seg[lanes];
+        double frac[lanes];
+        for (int t = from; t < N; t++) {
+            const V x = load(at(w.s[l][0], t)), go = load(at(w.g, t)), gy = go * p9;
+            const V y = tableAt(l, x * p0 + p10, &slope, seg, frac);
+            acc9 += go * (y - zero);
+            rest += gy;
+            for (int i = 0; i < lanes; i++) {
+                ln[i].gp[l][11 + seg[i]] += gy.a[i] * (1 - frac[i]);
+                ln[i].gp[l][12 + seg[i]] += gy.a[i] * frac[i];
+            }
+            acc0 += gy * slope * x;
+            acc10 += gy * slope;
+            store(at(w.g, t), gy * slope * p0);
+            for (int k = 0; first && k < signals; k++)
+                store(at(w.gc[k], t), V{});
+        }
+        tableAt(l, p10, &slope, seg, frac);
+        acc10 -= rest * slope;
+        for (int i = 0; i < lanes; i++) {
+            Lane& a = ln[i];
+            a.gp[l][11 + seg[i]] -= rest.a[i] * (1 - frac[i]);
+            a.gp[l][12 + seg[i]] -= rest.a[i] * frac[i];
+            const double e0 = std::exp(a.kc[l][0]), e2 = std::exp(a.kc[l][2]);
+            a.gkc[l][0] += acc0.a[i] * s.p[l][0] * e0; a.gkc[l][1] += acc10.a[i]; a.gkc[l][2] += acc9.a[i] * s.p[l][9] * e2;
+            a.gp[l][0] += acc0.a[i] * e0; a.gp[l][9] += acc9.a[i] * e2; a.gp[l][10] += acc10.a[i];
+        }
+    }
     LITEFIT_HOT void clipForward(int l, std::vector<float>& out) {
+        if (s.m->tableN)
+            return tableForward(l, out);
         const int nc = signals + s.nk;
         const double* p = s.p[l];
         const double* m = p + 11;
@@ -1025,6 +1078,8 @@ struct Pack {
         }
     }
     LITEFIT_HOT void clipBackward(int l, bool first) {
+        if (s.m->tableN)
+            return tableBackward(l, first);
         const int nc = signals + s.nk;
         const double* p = s.p[l];
         const double* m = p + 11;
@@ -1377,7 +1432,7 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
             for (int j = 0; j < kernelSize; j++)
                 acc.g[static_cast<size_t>(at.taps + j)] += a.gtaps[j];
         } else {
-            for (int i = 0; i < 11 + 5 * (signals + s.nk); i++)
+            for (int i = 0; i < std::max(11 + 5 * (signals + s.nk), 12 + m.tableN); i++)
                 acc.gp[l][i] += a.gp[l][i];
             acc.gp[l][kneeAt] += a.gp[l][kneeAt];
             for (int c = 0; at.kclip >= 0 && c < 3; c++) {
@@ -1453,7 +1508,9 @@ void sharedChain(const Shared& s, Acc& acc) {
             glg += gp[7]; gla += gp[8]; gog += gp[9];
             g[at.bias] += gp[10] * d[10];
             g[at.knee] += gp[kneeAt] * d[11];
-            for (int j = 0; j < 5; j++)
+            for (int j = 0; at.table >= 0 && j <= m.tableN; j++)
+                g[at.table + j] += gp[11 + j];
+            for (int j = 0; j < 5 && at.table < 0; j++)
                 for (int k = 0; k < nc; k++) {
                     const double t = std::tanh(m.theta[static_cast<size_t>(at.mix + j * nc + k)]);
                     if ((k < signals || j == 0 || !pruned) && (j != 4 || m.biasEnv) && !m.plainClip)
@@ -1680,7 +1737,7 @@ public:
             addPhase(4, since);
         });
         long long since = nowNs();
-        double loss = lateTap(m, accs[0].g);
+        double loss = lateTap(m, accs[0].g) + tableCurvature(m, accs[0].g);
         for (const double l : losses)
             loss += l;
         if (gradient) {
@@ -1746,6 +1803,19 @@ private:
                     scale * 2 * taps[j] * (energy > 1e-8 ? (weight(j) * energy - late) / (energy * energy) : weight(j) / 1e-8);
         }
         return scale * total;
+    }
+
+    // the table clip's knots stay a smooth curve: their squared second differences, small against the loss
+    static double tableCurvature(const Model& m, std::vector<double>& g) {
+        double total = 0;
+        for (const auto& at : m.layer)
+            for (int j = 1; at.table >= 0 && j < m.tableN; j++) {
+                const double* v = m.theta.data() + at.table, d2 = v[j - 1] - 2 * v[j] + v[j + 1];
+                total += wCurvature * d2 * d2;
+                for (int o = -1; o <= 1; o++)
+                    g[static_cast<size_t>(at.table + j + o)] += wCurvature * 2 * d2 * (o ? 1 : -2);
+            }
+        return total;
     }
 
     Recipe r_;
@@ -1996,6 +2066,8 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (mode == rect)
             json += ", \"rect\": " + list(6, [&](int i) { return number(s.p[l][i]); });
+        if (at.table >= 0)
+            json += ", \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
         if (at.kclip >= 0)
             json += ", \"knob_clip\": {\"knob\": " + std::to_string(clipKnob) + ", \"curve\": " +
                 list(3, [&](int c) { return list(maxCurve, [&](int i) { return number(th(at.kclip + c * maxCurve + i)); }); }) + "}";
@@ -2153,7 +2225,8 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         shape = plan.layers.empty() ? shape : plan.layers;
         if (shape.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
             || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })
-            || std::ranges::any_of(plan.sections, [](int n) { return n < 1 || n > sections; }) || plan.taps < 0 || plan.taps > kernelSize) {
+            || std::ranges::any_of(plan.sections, [](int n) { return n < 1 || n > sections; }) || plan.taps < 0 || plan.taps > kernelSize
+            || plan.table == 1 || plan.table < 0 || plan.table > 32) {
             result.message = "the setting's layers or points are out of range";
             return result;
         }
@@ -2165,7 +2238,15 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             m.tapCount = plan.taps ? plan.taps : kernelSize;
             m.envBlock = plan.envBlock;
             m.plainClip = plan.plainClip;
-            m.biasEnv = m.biasEnv && !m.plainClip;
+            m.tableN = plan.table;
+            m.biasEnv = m.biasEnv && !m.plainClip && !m.tableN;
+            for (size_t l = 0; l < layers.size() && m.tableN; l++)
+                if (m.pattern[l] == clip) {  // its knots start on the rational curve u / (1 + |u|)
+                    m.layer[l].table = static_cast<int>(m.theta.size());
+                    m.names.emplace_back("layers." + std::to_string(l) + ".clip_table", m.layer[l].table);
+                    for (int j = 0; j <= m.tableN; j++)
+                        m.theta.push_back(tableRange * (2.0 * j / m.tableN - 1) / (1 + tableRange * std::abs(2.0 * j / m.tableN - 1)));
+                }
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
                 if (m.pattern[l] == biquad && !plan.sections.empty())
                     m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];
