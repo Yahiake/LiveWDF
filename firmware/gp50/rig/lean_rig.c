@@ -34,7 +34,7 @@ float lite_expf(float x);               /* the maths' copy in code RAM (build.py
 #define RIG_VOLTS (15.848932f * 1.26f / 0.8706f)
 
 typedef struct {
-    uint8_t model, on, engine, ready, knob[LEAN_KNOBS];
+    uint8_t model, on, engine, ready, warm, knob[LEAN_KNOBS];   /* warm: new data, one silent block still to run */
     uint16_t knob_new;                    /* bit k: knob k changed */
     float gain;
     uint32_t bytes, received, last, worst;
@@ -142,7 +142,7 @@ static void slot_knobs(rig_slot *s)
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
 /* quiet: held, or a slot's whole knob setup (a load's) has not run yet: a setup lands on a muted block, never on top of a
  * playing rig, so a load's first live block costs what the slots cost */
-static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed, knobbed, quiet; uint32_t knob_cycles; } run;
+static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed, knobbed, warmed, quiet; uint32_t knob_cycles; } run;
 
 /* the slots in signal order from run.at up to the first in stop or the end */
 GP5_CODE_RAM static void rig_slots(uint16_t stop)
@@ -158,6 +158,15 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
             run.knob_cycles = GP5_CYCLE_COUNT() - t0;
             GP5_LAT_EXTRA[46u + run.quiet]++;
 #endif
+        }
+        if (run.quiet && s->warm && s->ready && !s->knob_new && !run.warmed) {
+            /* a new device's first block runs muted, on silence: on the pedal a first block cost 2.5x the steady one
+             * (Phase 90 60.6k against 23.7k), the emulator shows nothing */
+            static float hush[GP5_BLOCK];
+            memset(hush, 0, sizeof hush);
+            if (s->engine == LEAN_ENGINE_LITE) lite_player_process(s->lite, hush, (int)GP5_BLOCK);
+            if (s->engine == LEAN_ENGINE_MOD) mod_player_process(s->mod, hush, (int)GP5_BLOCK, rig_mod_signals);
+            s->warm = 0, run.warmed = 1;
         }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || run.quiet) { s->last = 0; continue; }
         if (s->engine == LEAN_ENGINE_LITE && rig_order[run.at] == LEAN_WAH)
@@ -184,8 +193,8 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
 static int rig_front(const float *in)
 {
     for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
-    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.quiet = rig_hold;
-    for (unsigned s = 0; s < LEAN_SLOTS; s++) run.quiet |= rig[s].ready && rig[s].knob_new == 0xFFFFu;
+    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.warmed = 0, run.quiet = rig_hold;
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) run.quiet |= rig[s].ready && (rig[s].knob_new == 0xFFFFu || rig[s].warm);
     rig_slots(rig_ctl);
     return run.at < LEAN_SLOTS;
 }
@@ -196,7 +205,7 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
     if (run.at < LEAN_SLOTS) memcpy(run.x, y, sizeof run.x);
     for (; run.at < LEAN_SLOTS && rig_ctl >> rig_order[run.at] & 1u; run.at++) {
         rig_slot *s = &rig[rig_order[run.at]];
-        s->knob_new = 0, s->last = 0;
+        s->knob_new = 0, s->warm = 0, s->last = 0;
         if (s->engine == LEAN_ENGINE_LITE && s->model != LEAN_NO_MODEL && s->on && !run.cabbed) run.out_gain = s->gain;
     }
     rig_slots(0);
@@ -301,7 +310,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         gp5_yield();
         int ready = s->received == s->bytes && blob_check(s, arena);
         gp5_hold();                                 /* ready last: the block may run the slot from here */
-        s->knob_new = ready ? 0xFFFFu : 0u, s->ready = (uint8_t)ready;
+        s->knob_new = ready ? 0xFFFFu : 0u, s->warm = (uint8_t)ready, s->ready = (uint8_t)ready;
         gp5_release();
         if (!s->ready) gp5_log("rig: slot %u model %u refused (%u of %u bytes)", slot, s->model, (unsigned)s->received, (unsigned)s->bytes);
     } else if (cmd == LEAN_CMD_SLOT && n >= 12u + LEAN_KNOBS) {
