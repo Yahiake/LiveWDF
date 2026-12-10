@@ -38,13 +38,11 @@
 #include <thread>
 #if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
 #include <immintrin.h>
-// AVX2 for this file's own code only: the library code included above stays baseline, so the copies the linker shares
-// between this object and LiteFit.cpp's never need AVX2
-#if defined(__clang__)
-#pragma clang attribute push(__attribute__((target("avx2,fma"))), apply_to = function)
+// AVX2 on the lane kernels only: library code they instantiate and implicit members stay baseline, so the copies the linker
+// shares between this object and LiteFit.cpp's never need AVX2 (a file-wide -mavx2 or target pragma leaked into them)
+#define LITEFIT_HOT __attribute__((target("avx2,fma")))
 #else
-#pragma GCC target("avx2,fma")
-#endif
+#define LITEFIT_HOT
 #endif
 
 namespace livewdf::litefit {
@@ -166,7 +164,7 @@ inline void store(float* p, V v) { std::memcpy(p, &v.a, sizeof v.a); }
 inline V atLeast(V x, double lo) { return {x.a > static_cast<float>(lo) ? x.a : Lanes{} + static_cast<float>(lo)}; }
 inline V above(V x, double edge, V g) { return {x.a > static_cast<float>(edge) ? g.a : Lanes{}}; }
 #if defined(LIVEWDF_HAS_AVX2_KERNELS)
-inline V root(V x) { return {_mm256_sqrt_ps(x.a)}; }
+LITEFIT_HOT inline V root(V x) { return {_mm256_sqrt_ps(x.a)}; }
 #else
 inline V root(V x) { for (int i = 0; i < lanes; i++) x.a[i] = std::sqrt(x.a[i]); return x; }
 #endif
@@ -368,7 +366,7 @@ template <typename T> struct RealFft {
             si[static_cast<size_t>(k)] = static_cast<float>(-std::sin(2 * pi * k / n));
         }
     }
-    void complexFft(float sign) {  // sign -1: the inverse direction, unscaled
+    LITEFIT_HOT void complexFft(float sign) {  // sign -1: the inverse direction, unscaled
         for (int i = 0; i < h; i++)
             if (const int j = rev[static_cast<size_t>(i)]; j > i) {
                 std::swap(re[static_cast<size_t>(i)], re[static_cast<size_t>(j)]);
@@ -385,7 +383,7 @@ template <typename T> struct RealFft {
                 }
             }
     }
-    void forward(T* io) {
+    LITEFIT_HOT void forward(T* io) {
         for (int k = 0; k < h; k++) {
             re[static_cast<size_t>(k)] = io[2 * k];
             im[static_cast<size_t>(k)] = io[2 * k + 1];
@@ -399,7 +397,7 @@ template <typename T> struct RealFft {
             io[2 * k + 1] = ei + c * oi + d * or_;
         }
     }
-    void inverse(T* io) {
+    LITEFIT_HOT void inverse(T* io) {
         for (int k = 0; k < h; k++) {
             const T xr = io[2 * k], xi = io[2 * k + 1], yr = io[2 * (h - k)], yi = -io[2 * (h - k) + 1];
             const T er = .5f * (xr + yr), ei = .5f * (xi + yi), dr = .5f * (xr - yr), di = .5f * (xi - yi);
@@ -471,7 +469,7 @@ struct Stft {
             gAudio[reflect(i - n / 2)] += pad[static_cast<size_t>(i)];
     }
     // power() of every lane of lane-interleaved audio, as [lane][frame][bin]
-    void powerLanes(const float* audio, double* out) {
+    LITEFIT_HOT void powerLanes(const float* audio, double* out) {
         if (!wide) {
             wide = std::make_unique<RealFft<V>>(std::countr_zero(static_cast<unsigned>(n)));
             wideSpectrum.resize(static_cast<size_t>(n + 2));
@@ -492,7 +490,7 @@ struct Stft {
         }
     }
     // adjoint() of powerLanes: the gradient by power [lane][frame][bin], added onto lane-interleaved gAudio
-    void adjointLanes(const double* gPower, float* gAudio) {
+    LITEFIT_HOT void adjointLanes(const double* gPower, float* gAudio) {
         std::fill(widePad.begin(), widePad.end(), V{});
         for (int f = 0; f < frames; f++) {
             for (int k = 0; k < bins; k++) {
@@ -668,7 +666,7 @@ struct Pack {
     float* at(std::vector<float>& v, int t) const { return v.data() + static_cast<size_t>(t) * lanes; }
     const float* at(const std::vector<float>& v, int t) const { return v.data() + static_cast<size_t>(t) * lanes; }
 
-    void controls() {
+    LITEFIT_HOT void controls() {
         V s0, s1, s2;
         for (int t = 0; t < N; t++) {
             const V x = load(at(w.x, t)), ax = root(x * x + 1e-6);
@@ -680,7 +678,7 @@ struct Pack {
     }
     V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l]; }); }
     V coef(int l, int sec, int c) const { return gather([&](int i) { return ln[i].coef[l][sec][c]; }); }
-    void biquadForward(int l, std::vector<float>& out) {
+    LITEFIT_HOT void biquadForward(int l, std::vector<float>& out) {
         for (int sec = 0; sec < sections; sec++) {
             const V b0 = coef(l, sec, 0), b1 = coef(l, sec, 1), b2 = coef(l, sec, 2), a1 = coef(l, sec, 3), a2 = coef(l, sec, 4);
             V x1, x2, y1, y2;
@@ -695,7 +693,7 @@ struct Pack {
             store(at(out, t), load(at(w.s[l][sections], t)) * sc);
     }
     // kfir and fir: the causal 32-tap convolution (into w.d), times the branch and output gains
-    void convForward(int l, std::vector<float>& out) {
+    LITEFIT_HOT void convForward(int l, std::vector<float>& out) {
         V tp[kernelSize];
         for (int j = 0; j < kernelSize; j++)
             tp[j] = gather([&](int i) { return ln[i].taps[j]; });
@@ -709,7 +707,7 @@ struct Pack {
         }
     }
     V base(int l, int j) const { return gather([&](int i) { return ln[i].base[l][j]; }); }
-    void clipForward(int l, std::vector<float>& out) {
+    LITEFIT_HOT void clipForward(int l, std::vector<float>& out) {
         const int nc = signals + s.nk;
         const double* p = s.p[l];
         const double* m = p + 11;
@@ -737,7 +735,7 @@ struct Pack {
         }
     }
 
-    void biquadBackward(int l, bool needInputGradient) {
+    LITEFIT_HOT void biquadBackward(int l, bool needInputGradient) {
         {
             const V sc = scale(l);
             V acc;
@@ -779,7 +777,7 @@ struct Pack {
             }
         }
     }
-    void convBackward(int l) {
+    LITEFIT_HOT void convBackward(int l) {
         V tp[kernelSize], gt[kernelSize], ga;
         for (int j = 0; j < kernelSize; j++)
             tp[j] = gather([&](int i) { return ln[i].taps[j]; });
@@ -804,7 +802,7 @@ struct Pack {
                 ln[i].gtaps[j] += gt[j].a[i];
         }
     }
-    void clipBackward(int l, bool first) {
+    LITEFIT_HOT void clipBackward(int l, bool first) {
         const int nc = signals + s.nk;
         const double* p = s.p[l];
         const double* m = p + 11;
@@ -894,7 +892,7 @@ struct Pack {
             }
         }
     }
-    void controlsBackward(double gctl[4]) {
+    LITEFIT_HOT void controlsBackward(double gctl[4]) {
         const double al[3] = {s.la, s.fa, s.sa};
         V u0, u1, u2, da[3], dg;
         for (int t = N - 1; t >= from; t--) {
@@ -917,7 +915,7 @@ struct Pack {
     }
 
     // the objective on the scored part, its gradient into w.g (zero over the lead-in); the pack's share of the loss
-    double loss(const Batch& b, const Row* rows, const Target* tg, int R) {
+    LITEFIT_HOT double loss(const Batch& b, const Row* rows, const Target* tg, int R) {
         const int nch = b.chunks, lead = N - nch * chunk;
         std::fill(w.g.begin(), w.g.begin() + static_cast<std::ptrdiff_t>(lead) * lanes, 0.0f);
         double total = 0;
@@ -1024,7 +1022,7 @@ struct Pack {
     }
 
     // the model over the pack's pieces; with a batch also the loss and every gradient
-    double run(const Pool& pool, const int* pieces, const Batch* b, int slot0, int R, double gctl[4]) {
+    LITEFIT_HOT double run(const Pool& pool, const int* pieces, const Batch* b, int slot0, int R, double gctl[4]) {
         const size_t L = static_cast<size_t>(pool.length);
         long long since = nowNs();
         for (int i = 0; i < lanes; i++) {
@@ -2270,6 +2268,3 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 }
 
 }
-#if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS) && defined(__clang__)
-#pragma clang attribute pop
-#endif
