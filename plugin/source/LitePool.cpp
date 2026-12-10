@@ -17,11 +17,12 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <sstream>
 #include <thread>
 
 namespace livewdf::litefit {
 namespace {
-constexpr int piece = 32768, leadIn = 8192, probe = leadIn + 48000, block = 128, poolPieces = 1600;
+constexpr int piece = 32768, listLength = 16384, leadIn = 8192, probe = leadIn + 48000, block = 128, poolPieces = 1600;
 constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
 constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, poolShare = .15;
 constexpr std::uint32_t knobSeed = 1, levelSeed = 2, startSeed = 3;
@@ -130,7 +131,8 @@ struct PoolWorker {
 };
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
-                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const Setting* only) {
+                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
+                const std::vector<float>& take) {
     wdf::LiveWDFDocument doc = document;
     doc.powerAmpProfile.clear();
     doc.profileSections.clear();
@@ -274,30 +276,30 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             if (all[j].isSwitch)
                 positions[i][j] = all[j].defaultValue;
     }
-    result.starts.resize(n);
     std::vector<float> x;
-    x.reserve(n * piece);
-    for (auto& at : result.starts) {
-        at = startRng.integers(0, std::ssize(signal) - piece);
-        x.insert(x.end(), signal.begin() + at, signal.begin() + at + piece);
-    }
     int length = piece;
-    if (only && section != Section::power) {  // only the pieces the fit trains on, each its last `length` samples
-        const Setting& set = *only;
-        Pool inputs;
-        inputs.input = std::move(x);
-        length = std::min(set.length, piece);
-        std::vector<std::vector<double>> listed;
-        std::vector<std::int64_t> starts;
-        for (const int i : trainingPieces(inputs, set.pool)) {
-            const auto at = inputs.input.begin() + static_cast<std::ptrdiff_t>(i) * piece;
-            x.insert(x.end(), at + piece - length, at + piece);
-            listed.push_back(positions[static_cast<size_t>(i)]);
-            starts.push_back(result.starts[static_cast<size_t>(i)] + piece - length);
+    if (list.empty()) {
+        result.starts.resize(n);
+        x.reserve(n * piece);
+        for (auto& at : result.starts) {
+            at = startRng.integers(0, std::ssize(signal) - piece);
+            x.insert(x.end(), signal.begin() + at, signal.begin() + at + piece);
         }
-        jobs -= n - listed.size();
+    } else {  // only the listed pieces, each from its own start in its own signal at its row of the knob table
+        length = listLength;
+        std::vector<std::vector<double>> listed;
+        for (const auto& p : list) {
+            const auto& from = p.source ? take : signal;
+            if (p.start < 0 || p.start + length > std::ssize(from) || p.row < 0 || static_cast<size_t>(p.row) >= n) {
+                error = "the training list does not fit its signals";
+                return false;
+            }
+            x.insert(x.end(), from.begin() + p.start, from.begin() + p.start + length);
+            listed.push_back(positions[static_cast<size_t>(p.row)]);
+            result.starts.push_back(p.start);
+        }
+        jobs = static_cast<size_t>(renders) * (list.size() + 1 + 2 * all.size());
         positions = std::move(listed);
-        result.starts = std::move(starts);
     }
     std::vector<float> y;
     if ((section == Section::power && !start(0.f)) || !render(positions, x, y, length))
@@ -305,19 +307,20 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
         x = std::move(y);
         std::vector<size_t> silent;  // gen_pool -nonsilent: pieces the preamp leaves below -100 dB
-        for (size_t i = 0; i < n; ++i) {
+        const size_t L = static_cast<size_t>(length);
+        for (size_t i = 0; i < positions.size(); ++i) {
             double sum = 0;
-            for (int t = leadIn; t < piece; ++t)
-                sum += static_cast<double>(x[i * piece + static_cast<size_t>(t)]) * x[i * piece + static_cast<size_t>(t)];
-            if (10 * std::log10(sum / (piece - leadIn) + 1e-30) < silentDb)
+            for (size_t t = leadIn; t < L; ++t)
+                sum += static_cast<double>(x[i * L + t]) * x[i * L + t];
+            if (10 * std::log10(sum / static_cast<double>(L - leadIn) + 1e-30) < silentDb)
                 silent.push_back(i);
         }
         for (auto it = silent.rbegin(); it != silent.rend(); ++it) {
-            x.erase(x.begin() + static_cast<std::ptrdiff_t>(*it * piece), x.begin() + static_cast<std::ptrdiff_t>((*it + 1) * piece));
+            x.erase(x.begin() + static_cast<std::ptrdiff_t>(*it * L), x.begin() + static_cast<std::ptrdiff_t>((*it + 1) * L));
             positions.erase(positions.begin() + static_cast<std::ptrdiff_t>(*it));
             result.starts.erase(result.starts.begin() + static_cast<std::ptrdiff_t>(*it));
         }
-        if (!start(1.f) || !render(positions, x, y, piece))
+        if (!start(1.f) || !render(positions, x, y, length))
             return false;
     }
     if (!std::ranges::all_of(y, [](float v) { return std::isfinite(v); })) {
@@ -409,23 +412,41 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end())
             part.properties["select"] = std::to_string(throwAt->second);
 
-    std::vector<float> signal;
-    for (int i = 0; i < FactoryImpulseData::namedResourceListSize; ++i)
-        if (std::string_view(FactoryImpulseData::originalFilenames[i]) == "nam-v3-training-signal.flac") {
-            int size = 0;
-            const auto* data = FactoryImpulseData::getNamedResource(FactoryImpulseData::namedResourceList[i], size);
-            std::unique_ptr<juce::AudioFormatReader> reader(
-                juce::FlacAudioFormat().createReaderFor(new juce::MemoryInputStream(data, static_cast<size_t>(size), false), true));
-            if (reader && reader->sampleRate == 48000) {
-                signal.resize(static_cast<size_t>(reader->lengthInSamples));
-                float* channel = signal.data();
-                reader->read(&channel, 1, 0, static_cast<int>(signal.size()));
+    const auto resource = [](std::string_view name) {
+        for (int i = 0; i < FactoryImpulseData::namedResourceListSize; ++i)
+            if (FactoryImpulseData::originalFilenames[i] == name) {
+                int size = 0;
+                const auto* data = FactoryImpulseData::getNamedResource(FactoryImpulseData::namedResourceList[i], size);
+                return std::string(data, static_cast<size_t>(size));
             }
+        return std::string();
+    };
+    const auto flac = [&](std::string_view name) {
+        const auto data = resource(name);
+        std::vector<float> samples;
+        std::unique_ptr<juce::AudioFormatReader> reader(juce::FlacAudioFormat().createReaderFor(new juce::MemoryInputStream(data.data(), data.size(), false), true));
+        if (reader && reader->sampleRate == 48000) {
+            samples.resize(static_cast<size_t>(reader->lengthInSamples));
+            float* channel = samples.data();
+            reader->read(&channel, 1, 0, static_cast<int>(samples.size()));
         }
+        return samples;
+    };
+    std::vector<float> signal = flac("nam-v3-training-signal.flac"), take;
     if (signal.empty()) {
         result.message = "the training signal is missing";
         return result;
     }
+    // the kind's training list (fit experiments: LIVEWDF_LITE_LIST=<file>), lines of "signal start row"
+    static const char* listName[] = {"drive", "eq", "preamp", "power"};
+    const char* listFile = std::getenv("LIVEWDF_LITE_LIST");
+    std::istringstream text(listFile ? juce::File(listFile).loadFileAsString().toStdString()
+                                     : resource(std::string("lite-list-") + listName[static_cast<int>(kind->second)] + ".txt"));
+    std::vector<ListPiece> list;
+    for (ListPiece p; text >> p.source >> p.start >> p.row;)
+        list.push_back(p);
+    if (std::ranges::any_of(list, &ListPiece::source))
+        take = flac("livewdf-take-143950-di.flac");
     PoolRender rendered;
     const Section part = kind->second == Kind::power ? Section::power : kind->second == Kind::preamp ? Section::preamp : Section::device;
     // fit experiments: LIVEWDF_LITE_POOL=<file> renders the pool once into the file and reads it back on later runs
@@ -451,9 +472,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return stream.good();
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
-    } else if (const Setting set = setting(kind->second);
-               !renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
-                           result.message, &set)) {
+    } else if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+                           result.message, list, take)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
     } else if (cached) {

@@ -58,8 +58,7 @@ struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
 };
 Setting setting(Kind kind);
-// The pool pieces a direct fit trains on: `count` of them spread evenly over input level, from the input alone, so the same
-// pieces for every device; Prepare Lite renders only these.
+// The pool pieces a direct fit trains on: a rendered training list whole, else `count` pieces spread evenly over input level.
 std::vector<int> trainingPieces(const Pool& pool, int count);
 
 // The fitted profile; start is the shipped profile a power fit continues from. Empty profile when cancelled.
