@@ -2434,7 +2434,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     }
                 report("drive start", 5 * unit);
                 stage("start grid", 0, best);
-                {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
+                {  // fastfit.fit polarity: the loudest quarter of the pieces, at the best of the few lags the Lite's filters move its output by
                     const auto out = kernel.forward(model, pool, pieces, chunk);
                     std::vector<double> power;
                     for (const int piece : pieces) {
@@ -2450,7 +2450,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     const size_t lo = static_cast<size_t>(at);
                     const double quantile = sorted[lo] + (lo + 1 < sorted.size() ? (sorted[lo + 1] - sorted[lo]) * frac : 0);
                     double strongest = 0;
-                    for (int lag = -32; lag <= 32; lag++) {
+                    for (int lag = -4; lag <= 4; lag++) {
                         double sum = 0;
                         for (size_t j = 0; j < pieces.size(); j++) {
                             if (power[j] < quantile)
