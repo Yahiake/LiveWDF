@@ -9,6 +9,11 @@
 #include "../../../embedded/lite_player.h"
 #include "../../../embedded/mod_player.h"
 
+#ifndef GP5_HOST
+float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took
+                                           26k cycles of a block */
+#define expf lite_expf
+#endif
 #if GP5_BLOCK <= 32
 #define LEAN_STATUS_RAM GP5_CODE_RAM    /* from flash a status reply holds the main loop past what a 32-sample block leaves free */
 #else
@@ -110,7 +115,7 @@ static void cab_step(const float *table, unsigned n, uint8_t knob, float *to)
     for (unsigned i = 0; i < n; i++) to[i] = a[i] + f * (b[i] - a[i]);
 }
 
-static void cab_mix(const uint8_t *knob)                     /* transparency's mix, tightness's all-passes */
+GP5_CODE_RAM static void cab_mix(const uint8_t *knob)        /* transparency's mix, tightness's all-passes */
 {
     unsigned n = 1u + 2u * cab_sections;
     cab_step(cab_blob + 3u * cab_sections, n, knob[1], cab_to);
@@ -125,12 +130,12 @@ static void slot_knobs(rig_slot *s)
     if (s->engine == LEAN_ENGINE_MOD && s->mod)
         for (unsigned k = 0; k < LEAN_KNOBS; k++)
             if (s->knob_new >> k & 1u) mod_player_set_knob(s->mod, (int)k, (float)s->knob[k] / 255.0f);
-    if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob);
-    if (s->engine == LEAN_ENGINE_GATE) gate_at = 1e-5f * powf(10.0f, 3.0f * (float)s->knob[0] / 255.0f);   /* -100..-40 dB of a volt */
+    if (s->engine == LEAN_ENGINE_CAB) s->gain = expf(((float)s->knob[0] - 128.0f) * (12.0f / 128.0f * 0.115129255f)), cab_mix(s->knob);
+    if (s->engine == LEAN_ENGINE_GATE) gate_at = 1e-5f * expf((float)s->knob[0] * (3.0f / 255.0f * 2.30258509f));   /* -100..-40 dB of a volt */
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
-static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed; } run;
+static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed, knobbed; } run;
 
 /* the slots in signal order from run.at up to the first in stop or the end */
 GP5_CODE_RAM static void rig_slots(uint16_t stop)
@@ -138,8 +143,17 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
     for (; run.at < LEAN_SLOTS && !(stop >> rig_order[run.at] & 1u); run.at++) {
         rig_slot *s = &rig[rig_order[run.at]];
         uint32_t t0 = GP5_CYCLE_COUNT();
+        if (s->knob_new && s->ready && !run.knobbed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
+            slot_knobs(s);
+            if (s->engine == LEAN_ENGINE_LITE) lite_player_process(s->lite, run.x, 0);   /* its layers follow the knobs now */
+            s->knob_new = 0, run.knobbed = 1;
+#ifdef GP5_LATE_LATCH
+            uint32_t tk = GP5_CYCLE_COUNT() - t0;
+            if (tk > GP5_LAT_EXTRA[24u + rig_order[run.at]]) GP5_LAT_EXTRA[24u + rig_order[run.at]] = tk;
+            GP5_LAT_EXTRA[36u + !rig_hold]++;
+#endif
+        }
         if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || rig_hold) { s->last = 0; continue; }
-        if (s->knob_new) { slot_knobs(s); s->knob_new = 0; }
         if (s->engine == LEAN_ENGINE_LITE && rig_order[run.at] == LEAN_WAH)
             for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] *= pedal_gain;   /* the treadle rides this slot: gain here, the wah curve in the player */
         switch (s->engine) {
@@ -164,7 +178,7 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
 static int rig_front(const float *in)
 {
     for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
-    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0;
+    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0;
     rig_slots(rig_ctl);
     return run.at < LEAN_SLOTS;
 }
@@ -180,6 +194,14 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
     }
     rig_slots(0);
     if (run.total > rig_total_worst) rig_total_worst = run.total;
+#ifdef GP5_LATE_LATCH
+    static unsigned after;                         /* blocks since the hold dropped: the worst first and second for the latch */
+    after = rig_hold ? 0u : after < 3u ? after + 1u : after;
+    if ((after == 1u || after == 2u) && run.total > GP5_LAT_EXTRA[37u + after]) {
+        for (unsigned s = 0; s < LEAN_SLOTS; s++) GP5_LAT_EXTRA[12u * (after - 1u) + s] = rig[s].last;
+        GP5_LAT_EXTRA[37u + after] = run.total;
+    }
+#endif
     float target = rig_hold ? 0.0f : rig_level, step = (target - hold_gain) / GP5_BLOCK, g = hold_gain;
     for (unsigned n = 0; n < GP5_BLOCK; n++) g += step, out[n] = g * run.out_gain * run.x[n];
     hold_gain = target;
@@ -260,11 +282,13 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         uint32_t room = arenas ? RIG_ROOM(arena) : sizeof cab_blob;
         if (!dst || at != s->received || at + len > s->bytes) return 1;
         for (uint32_t i = 0; i < len; i++, at++) {
+            if (!(i & 63u)) gp5_yield();
             if (at < LEAN_BLOB_HEADER) s->header[at] = p[12 + i];
             else if (at - LEAN_BLOB_HEADER < room) dst[at - LEAN_BLOB_HEADER] = p[12 + i];
         }
         s->received = at;
     } else if (cmd == LEAN_CMD_BLOB_END) {
+        gp5_yield();
         s->ready = s->received == s->bytes && blob_check(s, arena);
         s->knob_new = s->ready ? 0xFFFFu : 0u;
         if (!s->ready) gp5_log("rig: slot %u model %u refused (%u of %u bytes)", slot, s->model, (unsigned)s->received, (unsigned)s->bytes);

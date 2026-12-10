@@ -5,17 +5,20 @@
   hw.py OPENGP5_TREE patch N           load factory patch N (0-based), as a footswitch would
   hw.py OPENGP5_TREE test 0|1          the DSP's test signal instead of the guitar
   hw.py OPENGP5_TREE looper N          a looper command (lean_looper.h lean_loop_cmd), as a footswitch would
+  hw.py OPENGP5_TREE knob SLOT K V     set a slot's knob K to V (0..255), as a turn would
   hw.py OPENGP5_TREE sweep             the SPI-1 clock sweep's words (bench builds with --spi-sweep)
   hw.py OPENGP5_TREE ctl               the control CPU's bench kernels (--bench ctl): cycles, instructions, per instruction
-  hw.py OPENGP5_TREE log               the log"""
+  hw.py OPENGP5_TREE log               the log
+  hw.py OPENGP5_TREE latch             the late-block latch's words (build.py --late-latch, OpenGP5 audio.h)"""
 import os, struct, subprocess, sys, time
 from pathlib import Path
 
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'rig_worst', 'late', 'ready',
          'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips', 'ovf_miss',
-         'busy_worst', 'ovf_wait_worst']
+         'busy_worst', 'ovf_wait_worst', 'gap_worst', 'late_armed']
 WORDS = len(NAMES) + 2 * len(KINDS)
+LATCH = 20 + 1024 + 48                      # header, the first and last 16 late blocks with the one before, the firmware's
 CHUNK = 7                                   # one 64-byte USB packet: longer 7E 11 replies come back cut since image 36
 
 
@@ -50,9 +53,9 @@ def main():
     g, l = link(tree)
     if cmd == 'status':
         print(status(g, l))
-    elif cmd in ('patch', 'test', 'looper'):
-        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201
-        v = 1 if cmd == 'patch' else int(sys.argv[3])
+    elif cmd in ('patch', 'test', 'looper', 'knob'):
+        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201 if cmd == 'looper' else 0x202
+        v = 1 if cmd == 'patch' else int(sys.argv[3]) << 16 | int(sys.argv[4]) << 8 | int(sys.argv[5]) if cmd == 'knob' else int(sys.argv[3])
         pl = g.ask(l, [0x7E, 0x10, id_ & 0xFF, id_ >> 8, *struct.pack('<I', v)])
         print('taken' if pl and pl[2] == 1 else f'refused {pl}')
     elif cmd == 'sweep':
@@ -61,6 +64,14 @@ def main():
         w = words(g, l, 0x3A0, 10)
         for c, n in zip(w[::2], w[1::2]):
             print(c, n, f'{c / max(n, 1):.2f}')
+    elif cmd == 'latch':
+        w = []
+        while len(w) < LATCH:
+            pl = g.ask(l, [0x7E, 0x20, *struct.pack('<I', len(w))])
+            if not pl or pl[2] != 1 or pl[3] < 36:
+                sys.exit(f'no latch reply at word {len(w)}: {pl}')
+            w += struct.unpack(f'<{(pl[3] - 8) // 4}I', bytes(pl[12:4 + pl[3]]))
+        print(w[:LATCH])
     elif cmd == 'log':
         subprocess.run([sys.executable, tree / 'tools/gp5_link.py', 'log'])
 

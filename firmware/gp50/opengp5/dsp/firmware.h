@@ -24,6 +24,7 @@ static lean_tuner tuner GP5_LARGE;
 static uint8_t tuner_on, tuner_mute, test_on;
 static uint32_t test_n;
 
+#ifndef GP5_LATE_LATCH            /* the latch takes this flash (LEAN_ID_TEST is ignored there) */
 /* A plucked note every second, low E, A, D, G in turn: three harmonics of 0.3 V decaying, the same on the pedal and in
  * test/rig_emu.py, so a patch's output can be checked against the computer's without a guitar. */
 static float test_input(void)
@@ -34,6 +35,9 @@ static float test_input(void)
     test_n++;
     return 0.25f * expf(-3.0f * (float)t / 44100.0f) * (sinf(ph) + 0.5f * sinf(2.0f * ph) + 0.25f * sinf(3.0f * ph));
 }
+#else
+#define test_input() ((float)in[n] * (1.0f / GP5_FULL_SCALE))
+#endif
 static float in_peak, out_peak, input = 1.0f, input_to = 1.0f, volume = 1.0f, volume_to = 1.0f;
 
 /* The end of the chain, after the global output level: a block gain that holds peaks at LIMIT_AT (down at once, up about
@@ -61,7 +65,7 @@ static void fw_init(void)
     rig_reset();
 }
 
-static uint32_t looper_last, looper_worst, fw_worst, link_seq, link_lag, link_wait, busy_worst, ovf_wait_worst;
+static uint32_t looper_last, looper_worst, fw_worst, link_seq, link_lag, link_wait, busy_worst, ovf_wait_worst, gap_worst;
 static float dry[GP5_BLOCK];
 static int ovf_on;
 static uint32_t ovf_n, ovf_miss;
@@ -119,6 +123,9 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     uint32_t t0 = GP5_CYCLE_COUNT(), busy = GP5_CYCLES_LAST - link_wait;    /* the last block without its waits on the wire */
     float peak;
     (void)in;
+    static uint32_t t_last;                         /* the time between two blocks' starts: past one block, held back */
+    gap_worst = t0 - t_last > gap_worst ? t0 - t_last : gap_worst;
+    t_last = t0;
     busy_worst = busy > busy_worst ? busy : busy_worst;
     link_wait = 0;
     if (tuner_on) {
@@ -133,6 +140,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         if (!ovf_on) rig_front(dry);
         rig_back(ovf_on ? ovf_answer() : 0, left);
         uint32_t tw = GP5_CYCLE_COUNT();
+        GP5_MARK(GP5_BLK_RIG, tw);
         const int32_t *back = gp5_link_head(LEAN_LINK_WORDS - 1u, link_seq - LEAN_OVF_LAG);
         link_wait += GP5_CYCLE_COUNT() - tw;
         int32_t *to = gp5_link_out();
@@ -147,8 +155,14 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         if (!back) memcpy(right, left, sizeof right);
         for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
         uint32_t t1 = GP5_CYCLE_COUNT();
+        GP5_MARK(GP5_BLK_LOOP0, t1);
+        GP5_MARK(GP5_BLK_LOOPER, (uint32_t)looper.jobs << 8);
+        LOOP_NOTE(loop_steps = loop_bytes = 0);
         lean_looper_process(&looper, dry);         /* adds the loop to what was played */
         looper_last = GP5_CYCLE_COUNT() - t1;
+        GP5_MARK(GP5_BLK_LOOP1, t1 + looper_last);
+        GP5_MARK(GP5_BLK_LOOPER, gp5_blk[GP5_BLK_LOOPER] | looper.state | looper.closing << 4 | looper.seam_due << 5
+                 | looper.pending << 6 | (uint32_t)looper.jobs << 16 | (uint32_t)rig_hold << 24 | (link_lag & 0x7Fu) << 25);
         looper_worst = looper_last > looper_worst ? looper_last : looper_worst;
         for (unsigned n = 0; n < GP5_BLOCK; n++) {
             float loop = dry[n] - 0.5f * (left[n] + right[n]);
@@ -182,22 +196,27 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     out_peak = peak;
     uint32_t tw = GP5_CYCLE_COUNT(), t = tw - t0;
     fw_worst = t > fw_worst ? t : fw_worst;
+    GP5_MARK(GP5_BLK_FW, tw);
     gp5_link_in();                                  /* the platform's wait for the exchange's end, here to be timed */
     link_wait += GP5_CYCLE_COUNT() - tw;
+    GP5_MARK(GP5_BLK_LOOPMEM, (loop_bytes & 0xFFFFu) | (loop_steps < 255u ? loop_steps : 255u) << 16
+                              | (link_wait >> 8 < 255u ? link_wait >> 8 : 255u) << 24);
 }
 
 LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)
 {
     uint32_t w[LEAN_STATUS_WORDS];
+    gp5_yield();
     w[LEAN_ST_LOOP] = (uint32_t)(looper.state | lean_looper_can_undo(&looper) << 8 | looper.undone << 9 | looper.rd << 10);
     w[LEAN_ST_POS] = looper.pos;
     w[LEAN_ST_LEN] = looper.len;
     w[LEAN_ST_REC] = looper.rec;
     w[LEAN_ST_CAP] = looper.cap;
     w[LEAN_ST_TUNER] = tuner_on ? (uint32_t)(tuner.hz * 1000.0f) : 0u;
+    rig_status(w);
+    gp5_yield();
     w[LEAN_ST_IN_PEAK] = (uint32_t)(in_peak * 1e6f);
     w[LEAN_ST_OUT_PEAK] = (uint32_t)(out_peak * 1e6f);
-    rig_status(w);
     w[LEAN_ST_LOOPER_LAST] = looper_last;
     w[LEAN_ST_LOOPER_WORST] = looper_worst;
     w[LEAN_ST_FW_WORST] = fw_worst;
@@ -207,12 +226,15 @@ LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_OVF_MISS] = ovf_miss;
     w[LEAN_ST_BUSY_WORST] = busy_worst;
     w[LEAN_ST_OVF_WAIT_WORST] = ovf_wait_worst;
+    w[LEAN_ST_GAP_WORST] = gap_worst;
+    w[LEAN_ST_LATE_ARMED] = GP5_LATE_ARMED;
     in_peak = out_peak = mix_peak = 0.0f;
     clips = 0;
     if (reset) {
-        rig_total_worst = looper_worst = fw_worst = busy_worst = ovf_wait_worst = 0;
+        rig_total_worst = looper_worst = fw_worst = busy_worst = ovf_wait_worst = gap_worst = 0;
         for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].worst = 0;
     }
+    gp5_yield();
     for (unsigned i = 0; i < LEAN_STATUS_WORDS; i++)
         for (unsigned b = 0; b < 4u; b++) p[4u + 4u * i + b] = (uint8_t)(w[i] >> (8u * b));
 }
