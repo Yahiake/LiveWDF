@@ -555,7 +555,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             try {
                 units[0] = wdf::calibrated(doc, units[0], 48000.);
                 units[1] = same ? units[0] : wdf::calibrated(doc, units[1], 48000.);
-            } catch (const std::exception&) {
+            } catch (const std::exception&) {  // a unit whose DC does not settle keeps its trimmers
             }
             juce::MouseCursor::hideWaitCursor();
         } else if (picked == 5) {
