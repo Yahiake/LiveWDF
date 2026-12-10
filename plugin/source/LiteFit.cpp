@@ -8,6 +8,9 @@
 // Random draws use torch's CPU generator (mt19937), so a fit picks the pieces and batches the reference picks.
 // The recipe's symmetry break is not here: drive_start replaces the model it touched, so it never reaches the fit.
 #include "LiteFit.h"
+#if defined(LIVEWDF_BUILD_AVX2)
+#include "wdf/RuntimeKernelsX86.h"
+#endif
 
 #if defined(_WIN32)
 #define NOMINMAX
@@ -1470,6 +1473,7 @@ double melPercent(Stft& stft, const float* full, const float* lite) {
 
 }  // namespace
 
+#ifndef LITEFIT_AVX2  // LiteFitAvx2.cpp builds only the fit again
 void lowerThreadPriority() {
 #if defined(_WIN32)
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
@@ -1549,6 +1553,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
             curves.push_back(static_cast<double>(i) / (curvePoints - 1));
     curve = add("knob_curve", curves);
 }
+#endif
 
 namespace {
 // fastfit.load_profile_json: a shipped profile as the model's raw parameters (float, as torch keeps them)
@@ -1626,6 +1631,7 @@ Model loadProfile(const std::string& text, int points) {
 }
 }  // namespace
 
+#ifndef LITEFIT_AVX2
 std::string Model::profileJson(double fullScaleVolts) const {
     const int nk = static_cast<int>(knobs.size()), nc = signals + nk, L = static_cast<int>(pattern.size());
     const auto th = [&](int i) { return theta[static_cast<size_t>(i)]; };
@@ -1689,9 +1695,20 @@ double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const st
     Kernel kernel(threads, nullptr, recipe(kind));
     return kernel.evaluate(model, pool, kernel.batch(pool, pieces, samples, leadIn, leadIn > 0), gradient);
 }
+#endif
 
+#if defined(LITEFIT_AVX2)
+#define fit fitAvx2
+#elif defined(LIVEWDF_HAS_AVX2_KERNELS)
+Result fitAvx2(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
+               const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine);
+#endif
 Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
+#if defined(LIVEWDF_HAS_AVX2_KERNELS) && !defined(LITEFIT_AVX2)
+    if (directFit() && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
+        return fitAvx2(kind, std::move(pool), start, threads, cancel, progress, logLine);
+#endif
     using Clock = std::chrono::steady_clock;
     const auto log = [&](const std::string& line) { if (logLine) logLine(line); };
     const Recipe r = recipe(kind);
