@@ -448,7 +448,7 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = allowExtraBacktracking && compact && ctx.skipIdenticalRetry && !ctx.opAmps.empty() ? 10 : 4;
+            const int maxTrials = allowExtraBacktracking && ctx.skipIdenticalRetry && !ctx.opAmps.empty() ? 10 : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
