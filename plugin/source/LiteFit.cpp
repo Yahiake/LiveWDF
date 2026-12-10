@@ -460,6 +460,11 @@ const float* scored(const Pool& pool, const Batch& b, size_t slot) {
     return pool.target.data() + static_cast<size_t>(b.pieces[slot]) * static_cast<size_t>(pool.length) + static_cast<size_t>(pool.length - b.samples + b.leadIn);
 }
 
+// thread-nanoseconds per phase of the evaluations (input copy, forward, loss, backward, lane chain, reduction): direct-fit timing experiment
+std::atomic<long long> phaseNs[6];
+long long nowNs() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
+void addPhase(int i, long long& since) { const long long t = nowNs(); phaseNs[i] += t - since; since = t; }
+
 // ---------------------------------------------------------------- one pack of four pieces
 struct Acc {
     std::vector<double> g;
@@ -827,6 +832,7 @@ struct Pack {
     // the model over the pack's pieces; with a batch also the loss and every gradient
     double run(const Pool& pool, const int* pieces, const Batch* b, int slot0, int R, double gctl[4]) {
         const size_t L = static_cast<size_t>(pool.length);
+        long long since = nowNs();
         for (int i = 0; i < lanes; i++) {
             deriveLane(ln[i], s, pool.positions.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(s.nk));
             const float* src = pool.input.data() + static_cast<size_t>(pieces[i]) * L + (L - static_cast<size_t>(N));
@@ -834,6 +840,7 @@ struct Pack {
                 w.x[static_cast<size_t>(t) * lanes + static_cast<size_t>(i)] = src[t];
         }
         w.s[0][0] = w.x;
+        addPhase(0, since);
         controls();
         for (int l = 0; l < s.L; l++) {
             auto& out = l + 1 < s.L ? w.s[l + 1][0] : w.out;
@@ -843,6 +850,7 @@ struct Pack {
         const V outScale = gather([&](int i) { return ln[i].outScale; });
         for (int t = 0; t < N; t++)
             store(at(w.out, t), load(at(w.out, t)) * outScale);
+        addPhase(1, since);
         if (!b)
             return 0;
         const Target* tg = b->targets.data() + slot0;
@@ -853,7 +861,9 @@ struct Pack {
                 w.gate[static_cast<size_t>(t) * lanes + static_cast<size_t>(i)] = tg[i].gate[static_cast<size_t>(t)];
             }
         }
+        addPhase(0, since);
         const double total = loss(*b, b->rows.data() + static_cast<size_t>(slot0) * static_cast<size_t>(b->chunks), tg, R);
+        addPhase(2, since);
         for (int t = 0; t < N; t++)
             store(at(w.g, t), load(at(w.g, t)) * outScale);
         bool lastClip = true;
@@ -867,6 +877,7 @@ struct Pack {
                 convBackward(l);
         }
         controlsBackward(gctl);
+        addPhase(3, since);
         return total;
     }
 };
@@ -1050,9 +1061,12 @@ public:
             Pack pack{s, w, ln, b.samples};
             Acc& acc = accs[static_cast<size_t>(index)];
             losses[static_cast<size_t>(index)] = pack.run(pool, b.pieces.data() + first, &b, first, R, acc.gctl);
+            long long since = nowNs();
             for (const auto& lane : ln)
                 laneChain(s, lane, acc);
+            addPhase(4, since);
         });
+        long long since = nowNs();
         double loss = lateTap(m, accs[0].g);
         for (const double l : losses)
             loss += l;
@@ -1073,6 +1087,7 @@ public:
             sharedChain(s, total);
             *gradient = std::move(total.g);
         }
+        addPhase(5, since);
         return loss;
     }
 
@@ -1843,7 +1858,8 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 evaluations = evals;
                 lbfgsLoss = loss;
                 log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
-                    number(std::chrono::duration<double>(Clock::now() - began).count()));
+                    number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce" +
+                    list(6, [](int i) { return number(phaseNs[i] * 1e-9); }));
             });
             report("L-BFGS", (1.25 * r.lbfgsIterations - evaluations) * r.lbfgsPieces * chunk);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * (directPieces ? pool.length - skip : chunk), lbfgsLoss);
