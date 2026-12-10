@@ -34,7 +34,6 @@
 #include <map>
 #include <memory>
 #include <numeric>
-#include <optional>
 #include <random>
 #include <regex>
 #include <thread>
@@ -2511,10 +2510,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 return std::pair{loss, std::move(candidate)};
             };
             const auto consider = [&](Model candidate, const std::string& name) { starts.emplace_back(std::move(candidate), name); };
-            auto measured = directPieces && !std::getenv("LIVEWDF_LITE_OLD_START") ? measuredStart(kind, pool, pieces, first, kernel, shape, fresh, seed, drive, log)
-                                                                              : std::nullopt;
+            const bool measured = directPieces && !std::getenv("LIVEWDF_LITE_OLD_START");
             if (measured)
-                std::tie(best, model) = std::move(*measured);
+                std::tie(best, model) = measuredStart(kind, pool, pieces, first, kernel, shape, fresh, seed, log);
             const Model seeded = measured ? model : seed(fresh(shape), pool, pieces);
             stage("spectral seed", 0, 0);
             for (int i = 0; i < 13 && !measured; i++) {
