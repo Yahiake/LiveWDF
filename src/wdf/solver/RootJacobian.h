@@ -784,62 +784,6 @@ public:
         }
     }
 
-    /// Efficiently computes r = -J * f restricted to active rows, without touching M.
-    static inline void reducedRhs(
-        const double* LIVEWDF_RESTRICT jData,
-        const double* LIVEWDF_RESTRICT fData,
-        int K,
-        const RootDevice* devices,
-        size_t devCount,
-        double* LIVEWDF_RESTRICT r) noexcept
-    {
-        for (size_t di = 0; di < devCount; ++di) {
-            const auto& dev = devices[di];
-            switch (dev.kind) {
-            case DeviceKind::Triode: {
-                const int o = dev.portBase;
-                const int rBase = dev.activeRowBase;
-                r[rBase] = -(jData[o * K + o] * fData[o] + jData[o * K + o + 2] * fData[o + 2]);
-                if (dev.numActiveRows == 2) {
-                    r[rBase + 1] = -(jData[(o + 2) * K + o + 2] * fData[o + 2]);
-                }
-                break;
-            }
-            case DeviceKind::Diode:
-            case DeviceKind::ControlledRes: {
-                const int e = dev.portBase;
-                const int rBase = dev.activeRowBase;
-                r[rBase] = -(jData[e * K + e] * fData[e]);
-                break;
-            }
-            case DeviceKind::Pentode: {
-                const int base = dev.portBase;
-                const int rBase = dev.activeRowBase;
-                r[rBase] = -(jData[base * K + base] * fData[base] + jData[base * K + base + 1] * fData[base + 1] + jData[base * K + base + 2] * fData[base + 2]);
-                r[rBase + 1] = -(jData[(base + 1) * K + base + 1] * fData[base + 1]);
-                r[rBase + 2] = -(jData[(base + 2) * K + base] * fData[base] + jData[(base + 2) * K + base + 1] * fData[base + 1] + jData[(base + 2) * K + base + 2] * fData[base + 2]);
-                break;
-            }
-            case DeviceKind::Jfet:
-            case DeviceKind::Mosfet: {
-                const int o = dev.portBase;
-                const int rBase = dev.activeRowBase;
-                r[rBase] = -(jData[o * K + o] * fData[o] + jData[o * K + o + 1] * fData[o + 1]);
-                break;
-            }
-            case DeviceKind::Bjt: {
-                const int o = dev.portBase;
-                const int rBase = dev.activeRowBase;
-                r[rBase] = -(jData[o * K + o] * fData[o] + jData[o * K + o + 1] * fData[o + 1]);
-                r[rBase + 1] = -(jData[(o + 1) * K + o] * fData[o] + jData[(o + 1) * K + o + 1] * fData[o + 1]);
-                break;
-            }
-            case DeviceKind::OpAmp:
-                break;
-            }
-        }
-    }
-
     /// Fixed-size unrolled solve and back-substitution using contiguous Zred submatrix.
     template <int N>
     static inline bool reducedFinishFixed(

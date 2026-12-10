@@ -668,13 +668,6 @@ struct OpAmpRoot {
 
     OpAmpRoot() { configure(); }
     explicit OpAmpRoot(const OpAmpModel& m) : model(m) { configure(); }
-
-    static OpAmpRoot unityGain(const OpAmpModel& m) {
-        OpAmpRoot r(m);
-        r.mode = OpAmpMode::NonInverting;
-        r.gain = 1.0;
-        return r;
-    }
     static OpAmpRoot inverting(const OpAmpModel& m, double g) {
         OpAmpRoot r(m);
         r.mode = OpAmpMode::Inverting;
@@ -761,18 +754,6 @@ struct OpAmpRoot {
         vOut = model.applyRails(vOut);
         vOut = fx.slewStep(vOut);
         return 2.0 * vOut - a;
-    }
-
-    /// Voltage-source value for a diode-pair stage driven by this op-amp:
-    /// gain, GBW rolloff, rail clamp and slew, but no soft clipping because
-    /// the diode NR solver performs the clipping. Mirrors PedalKernel's
-    /// `compute_vs_voltage`.
-    double computeVsVoltage(double input) {
-        double vOut = gain * input;
-        vOut = fx.gbwStep(vOut);
-        vOut = model.applyRails(vOut);
-        vOut = fx.slewStep(vOut);
-        return vOut;
     }
 
     void reset() {

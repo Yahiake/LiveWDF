@@ -720,42 +720,6 @@ public:
         return true;
     }
 
-    /// Whether every affine device in the block is still on the piece the
-    /// elimination plan was built for.  Op-amps are only reduced in their
-    /// linear region; a rail, a slew limit, or soft clipping sends the block
-    /// back to the full block Newton, which has the exact device law.
-    static inline bool canUseLinearReduction(
-        const NewtonBlock& block,
-        const BlockSolveContext& ctx) noexcept
-    {
-        for (int d = 0; d < static_cast<int>(block.linearDevices.size()); ++d) {
-            const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(block.linearDevices[static_cast<size_t>(d)])];
-            if (dev.kind != DeviceKind::OpAmp)
-                continue;
-            if (dev.compIndex >= ctx.opAmps.size() ||
-                dev.compIndex >= ctx.opAmpVp.size() ||
-                dev.compIndex >= ctx.opAmpAlpha.size() ||
-                dev.compIndex >= ctx.opAmpMaxDv.size())
-                return false;
-            const OpAmpModel& oa = ctx.opAmps[dev.compIndex];
-            double vDiff = ctx.vv[static_cast<size_t>(dev.portBase + 1)] -
-                           ctx.vv[static_cast<size_t>(dev.portBase + 2)];
-            if (!std::isfinite(vDiff))
-                vDiff = 0.0;
-            double derivative = 0.0;
-            const double vSource = OpAmpEngineLaw::sourceVoltage(
-                oa, vDiff, ctx.opAmpVp[dev.compIndex], ctx.opAmpAlpha[dev.compIndex],
-                ctx.opAmpMaxDv[dev.compIndex], ctx.staticMode, &derivative);
-            if (!std::isfinite(vSource) || !std::isfinite(derivative))
-                return false;
-            const double g = block.linearG[static_cast<size_t>(d)];
-            const double scale = std::max(1.0, std::abs(g));
-            if (std::abs(derivative - g) > 1e-9 * scale)
-                return false;
-        }
-        return true;
-    }
-
     /// Form `K0` for this solve and the reduced open-circuit voltages.
     ///
     /// `A K0 = b` with `b_d = h_d + g_d . vOc_d`; the reduced row voltage is
