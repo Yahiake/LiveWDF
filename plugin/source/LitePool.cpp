@@ -391,11 +391,11 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
                     type = slotKind.at(slot.id);
     }
     static const std::map<std::string, std::string> notAutomatic{
-        {"modulation", "modulation has no pool rule yet: its LFO needs continuous stretches"},
-        {"bucket-brigade", "a bucket-brigade Lite is fitted per clock range, there is no pool rule for it yet"},
         {"delay", "digital and tape delays have no Lite"},
         {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
+    if (type == "modulation" || type == "bucket-brigade")
+        return prepareModulationLite(document, log);
     const auto kind = covered.find(type);
     if (kind == covered.end()) {
         result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
