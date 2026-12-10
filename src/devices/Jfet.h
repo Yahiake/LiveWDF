@@ -272,7 +272,7 @@ struct JfetDevice {
     // carries no Rd/Rs unless it says so.
     struct Spice {
         static constexpr char letter = 'J';
-        static constexpr std::string_view modelType = "njf";
+        static constexpr std::array<std::string_view, 2> modelTypes{"njf", "pjf"};
         using Card = Values;
         static constexpr Param<Card> params[] = {
             {"beta", "Beta", "A/V^2", 0.0, true, &Card::beta},
@@ -285,7 +285,15 @@ struct JfetDevice {
             {"cds", "Cds", "F", 0.0, false, &Card::cds},
         };
         static constexpr std::array<std::string_view, 0> instanceParams{};
-        static Model model(const Card& c) { return JfetDevice::model(c, false); }
+        static Model model(const Card& c, bool pChannel) { return JfetDevice::model(c, pChannel); }
+        // The gate leak the reader adds back, so the writer leaves it out.
+        static constexpr std::string_view impliedPart = "$rg";
+        // ngspice's junction capacitances are not linear, so the writer keeps
+        // rd, rs, rgate and the capacitances as the elements `addJfet` made.
+        static constexpr Card card(const Model& m) {
+            const Values v = values(m);
+            return {v.beta, v.vto, v.lambda, 0.0, 0.0, 0.0, 0.0, 0.0};
+        }
     };
 
     static std::optional<Model> card(std::string_view name) noexcept {
