@@ -177,7 +177,8 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
     std::vector<Model> shipped;
     for (const auto& text : pool.priors)
         if (const juce::var d = juce::JSON::parse(juce::String(text)); d["layer_pattern"].isArray() && d["layers"].isArray() &&
-            d["layer_pattern"].size() == static_cast<int>(best.pattern.size()))
+            d["layer_pattern"].size() == static_cast<int>(best.pattern.size()) &&
+            std::ranges::all_of(*d["layers"].getArray(), [](const juce::var& l) { return l["layer_mode"] != "biquad" || l["biquad_sections"].size() == sections; }))
             if (Model q = loadProfile(text, best.curvePoints); q.pattern == best.pattern)
                 shipped.push_back(std::move(q));
     if (!shipped.empty()) {  // every clip and rectifier stage at the shipped median, its small-signal gain (input times output) as measured
