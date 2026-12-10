@@ -31,7 +31,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol.hfe": "1.76..2.35 unif"
       },
       "type": "bjt",
       "values": {
@@ -89,7 +90,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol.hfe": "2.63..3.33 unif"
       },
       "type": "bjt",
       "values": {
@@ -289,7 +291,7 @@
   },
   "name": "Untitled Circuit",
   "tolerances": {
-    "bjt": "-44%/+83% unif",
+    "bjt": "0.83..3.06 unif",
     "cap": "10% gauss2",
     "pot": "20% unif",
     "res": "5% gauss2"
