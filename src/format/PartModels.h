@@ -4,7 +4,7 @@
 //
 // **Why this file exists.** A diode, a triode, a pentode, a JFET, a MOSFET, a
 // BJT or an op-amp is not one part each: the engine carries a *registry* of real
-// devices -- six diodes, fourteen triodes, twelve pentodes, the N-channel and
+// devices -- six diodes, nine triodes, twelve pentodes, the N-channel and
 // P-channel JFET cards, the NPN and PNP BJT cards, and the op-amp model cards --
 // and a placed part names one of them.
 //

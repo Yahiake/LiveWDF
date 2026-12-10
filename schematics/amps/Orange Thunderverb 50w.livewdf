@@ -83,7 +83,7 @@
     {
       "id": "V1",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "!CHANNEL",
         "section": "amp",
         "tol": "30% gauss3"
@@ -284,7 +284,7 @@
     {
       "id": "V3",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "!CHANNEL",
         "section": "amp",
         "tol": "30% gauss3"
@@ -467,7 +467,7 @@
     {
       "id": "V2",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "!CHANNEL",
         "section": "amp",
         "tol": "30% gauss3"
@@ -762,7 +762,7 @@
     {
       "id": "B V1",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "CHANNEL",
         "section": "amp-b",
         "tol": "30% gauss3"
@@ -942,7 +942,7 @@
     {
       "id": "B V3",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "CHANNEL",
         "section": "amp-b",
         "tol": "30% gauss3"
@@ -1087,7 +1087,7 @@
     {
       "id": "B V2",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "CHANNEL",
         "section": "amp-b",
         "tol": "30% gauss3"

@@ -92,7 +92,7 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -149,7 +149,7 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -370,7 +370,7 @@
       "id": "VIdle",
       "properties": {
         "label": "Vibrato channel, idle",
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",

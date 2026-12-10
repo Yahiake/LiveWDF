@@ -326,9 +326,6 @@ DerivedNets deriveNets(const LiveWDFDocument& doc)
     // exists, and using them as names would be worse than ignoring them: a file
     // whose leftover output name is "n1" would claim whichever net the drawing
     // happens to number first, silently wiring the output to something else.
-    // They remain the fallback `inputNet()`/`outputNet()` offer for a sheet
-    // that has no terminal part -- and the loader says when that fallback is
-    // what is being used, because it is a name the drawing does not make.
     return deriveNets(doc.components, doc.wires, doc.groundNode, "in", "out");
 }
 
