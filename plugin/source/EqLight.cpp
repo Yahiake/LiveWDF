@@ -388,9 +388,11 @@ std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqL
         }
         engine->reset();
     }
-    // Tight enough that the central differences below carry the solve's error far under -84 dB.
+    // Tight enough that the central differences below carry the solve's error far under -84 dB. The step sits near the
+    // cube root of that error, the central difference's optimum: at 1e-6 the error moved a pair of sub-hertz poles
+    // past the unit circle, depending on the last bits of the DC start.
     constexpr int iterations = 100;
-    constexpr double tolerance = 1e-13, delta = 1e-6;
+    constexpr double tolerance = 1e-13, delta = 1e-4;
     outputDc = base.step(sources, iterations, tolerance)[outputIndex];
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
     const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1;
