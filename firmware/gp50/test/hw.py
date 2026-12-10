@@ -45,8 +45,6 @@ def status(g, l):
 
 def main():
     tree, cmd = Path(sys.argv[1]), sys.argv[2]
-    if subprocess.run('lsusb | grep -qE "1209:0001"', shell=True).returncode:
-        sys.exit('no GP-50 running the open firmware on USB')
     g, l = link(tree)
     if cmd == 'status':
         print(status(g, l))
@@ -66,4 +64,6 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.path.insert(0, str(Path(sys.argv[1]) / 'tools'))
+    import gp50_session
+    gp50_session.hardware(main)
