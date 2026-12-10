@@ -55,10 +55,10 @@ SWITCH = {"drive": ["lite_drives"], "preamp": ["lite_preamp", "lite_power_amp"],
 SETTLE, NOISE = 4800, dict(joint=1.0, worst=0.5)
 # Preamp and drive starts are picked on the pool pieces no start trained on (NAM and Wright et al. pick by a validation slice).
 # A start passes when it is within GATE of the shipped Lite (BAR without one) on sel, held-out level, clip and hot p95 and its
-# silent-input output is below SILENT; the small shape (SMALL, low cut kept so silence stays exact) is fitted first.
-GATED, SMALL, SILENT = ("preamp", "drive"), dict(LITE_SPECS="0,1,2,4", LITE_TAPS="16"), 1e-12
+# silent-input output is below SILENT. Starts come in three sizes: SMALL (low cut kept so silence stays exact), shipped, LARGE.
+GATED, SMALL, LARGE, SILENT = ("preamp", "drive"), dict(LITE_SPECS="0,1,2,4", LITE_TAPS="16"), dict(LITE_TAPS="64"), 1e-12
 GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.3, hot_p95=0.5), dict(sel=34.0, lev=2.6, clip=-5.6, hot_p95=400.0)
-BIGGER, MUCH = 1.05, 1.5  # a passing refit this much larger with sel this much lower is listed for a hand install, not installed
+MUCH = 1.5  # a larger passing refit with sel this much lower is listed for a hand install, not installed
 TIE_DB = 40  # the pool generator's level bar (gen_pool LEVEL_DB): a tone knob this far below the strongest one is not playing
 MEL_UNIT, LEFT_UNIT = 1.0, 1.0  # the joint figure: one mel point trades against one dB of difference left
 # An EQ is also scored with every boost knob up on the hot take, where Full clips: a Lite louder than Full there by more than HOT_BAR dB loses.
@@ -322,9 +322,9 @@ def candidates(kind, ctl, start):
 
 
 def starts(env, rows, shape):
-    """The rows x seeds 0 and 1 at the small shape, then at the full one (fitted only when no small start passes the gate)."""
+    """The rows x seeds 0 and 1 at each size."""
     return [(f"{p}{n}{s}", dict(env, **e, **lite, **({"SEED": "1"} if s else {})), FITTER, "poolfit.py", shape)
-            for p, lite in (("small-", SMALL), ("full-", {})) for n, e in rows for s in ("", "-s1")]
+            for p, lite in (("small-", SMALL), ("full-", {}), ("large-", LARGE)) for n, e in rows for s in ("", "-s1")]
 
 
 def effects(doc, ctl, bnch):
@@ -537,22 +537,26 @@ def lite_size(text):
 
 
 def gate(held):
-    """(kept start, Lite to ship, verdict) from the held-out scores with size. The kept start is the passing one with the lowest sel
-    (else the lowest sel); it replaces the shipped Lite when it passes and is smaller, or as large with a lower sel; never larger. A
-    device without a shipped Lite ships its kept start even below BAR: every device ships a Lite."""
+    """(kept start, Lite to ship, verdict) from the held-out scores with size. The kept start is the smallest passing one, then the
+    lowest sel (none passing: the lowest sel); it replaces the shipped Lite when smaller, or as large with a lower sel. A larger passing
+    start with sel lower by MUCH is named for a hand install. Without a shipped Lite the kept start ships even below BAR: every device
+    ships a Lite. The verdict also names the best passing start per size."""
     sh = held.get("shipped")
     ref, tol = (sh, GATE) if sh else (BAR, dict.fromkeys(GATE, 0.0))
     fails = {n: [k for k in GATE if h[k] > ref[k] + tol[k]] + (["silence"] if h["silence"] >= SILENT else []) for n, h in held.items() if n != "shipped"}
-    kept = min(fails, key=lambda n: (bool(fails[n]), held[n]["sel"]))
-    h = held[kept]
-    if fails[kept]:
+    ok = sorted((held[n]["size"], held[n]["sel"], n) for n in fails if not fails[n])
+    per = {z: n for z, e, n in reversed(ok)}
+    sizes = "; best per size: " + ", ".join(f"{per[z]} size {z} sel {held[per[z]]['sel']:.2f} clip {held[per[z]]['clip']:.2f}" for z in sorted(per)) if ok else ""
+    if not ok:
+        kept = min(fails, key=lambda n: held[n]["sel"])
         return kept, "shipped" if sh else kept, f"no start passes ({kept}: {', '.join(fails[kept])})"
+    kept, h = ok[0][2], held[ok[0][2]]
     if not sh:
-        return kept, kept, "passes the bar"
+        return kept, kept, "passes the bar" + sizes
     if h["size"] < sh["size"] or h["size"] == sh["size"] and h["sel"] < sh["sel"]:
-        return kept, kept, f"replaces shipped (size {h['size']} vs {sh['size']}, sel {h['sel']:.2f} vs {sh['sel']:.2f})"
-    much = h["size"] <= BIGGER * sh["size"] and h["sel"] < sh["sel"] - MUCH
-    return kept, "shipped", f"{'bigger but much better' if much else 'keeps shipped'} (size {h['size']} vs {sh['size']}, sel {h['sel']:.2f} vs {sh['sel']:.2f})"
+        return kept, kept, f"replaces shipped (size {sh['size']} -> {h['size']}, sel {sh['sel']:.2f} -> {h['sel']:.2f})" + sizes
+    big = min((n for z, e, n in ok if z > sh["size"] and e < sh["sel"] - MUCH), key=lambda n: held[n]["sel"], default=None)
+    return kept, "shipped", ("bigger but much better: " + big if big else "keeps shipped") + f" (shipped size {sh['size']} sel {sh['sel']:.2f})" + sizes
 
 
 # ---------- 4. the uniform scorer through the plugin ----------
@@ -766,7 +770,7 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         return y
 
     with ThreadPoolExecutor(len(cands) + len(x_in)) as ex:
-        fits = [ex.submit(run_fit, slug, sid, c, pool, kind, shipped, log) for c in (cands[:len(cands) // 2] if kind in GATED else cands)]
+        fits = [ex.submit(run_fit, slug, sid, c, pool, kind, shipped, log) for c in cands]
         refs = {n: ex.submit(full, n) for n in x_in}
         href = ex.submit(render, bnch, doc, hx, htab, piece, flags(kind, False), f"{rdir}/pool-heldout.f32")
         fits = [f.result() for f in fits]
@@ -794,15 +798,6 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         models[f["name"]] = (open(prof).read(), np.fromfile(yt, "<f4")); os.remove(yt); os.remove(envf)
     for f in fits:
         export(f)
-
-    def fitted(new):  # fit and export extra candidates
-        with ThreadPoolExecutor(len(new)) as ex:
-            got = list(ex.map(lambda c: run_fit(slug, sid, c, pool, kind, shipped, log), new))
-        fits.extend(got)
-        timing["fit_s"].update({f["name"]: f["seconds"] for f in got}); timing["fit_machine"].update({f["name"]: f["machine"] for f in got})
-        for f in got:
-            export(f)
-        return got
     if shipped:
         models["shipped"] = (shipped, None)
     hs, verdict, best = {}, None, None
@@ -810,11 +805,8 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         if shipped:
             open(f"{pdir}/shipped.json", "w").write(shipped)
             hs["shipped"] = dict(heldscore(kind, pool, RECIPE[kind], f"{pdir}/shipped.json"), size=lite_size(shipped))
-        new = fits
-        while new:
-            hs.update({f["name"]: dict(heldscore(kind, pool, f["env"], f["pt"]), size=lite_size(models[f["name"]][0])) for f in new})
-            kept, best, verdict = gate(hs)
-            new = fitted(cands[len(fits):]) if verdict.startswith("no start") and len(fits) < len(cands) else []
+        hs.update({f["name"]: dict(heldscore(kind, pool, f["env"], f["pt"]), size=lite_size(models[f["name"]][0])) for f in fits})
+        kept, best, verdict = gate(hs)
         log(f"[{sid}] held-out gate: {verdict}; " + "; ".join(f"{n} sel {h['sel']:.2f} lev {h['lev']:.2f} clip {h['clip']:.2f} hot p95 {h['hot_p95']:.1f} size {h['size']}" for n, h in hs.items()))
         models = {n: models[n] for n in {kept, "shipped"} & models.keys()}
     if kind == "eq":
@@ -848,7 +840,12 @@ def section(slug, stem, doc, sid, kind, shipped_file, log, timing):
         list(ex.map(score, models))
 
     def more(new):  # fit, export and score extra candidates
-        got = fitted(new); cands.extend(new)
+        with ThreadPoolExecutor(len(new)) as ex:
+            got = list(ex.map(lambda c: run_fit(slug, sid, c, pool, kind, shipped, log), new))
+        fits.extend(got); cands.extend(new)
+        timing["fit_s"].update({f["name"]: f["seconds"] for f in got}); timing["fit_machine"].update({f["name"]: f["machine"] for f in got})
+        for f in got:
+            export(f)
         with ThreadPoolExecutor(3) as ex:
             list(ex.map(score, [f["name"] for f in got]))
 
