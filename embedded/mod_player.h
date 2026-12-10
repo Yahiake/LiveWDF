@@ -522,7 +522,7 @@ GP5_CODE_RAM MOD_SMALL static void mod_phaser_run(mod_phaser *f, float *x, int n
 }
 
 /* Leslie.h's left mic, (cos + sin) / sqrt 2 of a rotor at `phase` turns: sin 2 pi (phase + 1/8), within 2e-5 */
-static inline float mod_facing(float phase)
+MOD_INLINE float mod_facing(float phase)
 {
     float t = phase + 0.125f;
     t = t >= 0.5f ? t - 1.0f : t;
