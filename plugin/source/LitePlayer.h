@@ -129,7 +129,7 @@ struct LitePlayer {
         int kfirKnobCount = 0;
         std::array<int, maxKfirKnobs> kfirKnobs{};
         std::array<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
-        // knob_clip: one knob's curves move the clip's drive (log), bias (added) and output (log).
+        // knob_clip: one knob's curves move the clip's drive (log), bias (added) and output (log); a rect's drive and output.
         int clipKnob = -1;
         std::array<int, 3> clipPoints{};
         std::array<std::array<float, maxCurvePoints>, 3> clipCurves{};
@@ -341,9 +341,9 @@ void LitePlayer<Real, limits>::Layer::process(
         const auto knee = [w2](float u) { return .5f * (u + std::sqrt(u * u + w2)); };
         for (int frame = 0; frame < frames; ++frame) {
             const auto c = controlsAt(static_cast<size_t>(frame), signals, knobs);
-            const float x = samples[frame], tp = rectTp + c[3], tn = rectTn + c[4];
+            const float x = samples[frame] * clipDrive, tp = rectTp + c[3], tn = rectTn + c[4];
             samples[frame] = ((rectGp + c[1]) * (knee(x - tp) - knee(-tp)) + (rectGn + c[2]) * (knee(-x - tn) - knee(-tn))
-                              + (rectLeak + c[0]) * x) * outputGain;
+                              + (rectLeak + c[0]) * x) * outputGain * clipLevel;
         }
         return;
     }

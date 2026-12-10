@@ -923,24 +923,26 @@ struct Pack {
         }
     }
 
-    // rect: gp k(x - tp) + gn k(-x - tn) + leak x, k(u) = (u + sqrt(u^2 + w^2)) / 2, zero at rest
+    // rect: gp k(x - tp) + gn k(-x - tn) + leak x, k(u) = (u + sqrt(u^2 + w^2)) / 2, zero at rest; the K rows scale its input and output
     LITEFIT_HOT void rectForward(int l, std::vector<float>& out) {
         const double* p = s.p[l];
         const double w2 = p[4] * p[4];
+        const V a = gather([&](int i) { return std::exp(ln[i].kc[l][0]); }), o = gather([&](int i) { return s.og[l] * std::exp(ln[i].kc[l][2]); });
         for (int t = 0; t < N; t++) {
-            const V x = load(at(w.s[l][0], t)), up = x - p[2], un = -x - p[3];
+            const V x = load(at(w.s[l][0], t)) * a, up = x - p[2], un = -x - p[3];
             const V y = p[0] * (.5 * (up + root(up * up + w2)) - p[6]) + p[1] * (.5 * (un + root(un * un + w2)) - p[7]) + p[5] * x;
-            store(at(out, t), y * s.og[l]);
+            store(at(out, t), y * o);
         }
     }
     LITEFIT_HOT void rectBackward(int l) {
         const double* p = s.p[l];
         const double knee = p[4], w2 = knee * knee, r0p = std::hypot(p[2], knee), r0n = std::hypot(p[3], knee);
-        V acc[6], gog;
+        const V a = gather([&](int i) { return std::exp(ln[i].kc[l][0]); }), e2 = gather([&](int i) { return std::exp(ln[i].kc[l][2]); });
+        V acc[7], gog;
         for (int t = from; t < N; t++) {
-            const V x = load(at(w.s[l][0], t)), up = x - p[2], un = -x - p[3], rp = root(up * up + w2), rn = root(un * un + w2);
+            const V x = load(at(w.s[l][0], t)) * a, up = x - p[2], un = -x - p[3], rp = root(up * up + w2), rn = root(un * un + w2);
             const V kp = .5 * (up + rp) - p[6], kn = .5 * (un + rn) - p[7], sp = .5 * (1.0 + up / rp), sn = .5 * (1.0 + un / rn);
-            const V go = load(at(w.g, t)), gy = go * s.og[l];
+            const V go = load(at(w.g, t)) * e2, gy = go * s.og[l], slope = gy * (p[0] * sp - p[1] * sn + p[5]);
             gog += go * (p[0] * kp + p[1] * kn + p[5] * x);
             acc[0] += gy * kp;
             acc[1] += gy * kn;
@@ -948,10 +950,13 @@ struct Pack {
             acc[3] += gy * (p[1] * (.5 * (1 - p[3] / r0n) - sn));
             acc[4] += gy * (.5 * knee) * (p[0] * (1.0 / rp - 1 / r0p) + p[1] * (1.0 / rn - 1 / r0n));
             acc[5] += gy * x;
-            store(at(w.g, t), gy * (p[0] * sp - p[1] * sn + p[5]));
+            acc[6] += slope * x;
+            store(at(w.g, t), slope * a);
         }
         for (int i = 0; i < lanes; i++) {
             ln[i].gog[l] += gog.a[i];
+            ln[i].gkc[l][0] += acc[6].a[i];
+            ln[i].gkc[l][2] += gog.a[i] * s.og[l];
             for (int j = 0; j < 6; j++)
                 ln[i].gp[l][j] += acc[j].a[i];
         }
@@ -2061,6 +2066,8 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
         }
         if (mode == rect)  // gp, gn log; tp, tn in units; knee width log; leak
             at.rect = add(p + "rect_raw", {0.0, 0.0, .1, -.1, std::log(.01), 0.0});
+        if (mode == rect && clipKnob >= 0)  // the bias row stays unused
+            at.kclip = add(p + "kclip", std::vector<double>(3 * maxCurve, 0.0));
         at.out = add(p + "output_gain_raw", {0.0});
         if (mode == clip)
             at.bias = add(p + "clip_bias_raw", {0.0});
