@@ -2454,73 +2454,99 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                         model.polarity = -model.polarity;
                 }
                 stage("polarity", 0, best);
-                // the last clip's table in closed form (separable least squares, Golub and Pereyra 1973): with everything else held the
-                // output is linear in its knots, so one ridge-regularised solve against the target replaces the sampled curve
-                for (int l = static_cast<int>(model.pattern.size()) - 1; l >= 0 && model.tableN; l--) {
-                    if (model.pattern[static_cast<size_t>(l)] != clip)
-                        continue;
-                    const int n = model.tableN + 1, at = model.layer[static_cast<size_t>(l)].table;
-                    std::vector<int> few;
-                    for (size_t i = 0, count = std::min<size_t>(64, pieces.size()); i < count; i++)
-                        few.push_back(pieces[i * pieces.size() / count]);
-                    while (few.size() % lanes)
-                        few.push_back(few.back());
-                    Model hat = model;
-                    std::vector<std::vector<float>> basis;
-                    for (int j = 0; j < n; j++) {
-                        std::fill_n(hat.theta.begin() + at, n, 0.0);
-                        hat.theta[static_cast<size_t>(at + j)] = 1;
-                        basis.push_back(kernel.forward(hat, pool, few, chunk));
-                    }
-                    std::vector<double> A(static_cast<size_t>(n * n)), b(static_cast<size_t>(n));
-                    for (size_t p = 0; p < few.size(); p++) {
-                        const float* y = pool.target.data() + static_cast<size_t>(few[p] + 1) * static_cast<size_t>(pool.length) - chunk;
-                        for (int t = 0; t < chunk; t++)
-                            for (int i = 0; i < n; i++) {
-                                const double bi = basis[static_cast<size_t>(i)][p * chunk + static_cast<size_t>(t)];
-                                b[static_cast<size_t>(i)] += bi * y[t];
-                                for (int k = 0; k <= i; k++)
-                                    A[static_cast<size_t>(i * n + k)] += bi * basis[static_cast<size_t>(k)][p * chunk + static_cast<size_t>(t)];
-                            }
-                    }
-                    double trace = 0;
-                    for (int i = 0; i < n; i++)
-                        trace += A[static_cast<size_t>(i * n + i)];
-                    for (int j = 1; j + 1 < n; j++)  // the curvature penalty as a ridge on the second differences
-                        for (int a = -1; a <= 1; a++)
-                            for (int c = -1; c <= a; c++)
-                                A[static_cast<size_t>((j + a) * n + j + c)] += model.curvature * trace / n * (a ? 1 : -2) * (c ? 1 : -2);
-                    for (int i = 0; i < n; i++) {  // Cholesky, lower triangle in place
-                        for (int k = 0; k < i; k++) {
-                            double sum = A[static_cast<size_t>(i * n + k)];
-                            for (int j = 0; j < k; j++)
-                                sum -= A[static_cast<size_t>(i * n + j)] * A[static_cast<size_t>(k * n + j)];
-                            A[static_cast<size_t>(i * n + k)] = sum / A[static_cast<size_t>(k * n + k)];
+            }
+
+            // A block of parameters solved by one Gauss-Newton step on the per-piece normalised squared error, the columns by finite
+            // differences: exact for the last clip's table, where the output is linear in the knots (separable least squares,
+            // Golub and Pereyra 1973). A table's curvature penalty is a ridge on its second differences; kept only if the loss drops.
+            const auto solve = [&](Model& m, const std::vector<int>& block, double damping, bool table) {
+                std::vector<int> on;
+                for (size_t i = 0, count = std::min<size_t>(32, pieces.size()); i < count; i++)
+                    on.push_back(pieces[i * pieces.size() / count]);
+                while (on.size() % lanes)
+                    on.push_back(on.back());
+                const size_t n = block.size();
+                const auto base = kernel.forward(m, pool, on, chunk);
+                std::vector<std::vector<float>> column(n);
+                for (size_t j = 0; j < n; j++) {
+                    Model moved = m;
+                    const double step = 1e-2 * std::max(1.0, std::fabs(m.theta[static_cast<size_t>(block[j])]));
+                    moved.theta[static_cast<size_t>(block[j])] += step;
+                    column[j] = kernel.forward(moved, pool, on, chunk);
+                    for (size_t i = 0; i < base.size(); i++)
+                        column[j][i] = static_cast<float>((column[j][i] - base[i]) / step);
+                }
+                std::vector<double> A(n * n), b(n), f(n);
+                for (size_t p = 0; p < on.size(); p++) {
+                    const float* y = pool.target.data() + static_cast<size_t>(on[p] + 1) * static_cast<size_t>(pool.length) - chunk;
+                    double energy = 0;
+                    for (int t = 0; t < chunk; t++)
+                        energy += static_cast<double>(y[t]) * y[t];
+                    const double w = chunk / (energy + 1e-6 * chunk);
+                    for (int t = 0; t < chunk; t++) {
+                        const size_t at = p * chunk + static_cast<size_t>(t);
+                        const double r = y[t] - base[at];
+                        for (size_t i = 0; i < n; i++)
+                            f[i] = column[i][at];
+                        for (size_t i = 0; i < n; i++) {
+                            b[i] += w * f[i] * r;
+                            for (size_t k = 0; k <= i; k++)
+                                A[i * n + k] += w * f[i] * f[k];
                         }
-                        double d = A[static_cast<size_t>(i * n + i)];
-                        for (int j = 0; j < i; j++)
-                            d -= A[static_cast<size_t>(i * n + j)] * A[static_cast<size_t>(i * n + j)];
-                        A[static_cast<size_t>(i * n + i)] = std::sqrt(std::max(d, 1e-12 * trace));
                     }
-                    for (int i = 0; i < n; i++) {
-                        for (int j = 0; j < i; j++)
-                            b[static_cast<size_t>(i)] -= A[static_cast<size_t>(i * n + j)] * b[static_cast<size_t>(j)];
-                        b[static_cast<size_t>(i)] /= A[static_cast<size_t>(i * n + i)];
+                }
+                double trace = 0;
+                for (size_t i = 0; i < n; i++)
+                    trace += A[i * n + i];
+                const double ridge = m.curvature * trace / static_cast<double>(n);
+                for (size_t i = 0; i < n; i++)
+                    A[i * n + i] += damping * trace / static_cast<double>(n) + 1e-9 * trace;
+                for (size_t j = 1; table && j + 1 < n; j++) {  // the penalty on the second differences of theta + delta
+                    const double* v = m.theta.data() + block[j];
+                    const double d2 = v[-1] - 2 * v[0] + v[1], c[3] = {1, -2, 1};
+                    for (int x = 0; x < 3; x++) {
+                        b[j - 1 + static_cast<size_t>(x)] -= ridge * c[x] * d2;
+                        for (int y = 0; y <= x; y++)
+                            A[(j - 1 + static_cast<size_t>(x)) * n + j - 1 + static_cast<size_t>(y)] += ridge * c[x] * c[y];
                     }
-                    for (int i = n - 1; i >= 0; i--) {
-                        for (int j = i + 1; j < n; j++)
-                            b[static_cast<size_t>(i)] -= A[static_cast<size_t>(j * n + i)] * b[static_cast<size_t>(j)];
-                        b[static_cast<size_t>(i)] /= A[static_cast<size_t>(i * n + i)];
+                }
+                for (size_t i = 0; i < n; i++) {  // Cholesky, lower triangle in place, then the two triangular solves
+                    for (size_t k = 0; k < i; k++) {
+                        double sum = A[i * n + k];
+                        for (size_t j = 0; j < k; j++)
+                            sum -= A[i * n + j] * A[k * n + j];
+                        A[i * n + k] = sum / A[k * n + k];
                     }
-                    Model solved = model;
-                    std::copy(b.begin(), b.end(), solved.theta.begin() + at);
-                    const double before = kernel.evaluate(model, pool, first, nullptr), after = kernel.evaluate(solved, pool, first, nullptr);
-                    if (after < before)
-                        model = std::move(solved);
-                    stage("table solve", 0, std::min(before, after));
+                    double d = A[i * n + i];
+                    for (size_t j = 0; j < i; j++)
+                        d -= A[i * n + j] * A[i * n + j];
+                    A[i * n + i] = std::sqrt(std::max(d, 1e-12 * trace));
+                }
+                for (size_t i = 0; i < n; i++) {
+                    for (size_t j = 0; j < i; j++)
+                        b[i] -= A[i * n + j] * b[j];
+                    b[i] /= A[i * n + i];
+                }
+                for (size_t i = n; i-- > 0;) {
+                    for (size_t j = i + 1; j < n; j++)
+                        b[i] -= A[j * n + i] * b[j];
+                    b[i] /= A[i * n + i];
+                }
+                Model solved = m;
+                for (size_t j = 0; j < n; j++)
+                    solved.theta[static_cast<size_t>(block[j])] += b[j];
+                const double before = kernel.evaluate(m, pool, first, nullptr), after = kernel.evaluate(solved, pool, first, nullptr);
+                if (after < before)
+                    m = std::move(solved);
+                return std::min(before, after);
+            };
+            for (size_t l = model.pattern.size(); l-- > 0 && model.tableN;)
+                if (model.pattern[l] == clip) {
+                    std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
+                    std::iota(knots.begin(), knots.end(), model.layer[l].table);
+                    stage("table solve", 0, solve(model, knots, 0, true));
                     break;
                 }
-            }
 
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
