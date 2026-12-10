@@ -95,6 +95,7 @@ struct MosfetDevice {
     using Model = MosfetModel;
     using Element = Mosfet;
     static std::array<PortPins, 2> rootPorts(const Mosfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
     static constexpr std::string_view prefix = "M";
     static FlowPins flow(const Mosfet& e, const auto& isRail) { return commonFlow(e.g, {e.d}, e.s, isRail); }
     static std::array<std::string_view, 3> nodes(const Mosfet& e) { return {e.d, e.g, e.s}; }

@@ -283,6 +283,7 @@ struct JfetDevice {
     using Model = JfetModel;
     using Element = Jfet;
     static std::array<PortPins, 2> rootPorts(const Jfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
     static constexpr std::string_view prefix = "J";
     static FlowPins flow(const Jfet& e, const auto& isRail) { return commonFlow(e.g, {e.d}, e.s, isRail); }
     static std::array<std::string_view, 6> nodes(const Jfet& e) { return {e.d, e.g, e.s, e.dExt, e.gExt, e.sExt}; }

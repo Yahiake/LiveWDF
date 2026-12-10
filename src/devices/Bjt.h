@@ -493,6 +493,7 @@ struct BjtDevice {
     // The emitter-to-ground port is a third voltage variable; its current is
     // the return of the other two, so node reconstruction skips it.
     static std::array<PortPins, 3> rootPorts(const Bjt& e) { return {{{e.c, e.e}, {e.b, e.e}, {e.e, "0"}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
     static constexpr std::string_view prefix = "Q";
     static FlowPins flow(const Bjt& e, const auto& isRail) { return commonFlow(e.b, {e.c}, e.e, isRail); }
     static std::array<std::string_view, 3> nodes(const Bjt& e) { return {e.c, e.b, e.e}; }
