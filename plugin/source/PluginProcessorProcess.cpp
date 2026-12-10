@@ -973,6 +973,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool rightBusy = rightBusy_ && !rightWorker_.finished();
     if (!rightBusy)
         waitRight();
+    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1);
+    for (auto* engine : {leftEngine_.get(), rightBusy ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+        if (engine && lock.owns_lock())
+            engine->capBlockWork(capSteps);
     // A linked stereo unit is one engine with both lanes in it: the one-engine path plays the right channel beside the left.
     const bool linked = linkOut_ >= 0 && numChannels > 1;
     // A dynamics Lite with the same input in both lanes plays one engine while the right one still follows the left,

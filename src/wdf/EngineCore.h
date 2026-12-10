@@ -67,6 +67,13 @@ inline bool blockBound() {
     return bound;
 }
 
+/// Newton iterations per step a played block may spend on average, one iteration being one evaluation of every root
+/// device, before its remaining samples keep their last iterate; LIVEWDF_WORK_CAP sets it for tests.
+inline long long workCapPerStep() {
+    static const long long cap = [] { const char* cap = std::getenv("LIVEWDF_WORK_CAP"); return cap ? std::atoll(cap) : 32; }();
+    return cap;
+}
+
 /// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
 /// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual.
 namespace exact {
@@ -309,6 +316,13 @@ public:
     void setDeadline(std::chrono::steady_clock::time_point at) { deadline_ = at; }
     /// Offline, a failed sample may retry without a deadline bounding the cost.
     void setUnboundedRetry(bool on) { unboundedRetry_ = on; }
+    /// Starts a played block of `steps` steps under one work cap shared by all its solves; 0 means none (offline).
+    void capBlockWork(int steps) {
+        blockCap_ = steps > 0 ? workCapPerStep() * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
+        blockEvals_ = 0;
+    }
+    /// Samples that ran past their block's work cap and kept their last iterate.
+    long long cappedCount() const { return capped_; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
     long long abortCount() const { return aborts_; }
@@ -1279,6 +1293,8 @@ protected:
     int consecutiveStateRejects_ = 0;
     std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
     bool unboundedRetry_ = false;
+    static constexpr long long kNoCap = std::numeric_limits<long long>::max();
+    long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0;
     bool lastAborted_ = false;
     long long aborts_ = 0;
     long long recoveries_ = 0;

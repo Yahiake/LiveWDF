@@ -249,7 +249,7 @@ protected:
             loadedJunctionEnabled_ && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
             (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::pentode),
-            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows)
+            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows), evalCap_
         };
     }
 
@@ -273,7 +273,7 @@ protected:
                 (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_ || exactRoute(exact::mixed)),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
             triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_,
-            exactRoute(exact::repair)
+            exactRoute(exact::repair), evalCap_
         };
     }
 

@@ -742,3 +742,21 @@ TEST_CASE("A step that starts past the deadline returns without solving, converg
     }
     CHECK(engine.abortCount() == 8);
 }
+
+TEST_CASE("Past its block's work cap a sample takes one Newton iteration and keeps a finite iterate", "[deadline]") {
+    wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
+    engine.setExplicitRoots(false);
+    engine.reset();
+    engine.capBlockWork(1);
+    std::vector<double> drive = {0.0};
+    long long worst = 0;
+    for (int n = 0; n < 400; ++n) {
+        drive[0] = testSine(n, 15.0);
+        for (const double v : engine.step(drive, 60, 1e-10))
+            REQUIRE(std::isfinite(v));
+        if (engine.cappedCount() > 0)
+            worst = std::max(worst, engine.deviceEvaluations());
+    }
+    CHECK(engine.cappedCount() > 300);
+    CHECK(worst <= 4);
+}

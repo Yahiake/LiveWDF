@@ -569,9 +569,13 @@ int runWav(const juce::File& file, const juce::File& wav, int blockSize, bool gr
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
     std::printf("latency: %d samples\n", processor.getLatencySamples());
-    for (const auto& [index, slotFile] : slots)
+    long long capped = processor.cappedSamples();
+    for (const auto& [index, slotFile] : slots) {
         std::printf("slot %d: profile fallbacks %lld, aborted %lld samples\n", index, processor.slot(index).profileFallbacks(),
                     processor.slot(index).engineWork()[0]);
+        capped += processor.slot(index).cappedSamples();
+    }
+    std::printf("work cap: %lld samples\n", capped);
     const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
     std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",
@@ -807,6 +811,10 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(channel)), frames * sizeof(float));
     }
     dest.close();
+    long long capped = processor.cappedSamples();
+    for (const auto& [index, slotFile] : slots)
+        capped += processor.slot(index).cappedSamples();
+    std::fprintf(stderr, "work cap: %lld samples\n", capped);
     if (forcedFallback) {
         const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
         std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n",
