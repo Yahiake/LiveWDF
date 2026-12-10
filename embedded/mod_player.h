@@ -20,6 +20,15 @@
 #ifndef GP5_CODE_RAM
 #define GP5_CODE_RAM
 #endif
+#ifndef GP5_FAST
+#define GP5_FAST
+#endif
+/* the copy -Os calls out of line runs from code RAM: from flash its first call after boot is a cold fetch (7x a block) */
+#if defined(__arm__) && !defined(GP5_HOST)
+#define MOD_HOT __attribute__((section(".code_ram.mod")))
+#else
+#define MOD_HOT
+#endif
 
 #define MOD_MAGIC 0x444F4D4Cu /* "LMOD" */
 #define MOD_VERSION 2u
@@ -128,7 +137,7 @@ typedef struct {
 #define MOD_WET 2u        /* not on the dry half's way to the output */
 #define MOD_DRY 4u        /* the dry share of the output: not in the wet half */
 
-static inline float mod_lerp(const float *y, int n, float pos)
+MOD_HOT static inline float mod_lerp(const float *y, int n, float pos)
 {
     float at = (pos < 0.0f ? 0.0f : pos > 1.0f ? 1.0f : pos) * (float)(n - 1);
     int i = (int)at;
@@ -136,7 +145,7 @@ static inline float mod_lerp(const float *y, int n, float pos)
     return y[i] + (y[i + 1] - y[i]) * (at - (float)i);
 }
 
-static inline float mod_grid(const float *at, const float *y, float pos)
+MOD_HOT static inline float mod_grid(const float *at, const float *y, float pos)
 {
     int i = 0;
     while (i < MOD_GRID - 2 && pos > at[i + 1]) i++;
@@ -145,7 +154,7 @@ static inline float mod_grid(const float *at, const float *y, float pos)
 }
 
 /* 2^x and log2 x to about 1e-4, for the compander's power law */
-static inline float mod_exp2(float x)
+MOD_HOT static inline float mod_exp2(float x)
 {
     x = x < -60.0f ? -60.0f : x > 60.0f ? 60.0f : x;
     int32_t fl = (int32_t)x - (x < 0.0f && (float)(int32_t)x != x);   /* floor: no floorf call on the M4 */
@@ -155,7 +164,7 @@ static inline float mod_exp2(float x)
     return u.f;
 }
 
-static inline float mod_log2(float x)
+MOD_HOT static inline float mod_log2(float x)
 {
     union { float f; int32_t i; } u = { x };
     float e = (float)((u.i >> 23) - 127);
@@ -242,7 +251,7 @@ static void mod_player_set_knob(mod_player *p, int knob, float position)
 }
 
 /* the clock volts at the end of the next n samples, the phase moved on by them */
-static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
+GP5_FAST static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
 {
     const mod_lfo_set *set = &o->set[o->switch_knob < o->count && knob[o->knob[o->switch_knob]] >= 0.5f];
     float mean = set->mean0, swing = set->swing0, rate = set->rate0, shape_at = 0.0f;
@@ -266,7 +275,7 @@ static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
     float a = o->shape[r][i] + (o->shape[r][j] - o->shape[r][i]) * (t - (float)i);
     float b = o->shape[r + 1][i] + (o->shape[r + 1][j] - o->shape[r + 1][i]) * (t - (float)i);
     o->phase += (float)n * expf(rate);
-    o->phase -= floorf(o->phase);
+    o->phase -= (float)(int)o->phase;   /* never negative: no floorf call from flash */
     return mean + swing * (a + (b - a) * rf);
 }
 
@@ -357,7 +366,7 @@ GP5_CODE_RAM static void mod_chip_write(mod_player *p, mod_chip *h, float t0, fl
     h->phase = phase, h->x1 = x1, h->write = at;
 }
 
-static inline float mod_law(const mod_player *p, float knob, const float *y)
+MOD_HOT static inline float mod_law(const mod_player *p, float knob, const float *y)
 {
     return knob < (float)MOD_KNOBS ? mod_lerp(y, MOD_LAW, p->knob[(int)knob]) : y[0];
 }
@@ -369,7 +378,7 @@ static inline float mod_law(const mod_player *p, float knob, const float *y)
 static inline float mod_mix8(float mix) { float k = 1.0f - mix; k *= k, k *= k, k *= k; return 1.0f - k; }
 
 /* the gain cell at the control volts (photocells: lit by them, `lit` set when they move on) and its drive */
-static inline float mod_cell(mod_dynamics *d, float control, int lit, float *drive)
+MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int lit, float *drive)
 {
     float key = control;
     if (d->cells > 0.0f) {
@@ -500,7 +509,7 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], const fl
                 continue;
             }
             uint32_t pair = l + 1 < layers && (u[0] & 0xFFu) == MOD_BIQUAD, *after = pair ? u + 1 + (u[0] >> 16) : u;
-            static const float none[2] = { 1.0f, 0.0f };
+            static float none[2] = { 1.0f, 0.0f };   /* in RAM: const would read it from flash */
             const float *gain = l + 1 + pair < layers && (after[0] & 0xFFu) == MOD_GAIN ? (const float *)(void *)(after + 1) : none;
             mod_sects((float *)(void *)(w + 1), pair ? (float *)(void *)(u + 1) : 0, gain, x, v, n);
             l += pair + (gain != none), w = gain != none ? after + 3 : after;
@@ -525,7 +534,7 @@ MOD_INLINE void mod_stage_z(const float *kj, const float *tab, float c, float m,
 }
 
 /* the lamp's light `steps` samples on toward the control volts' (the photocell's lag), as a table position */
-static float mod_lamp(mod_phaser *f, float control, int steps, float span)
+MOD_HOT static float mod_lamp(mod_phaser *f, float control, int steps, float span)
 {
     float light = mod_exp2(f->gamma * mod_log2(control > 1e-9f ? control : 1e-9f)), k = light > f->light ? f->attack : f->release, kn = k;
     while (--steps > 0) kn *= k;
@@ -629,7 +638,7 @@ GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, i
     r->low[0] = low0, r->low[1] = low1, r->at = at;
 }
 
-MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
+GP5_FAST MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
 {
     if (p->kind == 2) { mod_rotary_process(p, x, frames); return; }
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);

@@ -50,7 +50,7 @@ static uint8_t rig_lite_arena[LEAN_LITE_SLOTS * RIG_LITE_ARENA + RIG_DELAY_EXTRA
 static float rig_mod_signals[MOD_SIGNALS][MOD_BLOCK];
 static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 0xFF, 9, 0xFF };
 static struct { float direct; cab_section s[LEAN_CAB_SECTIONS]; } cab_data;
-static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS + 2u * LEAN_CAB_ALLPASS)] GP5_LARGE;   /* poles, mixes, all-passes */
+static float cab_blob[LEAN_CAB_SECTIONS * 3u + LEAN_CAB_STEPS * (1u + 2u * LEAN_CAB_SECTIONS + 2u * LEAN_CAB_ALLPASS)];   /* poles, mixes, all-passes */
 static float cab_to[1u + 2u * LEAN_CAB_SECTIONS];         /* the mix the knobs ask for, reached over a few blocks */
 static float cab_state[LEAN_CAB_SECTIONS][2];
 static float allpass[2u * LEAN_CAB_ALLPASS], allpass_to[2u * LEAN_CAB_ALLPASS], allpass_state[2];   /* a1, a2 */
@@ -111,7 +111,7 @@ static void rig_reset(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].model = LEAN_NO_MODEL, rig[s].gain = 1.0f;
 }
 
-static void cab_step(const float *table, unsigned n, uint8_t knob, float *to)
+GP5_FAST static void cab_step(const float *table, unsigned n, uint8_t knob, float *to)
 {
     float t = (float)knob * ((float)(LEAN_CAB_STEPS - 1u) / 255.0f), f;
     unsigned k = (unsigned)t;
