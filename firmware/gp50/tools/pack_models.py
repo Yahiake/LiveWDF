@@ -31,7 +31,8 @@ CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, t
 CAB_ALLPASS = 1                                 # second-order all-pass sections after the cab for Tightness
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, BLOCK, HEADROOM = 2590, 278464, 850
-OVERHEAD = 35200                                # lean_models.h, measured on the pedal
+OVERHEAD = 2 * (30000 + 4600 + 1600)            # lean_models.h, measured on the pedal
+LOOPER = {'yes': 2 * 11 * (29100 - 1600) // 10, 'play-only': 2 * 11 * (12650 - 1600) // 10}   # lean_models.h LEAN_LOOP_*
 # The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering in the next exchange:
 # its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4 until ctl_bench measures the pedal) within CTL_SHARE
 # of the block and before the next exchange starts, next to the delay, hall and link (about a tenth). The DSP sends the
@@ -456,9 +457,11 @@ def cycles(slots):
 
 
 def limit():
-    LOOPER, LOOPER_WORST = (2170 + 300 * SAMPLES) * 64 // SAMPLES, (9670 + 987 * SAMPLES) * 64 // SAMPLES   # lean_models.h
-    reserve = max(OVERHEAD + LOOPER, OVERHEAD + LOOPER_WORST - BLOCK * (1000 - HEADROOM) // 1000)
-    return BLOCK * HEADROOM // 1000 - reserve
+    return BLOCK * HEADROOM // 1000 - (OVERHEAD * 11 // 10 - BLOCK * (1000 - HEADROOM) // 1000)
+
+
+def looper(total):
+    return next((k for k, c in LOOPER.items() if total + c <= limit()), 'no')
 
 
 def c_str(s):
@@ -560,6 +563,8 @@ def main():
         on_ctl = ', '.join(models[slots[s][0]]['name'] for s in slots or () if ctl >> s & 1)
         print(f'{pname:14} ' + (f'left out: {", ".join(left)}' if left else 'complete') + (f'; control CPU: {on_ctl}' if ctl else ''),
               file=sys.stderr)
+    for pname, _ in FACTORY:
+        print(f'{pname:14} complete', file=sys.stderr)
     patches, report = [], []
     for pname, slots, order in [r[:3] for r in rigs if r[1]] + [(p, {KINDS.index(models[index[n]]['kind']): (
             index[n], [v for _, v in models[index[n]]['knobs']], 1) for n in names}, list(range(len(KINDS)))) for p, names in FACTORY]:
@@ -640,12 +645,12 @@ def main():
                                                                            'step_knob': m['step_knob']} if 'throws' in m else {}))
                             for m in models],
                     patches=[dict(name=p, models=[models[i[0]]['name'] for i in s if i is not None], cycles=t, level=lv,
-                                  percent_of_limit=round(pc, 1), slots=s, order=o, ctl=ctl)
+                                  percent_of_limit=round(pc, 1), looper=looper(t), slots=s, order=o, ctl=ctl)
                              for (p, s, o, ctl), (_, t, pc), lv in zip(patches, report, levels)],
                     pack_bytes=sum(len(m['data']) for m in models))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
     for p, t, pc in report:
-        print(f'{p:14} {t:7} cycles {pc:5.1f} % of the limit')
+        print(f'{p:14} {t:7} cycles {pc:5.1f} % of the limit, looper {looper(t)}')
     print(f'{len(models)} models, {manifest["pack_bytes"]} bytes of model data')
     if any(t > limit() for _, t, _ in report):
         sys.exit('a factory patch does not fit the budget')

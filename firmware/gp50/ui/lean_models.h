@@ -2,25 +2,25 @@
  * and the DSP budget. Admission is embedded/rig_budget.h's rig_fits (owner 12-03: a patch or a pick that does not fit
  * is refused, never loaded with slots bypassed); a slot that is switched off keeps its cost reserved, so switching it on
  * never needs a check. Costs are the cost table's worst emulated slots per block times the cycles per slot measured on
- * the pedal with the hot code in the 128 KB bank (E23, 12-08); the reserve is the looper's worst block (E29) and the
- * block I/O, in the same units. */
+ * the pedal with the hot code in the 128 KB bank (E23, 12-08); the reserve is the block outside the rig, in the same
+ * units. */
 #ifndef LEAN_MODELS_H
 #define LEAN_MODELS_H
 #include <stdint.h>
 
 #define LEAN_BLOCK_CYCLES 278464u       /* DSP cycles per 64 samples at 44.1 kHz */
 #define LEAN_CYCLES_PER_KSLOT 2590u     /* cycles per 1000 emulated slots, code and state in the 128 KB bank */
-/* Measured on the pedal (E30, image 11, Champ Clean): the block outside the rig (platform, USB audio, audio link,
- * fw_process, idle looper) and the looper's typical (overdub) and worst (record -> play) blocks. The rig may take what
- * leaves the steady block at the headroom and the looper's worst block under 100 %. */
-#define LEAN_OVERHEAD_CYCLES 35200u
+/* Measured on the pedal per 32-sample block (12-10, sessions 11-13), here x 2 in the 64-sample unit: outside the rig
+ * 30.0k (platform, USB audio, audio link, fw_process), the status reply's hold-back 4.6k and the idle looper 1.6k. The
+ * rig may take the block less these x 1.1. The looper's other states are a patch's own item on top, over its idle and
+ * x 1.1 alike: recording 29.1k (its record -> play switch; overdub is 20.0k), playing 12.65k; it is refused where
+ * they do not fit (lean_ui.c). */
+#define LEAN_OVERHEAD_CYCLES (2u * (30000u + 4600u + 1600u))
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif
-/* the looper per 64 samples at GP5_BLOCK: a call costs a fixed part and a part per sample (M4 emulator at 16, 24, 32,
- * 64, scaled to the pedal's 64); its codec work runs a few steps a call, so the worst call is mostly per sample too */
-#define LEAN_LOOPER_CYCLES ((2170u + 300u * GP5_BLOCK) * 64u / GP5_BLOCK)
-#define LEAN_LOOPER_WORST_CYCLES ((9670u + 987u * GP5_BLOCK) * 64u / GP5_BLOCK)
+#define LEAN_LOOP_REC_CYCLES (2u * 11u * (29100u - 1600u) / 10u)
+#define LEAN_LOOP_PLAY_CYCLES (2u * 11u * (12650u - 1600u) / 10u)
 #define LEAN_RAM_ARENA 7560u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
  * the link's exchange; the wire's bytes up to it per 64 samples, 192 cycles a byte */
@@ -110,6 +110,7 @@ extern const char *const lean_kind_name[LEAN_KINDS];
 uint32_t lean_model_cycles(unsigned model);               /* 0 for none */
 uint32_t lean_model_ctl_cycles(unsigned model);           /* the control CPU's, scaled to the DSP block; 0 for none */
 uint32_t lean_budget_limit(void);                         /* cycles a patch may take */
+uint32_t lean_looper_cycles(unsigned state);              /* enum lean_loop_state: the looper's worst block over idle */
 uint32_t lean_patch_cycles(const lean_patch *p);
 /* The cycles p would take with `model` (or LEAN_NO_MODEL) in `slot`; *fits says whether it is admitted. */
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits);

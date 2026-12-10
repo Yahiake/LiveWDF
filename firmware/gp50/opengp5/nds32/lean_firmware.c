@@ -477,7 +477,7 @@ int fw_param_set(uint32_t id, uint32_t value)
 {
     if (id >= 0x100u && id < 0x100u + lean_factory_count) return lean_ui_patch(id - 0x100u);
     if (id == 0x200u) { send(LEAN_ID_TEST, value); return 1; }
-    if (id == 0x201u) { send(LEAN_ID_LOOPER, value); return 1; }
+    if (id == 0x201u) return lean_ui_looper((int)value);
     return 0;
 }
 

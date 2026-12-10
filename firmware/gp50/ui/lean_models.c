@@ -1,6 +1,7 @@
 #include "lean_models.h"
 #include "../../../embedded/rig_budget.h"
 #include "../opengp5/lean_link.h"
+#include "../audio/lean_looper.h"
 #include <math.h>
 #include <string.h>
 
@@ -25,11 +26,10 @@ uint32_t lean_model_ctl_cycles(unsigned model)
 
 static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
 {
-    const uint32_t steady = LEAN_OVERHEAD_CYCLES + LEAN_LOOPER_CYCLES;
-    const uint32_t spike = LEAN_OVERHEAD_CYCLES + LEAN_LOOPER_WORST_CYCLES
-                           - LEAN_BLOCK_CYCLES * (1000u - RIG_BUDGET_HEADROOM_PERMILLE) / 1000u;
-    const rig_budget budget = { LEAN_BLOCK_CYCLES, steady > spike ? steady : spike, LEAN_LITE_SLOTS * LEAN_RAM_ARENA,
-                                GP5_BLOCK, LEAN_LINK_BYTES };
+    /* the 10 % margin on the measured overhead takes the place of rig_budget's headroom */
+    const rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_OVERHEAD_CYCLES * 11u / 10u
+                                - LEAN_BLOCK_CYCLES * (1000u - RIG_BUDGET_HEADROOM_PERMILLE) / 1000u,
+                                LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_LINK_BYTES };
     rig_cost c[LEAN_SLOTS];
     for (unsigned s = 0; s < LEAN_SLOTS; s++) {
         unsigned m = s == slot ? model : p->slot[s].model;
@@ -52,6 +52,12 @@ uint32_t lean_budget_limit(void)
     for (unsigned s = 0; s < LEAN_SLOTS; s++) empty.slot[s].model = LEAN_NO_MODEL;
     empty.ctl = 0;
     return patch_fit(&empty, LEAN_SLOTS, 0).limit_cycles;
+}
+
+uint32_t lean_looper_cycles(unsigned state)
+{
+    return state == LEAN_LOOP_RECORDING || state == LEAN_LOOP_OVERDUB ? LEAN_LOOP_REC_CYCLES
+           : state == LEAN_LOOP_PLAYING ? LEAN_LOOP_PLAY_CYCLES : 0u;
 }
 
 uint32_t lean_patch_cycles(const lean_patch *p) { return patch_fit(p, LEAN_SLOTS, 0).total_cycles; }

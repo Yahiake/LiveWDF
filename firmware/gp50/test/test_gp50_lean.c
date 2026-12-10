@@ -211,10 +211,14 @@ static void test_budget_refusal(void)
     while (n + 1u < lean_factory_count && strcmp(lean_factory[n].name, "JCM800")) n++;
     lean_patch p = lean_factory[n];                 /* JCM800 preamp, 4x12, delay */
     CHECK(model("JCM800") == p.slot[LEAN_AMP].model);
-    lean_budget_try(&p, LEAN_DIST, model("Big Muff"), &fits);
-    CHECK(!fits);                                   /* no distortion on a preamp + power amp fits today */
     lean_budget_try(&p, LEAN_AMP, model("Champ 5F1"), &fits);
     CHECK(fits);
+    CHECK(lean_patch_cycles(&p) + lean_looper_cycles(LEAN_LOOP_RECORDING) <= lean_budget_limit());
+    unsigned top = 0;                               /* the heaviest patch fits, and so leaves no room to play a loop */
+    for (n = 0; n < lean_factory_count; n++)
+        if (lean_patch_cycles(&lean_factory[n]) > lean_patch_cycles(&lean_factory[top])) top = n;
+    CHECK(lean_patch_cycles(&lean_factory[top]) <= lean_budget_limit());
+    CHECK(lean_patch_cycles(&lean_factory[top]) + lean_looper_cycles(LEAN_LOOP_PLAYING) > lean_budget_limit());
 }
 
 /* a device switch's throws are one model on the picker, each throw resolving to its own Lite with an equal level */
