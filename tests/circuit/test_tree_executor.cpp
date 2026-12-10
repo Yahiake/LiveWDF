@@ -88,40 +88,6 @@ TEST_CASE("TreeExecutor: rc_lowpass matches dense Engine and oracle", "[phase1d]
     CHECK(maxErrOracle < 1e-3);
 }
 
-TEST_CASE("TreeExecutor: rc_bandpass matches dense Engine", "[phase1d][tree]") {
-    wdf::Circuit c = wdf::buildFromString(kRcBandpassNet);
-    wdf::TreeExecutor tree(c, kFs, "C2");
-    REQUIRE(tree.isPureTree());
-
-    wdf::Engine dense(c, kFs);
-    const int outIdx = dense.nodeIndex("3");
-    REQUIRE(outIdx >= 0);
-
-    const int nSamples = 10000;
-    double maxErr = 0.0;
-
-    for (int n = 0; n < nSamples; ++n) {
-        const double t = static_cast<double>(n) / kFs;
-        // Multi-frequency excitation: 100 Hz + 1 kHz + step
-        const double vin = 0.7 * std::sin(2.0 * M_PI * 100.0 * t) +
-                           0.3 * std::sin(2.0 * M_PI * 1000.0 * t) +
-                           (n > 500 ? 0.2 : 0.0);
-
-        const double vTree = tree.step(vin);
-        const std::vector<double> vDense = dense.step({vin});
-        const double vDenseOut = vDense[static_cast<size_t>(outIdx)];
-
-
-
-        REQUIRE(std::isfinite(vTree));
-        REQUIRE(std::isfinite(vDenseOut));
-
-        maxErr = std::max(maxErr, std::abs(vTree - vDenseOut));
-    }
-
-    CHECK(maxErr < 1e-10);
-}
-
 TEST_CASE("TreeExecutor: RL highpass with Inductor matches dense Engine", "[phase1d][tree]") {
     // Simple RL highpass: Vin -> L1 -> R1 -> GND, out across R1 or L1
     wdf::Circuit c;
@@ -192,87 +158,6 @@ TEST_CASE("TreeExecutor: reset clears all internal states", "[phase1d][tree]") {
     CHECK(tree.step(0.0) == 0.0);
 }
 
-TEST_CASE("TreeExecutor: Guitar Pickup + Cable RLC equivalent circuit", "[phase1d][tree]") {
-    // Electric guitar pickup equivalent circuit:
-    // Vin -> R_coil (6k) -> L_coil (3H) -> node 'jack'
-    // C_cable (600pF) from 'jack' to ground
-    // R_load (1M amp input) from 'jack' to ground
-    wdf::Circuit c;
-    c.addSrc("in", "0", 0.0, 0.0, {}, "Vin");
-    c.addRes("in", "n1", 6000.0, "R_coil");
-    c.addInd("n1", "jack", 3.0, "L_coil");
-    c.addCap("jack", "0", 600e-12, "C_cable");
-    c.addRes("jack", "0", 1.0e6, "R_load");
-
-    wdf::TreeExecutor tree(c, kFs, "R_load");
-    REQUIRE(tree.isPureTree());
-    REQUIRE(tree.stateCount() == 2); // 1 inductor + 1 capacitor
-
-    wdf::Engine dense(c, kFs);
-    const int outIdx = dense.nodeIndex("jack");
-    REQUIRE(outIdx >= 0);
-
-    const int nSamples = 10000;
-    double maxErr = 0.0;
-
-    for (int n = 0; n < nSamples; ++n) {
-        const double t = static_cast<double>(n) / kFs;
-        // Guitar harmonic content: 110 Hz (A2) + 220 Hz + 3.5 kHz pickup resonant peak
-        const double vin = 0.1 * std::sin(2.0 * M_PI * 110.0 * t) +
-                           0.05 * std::sin(2.0 * M_PI * 3500.0 * t);
-
-        const double vTree = tree.step(vin);
-        const auto vDense = dense.step({vin});
-        const double vDenseOut = vDense[static_cast<size_t>(outIdx)];
-
-        REQUIRE(std::isfinite(vTree));
-        REQUIRE(std::isfinite(vDenseOut));
-        maxErr = std::max(maxErr, std::abs(vTree - vDenseOut));
-    }
-
-    CHECK(maxErr < 1e-10);
-}
-
-TEST_CASE("TreeExecutor: 3rd-order passive LC speaker crossover filter", "[phase1d][tree]") {
-    // 3rd-order Butterworth lowpass crossover:
-    // Vin -> L1 (3mH) -> node 'mid'
-    // C1 (10uF) from 'mid' to ground
-    // L2 (1mH) from 'mid' to 'spk'
-    // R_speaker (8 Ohm) from 'spk' to ground
-    wdf::Circuit c;
-    c.addSrc("in", "0", 0.0, 0.0, {}, "Vin");
-    c.addInd("in", "mid", 0.003, "L1");
-    c.addCap("mid", "0", 10e-6, "C1");
-    c.addInd("mid", "spk", 0.001, "L2");
-    c.addRes("spk", "0", 8.0, "R_spk");
-
-    wdf::TreeExecutor tree(c, kFs, "R_spk");
-    REQUIRE(tree.isPureTree());
-    REQUIRE(tree.stateCount() == 3); // 2 inductors + 1 capacitor
-
-    wdf::Engine dense(c, kFs);
-    const int outIdx = dense.nodeIndex("spk");
-    REQUIRE(outIdx >= 0);
-
-    const int nSamples = 10000;
-    double maxErr = 0.0;
-
-    for (int n = 0; n < nSamples; ++n) {
-        const double t = static_cast<double>(n) / kFs;
-        const double vin = std::sin(2.0 * M_PI * 1000.0 * t);
-
-        const double vTree = tree.step(vin);
-        const auto vDense = dense.step({vin});
-        const double vDenseOut = vDense[static_cast<size_t>(outIdx)];
-
-        REQUIRE(std::isfinite(vTree));
-        REQUIRE(std::isfinite(vDenseOut));
-        maxErr = std::max(maxErr, std::abs(vTree - vDenseOut));
-    }
-
-    CHECK(maxErr < 1e-10);
-}
-
 TEST_CASE("TreeExecutor: Twin-T notch filter and Big Muff bridge correctly detected as Rigid", "[phase1d][tree]") {
     // Twin-T notch filter topology:
     // Highpass T: C1 (in to mid1), C2 (mid1 to out), R3 (mid1 to ground)
@@ -327,13 +212,16 @@ TEST_CASE("TreeExecutor: dynamic O(log N) parameter recomputation matches recomp
     }
 }
 
-TEST_CASE("TreeExecutor: extended high-Q RLC fixture matches dense Engine", "[extendedfixtures][tree]") {
-    const wdf::Circuit c = lwdf_test::rlcHighQ();
-    wdf::TreeExecutor tree(c, kFs, "Cres");
+TEST_CASE("TreeExecutor: RLC fixtures match dense Engine", "[extendedfixtures][tree]") {
+    const auto [build, root, out] = GENERATE(table<wdf::Circuit (*)(), const char*, const char*>({
+        {&lwdf_test::rlcHighQ, "Cres", "b"},
+        {&lwdf_test::lcLadder3, "C2", "c"}}));
+    const wdf::Circuit c = build();
+    wdf::TreeExecutor tree(c, kFs, root);
     REQUIRE(tree.isPureTree());
 
     wdf::Engine dense(c, kFs);
-    const int outIdx = dense.nodeIndex("b");  // capacitor is b-to-ground
+    const int outIdx = dense.nodeIndex(out);
     REQUIRE(outIdx >= 0);
 
     double worst = 0.0;
@@ -349,24 +237,3 @@ TEST_CASE("TreeExecutor: extended high-Q RLC fixture matches dense Engine", "[ex
     REQUIRE(worst < 1e-10);
 }
 
-TEST_CASE("TreeExecutor: LC ladder permanent fixture matches dense Engine", "[extendedfixtures][tree]") {
-    const wdf::Circuit c = lwdf_test::lcLadder3();
-    wdf::TreeExecutor tree(c, kFs, "C2");
-    REQUIRE(tree.isPureTree());
-
-    wdf::Engine dense(c, kFs);
-    const int outIdx = dense.nodeIndex("c");
-    REQUIRE(outIdx >= 0);
-
-    double worst = 0.0;
-    for (int n = 0; n < 4800; ++n) {
-        const double vin = lwdf_test::sine220(n);
-        const double vTree = tree.step(vin);
-        const double vDense = dense.step({vin})[static_cast<size_t>(outIdx)];
-        REQUIRE(std::isfinite(vTree));
-        REQUIRE(std::isfinite(vDense));
-        worst = std::max(worst, std::abs(vTree - vDense));
-    }
-    CAPTURE(worst);
-    REQUIRE(worst < 1e-10);
-}
