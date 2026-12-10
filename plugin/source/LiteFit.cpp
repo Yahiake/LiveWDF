@@ -1767,6 +1767,22 @@ Vec axpy(const Vec& x, double t, const Vec& d) {
 }
 using Objective = std::function<double(const Vec&, Vec&)>;
 
+// A level knob is the output volume, so the fit moves its gain on the last biquad only: the spectral seed spread it evenly over every
+// biquad, the larger part ahead of the clips, and the fit never moved it all back (TS-808 LEVEL 0.2-0.4 +0.9 dB loud).
+double atOutput(const Model& m, Vec& g, double loss) {
+    const int nc = signals + static_cast<int>(m.knobs.size());
+    const auto last = std::find(m.pattern.rbegin(), m.pattern.rend(), biquad) - m.pattern.rbegin();
+    for (size_t l = 0; l < m.pattern.size(); l++)
+        for (int j = 0; j < static_cast<int>(m.knobs.size()); j++)
+            if (m.knobs[static_cast<size_t>(j)].level && !m.knobs[static_cast<size_t>(j)].isSwitch && j != m.clipKnob) {
+                if (m.pattern[l] == biquad && static_cast<std::ptrdiff_t>(l) != std::ssize(m.pattern) - 1 - last)
+                    g[static_cast<size_t>(m.layer[l].level + j)] = 0;
+                for (int row = 0; m.pattern[l] == clip && row < 6; row++)
+                    g[static_cast<size_t>(m.layer[l].mix + row * nc + signals + j)] = 0;
+            }
+    return loss;
+}
+
 double cubicInterpolate(double x1, double f1, double g1, double x2, double f2, double g2, const double* bounds = nullptr) {
     const double lo = bounds ? bounds[0] : std::min(x1, x2), hi = bounds ? bounds[1] : std::max(x1, x2);
     const double d1 = g1 + g2 - 3 * (f1 - f2) / (x1 - x2), d2s = d1 * d1 - g1 * g2;
@@ -2480,7 +2496,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 const Objective seedObjective = [&](const Vec& x, Vec& g) {
                     Model m = seeded;
                     m.theta = x;
-                    return seedLoss(m, r, pool, linear, response, &g, threads);
+                    return atOutput(m, g, seedLoss(m, r, pool, linear, response, &g, threads));
                 };
                 const double before = seedLoss(seeded, r, pool, linear, response, nullptr, threads);
                 seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
@@ -2604,7 +2620,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
-                return kernel.evaluate(model, pool, first, &g);
+                return atOutput(model, g, kernel.evaluate(model, pool, first, &g));
             };
             int evaluations = 0;
             double lbfgsLoss = 0;
@@ -2640,7 +2656,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             const auto batchBegan = Clock::now();
             const Batch batch = kernel.batch(pool, pick, length, skip, true, set.pieces && K <= 512 ? &prepared : nullptr);
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
-            adamLoss = kernel.evaluate(model, pool, batch, &g);
+            adamLoss = atOutput(model, g, kernel.evaluate(model, pool, batch, &g));
             const double c1 = 1 - std::pow(.9, step + 1), c2 = std::sqrt(1 - std::pow(.999, step + 1));
             for (size_t i = 0; i < g.size(); i++) {
                 m1[i] += (g[i] - m1[i]) * .1;
