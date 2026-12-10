@@ -9,6 +9,11 @@
 #include "../../../embedded/lite_player.h"
 #include "../../../embedded/mod_player.h"
 
+#ifndef GP5_HOST
+float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took
+                                           26k cycles of a block */
+#define expf lite_expf
+#endif
 #if GP5_BLOCK <= 32
 #define LEAN_STATUS_RAM GP5_CODE_RAM    /* from flash a status reply holds the main loop past what a 32-sample block leaves free */
 #else
@@ -110,7 +115,7 @@ static void cab_step(const float *table, unsigned n, uint8_t knob, float *to)
     for (unsigned i = 0; i < n; i++) to[i] = a[i] + f * (b[i] - a[i]);
 }
 
-static void cab_mix(const uint8_t *knob)                     /* transparency's mix, tightness's all-passes */
+GP5_CODE_RAM static void cab_mix(const uint8_t *knob)        /* transparency's mix, tightness's all-passes */
 {
     unsigned n = 1u + 2u * cab_sections;
     cab_step(cab_blob + 3u * cab_sections, n, knob[1], cab_to);
@@ -125,8 +130,8 @@ static void slot_knobs(rig_slot *s)
     if (s->engine == LEAN_ENGINE_MOD && s->mod)
         for (unsigned k = 0; k < LEAN_KNOBS; k++)
             if (s->knob_new >> k & 1u) mod_player_set_knob(s->mod, (int)k, (float)s->knob[k] / 255.0f);
-    if (s->engine == LEAN_ENGINE_CAB) s->gain = powf(10.0f, ((float)s->knob[0] - 128.0f) * (12.0f / 128.0f / 20.0f)), cab_mix(s->knob);
-    if (s->engine == LEAN_ENGINE_GATE) gate_at = 1e-5f * powf(10.0f, 3.0f * (float)s->knob[0] / 255.0f);   /* -100..-40 dB of a volt */
+    if (s->engine == LEAN_ENGINE_CAB) s->gain = expf(((float)s->knob[0] - 128.0f) * (12.0f / 128.0f * 0.115129255f)), cab_mix(s->knob);
+    if (s->engine == LEAN_ENGINE_GATE) gate_at = 1e-5f * expf((float)s->knob[0] * (3.0f / 255.0f * 2.30258509f));   /* -100..-40 dB of a volt */
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
