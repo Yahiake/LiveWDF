@@ -42,6 +42,7 @@ void *memmove(void *d, const void *s, unsigned int n)
 #endif
 static void gp5_reply(const uint8_t *p, uint32_t n) { memcpy(probe_reply, p, n); probe_reply_len = n; }
 static void gp5_ack(void) {}
+static void gp5_yield(void) {}
 static void gp5_log(const char *fmt, ...) { (void)fmt; }
 static uint32_t gp5_get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 #ifndef GP5_HOST                               /* the audio link: nothing comes back (the wet is the control CPU's) */

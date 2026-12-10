@@ -260,11 +260,13 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         uint32_t room = arenas ? RIG_ROOM(arena) : sizeof cab_blob;
         if (!dst || at != s->received || at + len > s->bytes) return 1;
         for (uint32_t i = 0; i < len; i++, at++) {
+            if (!(i & 63u)) gp5_yield();
             if (at < LEAN_BLOB_HEADER) s->header[at] = p[12 + i];
             else if (at - LEAN_BLOB_HEADER < room) dst[at - LEAN_BLOB_HEADER] = p[12 + i];
         }
         s->received = at;
     } else if (cmd == LEAN_CMD_BLOB_END) {
+        gp5_yield();
         s->ready = s->received == s->bytes && blob_check(s, arena);
         s->knob_new = s->ready ? 0xFFFFu : 0u;
         if (!s->ready) gp5_log("rig: slot %u model %u refused (%u of %u bytes)", slot, s->model, (unsigned)s->received, (unsigned)s->bytes);
