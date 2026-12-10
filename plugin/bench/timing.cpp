@@ -70,8 +70,8 @@ struct SlotCosts {
         std::sort(low.begin(), low.end());
         std::printf("\nslack after the kept output time: p50 %.0f  p0.1 %.0f  min %.0f us", low[low.size() / 2], low[low.size() / 1000], low.front());
         std::printf("\nchain take-overs: %lld blocks of an unclaimed job, %lld of a claimed one\n", p.chainTakeovers()[0], p.chainTakeovers()[1]);
-        const auto [threads, changes] = p.chainPlans();
-        std::printf("chain plan: %lld plan changes, pipelined blocks per thread count", changes);
+        const auto threads = p.chainPlans().first;
+        std::printf("chain plan: pipelined blocks per thread count");
         for (size_t n = 2; n < threads.size(); ++n)
             std::printf(" %zu:%lld", n, threads[n]);
         std::printf("\n");

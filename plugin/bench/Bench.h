@@ -1,6 +1,6 @@
 // LiveWDF_PluginBench plays the real LiveWDFPluginProcessor offline. main.cpp parses the command line, timing.cpp
-// times processBlock() over a WAV (--wav), fit.cpp renders and fits Lites and their pools, checks.cpp holds the ctest
-// checks and the audit.
+// times processBlock() over a WAV (--wav), fit.cpp renders and fits Lites and their pools, spice.cpp
+// exports a circuit as an ngspice netlist, checks.cpp holds the ctest checks and the audit.
 #pragma once
 
 #include "FactorySchematics.h"
@@ -148,6 +148,7 @@ struct BenchCommand {
 
 std::span<const BenchCommand> checkCommands();
 std::span<const BenchCommand> fitCommands();
+std::span<const BenchCommand> spiceCommands();
 
 struct WavOptions {
     juce::File wav;
