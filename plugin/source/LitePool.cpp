@@ -484,6 +484,17 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     if (log)
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
+    // the start's type prior: never this device's own Lites (or their variants), so the start is what a user's own circuit gets
+    std::vector<std::string> own{document.powerAmpProfile};
+    for (const auto& s : document.profileSections)
+        own.push_back(s.modelFile);
+    for (auto& stem : own)
+        if (stem = stem.substr(0, stem.rfind('.')); stem.ends_with("-preamp"))
+            stem.resize(stem.size() - 7);
+    for (const auto& file : FactorySchematics::folder().getChildFile("power-profiles").findChildFiles(juce::File::findFiles, false, "*.json"))
+        if (const auto name = file.getFileName().toStdString(); name.ends_with("-preamp.json") == (part == Section::preamp) &&
+            std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
+            pool.priors.push_back(file.loadFileAsString().toStdString());
     return fit(kind->second, std::move(rendered.pool), start, threads, cancel,
                [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
 }

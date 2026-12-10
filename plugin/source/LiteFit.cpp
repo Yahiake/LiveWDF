@@ -2173,6 +2173,7 @@ Model loadProfile(const std::string& text, int points) {
     }
     return m;
 }
+#include "LiteFitStart.h"
 }  // namespace
 
 #ifndef LITEFIT_LANES
@@ -2249,11 +2250,6 @@ Setting setting(Kind) {
 }
 
 std::vector<int> trainingPieces(const Pool& pool, int count) {
-    if (pool.pieces() <= count) {  // a rendered training list: all of it
-        std::vector<int> all(static_cast<size_t>(pool.pieces()));
-        std::iota(all.begin(), all.end(), 0);
-        return all;
-    }
     const Flat flat = flatten(pool);
     auto byLevel = flat.kept;
     std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return flat.level[static_cast<size_t>(a)] < flat.level[static_cast<size_t>(b)]; });
@@ -2440,7 +2436,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 if (static_cast<int>(pieces.size()) < r.lbfgsPieces && !directPieces)
                     pieces.push_back(kept[static_cast<size_t>(i)]);
             const Batch first = directPieces ? kernel.batch(pool, pieces, 2 * chunk, chunk, true) : kernel.batch(pool, pieces, chunk, 0, false);
-            const auto seed = [&](Model seeded) {
+            const auto seed = [&](Model seeded, const Pool& from, const std::vector<int>& on) {
                 if (!directPieces)
                     return seeded;
                 // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
@@ -2456,20 +2452,20 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     } else if (seeded.pattern[l] == clip)
                         seeded.theta[static_cast<size_t>(at.texture)] = rawBounded(.1, 0, 2);
                 }
-                Stft st(12, 1024, pool.length - skip);
+                Stft st(12, 1024, from.length - skip);
                 std::vector<int> linear;
                 std::vector<double> response;
                 const auto quiet = [&](const float* a) {
-                    const int n = pool.length - skip;
+                    const int n = from.length - skip;
                     const double mean = std::accumulate(a, a + n, 0.0) / n;
                     return std::sqrt(std::accumulate(a, a + n, 0.0, [&](double sum, float v) { return sum + (v - mean) * (v - mean); }) / (n - 1)) <= 1e-6;
                 };
-                for (const int piece : pieces) {
-                    const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(pool.length) + skip;
+                for (const int piece : on) {
+                    const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(from.length) + skip;
                     double db[seedBands];
-                    if (quiet(pool.input.data() + at) || quiet(pool.target.data() + at))
+                    if (quiet(from.input.data() + at) || quiet(from.target.data() + at))
                         continue;
-                    transferDb(st, pool.input.data() + at, pool.target.data() + at, db);
+                    transferDb(st, from.input.data() + at, from.target.data() + at, db);
                     if (std::all_of(db, db + seedBands, [](double v) { return std::isfinite(v); })) {
                         linear.push_back(piece);
                         response.insert(response.end(), db, db + seedBands);
@@ -2478,11 +2474,11 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 const Objective seedObjective = [&](const Vec& x, Vec& g) {
                     Model m = seeded;
                     m.theta = x;
-                    return seedLoss(m, r, pool, linear, response, &g, threads);
+                    return seedLoss(m, r, from, linear, response, &g, threads);
                 };
-                const double before = seedLoss(seeded, r, pool, linear, response, nullptr, threads);
+                const double before = seedLoss(seeded, r, from, linear, response, nullptr, threads);
                 seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
-                log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, pool, linear, response, nullptr, threads)));
+                log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, from, linear, response, nullptr, threads)));
                 return seeded;
             };
             // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
@@ -2519,18 +2515,21 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 return std::pair{loss, std::move(candidate)};
             };
             const auto consider = [&](Model candidate, const std::string& name) { starts.emplace_back(std::move(candidate), name); };
-            const Model seeded = seed(fresh(shape));
+            const bool measured = directPieces && !std::getenv("LIVEWDF_LITE_OLD_START");
+            if (measured)
+                std::tie(best, model) = measuredStart(kind, pool, pieces, first, kernel, shape, fresh, seed, log);
+            const Model seeded = measured ? model : seed(fresh(shape), pool, pieces);
             stage("spectral seed", 0, 0);
-            for (int i = 0; i < 13; i++) {
+            for (int i = 0; i < 13 && !measured; i++) {
                 Model candidate = seeded;
                 drive(candidate, .25 * std::pow(64.0, i / 12.0));
                 consider(candidate, "drive " + number(.25 * std::pow(64.0, i / 12.0)));
             }
-            if (kind == Kind::drive) {  // a full-wave rectifier stage (octave fuzz) after the first filter, the clips near-linear
+            if (kind == Kind::drive && !measured) {  // a full-wave rectifier stage (octave fuzz) after the first filter, the clips near-linear
                 constexpr int rectAt = 3;
                 auto withRect = shape;
                 withRect.insert(withRect.begin() + rectAt, "rect");
-                const Model rectified = seed(fresh(withRect));
+                const Model rectified = seed(fresh(withRect), pool, pieces);
                 Model front = fresh({shape.begin(), shape.begin() + rectAt});  // what the stage hears: its knee scale
                 std::copy_n(rectified.theta.begin(), front.curve, front.theta.begin());  // the same layout up to the stage, the knob curves last
                 std::copy(rectified.theta.begin() + rectified.curve, rectified.theta.end(), front.theta.begin() + front.curve);
@@ -2560,8 +2559,14 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 if (const double loss = score(starts[i].first, few, firstFew, starts[i].second + " (few)").first; !std::isnan(loss))
                     ranked.emplace_back(loss, i);
             std::sort(ranked.begin(), ranked.end());
-            for (size_t i = 0; i < std::min<size_t>(3, ranked.size()); i++)
-                if (auto [loss, candidate] = score(starts[ranked[i].second].first, pieces, first, starts[ranked[i].second].second); loss < best) {
+            std::vector<size_t> finalists;  // the best three and each family's best (plain clip, rectifier): families only compete on all pieces
+            for (const auto& [loss, i] : ranked) {
+                const auto family = starts[i].second.substr(0, starts[i].second.find(' ') + 1);
+                if (finalists.size() < 3 || std::ranges::none_of(finalists, [&](size_t f) { return starts[f].second.starts_with(family); }))
+                    finalists.push_back(i);
+            }
+            for (const size_t i : finalists)
+                if (auto [loss, candidate] = score(starts[i].first, pieces, first, starts[i].second); loss < best) {
                     best = loss;
                     model = std::move(candidate);
                 }

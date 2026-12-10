@@ -48,6 +48,7 @@ struct Pool {
     int length = 32768;
     std::vector<float> input, target, positions;
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
+    std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
 
@@ -58,7 +59,7 @@ struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
 };
 Setting setting(Kind kind);
-// The pool pieces a direct fit trains on: a rendered training list whole, else `count` pieces spread evenly over input level.
+// The pool pieces a direct fit trains on: `count` of them spread evenly over input level (a rendered training list: all of it).
 std::vector<int> trainingPieces(const Pool& pool, int count);
 
 // The fitted profile; start is the shipped profile a power fit continues from. Empty profile when cancelled.
