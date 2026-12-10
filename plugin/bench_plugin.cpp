@@ -4434,7 +4434,6 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
     // Preview's Card plays 1x with the warp undone, so its top end is the 4x one.
     const auto level = [](const std::vector<float>& y) {
         std::complex<double> sum;
-        std::printf("tone %zu samples, last %g\n", y.size(), y.empty() ? 0. : double(y.back()));
         for (size_t i = y.size() / 2; i < y.size(); ++i)
             sum += double(y[i]) * std::polar(1., -2. * std::numbers::pi * 20000. * static_cast<double>(i) / kSampleRate);
         return 20. * std::log10(std::abs(sum) + 1e-30);
