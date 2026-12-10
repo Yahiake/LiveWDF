@@ -606,14 +606,6 @@ void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool lit
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
 }
 
-// What the table says this circuit costs as it now plays, in shares of a block at `perUs`, and a key that changes with it.
-std::pair<int, float> LiveWDFPluginProcessor::tableLoad(float perUs) const noexcept {
-    const bool lite = costLite_.load(std::memory_order_relaxed);
-    const int us = lite ? liteUs_.load(std::memory_order_relaxed)
-                        : costUs_.load(std::memory_order_relaxed) + (powerAmpProfileActive_ ? 0 : powerUs_.load(std::memory_order_relaxed));
-    return {us * 2 + lite, static_cast<float>(us) * perUs};
-}
-
 // A Full slot's stand-in during a fallback is not its Lite, and an amp costs its Lite only with both sections on Lite.
 void LiveWDFPluginProcessor::storeLitePlaying() {
     costLite_.store(litePlaying(), std::memory_order_relaxed);

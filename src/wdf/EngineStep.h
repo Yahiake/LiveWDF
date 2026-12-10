@@ -202,8 +202,6 @@ public:
             pipe_.input[k] = ii_[static_cast<size_t>(pipe_.inPorts[k])];
             pipe_.input[n + k] = vv_[static_cast<size_t>(pipe_.inPorts[k])];
         }
-        for (size_t g = 0; g < pipe_.gridInputs.size(); ++g)
-            pipe_.lastGrid[g] = pipe_.input[static_cast<size_t>(pipe_.gridInputs[g])];
         pipe_.paused = false;
     }
     void stopPipeline() noexcept { pipe_.stage = 0; }

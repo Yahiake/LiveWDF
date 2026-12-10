@@ -2,7 +2,6 @@
 
 #include <chrono>
 #include <filesystem>
-#include <iostream>
 #include <string>
 #include <vector>
 
@@ -203,14 +202,11 @@ TEST_CASE("SPQR Pendant: reduceToTreeWithPendants produces valid tree for T-filt
     CHECK(!rendered.empty());
 }
 
-static void runUserCircuitTest(const std::string& path, const std::string& name, bool preampOnly = false) {
+static void runUserCircuitTest(const std::string& path, bool preampOnly = false) {
     if (!std::filesystem::exists(path)) {
         WARN("user circuit not found, skipping: " << path);
         return;
     }
-    std::cout << "\n==================================================\n";
-    std::cout << "TESTING USER CIRCUIT: " << name << "\n";
-    std::cout << "File: " << path << "\n";
     std::string err;
     wdf::LiveWDFDocument doc;
     if (!doc.loadFromFile(path, err)) {
@@ -223,73 +219,8 @@ static void runUserCircuitTest(const std::string& path, const std::string& name,
         doc = std::move(preamp);
     }
     wdf::Circuit c = doc.toCircuit();
-    std::cout << "Components: " << c.tri.size() << " triodes, "
-              << c.diode.size() << " diodes, "
-              << c.bjt.size() << " bjts, "
-              << c.opamp.size() << " opamps, "
-              << c.res.size() << " resistors, "
-              << c.cap.size() << " caps, "
-              << c.ind.size() << " inductors, "
-              << c.pots.size() << " pots, "
-              << c.varRes.size() << " varres\n";
-    for (const auto& s : c.src) std::cout << "  src: " << s.name << " (" << s.a << " to " << s.b << ") dc=" << s.dc << "\n";
-    for (const auto& r : c.res) std::cout << "  res: " << r.name << " (" << r.a << " to " << r.b << ") " << r.value << "\n";
-    for (const auto& cap : c.cap) std::cout << "  cap: " << cap.name << " (" << cap.a << " to " << cap.b << ") " << cap.value << "\n";
-    for (const auto& ind : c.ind) std::cout << "  ind: " << ind.name << " (" << ind.a << " to " << ind.b << ") " << ind.value << "\n";
-    for (const auto& p : c.pots) std::cout << "  pot: " << p.name << " (" << p.n1 << " - " << p.wiper << " - " << p.n2 << ") R=" << p.totalResistance << " pos=" << p.position << "\n";
-    for (const auto& b : c.bjt) std::cout << "  bjt: " << b.name << " (c=" << b.c << " b=" << b.b << " e=" << b.e << ") " << (b.model.pnp ? "PNP" : "NPN") << " Is=" << b.model.Is << " Bf=" << b.model.Bf << "\n";
-
-    wdf::FlowGraph fg = wdf::analyzeSignalFlow(c);
-    std::cout << "Signal Flow: " << fg.numElements << " active elements, "
-              << fg.stages.size() << " stages\n";
-    for (size_t s = 0; s < fg.stages.size(); ++s) {
-        std::string devs;
-        for (int d : fg.stages[s].devices) {
-            if (!devs.empty()) devs += ", ";
-            devs += fg.elements[static_cast<size_t>(d)].name;
-        }
-        std::cout << "  Stage " << s << ": [" << devs << "] feedback=" << fg.stages[s].hasFeedback << "\n";
-    }
-    for (size_t i = 0; i < fg.flowAdj.size(); ++i) {
-        std::cout << "  FlowAdj " << fg.elements[i].name << " (" << i << ") -> ";
-        for (int dst : fg.flowAdj[i]) std::cout << fg.elements[static_cast<size_t>(dst)].name << " (" << dst << ") ";
-        std::cout << "\n";
-    }
-
-    for (const auto& oa : c.opamp) {
-        std::cout << "  opamp " << oa.name << " out=" << oa.out << " pos=" << oa.pos << " neg=" << oa.neg << "\n";
-    }
-    for (const auto& d : c.diode) {
-        std::cout << "  diode " << d.name << " a=" << d.a << " b=" << d.b << "\n";
-    }
-
+    (void)wdf::analyzeSignalFlow(c);
     wdf::Engine engine(c, 44100.0);
-    std::cout << "Engine: rootCount=" << engine.rootCount()
-              << ", rootBlockCount=" << engine.rootBlockCount()
-              << ", blockRoots=" << engine.blockRoots()
-              << ", explicitRoots=" << engine.explicitRoots() << "\n";
-
-    for (size_t i = 0; i < c.src.size(); ++i) {
-        std::cout << "  src[" << i << "]: " << c.src[i].name << " (" << c.src[i].a << " to " << c.src[i].b << ") dc=" << c.src[i].dc << "\n";
-    }
-
-    std::string outNet = doc.outputNet();
-    int outIdx = engine.nodeIndex(outNet);
-    std::cout << "Output net: '" << outNet << "', index: " << outIdx << "\n";
-    std::cout << "Elements connected to output net '" << outNet << "':\n";
-    for (const auto& r : c.res) if (r.a == outNet || r.b == outNet) std::cout << "  res " << r.name << " (" << r.a << " to " << r.b << ") " << r.value << "\n";
-    for (const auto& cap : c.cap) if (cap.a == outNet || cap.b == outNet) std::cout << "  cap " << cap.name << " (" << cap.a << " to " << cap.b << ") " << cap.value << "\n";
-    for (const auto& ind : c.ind) if (ind.a == outNet || ind.b == outNet) std::cout << "  ind " << ind.name << " (" << ind.a << " to " << ind.b << ") " << ind.value << "\n";
-    for (const auto& b : c.bjt) {
-        if (b.c == outNet) std::cout << "  bjt " << b.name << " collector\n";
-        if (b.b == outNet) std::cout << "  bjt " << b.name << " base\n";
-        if (b.e == outNet) std::cout << "  bjt " << b.name << " emitter\n";
-    }
-    for (const auto& p : c.pots) {
-        if (p.n1 == outNet) std::cout << "  pot " << p.name << " pin1\n";
-        if (p.wiper == outNet) std::cout << "  pot " << p.name << " wiper\n";
-        if (p.n2 == outNet) std::cout << "  pot " << p.name << " pin2\n";
-    }
 
     std::vector<double> srcVals(c.src.size(), 0.0);
     for (size_t i = 0; i < c.src.size(); ++i)
@@ -303,46 +234,18 @@ static void runUserCircuitTest(const std::string& path, const std::string& name,
         }
     }
     if (inSrcIdx < 0 && !c.src.empty()) inSrcIdx = 0;
-    std::cout << "Input source index: " << inSrcIdx << "\n";
 
     std::vector<double> dcNodes, dcRoots;
-    bool dcOk = engine.solveDc(dcNodes, dcRoots);
-    std::cout << "DC solve ok: " << dcOk << "\n";
-    for (size_t i = 0; i < dcNodes.size(); ++i) {
-        std::cout << "  node[" << i << "] (" << engine.nodeNames()[i] << ") = " << dcNodes[i] << " V\n";
-    }
-    for (size_t i = 0; i < c.bjt.size(); ++i) {
-        const auto& b = c.bjt[i];
-        int cIdx = engine.nodeIndex(b.c);
-        int bIdx = engine.nodeIndex(b.b);
-        int eIdx = engine.nodeIndex(b.e);
-        double vc = (cIdx >= 0 && cIdx < (int)dcNodes.size()) ? dcNodes[cIdx] : 0.0;
-        double vb = (bIdx >= 0 && bIdx < (int)dcNodes.size()) ? dcNodes[bIdx] : 0.0;
-        double ve = (eIdx >= 0 && eIdx < (int)dcNodes.size()) ? dcNodes[eIdx] : 0.0;
-        std::cout << "  BJT " << b.name << " (" << (b.model.pnp ? "PNP" : "NPN") << "): Vc=" << vc << " V, Vb=" << vb << " V, Ve=" << ve 
-                  << " V -> Vbe=" << (vb - ve) << " V, Vce=" << (vc - ve) << " V, Vbc=" << (vb - vc) << " V\n";
-    }
+    engine.solveDc(dcNodes, dcRoots);
 
-    double minOut = 1e9, maxOut = -1e9;
     auto t0 = std::chrono::high_resolution_clock::now();
     for (int n = 0; n < 1000; ++n) {
         if (inSrcIdx >= 0)
             srcVals[inSrcIdx] = c.src[inSrcIdx].dc + 0.1 * std::sin(2.0 * 3.14159265358979323846 * 440.0 * n / 44100.0);
-        const auto& nodes = engine.step(srcVals);
-        if (outIdx >= 0 && outIdx < static_cast<int>(nodes.size())) {
-            double v = nodes[outIdx];
-            minOut = std::min(minOut, v);
-            maxOut = std::max(maxOut, v);
-        }
+        engine.step(srcVals);
     }
     auto t1 = std::chrono::high_resolution_clock::now();
     double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-    std::cout << "Processed 1000 samples in: " << ms << " ms ("
-              << (1000.0 / 44.1 / ms) << "x realtime)\n";
-    std::cout << "Output voltage range: [" << minOut << ", " << maxOut << "] V (pk-pk = " << (maxOut - minOut) << " V)\n";
-    std::cout << "Block fallbacks: " << engine.blockFallbackCount()
-              << ", last residual: " << engine.lastBlockResidual() << "\n";
-    std::cout << "==================================================\n";
     CHECK(ms < 1000.0);
     // A real user circuit that chose a block partition must solve through that
     // partition. A fallback is allowed only as a guard against a stale or
@@ -355,40 +258,25 @@ static void runUserCircuitTest(const std::string& path, const std::string& name,
 }
 
 TEST_CASE("User Circuit: Fuzz Face (Germanium BJT)", "[user_circuits][fuzz_face]") {
-    runUserCircuitTest("schematics/pedals_fx/Fuzz Face.livewdf", "Fuzz Face");
+    runUserCircuitTest("schematics/pedals_fx/Fuzz Face.livewdf");
 }
 
 TEST_CASE("User Circuit: Dunlop Cry Baby GCB-95", "[user_circuits][cry_baby]") {
-    runUserCircuitTest("schematics/pedals_fx/Dunlop Cry Baby GCB-95.livewdf", "Dunlop Cry Baby");
+    runUserCircuitTest("schematics/pedals_fx/Dunlop Cry Baby GCB-95.livewdf");
 }
 
 TEST_CASE("User Circuit: Ibanez TS-808 Tube Screamer", "[user_circuits][ts808]") {
-    runUserCircuitTest("schematics/pedals_fx/Ibanez TS_808.livewdf", "Ibanez TS-808");
+    runUserCircuitTest("schematics/pedals_fx/Ibanez TS_808.livewdf");
 }
 
 TEST_CASE("User Circuit: Klon Centaur", "[user_circuits][klon]") {
-    runUserCircuitTest("schematics/pedals_fx/Klon Centaur.livewdf", "Klon Centaur");
+    runUserCircuitTest("schematics/pedals_fx/Klon Centaur.livewdf");
 }
 
 TEST_CASE("User Circuit: Orange Rockerverb 50w", "[user_circuits][rockerverb]") {
-    runUserCircuitTest("schematics/amps/Orange Rockerverb 50w.livewdf", "Orange Rockerverb", true);
+    runUserCircuitTest("schematics/amps/Orange Rockerverb 50w.livewdf", true);
 }
 
 TEST_CASE("User Circuit: Mesa Boogie Dual Rectifier", "[user_circuits][dual_rectifier]") {
-    runUserCircuitTest("schematics/amps/Mesa Boogie Dual Rectifier.livewdf", "Mesa Boogie Dual Rectifier", true);
-}
-
-TEST_CASE("User Circuit: Mesa Boogie Mark IIC+ (++) GEQ", "[user_circuits][mark_iic_geq]") {
-    // Parked, not deleted. This drawing's linear network is singular under
-    // this harness: the `Engine` constructor throws `rootTransfer failed
-    // (singular linear network)` before any block or Newton code runs, so
-    // there is no partition behaviour here to assert on. The author of the
-    // drawing knows why it is shaped that way, so the circuit is left on file
-    // and skipped rather than diagnosed as a solver fault. The canonical Mark
-    // IIC+ fixture in the test above still guards the blockwise partition,
-    // so the block path keeps its coverage.
-    std::cout << "\n==================================================\n";
-    std::cout << "SKIPPED (parked): Mesa Boogie Mark IIC+ (++) GEQ -- "
-                 "singular linear network in this harness\n";
-    std::cout << "==================================================\n";
+    runUserCircuitTest("schematics/amps/Mesa Boogie Dual Rectifier.livewdf", true);
 }

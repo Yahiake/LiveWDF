@@ -570,7 +570,8 @@ class Layer(nn.Module):
             x = gp * (k(x - tp) - k(-tp)) + gn * (k(-x - tn) - k(-tn)) + (self.rect[5] + c[0]) * x
         if self.mode != "clip":
             return x * output_gain
-        if FUSED_CLIP and set(self.features) <= {"bias_env"}:
+        knee = getattr(self, "clip_knee", 1.0)  # the in-app fit's knee exponent: x (1 + |x|^n)^(-1/n), scored on the plain path
+        if FUSED_CLIP and set(self.features) <= {"bias_env"} and knee == 1.0:
             mix = 2.0 * torch.tanh(self.control_mix_raw[:5])
             if "bias_env" not in self.features:
                 mix = torch.cat([mix[:4], torch.zeros_like(mix[4:])])
@@ -597,10 +598,11 @@ class Layer(nn.Module):
         controls = torch.cat([controls, knobs.unsqueeze(-1).expand(-1, -1, x.shape[-1])], dim=1)
         drive_mod, threshold_mod, shape_mod, overshoot_mod, bias_mod, memory_mod = torch.einsum(
             "oc,bct->bot", 2.0 * torch.tanh(self.control_mix_raw), controls).unbind(dim=1)
-        driven = x * input_gain * torch.clamp(1.0 + drive_mod, min=0.25)
+        g = gain_curve(self.kclip, self.positions) if getattr(self, "kclip", None) is not None else torch.zeros(len(x), 3)
+        driven = x * g[:, :1].exp() * input_gain * torch.clamp(1.0 + drive_mod, min=0.25)
         slope = driven - F.pad(driven, (1, 0))[:, :-1]
         spiked = driven + 1.5 * torch.sigmoid(self.overshoot_beta_raw) * torch.clamp(1.0 + overshoot_mod, min=0.0) * slope
-        bias = rest_bias = BIAS_MAX * torch.tanh(self.clip_bias_raw)
+        bias = rest_bias = BIAS_MAX * torch.tanh(self.clip_bias_raw) + g[:, 1:2]
         if "bias_env" in self.features:
             bias = bias + bias_mod
         if "sag" in self.features:
@@ -615,9 +617,10 @@ class Layer(nn.Module):
         shape = self.value("clip_shape") * torch.clamp(hardness, min=0.25)
         if "edge" in self.features:
             biased = biased + self.value("edge_texture_amount") * gate * torch.tanh(self.value("edge_texture_gain") * slope)
-        clipped = biased / (1.0 + shape * smooth_abs(biased)) - rest_bias / (1.0 + shape * smooth_abs(rest_bias))
+        q = lambda u: (1.0 + u.pow(knee)).pow(-1.0 / knee)
+        clipped = biased * q(shape * smooth_abs(biased)) - rest_bias * q(shape * smooth_abs(rest_bias))
         restore = one_pole_lowpass((spiked - clipped) * low_gain, low_alpha)
-        return (clipped + self.value("post_clip_low_leak") * restore) * output_gain
+        return (clipped + self.value("post_clip_low_leak") * restore) * output_gain * g[:, 2:].exp()
 
 
 class Model(nn.Module):
@@ -711,6 +714,7 @@ def load_profile_json(model: Model, path: Path) -> float:
                 layer.rect.copy_(torch.tensor(d["rect"][:4] + [math.log(d["rect"][4]), d["rect"][5]]))
             if "knob_clip" in d and getattr(layer, "kclip", None) is not None:  # a plain model (scoring) plays the K rows as before
                 layer.kclip.copy_(torch.tensor(d["knob_clip"]["curve"]))
+            layer.clip_knee = d.get("clip_knee", 1.0)
         if "skip" in data and getattr(model, "skip_taps", None) is not None:
             model.skip_taps.copy_(torch.tensor(data["skip"]["taps"]))
             model.skip_gain[0].copy_(torch.tensor(data["skip"]["gain_curve"]))
