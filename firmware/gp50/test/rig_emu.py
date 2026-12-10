@@ -25,7 +25,7 @@ import build                                                # noqa: E402  (the D
 
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET, CMD_ORDER = range(0x7F20, 0x7F29)
-ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 18
+ST_TOTAL, ST_LATE, ST_READY, ST_SLOT = 8, 9, 10, 22   # lean_link.h LEAN_ST_*
 BLOCK = 64
 CHUNK = 384
 STOP = 0x20006BF0
