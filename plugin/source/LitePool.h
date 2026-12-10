@@ -20,6 +20,9 @@ struct ListPiece {
     int source = 0, row = 0;
     std::int64_t start = 0;
 };
+// The best `count` training pieces of a kind, the first lines of its order (assets/training/lite-order-<kind>.txt: greedy D-optimal
+// design on the pool's whitened Jacobians at a fitted Lite), so every count is a prefix; fit experiments: LIVEWDF_LITE_LIST=<file>.
+std::vector<ListPiece> bestPieces(Kind kind, int count);
 // callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; a list renders only its pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,
