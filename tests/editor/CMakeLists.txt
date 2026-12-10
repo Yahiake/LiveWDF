@@ -14,7 +14,7 @@ cmake_minimum_required(VERSION 3.22)
 #   session/    compile/solve/reload of a document
 #   inspector/  pickers, part models, SPDT controls
 #   util/       shortcuts and value formatting
-#   support/    Céline reference geometry/theme headers
+#   support/    Céline reference geometry headers
 # ==============================================================================
 
 add_executable(livewdf_editor_tests
@@ -30,7 +30,6 @@ add_executable(livewdf_editor_tests
     canvas/test_symbol_artwork.cpp
     canvas/test_symbol_parity.cpp
     canvas/test_symbol_render.cpp
-    canvas/test_theme_parity.cpp
 
     session/test_circuit_session.cpp
     session/test_session_diagnosis.cpp

@@ -69,8 +69,8 @@ public:
     std::array<long long, 3> standInLog() const noexcept { return {static_cast<long long>(deferred_.size()), standInSamples_, coverSamples_}; }
     /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
     std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
-    /// Pipelined blocks per thread count, and how often the measured plan changed.
-    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, planChanges_}; }
+    /// Pipelined blocks per thread count; the plan no longer changes during play.
+    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, 0}; }
     /// The output effects' time in the last block, when the circuits before them were done, and what the cutoff keeps for them.
     std::array<double, 3> outputTimes() const noexcept {
         return {outputBlockNs_ * 1e-3, chainDoneNs_ * 1e-3, (outputSampleCost_.load(std::memory_order_relaxed) * hostBlock_ + kOutputReserve) * 1e6};
@@ -491,24 +491,7 @@ private:
     void splitOverloadedThread();
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::atomic<long long> rightBusyNs_{0};
-    // A circuit's busy share of a block in the mode it plays: a running typical value and a p95-like high, which the
-    // chain plan reads. `key` names the table figure it started from, so a load or a Lite/Full switch starts it over.
-    struct MeasuredLoad {
-        float typical = 0.f, high = 0.f;
-        int key = -1;
-        void add(float level, std::pair<int, float> table) noexcept {
-            if (std::exchange(key, table.first) != table.first)
-                typical = high = table.second;
-            typical += (level - typical) / 64.f;
-            high += typical * (level > high ? .95f : -.05f) / 16.f;
-        }
-    } measuredLoad_, outputLoad_;
-    std::pair<int, float> tableLoad(float perUs) const noexcept;
-    unsigned planPlaces_ = 0, planStarts_ = 1;
-    int planBlocks_ = 0;
-    bool planGrown_ = false;
     std::array<long long, 8> planThreadBlocks_{};
-    long long planChanges_ = 0;
     bool pipelinedBlock_ = false;
     chain::LitePlan litePlan_;
     std::atomic<bool> liteReplan_{false};

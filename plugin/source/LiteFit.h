@@ -34,7 +34,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
                    const std::function<void(const Progress&)>& progress);
 
 // ------------------------------------------------------------------ the fit alone, for the bench and the parity test
-enum class Kind { drive, eq, preamp, power };
+enum class Kind { drive, eq, preamp, power, dynamics };
 
 struct Knob {
     std::string name;
@@ -48,8 +48,19 @@ struct Pool {
     int length = 32768;
     std::vector<float> input, target, positions;
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
+    std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
+
+// The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces
+// and iterations, Adam steps, then the list both train on (pool pieces spread over input level), the samples of each piece
+// used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage.
+struct Setting {
+    int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
+};
+Setting setting(Kind kind);
+// The pool pieces a direct fit trains on: `count` of them spread evenly over input level (a rendered training list: all of it).
+std::vector<int> trainingPieces(const Pool& pool, int count);
 
 // The fitted profile; start is the shipped profile a power fit continues from. Empty profile when cancelled.
 Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
@@ -60,18 +71,20 @@ void lowerThreadPriority();
 
 // fastfit.Model: the parameters it plays, in torch's named_parameters order and under torch's names.
 struct Model {
-    Model(std::vector<std::string> pattern, std::vector<Knob> knobs, std::vector<int> kfirKnobs, int curvePoints = 5);
+    Model(std::vector<std::string> pattern, std::vector<Knob> knobs, std::vector<int> kfirKnobs, int curvePoints = 5, int clipKnob = -1);
     std::vector<int> pattern;  // per layer: 0 biquad, 1 clip, 2 kfir, 3 fir, 4 rect
     std::vector<Knob> knobs;
     std::vector<int> kfirKnobs, zeroKnobs;
     int curvePoints, eqLayer = -1;  // eqLayer: the one biquad layer knobs move (fastfit.prune); -1 unpruned
+    int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
     bool knobWarp = false, biasEnv = true, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta
     std::vector<double> theta;
     struct Layer {
         int freq = -1, gain = -1, q = -1, eq = -1, level = -1, out = -1, mix = -1, in = -1, over = -1, bias = -1;
-        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1;
+        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, rect = -1, kclip = -1, knee = -1;
+        double unit = 1;  // rect: its thresholds' unit, the stage's measured input RMS, so they move apart from the knee
     };
     std::vector<Layer> layer;
     int control = 0, curve = 0;

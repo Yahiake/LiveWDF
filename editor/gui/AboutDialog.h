@@ -1,10 +1,10 @@
 #pragma once
 
-#include <juce_gui_basics/juce_gui_basics.h>
+#include "ModalCard.h"
 
 namespace livewdf::editor {
 
-class AboutDialog : public juce::Component {
+class AboutDialog : public ModalCard {
 public:
     enum class Mode {
         Editor,
@@ -20,8 +20,6 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
-    bool keyPressed(const juce::KeyPress& key) override;
-    void mouseDown(const juce::MouseEvent& e) override;
 
     /// Show this dialog modally within a parent component
     static void show(juce::Component* parent, Mode mode);
@@ -32,7 +30,6 @@ private:
     juce::TextButton githubBtn_ { "GitHub" };
     juce::TextButton docBtn_ { "Documentation" };
     juce::TextButton licenseBtn_ { "Licenses" };
-    juce::Rectangle<int> cardBounds_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AboutDialog)
 };
