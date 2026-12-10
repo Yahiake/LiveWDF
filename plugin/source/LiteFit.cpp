@@ -284,14 +284,89 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     std::memset(ln.gp, 0, sizeof ln.gp);
 }
 
+bool directFit() {
+    static const bool on = std::getenv("LIVEWDF_LITE_DIRECT") && *std::getenv("LIVEWDF_LITE_DIRECT");
+    return on;
+}
+
+// An n-point real FFT as an n/2-point complex radix-2 one plus the split, in juce::dsp::FFT's real-only layout (re, im of
+// bins 0..n/2; the inverse reads them as a Hermitian spectrum and scales by 1/n). JUCE's fallback transforms a full n-point
+// complex buffer and was most of a direct-fit evaluation.
+struct RealFft {
+    int n, h;
+    std::vector<int> rev;
+    std::vector<float> tr, ti, sr, si, re, im;  // per-stage twiddles (stage of half m at m - 1), split twiddles, work
+    explicit RealFft(int order) : n(1 << order), h(n / 2), rev(static_cast<size_t>(h)), tr(static_cast<size_t>(h)), ti(static_cast<size_t>(h)),
+                                  sr(static_cast<size_t>(h)), si(static_cast<size_t>(h)), re(static_cast<size_t>(h)), im(static_cast<size_t>(h)) {
+        for (int i = 0; i < h; i++)
+            for (int b = 1, j = i; b < h; b <<= 1, j >>= 1)
+                rev[static_cast<size_t>(i)] = (rev[static_cast<size_t>(i)] << 1) | (j & 1);
+        for (int m = 1; m < h; m <<= 1)
+            for (int j = 0; j < m; j++) {
+                tr[static_cast<size_t>(m - 1 + j)] = static_cast<float>(std::cos(pi * j / m));
+                ti[static_cast<size_t>(m - 1 + j)] = static_cast<float>(-std::sin(pi * j / m));
+            }
+        for (int k = 0; k < h; k++) {
+            sr[static_cast<size_t>(k)] = static_cast<float>(std::cos(2 * pi * k / n));
+            si[static_cast<size_t>(k)] = static_cast<float>(-std::sin(2 * pi * k / n));
+        }
+    }
+    void complexFft(float sign) {  // sign -1: the inverse direction, unscaled
+        for (int i = 0; i < h; i++)
+            if (const int j = rev[static_cast<size_t>(i)]; j > i) {
+                std::swap(re[static_cast<size_t>(i)], re[static_cast<size_t>(j)]);
+                std::swap(im[static_cast<size_t>(i)], im[static_cast<size_t>(j)]);
+            }
+        for (int m = 1; m < h; m <<= 1)
+            for (int i = 0; i < h; i += 2 * m) {
+                float *ar = re.data() + i, *ai = im.data() + i, *br = ar + m, *bi = ai + m;
+                const float *wr = tr.data() + m - 1, *wi = ti.data() + m - 1;
+                for (int j = 0; j < m; j++) {
+                    const float xr = br[j] * wr[j] - sign * bi[j] * wi[j], xi = br[j] * wi[j] * sign + bi[j] * wr[j];
+                    br[j] = ar[j] - xr; bi[j] = ai[j] - xi;
+                    ar[j] += xr; ai[j] += xi;
+                }
+            }
+    }
+    void forward(float* io) {
+        for (int k = 0; k < h; k++) {
+            re[static_cast<size_t>(k)] = io[2 * k];
+            im[static_cast<size_t>(k)] = io[2 * k + 1];
+        }
+        complexFft(1);
+        for (int k = 0; k <= h; k++) {
+            const size_t a = static_cast<size_t>(k % h), b = static_cast<size_t>((h - k) % h), u = static_cast<size_t>(k % h);
+            const float er = .5f * (re[a] + re[b]), ei = .5f * (im[a] - im[b]), or_ = .5f * (im[a] + im[b]), oi = .5f * (re[b] - re[a]);
+            const float c = k == h ? -1.f : sr[u], d = k == h ? 0.f : si[u];
+            io[2 * k] = er + c * or_ - d * oi;
+            io[2 * k + 1] = ei + c * oi + d * or_;
+        }
+    }
+    void inverse(float* io) {
+        for (int k = 0; k < h; k++) {
+            const float xr = io[2 * k], xi = io[2 * k + 1], yr = io[2 * (h - k)], yi = -io[2 * (h - k) + 1];
+            const float er = .5f * (xr + yr), ei = .5f * (xi + yi), dr = .5f * (xr - yr), di = .5f * (xi - yi);
+            const float c = sr[static_cast<size_t>(k)], d = -si[static_cast<size_t>(k)], or_ = dr * c - di * d, oi = dr * d + di * c;
+            re[static_cast<size_t>(k)] = er - oi;
+            im[static_cast<size_t>(k)] = ei + or_;
+        }
+        complexFft(-1);
+        for (int k = 0; k < h; k++) {
+            io[2 * k] = re[static_cast<size_t>(k)] / static_cast<float>(h);
+            io[2 * k + 1] = im[static_cast<size_t>(k)] / static_cast<float>(h);
+        }
+    }
+};
+
 // ---------------------------------------------------------------- spectra: torch.stft (centre, reflect, periodic Hann) and its adjoint
 struct Stft {
     int n, hop, length, frames, bins;
     juce::dsp::FFT fft;
+    RealFft fast;
     std::vector<double> hann, pad, kept;
     std::vector<float> spectrum;
     Stft(int order, int hop_, int length_)
-        : n(1 << order), hop(hop_), length(length_), frames(length_ / hop_ + 1), bins(n / 2 + 1), fft(order), hann(static_cast<size_t>(n)),
+        : n(1 << order), hop(hop_), length(length_), frames(length_ / hop_ + 1), bins(n / 2 + 1), fft(order), fast(order), hann(static_cast<size_t>(n)),
           pad(static_cast<size_t>(length_ + n)), kept(static_cast<size_t>(frames * bins * 2)), spectrum(static_cast<size_t>(2 * n)) {
         for (int i = 0; i < n; i++)
             hann[static_cast<size_t>(i)] = .5 - .5 * std::cos(2 * pi * i / n);
@@ -304,7 +379,7 @@ struct Stft {
         for (int f = 0; f < frames; f++) {
             for (int i = 0; i < n; i++)
                 spectrum[static_cast<size_t>(i)] = static_cast<float>(pad[static_cast<size_t>(f * hop + i)] * hann[static_cast<size_t>(i)]);
-            fft.performRealOnlyForwardTransform(spectrum.data(), true);
+            directFit() ? fast.forward(spectrum.data()) : fft.performRealOnlyForwardTransform(spectrum.data(), true);
             for (int k = 0; k < bins; k++) {
                 const double re = spectrum[static_cast<size_t>(2 * k)], im = spectrum[static_cast<size_t>(2 * k + 1)];
                 out[f * bins + k] = re * re + im * im;
@@ -328,7 +403,7 @@ struct Stft {
             spectrum[1] = 0;
             spectrum[static_cast<size_t>(2 * (bins - 1))] *= 2;
             spectrum[static_cast<size_t>(2 * (bins - 1) + 1)] = 0;
-            fft.performRealOnlyInverseTransform(spectrum.data());
+            directFit() ? fast.inverse(spectrum.data()) : fft.performRealOnlyInverseTransform(spectrum.data());
             for (int i = 0; i < n; i++)
                 pad[static_cast<size_t>(f * hop + i)] += spectrum[static_cast<size_t>(i)] * double(n) * hann[static_cast<size_t>(i)];
         }
