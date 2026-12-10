@@ -81,7 +81,15 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
     if (!pool.full || !pool.full(probe.knobs, probe.positions, probe.input, probe.target, probe.length))
         return std::nullopt;
     log("start: " + std::to_string(probe.pieces()) + " probes through Full, " + seconds() + " s");
-    const Batch probes = kernel.batch(probe, all, 2 * chunk, chunk, false);
+    const char* data = std::getenv("LIVEWDF_START_DATA");  // DEBUG: "list" fits on list pieces instead of the probes
+    std::vector<int> sub, seedOn;
+    for (size_t j = 0; data && j < pieces.size(); j += pieces.size() / std::atoi(data))
+        sub.push_back(pieces[j]);
+    for (size_t j = 0; data && j < pieces.size(); j += 4)
+        seedOn.push_back(pieces[j]);
+    const Pool& on = data ? pool : probe;
+    const std::vector<int>& alignOn = data ? sub : all;
+    const Batch probes = data ? kernel.batch(pool, sub, 2 * chunk, chunk, true) : kernel.batch(probe, all, 2 * chunk, chunk, false);
 
     const auto align = [&](Model& m, const Pool& on, const std::vector<int>& which) {  // the output gain by least squares, its sign the polarity
         const auto out = kernel.forward(m, on, which, chunk);
@@ -111,7 +119,7 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
         }
         const Objective objective = [&](const Vec& x, Vec& g) {
             m.theta = x;
-            const double loss = kernel.evaluate(m, probe, probes, &g);
+            const double loss = kernel.evaluate(m, on, probes, &g);
             for (size_t i = 0; i < g.size(); i++)
                 g[i] = held[i] ? 0 : g[i];
             return loss;
@@ -144,7 +152,7 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
     Model best = fresh(shape), measured = best;
     for (const auto& layers : families) {
         const bool rectified = layers.size() > shape.size();
-        const Model seeded = seed(fresh(layers), probe, quiet);
+        const Model seeded = seed(fresh(layers), on, data ? seedOn : quiet);
         log("DEBUG seeded " + seconds());
         Model chosen = seeded;
         double gridLoss = INFINITY;
@@ -153,8 +161,8 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
             drive(c, rectified ? 1.0 / 16 : .25 * std::pow(64.0, i / 12.0));
             if (rectified)  // the knee width, e^-9 to e^2
                 c.theta[static_cast<size_t>(c.layer[3].rect + 4)] = -9 + 11.0 * i / 12;
-            align(c, probe, all);
-            if (const double loss = kernel.evaluate(c, probe, probes, nullptr); loss < gridLoss) {
+            align(c, on, alignOn);
+            if (const double loss = kernel.evaluate(c, on, probes, nullptr); loss < gridLoss) {
                 gridLoss = loss;
                 chosen = std::move(c);
             }
