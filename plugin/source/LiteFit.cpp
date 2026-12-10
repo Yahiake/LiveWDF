@@ -1963,7 +1963,7 @@ Model loadProfile(const std::string& text, int points) {
         for (int c = 1; m.pattern[l] == kfir && c < 1 << kfirs.size(); c++)
             for (int j = 0; j < kernelSize; j++)
                 set(at.taps + c * kernelSize + j, value(e["kfir_taps"][c][j]));
-        m.shelf = m.shelf || e["biquad_sections"][0]["type"].toString() == "low_shelf";
+        m.shelf = m.shelf || (at.freq >= 0 && e["biquad_sections"][0]["type"].toString() == "low_shelf");
         for (int i = 0; at.freq >= 0 && i < sections; i++) {
             const juce::var& sec = e["biquad_sections"][i];
             const double f = std::clamp(value(sec["freq_hz"]), sectionLo[i], sectionTop(i, m.shelf));
@@ -2593,6 +2593,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     trials.push_back(model);
                     std::swap(model, trials.back());
                     model.shelf = shelf;
+                    for (size_t l = 0; shelf && l < model.pattern.size(); l++)  // the shelf starts as a cut where the low cut was
+                        if (model.pattern[l] == biquad)
+                            model.theta[static_cast<size_t>(model.layer[l].gain)] = rawBounded(-12, -18, 18);
                     model.theta = lbfgs(objective, model.theta, trialIterations, [](int, double, int) {});
                     loss.push_back(kernel.evaluate(model, pool, first, nullptr));
                     std::swap(model, trials.back());
