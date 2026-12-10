@@ -2623,6 +2623,7 @@
   },
   "name": "API 560 Graphic EQ Gyrator Model",
   "outputNode": "out",
+  "oversampling": 2,
   "version": 3,
   "wires": [
     {

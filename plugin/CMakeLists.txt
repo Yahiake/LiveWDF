@@ -232,6 +232,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_device_fallback_accurate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --accurate)
+    add_test(NAME livewdf_card_oversampling COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/API 312 Preamp VP312 Rev A.livewdf" --check-card-oversampling
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_lite_latency COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-lite-latency
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")

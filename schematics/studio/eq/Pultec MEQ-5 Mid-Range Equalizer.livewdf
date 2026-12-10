@@ -1995,6 +1995,7 @@
   },
   "name": "Pultec MEQ-5 Mid-Range Equalizer",
   "outputNode": "out",
+  "oversampling": 4,
   "version": 3,
   "wires": [
     {

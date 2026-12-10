@@ -1208,6 +1208,7 @@
     "pots": []
   },
   "name": "Trident Series 80B Four-Band EQ S800",
+  "oversampling": 4,
   "version": 3,
   "wires": [
     {

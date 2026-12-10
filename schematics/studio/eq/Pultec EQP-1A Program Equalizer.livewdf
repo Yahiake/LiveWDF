@@ -1796,6 +1796,7 @@
   },
   "name": "Pultec EQP-1A Program Equalizer",
   "outputNode": "out",
+  "oversampling": 4,
   "version": 3,
   "wires": [
     {

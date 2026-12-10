@@ -6168,6 +6168,7 @@
   },
   "name": "Neve 1081 Gold Label Equalizer",
   "outputNode": "out",
+  "oversampling": 2,
   "previewPadDb": 12.0,
   "version": 3,
   "wires": [

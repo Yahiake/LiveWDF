@@ -2589,6 +2589,7 @@
   },
   "name": "SSL 4000 E 82E242 Black EQ",
   "outputNode": "out",
+  "oversampling": 2,
   "version": 3,
   "wires": [
     {

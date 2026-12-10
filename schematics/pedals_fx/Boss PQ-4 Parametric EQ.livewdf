@@ -1795,6 +1795,7 @@
   },
   "name": "Boss PQ-4 Parametric EQ",
   "outputNode": "out",
+  "oversampling": 4,
   "version": 3,
   "wires": [
     {

@@ -236,6 +236,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     for (const auto* id : {"lite_block", "lite_block_preamp"})
         params.push_back(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID{id, 1}, id, juce::StringArray{"Kind", "Full", "Auto", "Lite"}, 0));
+    // A card's own oversampling; Card plays the factor its document asks for. The chain's choice stays the floor.
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"card_oversampling", 1}, "Card oversampling", juce::StringArray{"Card", "1x", "2x", "4x"}, 0));
 
     const auto addOutputControl = [&](const char* id, const char* label, float min, float max,
                                       float step, float start, const char* units) {
@@ -883,10 +886,17 @@ LiveWDFPluginProcessor::MainsSupply LiveWDFPluginProcessor::mainsSupplyRequested
     return compiledPreviewRequested() ? MainsSupply::stiff : MainsSupply::sagging;
 }
 
-int LiveWDFPluginProcessor::effectiveOversamplingChoice() const {
+int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const {
     constexpr int polyphase4x = 2;
-    return isNonRealtime() && *apvts_.getRawParameterValue("export_4x") > 0.5f
-        ? polyphase4x : static_cast<int>(*apvts_.getRawParameterValue("oversampling"));
+    if (isNonRealtime() && *apvts_.getRawParameterValue("export_4x") > 0.5f)
+        return polyphase4x;
+    const int chain = static_cast<int>(*apvts_.getRawParameterValue("oversampling"));
+    const auto own = std::lround(apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed));
+    int card = own > 0 ? 1 << (own - 1) : 1;
+    // The document's factor is for a 44.1 or 48 kHz host; a faster one needs less of it.
+    while (own == 0 && doc.oversampling > 1 && card < 8 && sampleRate_ * card < 44100. * doc.oversampling)
+        card *= 2;
+    return kOversamplingFactors[static_cast<size_t>(chain)] >= card ? chain : std::countr_zero(static_cast<unsigned>(card));
 }
 
 // Changes to grid current or sample rate rebuild the engines.
@@ -1009,7 +1019,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
     if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
-        effectiveOversamplingChoice() != attemptedOversamplingChoice_ ||
+        effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
@@ -1531,7 +1541,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
     attemptedPowerAmpIn_ = powerAmpIn();
-    attemptedOversamplingChoice_ = effectiveOversamplingChoice();
+    attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
     attemptedStereoLink_ = *apvts_.getRawParameterValue("stereo") > 0.5f && doc.linkable();
     // A linked unit's knobs and switches move both lanes.
@@ -1671,8 +1681,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto linkedPlayback = attemptedStereoLink_ ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
     const auto& playbackDoc = attemptedStereoLink_ ? linkedPlayback : drawnPlayback;
 
-    constexpr int kFactors[] = {1, 2, 4, 8, 2, 4};
-    const int factor = kFactors[std::clamp(attemptedOversamplingChoice_, 0, 5)];
+    const int factor = kOversamplingFactors[static_cast<size_t>(std::clamp(attemptedOversamplingChoice_, 0, 5))];
     const bool halfBand = attemptedOversamplingChoice_ >= 4;
     const double effectiveFs = sampleRate_ * static_cast<double>(factor);
 
@@ -2968,6 +2977,7 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
         restoreMissing("reverb_size", 100.0f);
         restoreMissing("reverb_predelay", 0.0f);
         restoreMissing("circuit_bypass", 0.0f);
+        restoreMissing("card_oversampling", 0.0f);
         for (const auto id : portParameterIds) restoreMissing(id, 0.f);
         // A retired factory cabinet id follows the circuit's suggestion instead.
         const auto storedCabinet = state.getProperty("cabinet_ir_factory").toString();
@@ -3092,7 +3102,7 @@ namespace {
 bool setsChain(const juce::String& id) {
     return std::any_of(chain::circuitSlots.begin(), chain::circuitSlots.end(), [&](const auto& slot) { return id.startsWith(juce::String(slot.id) + "_"); })
         || id.startsWith("pot_") || id.startsWith("power_amp") || id.startsWith("cab_") || id.startsWith("echo_") || id.startsWith("reverb_")
-        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block");
+        || id.startsWith("chorus") || id.startsWith("leslie") || id == "chain_input" || id.startsWith("lite_block") || id == "card_oversampling";
 }
 
 /// Factory circuits since merged into one file behind a switch: a preset naming the old file plays the merged one there.

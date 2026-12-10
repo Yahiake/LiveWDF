@@ -263,6 +263,8 @@ struct LiveWDFDocument {
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.
     double previewPadDb = 0.;
     static constexpr bool validPreviewPadDb(double db) noexcept { return db >= 0. && db <= 24.; }
+    // The factor the card plays at on a 44.1 or 48 kHz host unless its player picks another: its top end warps at 1x.
+    int oversampling = 1;
 
     // Standard I/O Nodes
     //
