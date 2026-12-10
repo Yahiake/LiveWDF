@@ -72,7 +72,8 @@
     {
       "id": "V1",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -329,7 +330,8 @@
       "properties": {
         "label": "Orange Gain",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: OR gain 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: OR gain 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -349,7 +351,8 @@
       "properties": {
         "label": "Red Gain",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: RED gain 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: RED gain 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -460,7 +463,8 @@
     {
       "id": "V2",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -679,7 +683,8 @@
     {
       "id": "V3",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -831,7 +836,8 @@
     {
       "id": "V4",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -954,7 +960,8 @@
     {
       "id": "V5",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1384,7 +1391,8 @@
       "properties": {
         "label": "Red Master",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: Red master 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: Red master 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1512,7 +1520,8 @@
       "properties": {
         "label": "Orange Master",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: Orange master 1M, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: Orange master 1M, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1610,7 +1619,8 @@
       "id": "Power PI A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1627,7 +1637,8 @@
       "id": "Power PI B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2507,7 +2518,8 @@
       "id": "1N4007 rectifier 1",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2522,7 +2534,8 @@
       "id": "1N4007 rectifier 2",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2569,7 +2582,8 @@
       "id": "1N4007 rectifier 3",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2584,7 +2598,8 @@
       "id": "1N4007 rectifier 4",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2975,7 +2990,8 @@
       "id": "D10 bias rectifier",
       "properties": {
         "powerAmp": "1",
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -3168,6 +3184,10 @@
     ]
   },
   "name": "Mesa Boogie Dual Rectifier",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

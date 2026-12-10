@@ -97,7 +97,9 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -154,7 +156,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -252,7 +255,8 @@
     {
       "id": "Q6",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -293,7 +297,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -489,7 +495,9 @@
     },
     {
       "id": "C31",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -596,7 +604,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -610,7 +619,8 @@
     {
       "id": "D4",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -624,7 +634,8 @@
     {
       "id": "D5",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -651,7 +662,9 @@
     },
     {
       "id": "C12",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -680,7 +693,8 @@
     {
       "id": "D6",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -694,7 +708,8 @@
     {
       "id": "D7",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -722,7 +737,8 @@
     {
       "id": "D9",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -736,7 +752,8 @@
     {
       "id": "D8",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -763,7 +780,9 @@
     },
     {
       "id": "C15",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -905,7 +924,9 @@
     },
     {
       "id": "C35",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1.5e-06
@@ -1124,7 +1145,9 @@
     },
     {
       "id": "C34",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1172,7 +1195,9 @@
     },
     {
       "id": "C32",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1257,7 +1282,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1298,7 +1324,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1382,7 +1410,9 @@
     },
     {
       "id": "C25",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -1660,6 +1690,11 @@
   },
   "name": "Boss HM-2 Heavy Metal",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

@@ -93,7 +93,8 @@
       "properties": {
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -160,7 +161,8 @@
       "properties": {
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -341,7 +343,8 @@
         "enabledBy": "CHANNEL",
         "label": "Vibrato Volume",
         "taper": "Log",
-        "taperNote": "AB763 Super drawing: 1M-A; CTS A track 10% (alt 15%)"
+        "taperNote": "AB763 Super drawing: 1M-A; CTS A track 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -500,7 +503,8 @@
       "properties": {
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -568,7 +572,8 @@
         "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Reverb return idle",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -779,7 +784,8 @@
         "enabledBy": "VIBRATO",
         "label": "Speed",
         "taper": "RevLog",
-        "taperNote": "AB763 Super drawing: 3M-RA; CTS reverse track 10% (alt 15%)"
+        "taperNote": "AB763 Super drawing: 3M-RA; CTS reverse track 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -861,7 +867,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Tremolo oscillator",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -939,7 +946,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Tremolo driver",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1950,7 +1958,8 @@
       "id": "V1A N",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -2121,7 +2130,8 @@
         "enabledBy": "!CHANNEL",
         "label": "Normal Volume",
         "taper": "Log",
-        "taperNote": "AB763 Super drawing: 1M-A; CTS A track 10% (alt 15%)"
+        "taperNote": "AB763 Super drawing: 1M-A; CTS A track 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2172,7 +2182,8 @@
       "id": "V1B N",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -2496,6 +2507,9 @@
     ]
   },
   "name": "Fender Super Reverb AB763",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

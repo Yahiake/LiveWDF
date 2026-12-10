@@ -639,7 +639,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -653,7 +654,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -985,6 +987,10 @@
   },
   "name": "Origin Effects Cali76 FET Compressor (Circuit Approximation)",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

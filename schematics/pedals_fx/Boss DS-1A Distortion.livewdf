@@ -30,7 +30,8 @@
     {
       "id": "D001",
       "properties": {
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -55,7 +56,9 @@
     },
     {
       "id": "C023",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -121,7 +124,9 @@
     },
     {
       "id": "C015",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -204,7 +209,8 @@
     {
       "id": "Q001",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -326,7 +332,8 @@
     {
       "id": "Q002",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -450,7 +457,8 @@
     {
       "id": "D008",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -649,7 +657,8 @@
     {
       "id": "D004",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -663,7 +672,8 @@
     {
       "id": "D005",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -855,7 +865,8 @@
     {
       "id": "Q003",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -908,7 +919,9 @@
     },
     {
       "id": "C014",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -975,6 +988,11 @@
     ]
   },
   "name": "Boss DS-1A Distortion",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

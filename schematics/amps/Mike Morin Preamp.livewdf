@@ -59,7 +59,8 @@
     {
       "id": "V1",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -243,7 +244,8 @@
       "id": "POT1",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -286,7 +288,8 @@
     {
       "id": "V2",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -428,7 +431,8 @@
       "id": "POT2",
       "properties": {
         "label": "Preamp",
-        "taper": "Log"
+        "taper": "Log",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -473,7 +477,8 @@
     {
       "id": "V3",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -659,7 +664,8 @@
     {
       "id": "V4",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -735,7 +741,8 @@
     {
       "id": "V5",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -856,7 +863,8 @@
       "id": "POT4",
       "properties": {
         "label": "Bass",
-        "taper": "Log"
+        "taper": "Log",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -904,7 +912,8 @@
       "id": "POT6",
       "properties": {
         "label": "Master",
-        "taper": "Log"
+        "taper": "Log",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -933,7 +942,8 @@
     {
       "id": "V6",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1010,7 +1020,8 @@
       "id": "V7",
       "properties": {
         "label": "V7",
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1119,6 +1130,9 @@
     ]
   },
   "name": "Mike Morin Preamp",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

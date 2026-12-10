@@ -382,7 +382,8 @@
       "type": "triode",
       "properties": {
         "model": "12AX7",
-        "label": "12AX7 driver A"
+        "label": "12AX7 driver A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -397,7 +398,8 @@
       "type": "triode",
       "properties": {
         "model": "12AX7",
-        "label": "12AX7 driver B"
+        "label": "12AX7 driver B",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -1267,6 +1269,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [
