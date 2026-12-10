@@ -553,8 +553,6 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     auto& preparedEngine = *setup.prepared_;
     if (preparedEngine.hasRecoveryState())
         std::swap(recovery_, preparedEngine.recovery_);
-    driveCoefficients_.swap(preparedEngine.driveCoefficients_);
-    driveInputs_.swap(preparedEngine.driveInputs_);
     std::swap(affineRoot_, preparedEngine.affineRoot_);
     certifiedResistance_.swap(preparedEngine.certifiedResistance_);
     affineRootCooldown_ = 0;

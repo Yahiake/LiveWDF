@@ -252,8 +252,8 @@
       </ol>
       <p>A circuit only gets a route after it passes a test with tones and transients when it loads. Most of these routes are prepared on a background thread; until they are ready, Preview plays through the normal solver.</p>
 
-      <h3>Compiled drive</h3>
-      <p>The step from capacitor states to network voltages is composed into one prepared matrix with the source offsets folded in, and nodes that share inputs are packed so the multiply streams. It stays active while knobs turn, with the live correction applied on top.</p>
+      <h3>Packed drive</h3>
+      <p>Network rows that read the same inputs are packed side by side so the step from capacitor states to network voltages streams. It stays active while knobs turn, with the live correction applied on top.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Large passive networks such as EQs and tone stacks.</td></tr>
         <tr><th scope="row">Time</th><td>Not measured on its own.</td></tr>
@@ -540,6 +540,7 @@
         <li><strong>A runtime partition</strong>, tried in short bursts after a costly joint sample. Only benches and tests switched it on; the 2026-12-10 path audit found it never ran on the 141 factory devices, so it went.</li>
         <li><strong>Fine blocks with relaxation sweeps</strong> inside one tightly coupled group. Nothing but a bench flag switched them on, and the 2026-12-10 path audit found they never ran on the factory devices.</li>
         <li><strong>A bracketed FET fallback</strong> behind the JFET and MOSFET closed forms. The 2026-12-10 path audit found it never fired on the 141 factory devices in Preview or Fast; a closed form that fails now hands the sample to the joint solve.</li>
+        <li><strong>The compiled drive matrix</strong>, capacitor states and sources composed into one prepared matrix per node. Off, its 14 users nulled at −132 to −175 dB with no more CPU in the 2026-12-10 path audit; the packed rows do the same work.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>
     </section>
