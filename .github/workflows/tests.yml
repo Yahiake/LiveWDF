@@ -158,9 +158,9 @@ jobs:
           else
             # CTest already renders the full factory catalog.
             circuits=(
-              "schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
+              "schematics/amps/Fender Tweed Champ 5F1.livewdf"
               "schematics/amps/Roland JC-120.livewdf"
-              "schematics/amps/EVH 5150 III 100S Stealth - Channel 3.livewdf"
+              "schematics/amps/EVH 5150 III 100S Stealth.livewdf"
               "schematics/pedals_fx/Boss MT-2 Metal Zone.livewdf"
               "schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf"
             )

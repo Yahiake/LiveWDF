@@ -146,6 +146,22 @@ inline std::string switchResThrowPin(int position) {
     return "out" + std::string(1, static_cast<char>('A' + position));
 }
 
+/// The throw whose contact `position` closes. A selector standing in for toggles (`toggles`) wires several throws to
+/// each net an old toggle throw was on; those throws are one contact, the first on the net, so each net leaks once
+/// as it did through the toggles instead of once per open throw.
+inline int switchResContact(const SchematicComponent& part, int position) {
+    if (!part.properties.contains("toggles"))
+        return position;
+    const auto net = [&](int throwIndex) {
+        const auto it = part.pins.find(switchResThrowPin(throwIndex));
+        return it != part.pins.end() ? it->second : std::string();
+    };
+    int first = 0;
+    while (first < position && (net(first).empty() || net(first) != net(position)))
+        ++first;
+    return first;
+}
+
 /// True when a `switch_res` is on throw B.
 ///
 /// The document stores `select` as a zero-based throw index.
@@ -703,7 +719,7 @@ struct LiveWDFDocument {
     /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
     /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself; a selector once drawn as
     /// toggles takes its position from the old ids its `toggles` names per position, the empty one for all off
-    /// ("|SW-2|SW-3").
+    /// ("|SW-2|SW-3", "|CHAN|BANK|BANK+CHAN").
     void followFactory(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp

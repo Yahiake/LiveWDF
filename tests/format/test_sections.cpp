@@ -34,7 +34,7 @@ std::string netOf(const wdf::LiveWDFDocument& doc, const std::string& part, cons
 } // namespace
 
 TEST_CASE("The Major's drawn tap is a clean cut with its feedback loop inside the power section", "[format][sections]") {
-    const auto doc = load("schematics/amps/Marshall Major 1967 - Jumped.livewdf");
+    const auto doc = load("schematics/amps/Marshall Major 1967.livewdf");
     const auto detected = doc.detectedSections();
     const auto power = found(detected, "power-amp");
     const auto preamp = found(detected, "preamp");
@@ -47,7 +47,7 @@ TEST_CASE("The Major's drawn tap is a clean cut with its feedback loop inside th
 }
 
 TEST_CASE("No section takes a jack", "[format][sections]") {
-    const auto doc = load("schematics/amps/Marshall JCM800 2203 - High Input.livewdf");
+    const auto doc = load("schematics/amps/Marshall JCM800 2203.livewdf");
     for (const auto& section : doc.sections())
         for (const auto* jack : {"IN1", "OUT1"})
             CHECK_FALSE(doc.inSection(*std::ranges::find(doc.components, jack, &wdf::SchematicComponent::id), section));
