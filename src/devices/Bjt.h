@@ -324,7 +324,7 @@ public:
         return valid() ? evaluateValidatedTerminals(vce, vbe) : BjtCurrents{};
     }
 
-private:
+    /// For a caller that checked `valid()` once, like the compiled root's flag.
     BjtCurrents evaluateValidatedTerminals(double vce, double vbe) const noexcept {
         BjtCurrents out{};
         const double p = pnp ? -1.0 : 1.0;
