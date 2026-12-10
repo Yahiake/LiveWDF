@@ -232,9 +232,9 @@ def ctl_costs(opengp5, pack, models, block, measured, only=None):
     todo = [i for i, m in enumerate(models) if m['engine'] not in (3, 4) and (not only or m['name'] in only)]
     measured['ctl_block'] = block
     with ThreadPoolExecutor(3) as pool:
-        for name, (worst, knob, wet) in pool.map(one, todo):
+        for name, (worst, knob, *wet) in pool.map(one, todo):
             measured.setdefault('ctl', {})[name] = [worst, knob]
-            measured['ctl_wet'] = max(measured.get('ctl_wet', 0), wet)
+            measured['ctl_wet'] = [max(a, b) for a, b in zip(measured.get('ctl_wet', [0] * 3), wet)]
             (pack.parent / 'measured.json').write_text(json.dumps(measured, indent=1))
             print(name, worst, knob, flush=True)
 

@@ -53,17 +53,47 @@ static inline rig_fit rig_fits(const rig_budget* budget, const rig_cost* slots, 
     fit.total_ram = ram > 0xffffffffu ? 0xffffffffu : (uint32_t)ram;
     fit.fits = count <= RIG_BUDGET_MAX_SLOTS && cycles <= dsp_limit && (!ctl || !window || ctl <= window)
                && ram <= budget->ram_bytes;
-    /* For a patch with slots on the control CPU the binding wall can be the window, not the DSP: the limit is then
-     * the DSP total scaled by the window's use, so the bars read 100 % at that edge. All-DSP use, or the DSP edge
-     * binding, keeps the plain DSP limit. */
-    uint64_t dsp_use = dsp_limit ? cycles * 1000u / dsp_limit : 0xffffu;
-    uint64_t ctl_use = ctl && window ? ctl * 1000u / window : 0u;
-    fit.limit_cycles = ctl_use > dsp_use ? (uint32_t)((cycles * 1000u + ctl_use - 1u) / ctl_use) : dsp_limit;
+    fit.limit_cycles = dsp_limit;
     for (i = 0; i < count && i < RIG_BUDGET_MAX_SLOTS; ++i) {
         uint64_t share = fit.limit_cycles ? (uint64_t)slots[i].cycles * 1000u / fit.limit_cycles : 0xffffu;
         fit.share_permille[i] = (uint16_t)(share > 0xffffu ? 0xffffu : share);
     }
     return fit;
+}
+
+/* Where a rig plays when a control CPU takes one run of neighbouring slots (the GP-50): slots[] in signal order with
+ * their cost on the DSP (cycles) and on the control CPU (ctl_cycles, 0: it cannot play there; both 0: an empty slot,
+ * which a run may span). No run when the DSP alone fits: the run's answer costs the DSP wait_cycles and the dry signal
+ * a block. Else, of the runs of at most run_max devices whose DSP time before them stays within pre_cycles, the one
+ * that fits with the lowest use of its fuller processor, so both keep room. *run: the run's positions as bits. */
+static inline rig_fit rig_split(const rig_budget* budget, const rig_cost* slots, unsigned count, uint32_t wait_cycles,
+                                uint32_t pre_cycles, unsigned run_max, uint32_t* run)
+{
+    rig_cost c[RIG_BUDGET_MAX_SLOTS];
+    rig_fit best, fit;
+    uint64_t best_use = ~(uint64_t)0, pre = 0;
+    unsigned i, j, k;
+    count = count < RIG_BUDGET_MAX_SLOTS ? count : RIG_BUDGET_MAX_SLOTS;
+    for (k = 0; k < count; ++k) c[k] = slots[k], c[k].ctl_cycles = 0;
+    best = rig_fits(budget, c, count);
+    *run = 0;
+    if (best.fits || !budget->ctl_window) return best;
+    for (i = 0; i < count && pre <= pre_cycles; pre += slots[i++].cycles) {
+        unsigned devices = 0;
+        for (j = i; j < count && (slots[j].ctl_cycles || !slots[j].cycles) && (devices += slots[j].ctl_cycles != 0) <= run_max; ++j) {
+            uint64_t ctl = 0, dsp, use;
+            for (k = 0; k < count; ++k) c[k] = slots[k], c[k].ctl_cycles = 0;
+            for (k = i; k <= j; ++k) c[k].cycles = 0, c[k].ctl_cycles = slots[k].ctl_cycles, ctl += slots[k].ctl_cycles;
+            if (!ctl) continue;
+            c[i].cycles = wait_cycles;
+            fit = rig_fits(budget, c, count);
+            dsp = (uint64_t)fit.total_cycles * 1000u / (budget->block_cycles * RIG_BUDGET_HEADROOM_PERMILLE / 1000u - budget->reserve_cycles);
+            use = ctl * 1000u / budget->ctl_window;
+            use = use > dsp ? use : dsp;
+            if (fit.fits && use < best_use) best = fit, best_use = use, *run = ((2u << j) - 1u) & ~((1u << i) - 1u);
+        }
+    }
+    return best;
 }
 
 #endif

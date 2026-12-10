@@ -1629,5 +1629,10 @@
   "VT-40 PA",
   "Vox Blue",
   "ZVEX Fuzz Factory"
+ ],
+ "ctl_wet": [
+  7104,
+  2435,
+  1141
  ]
 }

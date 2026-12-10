@@ -85,14 +85,14 @@ static void focus_first(void)
 static int load(unsigned n)
 {
     lean_patch p;
+    int fits;
     if (!lean_store_load(n, &p)) factory_patch(n, &p);
-    uint32_t c = lean_patch_cycles(&p);
-    if (c > lean_budget_limit()) {
+    uint32_t c = lean_budget_try(&p, LEAN_SLOTS, 0, &fits);
+    if (!fits) {
         char a[28], b[28], *e;
         if (ui.msg_until) return 0;
         e = put(a, n < 9u ? "P0" : "P"); e = put_u(e, n + 1u); put(e, " does not fit");
-        e = put(b, "needs "); e = put_u(e, lean_cycles_pct(c)); e = put(e, "% of "); e = put_u(e, lean_cycles_pct(lean_budget_limit()));
-        put(e, "%");
+        e = put(b, "needs "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
         message(1, a, b, 0);
         return 0;
     }
@@ -411,13 +411,11 @@ static void pick_device(void)
     unsigned m = pick_model(ui.pick);
     int fits;
     uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits);
-    if (!fits || c > lean_budget_limit()) {
+    if (!fits) {
         char a[64], b[28], *e;
         e = put(a, lean_model_table[m].name); put(e, " won't fit");
         e = put(b, "patch would need "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
-        char d[28];
-        e = put(d, "the limit is "); e = put_u(e, lean_cycles_pct(lean_budget_limit())); put(e, "%");
-        message(1, a, b, d);
+        message(1, a, b, 0);
         return;
     }
     unsigned was = recommended_cab(&ui.patch), rec;
@@ -425,7 +423,7 @@ static void pick_device(void)
     else lean_slot_set(&ui.patch.slot[ui.row], m);
     lean_slot *cab = &ui.patch.slot[LEAN_CAB];
     if (ui.row != LEAN_CAB && cab->model == was && (rec = recommended_cab(&ui.patch)) != LEAN_NO_MODEL && rec != was &&
-        (c = lean_budget_try(&ui.patch, LEAN_CAB, rec, &fits), fits && c <= lean_budget_limit())) {   /* a cab not chosen over the amp's follows it */
+        (lean_budget_try(&ui.patch, LEAN_CAB, rec, &fits), fits)) {   /* a cab not chosen over the amp's follows it */
         if (cab->model == LEAN_NO_MODEL) lean_slot_set(cab, rec);
         else cab->model = (uint8_t)rec;
     }
@@ -648,24 +646,27 @@ static void text_clip(int x, int y, const gp5_font_t *f, const char *s, int w, u
     text(x, y, f, t, rgb);
 }
 
-static void budget_bar(int x, int y, int w, uint32_t cycles, uint32_t base)
+static int bar_px(int w, uint32_t c)
 {
     uint32_t limit = lean_budget_limit();
-    int want = (int)((uint64_t)w * (cycles < limit ? cycles : limit) / limit);
-    int now = (int)((uint64_t)w * (base < limit ? base : limit) / limit);
-    fill(x, y, w, 6, FAINT);
-    fill(x, y, want, 6, cycles > limit ? RED : cycles > base ? AMBER : MINT);
-    if (cycles > base) fill(x, y, now, 6, MINT);
+    return (int)((uint64_t)w * (c < limit ? c : limit) / limit);
 }
 
-static void footer_budget(uint32_t cycles, uint32_t base)
+/* the one budget bar of both processors: p's (with the picked model in the picker), its growth over base amber,
+ * the slot's own share white */
+static void footer_budget(const lean_patch *p, unsigned slot, uint32_t base, int fits)
 {
-    char s[16], *e;
-    e = put_u(s, lean_cycles_pct(cycles));
-    put(e, "%");
-    text(2, 112, &gp5_font_sans_12, "DSP", DIM);
-    budget_bar(30, 117, 92, cycles, base);
-    text_right(158, 112, &gp5_font_sans_12, s, cycles > lean_budget_limit() ? RED : FG);
+    enum { X = 34, W = 88 };
+    char s[16];
+    uint32_t cycles = lean_patch_cycles(p), before, share = lean_slot_bar(p, slot, &before);
+    int want = bar_px(W, cycles), now = bar_px(W, base);
+    put(put_u(s, lean_cycles_pct(cycles)), "%");
+    text(2, 112, &gp5_font_sans_12, "Load", DIM);
+    fill(X, 117, W, 6, FAINT);
+    fill(X, 117, want, 6, !fits ? RED : cycles > base ? AMBER : MINT);
+    if (cycles > base) fill(X, 117, now, 6, MINT);
+    if (share) fill(X + bar_px(W, before), 116, (bar_px(W, before + share) - bar_px(W, before)) | 1, 8, FG);
+    text_right(158, 112, &gp5_font_sans_12, s, fits ? FG : RED);
 }
 
 static void patch_label(char *s)
@@ -787,7 +788,7 @@ static void draw_play(void)
             fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
         }
     } else text(x, 46, &gp5_font_sans_16, "empty", DIM);
-    footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
+    footer_budget(&ui.patch, ui.focus, lean_patch_cycles(&ui.patch), 1);
 }
 
 static void draw_list_header(const char *title, const char *right)
@@ -795,11 +796,6 @@ static void draw_list_header(const char *title, const char *right)
     text(3, 0, &gp5_font_sans_16, title, MINT);
     if (right) text_right(157, 2, &gp5_font_sans_12, right, DIM);
     fill(0, 18, LEAN_W, 1, FAINT);
-}
-
-static void slot_cost(char *s, unsigned model)
-{
-    put(put_u(put(s, "+"), lean_cycles_pct(lean_model_cycles(model))), "%");
 }
 
 static void knob(int cx, int cy, uint8_t v, uint32_t ink)
@@ -854,7 +850,7 @@ static void draw_detail(void)
     if (cab) section(20 + (int)rows * DETAIL_ROW_H, "Cab", m->name, ui.page == rows);
     if (ui.assigning) box(1 + 53 * (ui.knob_sel % 3u), 20 + (int)(ui.knob_sel / 3u - first) * DETAIL_ROW_H, 52, DETAIL_ROW_H);
     else if (ui.page < rows) outline(20 + (int)(ui.page - first) * DETAIL_ROW_H, DETAIL_ROW_H);
-    footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
+    footer_budget(&ui.patch, ui.focus, lean_patch_cycles(&ui.patch), 1);
 }
 
 static void draw_global(void)
@@ -932,6 +928,7 @@ static void draw_pick(void)
     if (top < 0) top = 0;
     if (!ui.pick_for) put(put(s, lean_kind_name[ui.row]), ": device");
     draw_list_header(ui.pick_for == PICK_JACK ? "Exp jack" : ui.pick_for ? "Adjusted for" : s, 0);
+    uint32_t without = lean_budget_try(&ui.patch, ui.row, LEAN_NO_MODEL, &fits);
     for (int r = 0; r < ROWS && (unsigned)(top + r) < n; r++) {
         unsigned row = (unsigned)(top + r), m = pick_model(row);
         int y = 20 + r * ROW_H;
@@ -947,7 +944,6 @@ static void draw_pick(void)
             continue;
         }
         uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits);
-        fits = fits && c <= lean_budget_limit();
         const lean_switch *here = lean_switch_of(ui.patch.slot[ui.row].model);
         if (m == ui.patch.slot[ui.row].model || (m != LEAN_NO_MODEL && here && here->model == m))
             fill(3, y + 6, 5, 5, MINT);
@@ -955,12 +951,18 @@ static void draw_pick(void)
         text_clip(12, y + 1, &gp5_font_sans_12, m == LEAN_NO_MODEL ? "Empty" : row == 1u && recommended_row() ? s : lean_model_table[m].name,
                   row == 1u && recommended_row() ? 116 : 100, fits ? FG : DIM);
         if (m == LEAN_NO_MODEL) continue;
-        slot_cost(s, m);
+        put(put_u(put(s, "+"), lean_cycles_pct(c > without ? c - without : 0u)), "%");   /* what it adds to the bar */
         text_right(156, y + 1, &gp5_font_sans_12, s, fits ? DIM : RED);
     }
     fill(0, 110, LEAN_W, 1, FAINT);
-    if (!ui.pick_for)
-        footer_budget(lean_budget_try(&ui.patch, ui.row, pick_model(ui.pick), &fits), lean_patch_cycles(&ui.patch));
+    if (!ui.pick_for) {
+        lean_patch t = ui.patch;
+        unsigned m = pick_model(ui.pick);
+        lean_budget_try(&t, ui.row, m, &fits);
+        if (m == LEAN_NO_MODEL) t.slot[ui.row].model = LEAN_NO_MODEL;
+        else lean_slot_set(&t.slot[ui.row], m);
+        footer_budget(&t, ui.row, lean_patch_cycles(&ui.patch), fits);
+    }
 }
 
 static void seconds(char *s, uint32_t blocks)

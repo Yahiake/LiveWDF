@@ -31,18 +31,7 @@ CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, t
 CAB_ALLPASS = 1                                 # second-order all-pass sections after the cab for Tightness
 TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
 CYCLES_PER_KSLOT, BLOCK = 2590, 278464
-FIXED = 100340                                   # lean_models.h LEAN_FIXED_CYCLES, measured on the pedal
-LOOPER = 10087                                   # lean_models.h LEAN_LOOP_CYCLES, reserved before any device
 PEDAL = set()                                    # measured.json pedal: devices with a mark on the pedal, the only ones packed
-# The control CPU (lean_firmware.c on_block) takes a run of Lites and mod pedals that don't fit the DSP, answering in
-# the next exchange: per block its instructions (rig_emu.py --ctl, a knob move's included) times CTL_CPI plus CTL_WET
-# (delay, hall, link) within nine tenths of CTL_DEADLINE, in its cycle counter's units, measured at 32-sample blocks
-# (lean_models.h LEAN_CTL_WINDOW). The DSP sends the run's input in the block's exchange, which must end before the
-# block does (USB audio's words ride it).
-CTL_CPI, CTL_DEADLINE, CTL_WET = 2.4, 130000, 13700
-CTL_ARENA = 8192                                # lean_firmware.c ovf_arena, a slot's room there
-OVF_MAX = 4                                     # lean_firmware.c, the run's slots
-LINK_BYTE = 111                                 # DSP cycles per byte on the link at SPI-1 divider 7 (session 22: 1778 per 16)
 
 # (shown name, kind, profile) — chosen from the E23 cost table and the E22 float-vs-desktop nulls: the cheapest, best
 # nulling and best known of each kind
@@ -183,7 +172,7 @@ def artist_rigs(models, collection):
             place(named['Hall'], {'mix': param.get('reverb_mix', 0) / 100})
         for kind in sorted((k for k in TRIM if KINDS.index(k) in slots and (k != 'Delay' or models[slots[KINDS.index(k)][0]]['engine'] != DELAY)),
                            key=lambda k: slots[KINDS.index(k)][2]):
-            if dsp_cycles(models, slots, overflow(models, slots, order)) <= limit():
+            if PLACE(slots, order)[1]:
                 break
             left.append(models[slots.pop(KINDS.index(kind))[0]]['name'] + ' (budget)')
             if kind == 'Delay':
@@ -192,34 +181,33 @@ def artist_rigs(models, collection):
     return rigs
 
 
-def dsp_cycles(models, slots, ctl):
-    return sum(cycles(models[i]['slots']) for s, (i, _, _) in slots.items() if not ctl >> s & 1) + (ovf_wait() if ctl else 0)
+class Placer:
+    """the firmware's own placement and budget (ui/lean_models.c: rig_split, the one bar of both processors) built for
+    the computer over this pack's costs: a patch's bar, whether it fits, the slots its control-CPU run takes"""
+    def __init__(self, models, out):
+        import ctypes
+        rows = ',\n'.join(f'    {{ "", {KINDS.index(m["kind"])}, {m["engine"]}, 0, 255, {m["slots"]}u, {m["ctl"]}u, {m["ram"]}u, 1.0f, 0, 0u, {{ 0 }}, {{ 0 }} }}'
+                          for m in models)
+        (out / 'placer.c').write_text(
+            '#include "lean_models.h"\nconst lean_model lean_model_table[] = {\n' + rows + '\n};\n'
+            'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];\n'
+            'const lean_switch lean_switch_table[1];\nconst unsigned lean_switch_count = 0;\n'
+            'const lean_playback lean_playback_table[1];\nconst unsigned lean_playback_count = 0;\n'
+            'const float lean_adjust_w[LEAN_ADJUST_POINTS];\n')
+        ui = TREE / 'firmware/gp50/ui'
+        run('cc', '-shared', '-fPIC', '-O1', f'-DGP5_BLOCK={SAMPLES}u', f'-I{ui}', ui / 'lean_models.c', out / 'placer.c', '-lm', '-o', out / 'placer.so')
+        self.lib = ctypes.CDLL(str(out / 'placer.so'))
+        self.fits = ctypes.c_int()
+        self.limit = self.lib.lean_budget_limit()
 
-
-def ovf_wait():                                 # lean_models.h LEAN_OVF_WAIT_CYCLES
-    return (40 + 4 * SAMPLES) * LINK_BYTE * 64 // SAMPLES
-
-
-def overflow(models, slots, order):
-    """the slots to play on the control CPU when the rig does not fit the DSP: of the runs in signal order (Lites, mod
-    pedals and empty slots) that make it fit and that the control CPU can take, the one with the least work there; 0 when none"""
-    if dsp_cycles(models, slots, 0) <= limit():
-        return 0
-    block = BLOCK * SAMPLES // 64
-    wire = (36 + 4 * ((2 * SAMPLES + 9) // 8 * 8 + SAMPLES)) * LINK_BYTE   # firmware.json's words + USB audio's, sync, pad
-    best = None
-    for i in range(len(order)):
-        for j in range(i, len(order)):
-            run = [s for s in order[i:j + 1] if s in slots]
-            if not run or len(run) > OVF_MAX or any(models[slots[s][0]]['engine'] not in (LITE, MOD, CAB, GATE) or models[slots[s][0]]['ram'] > CTL_ARENA for s in run):
-                continue
-            ctl = sum(1 << s for s in order[i:j + 1])
-            pre = sum(cycles(models[slots[s][0]]['slots']) for s in order[:i] if s in slots) * SAMPLES // 64
-            work = sum(models[slots[s][0]]['ctl'] for s in run) * CTL_CPI + CTL_WET
-            if dsp_cycles(models, slots, ctl) <= limit() and pre + wire <= block * 9 // 10 \
-                    and work <= (CTL_DEADLINE * 9 // 10) * SAMPLES // 32 and (best is None or work < best[0]):
-                best = (work, ctl)
-    return best[1] if best else 0
+    def __call__(self, slots, order):
+        """(bar, fits, ctl) of the patch: slots {kind index: (model, knobs, on)}"""
+        import ctypes
+        body = b''.join(struct.pack('<BB11B', *((slots[s][0], slots[s][2], *(list(slots[s][1]) + [0] * 11)[:11]) if s in slots
+                                               else (0xFF, 0, *[0] * 11))) for s in range(len(KINDS)))
+        p = ctypes.create_string_buffer(struct.pack('<14sBBH', b'', 0, 128, 1200) + body + bytes(order) + bytes(14))
+        bar = self.lib.lean_budget_try(p, len(KINDS), 0, ctypes.byref(self.fits))
+        return bar, bool(self.fits.value), self.lib.lean_patch_place(p) & 0xFFFF
 
 
 def knob_key(name):
@@ -461,10 +449,6 @@ def cycles(slots):
     return (slots * CYCLES_PER_KSLOT + 999) // 1000
 
 
-def limit():
-    return BLOCK * 10 // 11 - FIXED - LOOPER
-
-
 def c_str(s):
     return '"' + s.replace('"', '') + '"'
 
@@ -487,6 +471,7 @@ def main():
     if measured.get('block', 64) != SAMPLES or measured.get('ctl_block', SAMPLES) != SAMPLES:
         sys.exit(f'{a.costs}: measured at {measured.get("block", 64)}-sample blocks, not {SAMPLES}: test/rig_emu.py --block {SAMPLES} (and --ctl)')
     CTL = measured.get('ctl', {})
+    wet = measured['ctl_wet']                     # rig_emu.py --ctl: delay and hall on, the delay only, neither
     PEDAL.update(measured['pedal'])
     per64 = lambda name, d: measured['slots'][name] * 64 // SAMPLES if name in measured.get('slots', {}) else d
     host = out / 'lite_host'
@@ -564,11 +549,14 @@ def main():
     for m in models:                              # the desktop's suggested cabinet for the amp (OutputEffects.cpp)
         m['cab'] = next((cab_of.get(c, 0xFF) for p, c in re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)
                          if m['kind'] in ('Amp', 'Power') and (m['source'] + '-').startswith(slug(p) + '-')), 0xFF)
-        m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD, CAB, GATE) else 0
+        m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD, CAB, GATE) else \
+            wet[1] - wet[2] if m['engine'] == DELAY else wet[0] - wet[1]       # the wet's instructions with it on over without
+    global PLACE
+    PLACE = Placer(models, out)
 
     rigs = artist_rigs(models, collection)
     for pname, slots, order, left in rigs:
-        ctl = overflow(models, slots, order) if slots else 0
+        ctl = PLACE(slots, order)[2] if slots else 0
         on_ctl = ', '.join(models[slots[s][0]]['name'] for s in slots or () if ctl >> s & 1)
         print(f'{pname:14} ' + (f'left out: {", ".join(left)}' if left else 'complete') + (f'; control CPU: {on_ctl}' if ctl else ''),
               file=sys.stderr)
@@ -577,9 +565,8 @@ def main():
     patches, report = [], []
     for pname, slots, order in [r[:3] for r in rigs if r[1]] + [(p, {KINDS.index(models[index[n]]['kind']): (
             index[n], [v for _, v in models[index[n]]['knobs']], 1) for n in names}, list(range(len(KINDS)))) for p, names in FACTORY]:
-        ctl = overflow(models, slots, order)
-        total = dsp_cycles(models, slots, ctl)
-        report.append((pname, total, 100.0 * total / limit()))
+        total, fits, ctl = PLACE(slots, order)
+        report.append((pname, total, 100.0 * total / PLACE.limit, fits))
         patches.append((pname, [slots.get(k) for k in range(len(KINDS))], order, ctl))
     if len(patches) > 0x7D:
         sys.exit('the rig list holds at most 125 factory patches (lean_ui.c RIG_FACTORY)')
@@ -663,7 +650,7 @@ def main():
         '/* generated by firmware/gp50/tools/pack_models.py (not in git): the model data of lean_pack.c */\n#include <stdint.h>\n'
         f'__attribute__((aligned(8))) const uint8_t lean_pack_data[{len(data)}] = {{\n'
         + ',\n'.join(','.join(str(b) for b in data[i:i + 32]) for i in range(0, len(data), 32)) + '\n};\n')
-    manifest = dict(version=1, cycles_per_kslot=CYCLES_PER_KSLOT, limit_cycles=limit(),
+    manifest = dict(version=1, cycles_per_kslot=CYCLES_PER_KSLOT, limit_cycles=PLACE.limit,
                     models=[dict(name=m['name'], kind=m['kind'], engine=m['engine'], slots=m['slots'], file=m.get('file'),
                                  cycles=cycles(m['slots']), ram=m['ram'], bytes=len(m['data']), gain=m['gain'],
                                  knobs=m['knobs'], source=m['source'], **({'throws': m['throws'], 'throw_names': m['throw_names'],
@@ -671,13 +658,13 @@ def main():
                             for m in models],
                     patches=[dict(name=p, models=[models[i[0]]['name'] for i in s if i is not None], cycles=t, level=lv,
                                   percent_of_limit=round(pc, 1), slots=s, order=o, ctl=ctl)
-                             for (p, s, o, ctl), (_, t, pc), lv in zip(patches, report, levels)],
+                             for (p, s, o, ctl), (_, t, pc, _), lv in zip(patches, report, levels)],
                     pack_bytes=sum(len(m['data']) for m in models))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
-    for p, t, pc in report:
+    for p, t, pc, _ in report:
         print(f'{p:14} {t:7} cycles {pc:5.1f} % of the limit')
     print(f'{len(models)} models, {manifest["pack_bytes"]} bytes of model data')
-    if any(t > limit() for _, t, _ in report):
+    if not all(f for *_, f in report):
         sys.exit('a factory patch does not fit the budget')
 
 

@@ -81,7 +81,7 @@ static const struct { const char *name; void (*run)(void); unsigned macs; } cb_k
 #ifdef CTL_BENCH_MAIN
 /* The DSP's rig (rig/lean_rig.c) built for this CPU, any engine in its slot as rig_emu.py's frames load it, on the DI at
  * the ADC's level; its slot counters count instructions here. Prints the worst slot instructions per block playing,
- * those of the block after the knob frames, and the delay + hall's worst (rig/lean_wet.c, both on). */
+ * those of the block after the knob frames, and the wet's worst (rig/lean_wet.c) in thirds of the DI: delay and hall on, the delay only, neither. */
 #include <stdio.h>
 #define GP5_CYCLE_COUNT() ((uint32_t)__nds32__mfsr(NDS32_SR_PFMC0))
 #define GP5_LATE_BLOCKS 0u
@@ -106,8 +106,9 @@ int main(void)
 {
     static float in[GP5_BLOCK], out[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];
     const float *half = ctl_di + (ctl_di_end - ctl_di) / GP5_BLOCK / 2 * GP5_BLOCK;
-    const lean_wet wet = { 1, { 70, 90, 150, 255, 255 }, 1, { 60, 70 } };
-    uint32_t worst = 0, knob = 0, wet_worst = 0, moved = 0;
+    const lean_wet wets[3] = { { 1, { 70, 90, 150, 255, 255 }, 1, { 60, 70 } }, { 1, { 70, 90, 150, 255, 255 }, 0, { 0 } },
+                               { 0, { 0 }, 0, { 0 } } };
+    uint32_t worst = 0, knob = 0, wet_worst[3] = { 0 }, moved = 0;
     __nds32__mtsr(1u, NDS32_SR_PFM_CTL);
     rig_reset();
     cb_send(ctl_frames, ctl_frames_end);
@@ -116,17 +117,18 @@ int main(void)
         for (unsigned n = 0; n < GP5_BLOCK; n++) in[n] = x[n] * (0.8706f / 1.26f);
         rig_front(in);
         rig_back(0, out);
+        unsigned w = (unsigned)((x - ctl_di) * 3 / (ctl_di_end - ctl_di));
         uint32_t t = GP5_CYCLE_COUNT();
-        lean_wet_block(&wet, out, left, right);
+        lean_wet_block(&wets[w], out, left, right);
         t = GP5_CYCLE_COUNT() - t;
-        wet_worst = t > wet_worst ? t : wet_worst;
+        wet_worst[w] = t > wet_worst[w] ? t : wet_worst[w];
         if (run.quiet) continue;
         t = 0;
         for (unsigned s = 0; s < LEAN_SLOTS; s++) t += rig[s].last;
         if (moved == 1) knob = t, moved = 2;
         else worst = t > worst ? t : worst;
     }
-    printf("%u %u %u\n", (unsigned)worst, (unsigned)knob, (unsigned)wet_worst);
+    printf("%u %u %u %u %u\n", (unsigned)worst, (unsigned)knob, (unsigned)wet_worst[0], (unsigned)wet_worst[1], (unsigned)wet_worst[2]);
     return 0;
 }
 #else

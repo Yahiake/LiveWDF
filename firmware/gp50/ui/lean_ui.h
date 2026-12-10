@@ -10,7 +10,8 @@
  *            is turned to while switched on (the switch's LED red: on, green: off)
  *   Global   In / Out / USB level, A4, "Adjusted for", Exp jack (a volume pedal, the Wah's treadle, one switch, or two
  *            for patch down / up, which frees A and B for assigning; heel / toe calibration), Reverse (the two)
- *   Pick     PARA turn / push: choose; a device that does not fit the DSP budget is refused with a message
+ *   Pick     PARA turn / push: choose, each priced by what it adds to the one bar of both processors; one that
+ *            does not fit is refused with a message
  *   anywhere FS A / B: patch down / up, A + B short: tuner, A + B held 1 s: looper, DRUM: tap tempo (but above),
  *            SAVE: store the patch, EXIT: back to play
  *   Looper   see lean_looper.h; PARA turn: patch down / up, L: record level, R: play level, A + B held: leave

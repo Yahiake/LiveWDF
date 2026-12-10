@@ -95,7 +95,7 @@ def calibrate(emu):
     ctl_cpi = float(np.dot(xs, [c - base for _, _, i, c, _ in ctl if i]) / np.dot(xs, xs)) if len(xs) else 2.4
     cal = dict(dsp_slot_cpi=round(slot_cpi, 4), dsp_extra=dict(zip(EXTRA, np.round(extra, 3).tolist())), dsp_kind_cpi=kind_cpi, dsp_fw_fixed=round(f_fw), dsp_platform=round(f_out),
                dsp_fixed_cpi=round(f_fw / fixed_insns, 3), ctl_cpi=round(ctl_cpi, 4), ctl_base=round(base),
-               ctl_wet_cpi=round(base / m['ctl_wet'], 3) if m.get('ctl_wet') else None)
+               ctl_wet_cpi=round(base / m['ctl_wet'][0], 3) if m.get('ctl_wet') else None)
     if (emu / 'dsp16/rig_emu.json').exists():           # a slot's instructions at 16 over its 32's (per-block work)
         r16 = {r['models'][0]: max(r['slots_worst'].values()) for r in json.loads((emu / 'dsp16/rig_emu.json').read_text())['models']}
         same = emu / 'dsp/rig_emu_knob.json'           # both with the knob move, as rig_emu.py --block 16 ran

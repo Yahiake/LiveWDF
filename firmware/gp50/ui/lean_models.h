@@ -1,5 +1,5 @@
 /* GP-50 lean firmware: the models stored on the pedal (lean_pack.c, written by tools/pack_models.py), the patch format,
- * and the DSP budget. Admission is embedded/rig_budget.h's rig_fits (owner 12-03: a patch or a pick that does not fit
+ * and the budget of both processors. Admission is embedded/rig_budget.h's rig_split (owner 12-03: a patch or a pick that does not fit
  * is refused, never loaded with slots bypassed); a slot that is switched off keeps its cost reserved, so switching it on
  * never needs a check. Costs are the cost table's worst emulated slots per block times the cycles per slot measured on
  * the pedal with the hot code in the 128 KB bank (E23, 12-08); the reserve is the block outside the rig, in the same
@@ -28,13 +28,20 @@
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
  * the link's exchange; the wire's bytes up to it per 64 samples, 111 cycles a byte (SPI-1 divider 7) */
 #define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 111u * 64u / GP5_BLOCK)
+/* the DSP sends the run's input in the block's exchange, which ends before the block does: its time before the run and
+ * the wire (firmware.json's link words and USB audio's, sync, pad) within nine tenths of the block, per 64 samples */
+#define LEAN_PRE_CYCLES (LEAN_BLOCK_CYCLES * 9u / 10u - (36u + 4u * ((2u * GP5_BLOCK + 9u) / 8u * 8u + GP5_BLOCK)) * 111u * 64u / GP5_BLOCK)
 /* The control CPU, in its cycle counter's units (417,920 a 32-sample block), measured on the pedal (session 34, a pad
  * in the link's handler): the DSP misses the run's answer once the handler takes more than about 131k (130.3k answered,
- * 133.4k missed every block); the handler without a run (delay, hall, link) 12.2k, 13.7k with the delay's Mod on
- * (+734 instructions in the Andes simulator); 1.8-2.3 cycles an instruction of a run. A run's instructions times 2.4
- * plus that 13.7k stay within nine tenths of the 130k. Measured at 32 only. */
+ * 133.4k missed every block); the handler without a run 13.7k with the delay (Mod on) and the hall, 7,104 instructions
+ * in the Andes simulator (test/ctl_bench.c), so 1.93 cycles an instruction there; with neither 1,141, the fixed part.
+ * A run's instructions times 2.4 (1.8-2.3 measured) plus the delay's, the hall's and the fixed part stay within nine
+ * tenths of the 130k. Measured at 32 only. A run holds at most LEAN_OVF_MAX devices of at most LEAN_CTL_ARENA bytes. */
 #define LEAN_CTL_CPI_X10 24u
-#define LEAN_CTL_WINDOW ((130000u * 9u / 10u - 13700u) * GP5_BLOCK / 32u)
+#define LEAN_CTL_WET_CPI_X100 193u
+#define LEAN_CTL_WINDOW ((130000u * 9u / 10u - 1141u * LEAN_CTL_WET_CPI_X100 / 100u) * GP5_BLOCK / 32u)
+#define LEAN_OVF_MAX 4u
+#define LEAN_CTL_ARENA 8192u
 
 /* the slots in the desktop's default order (ChainSlots.h circuitSlots, defaultOrder), modulation and EQ in the amp's
  * effects loop as there; each circuit slot offers its desktop list */
@@ -119,13 +126,19 @@ extern const lean_playback lean_playback_table[];
 extern const unsigned lean_playback_count;
 extern const char *const lean_kind_name[LEAN_KINDS];
 
-uint32_t lean_model_cycles(unsigned model);               /* 0 for none */
-uint32_t lean_model_ctl_cycles(unsigned model);           /* the control CPU's, scaled to the DSP block; 0 for none */
-uint32_t lean_budget_limit(void);                         /* cycles a patch may take */
-uint32_t lean_patch_cycles(const lean_patch *p);
-/* The cycles p would take with `model` (or LEAN_NO_MODEL) in `slot`; *fits says whether it is admitted. */
+/* One budget over both processors, one bar: its 100 % is the DSP's limit and the control CPU's window together, each
+ * device counted where it plays (on the control CPU at its cycles there times the DSP's limit over the window), the
+ * DSP's wait for a run's answer included. Where each plays is lean_patch_place's (rig_split), as the packer places. */
+uint32_t lean_model_cycles(unsigned model);               /* on the DSP; 0 for none */
+uint32_t lean_model_ctl_cycles(unsigned model);           /* on the control CPU per block; 0 for none */
+uint32_t lean_budget_limit(void);                         /* the bar's 100 % */
+uint32_t lean_patch_cycles(const lean_patch *p);          /* on the bar */
+/* The bar p would take with `model` (or LEAN_NO_MODEL) in `slot`; *fits says whether it is admitted. */
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits);
-unsigned lean_cycles_pct(uint32_t cycles);                /* percent of the limit (lean_budget_limit), rounded up */
+unsigned lean_cycles_pct(uint32_t cycles);                /* percent of the bar, rounded up */
+uint16_t lean_patch_place(const lean_patch *p);           /* lean_patch.ctl: the slots the control CPU plays */
+uint32_t lean_slot_bar(const lean_patch *p, unsigned slot, uint32_t *before);   /* its share, *before: the bar's part
+                                                                                 * ahead of it in signal order */
 void lean_slot_set(lean_slot *s, unsigned model);        /* the model with its default knobs, on */
 /* cab model data (lean_link.h) with every transparency step's mixes refitted to the cab times playback amp p's correction */
 void lean_cab_adjust(const uint8_t *cab, unsigned p, uint8_t *out);

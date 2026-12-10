@@ -79,7 +79,13 @@ void lean_wet_block(const lean_wet *p, const float *in, float *left, float *righ
         for (unsigned i = 0; i < 6u; i++) hall_absorption[i] = 0.0f, hall_line_next[i] = 0;
         for (unsigned i = 0; i < 4u; i++) hall_diffuser_next[i] = 0;
     }
-    for (unsigned n = 0; n < GP5_BLOCK; n++) {
+    for (unsigned n = 0; n < GP5_BLOCK && !p->delay_on; n++, at++) {   /* off: the line only takes the input, as on */
+        line[at % WET_LINE] += in[n];
+        line[(at + LEAN_WET_LEAD) % WET_LINE] = echo_ring[at % LEAN_WET_LEAD] = 0.0f;
+        left[n] = right[n] = 0.0f;
+        hall_in[n] = in[n];
+    }
+    for (unsigned n = 0; n < GP5_BLOCK && p->delay_on; n++) {
         if ((sweep_phase += step) >= 1.0f) sweep_phase -= 1.0f;
         float back = sweep * fabsf(2.0f * sweep_phase - 1.0f), f = back - (float)(uint32_t)back;
         uint32_t w = at % WET_LINE, r = (at + WET_LINE + LEAN_WET_LEAD - d - (uint32_t)back) % WET_LINE;

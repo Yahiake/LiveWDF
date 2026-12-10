@@ -206,7 +206,7 @@ static unsigned model(const char *name)
 static void test_budget_refusal(void)
 {
     int fits;
-    for (unsigned n = 0; n < lean_factory_count; n++) CHECK(lean_patch_cycles(&lean_factory[n]) <= lean_budget_limit());
+    for (unsigned n = 0; n < lean_factory_count; n++) CHECK((lean_budget_try(&lean_factory[n], LEAN_SLOTS, 0, &fits), fits));
     unsigned n = 0;
     while (n + 1u < lean_factory_count && strcmp(lean_factory[n].name, "JCM800")) n++;
     lean_patch p = lean_factory[n];                 /* JCM800 preamp, 4x12, delay */

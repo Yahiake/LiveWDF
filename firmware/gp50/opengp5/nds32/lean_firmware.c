@@ -87,9 +87,8 @@ static int needs_data(unsigned s)
 
 /* The patch's slots on the control CPU, in signal order: their Lites and mod pedals play here in on_block on the DSP's
  * block, which comes back with its tag; set up in the main loop, which the link's interrupt never runs inside of. */
-#define OVF_MAX 4u
-static uint8_t ovf_arena[OVF_MAX][8192] __attribute__((aligned(8)));
-static struct { uint8_t slot, engine, knob[LEAN_KNOBS]; lite_player *lite; mod_player *mod; } ovf[OVF_MAX];
+static uint8_t ovf_arena[LEAN_OVF_MAX][LEAN_CTL_ARENA] __attribute__((aligned(8)));
+static struct { uint8_t slot, engine, knob[LEAN_KNOBS]; lite_player *lite; mod_player *mod; } ovf[LEAN_OVF_MAX];
 static lean_cab ovf_cab;                       /* the cab and gate when they are in the run (rig/lean_cab.h, as the DSP's) */
 static lean_gate ovf_gate;
 static float ovf_cab_level;
@@ -122,7 +121,7 @@ static void ovf_setup(void)
     unsigned n = 0;
     ovf_busy = 1;
     ovf_count = 0;
-    for (unsigned i = 0; i < LEAN_SLOTS && n < OVF_MAX; i++) {
+    for (unsigned i = 0; i < LEAN_SLOTS && n < LEAN_OVF_MAX; i++) {
         unsigned s = rig_want.order[i], m = rig_want.slot[s].model;
         if (!(rig_want.ctl >> s & 1u) || m >= lean_model_count) continue;
         const lean_model *d = &lean_model_table[m];
@@ -317,6 +316,7 @@ void lean_engine_load(const lean_patch *p)
     order_dirty = 1;                                   /* the ORDER frame also sets up the control CPU's run */
     if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
     rig_want = *p;
+    rig_want.ctl = lean_patch_place(p);
     cab_mix_at = -1;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
@@ -333,6 +333,7 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
 void lean_engine_order(const uint8_t *order)
 {
     memcpy(rig_want.order, order, LEAN_SLOTS);
+    rig_want.ctl = lean_patch_place(&rig_want);
     order_dirty = 1;
 }
 
@@ -398,12 +399,12 @@ void lean_engine_status_get(lean_engine_status *s)
 
 static uint32_t store_id(unsigned n) { return 0x4C575231u + n; }   /* "LWR1".. ("LWQ1".. had no control-CPU slots) */
 /* A saved patch names each slot's model and knobs by their names' FNV-1a, so it loads with any pack: a knob it does
- * not have takes the model's default, a model the pack lacks leaves the slot empty. The record: "LWP2", name, exp,
- * level, bpm10, order, ctl, per switch its slot, other, on and knob id (0xFFFF: the slot on / off), then per slot the
- * model id (0: none), on, the knob count and per knob its id and value. Older saves named models by their row in the
- * pack they were saved with (stored_v1): lean_old_packs maps those rows. */
+ * not have takes the model's default, a model the pack lacks leaves the slot empty; where they play is placed anew
+ * (lean_patch_place). The record: "LWP2", name, exp, level, bpm10, order, per switch its slot, other, on and knob id
+ * (0xFFFF: the slot on / off), then per slot the model id (0: none), on, the knob count and per knob its id and value.
+ * Older saves named models by their row in the pack they were saved with (stored_v1): lean_old_packs maps those rows. */
 #define STORE_V2 0x3250574Cu
-#define STORE_V2_SLOTS 51u
+#define STORE_V2_SLOTS 49u
 typedef struct {
     uint32_t pack; char name[14]; uint8_t exp, level; uint16_t bpm10;
     struct { uint8_t model, on, knob[11]; } slot[LEAN_SLOTS]; uint8_t order[LEAN_SLOTS]; uint16_t ctl; lean_assign assign[LEAN_SWITCHES];
@@ -448,7 +449,7 @@ static int load_v1(const stored_v1 *s, lean_patch *p)
     for (unsigned i = 0; i < lean_old_pack_count; i++) if (lean_old_packs[i].pack == s->pack) o = &lean_old_packs[i];
     if (!o) return 0;
     memcpy(p->name, s->name, sizeof p->name);
-    p->exp = s->exp, p->level = s->level, p->bpm10 = s->bpm10, p->ctl = s->ctl;
+    p->exp = s->exp, p->level = s->level, p->bpm10 = s->bpm10;
     memcpy(p->order, s->order, sizeof p->order);
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         const uint8_t *r = s->slot[i].model < o->count ? o->row[s->slot[i].model] : 0;
@@ -481,7 +482,6 @@ int lean_store_load(unsigned n, lean_patch *p)
     memcpy(p->name, b + 4, 14);
     p->exp = b[18], p->level = b[19], p->bpm10 = (uint16_t)(b[20] | b[21] << 8);
     memcpy(p->order, b + 22, LEAN_SLOTS);
-    p->ctl = (uint16_t)(b[34] | b[35] << 8);
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         if (at + 6u > got) return 0;
         unsigned m = model_of_id(b[at] | b[at + 1] << 8 | b[at + 2] << 16 | (uint32_t)b[at + 3] << 24), k = b[at + 5];
@@ -492,7 +492,7 @@ int lean_store_load(unsigned n, lean_patch *p)
         }
     }
     for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
-        const uint8_t *a = b + 36 + 5u * w;
+        const uint8_t *a = b + 34 + 5u * w;
         unsigned s = a[0], id = a[3] | a[4] << 8;
         lean_assign v = { a[0], LEAN_ASSIGN_BLOCK, a[1], a[2] };
         if (s && s <= LEAN_SLOTS && id != 0xFFFFu) v.knob = (uint8_t)knob_of(p->slot[s - 1u].model, id);
@@ -509,12 +509,11 @@ int lean_store_save(unsigned n, const lean_patch *p)
     memcpy(b + 4, p->name, 14);
     b[18] = p->exp, b[19] = p->level, b[20] = (uint8_t)p->bpm10, b[21] = (uint8_t)(p->bpm10 >> 8);
     memcpy(b + 22, p->order, LEAN_SLOTS);
-    b[34] = (uint8_t)p->ctl, b[35] = (uint8_t)(p->ctl >> 8);
     for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
         const lean_assign *a = &p->assign[w];
         unsigned m = a->slot && a->slot <= LEAN_SLOTS ? p->slot[a->slot - 1u].model : LEAN_NO_MODEL;
         unsigned id = a->knob == LEAN_ASSIGN_BLOCK || m >= lean_model_count ? 0xFFFFu : knob_id(m, a->knob);
-        uint8_t *d = b + 36 + 5u * w;
+        uint8_t *d = b + 34 + 5u * w;
         d[0] = a->slot, d[1] = a->other, d[2] = a->on, d[3] = (uint8_t)id, d[4] = (uint8_t)(id >> 8);
     }
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
