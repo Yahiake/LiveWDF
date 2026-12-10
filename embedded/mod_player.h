@@ -188,11 +188,11 @@ MOD_INLINE float mod_sect_step(const mod_sect *c, float *s1, float *s2, float x)
 }
 
 /* two sections a pass, so a sample is loaded and stored once per two */
-GP5_CODE_RAM static void mod_sect_pair(float *q, float *r, float *v, int n)
+GP5_CODE_RAM static void mod_sect_pair(float *q, float *r, const float *x, float *v, int n)
 {
     mod_sect c = mod_sect_of(q), d = mod_sect_of(r);
     float s1 = q[6], s2 = q[7], t1 = r[6], t2 = r[7];
-    for (int i = 0; i < n; i++) v[i] = mod_sect_step(&d, &t1, &t2, mod_sect_step(&c, &s1, &s2, v[i]));
+    for (int i = 0; i < n; i++) v[i] = mod_sect_step(&d, &t1, &t2, mod_sect_step(&c, &s1, &s2, x[i]));
     q[6] = s1, q[7] = s2, r[6] = t1, r[7] = t2;
 }
 
@@ -389,7 +389,7 @@ static inline float mod_cell(mod_dynamics *d, float control, int lit, float *dri
     return mod_exp2(d->gains[k] + (d->gains[k + 1] - d->gains[k]) * f);
 }
 
-GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback, float *v, int n)
+GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback, const float *x0, float *v, int n)
 {
     float attack = mod_mix8(mod_law(p, d->knob[0], d->attack)), release = mod_mix8(mod_law(p, d->knob[1], d->release));
     float gain = mod_law(p, d->knob[2], d->gain), rest = mod_law(p, d->knob[3], d->quiescent), peak[6];
@@ -400,7 +400,7 @@ GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dyn
     float level = d->level, control = d->control, clip = d->clip, inv = 1.0f / clip, sharp = d->sharpness;
     float drive, cell = mod_cell(d, control, 0, &drive), dcell = 0.0f, ddrive = 0.0f;
     for (int i = 0; i < n; i++, cell += dcell, drive += ddrive) {
-        float x = v[i], dx = x * drive, y = x * cell / sqrtf(1.0f + dx * dx);
+        float x = x0[i], dx = x * drive, y = x * cell / sqrtf(1.0f + dx * dx);
         float t = feedback ? y : x;
         for (int j = 0; j < sections; j++) t = mod_svf(d->sense[j], d->s + 4 + 2 * j, t);
         t = gain * mod_svf(peak, d->s + 2, mod_svf(d->hp, d->s, sense * t));
@@ -421,7 +421,8 @@ GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dyn
     d->level = level, d->control = control;
 }
 
-GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, float *v, int n, float c0, float dc)
+/* each layer reads x and writes v: the first of a step reads its input where it is, the rest v in place */
+GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, float *v, int n, float c0, float dc)
 {
     uint32_t kind = w[0] & 0xFFu, aux = (w[0] >> 8) & 0xFFu;
     float *q = (float *)(void *)(w + 1);
@@ -429,58 +430,65 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, float *v, int n, 
     case MOD_BIQUAD: {                                  /* the coefficients as locals: v might alias them */
         mod_sect c = mod_sect_of(q);
         float s1 = q[6], s2 = q[7];
-        for (int i = 0; i < n; i++) v[i] = mod_sect_step(&c, &s1, &s2, v[i]);
+        for (int i = 0; i < n; i++) v[i] = mod_sect_step(&c, &s1, &s2, x[i]);
         q[6] = s1, q[7] = s2;
         break;
     }
     case MOD_CLIP: {                                    /* drive, bias, out / drive, the bias's own value */
         float a = q[0], b = q[1], o = q[2], r = q[3];
         for (int i = 0; i < n; i++) {
-            float u = a * v[i] + b;
+            float u = a * x[i] + b;
             v[i] = o * (u / (1.0f + sqrtf(u * u + 1e-6f)) - r);
         }
         break;
     }
     case MOD_GAIN: {
         float g = q[0], o = q[1];
-        for (int i = 0; i < n; i++) v[i] = g * v[i] + o;
+        for (int i = 0; i < n; i++) v[i] = g * x[i] + o;
         break;
     }
     case MOD_KNOB: {
         float g = mod_lerp(q, MOD_CURVE, p->knob[aux]);
-        for (int i = 0; i < n; i++) v[i] *= g;
+        for (int i = 0; i < n; i++) v[i] = g * x[i];
         break;
     }
     case MOD_CONTROL:                                   /* lo, 1 / (hi - lo), the gain's knots over the clock volts */
-        for (int i = 0; i < n; i++) v[i] *= mod_lerp(q + 2, MOD_CURVE, (c0 + dc * (float)(i + 1) - q[0]) * q[1]);
+        for (int i = 0; i < n; i++) v[i] = x[i] * mod_lerp(q + 2, MOD_CURVE, (c0 + dc * (float)(i + 1) - q[0]) * q[1]);
         break;
     case MOD_COMPANDER: {                               /* detector SVF, gain, attack mix, k, e0, gamma, feedback; states */
         float s[2] = { q[11], q[12] }, level = q[13], z = q[14], c[6] = { q[0], q[1], q[2], q[3], q[4], q[5] };
         float g = q[6], mix = q[7], k = q[8], e0 = q[9], gamma = q[10];
         for (int i = 0; i < n; i++) {
-            float d = g * mod_svf(c, s, aux ? z : v[i]);
+            float d = g * mod_svf(c, s, aux ? z : x[i]);
             level += mix * ((d < 0.0f ? -d : d) - level);
-            z = v[i] = v[i] * k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
+            z = v[i] = x[i] * k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
         }
         q[11] = s[0], q[12] = s[1], q[13] = level, q[14] = z;
         break;
     }
     case MOD_DYNAMICS:
-        mod_dynamics_run(p, (mod_dynamics *)(void *)q, (int)(aux >> 1), aux & 1u, v, n);
+        mod_dynamics_run(p, (mod_dynamics *)(void *)q, (int)(aux >> 1), aux & 1u, x, v, n);
         break;
     }
 }
 
-/* skip: MOD_WET for the dry half, MOD_DRY for the wet half, 0 for the whole device */
-MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, float c0, float dc, const float *t0, const float *dt,
-                      uint32_t skip)
+/* y = a y + g x: an added step's sum into its signal (a 1), the device's output (a 0) */
+GP5_CODE_RAM static void mod_mix(float *y, const float *x, float a, float g, int n)
+{
+    for (int i = 0; i < n; i++) y[i] = a * y[i] + g * x[i];
+}
+
+/* skip: MOD_WET for the dry half, MOD_DRY for the wet half, 0 for the whole device; signal 0 is the input x0 */
+MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], const float *x0, int n, float c0, float dc,
+                                const float *t0, const float *dt, uint32_t skip)
 {
     uint32_t *w = (uint32_t *)(void *)(p + 1), *end = w + p->words;
     while (w < end) {
         uint32_t in = w[0], out = w[1], chip = w[2], add = w[3], layers = w[4];
         w += 5;
         if (chip < MOD_CHIPS) {
-            if (!(add & skip)) mod_chip_write(p, &p->chip[chip], t0[chip], dt[chip], n, sig[p->chip[chip].in]);
+            uint32_t from = p->chip[chip].in;
+            if (!(add & skip)) mod_chip_write(p, &p->chip[chip], t0[chip], dt[chip], n, from ? sig[from] : x0);
             continue;
         }
         if (add & skip) {
@@ -489,15 +497,16 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, f
             continue;
         }
         float sum[MOD_BLOCK], *v = add & MOD_ADD ? sum : sig[out];
-        if (v != sig[in]) memcpy(v, sig[in], 4u * (unsigned)n);
-        for (uint32_t l = 0; l < layers; l++) {
+        const float *x = in ? sig[in] : x0;
+        if (!layers) mod_mix(v, x, 0.0f, 1.0f, n);
+        for (uint32_t l = 0; l < layers; l++, x = v) {
             uint32_t *u = w + 1 + (w[0] >> 16);
             if ((w[0] & 0xFFu) == MOD_BIQUAD && l + 1 < layers && (u[0] & 0xFFu) == MOD_BIQUAD)
-                mod_sect_pair((float *)(void *)(w + 1), (float *)(void *)(u + 1), v, n), w = u + 1 + (u[0] >> 16), l++;
+                mod_sect_pair((float *)(void *)(w + 1), (float *)(void *)(u + 1), x, v, n), w = u + 1 + (u[0] >> 16), l++;
             else
-                mod_layer(p, w, v, n, c0, dc), w = u;
+                mod_layer(p, w, x, v, n, c0, dc), w = u;
         }
-        if (add & MOD_ADD) for (int i = 0; i < n; i++) sig[out][i] += v[i];
+        if (add & MOD_ADD) mod_mix(sig[out], v, 1.0f, 1.0f, n);
     }
 }
 
@@ -634,9 +643,8 @@ MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[
             ts[c] = t[c] + dt[c] * (float)at;
             mod_chip_read(p, &p->chip[c], ts[c], dt[c], n, sig[p->chip[c].out]);
         }
-        memcpy(sig[0], x + at, 4u * (unsigned)n);
-        mod_steps(p, sig, n, c0 + dc * (float)at, dc, ts, dt, skip);
-        for (int i = 0; i < n; i++) x[at + i] = p->gain * sig[p->output][i];
+        mod_steps(p, sig, x + at, n, c0 + dc * (float)at, dc, ts, dt, skip);
+        mod_mix(x + at, sig[p->output], 0.0f, p->gain, n);
     }
 }
 

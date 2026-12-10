@@ -15,6 +15,7 @@ TREE = HERE.parents[1]
 ARM = ['-mcpu=cortex-m4', '-mthumb', '-mfpu=fpv4-sp-d16', '-mfloat-abi=hard']
 PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-sections', '-fdata-sections', '-fno-math-errno',
           f'-I{TREE}/plugin/source']
+LOAD_TIME = ('.text.lite_player_size', '.text.lite_player_load', '.text.lite_player_reset')   # stay in flash: code RAM is full
 
 
 def run(*cmd, **kw):
@@ -38,7 +39,7 @@ def player_object(work, opengp5):
         run('arm-none-eabi-objcopy', *[f'--redefine-sym={n}=lite_{n}' for n in names], work / o)
     run('arm-none-eabi-ld', '-r', '-o', work / 'lite_all.o', work / 'lp.o', work / 'libc_a-memcpy.o', work / 'gm.o')
     sections = re.findall(r'^\s*\d+\s+(\S+)', run('arm-none-eabi-objdump', '-h', work / 'lite_all.o'), re.M)
-    hot = [s for s in sections if s.startswith(('.text', '.rodata'))]
+    hot = [s for s in sections if s.startswith(('.text', '.rodata')) and s not in LOAD_TIME]
     run('arm-none-eabi-objcopy', *[f'--rename-section={s}=.code_ram{s}' for s in hot], work / 'lite_all.o', work / 'lite_hot.o')
     return work / 'lite_hot.o'
 
