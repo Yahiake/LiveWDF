@@ -2436,7 +2436,8 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     }
                 report("drive start", 5 * unit);
                 stage("start grid", 0, best);
-                {  // fastfit.fit polarity: the loudest quarter of the pieces, at the best of the few lags the Lite's filters move its output by
+                {  // fastfit.fit polarity: the loudest quarter of the pieces, the sign of the correlation peak nearest lag 0 among those near
+                   // the strongest, so a low-frequency lobe far out never sets it
                     const auto out = kernel.forward(model, pool, pieces, chunk);
                     std::vector<double> power;
                     for (const int piece : pieces) {
@@ -2451,20 +2452,24 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     const double at = .75 * static_cast<double>(sorted.size() - 1), frac = at - std::floor(at);
                     const size_t lo = static_cast<size_t>(at);
                     const double quantile = sorted[lo] + (lo + 1 < sorted.size() ? (sorted[lo + 1] - sorted[lo]) * frac : 0);
-                    double strongest = 0;
-                    for (int lag = -4; lag <= 4; lag++) {
-                        double sum = 0;
+                    constexpr int window = 128;
+                    std::vector<double> cross(2 * window + 1);
+                    for (int lag = -window; lag <= window; lag++)
                         for (size_t j = 0; j < pieces.size(); j++) {
                             if (power[j] < quantile)
                                 continue;
                             const float* y = pool.target.data() + static_cast<size_t>(pieces[j] + 1) * static_cast<size_t>(pool.length) - chunk;
-                            for (int t = 32; t < chunk - 32; t++)
-                                sum += static_cast<double>(out[j * chunk + static_cast<size_t>(t + lag)]) * y[t];
+                            for (int t = window; t < chunk - window; t++)
+                                cross[static_cast<size_t>(lag + window)] += static_cast<double>(out[j * chunk + static_cast<size_t>(t - lag)]) * y[t];
                         }
-                        if (std::fabs(sum) > std::fabs(strongest))
-                            strongest = sum;
-                    }
-                    if (strongest < 0)
+                    const auto size = [&](int i) { return i < 0 || i > 2 * window ? 0 : std::fabs(cross[static_cast<size_t>(i)]); };
+                    int peak = static_cast<int>(std::ranges::max_element(cross, {}, [](double v) { return std::fabs(v); }) - cross.begin());
+                    const double strongest = size(peak);
+                    for (int i = 0; i <= 2 * window; i++)
+                        if (size(i) >= .9 * strongest && size(i) >= size(i - 1) && size(i) >= size(i + 1) && std::abs(i - window) < std::abs(peak - window))
+                            peak = i;
+                    log("polarity: correlation peak " + number(cross[static_cast<size_t>(peak)]) + " at lag " + std::to_string(peak - window));
+                    if (cross[static_cast<size_t>(peak)] < 0)
                         model.polarity = -model.polarity;
                 }
                 stage("polarity", 0, best);
