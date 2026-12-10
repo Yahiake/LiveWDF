@@ -33,8 +33,10 @@
 #define MOD_CURVE 9
 #if defined(__GNUC__) && !defined(__clang__)
 #define MOD_SMALL __attribute__((optimize("Os")))   /* the DSP's flash is full: the cheap-per-block devices' loops built for size */
+#define MOD_INLINE static inline __attribute__((always_inline))   /* Os would call these in flash from code RAM */
 #else
 #define MOD_SMALL
+#define MOD_INLINE static inline
 #endif
 #define MOD_NL 33
 #define MOD_STAGES 4
@@ -163,7 +165,7 @@ static inline float mod_log2(float x)
     return e + m * (1.4425449f + m * (-0.7181452f + m * (0.4575485f + m * (-0.2779042f + m * (0.1217970f + m * -0.0258411f)))));
 }
 
-static inline float mod_svf(const float *c, float *s, float x)
+MOD_INLINE float mod_svf(const float *c, float *s, float x)
 {
     float v3 = x - s[1], v1 = c[0] * s[0] + c[1] * v3, v2 = s[1] + c[1] * s[0] + c[2] * v3;
     s[0] = 2.0f * v1 - s[0], s[1] = 2.0f * v2 - s[1];
@@ -257,7 +259,7 @@ GP5_CODE_RAM static void mod_history_read(mod_player *p, mod_chip *h, float t0, 
         edges += d;
         if (++at == size) at = 0;
         for (;;) {
-            uint32_t step = (uint16_t)slot[2u * next + 1u], held = (at + size - next) % size;
+            uint32_t step = (uint16_t)slot[2u * next + 1u], held = at >= next ? at - next : at + size - next;
             if (edges < line || (edges - step < line && held < size - 2u)) break;
             edges -= step, back = next, next = back + 1 == size ? 0 : back + 1;
         }
@@ -335,35 +337,51 @@ static inline float mod_law(const mod_player *p, float knob, const float *y)
     return knob < (float)MOD_KNOBS ? mod_lerp(y, MOD_LAW, p->knob[(int)knob]) : y[0];
 }
 
+/* The sense filters run every sample, the rectifier, level and control map on the first of every MOD_DECIMATE (the
+ * attack and release mixes taken to that power): the level follows over milliseconds, so one rectified sense sample in
+ * eight has its average. The gain cell glides to each new control over the samples until the next. */
+#define MOD_DECIMATE 8
+static inline float mod_mix8(float mix) { float k = 1.0f - mix; k *= k, k *= k, k *= k; return 1.0f - k; }
+
+/* the gain cell at the control volts (photocells: lit by them, `lit` set when they move on) and its drive */
+static inline float mod_cell(mod_dynamics *d, float control, int lit, float *drive)
+{
+    float key = control;
+    if (d->cells > 0.0f) {
+        float total = 0.0f;
+        for (int j = 0; j < (int)d->cells; j++) {
+            const float *c = d->cell[j];
+            float light = control * c[4], target = c[2] + c[3] * (light >= 1.0f ? 1.0f : light <= 1e-9f ? 0.0f : mod_exp2(c[5] * mod_log2(light)));
+            if (lit) d->lit[j] += mod_mix8(target > d->lit[j] ? c[0] : c[1]) * (target - d->lit[j]);
+            total += d->lit[j];
+        }
+        key = mod_log2(total);
+    }
+    float u = (key - d->lo) * d->scale * (MOD_GAINS - 1);
+    u = u < 0.0f ? 0.0f : u > (float)(MOD_GAINS - 1) ? (float)(MOD_GAINS - 1) : u;
+    int k = (int)u < MOD_GAINS - 2 ? (int)u : MOD_GAINS - 2;
+    float f = u - (float)k;
+    *drive = d->drives[k] + (d->drives[k + 1] - d->drives[k]) * f;
+    return mod_exp2(d->gains[k] + (d->gains[k + 1] - d->gains[k]) * f);
+}
+
 GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback, float *v, int n)
 {
-    float attack = mod_law(p, d->knob[0], d->attack), release = mod_law(p, d->knob[1], d->release);
+    float attack = mod_mix8(mod_law(p, d->knob[0], d->attack)), release = mod_mix8(mod_law(p, d->knob[1], d->release));
     float gain = mod_law(p, d->knob[2], d->gain), rest = mod_law(p, d->knob[3], d->quiescent), peak[6];
     float sense = d->sense_knob < (float)MOD_KNOBS ? mod_lerp(d->sense_curve, MOD_CURVE, p->knob[(int)d->sense_knob]) : 1.0f;
     float at = d->knob[4] < (float)MOD_KNOBS ? p->knob[(int)d->knob[4]] * (MOD_LAW - 1) : 0.0f;
     int r = (int)at < MOD_LAW - 2 ? (int)at : MOD_LAW - 2;
     for (int c = 0; c < 6; c++) peak[c] = d->peak[r][c] + (d->peak[r + 1][c] - d->peak[r][c]) * (at - (float)r);
     float level = d->level, control = d->control, clip = d->clip, inv = 1.0f / clip, sharp = d->sharpness;
-    for (int i = 0; i < n; i++) {
-        float key = control;
-        if (d->cells > 0.0f) {
-            float total = 0.0f;
-            for (int j = 0; j < (int)d->cells; j++) {
-                const float *c = d->cell[j];
-                float light = control * c[4], target = c[2] + c[3] * (light >= 1.0f ? 1.0f : light <= 1e-9f ? 0.0f : mod_exp2(c[5] * mod_log2(light)));
-                d->lit[j] += (target > d->lit[j] ? c[0] : c[1]) * (target - d->lit[j]);
-                total += d->lit[j];
-            }
-            key = mod_log2(total);
-        }
-        float u = (key - d->lo) * d->scale * (MOD_GAINS - 1);
-        u = u < 0.0f ? 0.0f : u > (float)(MOD_GAINS - 1) ? (float)(MOD_GAINS - 1) : u;
-        int k = (int)u < MOD_GAINS - 2 ? (int)u : MOD_GAINS - 2;
-        float f = u - (float)k, x = v[i], dx = x * (d->drives[k] + (d->drives[k + 1] - d->drives[k]) * f);
-        float y = x * mod_exp2(d->gains[k] + (d->gains[k + 1] - d->gains[k]) * f) / sqrtf(1.0f + dx * dx);
+    float drive, cell = mod_cell(d, control, 0, &drive), dcell = 0.0f, ddrive = 0.0f;
+    for (int i = 0; i < n; i++, cell += dcell, drive += ddrive) {
+        float x = v[i], dx = x * drive, y = x * cell / sqrtf(1.0f + dx * dx);
         float t = feedback ? y : x;
         for (int j = 0; j < sections; j++) t = mod_svf(d->sense[j], d->s + 4 + 2 * j, t);
         t = gain * mod_svf(peak, d->s + 2, mod_svf(d->hp, d->s, sense * t));
+        v[i] = y;
+        if (i % MOD_DECIMATE) continue;
         float a = inv * (t < 0.0f ? -t : t), a2 = a * a;  /* |clip tanh(t / clip)|, its series below a quarter */
         float c = clip * (a < 0.25f ? a * (1.0f + a2 * (-0.3333333f + a2 * 0.1333333f)) : 1.0f - 2.0f / (mod_exp2(2.885390f * a) + 1.0f));
         float over = (sqrtf(c * c + 1e-8f) - d->diode) * sharp;
@@ -373,7 +391,8 @@ GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dyn
         int j = 0;                                      /* base: the map's volts at each knot above the rest */
         while (j < MOD_KNOTS - 1 && level >= d->knots[j + 1]) j++;
         control = rest + d->base[j] + d->slopes[j] * (level - d->knots[j]);
-        v[i] = y;
+        float to_drive, to = mod_cell(d, control, 1, &to_drive);
+        dcell = (to - cell) / MOD_DECIMATE, ddrive = (to_drive - drive) / MOD_DECIMATE;
     }
     d->level = level, d->control = control;
 }
@@ -444,51 +463,66 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], int n, f
             for (uint32_t l = 0; l < layers; l++) w += 1 + (w[0] >> 16);
             continue;
         }
-        float v[MOD_BLOCK];
-        memcpy(v, sig[in], 4u * (unsigned)n);
+        float sum[MOD_BLOCK], *v = add & MOD_ADD ? sum : sig[out];
+        if (v != sig[in]) memcpy(v, sig[in], 4u * (unsigned)n);
         for (uint32_t l = 0; l < layers; l++) mod_layer(p, w, v, n, c0, dc), w += 1 + (w[0] >> 16);
         if (add & MOD_ADD) for (int i = 0; i < n; i++) sig[out][i] += v[i];
-        else memcpy(sig[out], v, 4u * (unsigned)n);
     }
 }
 
-/* ModulationLite::process, one sample */
-GP5_CODE_RAM MOD_SMALL static float mod_phaser_sample(mod_phaser *f, float x, float control, int color, float out_gain)
+/* ModulationLite::process over n samples, the clock volts c0 + dc (i + 1). A stage's all-pass at coefficient a with
+ * its Nyquist term ny (1 - a): d = b0 = p + r a, fb = b1 - a b0 = r (1 - a^2), p = (1 + ny) / 2, r = (1 - ny) / 2.
+ * The stages' coefficients are looked up every second sample and held for the next (the JFET's signal term too). */
+GP5_CODE_RAM MOD_SMALL static void mod_phaser_run(mod_phaser *f, float *x, int n, float c0, float dc, int color, float out_gain)
 {
-    float c = (control - f->lo) / (f->hi - f->lo), d[MOD_STAGES + 1], fb[MOD_STAGES + 1], h[MOD_STAGES + 1];
-    if (f->attack > 0.0f || f->release > 0.0f) {          /* the lamp's light through the photocell's lag */
-        float light = mod_exp2(f->gamma * mod_log2(control > 1e-9f ? control : 1e-9f));
-        f->light = light + (light > f->light ? f->attack : f->release) * (f->light - light);
-        c = (mod_exp2(mod_log2(f->light > 1e-20f ? f->light : 1e-20f) / f->gamma) - f->lo) / (f->hi - f->lo);
+    float span = (MOD_TABLE - 1) / (f->hi - f->lo), g = f->g[color], in_gain = f->in_gain[color], dry_gain = f->dry[color];
+    float thump_gain = f->thump_gain[color], z[MOD_STAGES + 1][3], k[MOD_STAGES][4];   /* a stage's d, fb, a */
+    uint32_t stages = f->stages, tap = f->tap, lamp = f->attack > 0.0f || f->release > 0.0f;
+    for (uint32_t j = 0; j < stages; j++)
+        k[j][0] = f->sig_k[j] * (MOD_TABLE - 1), k[j][1] = f->sig_q[j] * (MOD_TABLE - 1),
+        k[j][2] = 0.5f + 0.5f * f->nyquist[j], k[j][3] = 0.5f - 0.5f * f->nyquist[j];
+    z[0][0] = f->hp[0], z[0][1] = f->hp[1], z[0][2] = -f->hp[2];
+    for (int i = 0; i < n; i++) {
+        float control = c0 + dc * (float)(i + 1), c = (control - f->lo) * span;
+        if (lamp) {                                       /* the lamp's light through the photocell's lag */
+            float light = mod_exp2(f->gamma * mod_log2(control > 1e-9f ? control : 1e-9f));
+            f->light = light + (light > f->light ? f->attack : f->release) * (f->light - light);
+            c = (mod_exp2(mod_log2(f->light > 1e-20f ? f->light : 1e-20f) / f->gamma) - f->lo) * span;
+        }
+        float gain = z[0][0], held = f->s[0];
+        const float *tab = f->table[0];
+        if (i % 2)
+            for (uint32_t j = 1; j <= tap; j++) gain *= z[j][0], held = z[j][0] * held + f->s[j];
+        else for (uint32_t j = 1; j <= stages; j++, tab += MOD_TABLE) {
+            const float *kj = k[j - 1];
+            float m = f->m[j], q = c + m * (kj[0] + kj[1] * m);
+            q = q < 0.0f ? 0.0f : q > (float)(MOD_TABLE - 1) ? (float)(MOD_TABLE - 1) : q;
+            int at = (int)q < MOD_TABLE - 2 ? (int)q : MOD_TABLE - 2;
+            float t = tab[at] + (tab[at + 1] - tab[at]) * (q - (float)at), dj = kj[2] + kj[3] * t;
+            z[j][0] = dj, z[j][1] = kj[3] * (1.0f - t * t), z[j][2] = t;
+            if (j <= tap) gain *= dj, held = dj * held + f->s[j];
+        }
+        float u = in_gain * mod_svf(f->in, f->in + 6, x[i]);
+        float v = u + g * (gain * u + held) / (1.0f - g * gain), dry = z[0][0] * v + f->s[0];
+        f->s[0] = z[0][1] * v - z[0][2] * f->s[0], f->m[0] = (v + dry) * 0.5f, v = dry;
+        for (uint32_t j = 1; j <= stages; j++) {
+            float y = z[j][0] * v + f->s[j];
+            f->s[j] = z[j][1] * v - z[j][2] * f->s[j];
+            f->m[j] = (v + y) * 0.5f;
+            v = y;
+        }
+        v += dry_gain * dry;
+        if (thump_gain != 0.0f) {
+            float lfo = (control - (f->lo + f->hi) * 0.5f) * span * (1.0f / (MOD_TABLE - 1));
+            v += thump_gain * (mod_svf(f->thump[0], f->thump[0] + 6, lfo) + mod_svf(f->thump[1], f->thump[1] + 6, lfo)
+                               + mod_svf(f->thump[2], f->thump[2] + 6, lfo * lfo));
+        }
+        x[i] = out_gain * mod_svf(f->out, f->out + 6, v);
     }
-    d[0] = f->hp[0], fb[0] = f->hp[1], h[0] = f->hp[2];
-    for (uint32_t j = 1; j <= f->stages; j++) {
-        float m = f->m[j], q = c + f->sig_k[j - 1] * m + f->sig_q[j - 1] * m * m;
-        q = (q < 0.0f ? 0.0f : q > 1.0f ? 1.0f : q) * (MOD_TABLE - 1);
-        int i = (int)q < MOD_TABLE - 2 ? (int)q : MOD_TABLE - 2;
-        const float *row = &f->table[j - 1][i];
-        float a = row[0] + (row[1] - row[0]) * (q - (float)i), ny = f->nyquist[j - 1] * (1.0f - a);
-        float b0 = (1.0f + a + ny) * 0.5f, b1 = (1.0f + a - ny) * 0.5f;
-        d[j] = b0, fb[j] = b1 - a * b0, h[j] = -a;
-    }
-    float u = f->in_gain[color] * mod_svf(f->in, f->in + 6, x), g = f->g[color], gain = 1.0f, held = 0.0f, dry = 0.0f;
-    for (uint32_t j = 0; j <= f->tap; j++) gain *= d[j], held = d[j] * held + f->s[j];
-    float v = u + g * (gain * u + held) / (1.0f - g * gain);
-    for (uint32_t j = 0; j <= f->stages; j++) {
-        float y = d[j] * v + f->s[j];
-        f->s[j] = fb[j] * v + h[j] * f->s[j];
-        f->m[j] = (v + y) * 0.5f;
-        if (j == 0) dry = y;
-        v = y;
-    }
-    float lfo = (control - (f->lo + f->hi) * 0.5f) / (f->hi - f->lo);
-    float thump = mod_svf(f->thump[0], f->thump[0] + 6, lfo) + mod_svf(f->thump[1], f->thump[1] + 6, lfo)
-                + mod_svf(f->thump[2], f->thump[2] + 6, lfo * lfo);
-    return out_gain * mod_svf(f->out, f->out + 6, v + f->dry[color] * dry + f->thump_gain[color] * thump);
 }
 
 /* Leslie.h's left mic, (cos + sin) / sqrt 2 of a rotor at `phase` turns: sin 2 pi (phase + 1/8), within 2e-5 */
-static inline float mod_facing(float phase)
+MOD_INLINE float mod_facing(float phase)
 {
     float t = phase + 0.125f;
     t = t >= 0.5f ? t - 1.0f : t;
@@ -497,15 +531,23 @@ static inline float mod_facing(float phase)
     return x * (1.0f + x2 * (-1.0f / 6.0f + x2 * (1.0f / 120.0f + x2 * (-1.0f / 5040.0f))));
 }
 
+/* Each rotor's facing goes linearly from its angle at the block's start to the one at its end (Leslie.h's speed and
+ * angle, sample by sample): under 2 degrees a block at the horn's fast speed. */
 GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, int frames)
 {
     mod_rotary *r = mod_rotary_of(p);
     float gain = 1.0f + 5.0f * p->knob[1], inverse = 1.0f / gain, mix = p->knob[2], co = r->crossover;
-    float low0 = r->low[0], low1 = r->low[1], phase[2] = { r->phase[0], r->phase[1] }, speed[2] = { r->speed[0], r->speed[1] };
-    float target[2], rise[2], fall[2], delay[2], depth[2];
-    for (int k = 0; k < 2; k++)
-        target[k] = p->knob[0] > 0.5f ? r->fast[k] : r->slow[k], rise[k] = r->rise[k], fall[k] = r->fall[k],
-        delay[k] = r->delay[k], depth[k] = r->depth[k];
+    float low0 = r->low[0], low1 = r->low[1], facing[2], step[2], delay[2], depth[2];
+    for (int k = 0; k < 2; k++) {
+        float target = p->knob[0] > 0.5f ? r->fast[k] : r->slow[k], speed = r->speed[k], phase = r->phase[k];
+        facing[k] = mod_facing(phase);
+        for (int i = 0; i < frames; i++) {
+            speed += (target > speed ? r->rise[k] : r->fall[k]) * (target - speed);
+            if ((phase += speed) >= 1.0f) phase -= 1.0f;
+        }
+        r->speed[k] = speed, r->phase[k] = phase;
+        step[k] = (mod_facing(phase) - facing[k]) / (float)frames, delay[k] = r->delay[k], depth[k] = r->depth[k];
+    }
     uint32_t at = r->at;
     for (int i = 0; i < frames; i++) {
         float in = x[i], u = in * gain, wet = 0.0f;
@@ -515,20 +557,17 @@ GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, i
         low1 += co * (low0 - low1);
         float band[2] = { driven - low1, low1 };
         for (int k = 0; k < 2; k++) {
-            speed[k] += (target[k] > speed[k] ? rise[k] : fall[k]) * (target[k] - speed[k]);
-            if ((phase[k] += speed[k]) >= 1.0f) phase[k] -= 1.0f;
-            float *ring = r->ring[k], facing = mod_facing(phase[k]);
+            float *ring = r->ring[k], f = facing[k] += step[k];
             ring[at] = band[k];
-            float read = (float)(at + MOD_RING) - (1.0f + delay[k] * (1.0f - facing));
+            float read = (float)(at + MOD_RING) - (1.0f + delay[k] * (1.0f - f));
             uint32_t j = (uint32_t)read;
             float a = ring[j & (MOD_RING - 1)], b = ring[(j + 1) & (MOD_RING - 1)];
-            wet += (1.0f + depth[k] * facing) * (a + (read - (float)j) * (b - a));
+            wet += (1.0f + depth[k] * f) * (a + (read - (float)j) * (b - a));
         }
         at = (at + 1) & (MOD_RING - 1);
         x[i] = in + mix * (wet - in);
     }
     r->low[0] = low0, r->low[1] = low1, r->at = at;
-    for (int k = 0; k < 2; k++) r->phase[k] = phase[k], r->speed[k] = speed[k];
 }
 
 MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
@@ -542,7 +581,7 @@ MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[
         mod_phaser *f = mod_phaser_of(p);
         int color = f->color < MOD_KNOBS && p->knob[f->color] >= 0.5f;
         float g = p->gain * (f->out_knob < MOD_KNOBS ? mod_lerp(f->out_curve, MOD_CURVE, p->knob[f->out_knob]) : 1.0f);
-        for (int i = 0; i < frames; i++) x[i] = mod_phaser_sample(f, x[i], c0 + dc * (float)(i + 1), color, g);
+        mod_phaser_run(f, x, frames, c0, dc, color, g);
         return;
     }
     float t[MOD_CHIPS], dt[MOD_CHIPS], least = 1e30f;
