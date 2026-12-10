@@ -335,10 +335,11 @@ bool directFit() {
 // An n-point real FFT as an n/2-point complex radix-2 one plus the split, in juce::dsp::FFT's real-only layout (re, im of
 // bins 0..n/2; the inverse reads them as a Hermitian spectrum and scales by 1/n). JUCE's fallback transforms a full n-point
 // complex buffer and was most of a direct-fit evaluation.
-struct RealFft {
+template <typename T> struct RealFft {
     int n, h;
     std::vector<int> rev;
-    std::vector<float> tr, ti, sr, si, re, im;  // per-stage twiddles (stage of half m at m - 1), split twiddles, work
+    std::vector<float> tr, ti, sr, si;  // per-stage twiddles (stage of half m at m - 1), split twiddles
+    std::vector<T> re, im;
     explicit RealFft(int order) : n(1 << order), h(n / 2), rev(static_cast<size_t>(h)), tr(static_cast<size_t>(h)), ti(static_cast<size_t>(h)),
                                   sr(static_cast<size_t>(h)), si(static_cast<size_t>(h)), re(static_cast<size_t>(h)), im(static_cast<size_t>(h)) {
         for (int i = 0; i < h; i++)
@@ -362,16 +363,16 @@ struct RealFft {
             }
         for (int m = 1; m < h; m <<= 1)
             for (int i = 0; i < h; i += 2 * m) {
-                float *ar = re.data() + i, *ai = im.data() + i, *br = ar + m, *bi = ai + m;
+                T *ar = re.data() + i, *ai = im.data() + i, *br = ar + m, *bi = ai + m;
                 const float *wr = tr.data() + m - 1, *wi = ti.data() + m - 1;
                 for (int j = 0; j < m; j++) {
-                    const float xr = br[j] * wr[j] - sign * bi[j] * wi[j], xi = br[j] * wi[j] * sign + bi[j] * wr[j];
+                    const T xr = br[j] * wr[j] - sign * bi[j] * wi[j], xi = br[j] * wi[j] * sign + bi[j] * wr[j];
                     br[j] = ar[j] - xr; bi[j] = ai[j] - xi;
                     ar[j] += xr; ai[j] += xi;
                 }
             }
     }
-    void forward(float* io) {
+    void forward(T* io) {
         for (int k = 0; k < h; k++) {
             re[static_cast<size_t>(k)] = io[2 * k];
             im[static_cast<size_t>(k)] = io[2 * k + 1];
@@ -379,17 +380,18 @@ struct RealFft {
         complexFft(1);
         for (int k = 0; k <= h; k++) {
             const size_t a = static_cast<size_t>(k % h), b = static_cast<size_t>((h - k) % h), u = static_cast<size_t>(k % h);
-            const float er = .5f * (re[a] + re[b]), ei = .5f * (im[a] - im[b]), or_ = .5f * (im[a] + im[b]), oi = .5f * (re[b] - re[a]);
+            const T er = .5f * (re[a] + re[b]), ei = .5f * (im[a] - im[b]), or_ = .5f * (im[a] + im[b]), oi = .5f * (re[b] - re[a]);
             const float c = k == h ? -1.f : sr[u], d = k == h ? 0.f : si[u];
             io[2 * k] = er + c * or_ - d * oi;
             io[2 * k + 1] = ei + c * oi + d * or_;
         }
     }
-    void inverse(float* io) {
+    void inverse(T* io) {
         for (int k = 0; k < h; k++) {
-            const float xr = io[2 * k], xi = io[2 * k + 1], yr = io[2 * (h - k)], yi = -io[2 * (h - k) + 1];
-            const float er = .5f * (xr + yr), ei = .5f * (xi + yi), dr = .5f * (xr - yr), di = .5f * (xi - yi);
-            const float c = sr[static_cast<size_t>(k)], d = -si[static_cast<size_t>(k)], or_ = dr * c - di * d, oi = dr * d + di * c;
+            const T xr = io[2 * k], xi = io[2 * k + 1], yr = io[2 * (h - k)], yi = -io[2 * (h - k) + 1];
+            const T er = .5f * (xr + yr), ei = .5f * (xi + yi), dr = .5f * (xr - yr), di = .5f * (xi - yi);
+            const float c = sr[static_cast<size_t>(k)], d = -si[static_cast<size_t>(k)];
+            const T or_ = dr * c - di * d, oi = dr * d + di * c;
             re[static_cast<size_t>(k)] = er - oi;
             im[static_cast<size_t>(k)] = ei + or_;
         }
@@ -405,7 +407,9 @@ struct RealFft {
 struct Stft {
     int n, hop, length, frames, bins;
     juce::dsp::FFT fft;
-    RealFft fast;
+    RealFft<float> fast;
+    std::unique_ptr<RealFft<V>> wide;  // the direct fit: every lane in one transform
+    std::vector<V> wideSpectrum, widePad, wideKept;
     std::vector<double> hann, pad, kept;
     std::vector<float> spectrum;
     Stft(int order, int hop_, int length_)
@@ -452,6 +456,49 @@ struct Stft {
         }
         for (int i = 0; i < length + n; i++)
             gAudio[reflect(i - n / 2)] += pad[static_cast<size_t>(i)];
+    }
+    // power() of every lane of lane-interleaved audio, as [lane][frame][bin]
+    void powerLanes(const float* audio, double* out) {
+        if (!wide) {
+            wide = std::make_unique<RealFft<V>>(std::countr_zero(static_cast<unsigned>(n)));
+            wideSpectrum.resize(static_cast<size_t>(n + 2));
+            widePad.resize(static_cast<size_t>(length + n));
+            wideKept.resize(kept.size());
+        }
+        for (int f = 0; f < frames; f++) {
+            for (int i = 0; i < n; i++)
+                wideSpectrum[static_cast<size_t>(i)] = load(audio + static_cast<size_t>(reflect(f * hop + i - n / 2)) * lanes) * hann[static_cast<size_t>(i)];
+            wide->forward(wideSpectrum.data());
+            for (int k = 0; k < bins; k++) {
+                const V re = wideSpectrum[static_cast<size_t>(2 * k)], im = wideSpectrum[static_cast<size_t>(2 * k + 1)], pw = re * re + im * im;
+                wideKept[static_cast<size_t>((f * bins + k) * 2)] = re;
+                wideKept[static_cast<size_t>((f * bins + k) * 2 + 1)] = im;
+                for (int lane = 0; lane < lanes; lane++)
+                    out[(lane * frames + f) * bins + k] = pw.a[lane];
+            }
+        }
+    }
+    // adjoint() of powerLanes: the gradient by power [lane][frame][bin], added onto lane-interleaved gAudio
+    void adjointLanes(const double* gPower, float* gAudio) {
+        std::fill(widePad.begin(), widePad.end(), V{});
+        for (int f = 0; f < frames; f++) {
+            for (int k = 0; k < bins; k++) {
+                const V g = gather([&](int lane) { return gPower[(lane * frames + f) * bins + k]; });
+                wideSpectrum[static_cast<size_t>(2 * k)] = g * wideKept[static_cast<size_t>((f * bins + k) * 2)];
+                wideSpectrum[static_cast<size_t>(2 * k + 1)] = g * wideKept[static_cast<size_t>((f * bins + k) * 2 + 1)];
+            }
+            wideSpectrum[0] *= V{} + 2.0;
+            wideSpectrum[1] = V{};
+            wideSpectrum[static_cast<size_t>(2 * (bins - 1))] *= V{} + 2.0;
+            wideSpectrum[static_cast<size_t>(2 * (bins - 1) + 1)] = V{};
+            wide->inverse(wideSpectrum.data());
+            for (int i = 0; i < n; i++)
+                widePad[static_cast<size_t>(f * hop + i)] += wideSpectrum[static_cast<size_t>(i)] * (double(n) * hann[static_cast<size_t>(i)]);
+        }
+        for (int i = 0; i < length + n; i++) {
+            float* g = gAudio + static_cast<size_t>(reflect(i - n / 2)) * lanes;
+            store(g, load(g) + widePad[static_cast<size_t>(i)]);
+        }
     }
 };
 
@@ -503,7 +550,7 @@ struct Work {
     std::vector<float> x, out, g, y, gate, c[signals], gc[signals], s[maxLayers][sections + 1], d[maxLayers], r[maxLayers];
     Stft mel{13, 2048, chunk}, bands{10, 512, chunk};
     std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), melPower = std::vector<double>(static_cast<size_t>(mel.frames * mel.bins)),
-                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames));
+                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames)), lanePower, laneGradient;
     void resize(int samples, const std::vector<int>& shape) {
         if (n == samples && pattern == shape)
             return;
@@ -527,12 +574,15 @@ struct Work {
     }
     // log-mel of one chunk into `into` [mels][frames]
     void logMel(const double* audio, double* into, bool keep) {
-        const MelBank& mb = melBank();
         mel.power(audio, melPower.data(), keep);
+        logMelOf(melPower.data(), into);
+    }
+    void logMelOf(const double* powers, double* into) const {
+        const MelBank& mb = melBank();
         for (int f = 0; f < mel.frames; f++)
             for (int b = 0; b < mels; b++) {
                 double sum = 0;
-                const double *wb = mb.w.data() + static_cast<size_t>(b) * MelBank::bins, *power = melPower.data() + f * mel.bins;
+                const double *wb = mb.w.data() + static_cast<size_t>(b) * MelBank::bins, *power = powers + f * mel.bins;
                 for (int k = mb.k0[static_cast<size_t>(b)]; k < mb.k1[static_cast<size_t>(b)]; k++)
                     sum += wb[k] * power[k];
                 into[b * mel.frames + f] = std::log1p(sum);
@@ -909,14 +959,24 @@ struct Pack {
                 store(at(w.g, o + t), gr);
             }
             const double count = static_cast<double>(R) * mels * frames, bandValues = static_cast<double>(R) * bandFrames * bandCount;
+            const bool wide = directFit();
+            const size_t perLane = w.melPower.size();
+            if (wide) {
+                w.lanePower.resize(perLane * lanes);
+                w.laneGradient.resize(perLane * lanes);
+                w.mel.powerLanes(at(w.out, o), w.lanePower.data());
+            }
             for (int lane = 0; lane < lanes; lane++) {
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = w.out[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)];
                 std::fill(w.gframe.begin(), w.gframe.end(), 0.0);
-                w.logMel(w.frame.data(), w.lm.data(), true);
+                if (wide)
+                    w.logMelOf(w.lanePower.data() + perLane * static_cast<size_t>(lane), w.lm.data());
+                else
+                    w.logMel(w.frame.data(), w.lm.data(), true);
                 const double* tm = tg[lane].mel.data() + static_cast<size_t>(c) * mels * frames;
-                double* gP = w.melPower.data();
-                std::fill(w.melPower.begin(), w.melPower.end(), 0.0);
+                double* gP = wide ? w.laneGradient.data() + perLane * static_cast<size_t>(lane) : w.melPower.data();
+                std::fill(gP, gP + perLane, 0.0);
                 for (int f = 0; f < frames; f++)
                     for (int b2 = 0; b2 < mels; b2++) {
                         const double lm = w.lm[static_cast<size_t>(b2 * frames + f)], delta = lm - tm[b2 * frames + f];
@@ -926,7 +986,8 @@ struct Pack {
                         for (int k = mb.k0[static_cast<size_t>(b2)]; k < mb.k1[static_cast<size_t>(b2)]; k++)
                             gP[f * w.mel.bins + k] += wb[k] * gm;
                     }
-                w.mel.adjoint(gP, w.gframe.data());
+                if (!wide)
+                    w.mel.adjoint(gP, w.gframe.data());
                 if (s.r.bands > 0) {  // fastfit.band_db against the target's, under the target's floor
                     double powers[64 * bandCount], gB[64 * bandCount];
                     w.bandPowers(w.frame.data(), powers, true);
@@ -946,6 +1007,8 @@ struct Pack {
                 for (int t = 0; t < chunk; t++)
                     w.g[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)] += static_cast<float>(w.gframe[static_cast<size_t>(t)]);
             }
+            if (wide)
+                w.mel.adjointLanes(w.laneGradient.data(), at(w.g, o));
         }
         return total;
     }
