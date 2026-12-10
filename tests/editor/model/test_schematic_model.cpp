@@ -664,6 +664,8 @@ TEST_CASE("A wire that passes through a pin connects to it, and the file says so
     // A wire from the resistor's far end, straight across the capacitor's
     // upper terminal -- the pin it passes over.
     s.addWire(resPin1.x, resPin1.y, 30, resPin1.y);
+    s.addPart("in", 40, 40);
+    s.addPart("out", 50, 40);
 
     // The capacitor's upper terminal is on the wire, so it is on the wire's net.
     const auto doc = s.toDocument();
@@ -711,6 +713,7 @@ TEST_CASE("A sheet survives the file format: model -> JSON -> model",
     s.addPart("in", srcPin.x - 2, srcPin.y);
     s.addPart("gnd", srcNeg.x, srcNeg.y + 2);
     s.addPart("gnd", capNeg.x, capNeg.y + 2);
+    s.addPart("out", 40, 40);
 
     s.addWire(srcPin.x, srcPin.y, resPin.x, resPin.y);
     s.addWire(resPin1.x, resPin1.y, capPin.x, capPin.y);
