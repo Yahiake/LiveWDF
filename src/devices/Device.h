@@ -18,7 +18,17 @@ struct Param {
     double fallback;  // used when the part omits an optional parameter
     bool required;
     double Values::*member;
+    bool keep = false;  // a part without it keeps its card's value instead
 };
+
+/// Whether a part picks its polarity; otherwise its card decides it.
+template <class D>
+constexpr bool polarityChoice() {
+    if constexpr (requires { D::polarityChoice; })
+        return D::polarityChoice;
+    else
+        return true;
+}
 
 template <class D>
 concept DeviceDefinition = requires(const typename D::Model& m, const typename D::Values& v) {

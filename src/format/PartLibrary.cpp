@@ -1,7 +1,6 @@
 #include "format/PartLibrary.h"
 
 #include "format/PartModels.h"
-#include "devices/Bjt.h"
 #include "format/DeviceParts.h"
 #include "spice/Circuit.h"
 
@@ -411,20 +410,7 @@ void applyModelDefault(wdf::SchematicComponent& comp, const std::string& propert
 
     comp.properties[property] = model;
 
-    if (!wdf::applyCard(comp, model) && comp.type == "bjt") {
-        const auto* entry = wdf::findBjtByName(model.c_str());
-        if (!entry)
-            return;
-        const auto& m = entry->model;
-        // The five the reduced Ebers-Moll law actually reads. The Gummel-Poon
-        // fields exist on the card as reference material, but a part placed
-        // here carries only what the engine and the inspector both use.
-        comp.values["is"] = m.Is;
-        comp.values["bf"] = m.Bf;
-        comp.values["br"] = m.Br;
-        comp.values["nf"] = m.Nf;
-        comp.values["nr"] = m.Nr;
-    }
+    wdf::applyCard(comp, model);
 }
 
 }  // namespace

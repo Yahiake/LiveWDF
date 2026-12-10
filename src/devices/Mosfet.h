@@ -92,7 +92,7 @@ struct MosfetDevice {
     // NMOS(...)`, Level 1 with K = KP*W/L.
     struct Spice {
         static constexpr char letter = 'M';
-        static constexpr std::string_view modelType = "nmos";
+        static constexpr std::array<std::string_view, 2> modelTypes{"nmos", "pmos"};
         struct Card { double level, kp, vto, lambda, w, l; };
         static constexpr Param<Card> params[] = {
             {"level", "Level", "", 1.0, false, &Card::level},
@@ -103,11 +103,14 @@ struct MosfetDevice {
             {"l", "L", "m", 1.0, false, &Card::l},
         };
         static constexpr std::array<std::string_view, 2> instanceParams{"w", "l"};
-        static Model model(const Card& c) {
+        static Model model(const Card& c, bool pChannel) {
             if (c.level != 1.0)
-                throw std::runtime_error("NMOS LEVEL=" + std::to_string(c.level) +
+                throw std::runtime_error("MOS LEVEL=" + std::to_string(c.level) +
                                          ": this engine implements Level 1 only");
-            return Model::fromSpice(c.kp, c.vto, c.lambda, c.w, c.l);
+            return Model::fromSpice(c.kp, c.vto, c.lambda, c.w, c.l, pChannel);
+        }
+        static constexpr Card card(const Model& m) {
+            return {1.0, m.p.K, m.p.pChannel ? -m.p.Vth : m.p.Vth, m.p.lambda, 1.0, 1.0};
         }
     };
 

@@ -16,7 +16,6 @@
 // explicit property supplies the answer. Old documents with neither are given
 // the same defaults the converter has always used.
 
-#include "devices/Bjt.h"
 #include "devices/Devices.h"
 #include "format/Document.h"
 
@@ -52,20 +51,12 @@ inline TransistorPolarity polarityFromProperty(const SchematicComponent& part) {
 }
 
 inline TransistorPolarity transistorPolarity(const SchematicComponent& part) {
-    if (part.type == "bjt") {
-        const std::string model = componentProperty(part, "model", "2N3904");
-        if (const auto* entry = findBjtByName(model.c_str()))
-            return entry->model.pnp ? TransistorPolarity::PType
-                                    : TransistorPolarity::NType;
-        return TransistorPolarity::Unknown;
-    }
-
     TransistorPolarity polarity = TransistorPolarity::Unknown;
     Devices::visit(part.type, [&](auto d) {
         using D = decltype(d);
         if (const auto card = D::card(componentProperty(part, D::cardKey.data(), D::defaultCard.data())))
             polarity = D::pType(*card) ? TransistorPolarity::PType : TransistorPolarity::NType;
-        else if ((polarity = polarityFromProperty(part)) == TransistorPolarity::Unknown)
+        else if (polarityChoice<D>() && (polarity = polarityFromProperty(part)) == TransistorPolarity::Unknown)
             polarity = TransistorPolarity::NType;
     });
     return polarity;

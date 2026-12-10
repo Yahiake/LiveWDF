@@ -212,6 +212,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         for (int i = 0; i < kMaxPotKnobs; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     }
+    if (chain::synth && juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
+        params.push_back(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", false,
+            juce::AudioParameterBoolAttributes().withAutomatable(false)));
 
     return { params.begin(), params.end() };
 }
@@ -257,6 +261,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
 
     FactorySchematics::listDsp = chain::rig;
+    FactorySchematics::listSynths = chain::synth;
     if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
         juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
     else if (loadDefaultAmp)
@@ -272,6 +277,8 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance())
+        standalone->deviceManager.removeMidiInputDeviceCallback({}, &liveMidi);
 }
 
 bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -1029,14 +1036,10 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     if (settledTransferJob_.valid()) {
         if (settledTransferJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             return;
-        try {
-            auto result = std::make_unique<SettledTransfer>(settledTransferJob_.get());
-            if (result->generation == engineGeneration_) {
-                pendingSettledTransfer_.store(result.release(), std::memory_order_release);
-                settledTransferPublished_ = true;
-            }
-        } catch (const std::exception& e) {
-            juce::Logger::writeToLog(juce::String("Settled transfer failed: ") + e.what());
+        auto result = std::make_unique<SettledTransfer>(settledTransferJob_.get());
+        if (result->generation == engineGeneration_) {
+            pendingSettledTransfer_.store(result.release(), std::memory_order_release);
+            settledTransferPublished_ = true;
         }
         return;
     }
@@ -1078,24 +1081,19 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     auto job = std::move(*capture_.work);
     capture_.work.reset();
     captureState_.store(CaptureState::idle, std::memory_order_release);
-    try {
-        settledTransferJob_ = std::async(std::launch::async,
-            [work = std::move(job), input, output, fastLive, lag = fastLive && !capture_.wantPreview,
-             allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
-                const AffineWorkerSlot slot{busy};
-                if (fixed)
-                    wdf::fixedPlanScreen = 1;
-                buildSettledTransfer(work, input, output, fastLive, lag, allowOutputOnly, peak, allowPad);
-                return std::move(work);
-            });
-        if (tickSync || waitsForTails())
-            settledTransferJob_.wait();
-        preparedTransferRevision_ = revision;
-        initialTransferPending_ = false;
-    } catch (const std::exception& e) {
-        affineWorker().clear(std::memory_order_release);
-        juce::Logger::writeToLog(juce::String("Settled transfer did not start: ") + e.what());
-    }
+    settledTransferJob_ = std::async(std::launch::async,
+        [work = std::move(job), input, output, fastLive, lag = fastLive && !capture_.wantPreview,
+         allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
+            const AffineWorkerSlot slot{busy};
+            if (fixed)
+                wdf::fixedPlanScreen = 1;
+            buildSettledTransfer(work, input, output, fastLive, lag, allowOutputOnly, peak, allowPad);
+            return std::move(work);
+        });
+    if (tickSync || waitsForTails())
+        settledTransferJob_.wait();
+    preparedTransferRevision_ = revision;
+    initialTransferPending_ = false;
 }
 
 void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
@@ -1168,12 +1166,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     if (affineJob_.valid()) {
         if (affineJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             return;
-        try {
-            readyAffine_ = affineJob_.get();
-        } catch (const std::exception& e) {
-            juce::Logger::writeToLog(juce::String("Preview plan failed: ") + e.what());
-            return;
-        }
+        readyAffine_ = affineJob_.get();
     }
 
     const bool stereo = *apvts_.getRawParameterValue("stereo") > 0.5f;
@@ -1238,23 +1231,18 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
         return;
     // The worker owns only snapshots. The timer checks the engine revision
     // again before it publishes the resulting plans.
-    try {
-        affineJob_ = std::async(std::launch::async,
-            [work = AffineResult{key, std::move(*leftSetup), std::move(rightSetup)},
-             document = cacheDocument_, file = currentFile_, grid = attemptedGridCurrent_, &busy = affineWorker()]() mutable {
-                const AffineWorkerSlot slot{busy};
-                const auto cacheFile = file.isAChildOf(FactorySchematics::folder()) ? juce::File{} : file;
-                buildCachedAffineSetup(work.left, work.right ? &*work.right : nullptr,
-                                       *document, cacheFile, grid);
-                return std::move(work);
-            });
-        if (tickSync || waitsForTails())
-            affineJob_.wait();
-        requestedAffineKey_ = key;
-    } catch (const std::exception& e) {
-        affineWorker().clear(std::memory_order_release);
-        juce::Logger::writeToLog(juce::String("Preview plan did not start: ") + e.what());
-    }
+    affineJob_ = std::async(std::launch::async,
+        [work = AffineResult{key, std::move(*leftSetup), std::move(rightSetup)},
+         document = cacheDocument_, file = currentFile_, grid = attemptedGridCurrent_, &busy = affineWorker()]() mutable {
+            const AffineWorkerSlot slot{busy};
+            const auto cacheFile = file.isAChildOf(FactorySchematics::folder()) ? juce::File{} : file;
+            buildCachedAffineSetup(work.left, work.right ? &*work.right : nullptr,
+                                   *document, cacheFile, grid);
+            return std::move(work);
+        });
+    if (tickSync || waitsForTails())
+        affineJob_.wait();
+    requestedAffineKey_ = key;
 }
 
 void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
@@ -1432,6 +1420,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc);
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
+        && lightSection->type != "voice"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson, sampleRate_);

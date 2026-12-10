@@ -8,7 +8,6 @@
 #include <stdexcept>
 #include <tuple>
 
-#include "devices/Bjt.h"
 #include "devices/Diode.h"
 #include "devices/OpAmp.h"
 #include "devices/Pentode.h"
@@ -259,52 +258,6 @@ Circuit LiveWDFDocument::toCircuit() const {
                 } else {
                     // Fallback to EL34.
                     c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), kEL34, comp.id);
-                }
-            } else if (comp.type == "bjt") {
-                // Polarity is carried by the model card. Both NPN and PNP are
-                // supported. A recognized card supplies the defaults, and
-                // edited Is/Bf/Br/Nf/Nr values override its transport values.
-                // "Custom" requires the five Ebers-Moll values explicitly.
-                // Low-current corrections come from the named opt-in cards.
-                const std::string modelName = getProp("model", "2N3904");
-                const auto* entry = wdf::findBjtByName(modelName);
-                const bool isCustom = modelName == "Custom";
-                const auto hasEm = [&comp](const char* key) {
-                    return comp.values.find(key) != comp.values.end();
-                };
-                const bool hasEmValues = hasEm("is") && hasEm("bf") && hasEm("br") &&
-                                         hasEm("nf") && hasEm("nr");
-                if (entry && hasEmValues) {
-                    // Recognized card with edited values -- build model from them.
-                    wdf::BjtModel userModel = entry->model;
-                    userModel.Is = comp.values.at("is");
-                    userModel.Bf = comp.values.at("bf");
-                    userModel.Br = comp.values.at("br");
-                    userModel.Nf = comp.values.at("nf");
-                    userModel.Nr = comp.values.at("nr");
-                    userModel.Ise = getVal("ise", userModel.Ise);
-                    userModel.prepare();
-                    if (!userModel.valid())
-                        throw std::runtime_error("BJT '" + comp.id + "' has invalid model values");
-                    c.addBjt(getPin("collector"), getPin("base"), getPin("emitter"),
-                             userModel, comp.id);
-                } else if (entry) {
-                    // Recognized card, no edited values -- use card defaults.
-                    c.addBjt(getPin("collector"), getPin("base"), getPin("emitter"),
-                             entry->model, comp.id);
-                } else if (isCustom && hasEmValues) {
-                    // Custom model with its five EM values provided.
-                    const bool pnp = transistorPolarity(comp) == TransistorPolarity::PType;
-                    const wdf::BjtModel userModel(
-                        comp.values.at("is"), comp.values.at("bf"), comp.values.at("br"),
-                        comp.values.at("nf"), comp.values.at("nr"), pnp);
-                    if (!userModel.valid())
-                        throw std::runtime_error("BJT '" + comp.id + "' has invalid model values");
-                    c.addBjt(getPin("collector"), getPin("base"), getPin("emitter"),
-                             userModel, comp.id);
-                } else {
-                    throw std::runtime_error("unsupported BJT model '" + modelName +
-                                             "' on part '" + comp.id + "'");
                 }
             } else if (comp.type == "dbx209") {
                 const auto model = RmsDetectorModel::dbx209(getVal("referenceAmps", 23.34e-6),
