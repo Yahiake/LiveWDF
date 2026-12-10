@@ -87,9 +87,15 @@ SpiceExportResult spiceElements(const Circuit& c) {
     SpiceNodes nodeOrGround(c);
     auto& usedNodes = nodeOrGround.used;
 
+    std::set<std::string> implied;
+    for (const auto& e : c.jfet)
+        implied.insert(e.name + std::string(JfetDevice::Spice::impliedPart));
+
     // ---- Resistors ----
     for (size_t i = 0; i < c.res.size(); ++i) {
         const auto& e = c.res[i];
+        if (implied.contains(e.name))
+            continue;
         const std::string base = e.name.empty() ? ("R" + std::to_string(i)) : e.name;
         f << spiceUnique("R_" + spiceSafe(base), used) << " "
           << nodeOrGround(e.a) << " " << nodeOrGround(e.b) << " "

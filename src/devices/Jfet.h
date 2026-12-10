@@ -285,12 +285,9 @@ struct JfetDevice {
             {"cds", "Cds", "F", 0.0, false, &Card::cds},
         };
         static constexpr std::array<std::string_view, 0> instanceParams{};
-        // A SPICE JFET has no gate leak.
-        static Model model(const Card& c, bool pChannel) {
-            Model m = JfetDevice::model(c, pChannel);
-            m.p.rgate = 0.0;
-            return m;
-        }
+        static Model model(const Card& c, bool pChannel) { return JfetDevice::model(c, pChannel); }
+        // The gate leak the reader adds back, so the writer leaves it out.
+        static constexpr std::string_view impliedPart = "$rg";
         // ngspice's junction capacitances are not linear, so the writer keeps
         // rd, rs, rgate and the capacitances as the elements `addJfet` made.
         static constexpr Card card(const Model& m) {
