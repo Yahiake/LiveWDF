@@ -1906,7 +1906,7 @@ Result fitAvx2(Kind kind, Pool pool, const std::string& start, int threads, cons
 Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
 #if defined(LIVEWDF_HAS_AVX2_KERNELS) && !defined(LITEFIT_AVX2)
-    if (directFit() && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
+    if (directFit() && !std::getenv("LIVEWDF_LITE_BASELINE") && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
         return fitAvx2(kind, std::move(pool), start, threads, cancel, progress, logLine);
 #endif
     using Clock = std::chrono::steady_clock;
