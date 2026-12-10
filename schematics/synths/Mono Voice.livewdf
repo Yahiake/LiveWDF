@@ -3697,5 +3697,14 @@
       "Attack",
       "Release"
     ]
-  }
+  },
+  "profileSections": [
+    {
+      "id": "voice",
+      "type": "voice",
+      "model": {
+        "file": "mono-voice-lite.json"
+      }
+    }
+  ]
 }

@@ -1549,6 +1549,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         return sw != doc.components.end() && doc.partEnabled(*sw);
     });
     const bool lightLoaded = fitted && !device && lightSection->type != "eq" && lightSection->type != "modulation"
+        && lightSection->type != "voice"
         && (lightSection->type == "power-amp" ? section != AmpSection::preamp : attemptedPowerAmpProfile_)
         && (lightSection->type != "power-amp" || doc.sectionSwitchedAsFitted(*lightSection))
         && newLight.load(lightSection->type, lightJson, sampleRate_);

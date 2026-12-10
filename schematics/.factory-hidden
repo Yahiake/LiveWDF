@@ -1,2 +1,10 @@
 # Paths are relative to Factory and remain available through Open File.
 synths/Test VCO.livewdf
+synths/SEM Filter.livewdf
+synths/OTA Cascade Filter.livewdf
+synths/Sallen-Key Filter.livewdf
+synths/Diode Ladder Filter.livewdf
+synths/Minimoog Model D.livewdf
+synths/Minimoog Noise.livewdf
+synths/Generic LFO.livewdf
+synths/Generic Ring Modulator.livewdf

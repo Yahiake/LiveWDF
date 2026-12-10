@@ -398,6 +398,18 @@ inline const BjtEntry kBjtTable[] = {
     // https://blog.kdenki.com/2020/01/spice.html
     {"2SC2240", makeEM(1.41e-15, 310.0,  0.8893, 1.0,  1.0,   false)},
     {"2N5089",  makeEM(1.543e-13,743.8,  1.262, 1.09,  1.09,  false)},
+    // GE 2N3392: the 2N3904 die with its gain terms (BF, ISE) scaled so hFE at
+    // 2 mA, 4.5 V is 212, the middle of the 150-300 grade.
+    {"2N3392", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(6.734e-15, 581.2, 0.7371, 1.0, 1.0), 74.03, 4.825e-15, 1.259),
+               66.78e-3)},
+    // TI TIS97 (Minimoog filter ladder): the 2N3904 die, gain terms scaled to
+    // hFE 418 at 1 mA, 5 V, the middle of its 250-700 grade.
+    {"TIS97", withForwardRolloff(withLowCurrentCorrections(
+                  makeEM(6.734e-15, 1237.3, 0.7371, 1.0, 1.0), 74.03, 2.266e-15, 1.259),
+              66.78e-3)},
+    // RCA CA3046 array transistor: hFE 100 and VBE 0.715 V at 1 mA, 3 V (typical).
+    {"CA3046",  makeEM(9.7e-16,  100.0,  1.0,   1.0,   1.0,   false)},
 
     // Silicon PNP (LTspice standard.bjt)
     // onsemi 2N3906 Fig. 13 typical forward gain, normalized, so about 200 at
@@ -406,10 +418,19 @@ inline const BjtEntry kBjtTable[] = {
                    makeEM(1.41e-15, 350.0, 4.977, 1.0, 1.0, true), 18.7, 2.513e-15, 1.318),
                0.04462)},
     {"2N2907",  makeEM(1e-14,    250.0,  3.0,   1.0,   1.0,   true)},
+    // GE 2N4058: the 2N3906 die, gain terms scaled to hFE 173 at 100 uA, 5 V, the middle of its
+    // 100-300 grade.
+    {"2N4058", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(1.41e-15, 360.7, 4.977, 1.0, 1.0, true), 18.7, 2.438e-15, 1.318),
+               0.04462)},
     // onsemi 2N4403 Figs. 14-16 typical gain and VBE(on); Early voltage from LTspice.
     {"2N4403", withForwardRolloff(withLowCurrentCorrections(
                     makeEM(999.3e-15, 193.7, 3.578, 1.15, 1.15, true),
                     115.7, 9.486e-12, 1.887), 0.4952)},
+    // 2N4402: the 2N4403 die in its 50-150 grade (2N4403: 100-300): gain terms halved.
+    {"2N4402", withForwardRolloff(withLowCurrentCorrections(
+                    makeEM(999.3e-15, 96.85, 3.578, 1.15, 1.15, true),
+                    115.7, 18.97e-12, 1.887), 0.4952)},
     {"BC557B",  makeEM(3.83e-14, 344.4,  14.84, 1.008, 1.005, true)},
     {"2N5087",  makeEM(6.734e-15,254.1,  2.683, 1.0,   1.0,   true)},
 
