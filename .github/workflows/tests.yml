@@ -1,6 +1,6 @@
 name: Tests
 
-# A pull request runs what its files need, main the light set, staging and release branches everything.
+# A pull request runs what its files need, a push to main, staging or a release branch everything.
 on:
   pull_request:
     branches: [main, staging]
@@ -41,35 +41,43 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.base_ref }}
-          BEFORE: ${{ github.event.before }}
           FULL_AUDIT: ${{ inputs.full_audit }}
         run: |
-          linux=false desktop=false lint=false full=false fast=false python=false audit=none files=
-          # Removed files and the old name of a renamed one count too. An API error or a truncated list leaves files empty,
-          # and an empty list gets the broad set.
+          linux=false desktop=false lint=false full=false fast=false python=false circuits=false app=false audit=none files=
+          # Removed files and the old name of a renamed one count too. A push, an API error or a truncated list leaves files empty,
+          # and an empty list gets the full set.
           if [[ -n $PR ]]; then
             # The pull request API lists at most 3000 files.
             files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)') || files=
             (($(grep -c . <<< "$files") < 3000)) || files=
-          elif [[ $GITHUB_REF == refs/heads/main && $BEFORE =~ [1-9a-f] ]]; then
-            # The compare API lists at most 300 files.
-            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq 'select(.files | length < 300) | .files[] | .filename, (.previous_filename // empty)') || files=
           fi
-          if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/main || $GITHUB_REF == refs/heads/staging || $GITHUB_REF == refs/heads/release/* || $BASE == staging || $FULL_AUDIT == true ]]; then
-            linux=true desktop=true lint=true full=true audit=all
-          elif [[ -n $files ]]; then
+          if [[ -z $files || $BASE == staging || $FULL_AUDIT == true ]]; then
+            full=true
+          else
             while read -r file; do
               case $file in
                 docs/* | media/* | *.md | LICENSE*) ;;
                 fit-tools/*) python=true ;;
-                schematics/* | tests/fixtures/*) linux=true audit=changed ;;
-                firmware/gp50/* | embedded/*) linux=true fast=true ;;
+                schematics/* | tests/fixtures/*) linux=true circuits=true ;;
                 .github/*) lint=true ;;
-                plugin/* | engine/* | editor/* | tests/*) linux=true fast=true audit=fast ;;
-                *) linux=true desktop=true lint=true full=true audit=all ;;
+                editor/* | tests/editor/*) linux=true app=true ;;
+                tests/smoke/*) full=true ;;
+                plugin/* | src/* | tests/*) linux=true fast=true ;;
+                *) full=true ;;
               esac
             done <<< "$files"
           fi
+          # The most demanding file decides: the fast path only when no file asked for more.
+          if [[ $full == true ]]; then
+            linux=true desktop=true lint=true python=true audit=all
+          elif [[ $circuits == true ]]; then
+            audit=changed
+          elif [[ $app == true ]]; then
+            audit=default
+          elif [[ $fast == true ]]; then
+            audit=fast
+          fi
+          [[ $audit == fast ]] || fast=false
           printf '%s\n' "linux=$linux" "desktop=$desktop" "lint=$lint" "full=$full" "fast=$fast" "python=$python" "audit=$audit" | tee -a "$GITHUB_OUTPUT"
           delimiter=$(cat /proc/sys/kernel/random/uuid)
           printf 'files<<%s\n%s\n%s\n' "$delimiter" "$files" "$delimiter" >> "$GITHUB_OUTPUT"
@@ -124,7 +132,8 @@ jobs:
         id: build
         run: |
           if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
-            cmake --build build --parallel "$(nproc)" --target livewdf_tests LiveWDF_PluginBench
+            cmake --build build --parallel "$(nproc)" --target livewdf_tests livewdf_circuit_render livewdf_test_generated livewdf_test_delayed_codegen \
+              LiveWDF_PluginBench livewdf_block_worker_test livewdf_lite_plan_test livewdf_split_reverb_test livewdf_cab_shape_test
           else
             cmake --build build --parallel "$(nproc)"
           fi
@@ -138,7 +147,8 @@ jobs:
       - name: Unit tests
         run: |
           if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
-            build/tests/livewdf_tests '[smoke]'
+            # The slowest checks and the editor wait for main; the end-to-end step audits one amp instead of livewdf_audit.
+            ctest --test-dir build --output-on-failure -E '^(livewdf_amp_cuts|livewdf_audit|livewdf_modulation_lite|livewdf_stereo_link|livewdf_lite_latency|livewdf_editor_tests)$'
           else
             ctest --test-dir build --output-on-failure
           fi
@@ -207,8 +217,8 @@ jobs:
 
       # Blocking on staging; main runs it for information until it has proven stable there.
       - name: Live run of saved sessions
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && (needs.changes.outputs.full == 'true' || github.event_name == 'push') }}
-        continue-on-error: ${{ needs.changes.outputs.full != 'true' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.full == 'true' }}
+        continue-on-error: ${{ github.ref == 'refs/heads/main' || github.base_ref == 'main' }}
         timeout-minutes: 15
         run: tests/smoke/live_run.sh build
 
