@@ -459,7 +459,7 @@ private:
     void storeLitePlaying();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};
-    void setCost(std::string_view name) noexcept;
+    void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
@@ -556,6 +556,7 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler4x_;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler8x_;
     int attemptedOversamplingChoice_ = 0;
+    static constexpr std::array<int, 6> kOversamplingFactors{1, 2, 4, 8, 2, 4};
     bool attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
     int attemptedPreampLite_ = 1;
@@ -1008,7 +1009,7 @@ private:
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters, bool readyBeforeSwap = false);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
-    int effectiveOversamplingChoice() const;
+    int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
     void timerCallback() override;
     void prepareFastLiveAffine(long long audioRevision);

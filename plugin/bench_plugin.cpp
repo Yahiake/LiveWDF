@@ -4389,6 +4389,50 @@ static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav)
     return aligned;
 }
 
+// A card whose document asks for 2x plays Accurate at the chain's 1x as at the chain's 2x, and Preview at 1x as before.
+static bool checkCardOversampling(const juce::File& cardFile, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(1, 100 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return false;
+    const auto render = [&](int oversampling, float card, float preview) {
+        livewdf::LiveWDFPluginProcessor processor;
+        for (const auto* id : {"solve_quality", "compiled_preview"})
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(preview);
+        for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
+            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        setOversampling(processor, oversampling);
+        auto& own = *processor.getAPVTS().getParameter("card_oversampling");
+        own.setValueNotifyingHost(own.convertTo0to1(card));
+        processor.timedFallback_ = false;
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        std::vector<float> out;
+        const bool ready = processor.loadCircuitFromFile(cardFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, preview > .5f);
+        for (int at = 0; ready && at < clip.getNumSamples(); at += 128) {
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, at, 128);
+            processor.processBlock(block, midi);
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    const auto card = render(0, 0.f, 0.f), chain = render(1, 1.f, 0.f), before = render(0, 1.f, 0.f);
+    const auto preview = render(0, 0.f, 1.f), previewBefore = render(0, 1.f, 1.f);
+    const auto apart = [](const std::vector<float>& one, const std::vector<float>& other) {
+        double peak = 0., residue = 0.;
+        for (size_t i = 0; i < one.size() && i < other.size(); ++i)
+            peak = std::max(peak, std::abs(double(one[i]))), residue = std::max(residue, std::abs(double(one[i]) - other[i]));
+        return residue / std::max(peak, 1e-12);
+    };
+    std::printf("card 2x vs chain 2x residue %.3g, vs card 1x %.3g of peak\n", apart(card, chain), apart(card, before));
+    return card.size() == static_cast<size_t>(clip.getNumSamples()) && chain.size() == card.size() && apart(card, chain) < 1e-5 && apart(card, before) > 1e-3
+        && preview.size() == card.size() && apart(preview, previewBefore) < 1e-5;
+}
+
 // An EQ's output stage behind a switch's open throw is still in series: on Lite it clips there, as loud as Full at max boost.
 static bool checkEqLiteClip(const juce::File& eqFile) {
     const auto play = [&](float lite) {
@@ -5359,6 +5403,8 @@ int main(int argc, char** argv) {
         return livewdf::checkHeldLiteStage(file, juce::File(argv[3]), juce::File(argv[4]));
     if ((argc == 4 || (argc == 5 && std::string(argv[4]) == "--accurate")) && std::string(argv[2]) == "--check-device-fallback")
         return livewdf::checkDeviceFallback(file, juce::File(argv[3]), argc == 5) ? 0 : 1;
+    if (argc == 4 && std::string(argv[2]) == "--check-card-oversampling")
+        return checkCardOversampling(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 4 && std::string(argv[2]) == "--check-lite-latency")
         return checkLiteLatency(file, juce::File(argv[3])) ? 0 : 1;
     if (argc == 3 && std::string(argv[2]) == "--check-eq-lite-failed-move") return checkEqLiteFailedMove(file) ? 0 : 1;

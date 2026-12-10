@@ -630,6 +630,7 @@
     ]
   },
   "name": "MCI JH-400B Mic Preamp 43E241",
+  "oversampling": 2,
   "tolerances": {
     "cap": "10% gauss2",
     "pot": "20% unif",

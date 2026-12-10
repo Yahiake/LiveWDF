@@ -1624,6 +1624,7 @@
     "pots": []
   },
   "name": "Trident A-Range 1038 Four-Band EQ ED3001",
+  "oversampling": 4,
   "tolerances": {
     "cap": "5% gauss3",
     "pot": "20% unif",

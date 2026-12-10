@@ -83,7 +83,7 @@ private:
     juce::TextButton reloadBtn_ { "Reload" };
     CpuMeterView cpuMeter_{processor_.cpuMeter()};
 
-    juce::ComboBox oversamplingCombo_;
+    juce::ComboBox oversamplingCombo_, cardOversampling_;
     juce::ComboBox solveQualityCombo_;
 
     /// Mono is the default. One engine instead of two is the single largest
@@ -197,7 +197,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_, outputRouteAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_, ampMakeUpAttach_;
     std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
-    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_;
+    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_, cardOversamplingAttach_;
     std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
     std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;

@@ -514,6 +514,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     oversamplingCombo_.addItem("4x Halfband IIR", 6);
     addAndMakeVisible(oversamplingCombo_);
     oversamplingAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "oversampling", oversamplingCombo_);
+    cardOversampling_.addItemList({"Card", "1x", "2x", "4x"}, 1);
+    cardOversampling_.setTooltip("This card's oversampling: its top end is right at the card's factor, 1x plays it as before. The chain's oversampling stays the floor.");
+    addChildComponent(cardOversampling_);
 
     solveQualityCombo_.addItem("Accurate", 1);
     solveQualityCombo_.addItem("Fast", 2);
@@ -887,6 +890,11 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             slotMakeupAttach_ = std::make_unique<ButtonAttachment>(
                 processor_.getAPVTS(), juce::String(chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id) + "_makeup", slotMakeupBtn_);
     }
+    cardOversamplingAttach_.reset();
+    cardOversampling_.changeItemText(1, juce::String(doc.oversampling) + "x card");
+    cardOversampling_.setVisible(doc.oversampling > 1);
+    if (doc.oversampling > 1)
+        cardOversamplingAttach_ = std::make_unique<ComboBoxAttachment>(processor_.slot(circuitSlot_).getAPVTS(), "card_oversampling", cardOversampling_);
     addImpedanceKnob(doc, true);
     // **One knob per pot group.** The processor grouped pots and rheostats by
     // their label; the group order is the parameter order (`pot_0`, ...), so a
@@ -2037,6 +2045,8 @@ void LiveWDFPluginEditor::resized() {
     previewPadBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
     slotMakeupBtn_.setBounds(routes.removeFromLeft(112).reduced(5, 0));
     routingBtn_.setBounds(routes.removeFromLeft(140).reduced(5, 0));
+    if (cardOversampling_.isVisible())
+        cardOversampling_.setBounds(routes.removeFromRight(110).reduced(5, 0));
     for (auto& choice : blockLite_)
         choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
@@ -2212,6 +2222,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     if (blockLiteCaption_.isVisible()) {
         auto row = bounds.removeFromTop(Ui::deviceButton);
         blockLiteCaption_.setBounds(row.removeFromLeft(fitted(blockLiteCaption_.getText()) - Ui::deviceButton / 2));
+        if (cardOversampling_.isVisible())
+            cardOversampling_.setBounds(row.removeFromRight(fitted("4x card")).withTrimmedLeft(Ui::gap));
         const int each = row.getWidth() / (blockLite_[1].isVisible() ? 2 : 1);
         for (auto& choice : blockLite_)
             if (choice.isVisible())

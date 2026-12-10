@@ -2605,6 +2605,7 @@
   },
   "name": "Sontec MES-432C/9 Circuit Model",
   "outputNode": "out",
+  "oversampling": 4,
   "tolerances": {
     "pot": "20% unif"
   },

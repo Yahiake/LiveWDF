@@ -3187,6 +3187,7 @@
   },
   "name": "Helios Type 69 Musicland EQ",
   "outputNode": "out",
+  "oversampling": 4,
   "tolerances": {
     "pot": "20% unif"
   },

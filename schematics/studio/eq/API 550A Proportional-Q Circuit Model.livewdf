@@ -5482,6 +5482,7 @@
   },
   "name": "API 550A Proportional-Q Circuit Model",
   "outputNode": "out",
+  "oversampling": 4,
   "version": 3,
   "wires": [
     {
