@@ -118,8 +118,11 @@ ChoiceKind choiceKindFor(const std::string& type, const std::string& key) {
         return (type == "src" || type == "isrc") ? ChoiceKind::SourceMode : ChoiceKind::None;
 
     // Explicit polarity choice for JFET/MOSFET -- shows N-channel/P-channel picker.
-    if (key == wdf::kPolarityProperty)
-        return wdf::Devices::visit(type, [](auto) {}) ? ChoiceKind::Polarity : ChoiceKind::None;
+    if (key == wdf::kPolarityProperty) {
+        bool choice = false;
+        wdf::Devices::visit(type, [&](auto d) { choice = wdf::polarityChoice<decltype(d)>(); });
+        return choice ? ChoiceKind::Polarity : ChoiceKind::None;
+    }
 
     if (key != "model" && key != "preset")
         return ChoiceKind::None;
@@ -230,7 +233,7 @@ void applyTransformerCard(wdf::SchematicComponent& part) {
 TransistorFacts transistorFacts(const wdf::SchematicComponent& part) {
     TransistorFacts facts;
 
-    if (part.type != "bjt" && !wdf::Devices::visit(part.type, [](auto) {}))
+    if (!wdf::Devices::visit(part.type, [](auto) {}))
         return facts;
 
     const wdf::TransistorPolarity polarity = wdf::transistorPolarity(part);
@@ -246,32 +249,22 @@ TransistorFacts transistorFacts(const wdf::SchematicComponent& part) {
         break;
     }
 
-    if (part.type == "bjt") {
-        const std::string model = wdf::componentProperty(part, "model", "2N3904");
-        if (const auto* entry = wdf::findBjtByName(model.c_str())) {
-            const auto& m = entry->model;
-            facts.details = "Is " + formatValue(m.Is, "A") +
-                            "  \u2002  Bf " + formatValue(m.Bf, "") +
-                            "  \u2002  Br " + formatValue(m.Br, "");
+    wdf::Devices::visit(part.type, [&](auto d) {
+        using D = decltype(d);
+        const auto card = D::card(wdf::componentProperty(part, D::cardKey.data(), D::defaultCard.data()));
+        const auto v = card ? D::values(*card) : typename D::Values{};
+        std::string details;
+        for (const auto& p : D::params) {
+            if (!p.required)
+                continue;
+            const auto it = part.values.find(std::string(p.key));
+            if (!card && it == part.values.end())
+                return;
+            details += (details.empty() ? "" : "  \u2002  ") + std::string(p.label) + " " +
+                       formatValue(card ? v.*p.member : it->second, std::string(p.unit));
         }
-    } else {
-        wdf::Devices::visit(part.type, [&](auto d) {
-            using D = decltype(d);
-            const auto card = D::card(wdf::componentProperty(part, D::cardKey.data(), D::defaultCard.data()));
-            const auto v = card ? D::values(*card) : typename D::Values{};
-            std::string details;
-            for (const auto& p : D::params) {
-                if (!p.required)
-                    continue;
-                const auto it = part.values.find(std::string(p.key));
-                if (!card && it == part.values.end())
-                    return;
-                details += (details.empty() ? "" : "  \u2002  ") + std::string(p.label) + " " +
-                           formatValue(card ? v.*p.member : it->second, std::string(p.unit));
-            }
-            facts.details = details;
-        });
-    }
+        facts.details = details;
+    });
 
     return facts;
 }

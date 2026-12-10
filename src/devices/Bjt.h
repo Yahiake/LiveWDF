@@ -11,9 +11,13 @@
 // charge, high-current base charge or series parasitics.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
+#include <string>
 #include <string_view>
 
+#include "devices/Device.h"
 #include "devices/Diode.h"
 
 namespace wdf {
@@ -477,6 +481,66 @@ inline const BjtEntry* findBjtByName(std::string_view name) noexcept {
     }
     return nullptr;
 }
+
+struct BjtDevice {
+    static constexpr std::string_view type = "bjt", cardKey = "model", defaultCard = "2N3904";
+    static constexpr std::array<std::string_view, 3> pins{"collector", "base", "emitter"};
+    static constexpr bool polarityChoice = false;
+    using Model = BjtModel;
+    using Values = BjtModel;
+    static constexpr Param<Values> params[] = {
+        {"is", "Is", "A", 0.0, true, &Values::Is},
+        {"bf", "Bf", "", 0.0, true, &Values::Bf},
+        {"br", "Br", "", 0.0, true, &Values::Br},
+        {"nf", "Nf", "", 0.0, true, &Values::Nf},
+        {"nr", "Nr", "", 0.0, true, &Values::Nr},
+        {"ise", "Ise", "A", 0.0, false, &Values::Ise, true},
+    };
+
+    // `Q<name> collector base emitter <model>`, `.model <name> NPN(...)`; the
+    // junction capacitances stay the linear elements `addBjt` made.
+    struct Spice {
+        static constexpr char letter = 'Q';
+        static constexpr std::array<std::string_view, 2> modelTypes{"npn", "pnp"};
+        using Card = BjtModel;
+        static constexpr Param<Card> params[] = {
+            {"is", "IS", "A", 0.0, true, &Card::Is},
+            {"bf", "BF", "", 0.0, true, &Card::Bf},
+            {"br", "BR", "", 0.0, true, &Card::Br},
+            {"nf", "NF", "", 0.0, true, &Card::Nf},
+            {"nr", "NR", "", 0.0, true, &Card::Nr},
+            {"vaf", "VAF", "V", 0.0, false, &Card::Vaf},
+            {"var", "VAR", "V", 0.0, false, &Card::Var},
+            {"ise", "ISE", "A", 0.0, false, &Card::Ise},
+            {"ne", "NE", "", 1.5, false, &Card::Ne},
+            {"ikf", "IKF", "A", 0.0, false, &Card::Ikf},
+        };
+        static constexpr std::array<std::string_view, 0> instanceParams{};
+        static Model model(const Card& c, bool pnp) { return BjtDevice::model(c, pnp); }
+        // NE means nothing without ISE.
+        static Card card(Card m) {
+            if (m.Ise == 0.0)
+                m.Ne = 1.5;
+            return m;
+        }
+    };
+
+    static std::optional<Model> card(std::string_view name) {
+        const BjtEntry* e = findBjtByName(name);
+        return e ? std::optional<Model>(e->model) : std::nullopt;
+    }
+    static Values values(const Model& m) { return m; }
+    static Model model(Values v, bool pnp) {
+        v.pnp = pnp;
+        v.prepare();
+        return v;
+    }
+    static bool pType(const Model& m) noexcept { return m.pnp; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addBjt(pin[0], pin[1], pin[2], m, name);
+    }
+};
 
 } // namespace wdf
 #endif // WDF_BJT_H

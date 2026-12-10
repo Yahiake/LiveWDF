@@ -14,8 +14,9 @@
 
 namespace wdf {
 
-/// The part's own values when it carries every required one, else its card
-/// with whatever values it does carry on top.
+/// The part's own values when it carries every required one (a `keep`
+/// parameter it lacks comes from its card), else its card with whatever values
+/// it does carry on top.
 template <DeviceDefinition D>
 typename D::Model partModel(const SchematicComponent& part) {
     const auto has = [&](const auto& p) { return part.values.count(std::string(p.key)) != 0; };
@@ -25,17 +26,20 @@ typename D::Model partModel(const SchematicComponent& part) {
                 v.*p.member = part.values.at(std::string(p.key));
         return v;
     };
-    if (std::ranges::all_of(D::params, [&](const auto& p) { return has(p) || !p.required; })) {
-        typename D::Values v{};
-        for (const auto& p : D::params)
-            v.*p.member = p.fallback;
-        return D::model(overlay(v), transistorPolarity(part) == TransistorPolarity::PType);
-    }
     const std::string name = componentProperty(part, D::cardKey.data(), D::defaultCard.data());
     const auto card = D::card(name);
-    if (!card)
+    if (!card && !name.empty() && name != "Custom")
         throw std::runtime_error("unknown " + std::string(D::type) + " card '" + name +
                                  "' on part '" + part.id + "'");
+    if (std::ranges::all_of(D::params, [&](const auto& p) { return has(p) || !p.required; })) {
+        typename D::Values v = card ? D::values(*card) : typename D::Values{};
+        for (const auto& p : D::params)
+            if (!p.keep || !card)
+                v.*p.member = p.fallback;
+        return D::model(overlay(v), transistorPolarity(part) == TransistorPolarity::PType);
+    }
+    if (!card)
+        throw std::runtime_error(std::string(D::type) + " part '" + part.id + "' has neither a card nor its values");
     // Untouched cards keep their own numbers rather than a round trip through
     // the document's units.
     if (std::ranges::none_of(D::params, has))
@@ -43,22 +47,21 @@ typename D::Model partModel(const SchematicComponent& part) {
     return D::model(overlay(D::values(*card)), D::pType(*card));
 }
 
-/// Writes the named card's values and polarity onto the part; false when the
-/// part's kind has no definition or no such card.
-inline bool applyCard(SchematicComponent& part, const std::string& name) {
-    bool applied = false;
+/// Writes the named card's values and polarity onto the part, if its kind has
+/// such a card.
+inline void applyCard(SchematicComponent& part, const std::string& name) {
     Devices::visit(part.type, [&](auto d) {
         using D = decltype(d);
         const auto card = D::card(name);
         if (!card)
             return;
-        part.properties[kPolarityProperty] = D::pType(*card) ? kPChannel : kNChannel;
+        if (polarityChoice<D>())
+            part.properties[kPolarityProperty] = D::pType(*card) ? kPChannel : kNChannel;
         const auto v = D::values(*card);
         for (const auto& p : D::params)
-            part.values[std::string(p.key)] = v.*p.member;
-        applied = true;
+            if (!p.keep)
+                part.values[std::string(p.key)] = v.*p.member;
     });
-    return applied;
 }
 
 inline std::string_view cardKey(std::string_view type) {

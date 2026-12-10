@@ -25,6 +25,17 @@
 // carries.
 
 #include <string>
+#include <string_view>
+#include <utility>
+
+namespace wdf {
+
+/// SPICE scale suffixes, lower case, matched in this order (MEG and MIL before M).
+inline constexpr std::pair<std::string_view, double> kScaleSuffixes[] = {
+    {"meg", 1e6}, {"mil", 25.4e-6}, {"t", 1e12}, {"g", 1e9}, {"k", 1e3},
+    {"m", 1e-3},  {"u", 1e-6},      {"n", 1e-9}, {"p", 1e-12}, {"f", 1e-15}};
+
+}  // namespace wdf
 
 namespace livewdf::editor {
 

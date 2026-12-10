@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "devices/Devices.h"
+#include "format/ValueFormat.h"
 #include "spice/Circuit.h"
 
 namespace wdf {
@@ -55,14 +56,6 @@ namespace wdf {
 // --------------------------------------------------------------------------- //
 // Values
 // --------------------------------------------------------------------------- //
-
-/// SPICE multipliers. Order matters: MEG and MIL must be tested before M.
-inline const std::vector<std::pair<const char*, double>>& spiceSuffixes() {
-    static const std::vector<std::pair<const char*, double>> k = {
-        {"MEG", 1e6}, {"MIL", 25.4e-6}, {"T", 1e12}, {"G", 1e9}, {"K", 1e3},
-        {"M", 1e-3},  {"U", 1e-6},      {"N", 1e-9}, {"P", 1e-12}, {"F", 1e-15}};
-    return k;
-}
 
 /// Recursive-descent evaluator for a SPICE scalar or a Qucs-S pot expression
 /// (`(250K)*(1.0-(80)/(100.0))`). Handles unary +/-, the four operators, parens,
@@ -155,13 +148,10 @@ private:
         // suffix: letters after the number, first match wins (MEG before M)
         std::string suf;
         while (i_ < static_cast<int>(s_.size()) && std::isalpha(static_cast<unsigned char>(s_[i_])))
-            suf += static_cast<char>(std::toupper(static_cast<unsigned char>(s_[i_++])));
-        if (!suf.empty())
-            for (const auto& [name, mul] : spiceSuffixes())
-                if (suf.compare(0, std::strlen(name), name) == 0) {
-                    v *= mul;
-                    break;
-                }
+            suf += static_cast<char>(std::tolower(static_cast<unsigned char>(s_[i_++])));
+        for (const auto& [name, mul] : kScaleSuffixes)
+            if (suf.starts_with(name))
+                return v * mul;
         return v;
     }
 
@@ -224,8 +214,12 @@ inline void parseLinesFromStream(std::istream& in, std::map<std::string, Subckt>
     bool inControl = false;
     std::string raw;
     while (std::getline(in, raw)) {
-        // `$` starts a comment; `;` and `*` start a whole-line comment
-        std::string line = raw.substr(0, raw.find('$'));
+        // `$` after whitespace starts a comment, as in ngspice, so `J1$d` stays a
+        // node name; `;` and `*` start a whole-line comment
+        size_t comment = raw.find('$');
+        while (comment != std::string::npos && comment > 0 && !std::isspace(static_cast<unsigned char>(raw[comment - 1])))
+            comment = raw.find('$', comment + 1);
+        std::string line = raw.substr(0, comment);
         const size_t b = line.find_first_not_of(" \t\r\n");
         if (b == std::string::npos)
             continue;
@@ -404,23 +398,19 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
     // nothing references is still read past exactly as it was before this
     // element existed, while a diode that actually depends on an unsupported
     // parameter fails loudly instead of being simulated without it.
-    std::map<std::string, std::string> diodeModelLines;
-    static const std::regex reDiodeModel(R"(^\.model\s+(\S+)\s+d\s*(?:\((.*)\))?\s*$)",
-                                         std::regex::icase);
+    // `.model` cards by (type, name), as `key` -> value text.
+    std::map<std::pair<std::string, std::string>, std::map<std::string, std::string>> cards;
+    static const std::regex reModel(R"(^\.model\s+(\S+)\s+(\w+)\s*(?:\((.*)\))?\s*$)",
+                                    std::regex::icase);
+    static const std::regex reKv(R"((\w+)\s*=\s*([^\s,]+))");
     for (const auto& line : top) {
         std::smatch m;
-        if (std::regex_match(line, m, reDiodeModel))
-            diodeModelLines[lower(m[1].str())] = m[2].matched ? m[2].str() : std::string{};
-    }
-
-    // `.model` cards of the defined device kinds, by (type, name).
-    std::map<std::pair<std::string, std::string>, std::string> deviceCards;
-    static const std::regex reDeviceModel(R"(^\.model\s+(\S+)\s+(\w+)\s*(?:\((.*)\))?\s*$)",
-                                          std::regex::icase);
-    for (const auto& line : top) {
-        std::smatch m;
-        if (std::regex_match(line, m, reDeviceModel))
-            deviceCards[{lower(m[2].str()), lower(m[1].str())}] = m[3].matched ? m[3].str() : std::string{};
+        if (!std::regex_match(line, m, reModel))
+            continue;
+        auto& kv = cards[{lower(m[2].str()), lower(m[1].str())}];
+        const std::string body = m[3].str();
+        for (auto it = std::sregex_iterator(body.begin(), body.end(), reKv); it != std::sregex_iterator(); ++it)
+            kv[lower((*it)[1].str())] = (*it)[2].str();
     }
 
     /// The `D` element's model, built from its own `.model` line. SPICE's defaults
@@ -442,17 +432,13 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
     /// is supported: with no series drop the law is explicit in the junction
     /// voltage, and `DiodeModel` evaluates it directly.
     const auto diodeModel = [&](const std::string& name) -> DiodeModel {
-        const auto found = diodeModelLines.find(lower(name));
-        if (found == diodeModelLines.end()) {
+        const auto found = cards.find({"d", lower(name)});
+        if (found == cards.end()) {
             if (const auto* entry = findDiodeByName(name))
                 return entry->model();
             throw std::runtime_error("unknown diode model '" + name + "' in " + sourceName);
         }
-        static const std::regex reKv(R"((\w+)\s*=\s*([^\s,]+))");
-        std::map<std::string, std::string> kv;
-        for (auto it = std::sregex_iterator(found->second.begin(), found->second.end(), reKv);
-             it != std::sregex_iterator(); ++it)
-            kv[lower((*it)[1].str())] = (*it)[2].str();
+        const auto& kv = found->second;
         for (const auto& entry : kv)
             if (entry.first != "is" && entry.first != "n" && entry.first != "rs" &&
                 entry.first != "rp" && entry.first != "bv" && entry.first != "ibv" &&
@@ -508,19 +494,16 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
             }
         const std::string& name = toks[nodes + 1];
         const auto model = [&]() -> typename D::Model {
-            std::map<std::string, std::string> kv;
-            const auto found = deviceCards.find({std::string(S::modelType), lower(name)});
-            if (found == deviceCards.end()) {
+            const bool pType = cards.contains({std::string(S::modelTypes[1]), lower(name)});
+            const auto found = cards.find({std::string(S::modelTypes[pType]), lower(name)});
+            if (found == cards.end()) {
                 const auto card = D::card(name);
                 if (!card || toks.size() > nodes + 2)
-                    throw std::runtime_error("unknown " + std::string(S::modelType) + " model '" + name +
+                    throw std::runtime_error("unknown " + std::string(D::type) + " model '" + name +
                                              "' in " + sourceName);
                 return *card;
             }
-            static const std::regex reKv(R"((\w+)\s*=\s*([^\s,]+))");
-            for (auto it = std::sregex_iterator(found->second.begin(), found->second.end(), reKv);
-                 it != std::sregex_iterator(); ++it)
-                kv[lower((*it)[1].str())] = (*it)[2].str();
+            auto kv = found->second;
             for (size_t t = nodes + 2; t < toks.size(); ++t) {
                 const auto eq = toks[t].find('=');
                 const std::string key = lower(toks[t].substr(0, eq));
@@ -544,7 +527,7 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
                 throw std::runtime_error("model '" + name + "' sets '" + kv.begin()->first +
                                          "', which this engine does not model; refusing rather "
                                          "than simulating without it");
-            const typename D::Model m = S::model(card);
+            const typename D::Model m = S::model(card, pType);
             if (!m.valid())
                 throw std::runtime_error("model '" + name + "' in " + sourceName +
                                          " has a non-physical parameter");

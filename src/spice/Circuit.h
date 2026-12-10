@@ -510,10 +510,10 @@ struct MutualInd {
     std::vector<std::vector<double>> L;
 };
 
-/// A three-terminal BjtDevice with Ebers-Moll model (Ebers-Moll + Early effect).
+/// A three-terminal BJT with Ebers-Moll model (Ebers-Moll + Early effect).
 /// Three terminals: collector (c), base (b), emitter (e).
 /// Root ports: (collector, emitter), (base, emitter).
-struct BjtDevice {
+struct Bjt {
     std::string c, b, e;    // collector, base, emitter
     BjtModel model;
     std::string name;
@@ -554,7 +554,7 @@ struct Circuit {
     std::vector<Pent> pent;
     std::vector<Jfet> jfet;
     std::vector<Mosfet> mosfet;
-    std::vector<BjtDevice> bjt;
+    std::vector<Bjt> bjt;
     std::vector<OpAmp> opamp;
     std::vector<BucketBrigade> bucketBrigades;
     std::vector<RmsDetector> rmsDetectors;
@@ -1037,13 +1037,13 @@ struct Circuit {
         mosfet.push_back({drain, gate, source, model, mName});
     }
 
-    /// Add a three-terminal BjtDevice with Ebers-Moll model.
+    /// Add a three-terminal BJT with Ebers-Moll model.
     /// Terminals: collector (c), base (b), emitter (e).
     /// Constant junction capacitances stamp into the linear network.
     void addBjt(const std::string& collector, const std::string& base, const std::string& emitter,
                 const BjtModel& model, const std::string& name = {}) {
         if (!model.valid())
-            throw std::invalid_argument("invalid BjtDevice model parameters");
+            throw std::invalid_argument("invalid BJT model parameters");
         const std::string bName = name.empty() ? ("Q" + std::to_string(bjt.size() + 1)) : name;
         bjt.push_back({collector, base, emitter, model, bName});
         if (model.cbe > 0.0)
