@@ -112,8 +112,19 @@ struct LitePlayer {
         std::array<Biquad, maxBiquads> biquads{};
         std::array<std::array<float, sharedControls>, layerControls> controlMix{};
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
-        float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
+        float outputGain = 1.f, clipShape = 1.f, clipKnee = 1.f, clipGateThreshold = .55f;
         float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
+        // The knee's gain over its table's variable, made at load: two std::pow a sample cost more than the rest of the clip.
+        static constexpr size_t kneePoints = 1024;
+        std::array<float, kneePoints + 1> kneeTable{};
+        void tabulateKnee() noexcept {
+            const double n = std::clamp(static_cast<double>(clipKnee), .5, 8.);
+            for (size_t i = 0; i < kneePoints; ++i) {
+                const double r = static_cast<double>(i) / (kneePoints - i), u = r * r;
+                kneeTable[i] = static_cast<float>((1 + u) * std::pow(1 + std::pow(u, n), -1 / n));
+            }
+            kneeTable[kneePoints] = 1.f;
+        }
         float previous = 0.f, lowState = 0.f, clipBias = 0.f;
         // The profile's features: sag (own envelope moves the bias), biasEnv (control row 4 does), memory
         // (slow envelope plus row 5 hardens the clip), edge (gated slope texture).
@@ -356,6 +367,12 @@ void LitePlayer<Real, limits>::Layer::process(
     const float shape = std::clamp(clipShape, .25f, 8.f), gateThreshold = std::clamp(clipGateThreshold, .1f, 1.5f);
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f), texture = std::clamp(textureAmount, 0.f, 2.f);
     const float rest = clipBias + clipShift, restAbs = lite::smoothAbs(rest), leak = std::clamp(postClipLowLeak, 0.f, 1.f);
+    const float knee = std::clamp(clipKnee, .5f, 8.f);
+    const auto gain = [this](float u) {  // (1 + u^n)^(-1/n) = h(v) / (1 + u), h tabulated over v = sqrt(u) / (1 + sqrt(u))
+        const float r = std::sqrt(u), v = r / (1.f + r) * kneePoints;
+        const auto i = std::min(static_cast<size_t>(v), size_t{kneePoints - 1});
+        return (kneeTable[i] + (kneeTable[i + 1] - kneeTable[i]) * (v - static_cast<float>(i))) / (1.f + u);
+    };
     float last = previous, low = lowState, sagged = sagState;
     for (int frame = 0; frame < frames; ++frame) {
         const auto at = static_cast<size_t>(frame);
@@ -380,7 +397,8 @@ void LitePlayer<Real, limits>::Layer::process(
         const float dynamicShape = shape * std::max(.25f, hardness);
         if (edge)
             biased += edgeAmount * gate * std::tanh(edgeGain * slope);
-        const float clipped = biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs);
+        const float clipped = knee == 1.f ? biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs)
+                                          : biased * gain(dynamicShape * lite::smoothAbs(biased)) - rest * gain(dynamicShape * restAbs);
         const float restored = lite::onePole((spiked - clipped) * lowInputGain, lowAlpha, maxAlpha, low);
         samples[frame] = (clipped + leak * restored) * outputGain * clipLevel;
     }

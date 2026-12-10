@@ -143,27 +143,6 @@ inline bool rootTransferInto(const std::vector<ElemPort>& elements,
     for (int r = 0; r < K; ++r)
         inject(P + r, roots[r][0], roots[r][1], 1.0);
 
-    // Debug-only network dump (LIVEWDF_DEBUG_NET): the assembled conductance
-    // matrix plus the port tables that built it, so a singular transfer can be
-    // traced to the dependent rows and the elements that produced them.
-    if (std::getenv("LIVEWDF_DEBUG_NET")) {
-        std::printf("NETDUMP N=%d P=%d K=%d\n", N, P, K);
-        for (int j = 0; j < P; ++j)
-            std::printf("NETDUMP elem %2d a=%2d b=%2d g=%.9g\n", j, elements[j].a, elements[j].b, elements[j].g);
-        for (const auto& m : mutual)
-            std::printf("NETDUMP mutual pi=%d pj=%d g=%.9g\n", m.pi, m.pj, m.g);
-        for (const auto& v : vcvs)
-            std::printf("NETDUMP vcvs oa=%d ob=%d ia=%d ib=%d gm=%.9g\n", v.oa, v.ob, v.ia, v.ib, v.gm);
-        for (int r = 0; r < K; ++r)
-            std::printf("NETDUMP root %d a=%d b=%d\n", r, roots[r][0], roots[r][1]);
-        for (int i = 0; i < N; ++i) {
-            std::printf("NETDUMP yrow %2d:", i);
-            for (int j = 0; j < N; ++j)
-                std::printf(" %.9g", Y[i][j]);
-            std::printf("\n");
-        }
-    }
-
     if (factors)
         factors->orderSystem(Y, rhs);
     Dense yOriginal, rhsOriginal;

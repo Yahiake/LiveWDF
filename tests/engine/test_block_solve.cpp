@@ -715,12 +715,8 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
     }
 }
 
-TEST_CASE("two-stage cascade grid conduction convergence investigation", "[reproduce][grid]") {
+TEST_CASE("two-stage cascade grid conduction convergence", "[reproduce][grid]") {
     const wdf::Circuit circuit = lwdf_test::twoStageCascade();
-
-    std::printf("\n=== Two-Stage Cascade Grid Conduction Investigation ===\n");
-    std::printf("%-5s %-5s %-9s %-10s %-12s %-14s %-14s %-5s %-5s\n",
-                "Mode", "Smp", "Vin(V)", "Vgk2(V)", "Ig2(A)", "EngineResid", "TrueResid(V)", "Conv", "Cmt");
 
     for (int mode = 1; mode <= 4; ++mode) {
         CascadeAuditProbe probe(circuit, kFs);
@@ -749,13 +745,6 @@ TEST_CASE("two-stage cascade grid conduction convergence investigation", "[repro
             const double trueResid = probe.computePhysicalResidual(F, iAct);
             const double engResid = probe.lastResidual();
             const bool engConv = probe.lastConverged();
-            const double vgk2 = probe.rootVoltages()[5];
-            const double ig2 = iAct[5];
-
-            std::printf("%-5d %-5d %-9.2f %-10.4f %-12.4e %-14.4e %-14.4e %-5s %-5s\n",
-                        mode, n, sv[0], vgk2, ig2, engResid, trueResid,
-                        engConv ? "T" : "F", stateCommitted ? "Y" : "N");
-
             // Integrity assertions:
             // 1. Residual must never be NaN
             REQUIRE_FALSE(std::isnan(engResid));

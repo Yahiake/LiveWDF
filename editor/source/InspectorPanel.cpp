@@ -17,6 +17,21 @@ namespace livewdf::editor {
 
 namespace {
 
+std::vector<wdf::SchematicComponent>::iterator findById(std::vector<wdf::SchematicComponent>& parts,
+                                                        const std::string& id) {
+    return std::find_if(parts.begin(), parts.end(),
+                        [&](const wdf::SchematicComponent& c) { return c.id == id; });
+}
+
+/// Cut `order` down to those of `keys` it already holds, in the order of `keys`.
+void keepOnly(std::vector<std::string>& order, std::initializer_list<const char*> keys) {
+    std::vector<std::string> kept;
+    for (const std::string key : keys)
+        if (std::find(order.begin(), order.end(), key) != order.end())
+            kept.push_back(key);
+    order = std::move(kept);
+}
+
 enum AmpSection { bothModes = 1, powerAmpOnly, preampOnly };
 
 AmpSection ampSectionOf(const wdf::SchematicComponent& part) {
@@ -147,8 +162,7 @@ InspectorPanel::InspectorPanel() {
     addAndMakeVisible(removeButton_);
     removeButton_.onClick = [this] {
         if (!doc_ || id_.empty()) return;
-        auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                               [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+        auto it = findById(doc_->components, id_);
         if (it != doc_->components.end()) {
             doc_->components.erase(it);
             setTarget(doc_, "");
@@ -223,7 +237,22 @@ void InspectorPanel::rebuild() {
     // So every rebuild freed the button and then put the freed pointer back
     // into the panel.
     juce::OwnedArray<juce::Label> labels;
+    const auto addCaption = [&](const juce::String& text) {
+        auto* caption = labels.add(new juce::Label({}, text));
+        caption->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
+        caption->setFont(Fonts::semiBold(11.5f));
+        content_.addAndMakeVisible(caption);
+        return caption;
+    };
     juce::OwnedArray<juce::Component> editors;
+    const auto addField = [&](juce::TextEditor* field) {
+        field->setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xFF161A22));
+        field->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
+        field->setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());
+        field->setColour(juce::TextEditor::highlightColourId, glow::getColourElectrical().withAlpha(0.35f));
+        content_.addAndMakeVisible(field);
+        editors.add(field);
+    };
 
     addAndMakeVisible(removeButton_);
 
@@ -241,8 +270,7 @@ void InspectorPanel::rebuild() {
         return;
     }
 
-    auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                           [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+    auto it = findById(doc_->components, id_);
     if (it == doc_->components.end()) {
         labels_ = std::move(labels);
         editors_ = std::move(editors);
@@ -270,10 +298,7 @@ void InspectorPanel::rebuild() {
     const auto addInfoRow = [&](const juce::String& caption,
                                 const juce::String& value,
                                 const juce::String& tooltip) {
-        auto* lab = labels.add(new juce::Label({}, caption + ":"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption(caption + ":");
 
         auto* info = new juce::Label({}, value);
         info->setFont(Fonts::monoSemiBold(13.0f));
@@ -300,10 +325,7 @@ void InspectorPanel::rebuild() {
     {
         const bool netLabel = comp.type == "net_label";
         const char* key = netLabel ? "name" : "label";
-        auto* lab = labels.add(new juce::Label({}, netLabel ? "Name:" : "Label:"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption(netLabel ? "Name:" : "Label:");
 
         auto* ed = new juce::TextEditor();
         ed->setFont(Fonts::monoSemiBold(13.5f));
@@ -317,15 +339,7 @@ void InspectorPanel::rebuild() {
         ed->setTooltip(netLabel
             ? "Case-sensitive net name. Ground, in, and out are reserved."
             : "The name shown on the sheet. Blank uses the part id.");
-        ed->setColour(juce::TextEditor::backgroundColourId,
-                      juce::Colour(0xFF161A22));
-        ed->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
-        ed->setColour(juce::TextEditor::outlineColourId,
-                      glow::getColourBorder());
-        ed->setColour(juce::TextEditor::highlightColourId,
-                      glow::getColourElectrical().withAlpha(0.35f));
-        content_.addAndMakeVisible(ed);
-        editors.add(ed);
+        addField(ed);
 
         ed->onReturnKey = [this, ed, key] { commitEdit(key, ed->getText()); };
         ed->onFocusLost = [this, ed, key] { commitEdit(key, ed->getText()); };
@@ -380,10 +394,7 @@ void InspectorPanel::rebuild() {
         if (comp.type == "switch_res" && (key == "select" || key == "throws"))
             continue;
 
-        auto* lab = labels.add(new juce::Label({}, propertyLabel(key) + ":"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption(propertyLabel(key) + ":");
 
         // A property with a fixed list of choices -- a device name, a taper --
         // gets a **picker**, not a text box. The list is the point: the user
@@ -457,12 +468,7 @@ void InspectorPanel::rebuild() {
                 ed->setTooltip("Display label only. Which net this source feeds is "
                                "decided by the drawing: the wire drawn to its pin. "
                                "A DC rail's voltage is between that net and ground.");
-            ed->setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xFF161A22));
-            ed->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
-            ed->setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());
-            ed->setColour(juce::TextEditor::highlightColourId, glow::getColourElectrical().withAlpha(0.35f));
-            content_.addAndMakeVisible(ed);
-            editors.add(ed);
+            addField(ed);
 
             const std::string captured = key;
             ed->onFocusLost = [ed, this, captured] { commitEdit(captured, ed->getText()); };
@@ -529,14 +535,7 @@ void InspectorPanel::rebuild() {
     // is not. Older saved files may say just `Manual`, so recognize both spellings.
     if (comp.type == "transformer" || comp.type == "transformer_ct") {
         if (!transformerCardIsManual(comp)) {
-            std::vector<std::string> visible;
-            for (const std::string& key : {"turnsPrimary", "turnsSecondary", "Lm", "leakage",
-                                           "dcrPrimary", "dcrSecondary", "cp", "rc"}) {
-                if ((key == "turnsPrimary" || key == "turnsSecondary") &&
-                    std::find(order.begin(), order.end(), key) != order.end())
-                    visible.push_back(key);
-            }
-            order = std::move(visible);
+            keepOnly(order, {"turnsPrimary", "turnsSecondary"});
         }
     }
 
@@ -548,11 +547,7 @@ void InspectorPanel::rebuild() {
     // are read and kept so the file round-trips), but they are not offered here,
     // because a row the engine ignores is a control that does nothing.
     if (comp.type == "bjt") {
-        std::vector<std::string> em;
-        for (const std::string& key : {"is", "bf", "br", "nf", "nr"})
-            if (std::find(order.begin(), order.end(), key) != order.end())
-                em.push_back(key);
-        order = std::move(em);
+        keepOnly(order, {"is", "bf", "br", "nf", "nr"});
     }
 
     // **A triode offers its three quadric coefficients only when Custom.**
@@ -560,15 +555,10 @@ void InspectorPanel::rebuild() {
     // When "Custom" is chosen, the user provides kP2, kPg, kP.
     if (comp.type == "triode") {
         const std::string model = wdf::componentProperty(comp, "model", "12AX7");
-        if (model == "Custom") {
-            std::vector<std::string> quadric;
-            for (const std::string& key : {"kp2", "kpg", "kp"})
-                if (std::find(order.begin(), order.end(), key) != order.end())
-                    quadric.push_back(key);
-            order = std::move(quadric);
-        } else {
+        if (model == "Custom")
+            keepOnly(order, {"kp2", "kpg", "kp"});
+        else
             order.clear();
-        }
     }
 
     // **A pentode offers its Koren parameters only when Custom.**
@@ -576,16 +566,11 @@ void InspectorPanel::rebuild() {
     // When "Custom" is chosen, the user provides the 11 law parameters.
     if (comp.type == "pentode") {
         const std::string model = wdf::componentProperty(comp, "model", "EL34");
-        if (model == "Custom") {
-            std::vector<std::string> koren;
-            for (const std::string& key : {"mu", "ex", "kg1", "kg2", "kp", "kvb",
-                                            "vg2", "vmax", "count", "gridis", "gridvt"})
-                if (std::find(order.begin(), order.end(), key) != order.end())
-                    koren.push_back(key);
-            order = std::move(koren);
-        } else {
+        if (model == "Custom")
+            keepOnly(order, {"mu", "ex", "kg1", "kg2", "kp", "kvb",
+                             "vg2", "vmax", "count", "gridis", "gridvt"});
+        else
             order.clear();
-        }
     }
 
 
@@ -594,10 +579,7 @@ void InspectorPanel::rebuild() {
 
     for (const auto& key : order) {
         const auto caption = key == "preampFullScaleVolts" ? "Preamp output full scale (V)" : valueKeyLabel(key);
-        auto* lab = labels.add(new juce::Label({}, juce::String(caption) + ":"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption(juce::String(caption) + ":");
         auto* ed = new juce::TextEditor();
         ed->setFont(Fonts::monoSemiBold(13.5f));
 
@@ -623,12 +605,7 @@ void InspectorPanel::rebuild() {
                                             : formatValue(raw, "")),
                     false);
         ed->setSelectAllWhenFocused(true);
-        ed->setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xFF161A22));
-        ed->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
-        ed->setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());
-        ed->setColour(juce::TextEditor::highlightColourId, glow::getColourElectrical().withAlpha(0.35f));
-        content_.addAndMakeVisible(ed);
-        editors.add(ed);
+        addField(ed);
 
         // Capture the key by value: the vector is rebuilt often, and a dangling
         // reference here would write to the wrong field after an edit.
@@ -686,10 +663,7 @@ void InspectorPanel::rebuild() {
         const int throws = wdf::switchResThrowCount(comp);
         const int position = wdf::switchResPosition(comp);
 
-        auto* throwsLabel = labels.add(new juce::Label({}, "Throws:"));
-        throwsLabel->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        throwsLabel->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(throwsLabel);
+        addCaption("Throws:");
 
         auto* throwsBox = new juce::ComboBox();
         stylePicker(*throwsBox);
@@ -701,10 +675,7 @@ void InspectorPanel::rebuild() {
         editors.add(throwsBox);
         ++row;
 
-        auto* lab = labels.add(new juce::Label({}, "Position:"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption("Position:");
 
         if (throws == 2) {
             const bool throwB = position == 1;
@@ -742,10 +713,7 @@ void InspectorPanel::rebuild() {
     }
 
     const auto addSplitPicker = [&](const juce::String& caption, const juce::String& tooltip) {
-        auto* label = labels.add(new juce::Label({}, caption + ":"));
-        label->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        label->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(label);
+        addCaption(caption + ":");
         auto* box = new juce::ComboBox();
         stylePicker(*box);
         box->setTooltip(tooltip);
@@ -888,8 +856,7 @@ void InspectorPanel::quickValueEdit(const juce::String& text) {
     if (!doc_ || id_.empty())
         return;
 
-    auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                           [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+    auto it = findById(doc_->components, id_);
     if (it == doc_->components.end())
         return;
 
@@ -906,8 +873,7 @@ void InspectorPanel::quickValueEdit(const juce::String& text) {
 
 void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::String& text) {
     if (!doc_ || id_.empty()) return;
-    auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                           [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+    auto it = findById(doc_->components, id_);
     if (it == doc_->components.end()) return;
 
     // Decide value vs property by asking which map already has the key; this

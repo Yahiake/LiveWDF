@@ -6,50 +6,35 @@
 #include "ElementAccess.h"
 #include "gui/Fonts.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace livewdf::editor {
 
 namespace {
 
-/// The first combo box anywhere under `root`. The inspector's rows live inside a
-/// viewport now, so they are grandchildren of the panel rather than children.
-juce::ComboBox* findFirstPicker(juce::Component& root) {
+/// The first `T` under `root` that `matches`, searched depth first through the
+/// window's tree. The self-test drives the control the user sees rather than a
+/// private method beside it, and the inspector's rows live inside a viewport,
+/// so they are grandchildren of the panel rather than children.
+template <typename T, typename Match>
+T* findFirst(juce::Component& root, const Match& matches) {
     for (auto* child : root.getChildren()) {
-        if (auto* box = dynamic_cast<juce::ComboBox*>(child))
-            return box;
-
-        if (auto* nested = findFirstPicker(*child))
+        if (auto* found = dynamic_cast<T*>(child); found != nullptr && matches(*found))
+            return found;
+        if (auto* nested = findFirst<T>(*child, matches))
             return nested;
     }
     return nullptr;
 }
 
-/// The button with this text, found in the window's tree. The self-test drives
-/// the control the user sees rather than a private method beside it.
 juce::Button* findButton(juce::Component& root, const juce::String& text) {
-    for (auto* child : root.getChildren()) {
-        if (auto* button = dynamic_cast<juce::Button*>(child))
-            if (button->getButtonText() == text)
-                return button;
-
-        if (auto* nested = findButton(*child, text))
-            return nested;
-    }
-    return nullptr;
+    return findFirst<juce::Button>(root, [&](juce::Button& b) { return b.getButtonText() == text; });
 }
 
 /// The same, for a button whose label carries a count ("Messages 3").
 juce::Button* findButtonStartingWith(juce::Component& root, const juce::String& prefix) {
-    for (auto* child : root.getChildren()) {
-        if (auto* button = dynamic_cast<juce::Button*>(child))
-            if (button->getButtonText().startsWith(prefix))
-                return button;
-
-        if (auto* nested = findButtonStartingWith(*child, prefix))
-            return nested;
-    }
-    return nullptr;
+    return findFirst<juce::Button>(root, [&](juce::Button& b) { return b.getButtonText().startsWith(prefix); });
 }
 
 /// A mouse event built the way JUCE 9 wants one: from a real source, aimed at
@@ -61,6 +46,22 @@ juce::MouseEvent makeGestureEvent(const juce::MouseInputSource& source, juce::Co
     return juce::MouseEvent(source, position, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                             &target, &target, juce::Time::getCurrentTime(), position,
                             juce::Time::getCurrentTime(), 1, false);
+}
+
+/// A left-button press at `from`, dragged to `to` when that is elsewhere, and
+/// released there. False when there is no mouse source to build it from.
+bool leftGesture(juce::Component& target, juce::Point<float> from, juce::Point<float> to) {
+    const auto& sources = juce::Desktop::getInstance().getMouseSources();
+    if (sources.isEmpty())
+        return false;
+
+    const auto& source = sources.getReference(0);
+    const juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier;
+    target.mouseDown(makeGestureEvent(source, target, from, mods));
+    if (to != from)
+        target.mouseDrag(makeGestureEvent(source, target, to, mods));
+    target.mouseUp(makeGestureEvent(source, target, to, mods));
+    return true;
 }
 
 }  // namespace
@@ -105,10 +106,7 @@ bool EditorWindow::selfTestSelectPart(const juce::String& type) {
     // The event is built from the *real* mouse source, because JUCE 9's
     // `MouseEvent` is built around one and a made-up source is not the same
     // thing the user has.
-    const auto& sources = juce::Desktop::getInstance().getMouseSources();
-    if (sources.isEmpty())
-        return false;
-
+    //
     // Placing a part leaves the Place tool armed -- that is deliberate, so a
     // row of resistors is one gesture. A *click* with the Place tool armed
     // places another part rather than selecting, so the tool goes back to Select
@@ -121,8 +119,6 @@ bool EditorWindow::selfTestSelectPart(const juce::String& type) {
 
         const auto centre = editor.partCentrePixel(part);
 
-        const juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier;
-
         // **Say what the click found.** A self-test that only says "failed"
         // makes the reader guess; one that says "the click found nothing" says
         // the hit test is wrong, and one that says "the click found it but
@@ -133,18 +129,8 @@ bool EditorWindow::selfTestSelectPart(const juce::String& type) {
             return false;
         }
 
-        const auto source = sources.getReference(0);
-
-        editor.mouseDown(juce::MouseEvent(source, centre, mods,
-                                          1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                          &editor, &editor,
-                                          juce::Time::getCurrentTime(), centre,
-                                          juce::Time::getCurrentTime(), 1, false));
-        editor.mouseUp(juce::MouseEvent(source, centre, mods,
-                                        1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                        &editor, &editor,
-                                        juce::Time::getCurrentTime(), centre,
-                                        juce::Time::getCurrentTime(), 1, false));
+        if (!leftGesture(editor, centre, centre))
+            return false;
 
         if (editor.selectedPartId() != part.id) {
             selfTestNote_ = "the click hit '" + part.id + "' but the selection is '"
@@ -193,24 +179,13 @@ bool EditorWindow::selfTestSelectWire() {
     // **A real click**, on the middle of a wire. The event is built from the
     // real mouse source, because JUCE 9's `MouseEvent` is built around one and
     // a made-up source is not the same thing the user has.
-    const auto& sources = juce::Desktop::getInstance().getMouseSources();
-    if (sources.isEmpty())
-        return false;
-
     const auto& w = wires.front();
     const auto middle = editor.gridToPixel((w.ax + w.bx) / 2, (w.ay + w.by) / 2);
 
     editor.setTool(SchematicEditor::Tool::Select);
 
-    const auto& source = sources.getReference(0);
-    const juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier;
-
-    editor.mouseDown(juce::MouseEvent(source, middle, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                      &editor, &editor, juce::Time::getCurrentTime(), middle,
-                                      juce::Time::getCurrentTime(), 1, false));
-    editor.mouseUp(juce::MouseEvent(source, middle, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                    &editor, &editor, juce::Time::getCurrentTime(), middle,
-                                    juce::Time::getCurrentTime(), 1, false));
+    if (!leftGesture(editor, middle, middle))
+        return false;
 
     // **The wire is what got selected** -- and no part.
     //
@@ -237,12 +212,9 @@ bool EditorWindow::selfTestMissPart() {
 
     // A resistor: a narrow symbol, so "beside it" is somewhere a click can
     // land without being on it.
-    const wdf::SchematicComponent* resistor = nullptr;
-    for (const auto& part : editor.schematic().getParts())
-        if (part.type == "res") {
-            resistor = &part;
-            break;
-        }
+    const auto& parts = editor.schematic().getParts();
+    const auto resistorIt = std::find_if(parts.begin(), parts.end(), [](const auto& part) { return part.type == "res"; });
+    const wdf::SchematicComponent* resistor = resistorIt == parts.end() ? nullptr : &*resistorIt;
 
     if (resistor == nullptr) {
         selfTestNote_ = "the sheet has no resistor to click beside";
@@ -274,21 +246,10 @@ bool EditorWindow::selfTestMissPart() {
         return false;
     }
 
-    const auto& sources = juce::Desktop::getInstance().getMouseSources();
-    if (sources.isEmpty())
-        return false;
-
     editor.setTool(SchematicEditor::Tool::Select);
 
-    const auto& source = sources.getReference(0);
-    const juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier;
-
-    editor.mouseDown(juce::MouseEvent(source, beside, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                      &editor, &editor, juce::Time::getCurrentTime(), beside,
-                                      juce::Time::getCurrentTime(), 1, false));
-    editor.mouseUp(juce::MouseEvent(source, beside, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                    &editor, &editor, juce::Time::getCurrentTime(), beside,
-                                    juce::Time::getCurrentTime(), 1, false));
+    if (!leftGesture(editor, beside, beside))
+        return false;
 
     // **Nothing is selected.** A part used to claim a whole grid square of
     // space around itself, so clicking near one grabbed it.
@@ -305,21 +266,14 @@ bool EditorWindow::selfTestDragPart() {
     auto& editor = content_.editor();
 
     // A resistor: a narrow symbol, easy to grab in the middle.
-    const wdf::SchematicComponent* resistor = nullptr;
-    for (const auto& part : editor.schematic().getParts())
-        if (part.type == "res") {
-            resistor = &part;
-            break;
-        }
+    const auto& parts = editor.schematic().getParts();
+    const auto resistorIt = std::find_if(parts.begin(), parts.end(), [](const auto& part) { return part.type == "res"; });
+    const wdf::SchematicComponent* resistor = resistorIt == parts.end() ? nullptr : &*resistorIt;
 
     if (resistor == nullptr) {
         selfTestNote_ = "the sheet has no resistor to drag";
         return false;
     }
-
-    const auto& sources = juce::Desktop::getInstance().getMouseSources();
-    if (sources.isEmpty())
-        return false;
 
     editor.setTool(SchematicEditor::Tool::Select);
 
@@ -334,18 +288,8 @@ bool EditorWindow::selfTestDragPart() {
         static_cast<int>(std::lround(resistor->visual.x)),
         static_cast<int>(std::lround(resistor->visual.y)) + 3);
 
-    const auto& source = sources.getReference(0);
-    const juce::ModifierKeys mods = juce::ModifierKeys::leftButtonModifier;
-
-    editor.mouseDown(juce::MouseEvent(source, centre, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                      &editor, &editor, juce::Time::getCurrentTime(), centre,
-                                      juce::Time::getCurrentTime(), 1, false));
-    editor.mouseDrag(juce::MouseEvent(source, target, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                      &editor, &editor, juce::Time::getCurrentTime(), target,
-                                      juce::Time::getCurrentTime(), 1, false));
-    editor.mouseUp(juce::MouseEvent(source, target, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                                   &editor, &editor, juce::Time::getCurrentTime(), target,
-                                   juce::Time::getCurrentTime(), 1, false));
+    if (!leftGesture(editor, centre, target))
+        return false;
 
     // **The part moved** ...
     const auto moved = editor.schematic().getParts();
@@ -491,7 +435,7 @@ bool EditorWindow::selfTestChangeFirstChoice(const juce::String& type) {
 
     // The picker's own control, found the way anything else would find it: in
     // the inspector's tree (the rows scroll inside a viewport).
-    juce::ComboBox* box = findFirstPicker(inspector);
+    juce::ComboBox* box = findFirst<juce::ComboBox>(inspector, [](juce::ComboBox&) { return true; });
 
     if (box == nullptr) {
         selfTestNote_ = "the inspector has no picker for a " + type;

@@ -527,7 +527,7 @@ def held_mode(kind, pool, envfile, path):
         d = json.load(open(path)); clip = [l["knob_clip"]["knob"] for l in d["layers"] if "knob_clip" in l]
         env.update({"KFIR_KNOBS": ",".join(map(str, l["kfir_knobs"])) for l in d["layers"] if l.get("kfir_knobs")})
         env.update(SHAPE_ROWS=",".join(["K"] * bool(clip) + ["B2"] * ("skip" in d)), GAIN_KNOB=str((clip or [d.get("skip", {}).get("knob", 1)])[0]),
-                   KNOB_WARP="1" if d.get("knob_warp") else "", LEVEL_ZERO=",".join(map(str, d.get("zero_knobs", []))),
+                   KNOB_WARP="1" if d.get("knob_warp") else "", CURVE_POINTS=str(len(d["knobs"][0]["curve"]) if d.get("knobs") else 5), LEVEL_ZERO=",".join(map(str, d.get("zero_knobs", []))),
                    LITE_SPECS=",".join(map(str, range(max(len(l["biquad_sections"]) for l in d["layers"])))))  # specs 3 and 4 share bounds, so the first n load any shape
         env.update({"LITE_TAPS": str(d["kernel_size"])} if "kernel_size" in d else {})
     os.environ.update({k: v for k, v in env.items() if k not in ("KFIR_TIE", "START")})

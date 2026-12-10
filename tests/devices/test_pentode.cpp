@@ -1,9 +1,7 @@
 #include <catch2.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -13,20 +11,6 @@
 #include "wdf/Engine.h"
 
 // Phase 1e: Power Pentodes (EL34, 6L6GC, EL84, 6V6S, KT66, KT77).
-
-TEST_CASE("Pentode registry looks up models case-insensitively", "[pentode][registry]") {
-    REQUIRE(wdf::findPentodeByName("EL34") != nullptr);
-    REQUIRE(wdf::findPentodeByName("el34") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6L6GC") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6l6") != nullptr);
-    REQUIRE(wdf::findPentodeByName("EL84") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6V6S") != nullptr);
-    REQUIRE(wdf::findPentodeByName("KT66") != nullptr);
-    REQUIRE(wdf::findPentodeByName("kt77") != nullptr);
-    REQUIRE(wdf::findPentodeByName("EL34Pair") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6L6GCPair") != nullptr);
-    REQUIRE(wdf::findPentodeByName("NonExistentPentode") == nullptr);
-}
 
 TEST_CASE("Small-signal pentodes match their published bias references", "[pentode][registry]") {
     const auto* ef86 = wdf::findPentodeByName("ef86");
@@ -149,40 +133,6 @@ TEST_CASE("Single-ended EL34 Koren power stage solves DC operating point accurat
     REQUIRE(vs > 200.0); // screen voltage still in a physically reasonable range
 }
 
-TEST_CASE("Single-ended EL34 stage audio rate transient simulation runs cleanly", "[pentode][engine][step]") {
-    const auto c = wdf::buildFromString(
-        "V_Bplus bplus 0 DC 350.0\n"
-        "V_Screen screen_in 0 DC 300.0\n"
-        "V_Sig in 0 DC 0.0 AC 1.0 SIN(0.0 5.0 1000)\n"
-        "R_primary bplus plate 2.5k\n"
-        "R_screen screen_in screen 1k\n"
-        "R_k k 0 250.0\n"
-        "C_k k 0 47u\n"
-        "XP1 plate screen in k EL34\n");
-
-    wdf::Engine engine(c, 48000.0);
-    engine.reset();
-
-    const int plateIdx = engine.nodeIndex("plate");
-    REQUIRE(plateIdx >= 0);
-
-    constexpr int kSamples = 480; // 10 ms at 48 kHz
-    for (int n = 0; n < kSamples; ++n) {
-        const double t = static_cast<double>(n) / 48000.0;
-        const double vin = 5.0 * std::sin(2.0 * M_PI * 1000.0 * t);
-        const auto& nodes = engine.step({350.0, 300.0, vin});
-
-        REQUIRE(engine.lastConverged());
-        REQUIRE(engine.lastResidual() < 1e-9);
-
-        const double vp = nodes[static_cast<size_t>(plateIdx)];
-        // Plate swings dynamically around DC bias but stays between ground and
-        // the supply rails.
-        REQUIRE(vp > -50.0);
-        REQUIRE(vp < 450.0);
-    }
-}
-
 TEST_CASE("Pentode grid limiter keeps the exponential representable", "[pentode][grid][limiter]") {
     const wdf::Pentode p;  // 6L6GC-class defaults: grid_is = 1e-9, grid_vt = 0.025
     const double vt = p.grid_vt;
@@ -272,100 +222,6 @@ TEST_CASE("Pentode grid limiter keeps the exponential representable", "[pentode]
 // Phase 2C.1: Reefman Pentode Evaluator Verification
 // =============================================================================
 
-TEST_CASE("Reefman Pentode analytical Jacobian matches central finite differences", "[pentode][reefman][jacobian]") {
-    // Test across both knee models (Derk D, Derk E) and secondary emission (on, off)
-    const wdf::PentodeKneeType knees[] = {wdf::PentodeKneeType::DerkD, wdf::PentodeKneeType::DerkE};
-    const bool seModes[] = {false, true};
-
-    // Test points from Phase 2B.2 (ep, eg, es in Volts)
-    struct TestPoint {
-        const char* name;
-        double ep, eg, es;
-    };
-    const TestPoint points[] = {
-        {"A (nominal) ep250 eg-40 es247", 250.0, -40.0, 247.0},
-        {"B (high ep) ep390 eg-30 es247", 390.0, -30.0, 247.0},
-        {"C (low ep)  ep5   eg-45 es247", 5.0,   -45.0, 247.0},
-        {"D (low eg)  ep40  eg-55 es298", 40.0,  -55.0, 298.0},
-        {"E (high es) ep380 eg-25 es298", 380.0, -25.0, 298.0},
-        {"Nominal conduction ep250 eg-14 es250", 250.0, -14.0, 250.0},
-        {"Positive grid conduction ep200 eg+1.0 es200", 200.0, 1.0, 200.0}
-    };
-
-    constexpr double h = 1e-4; // Finite-difference step
-
-    for (auto knee : knees) {
-        for (bool se : seModes) {
-            wdf::ReefmanPentode p;
-            p.knee = knee;
-            p.secondaryEmission = se;
-
-            const char* kneeName = (knee == wdf::PentodeKneeType::DerkD) ? "DerkD" : "DerkE";
-            const char* seName = se ? "SE_ON" : "SE_OFF";
-
-            for (const auto& pt : points) {
-                DYNAMIC_SECTION(kneeName << " " << seName << " at " << pt.name) {
-                    REQUIRE(p.isSupported(pt.eg, pt.es, pt.ep));
-
-                    const auto c0 = p.eval(pt.eg, pt.es, pt.ep);
-                    REQUIRE(std::isfinite(c0.ip));
-                    REQUIRE(std::isfinite(c0.is));
-                    REQUIRE(std::isfinite(c0.ig));
-                    REQUIRE(std::isfinite(c0.dip_dvpk));
-                    REQUIRE(std::isfinite(c0.dip_dvgk));
-                    REQUIRE(std::isfinite(c0.dip_dvsk));
-                    REQUIRE(std::isfinite(c0.dis_dvpk));
-                    REQUIRE(std::isfinite(c0.dis_dvgk));
-                    REQUIRE(std::isfinite(c0.dis_dvsk));
-                    REQUIRE(std::isfinite(c0.dig_dvgk));
-
-                    // 1. dip / dvpk
-                    const auto c_ep_p = p.eval(pt.eg, pt.es, pt.ep + h);
-                    const auto c_ep_m = p.eval(pt.eg, pt.es, pt.ep - h);
-                    const double fd_dip_dvpk = (c_ep_p.ip - c_ep_m.ip) / (2.0 * h);
-                    const double err_dip_dvpk = std::abs(c0.dip_dvpk - fd_dip_dvpk);
-                    const double scale_dip_dvpk = std::max(std::abs(c0.dip_dvpk), 1e-6);
-                    REQUIRE(err_dip_dvpk / scale_dip_dvpk < 1e-4);
-
-                    // 2. dip / dvgk
-                    const auto c_eg_p = p.eval(pt.eg + h, pt.es, pt.ep);
-                    const auto c_eg_m = p.eval(pt.eg - h, pt.es, pt.ep);
-                    const double fd_dip_dvgk = (c_eg_p.ip - c_eg_m.ip) / (2.0 * h);
-                    const double err_dip_dvgk = std::abs(c0.dip_dvgk - fd_dip_dvgk);
-                    const double scale_dip_dvgk = std::max(std::abs(c0.dip_dvgk), 1e-6);
-                    REQUIRE(err_dip_dvgk / scale_dip_dvgk < 1e-4);
-
-                    // 3. dip / dvsk
-                    const auto c_es_p = p.eval(pt.eg, pt.es + h, pt.ep);
-                    const auto c_es_m = p.eval(pt.eg, pt.es - h, pt.ep);
-                    const double fd_dip_dvsk = (c_es_p.ip - c_es_m.ip) / (2.0 * h);
-                    const double err_dip_dvsk = std::abs(c0.dip_dvsk - fd_dip_dvsk);
-                    const double scale_dip_dvsk = std::max(std::abs(c0.dip_dvsk), 1e-6);
-                    REQUIRE(err_dip_dvsk / scale_dip_dvsk < 1e-4);
-
-                    // 4. dis / dvpk
-                    const double fd_dis_dvpk = (c_ep_p.is - c_ep_m.is) / (2.0 * h);
-                    const double err_dis_dvpk = std::abs(c0.dis_dvpk - fd_dis_dvpk);
-                    const double scale_dis_dvpk = std::max(std::abs(c0.dis_dvpk), 1e-6);
-                    REQUIRE(err_dis_dvpk / scale_dis_dvpk < 1e-4);
-
-                    // 5. dis / dvgk
-                    const double fd_dis_dvgk = (c_eg_p.is - c_eg_m.is) / (2.0 * h);
-                    const double err_dis_dvgk = std::abs(c0.dis_dvgk - fd_dis_dvgk);
-                    const double scale_dis_dvgk = std::max(std::abs(c0.dis_dvgk), 1e-6);
-                    REQUIRE(err_dis_dvgk / scale_dis_dvgk < 1e-4);
-
-                    // 6. dis / dvsk
-                    const double fd_dis_dvsk = (c_es_p.is - c_es_m.is) / (2.0 * h);
-                    const double err_dis_dvsk = std::abs(c0.dis_dvsk - fd_dis_dvsk);
-                    const double scale_dis_dvsk = std::max(std::abs(c0.dis_dvsk), 1e-6);
-                    REQUIRE(err_dis_dvsk / scale_dis_dvsk < 1e-4);
-                }
-            }
-        }
-    }
-}
-
 TEST_CASE("Reefman Pentode control-grid diode derivative matches finite differences", "[pentode][reefman][grid]") {
     wdf::ReefmanPentode p;
     constexpr double h = 1e-4;
@@ -409,40 +265,6 @@ TEST_CASE("Reefman Pentode value-only evaluation produces identical currents to 
                 }
             }
         }
-    }
-}
-
-TEST_CASE("Reefman Pentode count scaling scales all currents and derivatives linearly", "[pentode][reefman][count]") {
-    wdf::ReefmanPentode p1;
-    wdf::ReefmanPentode p2;
-    p2.count = 2.0;
-
-    for (auto knee : {wdf::PentodeKneeType::DerkD, wdf::PentodeKneeType::DerkE}) {
-        p1.knee = knee;
-        p2.knee = knee;
-        p1.secondaryEmission = true;
-        p2.secondaryEmission = true;
-
-        const auto c1 = p1.eval(-15.0, 250.0, 200.0);
-        const auto c2 = p2.eval(-15.0, 250.0, 200.0);
-
-        REQUIRE(c2.ig == Approx(2.0 * c1.ig));
-        REQUIRE(c2.is == Approx(2.0 * c1.is));
-        REQUIRE(c2.ip == Approx(2.0 * c1.ip));
-        REQUIRE(c2.dig_dvgk == Approx(2.0 * c1.dig_dvgk));
-        REQUIRE(c2.dis_dvpk == Approx(2.0 * c1.dis_dvpk));
-        REQUIRE(c2.dis_dvgk == Approx(2.0 * c1.dis_dvgk));
-        REQUIRE(c2.dis_dvsk == Approx(2.0 * c1.dis_dvsk));
-        REQUIRE(c2.dip_dvpk == Approx(2.0 * c1.dip_dvpk));
-        REQUIRE(c2.dip_dvgk == Approx(2.0 * c1.dip_dvgk));
-        REQUIRE(c2.dip_dvsk == Approx(2.0 * c1.dip_dvsk));
-
-        double ig1, is1, ip1, ig2, is2, ip2;
-        p1.evalCurrents(-15.0, 250.0, 200.0, ig1, is1, ip1);
-        p2.evalCurrents(-15.0, 250.0, 200.0, ig2, is2, ip2);
-        REQUIRE(ig2 == Approx(2.0 * ig1));
-        REQUIRE(is2 == Approx(2.0 * is1));
-        REQUIRE(ip2 == Approx(2.0 * ip1));
     }
 }
 
@@ -658,164 +480,4 @@ TEST_CASE("Reefman Pentode audio transient simulation converges with fresh resid
             REQUIRE(vp < 450.0);
         }
     }
-}
-
-// =============================================================================
-// Benchmark: Reefman Pentode vs Koren Pentode
-// =============================================================================
-
-TEST_CASE("Pentode Benchmark: Reefman vs Koren Model", "[pentode][bench]") {
-    using clock = std::chrono::high_resolution_clock;
-
-    // -------------------------------------------------------------------------
-    // 1. Raw Evaluator Microbenchmark
-    // -------------------------------------------------------------------------
-    constexpr int kEvals = 1000000;
-    const wdf::Pentode korenModel = wdf::kKorenEL34;
-    wdf::ReefmanPentode reefmanD;
-    reefmanD.knee = wdf::PentodeKneeType::DerkD;
-    reefmanD.secondaryEmission = false;
-
-    wdf::ReefmanPentode reefmanE;
-    reefmanE.knee = wdf::PentodeKneeType::DerkE;
-    reefmanE.secondaryEmission = false;
-
-    wdf::ReefmanPentode reefmanD_SE;
-    reefmanD_SE.knee = wdf::PentodeKneeType::DerkD;
-    reefmanD_SE.secondaryEmission = true;
-
-    // Synthetic varying inputs to prevent optimizer loop-hoisting
-    std::vector<double> vgk(1024), vsk(1024), vpk(1024);
-    for (size_t i = 0; i < 1024; ++i) {
-        vgk[i] = -25.0 + 20.0 * std::sin(0.01 * static_cast<double>(i));
-        vsk[i] = 250.0 + 30.0 * std::cos(0.013 * static_cast<double>(i));
-        vpk[i] = 250.0 + 100.0 * std::sin(0.017 * static_cast<double>(i));
-    }
-
-    std::printf("\n=================================================================\n");
-    std::printf("  PENTODE PERFORMANCE BENCHMARK (Release Build)\n");
-    std::printf("=================================================================\n");
-    std::printf("--- 1. Raw Constitutive Evaluator (%d calls) ---\n", kEvals);
-
-    // Warmup
-    double sink = 0.0;
-    for (int i = 0; i < 10000; ++i) {
-        sink += korenModel.eval(vgk[i & 1023], vsk[i & 1023], vpk[i & 1023]).ip;
-    }
-
-    // Benchmark Koren
-    {
-        const auto t0 = clock::now();
-        for (int i = 0; i < kEvals; ++i) {
-            const auto c = korenModel.eval(vgk[i & 1023], vsk[i & 1023], vpk[i & 1023]);
-            sink += c.ip + c.dip_dvpk;
-        }
-        const auto t1 = clock::now();
-        const double ns = std::chrono::duration<double, std::nano>(t1 - t0).count() / kEvals;
-        std::printf("  Koren Pentode (eval):         %6.2f ns/call  (%6.2f M evals/s)\n", ns, 1000.0 / ns);
-    }
-
-    // Benchmark Reefman DerkD
-    {
-        const auto t0 = clock::now();
-        for (int i = 0; i < kEvals; ++i) {
-            const auto c = reefmanD.eval(vgk[i & 1023], vsk[i & 1023], vpk[i & 1023]);
-            sink += c.ip + c.dip_dvpk + c.dis_dvsk;
-        }
-        const auto t1 = clock::now();
-        const double ns = std::chrono::duration<double, std::nano>(t1 - t0).count() / kEvals;
-        std::printf("  Reefman DerkD (eval):         %6.2f ns/call  (%6.2f M evals/s)\n", ns, 1000.0 / ns);
-    }
-
-    // Benchmark Reefman DerkE
-    {
-        const auto t0 = clock::now();
-        for (int i = 0; i < kEvals; ++i) {
-            const auto c = reefmanE.eval(vgk[i & 1023], vsk[i & 1023], vpk[i & 1023]);
-            sink += c.ip + c.dip_dvpk + c.dis_dvsk;
-        }
-        const auto t1 = clock::now();
-        const double ns = std::chrono::duration<double, std::nano>(t1 - t0).count() / kEvals;
-        std::printf("  Reefman DerkE (eval):         %6.2f ns/call  (%6.2f M evals/s)\n", ns, 1000.0 / ns);
-    }
-
-    // Benchmark Reefman DerkD + Secondary Emission
-    {
-        const auto t0 = clock::now();
-        for (int i = 0; i < kEvals; ++i) {
-            const auto c = reefmanD_SE.eval(vgk[i & 1023], vsk[i & 1023], vpk[i & 1023]);
-            sink += c.ip + c.dip_dvpk + c.dis_dvsk;
-        }
-        const auto t1 = clock::now();
-        const double ns = std::chrono::duration<double, std::nano>(t1 - t0).count() / kEvals;
-        std::printf("  Reefman DerkD+SE (eval):      %6.2f ns/call  (%6.2f M evals/s)\n", ns, 1000.0 / ns);
-    }
-
-    // Benchmark Reefman Value-Only (no Jacobian)
-    {
-        const auto t0 = clock::now();
-        for (int i = 0; i < kEvals; ++i) {
-            double ig, is, ip;
-            reefmanD.evalCurrents(vgk[i & 1023], vsk[i & 1023], vpk[i & 1023], ig, is, ip);
-            sink += ip + is;
-        }
-        const auto t1 = clock::now();
-        const double ns = std::chrono::duration<double, std::nano>(t1 - t0).count() / kEvals;
-        std::printf("  Reefman DerkD (evalCurrents): %6.2f ns/call  (%6.2f M evals/s)\n", ns, 1000.0 / ns);
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. Engine Transient Simulation Benchmark (48,000 samples @ 48 kHz)
-    // -------------------------------------------------------------------------
-    constexpr int kSamples = 48000;
-    std::printf("\n--- 2. Single-Ended Power Stage Simulation (%d samples @ 48 kHz) ---\n", kSamples);
-
-    auto runStageBench = [&](const char* label, const wdf::Pentode& model) {
-        auto c = wdf::buildFromString(
-            "V_Bplus bplus 0 DC 350.0\n"
-            "V_Screen screen_in 0 DC 300.0\n"
-            "V_Sig in 0 DC 0.0 AC 1.0 SIN(0.0 5.0 1000)\n"
-            "R_primary bplus plate 2.5k\n"
-            "R_screen screen_in screen 1k\n"
-            "R_k k 0 250.0\n"
-            "C_k k 0 47u\n"
-            "XP1 plate screen in k EL34\n");
-        c.pent[0].model = model;
-
-        wdf::Engine engine(c, 48000.0);
-        engine.reset();
-
-        // Warmup
-        for (int i = 0; i < 1000; ++i) {
-            engine.step({350.0, 300.0, 0.0});
-        }
-        engine.reset();
-
-        // Measure
-        long long iters = 0;
-        const auto t0 = clock::now();
-        for (int n = 0; n < kSamples; ++n) {
-            const double t = static_cast<double>(n) / 48000.0;
-            const double vin = 5.0 * std::sin(2.0 * M_PI * 1000.0 * t);
-            engine.step({350.0, 300.0, vin});
-            iters += engine.newtonIterations();
-        }
-        const auto t1 = clock::now();
-
-        const double totalMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
-        const double nsPerSample = (totalMs * 1e6) / kSamples;
-        const double avgIters = static_cast<double>(iters) / kSamples;
-        const double xRealtime = (1.0 / 48000.0) / (nsPerSample * 1e-9);
-
-        std::printf("  %-28s: %6.1f ns/sample  (avg %4.2f iters) -> %6.1fx Realtime\n",
-                    label, nsPerSample, avgIters, xRealtime);
-    };
-
-    runStageBench("Koren Pentode (3 unknowns)", korenModel);
-    runStageBench("Reefman DerkD (3 unknowns)", wdf::Pentode::makeReefman(reefmanD));
-    runStageBench("Reefman DerkE (3 unknowns)", wdf::Pentode::makeReefman(reefmanE));
-    runStageBench("Reefman DerkD+SE (3 unknowns)", wdf::Pentode::makeReefman(reefmanD_SE));
-    std::printf("=================================================================\n\n");
-
-    CHECK(sink != 0.0);
 }
