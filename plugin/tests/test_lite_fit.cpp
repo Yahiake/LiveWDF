@@ -11,7 +11,8 @@
 #include <vector>
 
 // The fit's hand-written gradient against torch's autograd of the reference fitter, on the fixture's four pieces
-// (tests/fixtures/lite_fit_gradient.txt, the clip amount term included: directfit-2026-12-10/cpp-parity2/fix.py), with the same bits
+// (tests/fixtures/lite_fit_gradient.txt: torch through the clip amount term, directfit-2026-12-10/cpp-parity2/fix.py; the amount bands
+// to 10 kHz and the clip knees at 1.7 and 3 since, checked against central differences: cpp-quality/README.md), with the same bits
 // on any thread count; and a fit asked to stop returns within a second with nothing.
 int main(int argc, char** argv) {
     using namespace livewdf::litefit;
