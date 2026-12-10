@@ -311,9 +311,19 @@ void lean_ui_knob(unsigned knob, int detents)
     if (ui.screen == S_PLAY || ui.screen == S_DETAIL) turn_knob(ui.focus, ui.page * 3u + knob, detents);
 }
 
+static unsigned recommended_cab(const lean_patch *p)       /* the amp's recommended cab, else the power amp's */
+{
+    unsigned a = p->slot[LEAN_AMP].model, w = p->slot[LEAN_POWER].model;
+    unsigned c = a < lean_model_count ? lean_model_table[a].cab : LEAN_NO_MODEL;
+    return c != LEAN_NO_MODEL || w >= lean_model_count ? c : lean_model_table[w].cab;
+}
+
+/* the cab picker's row 1 is the amp's recommended cab, Empty one step above it */
+static unsigned recommended_row(void) { return ui.row == LEAN_CAB && recommended_cab(&ui.patch) != LEAN_NO_MODEL; }
+
 static unsigned pick_count(void)
 {
-    unsigned n = 1;
+    unsigned n = 1 + recommended_row();
     if (ui.pick_for) return ui.pick_for == PICK_JACK ? JACK_CALIBRATE + 1u : lean_playback_count + 1u;
     for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == ui.row && lean_throw_of(m) == 0xFFu;
     return n;
@@ -321,6 +331,7 @@ static unsigned pick_count(void)
 
 static unsigned pick_model(unsigned row)                  /* row 0: empty; a switch's member rows stay hidden */
 {
+    if (recommended_row() && row && !--row) return recommended_cab(&ui.patch);
     for (unsigned m = 0; m < lean_model_count && row; m++)
         if (lean_model_table[m].kind == ui.row && lean_throw_of(m) == 0xFFu && !--row) return m;
     return LEAN_NO_MODEL;
@@ -409,8 +420,15 @@ static void pick_device(void)
         message(1, a, b, d);
         return;
     }
+    unsigned was = recommended_cab(&ui.patch), rec;
     if (m == LEAN_NO_MODEL) ui.patch.slot[ui.row].model = LEAN_NO_MODEL;
     else lean_slot_set(&ui.patch.slot[ui.row], m);
+    lean_slot *cab = &ui.patch.slot[LEAN_CAB];
+    if (ui.row != LEAN_CAB && cab->model == was && (rec = recommended_cab(&ui.patch)) != LEAN_NO_MODEL && rec != was &&
+        (c = lean_budget_try(&ui.patch, LEAN_CAB, rec, &fits), fits && c <= lean_budget_limit())) {   /* a cab not chosen over the amp's follows it */
+        if (cab->model == LEAN_NO_MODEL) lean_slot_set(cab, rec);
+        else cab->model = (uint8_t)rec;
+    }
     lean_engine_load(&ui.patch);
     ui.page = 0;
     enter(m == LEAN_NO_MODEL ? S_PLAY : S_DETAIL);
@@ -439,6 +457,7 @@ void lean_ui_para_click(void)
             const lean_switch *sw = lean_switch_of(m);
             if (sw) m = sw->model;
             for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == m) ui.pick = (uint8_t)r;
+            if (recommended_row()) ui.pick = 1;
         }
         enter(S_PICK);
         break;
@@ -932,8 +951,9 @@ static void draw_pick(void)
         const lean_switch *here = lean_switch_of(ui.patch.slot[ui.row].model);
         if (m == ui.patch.slot[ui.row].model || (m != LEAN_NO_MODEL && here && here->model == m))
             fill(3, y + 6, 5, 5, MINT);
-        text_clip(12, y + 1, &gp5_font_sans_12, m == LEAN_NO_MODEL ? "Empty" : lean_model_table[m].name, 100,
-                  fits ? FG : DIM);
+        if (row == 1u && recommended_row()) put(put(s, "Rec: "), lean_model_table[m].name);
+        text_clip(12, y + 1, &gp5_font_sans_12, m == LEAN_NO_MODEL ? "Empty" : row == 1u && recommended_row() ? s : lean_model_table[m].name,
+                  row == 1u && recommended_row() ? 116 : 100, fits ? FG : DIM);
         if (m == LEAN_NO_MODEL) continue;
         slot_cost(s, m);
         text_right(156, y + 1, &gp5_font_sans_12, s, fits ? DIM : RED);

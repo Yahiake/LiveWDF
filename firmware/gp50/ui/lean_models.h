@@ -48,6 +48,7 @@ enum lean_kind { LEAN_GATE, LEAN_WAH, LEAN_COMP, LEAN_DRIVE, LEAN_DIST, LEAN_AMP
 typedef struct {
     const char *name;
     uint8_t kind, engine, knobs;
+    uint8_t cab;                        /* an amp's recommended cab (the desktop's suggestion), else LEAN_NO_MODEL */
     uint32_t slots;                     /* worst emulated slots per block */
     uint32_t ctl;                       /* on the control CPU: worst instructions per block, a knob move's included */
     uint32_t ram;

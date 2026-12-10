@@ -557,7 +557,12 @@ def main():
     if len({m['name'] for m in models}) < len(models) or len(models) >= 0xFF:
         sys.exit('model names must be unique and fewer than 255 (a patch holds a model index in a byte, 0xFF is none)')
     index = {m['name']: i for i, m in enumerate(models)}
-    for m in models:
+    slug = lambda s: re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
+    table = (TREE / 'plugin/source/OutputEffects.cpp').read_text().split('cabinetSuggestions[] = {')[1].split('};')[0]
+    cab_of = {Path(m['source']).stem: i for i, m in enumerate(models) if m['kind'] == 'Cab'}
+    for m in models:                              # the desktop's suggested cabinet for the amp (OutputEffects.cpp)
+        m['cab'] = next((cab_of.get(c, 0xFF) for p, c in re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)
+                         if m['kind'] in ('Amp', 'Power') and (m['source'] + '-').startswith(slug(p) + '-')), 0xFF)
         m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD) else 0
 
     rigs = artist_rigs(models, collection)
@@ -596,7 +601,7 @@ def main():
         elif len(m['knobs']) < LEAN_KNOBS:
             defaults += ', 255'                       # not a member: the byte past its knobs reads 0xFF (lean_throw_of)
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
-        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, {m["ctl"]}u, '
+        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["cab"]}, {m["slots"]}u, {m["ctl"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
     most = max(len(m['knobs']) + ('throw_of' in m) for m in models)
     if most > LEAN_KNOBS:
