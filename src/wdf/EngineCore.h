@@ -170,23 +170,6 @@ public:
         }
     }
 
-    void disableOpAmpRailSag(size_t opAmpIndex) {
-        if (opAmpIndex < opAmpSagActive_.size()) {
-            opAmpSagActive_[opAmpIndex] = false;
-            if (opAmpIndex < opAmps_.size() && opAmpIndex < opAmpNominalRailPos_.size()) {
-                opAmps_[opAmpIndex].setVRails(opAmpNominalRailPos_[opAmpIndex], opAmpNominalRailNeg_[opAmpIndex]);
-            }
-            bool anyActive = false;
-            for (bool a : opAmpSagActive_) {
-                if (a) {
-                    anyActive = true;
-                    break;
-                }
-            }
-            powerSagEnabled_ = anyActive;
-        }
-    }
-
     void disableAllOpAmpRailSag() {
         for (size_t i = 0; i < opAmpSagActive_.size(); ++i) {
             opAmpSagActive_[i] = false;

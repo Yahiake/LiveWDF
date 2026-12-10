@@ -240,22 +240,6 @@ inline wdf::Circuit rcLowpass() {
     return c;
 }
 
-/// A passive ladder: three RC sections stacked, all linear. Bigger N and P than
-/// anything above with no nonlinearity, so it isolates "what does size alone
-/// cost" from "what does a device root cost".
-inline wdf::Circuit rcLadder() {
-    wdf::Circuit c;
-    c.addSrc("in", "0", 0.0);
-    c.addRes("in", "a", 1e3);
-    c.addCap("a", "0", 47e-9);
-    c.addRes("a", "b", 1e3);
-    c.addCap("b", "0", 47e-9);
-    c.addRes("b", "out", 1e3);
-    c.addCap("out", "0", 10e-9);
-    c.addRes("out", "0", 1e6);
-    return c;
-}
-
 /// The reference `diode_clipper` from `wdf_compiler/tests/diode_clipper/`, built
 /// to its own numbers: `Rin 1k`, `C1 1u`, and its `D1N914` model (`IS=1e-9 N=1`,
 /// no `RS`). Two anti-parallel diodes, so both of its root ports are live on

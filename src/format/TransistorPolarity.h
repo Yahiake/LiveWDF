@@ -93,13 +93,4 @@ inline TransistorPolarity transistorPolarity(const SchematicComponent& part) {
     return TransistorPolarity::Unknown;
 }
 
-inline const char* transistorPolarityName(TransistorPolarity polarity) noexcept {
-    switch (polarity) {
-    case TransistorPolarity::NType: return kNChannel;
-    case TransistorPolarity::PType: return kPChannel;
-    case TransistorPolarity::Unknown: break;
-    }
-    return "";
-}
-
 }  // namespace wdf
