@@ -1974,7 +1974,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             std::stable_sort(kfirKnobs.begin(), kfirKnobs.end(), [&](int a, int b) {
                 return (knobs[static_cast<size_t>(a)].effect < top - 40) < (knobs[static_cast<size_t>(b)].effect < top - 40);
             });
-            kfirKnobs.resize(std::min<size_t>(kfirKnobs.size(), 2));
+            kfirKnobs.resize(std::min<size_t>(kfirKnobs.size(), 3));
             if (kfirKnobs.empty())
                 shape = {"biquad", "clip", "biquad", "clip", "biquad"};
             // a default inside the first step of the 17-point curve cannot be placed by it: warp the curve, let level knobs fade out
