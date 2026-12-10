@@ -484,6 +484,58 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     if (log)
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
+    // the start's probes and type prior; never this device's own Lites, so the start is what a user's own circuit gets
+    wdf::LiveWDFDocument probed = doc;
+    probed.powerAmpProfile.clear();
+    probed.profileSections.clear();
+    const auto groups = controls(probed);
+    std::vector<std::unique_ptr<PoolWorker>> probers(static_cast<size_t>(std::max(1, threads)));
+    if (part != Section::power)
+        pool.full = [&](const std::vector<Knob>& knobs, const std::vector<float>& rows, const std::vector<float>& in, std::vector<float>& out, int samples) {
+            std::vector<std::string> ids;
+            std::vector<size_t> of;
+            for (size_t j = 0; j < knobs.size(); ++j)
+                for (const auto& g : groups)
+                    for (size_t m = 0; g.name == knobs[j].name && !g.isSwitch && m < g.members.size(); ++m) {
+                        ids.push_back(g.members[m]);
+                        of.push_back(j);
+                    }
+            out.assign(in.size(), 0.f);
+            std::atomic<size_t> next{0};
+            std::atomic<bool> ok{true};
+            std::vector<std::thread> running;
+            for (auto& worker : probers)
+                running.emplace_back([&, &worker = worker] {
+                    lowerThreadPriority();
+                    const juce::ScopedNoDenormals noDenormals;
+                    if (!worker) {
+                        (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+                        if (!worker->load(probed, part == Section::preamp ? 0.f : 2.f)) {
+                            worker.reset();
+                            ok = false;
+                        }
+                    }
+                    std::vector<double> row(ids.size());
+                    for (size_t i; ok && !cancel && (i = next++) < in.size() / static_cast<size_t>(samples);) {
+                        for (size_t k = 0; k < ids.size(); ++k)
+                            row[k] = rows[i * knobs.size() + of[k]];
+                        ok = ok && worker->render(ids, row, in.data() + i * static_cast<size_t>(samples), out.data() + i * static_cast<size_t>(samples), samples, cancel);
+                    }
+                });
+            for (auto& thread : running)
+                thread.join();
+            return ok && !cancel;
+        };
+    std::vector<std::string> own{document.powerAmpProfile};
+    for (const auto& s : document.profileSections)
+        own.push_back(s.modelFile);
+    for (auto& stem : own)
+        if (stem = stem.substr(0, stem.rfind('.')); stem.ends_with("-preamp"))
+            stem.resize(stem.size() - 7);
+    for (const auto& file : FactorySchematics::folder().getChildFile("power-profiles").findChildFiles(juce::File::findFiles, false, "*.json"))
+        if (const auto name = file.getFileName().toStdString(); name.ends_with("-preamp.json") == (part == Section::preamp) &&
+            std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
+            pool.priors.push_back(file.loadFileAsString().toStdString());
     return fit(kind->second, std::move(rendered.pool), start, threads, cancel,
                [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
 }

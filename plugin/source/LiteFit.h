@@ -48,6 +48,9 @@ struct Pool {
     int length = 32768;
     std::vector<float> input, target, positions;
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
+    // Full itself for the fit's start: input [piece][samples] rendered at rows [piece][knob] over `knobs` (by name); empty: none
+    std::function<bool(const std::vector<Knob>& knobs, const std::vector<float>& rows, const std::vector<float>& input, std::vector<float>& output, int samples)> full;
+    std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
 
