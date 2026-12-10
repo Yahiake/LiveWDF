@@ -235,18 +235,10 @@
       "id": "TR16",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 24,
@@ -258,18 +250,10 @@
       "id": "TR17",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 43,

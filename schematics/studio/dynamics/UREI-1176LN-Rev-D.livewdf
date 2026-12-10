@@ -194,16 +194,10 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3391A",
         "label": "Q2 2N3391A"
       },
-      "values": {
-        "is": 1.203e-14,
-        "bf": 427.8,
-        "br": 4.379,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 69,
         "y": 24,
@@ -271,16 +265,10 @@
       "id": "Q3",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3391A",
         "label": "Q3 2N3391A"
       },
-      "values": {
-        "is": 1.203e-14,
-        "bf": 427.8,
-        "br": 4.379,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 84,
         "y": 24,
@@ -376,16 +364,10 @@
       "id": "Q14",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3391A",
         "label": "Q14 2N3391A"
       },
-      "values": {
-        "is": 1.203e-14,
-        "bf": 427.8,
-        "br": 4.379,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 101,
         "y": 24,
@@ -572,16 +554,10 @@
       "id": "Q4",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3391A",
         "label": "Q4 2N3391A"
       },
-      "values": {
-        "is": 1.203e-14,
-        "bf": 427.8,
-        "br": 4.379,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 145,
         "y": 24,
@@ -796,16 +772,10 @@
       "id": "Q6",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3053",
         "label": "Q6 2N3053"
       },
-      "values": {
-        "is": 7.11e-14,
-        "bf": 260,
-        "br": 4,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 188,
         "y": 24,
