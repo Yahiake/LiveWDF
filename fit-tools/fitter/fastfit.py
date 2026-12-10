@@ -855,7 +855,7 @@ def clip_amount(x, y):
     fr = y.unfold(-1, 1024, 512)
     kurt = 10 * torch.log10(fr.pow(4).mean(-1) / (fr.square().mean(-1).square() + 1e-20) + 1e-6)
     w = ((lx > lx.amax(-1, keepdim=True) - 50) & (lx > -100)).float()
-    return dict(gain=gain, level=torch.stack(level, -1), share=torch.stack(share, -1), kurt=kurt), w
+    return dict(input=lx, gain=gain, level=torch.stack(level, -1), share=torch.stack(share, -1), kurt=kurt), w
 
 
 def clip_amount_loss(pred, tgt):

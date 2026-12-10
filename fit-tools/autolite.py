@@ -54,11 +54,11 @@ GAINWORD = re.compile(r"gain|drive|dist|fuzz|sustain|attack|boost", re.I)
 SWITCH = {"drive": ["lite_drives"], "preamp": ["lite_preamp", "lite_power_amp"], "power": ["lite_preamp", "lite_power_amp"]}
 SETTLE, NOISE = 4800, dict(joint=1.0, worst=0.5)
 # Preamp and drive starts are picked on the pool pieces no start trained on (NAM and Wright et al. pick by a validation slice).
-# A start passes when it is within GATE of the shipped Lite on sel, held-out level, clip and hot p95 (p95 within the device's own
-# seed spread, GATE's at least) and its silent-input output is below SILENT. Without a shipped Lite the best start always ships and
+# A start passes when it is within GATE of the shipped Lite on sel, held-out level, clip amount and hot p95 (clip amount and p95
+# within the device's own seed spread, GATE's at least) and its silent-input output is below SILENT. Without a shipped Lite the best start always ships and
 # BAR only labels it. Starts come in three sizes: SMALL (low cut kept so silence stays exact), shipped, LARGE.
 GATED, SMALL, LARGE, SILENT = ("preamp", "drive"), dict(LITE_SPECS="0,1,2,4", LITE_TAPS="16"), dict(LITE_TAPS="64"), 1e-12
-GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.3, hot_p95=1.0), dict(sel=34.0, lev=2.6, clip=-5.6, hot_p95=400.0)
+GATE, BAR = dict(sel=0.5, lev=0.1, clip=0.5, clip_worst=1.5, hot_p95=1.0), dict(sel=34.0, lev=2.6, clip=3.0, clip_worst=10.0, hot_p95=400.0)
 SEEDS = dict(zip(GATED, map(int, os.environ.get("AUTOLITE_SEEDS", "2,2").split(","))))  # preamp, drive seeds per row and size; above two, pruned() keeps two per size
 MUCH = 1.5  # a larger passing refit with sel this much lower is listed for a hand install, not installed
 TIE_DB = 40  # the pool generator's level bar (gen_pool LEVEL_DB): a tone knob this far below the strongest one is not playing
@@ -518,8 +518,10 @@ taper_fraction, taper_position = (lambda p, k, m: _taper(p, k, m, _audio)), (lam
 def held_mode(kind, pool, envfile, path):
     """Subprocess: a Lite (fit .pt or profile JSON) in torch on the held-out pool pieces against the pool's Preview Full target.
     Medians over all pieces (held), the loudest quarter by input peak (hot) and pieces with a gain-type knob at 0.95 or more (gain);
-    sel and clip average held and hot. clip is the fit's saturation term as an error: dB of the residue over the target on the
-    samples the loss gates as above sat_thr x RMS. p95: 95th percentile of mel + left. silence: output RMS, last of 4 s of zeros."""
+    sel averages held and hot. clip and clip_worst: mean and worst miss in dB of the Lite's clip amount against Full's, each
+    against its own input (fastfit.clip_amount), over 6 dB input-level bins: gain reduction per frame (offset of the quietest
+    bin removed, that is lev) and nonlinear share per band per piece. p95: 95th percentile of mel + left. silence: output RMS,
+    last of 4 s of zeros."""
     env = json.load(open(envfile))
     if path.endswith(".json"):  # a profile: the model its rows need, or the loader drops its knob clip curves, skip path and knob warp
         d = json.load(open(path)); clip = [l["knob_clip"]["knob"] for l in d["layers"] if "knob_clip" in l]
@@ -545,25 +547,30 @@ def held_mode(kind, pool, envfile, path):
         if "pot_change" in c:
             pc = c["pot_change"]; f = taper_fraction(pos[:, j].double().numpy(), pc["taper"], pc["mid"])
             pos[:, j] = torch.from_numpy(taper_position(1.0 - f if pc["reversed"] else f, pc["fitted_taper"], pc["fitted_mid"])).float()
-    rows = []
+    rows, frames, shares = [], [], []
     with torch.no_grad():
         for k in range(0, len(held), 32):
             out = (model(x[k:k + 32], pos[k:k + 32]) * gain).reshape(len(x[k:k + 32]), -1)[:, -(piece - skip):]
             t = torch.from_numpy(np.array(y[held[k:k + 32], skip:]))
             rms = t.square().mean(-1, keepdim=True).add(1e-8).sqrt()
-            g = torch.sigmoid((F.smooth_abs(t) - F.LOSS["sat_thr"] * rms) / torch.clamp(F.LOSS["sat_soft"] * rms, min=1e-3))
-            clip = 10 * torch.log10((g * (out - t).square()).sum(-1) / (g * t.square()).sum(-1).clamp(min=1e-30))
+            xi = x[k:k + 32, skip:]
+            (ct, w), (co, _) = F.clip_amount(xi, t), F.clip_amount(xi, out)
             for j in range(len(t)):
                 if t[j].std() > 1e-7:
                     m = sp.segments_metrics(t[j].numpy(), out[j].numpy())
-                    rows.append((k + j, m["mel_pct"] + m["difference_left_db"], m["mel_pct"], m["difference_left_db"], abs(m["level_db"]), float(clip[j])))
+                    rows.append((k + j, m["mel_pct"] + m["difference_left_db"], m["mel_pct"], m["difference_left_db"], abs(m["level_db"])))
+                    on = w[j] > 0
+                    frames.append(np.stack([ct["input"][j][on], (co["gain"] - ct["gain"])[j][on]], 1))
+                    shares.append([20 * np.log10(float(xi[j].std()) + 1e-9), *(co["share"] - ct["share"])[j].tolist()])
         z = model(torch.zeros(1, 4 * 48000), torch.tensor([[v for _, v in knobs]]).float()) * gain
-    a = np.array(rows)
-    s = {n: dict(n=int(m.sum()), mel=float(np.median(a[m, 2])), left=float(np.median(a[m, 3])), lev=float(np.median(a[m, 4])), clip=float(np.median(a[m, 5])),
+    a, fr, sh = np.array(rows), np.concatenate(frames), np.array(shares)
+    bins = lambda lv, v, n: [np.median(v[(lv >= b) & (lv < b + 6)], 0) for b in range(-120, 0, 6) if ((lv >= b) & (lv < b + 6)).sum() >= n]
+    gr = np.array(bins(fr[:, 0], fr[:, 1], 20)); gr = np.abs(gr - gr[0]); ds = np.abs(np.array(bins(sh[:, 0], sh[:, 1:], 4)))
+    s = {n: dict(n=int(m.sum()), mel=float(np.median(a[m, 2])), left=float(np.median(a[m, 3])), lev=float(np.median(a[m, 4])),
                  p95=float(np.percentile(a[m, 1], 95))) if m.any() else None
          for n, m in (("held", a[:, 0] >= 0), ("hot", np.isin(a[:, 0], list(hot))), ("gain", np.isin(a[:, 0], list(hi))))}
     print(json.dumps(dict(s, sel=(s["held"]["mel"] + s["held"]["left"] + s["hot"]["mel"] + s["hot"]["left"]) / 2, lev=s["held"]["lev"],
-                          clip=(s["held"]["clip"] + s["hot"]["clip"]) / 2, hot_p95=s["hot"]["p95"], gain_p95=s["gain"] and s["gain"]["p95"],
+                          clip=float((gr.mean() + ds.mean()) / 2), clip_worst=float(max(gr.max(), ds.max())), hot_p95=s["hot"]["p95"], gain_p95=s["gain"] and s["gain"]["p95"],
                           silence=float(z[..., -48000:].square().mean().sqrt()))))
 
 
@@ -591,8 +598,9 @@ def gate(held):
     BAR and rough when not: every device ships a Lite. The verdict also names the best passing start per size."""
     sh = held.get("shipped")
     row = lambda n: re.sub(r"-s\d+$", "", n)
-    seeds = [abs(held[a]["hot_p95"] - held[b]["hot_p95"]) for a, b in itertools.combinations([n for n in held if n != "shipped"], 2) if row(a) == row(b)]
-    ref, tol = (sh, dict(GATE, hot_p95=max(GATE["hot_p95"], float(np.median(seeds)) if seeds else 0.0))) if sh else (BAR, dict.fromkeys(GATE, 0.0))
+    pairs = [(a, b) for a, b in itertools.combinations([n for n in held if n != "shipped"], 2) if row(a) == row(b)]
+    spread = lambda k: max(GATE[k], float(np.median([abs(held[a][k] - held[b][k]) for a, b in pairs])) if pairs else GATE[k])
+    ref, tol = (sh, dict(GATE, **{k: spread(k) for k in ("clip", "clip_worst", "hot_p95")})) if sh else (BAR, dict.fromkeys(GATE, 0.0))
     fails = {n: [k for k in GATE if h[k] > ref[k] + tol[k]] + (["silence"] if h["silence"] >= SILENT else []) for n, h in held.items() if n != "shipped"}
     ok = sorted((held[n]["size"], held[n]["sel"], n) for n in fails if not fails[n])
     per = {z: n for z, e, n in reversed(ok)}
@@ -961,9 +969,9 @@ def dbrows(slug, stem, sid, kind, shipped_file, pool, fits, scored, parity, best
                       + (f"; replaces shipped fit {old} at merge" if old else "") + (f"; attempt {f['attempt']}" if f.get("attempt", 1) > 1 else "")
                       + (f"; held-out gate: {verdict}" if verdict else ""))
         for k, v in hs.get(f["name"], {}).items():
-            if k in ("sel", "lev", "clip", "hot_p95", "gain_p95", "silence", "size") and v is not None:
+            if k in ("sel", "lev", "clip", "clip_worst", "hot_p95", "gain_p95", "silence", "size") and v is not None:
                 litesdb("add-result", fid, "measured_by=autolite held-out gate (torch)", "input=held-out pool pieces", "setting=pool knobs", f"metric={k}",
-                        f"value={v:.6g}", f"unit={dict(lev='dB', clip='dB', silence='rms', size='values').get(k, 'mel % + dB')}", f"source={OUT}/{slug}/RESULT.json")
+                        f"value={v:.6g}", f"unit={dict(lev='dB', clip='dB', clip_worst='dB', silence='rms', size='values').get(k, 'mel % + dB')}", f"source={OUT}/{slug}/RESULT.json")
         s = scored.get(f["name"])
         if not s:
             continue
