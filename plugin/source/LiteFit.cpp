@@ -28,6 +28,7 @@
 #include <numeric>
 #include <random>
 #include <regex>
+#include <span>
 #if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
 #include <immintrin.h>
 // AVX2 on the lane kernels only: library code they instantiate and implicit members stay baseline, so the copies the linker
@@ -2279,6 +2280,17 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             std::vector<int> pieces;
             if (directPieces) {
                 pieces.assign(kept.begin(), kept.begin() + std::min(directPieces, K));
+                // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
+                // are put in an order of their content (FNV-1a of knobs, input and target), so any order of the same pieces fits alike
+                std::vector<std::uint64_t> content(static_cast<size_t>(P), 14695981039346656037ull);
+                const size_t length = static_cast<size_t>(pool.length), knobCount = pool.knobs.size();
+                for (size_t i = 0; i < static_cast<size_t>(P); i++)
+                    for (const auto part : {std::span(pool.positions).subspan(i * knobCount, knobCount), std::span(pool.input).subspan(i * length, length), std::span(pool.target).subspan(i * length, length)})
+                        for (const auto byte : std::as_bytes(part))
+                            content[i] = (content[i] ^ static_cast<std::uint64_t>(byte)) * 1099511628211ull;
+                const auto byContent = [&](int a, int b) { return content[static_cast<size_t>(a)] < content[static_cast<size_t>(b)]; };
+                std::ranges::sort(pieces, byContent);
+                std::ranges::sort(kept, byContent);
                 model.tied = false;
             }
             for (const int i : randperm(K, 0))
