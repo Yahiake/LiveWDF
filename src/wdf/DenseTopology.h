@@ -23,20 +23,26 @@ struct RootDevice {
 };
 
 inline int activePortCount(const RootDevice& dev) noexcept {
-    int count = 1;
-    RootDevices::visit(static_cast<int>(dev.kind), [&]<class D>(D) {
-        if constexpr (requires { D::livePorts; })
-            count = D::livePorts;
-        else if constexpr (requires { D::activeRows; })
-            count = dev.numActiveRows;
-    });
-    return count;
+    switch (dev.kind) {
+    case DeviceKind::Triode:
+        return dev.numActiveRows;
+    case DeviceKind::Diode:
+    case DeviceKind::ControlledRes:
+    case DeviceKind::Jfet:
+    case DeviceKind::Mosfet:
+    case DeviceKind::OpAmp:
+        return 1;
+    case DeviceKind::Bjt:
+        return 2;
+    case DeviceKind::Pentode:
+        return 3;
+    default:
+        return 0;
+    }
 }
 
 inline int activePort(const RootDevice& dev, int rr) noexcept {
-    int port = dev.portBase;
-    RootDevices::visit(static_cast<int>(dev.kind), [&]<class D>(D) { port += D::active[static_cast<size_t>(rr)]; });
-    return port;
+    return dev.portBase + (dev.kind == DeviceKind::Triode ? 2 * rr : rr);
 }
 
 struct JunctionLimiter {

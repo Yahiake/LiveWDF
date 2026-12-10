@@ -494,7 +494,6 @@ struct BjtDevice {
     // the return of the other two, so node reconstruction skips it.
     static std::array<PortPins, 3> rootPorts(const Bjt& e) { return {{{e.c, e.e}, {e.b, e.e}, {e.e, "0"}}}; }
     static constexpr std::array active{0, 1};
-    static constexpr int livePorts = 2;
     static constexpr bool scalarClosedForm = false;
     static constexpr int nodePorts = 2;
     using Values = BjtModel;
