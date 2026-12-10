@@ -7156,24 +7156,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17159891519434795,
-        "mean": -0.0003566917057583885,
-        "peak": 0.5552922618694502,
-        "max_step": 0.12274836556253987,
-        "band_375": 0.1587664385747351,
-        "band_1500": 0.09601725622674483,
-        "band_6000": 0.061496442178138024
+        "ac_rms": 0.17159891531276228,
+        "mean": -0.0003566916880759028,
+        "peak": 0.5552922622458354,
+        "max_step": 0.12274836564810698,
+        "band_375": 0.15876643868349002,
+        "band_1500": 0.0960172562928479,
+        "band_6000": 0.061496442220975917
       },
       "wave_bounds": {
-        "ac_rms": 0.17159891519434795,
-        "mean": -0.0003566917057583885,
-        "peak": 0.5552922618694502,
-        "max_step": 0.12274836556253987
+        "ac_rms": 0.17159891531276228,
+        "mean": -0.0003566916880759028,
+        "peak": 0.5552922622458354,
+        "max_step": 0.12274836564810698
       },
-      "circuit_sha256": "caf614ae0112fd93209d6d1cb1912a05b76b63253609dc62d9d2d84b5b04bfed",
+      "circuit_sha256": "9770d4f4699ed4b4e8bbaa413facb2970207d7b0b7d648fe25ef520edc518e33",
       "case": "Thermionic-Culture-Vulture",
-      "wave": "b64f3fd864661d591ff73e8759c52ad63d37ca4bc6f627fe22852b1a7c25cdd5.f32.gz",
-      "wave_sha256": "b64f3fd864661d591ff73e8759c52ad63d37ca4bc6f627fe22852b1a7c25cdd5",
+      "wave": "34c431a524dfb1a01d5875091eaac73ea108a9fba8fccf81b6b77ff6cd434052.f32.gz",
+      "wave_sha256": "34c431a524dfb1a01d5875091eaac73ea108a9fba8fccf81b6b77ff6cd434052",
       "reference_stride": 7
     },
     "Thermionic-Culture-Vulture/fast": {
@@ -7190,58 +7190,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478,
-        "band_375": 0.15876643866744847,
-        "band_1500": 0.09601725652209034,
-        "band_6000": 0.061496440384541794
+        "ac_rms": 0.17159891518278628,
+        "mean": -0.00035669166423675687,
+        "peak": 0.5552922569431828,
+        "max_step": 0.1227483656211561,
+        "band_375": 0.15876643877618246,
+        "band_1500": 0.09601725658818511,
+        "band_6000": 0.061496440427381165
       },
       "wave_bounds": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478
+        "ac_rms": 0.17159891518278628,
+        "mean": -0.00035669166423675687,
+        "peak": 0.5552922569431828,
+        "max_step": 0.1227483656211561
       },
-      "circuit_sha256": "caf614ae0112fd93209d6d1cb1912a05b76b63253609dc62d9d2d84b5b04bfed",
+      "circuit_sha256": "9770d4f4699ed4b4e8bbaa413facb2970207d7b0b7d648fe25ef520edc518e33",
       "case": "Thermionic-Culture-Vulture",
-      "wave": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08.f32.gz",
-      "wave_sha256": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08",
+      "wave": "2e91f03e898ab6d43821f1f85468f541a385925f22e41f3796731783fb21da46.f32.gz",
+      "wave_sha256": "2e91f03e898ab6d43821f1f85468f541a385925f22e41f3796731783fb21da46",
       "reference_stride": 7
     },
     "Thermionic-Culture-Vulture/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 37348,
+      "evaluations": 23052,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 8914,
+      "newton": 5366,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478,
-        "band_375": 0.15876643866744847,
-        "band_1500": 0.09601725652209034,
-        "band_6000": 0.061496440384541794
+        "ac_rms": 0.17159925847711946,
+        "mean": -0.0003570899955407797,
+        "peak": 0.5553186447132958,
+        "max_step": 0.12274851957078425,
+        "band_375": 0.1587660648962036,
+        "band_1500": 0.09601771784548281,
+        "band_6000": 0.06149686303131008
       },
       "wave_bounds": {
-        "ac_rms": 0.17159891506441682,
-        "mean": -0.0003566916823056019,
-        "peak": 0.5552922565670819,
-        "max_step": 0.12274836553557478
+        "ac_rms": 0.17159925847711946,
+        "mean": -0.0003570899955407797,
+        "peak": 0.5553186447132958,
+        "max_step": 0.12274851957078425
       },
-      "circuit_sha256": "caf614ae0112fd93209d6d1cb1912a05b76b63253609dc62d9d2d84b5b04bfed",
+      "circuit_sha256": "9770d4f4699ed4b4e8bbaa413facb2970207d7b0b7d648fe25ef520edc518e33",
       "case": "Thermionic-Culture-Vulture",
-      "wave": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08.f32.gz",
-      "wave_sha256": "6aec2d90387211f2f76fd2ce9b01c29b11def01b45ec7e2e0c7d9ed57998de08",
+      "wave": "117732bd98d471b568475438d43a158f5e29ab73a0dab489fdadae356843fce8.f32.gz",
+      "wave_sha256": "117732bd98d471b568475438d43a158f5e29ab73a0dab489fdadae356843fce8",
       "reference_stride": 7
     },
     "API 550A Proportional-Q Circuit Model/accurate": {
@@ -7258,24 +7258,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17195878023734992,
-        "mean": -0.00031409362480079817,
-        "peak": 0.5068061617195564,
-        "max_step": 0.12563410616774962,
-        "band_375": 0.15866299104425344,
-        "band_1500": 0.0951853734465754,
-        "band_6000": 0.06333581432918065
+        "ac_rms": 0.17195878017997826,
+        "mean": -0.0003140936245082317,
+        "peak": 0.506806161546385,
+        "max_step": 0.1256341061007411,
+        "band_375": 0.15866299101616027,
+        "band_1500": 0.09518537338473507,
+        "band_6000": 0.06333581429001478
       },
       "wave_bounds": {
-        "ac_rms": 0.17195878023734992,
-        "mean": -0.00031409362480079817,
-        "peak": 0.5068061617195564,
-        "max_step": 0.12563410616774962
+        "ac_rms": 0.17195878017997826,
+        "mean": -0.0003140936245082317,
+        "peak": 0.506806161546385,
+        "max_step": 0.1256341061007411
       },
-      "circuit_sha256": "d9f37f7d10a519969c9500b5cbf88c0be91b7881a352f2220f2730ce72f0da82",
+      "circuit_sha256": "88a277f24eec9c2ad69dcf303995eff11291eb0afb78dcaa66fcd86c290af72a",
       "case": "API 550A Proportional-Q Circuit Model",
-      "wave": "6a822dd12c04ce260a2d4d259e4903151f8eb11d3f5330ba0cd6944e8659733e.f32.gz",
-      "wave_sha256": "6a822dd12c04ce260a2d4d259e4903151f8eb11d3f5330ba0cd6944e8659733e",
+      "wave": "1887c7f54a7a58408d60814efe1f776803897d3950842bef2ad5f899cdaed1d0.f32.gz",
+      "wave_sha256": "1887c7f54a7a58408d60814efe1f776803897d3950842bef2ad5f899cdaed1d0",
       "reference_stride": 7
     },
     "API 550A Proportional-Q Circuit Model/fast": {
@@ -7292,24 +7292,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17195878023734992,
-        "mean": -0.00031409362480079817,
-        "peak": 0.5068061617195564,
-        "max_step": 0.12563410616774962,
-        "band_375": 0.15866299104425344,
-        "band_1500": 0.0951853734465754,
-        "band_6000": 0.06333581432918065
+        "ac_rms": 0.17195878017997826,
+        "mean": -0.0003140936245082317,
+        "peak": 0.506806161546385,
+        "max_step": 0.1256341061007411,
+        "band_375": 0.15866299101616027,
+        "band_1500": 0.09518537338473507,
+        "band_6000": 0.06333581429001478
       },
       "wave_bounds": {
-        "ac_rms": 0.17195878023734992,
-        "mean": -0.00031409362480079817,
-        "peak": 0.5068061617195564,
-        "max_step": 0.12563410616774962
+        "ac_rms": 0.17195878017997826,
+        "mean": -0.0003140936245082317,
+        "peak": 0.506806161546385,
+        "max_step": 0.1256341061007411
       },
-      "circuit_sha256": "d9f37f7d10a519969c9500b5cbf88c0be91b7881a352f2220f2730ce72f0da82",
+      "circuit_sha256": "88a277f24eec9c2ad69dcf303995eff11291eb0afb78dcaa66fcd86c290af72a",
       "case": "API 550A Proportional-Q Circuit Model",
-      "wave": "6a822dd12c04ce260a2d4d259e4903151f8eb11d3f5330ba0cd6944e8659733e.f32.gz",
-      "wave_sha256": "6a822dd12c04ce260a2d4d259e4903151f8eb11d3f5330ba0cd6944e8659733e",
+      "wave": "1887c7f54a7a58408d60814efe1f776803897d3950842bef2ad5f899cdaed1d0.f32.gz",
+      "wave_sha256": "1887c7f54a7a58408d60814efe1f776803897d3950842bef2ad5f899cdaed1d0",
       "reference_stride": 7
     },
     "API 550A Proportional-Q Circuit Model/preview": {
@@ -7326,24 +7326,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17195878023734992,
-        "mean": -0.00031409362480079817,
-        "peak": 0.5068061617195564,
-        "max_step": 0.12563410616774962,
-        "band_375": 0.15866299104425344,
-        "band_1500": 0.0951853734465754,
-        "band_6000": 0.06333581432918065
+        "ac_rms": 0.17195878017997826,
+        "mean": -0.0003140936245082317,
+        "peak": 0.506806161546385,
+        "max_step": 0.1256341061007411,
+        "band_375": 0.15866299101616027,
+        "band_1500": 0.09518537338473507,
+        "band_6000": 0.06333581429001478
       },
       "wave_bounds": {
-        "ac_rms": 0.17195878023734992,
-        "mean": -0.00031409362480079817,
-        "peak": 0.5068061617195564,
-        "max_step": 0.12563410616774962
+        "ac_rms": 0.17195878017997826,
+        "mean": -0.0003140936245082317,
+        "peak": 0.506806161546385,
+        "max_step": 0.1256341061007411
       },
-      "circuit_sha256": "d9f37f7d10a519969c9500b5cbf88c0be91b7881a352f2220f2730ce72f0da82",
+      "circuit_sha256": "88a277f24eec9c2ad69dcf303995eff11291eb0afb78dcaa66fcd86c290af72a",
       "case": "API 550A Proportional-Q Circuit Model",
-      "wave": "6a822dd12c04ce260a2d4d259e4903151f8eb11d3f5330ba0cd6944e8659733e.f32.gz",
-      "wave_sha256": "6a822dd12c04ce260a2d4d259e4903151f8eb11d3f5330ba0cd6944e8659733e",
+      "wave": "1887c7f54a7a58408d60814efe1f776803897d3950842bef2ad5f899cdaed1d0.f32.gz",
+      "wave_sha256": "1887c7f54a7a58408d60814efe1f776803897d3950842bef2ad5f899cdaed1d0",
       "reference_stride": 7
     },
     "API 560 Graphic EQ Gyrator Model/accurate": {
@@ -7666,24 +7666,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.140072051235861,
-        "mean": -0.0010366362609240771,
-        "peak": 0.4176122048027455,
-        "max_step": 0.10192092322984259,
-        "band_375": 0.12920831283988618,
-        "band_1500": 0.0775367795888647,
-        "band_6000": 0.051658661924329496
+        "ac_rms": 0.14007205123794353,
+        "mean": -0.0010366362414652493,
+        "peak": 0.4176122048039801,
+        "max_step": 0.10192092323161361,
+        "band_375": 0.1292083128414321,
+        "band_1500": 0.07753677959000277,
+        "band_6000": 0.05165866192517726
       },
       "wave_bounds": {
-        "ac_rms": 0.140072051235861,
-        "mean": -0.0010366362609240771,
-        "peak": 0.4176122048027455,
-        "max_step": 0.10192092322984259
+        "ac_rms": 0.14007205123794353,
+        "mean": -0.0010366362414652493,
+        "peak": 0.4176122048039801,
+        "max_step": 0.10192092323161361
       },
-      "circuit_sha256": "0ea2cc175dccaf191890960e68dd14abcca14ed24370399d0329c8cd3144376d",
+      "circuit_sha256": "bb75735e9d1e670ce00d5d7f2706507b8936a06e5102a7ba706cf997145fef8d",
       "case": "Helios Type 69 Musicland EQ",
-      "wave": "ba336e5172d4a98dfb7a89fb63432dba86d7ea99be678959aa36335f594769aa.f32.gz",
-      "wave_sha256": "ba336e5172d4a98dfb7a89fb63432dba86d7ea99be678959aa36335f594769aa",
+      "wave": "a252686c3c1d4f92590b9ef2adc1e1961061e549acdf35ae9dfb3e9a4ba01f44.f32.gz",
+      "wave_sha256": "a252686c3c1d4f92590b9ef2adc1e1961061e549acdf35ae9dfb3e9a4ba01f44",
       "reference_stride": 7
     },
     "Helios Type 69 Musicland EQ/fast": {
@@ -7700,24 +7700,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.14007205268886505,
-        "mean": -0.0010366378502598373,
-        "peak": 0.417612206100511,
-        "max_step": 0.10192091098201672,
-        "band_375": 0.12920831337218702,
-        "band_1500": 0.07753678368629259,
-        "band_6000": 0.05165867211968542
+        "ac_rms": 0.14007205269097492,
+        "mean": -0.0010366378305353991,
+        "peak": 0.4176122061020884,
+        "max_step": 0.1019209109837167,
+        "band_375": 0.1292083133737193,
+        "band_1500": 0.07753678368741958,
+        "band_6000": 0.05165867212053244
       },
       "wave_bounds": {
-        "ac_rms": 0.14007205268886505,
-        "mean": -0.0010366378502598373,
-        "peak": 0.417612206100511,
-        "max_step": 0.10192091098201672
+        "ac_rms": 0.14007205269097492,
+        "mean": -0.0010366378305353991,
+        "peak": 0.4176122061020884,
+        "max_step": 0.1019209109837167
       },
-      "circuit_sha256": "0ea2cc175dccaf191890960e68dd14abcca14ed24370399d0329c8cd3144376d",
+      "circuit_sha256": "bb75735e9d1e670ce00d5d7f2706507b8936a06e5102a7ba706cf997145fef8d",
       "case": "Helios Type 69 Musicland EQ",
-      "wave": "1aef92a5d8ba17218b18ebcba3ceb12b50ab5ec941d2257949663ba855f84218.f32.gz",
-      "wave_sha256": "1aef92a5d8ba17218b18ebcba3ceb12b50ab5ec941d2257949663ba855f84218",
+      "wave": "760bf51c3dcb8cd3d961448443935f5551fb689cc722a8e2051bd60ea0e08750.f32.gz",
+      "wave_sha256": "760bf51c3dcb8cd3d961448443935f5551fb689cc722a8e2051bd60ea0e08750",
       "reference_stride": 7
     },
     "Helios Type 69 Musicland EQ/preview": {
@@ -7734,24 +7734,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.14007236794666877,
-        "mean": -0.0010366402673075976,
-        "peak": 0.4176146518160972,
-        "max_step": 0.10192110804101338,
-        "band_375": 0.1292085448943917,
-        "band_1500": 0.07753696303267359,
-        "band_6000": 0.05165879631556005
+        "ac_rms": 0.14007236794903757,
+        "mean": -0.0010366402745650126,
+        "peak": 0.41761465182706903,
+        "max_step": 0.10192110804274108,
+        "band_375": 0.1292085448966379,
+        "band_1500": 0.07753696303399034,
+        "band_6000": 0.05165879631644869
       },
       "wave_bounds": {
-        "ac_rms": 0.14007236794666877,
-        "mean": -0.0010366402673075976,
-        "peak": 0.4176146518160972,
-        "max_step": 0.10192110804101338
+        "ac_rms": 0.14007236794903757,
+        "mean": -0.0010366402745650126,
+        "peak": 0.41761465182706903,
+        "max_step": 0.10192110804274108
       },
-      "circuit_sha256": "0ea2cc175dccaf191890960e68dd14abcca14ed24370399d0329c8cd3144376d",
+      "circuit_sha256": "bb75735e9d1e670ce00d5d7f2706507b8936a06e5102a7ba706cf997145fef8d",
       "case": "Helios Type 69 Musicland EQ",
-      "wave": "63fea9fd5803c9718eb808ff0d1b0de0646039dd31593cda30e30c85d0509c19.f32.gz",
-      "wave_sha256": "63fea9fd5803c9718eb808ff0d1b0de0646039dd31593cda30e30c85d0509c19",
+      "wave": "c6b78dab843ac6d7698a4bef850de8d8f6cc0cbf6abcbb8060111bbe148dc98e.f32.gz",
+      "wave_sha256": "c6b78dab843ac6d7698a4bef850de8d8f6cc0cbf6abcbb8060111bbe148dc98e",
       "reference_stride": 7
     },
     "Maag EQ4-500 Parallel Circuit Model/accurate": {
@@ -7768,24 +7768,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914,
-        "band_375": 0.16177605230988887,
-        "band_1500": 0.09292306636910301,
-        "band_6000": 0.06372435532643111
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237,
+        "band_375": 0.16177605222985972,
+        "band_1500": 0.09292306607891983,
+        "band_6000": 0.0637243563249291
       },
       "wave_bounds": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237
       },
-      "circuit_sha256": "e13436104ea5882354ac96358195df939887caf937333ec73f8b3dba6ecaea5c",
+      "circuit_sha256": "ca2e5d950f79da912c0174880ee4b7b3936951e6cf260ad1bff2bc7e5ce0a7f6",
       "case": "Maag EQ4-500 Parallel Circuit Model",
-      "wave": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab.f32.gz",
-      "wave_sha256": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab",
+      "wave": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686.f32.gz",
+      "wave_sha256": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686",
       "reference_stride": 7
     },
     "Maag EQ4-500 Parallel Circuit Model/fast": {
@@ -7802,24 +7802,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914,
-        "band_375": 0.16177605230988887,
-        "band_1500": 0.09292306636910301,
-        "band_6000": 0.06372435532643111
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237,
+        "band_375": 0.16177605222985972,
+        "band_1500": 0.09292306607891983,
+        "band_6000": 0.0637243563249291
       },
       "wave_bounds": {
-        "ac_rms": 0.17339278590951554,
-        "mean": -0.0011225535241280796,
-        "peak": 0.5168420674267212,
-        "max_step": 0.12400533939358914
+        "ac_rms": 0.1733927860177281,
+        "mean": -0.0011225535245382194,
+        "peak": 0.5168420689555427,
+        "max_step": 0.12400534099765237
       },
-      "circuit_sha256": "e13436104ea5882354ac96358195df939887caf937333ec73f8b3dba6ecaea5c",
+      "circuit_sha256": "ca2e5d950f79da912c0174880ee4b7b3936951e6cf260ad1bff2bc7e5ce0a7f6",
       "case": "Maag EQ4-500 Parallel Circuit Model",
-      "wave": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab.f32.gz",
-      "wave_sha256": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab",
+      "wave": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686.f32.gz",
+      "wave_sha256": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686",
       "reference_stride": 7
     },
     "Maag EQ4-500 Parallel Circuit Model/preview": {
@@ -7836,24 +7836,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17339278591274,
-        "mean": -0.001122553523998299,
-        "peak": 0.5168420674308306,
-        "max_step": 0.12400533940179888,
-        "band_375": 0.16177605231288342,
-        "band_1500": 0.09292306637088474,
-        "band_6000": 0.06372435532754542
+        "ac_rms": 0.17339278601933283,
+        "mean": -0.00112255352426179,
+        "peak": 0.5168420689294969,
+        "max_step": 0.12400534099699628,
+        "band_375": 0.16177605223138322,
+        "band_1500": 0.09292306607974907,
+        "band_6000": 0.06372435632568368
       },
       "wave_bounds": {
-        "ac_rms": 0.17339278591274,
-        "mean": -0.001122553523998299,
-        "peak": 0.5168420674308306,
-        "max_step": 0.12400533940179888
+        "ac_rms": 0.17339278601933283,
+        "mean": -0.00112255352426179,
+        "peak": 0.5168420689294969,
+        "max_step": 0.12400534099699628
       },
-      "circuit_sha256": "e13436104ea5882354ac96358195df939887caf937333ec73f8b3dba6ecaea5c",
+      "circuit_sha256": "ca2e5d950f79da912c0174880ee4b7b3936951e6cf260ad1bff2bc7e5ce0a7f6",
       "case": "Maag EQ4-500 Parallel Circuit Model",
-      "wave": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab.f32.gz",
-      "wave_sha256": "04df74aa620ef9c49d8b22b2f1a21c8f11c529f6c2af70de638c159b8280e6ab",
+      "wave": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686.f32.gz",
+      "wave_sha256": "bddf9853ceda4772439ada02518c6e66ccc6447e5d6fb3e7271f37e90fcf9686",
       "reference_stride": 7
     },
     "Manley Massive Passive Standard Circuit Model/accurate": {
@@ -7870,24 +7870,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17204242364037986,
-        "mean": -0.0014826784581009316,
-        "peak": 0.5096970816596763,
-        "max_step": 0.12390026322382788,
-        "band_375": 0.15870801472367066,
-        "band_1500": 0.09520964911029763,
-        "band_6000": 0.0634443623802081
+        "ac_rms": 0.17204916311520518,
+        "mean": -0.0014829920454181584,
+        "peak": 0.5097173553212031,
+        "max_step": 0.1239051232388379,
+        "band_375": 0.1587142238950258,
+        "band_1500": 0.09521337925366533,
+        "band_6000": 0.06344684961172042
       },
       "wave_bounds": {
-        "ac_rms": 0.17204242364037986,
-        "mean": -0.0014826784581009316,
-        "peak": 0.5096970816596763,
-        "max_step": 0.12390026322382788
+        "ac_rms": 0.17204916311520518,
+        "mean": -0.0014829920454181584,
+        "peak": 0.5097173553212031,
+        "max_step": 0.1239051232388379
       },
-      "circuit_sha256": "cb6895d9c9425feb76929d781ee539130d6f383f62b8a84cc1408f848268afcf",
+      "circuit_sha256": "ecce8b08442e86fb17e678cf86aced9de25b846b37173d2c800e055a5c8a0285",
       "case": "Manley Massive Passive Standard Circuit Model",
-      "wave": "6d686b996b2a3bd9cb7b0082d991d4dec1b316e07689c1d0be0b8aa17bcf74f0.f32.gz",
-      "wave_sha256": "6d686b996b2a3bd9cb7b0082d991d4dec1b316e07689c1d0be0b8aa17bcf74f0",
+      "wave": "a6d42df4d670d27e3bf352ffeb41778f9fd1bb488b5022e854b20446f51c07c5.f32.gz",
+      "wave_sha256": "a6d42df4d670d27e3bf352ffeb41778f9fd1bb488b5022e854b20446f51c07c5",
       "reference_stride": 7
     },
     "Manley Massive Passive Standard Circuit Model/fast": {
@@ -7904,58 +7904,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382,
-        "band_375": 0.1587080152413919,
-        "band_1500": 0.09520965054291616,
-        "band_6000": 0.06344437059683937
+        "ac_rms": 0.17204916685461913,
+        "mean": -0.0014829919160521902,
+        "peak": 0.5097173559899151,
+        "max_step": 0.12390513245194042,
+        "band_375": 0.1587142244126958,
+        "band_1500": 0.09521338068660888,
+        "band_6000": 0.06344685783054954
       },
       "wave_bounds": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382
+        "ac_rms": 0.17204916685461913,
+        "mean": -0.0014829919160521902,
+        "peak": 0.5097173559899151,
+        "max_step": 0.12390513245194042
       },
-      "circuit_sha256": "cb6895d9c9425feb76929d781ee539130d6f383f62b8a84cc1408f848268afcf",
+      "circuit_sha256": "ecce8b08442e86fb17e678cf86aced9de25b846b37173d2c800e055a5c8a0285",
       "case": "Manley Massive Passive Standard Circuit Model",
-      "wave": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441.f32.gz",
-      "wave_sha256": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441",
+      "wave": "ef807276b306ac3c46ee7225259f7525bcdd579fa1fac0d9c9523c7e2d16a979.f32.gz",
+      "wave_sha256": "ef807276b306ac3c46ee7225259f7525bcdd579fa1fac0d9c9523c7e2d16a979",
       "reference_stride": 7
     },
     "Manley Massive Passive Standard Circuit Model/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 55951,
+      "evaluations": 49392,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 3897,
+      "newton": 2961,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382,
-        "band_375": 0.1587080152413919,
-        "band_1500": 0.09520965054291616,
-        "band_6000": 0.06344437059683937
+        "ac_rms": 0.17204914763564905,
+        "mean": -0.0014829217667481577,
+        "peak": 0.5097174454882027,
+        "max_step": 0.12390513911274023,
+        "band_375": 0.1587142142587211,
+        "band_1500": 0.09521337195498092,
+        "band_6000": 0.06344683665282476
       },
       "wave_bounds": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382
+        "ac_rms": 0.17204914763564905,
+        "mean": -0.0014829217667481577,
+        "peak": 0.5097174454882027,
+        "max_step": 0.12390513911274023
       },
-      "circuit_sha256": "cb6895d9c9425feb76929d781ee539130d6f383f62b8a84cc1408f848268afcf",
+      "circuit_sha256": "ecce8b08442e86fb17e678cf86aced9de25b846b37173d2c800e055a5c8a0285",
       "case": "Manley Massive Passive Standard Circuit Model",
-      "wave": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441.f32.gz",
-      "wave_sha256": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441",
+      "wave": "7a44c34a060f504065d495a59d5f661ffbd24d10387a50ed897bcb344f9b268c.f32.gz",
+      "wave_sha256": "7a44c34a060f504065d495a59d5f661ffbd24d10387a50ed897bcb344f9b268c",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/accurate": {
@@ -7972,58 +7972,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.019932504956344594,
-        "mean": -0.00017800106965430804,
-        "peak": 0.059523298967562255,
-        "max_step": 0.014586007872980034,
-        "band_375": 0.0183857286590321,
-        "band_1500": 0.011032897352917374,
-        "band_6000": 0.007350247764947297
+        "ac_rms": 0.01993251216166903,
+        "mean": -0.00017800113394277062,
+        "peak": 0.059523319538106634,
+        "max_step": 0.014586013495591743,
+        "band_375": 0.018385735316537578,
+        "band_1500": 0.011032901332300431,
+        "band_6000": 0.007350250385028261
       },
       "wave_bounds": {
-        "ac_rms": 0.019932504956344594,
-        "mean": -0.00017800106965430804,
-        "peak": 0.059523298967562255,
-        "max_step": 0.014586007872980034
+        "ac_rms": 0.01993251216166903,
+        "mean": -0.00017800113394277062,
+        "peak": 0.059523319538106634,
+        "max_step": 0.014586013495591743
       },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
+      "circuit_sha256": "31ce86da63fc1a8d5287a8106945a8d0b7c0420c5111d2eb9569bc10426b2879",
       "case": "Neve 1081 Gold Label Equalizer",
-      "wave": "7dafa57d46e59dfe685ffc6f402e8aeab119834a56a1027d1875774c728bc88f.f32.gz",
-      "wave_sha256": "7dafa57d46e59dfe685ffc6f402e8aeab119834a56a1027d1875774c728bc88f",
+      "wave": "1c563477d50abe3d43de13611683307012c774cc5b0c022b9a75b70104dfc409.f32.gz",
+      "wave_sha256": "1c563477d50abe3d43de13611683307012c774cc5b0c022b9a75b70104dfc409",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 209408,
-      "line_trials": 0,
+      "evaluations": 184640,
+      "line_trials": 3722,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
-      "newton": 0,
-      "plan_hits": 2048,
+      "newton": 3723,
+      "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.019932505397678383,
-        "mean": -0.00017800410540236636,
-        "peak": 0.059523337535294374,
-        "max_step": 0.014586008011852059,
-        "band_375": 0.018385729298040037,
-        "band_1500": 0.011032898238020818,
-        "band_6000": 0.007350249694413865
+        "ac_rms": 0.019932514101682116,
+        "mean": -0.00017799897527537648,
+        "peak": 0.0595233183747812,
+        "max_step": 0.014586013993822533,
+        "band_375": 0.01838573684493781,
+        "band_1500": 0.011032901970271939,
+        "band_6000": 0.007350251917469236
       },
       "wave_bounds": {
-        "ac_rms": 0.019932505397678383,
-        "mean": -0.00017800410540236636,
-        "peak": 0.059523337535294374,
-        "max_step": 0.014586008011852059
+        "ac_rms": 0.019932514101682116,
+        "mean": -0.00017799897527537648,
+        "peak": 0.0595233183747812,
+        "max_step": 0.014586013993822533
       },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
+      "circuit_sha256": "31ce86da63fc1a8d5287a8106945a8d0b7c0420c5111d2eb9569bc10426b2879",
       "case": "Neve 1081 Gold Label Equalizer",
-      "wave": "dbbba7bb92a034f6e57aca65926802b2dc8f0e28b7d3b7e8e3c6b12c479e3c8d.f32.gz",
-      "wave_sha256": "dbbba7bb92a034f6e57aca65926802b2dc8f0e28b7d3b7e8e3c6b12c479e3c8d",
+      "wave": "b99464bdd40829e76e358bb4f0fd8e602bbecbaf8cfaaca07f34dbebe958128d.f32.gz",
+      "wave_sha256": "b99464bdd40829e76e358bb4f0fd8e602bbecbaf8cfaaca07f34dbebe958128d",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/preview": {
@@ -8040,24 +8040,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.019932505087287444,
-        "mean": -0.00017800222109518564,
-        "peak": 0.059523328198166706,
-        "max_step": 0.014586006503312113,
-        "band_375": 0.018385728703347898,
-        "band_1500": 0.01103289739544248,
-        "band_6000": 0.0073502478069972016
+        "ac_rms": 0.01993251229311291,
+        "mean": -0.00017800229759801103,
+        "peak": 0.059523348792874596,
+        "max_step": 0.014586012144681285,
+        "band_375": 0.01838573536002313,
+        "band_1500": 0.011032901375198328,
+        "band_6000": 0.007350250429109845
       },
       "wave_bounds": {
-        "ac_rms": 0.019932505087287444,
-        "mean": -0.00017800222109518564,
-        "peak": 0.059523328198166706,
-        "max_step": 0.014586006503312113
+        "ac_rms": 0.01993251229311291,
+        "mean": -0.00017800229759801103,
+        "peak": 0.059523348792874596,
+        "max_step": 0.014586012144681285
       },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
+      "circuit_sha256": "31ce86da63fc1a8d5287a8106945a8d0b7c0420c5111d2eb9569bc10426b2879",
       "case": "Neve 1081 Gold Label Equalizer",
-      "wave": "28c1c550ef38aeb6fbbb3af01b60affeb87ed27be8d7be878391125c0281e833.f32.gz",
-      "wave_sha256": "28c1c550ef38aeb6fbbb3af01b60affeb87ed27be8d7be878391125c0281e833",
+      "wave": "177161526b062c4e2c5ec35fec390f5c7e74dfb1dfe6837d216538b76f1c4e68.f32.gz",
+      "wave_sha256": "177161526b062c4e2c5ec35fec390f5c7e74dfb1dfe6837d216538b76f1c4e68",
       "reference_stride": 7
     },
     "Pultec EQP-1A Program Equalizer/accurate": {
@@ -8166,8 +8166,8 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 20307,
-      "line_trials": 4721,
+      "evaluations": 20304,
+      "line_trials": 4720,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
@@ -8176,24 +8176,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.19616601571182143,
-        "mean": -0.000746551026958261,
-        "peak": 0.5898573542987364,
-        "max_step": 0.14393220400631712,
-        "band_375": 0.1818427119822175,
-        "band_1500": 0.10871877052390566,
-        "band_6000": 0.06867468649536129
+        "ac_rms": 0.19616601568592168,
+        "mean": -0.0007465517633221579,
+        "peak": 0.589857355635548,
+        "max_step": 0.143932203966882,
+        "band_375": 0.18184271190507498,
+        "band_1500": 0.10871877048697809,
+        "band_6000": 0.06867468647512746
       },
       "wave_bounds": {
-        "ac_rms": 0.19616601571182143,
-        "mean": -0.000746551026958261,
-        "peak": 0.5898573542987364,
-        "max_step": 0.14393220400631712
+        "ac_rms": 0.19616601568592168,
+        "mean": -0.0007465517633221579,
+        "peak": 0.589857355635548,
+        "max_step": 0.143932203966882
       },
-      "circuit_sha256": "5e041c722c3b8274a4774763d9222430f13995af0cbdd21b18a73c47ca56f588",
+      "circuit_sha256": "ba57efa346a329a26e9a0617be3b1922996419f0c7531358d9f23dae2e30d200",
       "case": "Pultec MEQ-5 Mid-Range Equalizer",
-      "wave": "f22088ef1e75847cad216e94854a76cd593aad0acf914856d2ed269f52211eaa.f32.gz",
-      "wave_sha256": "f22088ef1e75847cad216e94854a76cd593aad0acf914856d2ed269f52211eaa",
+      "wave": "3306604b4d25b8a643d1e80b9f6be3fb2b0f162b2ffee88582ae666377bc1bb5.f32.gz",
+      "wave_sha256": "3306604b4d25b8a643d1e80b9f6be3fb2b0f162b2ffee88582ae666377bc1bb5",
       "reference_stride": 7
     },
     "Pultec MEQ-5 Mid-Range Equalizer/fast": {
@@ -8210,58 +8210,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.19616601563113364,
-        "mean": -0.0007465508042084406,
-        "peak": 0.5898573521107568,
-        "max_step": 0.1439322026690384,
-        "band_375": 0.18184271194166352,
-        "band_1500": 0.108718770492804,
-        "band_6000": 0.06867468647532769
+        "ac_rms": 0.1961660156239189,
+        "mean": -0.000746551992010706,
+        "peak": 0.5898573542725778,
+        "max_step": 0.14393220263009354,
+        "band_375": 0.18184271185392617,
+        "band_1500": 0.1087187704532815,
+        "band_6000": 0.06867468645472426
       },
       "wave_bounds": {
-        "ac_rms": 0.19616601563113364,
-        "mean": -0.0007465508042084406,
-        "peak": 0.5898573521107568,
-        "max_step": 0.1439322026690384
+        "ac_rms": 0.1961660156239189,
+        "mean": -0.000746551992010706,
+        "peak": 0.5898573542725778,
+        "max_step": 0.14393220263009354
       },
-      "circuit_sha256": "5e041c722c3b8274a4774763d9222430f13995af0cbdd21b18a73c47ca56f588",
+      "circuit_sha256": "ba57efa346a329a26e9a0617be3b1922996419f0c7531358d9f23dae2e30d200",
       "case": "Pultec MEQ-5 Mid-Range Equalizer",
-      "wave": "d4610e31a9d045a540f8c7ce7a368e85e974fbe092f0458a06691d22f7b67377.f32.gz",
-      "wave_sha256": "d4610e31a9d045a540f8c7ce7a368e85e974fbe092f0458a06691d22f7b67377",
+      "wave": "20baccd1487a3173f2f04ebc0d5a06bc17bd3dd8882acaea4e0ba04e0ed9402e.f32.gz",
+      "wave_sha256": "20baccd1487a3173f2f04ebc0d5a06bc17bd3dd8882acaea4e0ba04e0ed9402e",
       "reference_stride": 7
     },
     "Pultec MEQ-5 Mid-Range Equalizer/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 18426,
-      "line_trials": 4094,
+      "evaluations": 12195,
+      "line_trials": 2017,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 4095,
+      "newton": 4063,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.19616601563113364,
-        "mean": -0.0007465508042084406,
-        "peak": 0.5898573521107568,
-        "max_step": 0.1439322026690384,
-        "band_375": 0.18184271194166352,
-        "band_1500": 0.108718770492804,
-        "band_6000": 0.06867468647532769
+        "ac_rms": 0.19616601569545355,
+        "mean": -0.0007465518376377298,
+        "peak": 0.5898573557986229,
+        "max_step": 0.14393220396825335,
+        "band_375": 0.18184271194531013,
+        "band_1500": 0.10871877041091944,
+        "band_6000": 0.06867468656941211
       },
       "wave_bounds": {
-        "ac_rms": 0.19616601563113364,
-        "mean": -0.0007465508042084406,
-        "peak": 0.5898573521107568,
-        "max_step": 0.1439322026690384
+        "ac_rms": 0.19616601569545355,
+        "mean": -0.0007465518376377298,
+        "peak": 0.5898573557986229,
+        "max_step": 0.14393220396825335
       },
-      "circuit_sha256": "5e041c722c3b8274a4774763d9222430f13995af0cbdd21b18a73c47ca56f588",
+      "circuit_sha256": "ba57efa346a329a26e9a0617be3b1922996419f0c7531358d9f23dae2e30d200",
       "case": "Pultec MEQ-5 Mid-Range Equalizer",
-      "wave": "d4610e31a9d045a540f8c7ce7a368e85e974fbe092f0458a06691d22f7b67377.f32.gz",
-      "wave_sha256": "d4610e31a9d045a540f8c7ce7a368e85e974fbe092f0458a06691d22f7b67377",
+      "wave": "b6456ab68c95b006332d31318120a692469a3674b2847a64dbc8b9e6b045b3b8.f32.gz",
+      "wave_sha256": "b6456ab68c95b006332d31318120a692469a3674b2847a64dbc8b9e6b045b3b8",
       "reference_stride": 7
     },
     "SSL 4000 E 82E242 Black EQ/accurate": {

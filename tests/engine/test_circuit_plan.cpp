@@ -526,7 +526,7 @@ TEST_CASE("A resonant EQ control keeps its physical response over a wide live sw
     wdf::LiveWDFDocument doc;
     std::string error;
     REQUIRE(doc.loadFromFile("schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf", error));
-    const auto band = std::ranges::find(doc.components, "A4_SW_PRES-2", &wdf::SchematicComponent::id);
+    const auto band = std::ranges::find(doc.components, "A4_SW_PRES", &wdf::SchematicComponent::id);
     REQUIRE(band != doc.components.end());
     band->properties["select"] = "1"; // Upper presence at 1.5 kHz.
     const auto circuit = doc.toCircuit();

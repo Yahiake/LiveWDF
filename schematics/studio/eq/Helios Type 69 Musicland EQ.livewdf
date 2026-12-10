@@ -740,66 +740,6 @@
       }
     },
     {
-      "id": "SW_BB-2",
-      "properties": {
-        "label": "Bass Boost 60 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 121,
-        "y": 134
-      }
-    },
-    {
-      "id": "SW_BB-3",
-      "properties": {
-        "label": "Bass Boost 100 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 133,
-        "y": 134
-      }
-    },
-    {
-      "id": "SW_BB-4",
-      "properties": {
-        "label": "Bass Boost 250 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 145,
-        "y": 134
-      }
-    },
-    {
-      "id": "SW_BB-5",
-      "properties": {
-        "label": "Bass Boost 400 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 157,
-        "y": 134
-      }
-    },
-    {
       "id": "SW_BB_MUTE1",
       "properties": {
         "label": "Bass Attenuation 3 dB",
@@ -1503,111 +1443,6 @@
       }
     },
     {
-      "id": "SW_MID-2",
-      "properties": {
-        "label": "Mid 1 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 14,
-        "y": 172
-      }
-    },
-    {
-      "id": "SW_MID-3",
-      "properties": {
-        "label": "Mid 1.4 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 26,
-        "y": 172
-      }
-    },
-    {
-      "id": "SW_MID-4",
-      "properties": {
-        "label": "Mid 2 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 38,
-        "y": 172
-      }
-    },
-    {
-      "id": "SW_MID-5",
-      "properties": {
-        "label": "Mid 2.8 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 50,
-        "y": 172
-      }
-    },
-    {
-      "id": "SW_MID-6",
-      "properties": {
-        "label": "Mid 3.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 62,
-        "y": 172
-      }
-    },
-    {
-      "id": "SW_MID-7",
-      "properties": {
-        "label": "Mid 4.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 74,
-        "y": 172
-      }
-    },
-    {
-      "id": "SW_MID-8",
-      "properties": {
-        "label": "Mid 6 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 86,
-        "y": 172
-      }
-    },
-    {
       "id": "R_HF_B_OFF",
       "properties": {},
       "type": "res",
@@ -1927,156 +1762,6 @@
         "rotation": 0,
         "x": 249,
         "y": 117
-      }
-    },
-    {
-      "id": "SW_TREBLE_B-2",
-      "properties": {
-        "label": "Treble 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 203,
-        "y": 42
-      }
-    },
-    {
-      "id": "SW_TREBLE_B-3",
-      "properties": {
-        "label": "Treble 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 213,
-        "y": 42
-      }
-    },
-    {
-      "id": "SW_TREBLE_B-4",
-      "properties": {
-        "label": "Treble 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 223,
-        "y": 42
-      }
-    },
-    {
-      "id": "SW_TREBLE_B-5",
-      "properties": {
-        "label": "Treble 8 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 233,
-        "y": 42
-      }
-    },
-    {
-      "id": "SW_TREBLE_B-6",
-      "properties": {
-        "label": "Treble 10 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 243,
-        "y": 42
-      }
-    },
-    {
-      "id": "SW_TREBLE_C-2",
-      "properties": {
-        "label": "Treble 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 203,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_TREBLE_C-3",
-      "properties": {
-        "label": "Treble 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 213,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_TREBLE_C-4",
-      "properties": {
-        "label": "Treble 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 223,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_TREBLE_C-5",
-      "properties": {
-        "label": "Treble 8 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 233,
-        "y": 94
-      }
-    },
-    {
-      "id": "SW_TREBLE_C-6",
-      "properties": {
-        "label": "Treble 10 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 243,
-        "y": 94
       }
     },
     {
@@ -2671,9 +2356,809 @@
         "x": 401,
         "y": 63
       }
+    },
+    {
+      "id": "SW_BB",
+      "type": "switch_res",
+      "properties": {
+        "label": "Bass Frequency",
+        "throws": "5",
+        "steps": "Off|60 Hz|100 Hz|250 Hz|400 Hz",
+        "select": "0",
+        "toggles": "|SW_BB-2|SW_BB-3|SW_BB-4|SW_BB-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 157,
+        "y": 134,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency Off SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 155,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency Off SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 122,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 60 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 157,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 60 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 100 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 159,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 100 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 136,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 250 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 161,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 250 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 148,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 400 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 163,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_BB 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Bass Frequency 400 Hz SW_BB"
+      },
+      "values": {},
+      "visual": {
+        "x": 160,
+        "y": 132,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_MID",
+      "type": "switch_res",
+      "properties": {
+        "label": "Mid Frequency",
+        "throws": "8",
+        "steps": "700 Hz|1 kHz|1.4 kHz|2 kHz|2.8 kHz|3.5 kHz|4.5 kHz|6 kHz",
+        "select": "0",
+        "toggles": "|SW_MID-2|SW_MID-3|SW_MID-4|SW_MID-5|SW_MID-6|SW_MID-7|SW_MID-8"
+      },
+      "values": {},
+      "visual": {
+        "x": 86,
+        "y": 176,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 700 Hz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 95,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 700 Hz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 15,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 93,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 17,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.4 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 91,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.4 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 29,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 2 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 89,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 2 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 41,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 2.8 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 87,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 2.8 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 53,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3.5 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 85,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3.5 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 65,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 7a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 4.5 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 83,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 7b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 4.5 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 77,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 8a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 6 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 81,
+        "y": 178,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_MID 8b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 6 kHz SW_MID"
+      },
+      "values": {},
+      "visual": {
+        "x": 89,
+        "y": 170,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_TREBLE_B",
+      "type": "switch_res",
+      "properties": {
+        "label": "Treble Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|8 dB|10 dB",
+        "select": "0",
+        "toggles": "|SW_TREBLE_B-2|SW_TREBLE_B-3|SW_TREBLE_B-4|SW_TREBLE_B-5|SW_TREBLE_B-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 203,
+        "y": 42,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain common SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 205,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain common SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 245,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 0 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 210,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 0 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 204,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 2 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 208,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 2 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 206,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 4 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 206,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 4 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 216,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 6 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 204,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 6 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 226,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 8 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 202,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 8 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 236,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 10 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 200,
+        "y": 44,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_B 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 10 dB SW_TREBLE_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 246,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_TREBLE_C",
+      "type": "switch_res",
+      "properties": {
+        "label": "Treble Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|8 dB|10 dB",
+        "select": "0",
+        "toggles": "|SW_TREBLE_C-2|SW_TREBLE_C-3|SW_TREBLE_C-4|SW_TREBLE_C-5|SW_TREBLE_C-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 243,
+        "y": 98,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 0 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 250,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 0 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 204,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 2 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 248,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 2 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 206,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 4 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 246,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 4 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 216,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 6 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 244,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 6 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 226,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 8 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 242,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 8 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 236,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 10 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 100,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_TREBLE_C 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Treble Gain 10 dB SW_TREBLE_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 246,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
-  "description": "Line-input equalizer path of the Musicland Type 69 and modern IA-H9 tracing. Includes the transistor-buffered high-pass, four switched bass boost frequencies, independent 50 Hz attenuation, eight LC mid peaks or troughs, stepped 10 kHz shelf, EQ bypass and 2128 three-transistor makeup. BC109C stands in for the high-gain NPN parts and fixed inductance models stand in for the selected taps. Some coil and capacitor values use the documented IA-H9 equivalent. Highest enabled frequency or attenuation takes precedence, and bass attenuation deselects bass boost. The microphone transformer and preamplifier are outside this line-path model.",
+  "description": "Line-input equalizer path of the Musicland Type 69 and modern IA-H9 tracing. Includes the transistor-buffered high-pass, four switched bass boost frequencies, independent 50 Hz attenuation, eight LC mid peaks or troughs, stepped 10 kHz shelf, EQ bypass and 2128 three-transistor makeup. BC109C stands in for the high-gain NPN parts and fixed inductance models stand in for the selected taps. Some coil and capacitor values use the documented IA-H9 equivalent. The bass boost frequency, mid frequency and treble gain are rotary selectors; the highest enabled attenuation takes precedence, and bass attenuation deselects bass boost. The microphone transformer and preamplifier are outside this line-path model.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -2684,28 +3169,15 @@
     "switches": [
       "High Pass 40 Hz",
       "High Pass 80 Hz",
-      "Bass Boost 60 Hz",
-      "Bass Boost 100 Hz",
-      "Bass Boost 250 Hz",
-      "Bass Boost 400 Hz",
+      "Bass Frequency",
       "Bass Attenuation 3 dB",
       "Bass Attenuation 6 dB",
       "Bass Attenuation 9 dB",
       "Bass Attenuation 12 dB",
       "Bass Attenuation 15 dB",
-      "Mid 1 kHz",
-      "Mid 1.4 kHz",
-      "Mid 2 kHz",
-      "Mid 2.8 kHz",
-      "Mid 3.5 kHz",
-      "Mid 4.5 kHz",
-      "Mid 6 kHz",
+      "Mid Frequency",
       "Mid Trough",
-      "Treble 2 dB",
-      "Treble 4 dB",
-      "Treble 6 dB",
-      "Treble 8 dB",
-      "Treble 10 dB",
+      "Treble Gain",
       "Treble Cut",
       "EQ Bypass"
     ]
@@ -4177,66 +4649,6 @@
     {
       "points": [
         {
-          "x": 121,
-          "y": 136
-        },
-        {
-          "x": 123,
-          "y": 136
-        },
-        {
-          "x": 123,
-          "y": 132
-        },
-        {
-          "x": 132,
-          "y": 132
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 133,
-          "y": 136
-        },
-        {
-          "x": 135,
-          "y": 136
-        },
-        {
-          "x": 135,
-          "y": 132
-        },
-        {
-          "x": 144,
-          "y": 132
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 145,
-          "y": 136
-        },
-        {
-          "x": 147,
-          "y": 136
-        },
-        {
-          "x": 147,
-          "y": 132
-        },
-        {
-          "x": 156,
-          "y": 132
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 157,
           "y": 136
         },
@@ -4865,126 +5277,6 @@
     {
       "points": [
         {
-          "x": 14,
-          "y": 174
-        },
-        {
-          "x": 16,
-          "y": 174
-        },
-        {
-          "x": 16,
-          "y": 170
-        },
-        {
-          "x": 25,
-          "y": 170
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 26,
-          "y": 174
-        },
-        {
-          "x": 28,
-          "y": 174
-        },
-        {
-          "x": 28,
-          "y": 170
-        },
-        {
-          "x": 37,
-          "y": 170
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 38,
-          "y": 174
-        },
-        {
-          "x": 40,
-          "y": 174
-        },
-        {
-          "x": 40,
-          "y": 170
-        },
-        {
-          "x": 49,
-          "y": 170
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 50,
-          "y": 174
-        },
-        {
-          "x": 52,
-          "y": 174
-        },
-        {
-          "x": 52,
-          "y": 170
-        },
-        {
-          "x": 61,
-          "y": 170
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 62,
-          "y": 174
-        },
-        {
-          "x": 64,
-          "y": 174
-        },
-        {
-          "x": 64,
-          "y": 170
-        },
-        {
-          "x": 73,
-          "y": 170
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 74,
-          "y": 174
-        },
-        {
-          "x": 76,
-          "y": 174
-        },
-        {
-          "x": 76,
-          "y": 170
-        },
-        {
-          "x": 85,
-          "y": 170
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 195,
           "y": 46
         },
@@ -5237,86 +5529,6 @@
     {
       "points": [
         {
-          "x": 203,
-          "y": 44
-        },
-        {
-          "x": 205,
-          "y": 44
-        },
-        {
-          "x": 205,
-          "y": 40
-        },
-        {
-          "x": 212,
-          "y": 40
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 213,
-          "y": 44
-        },
-        {
-          "x": 215,
-          "y": 44
-        },
-        {
-          "x": 215,
-          "y": 40
-        },
-        {
-          "x": 222,
-          "y": 40
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 223,
-          "y": 44
-        },
-        {
-          "x": 225,
-          "y": 44
-        },
-        {
-          "x": 225,
-          "y": 40
-        },
-        {
-          "x": 232,
-          "y": 40
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 233,
-          "y": 44
-        },
-        {
-          "x": 235,
-          "y": 44
-        },
-        {
-          "x": 235,
-          "y": 40
-        },
-        {
-          "x": 242,
-          "y": 40
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 243,
           "y": 44
         },
@@ -5327,86 +5539,6 @@
         {
           "x": 244,
           "y": 65
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 203,
-          "y": 96
-        },
-        {
-          "x": 206,
-          "y": 96
-        },
-        {
-          "x": 206,
-          "y": 92
-        },
-        {
-          "x": 212,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 213,
-          "y": 96
-        },
-        {
-          "x": 216,
-          "y": 96
-        },
-        {
-          "x": 216,
-          "y": 92
-        },
-        {
-          "x": 222,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 223,
-          "y": 96
-        },
-        {
-          "x": 226,
-          "y": 96
-        },
-        {
-          "x": 226,
-          "y": 92
-        },
-        {
-          "x": 232,
-          "y": 92
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 233,
-          "y": 96
-        },
-        {
-          "x": 236,
-          "y": 96
-        },
-        {
-          "x": 236,
-          "y": 92
-        },
-        {
-          "x": 242,
-          "y": 92
         }
       ]
     },
