@@ -136,6 +136,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         if (!ovf_on) rig_front(dry);
         rig_back(ovf_on ? ovf_answer() : 0, left);
         uint32_t tw = GP5_CYCLE_COUNT();
+        gp5_blk[GP5_BLK_RIG] = tw;
         const int32_t *back = gp5_link_head(LEAN_LINK_WORDS - 1u, link_seq - LEAN_OVF_LAG);
         link_wait += GP5_CYCLE_COUNT() - tw;
         int32_t *to = gp5_link_out();
@@ -149,9 +150,14 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         }
         if (!back) memcpy(right, left, sizeof right);
         for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
-        uint32_t t1 = GP5_CYCLE_COUNT();
+        uint32_t t1 = GP5_CYCLE_COUNT(), jobs = looper.jobs;
+        loop_steps = loop_bytes = 0;
+        gp5_blk[GP5_BLK_LOOP0] = t1;
         lean_looper_process(&looper, dry);         /* adds the loop to what was played */
         looper_last = GP5_CYCLE_COUNT() - t1;
+        gp5_blk[GP5_BLK_LOOP1] = t1 + looper_last;
+        gp5_blk[GP5_BLK_LOOPER] = looper.state | looper.closing << 4 | looper.seam_due << 5 | looper.pending << 6
+                                  | jobs << 8 | (uint32_t)looper.jobs << 16 | (uint32_t)rig_hold << 24 | (link_lag & 0x7Fu) << 25;
         looper_worst = looper_last > looper_worst ? looper_last : looper_worst;
         for (unsigned n = 0; n < GP5_BLOCK; n++) {
             float loop = dry[n] - 0.5f * (left[n] + right[n]);
@@ -185,8 +191,11 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
     out_peak = peak;
     uint32_t tw = GP5_CYCLE_COUNT(), t = tw - t0;
     fw_worst = t > fw_worst ? t : fw_worst;
+    gp5_blk[GP5_BLK_FW] = tw;
     gp5_link_in();                                  /* the platform's wait for the exchange's end, here to be timed */
     link_wait += GP5_CYCLE_COUNT() - tw;
+    gp5_blk[GP5_BLK_LOOPMEM] = (loop_bytes & 0xFFFFu) | (loop_steps < 255u ? loop_steps : 255u) << 16
+                               | (link_wait >> 8 < 255u ? link_wait >> 8 : 255u) << 24;
 }
 
 LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)

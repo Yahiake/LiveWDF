@@ -7,7 +7,8 @@
   hw.py OPENGP5_TREE looper N          a looper command (lean_looper.h lean_loop_cmd), as a footswitch would
   hw.py OPENGP5_TREE sweep             the SPI-1 clock sweep's words (bench builds with --spi-sweep)
   hw.py OPENGP5_TREE ctl               the control CPU's bench kernels (--bench ctl): cycles, instructions, per instruction
-  hw.py OPENGP5_TREE log               the log"""
+  hw.py OPENGP5_TREE log               the log
+  hw.py OPENGP5_TREE latch             the late-block latch's words (experiment/gp50-late-latch, OpenGP5 audio.h)"""
 import os, struct, subprocess, sys, time
 from pathlib import Path
 
@@ -62,6 +63,14 @@ def main():
         w = words(g, l, 0x3A0, 10)
         for c, n in zip(w[::2], w[1::2]):
             print(c, n, f'{c / max(n, 1):.2f}')
+    elif cmd == 'latch':
+        w = []
+        while len(w) < 16 + 1024:
+            pl = g.ask(l, [0x7E, 0x20, *struct.pack('<I', len(w))])
+            if not pl or pl[2] != 1 or pl[3] < 36:
+                sys.exit(f'no latch reply at word {len(w)}: {pl}')
+            w += struct.unpack(f'<{(pl[3] - 8) // 4}I', bytes(pl[12:4 + pl[3]]))
+        print(w[:16 + 1024])
     elif cmd == 'log':
         subprocess.run([sys.executable, tree / 'tools/gp5_link.py', 'log'])
 
