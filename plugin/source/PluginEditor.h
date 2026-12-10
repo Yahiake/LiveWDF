@@ -124,6 +124,7 @@ private:
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
     void showUnits();
     void showService();
+    void calibrate(int slot);
     struct TooHeavy final : juce::Component {
         void paint(juce::Graphics& g) override {
             g.setColour(juce::Colour(0xFFE77870));

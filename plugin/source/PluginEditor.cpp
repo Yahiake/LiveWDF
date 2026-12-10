@@ -548,17 +548,9 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
             units[0].serial = units[1].serial = reroll();
         else if (picked == 3)
             units[1].serial = reroll();
-        else if (picked == 4) {
-            const auto& doc = circuit.getCurrentDocument();
-            const bool same = units[0].toJson() == units[1].toJson();
-            juce::MouseCursor::showWaitCursor();
-            try {
-                units[0] = wdf::calibrated(doc, units[0], 48000.);
-                units[1] = same ? units[0] : wdf::calibrated(doc, units[1], 48000.);
-            } catch (const std::exception&) {  // a unit whose DC does not settle keeps its trimmers
-            }
-            juce::MouseCursor::hideWaitCursor();
-        } else if (picked == 5) {
+        else if (picked == 4)
+            return calibrate(circuitSlot_);
+        else if (picked == 5) {
             showUnits();
             return showService();
         } else {
@@ -1211,43 +1203,109 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
     });
 }
 
+void LiveWDFPluginEditor::calibrate(int slot) {
+    auto& circuit = processor_.slot(slot);
+    auto units = circuit.units();
+    const auto& doc = circuit.getCurrentDocument();
+    const bool same = units[0].toJson() == units[1].toJson();
+    juce::MouseCursor::showWaitCursor();
+    try {
+        units[0] = wdf::calibrated(doc, units[0], 48000.);
+        units[1] = same ? units[0] : wdf::calibrated(doc, units[1], 48000.);
+    } catch (const std::exception&) {  // a unit whose DC does not settle keeps its trimmers
+    }
+    juce::MouseCursor::hideWaitCursor();
+    circuit.setUnits(units[0], units[1]);
+    showUnits();
+}
+
 void LiveWDFPluginEditor::showService() {
+    struct Row {
+        std::string key, spec;
+        juce::Label name, reading;
+        juce::Slider trim{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
+    };
     struct Panel : juce::Component {
-        juce::OwnedArray<juce::Label> labels;
-        juce::OwnedArray<juce::Slider> trims;
+        std::deque<Row> rows;
+        juce::TextButton calibrate{"Calibrate"};
         void resized() override {
             auto area = getLocalBounds().reduced(8);
-            for (int i = 0; i < trims.size(); ++i) {
-                auto row = area.removeFromTop(28);
-                labels[i]->setBounds(row.removeFromLeft(110));
-                trims[i]->setBounds(row);
+            for (auto& row : rows) {
+                auto line = area.removeFromTop(28);
+                row.name.setBounds(line.removeFromLeft(90));
+                row.trim.setBounds(line);
+                row.reading.setBounds(area.removeFromTop(row.spec.empty() ? 0 : 20).withTrimmedLeft(90));
             }
+            if (calibrate.isVisible())
+                calibrate.setBounds(area.removeFromTop(32).reduced(0, 4).removeFromRight(110));
         }
     };
     auto panel = std::make_unique<Panel>();
+    auto* shown = panel.get();
     const int slot = circuitSlot_;
+    const auto doc = circuit().getCurrentDocument();
+    // The meter reading at the trimmer's test point, the one Calibrate solves for, with the procedure's target.
+    const auto read = [this, slot, doc](Row& row) {
+        auto unit = processor_.slot(slot).units()[0];
+        unit.set[row.key] = row.trim.getValue();
+        const auto at = row.spec.find(" at ");
+        try {
+            const double volts = wdf::testPointVolts(doc, unit, row.spec.substr(at + 4), 48000.);
+            row.reading.setText(juce::String(volts, 1) + " V, target " + juce::String(row.spec.substr(0, at)).replace("..", " to ") + " V",
+                                juce::dontSendNotification);
+        } catch (const std::exception&) {
+            row.reading.setText("no reading", juce::dontSendNotification);
+        }
+    };
+    const auto apply = [this, slot](const Row& row) {
+        auto& circuit = processor_.slot(slot);
+        auto now = circuit.units();
+        for (auto& unit : now)
+            unit.set[row.key] = row.trim.getValue();
+        circuit.setUnits(now[0], now[1]);
+        showUnits();
+    };
     const auto units = circuit().units();
-    for (const auto& part : circuit().getCurrentDocument().components) {
+    for (const auto& part : doc.components) {
         if (!wdf::isTrimmer(part))
             continue;
-        const auto key = part.id + ".pos";
-        const auto label = part.properties.find("label");
-        auto* trim = panel->trims.add(new juce::Slider(juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight));
-        panel->addAndMakeVisible(panel->labels.add(new juce::Label({}, label != part.properties.end() ? label->second : part.id)));
-        panel->addAndMakeVisible(trim);
-        trim->setRange(0., 1., 0.001);
-        trim->setValue(units[0].set.contains(key) ? units[0].set.at(key) : part.values.at("pos"), juce::dontSendNotification);
-        trim->setChangeNotificationOnlyOnRelease(true);
-        trim->onValueChange = [this, slot, key, trim] {
-            auto& circuit = processor_.slot(slot);
-            auto now = circuit.units();
-            for (auto& unit : now)
-                unit.set[key] = trim->getValue();
-            circuit.setUnits(now[0], now[1]);
-            showUnits();
+        auto& row = panel->rows.emplace_back();
+        row.key = part.id + ".pos";
+        const auto label = part.properties.find("label"), spec = part.properties.find("calibrate");
+        row.name.setText(label != part.properties.end() ? label->second : part.id, juce::dontSendNotification);
+        row.trim.setRange(0., 1., 0.001);
+        row.trim.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
+        row.trim.setValue(units[0].set.contains(row.key) ? units[0].set.at(row.key) : part.values.at("pos"), juce::dontSendNotification);
+        if (spec != part.properties.end()) {
+            row.spec = spec->second;
+            read(row);
+            panel->calibrate.setVisible(true);
+        }
+        row.trim.onValueChange = [&row, read, apply] {
+            if (!row.spec.empty())
+                read(row);
+            if (!row.trim.isMouseButtonDown())
+                apply(row);
         };
+        row.trim.onDragEnd = [&row, apply] { apply(row); };
+        for (auto* child : std::initializer_list<juce::Component*>{&row.name, &row.trim, &row.reading})
+            panel->addAndMakeVisible(child);
     }
-    panel->setSize(360, 16 + 28 * panel->trims.size());
+    panel->addChildComponent(panel->calibrate);
+    panel->calibrate.onClick = [this, slot, shown, read] {
+        calibrate(slot);
+        const auto now = processor_.slot(slot).units()[0];
+        for (auto& row : shown->rows) {
+            if (now.set.contains(row.key))
+                row.trim.setValue(now.set.at(row.key), juce::dontSendNotification);
+            if (!row.spec.empty())
+                read(row);
+        }
+    };
+    int height = 16 + (panel->calibrate.isVisible() ? 32 : 0);
+    for (const auto& row : panel->rows)
+        height += row.spec.empty() ? 28 : 48;
+    panel->setSize(juce::jmin(400, getWidth() - 24), height);
     juce::CallOutBox::launchAsynchronously(std::move(panel), getLocalArea(&unitBox_, unitBox_.getLocalBounds()), this);
 }
 
