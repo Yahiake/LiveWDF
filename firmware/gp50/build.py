@@ -60,6 +60,7 @@ def main():
                     '(test/ctl_bench.c, hw.py ctl)')
     ap.add_argument('--spi-clock', type=lambda v: int(v, 0), help='SPI-1 +0x10 for the audio link (stock 0x3EA)')
     ap.add_argument('--spi-sweep', action='store_true', help='the DSP tries faster SPI-1 clocks first (command 0x7F0F)')
+    ap.add_argument('--late-latch', action='store_true', help='the late-block latch (hw.py latch); drops the test signal')
     ap.add_argument('--mods', type=Path, action='append', help='modulation, delay and dynamics models (pack_models.py --mods)')
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
@@ -79,11 +80,11 @@ def main():
         a.out.parent.mkdir(parents=True, exist_ok=True)
         manifest = HERE / 'opengp5/firmware.json'
         shipped = manifest.read_text()
-        if a.block or a.spi_clock or a.spi_sweep:
+        if a.block or a.spi_clock or a.spi_sweep or a.late_latch:
             m = json.loads(shipped)
             b = a.block or m['audio']['block']
             m['audio'].update(block=b, link_words=(2 * b + 9) // 8 * 8, **({'spi_clock': a.spi_clock} if a.spi_clock else {}),
-                              **({'spi_sweep': True} if a.spi_sweep else {}))
+                              **({'spi_sweep': True} if a.spi_sweep else {}), **({'late_latch': True} if a.late_latch else {}))
             manifest.write_text(json.dumps(m, indent=2))
         bench = HERE / 'opengp5/nds32/lean_bench.c'
         if a.bench == 'ctl':
