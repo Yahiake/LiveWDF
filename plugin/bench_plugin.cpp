@@ -4985,7 +4985,7 @@ static int uiSnapshot(int argc, char** argv) {
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     float scale = 1.f;
     juce::String preset = "Gilmour Lead", hover;
-    int slot = -1;
+    int slot = -1, unitPick = 0;
     bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
@@ -5011,6 +5011,8 @@ static int uiSnapshot(int argc, char** argv) {
             hover = argv[++i];
         else if (flag == "--slot" && i + 1 < argc)
             slot = slotNamed(argv[++i]);
+        else if (flag == "--unit-pick" && i + 1 < argc)
+            unitPick = std::atoi(argv[++i]);
         else if (flag == "--browse") {
             browse = true;
             if (i + 1 < argc && argv[i + 1][0] != '-')
@@ -5025,7 +5027,7 @@ static int uiSnapshot(int argc, char** argv) {
             slot = livewdf::ChainView::slotCount;
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
-        std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--rig-preset <name|file.rig>] "
+        std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--unit-pick <id>] [--rig-preset <name|file.rig>] "
                     "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
@@ -5070,13 +5072,18 @@ static int uiSnapshot(int argc, char** argv) {
     bool settled = false;
     juce::TimedCallback poll([&] {
         const auto elapsed = juce::Time::getMillisecondCounter() - start;
+        // The unit box's item is picked once the device has loaded, and the reload it starts is waited for too.
+        if (unitPick > 0 && elapsed > 2000 && !processor.loading())
+            for (auto* child : editor->getChildren())
+                if (auto* box = dynamic_cast<juce::ComboBox*>(child); box != nullptr && box->getItemText(4) == "Service...")
+                    box->setSelectedId(std::exchange(unitPick, 0), juce::sendNotificationSync);
         for (int block = 0; tuner && block < 19; ++block) {
             for (int i = 0; i < tone.getNumSamples(); ++i, phase += step)
                 for (int channel = 0; channel < tone.getNumChannels(); ++channel)
                     tone.setSample(channel, i, .3f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase)));
             processor.processBlock(tone, midi);
         }
-        settled = elapsed > 2000 && !processor.loading();
+        settled = elapsed > 2000 && unitPick == 0 && !processor.loading();
         if (settled || elapsed > 30000)
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
