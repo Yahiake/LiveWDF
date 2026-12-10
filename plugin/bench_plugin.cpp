@@ -3553,7 +3553,7 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
                 device.getAPVTS().getParameter("pot_" + juce::String(static_cast<int>(pot - pots.begin())))->setValueNotifyingHost(value);
         }
         device.applyPendingCircuitOptions();
-        if (!waitForBenchmarkPlan(device, block, midi, true))
+        if (!waitForBenchmarkPlan(device, block, midi, true) || device.litePlaying() != lite)
             return 0.;
         long long sample = 0;
         const auto play = [&](double dbfs) {

@@ -903,9 +903,10 @@ def calibrate(doc, prof, slug, log=print):
             for i, y in zip(idx, render(A, probe(plain(d), part, pin), x, [rows[i][:2] for i in idx], len(x), tag="cal")):
                 out[i] = y
         return np.array(out)
-    cache = f"{OUT}/calibration/{slug}-probes.npz"
-    os.makedirs(os.path.dirname(cache), exist_ok=True)
     sp_, cp_ = (prof["sense"]["part"], prof["sense"]["pin"]), (prof["control"]["part"], prof["control"]["pin"])
+    key = json.dumps([A.circuit(doc), A.bench(bench_sha()), prof["removed"], sp_, cp_, [r[0] for r in rows]])
+    cache = f"{OUT}/calibration/{slug}-{hashlib.sha1(key.encode()).hexdigest()[:10]}.npz"
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
     if not os.path.exists(cache):
         x, xm = cal_staircase(), cal_music()
         control = probe_rows(*cp_, x, rows)
