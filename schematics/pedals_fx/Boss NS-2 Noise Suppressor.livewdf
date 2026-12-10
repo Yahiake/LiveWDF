@@ -145,7 +145,8 @@
       "id": "Return_Normal",
       "properties": {
         "label": "Return link",
-        "select": "0"
+        "select": "0",
+        "steps": "Normalled|Plugged"
       },
       "type": "switch_res",
       "values": {},
