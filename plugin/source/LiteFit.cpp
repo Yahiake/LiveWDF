@@ -557,7 +557,7 @@ struct Pack {
     const Shared& s;
     Work& w;
     Lane* ln;
-    const int N;
+    const int N, from;  // backward runs over [from, N)
 
     float* at(std::vector<float>& v, int t) const { return v.data() + static_cast<size_t>(t) * lanes; }
     const float* at(const std::vector<float>& v, int t) const { return v.data() + static_cast<size_t>(t) * lanes; }
@@ -635,7 +635,7 @@ struct Pack {
         {
             const V sc = scale(l);
             V acc;
-            for (int t = 0; t < N; t++) {
+            for (int t = from; t < N; t++) {
                 const V gv = load(at(w.g, t));
                 acc += gv * load(at(w.s[l][sections], t));
                 store(at(w.g, t), gv * sc);
@@ -651,7 +651,7 @@ struct Pack {
             const auto& x = w.s[l][sec];
             const auto& y = w.s[l][sec + 1];
             const bool gx = needInputGradient || sec > 0;
-            for (int t = N - 1; t >= 0; t--) {
+            for (int t = N - 1; t >= from; t--) {
                 const V ui = load(at(w.g, t)) - a1 * u1 - a2 * u2;
                 if (gx)
                     store(at(w.g, t), b0 * ui + b1 * u1 + b2 * u2);
@@ -678,14 +678,14 @@ struct Pack {
         for (int j = 0; j < kernelSize; j++)
             tp[j] = gather([&](int i) { return ln[i].taps[j]; });
         const double gain = s.og[l] * s.bg[l];
-        for (int t = 0; t < N; t++) {
+        for (int t = from; t < N; t++) {
             const V gv = load(at(w.g, t));
             ga += gv * load(at(w.d[l], t));
             const V gf = gv * gain;
             for (int j = std::max(0, kernelSize - 1 - t); j < kernelSize; j++)
                 gt[j] += gf * load(at(w.s[l][0], t - (kernelSize - 1) + j));
         }
-        for (int t = 0; t < N; t++) {  // ascending in place: the gradient at t only reads t and later
+        for (int t = from; t < N; t++) {  // ascending in place: the gradient at t only reads t and later
             V a;
             for (int j = std::max(0, t + (kernelSize - 1) - (N - 1)); j < kernelSize; j++)
                 a += tp[j] * load(at(w.g, t + (kernelSize - 1) - j));
@@ -706,7 +706,7 @@ struct Pack {
         for (int j = 0; j < 5; j++)
             bs[j] = base(l, j);
         const double restAbs = std::sqrt(p[10] * p[10] + 1e-6);
-        for (int t = N - 1; t >= 0; t--) {
+        for (int t = N - 1; t >= from; t--) {
             const V cc[signals] = {load(at(w.c[0], t)), load(at(w.c[1], t)), load(at(w.c[2], t))};
             V mv[5];
             for (int j = 0; j < 5; j++)
@@ -791,7 +791,7 @@ struct Pack {
     void controlsBackward(double gctl[4]) {
         const double al[3] = {s.la, s.fa, s.sa};
         V u0, u1, u2, da[3], dg;
-        for (int t = N - 1; t >= 0; t--) {
+        for (int t = N - 1; t >= from; t--) {
             const V x = load(at(w.x, t)), ax = root(x * x + 1e-6);
             const V y0 = t ? load(at(w.c[0], t - 1)) : V{}, y1 = t ? load(at(w.c[1], t - 1)) : V{}, y2 = t ? load(at(w.c[2], t - 1)) : V{};
             u0 = load(at(w.gc[0], t)) + al[0] * u0;
@@ -1133,7 +1133,7 @@ public:
             const int first = index * lanes;
             w.resize(b.samples, m.pattern);
             Lane ln[lanes];
-            Pack pack{s, w, ln, b.samples};
+            Pack pack{s, w, ln, b.samples, directFit() ? std::max(0, b.leadIn - chunk / 4) : 0};  // drops the gradient through older warm-up
             Acc& acc = accs[static_cast<size_t>(index)];
             losses[static_cast<size_t>(index)] = pack.run(pool, b.pieces.data() + first, &b, first, R, acc.gctl);
             long long since = nowNs();
@@ -1177,7 +1177,7 @@ public:
             const int first = index * lanes;
             w.resize(samples, m.pattern);
             Lane ln[lanes];
-            Pack pack{s, w, ln, samples};
+            Pack pack{s, w, ln, samples, 0};
             double unused[4];
             pack.run(pool, pieces.data() + first, nullptr, first, 0, unused);
             for (int i = 0; i < lanes && first + i < P; i++)
