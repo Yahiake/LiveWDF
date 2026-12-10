@@ -32,6 +32,8 @@ The factory presets model one dry signal path per channel selection. Tube circui
 - **Sunn Model T** follows Sunn's D-1029 rev A drawing of 1973 ([el34world](https://el34world.com/charts/Schematics/files/Sunn/Sunn_model_t.pdf)), drawn by a user: a 12AX7 long-tail splitter with Presence and four 6550s at −55 V bias. Input plays the Brite jack, the Normal jack or both with Brite Out patched to Normal In; both input stages stay connected and share their cathode resistor as on the drawing. The user drawing carries a 1:1 output transformer, so the ratio is estimated as 2.4 kΩ into 8 Ω from its 500 V plates and 150 W rating.
 - **Orange Thunderverb 50** has no modeled power stage: the user drawings of both channels end at the preamp output, so it plays as one block like the Peavey Decade.
 - **Mike Morin Preamp** comes from a user drawing with no published source: seven 12AX7As at 450 V ending at the preamp output, so it has no modeled power stage and plays as one block like the Peavey Decade.
+- **Ampeg VH140C** comes from a user drawing of the preamp, checked against SLM's VH-140C pre-amp drawing: op-amp stages on ±15 V, with the JFET channel switching drawn as a Channel switch and Channel B's Mid pot set to the drawing's 10 kΩ audio taper. The drawing ends at the preamp output, so it has no modeled power stage and plays as one block like the Peavey Decade.
+- **Fender MH-500 Metalhead** comes from a user drawing of the preamp with no factory schematic at hand: op-amp stages on ±15 V with Clean and the Drive channel's Tight and Loose voices on one Channel selector. The drawing ends at the preamp output, so it has no modeled power stage and plays as one block like the Peavey Decade.
 
 ## High-gain amps
 
