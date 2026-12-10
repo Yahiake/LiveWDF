@@ -11,8 +11,8 @@
 #include <vector>
 
 // The fit's hand-written gradient against torch's autograd of the reference fitter, on the fixture's four pieces
-// (tests/fixtures/lite_fit_gradient.txt, written by the parity harness in prepare-lite-incapp-2026-12-06); and a fit asked
-// to stop returns within a second with nothing.
+// (tests/fixtures/lite_fit_gradient.txt, written by the parity harness in prepare-lite-incapp-2026-12-06), with the same bits
+// on any thread count; and a fit asked to stop returns within a second with nothing.
 int main(int argc, char** argv) {
     using namespace livewdf::litefit;
     std::ifstream in(argc > 1 ? argv[1] : "");
@@ -59,6 +59,16 @@ int main(int argc, char** argv) {
             std::printf("%s: relative error %.3g\n", model.names[i].first.c_str(), relative);
             ok = false;
         }
+    }
+    std::vector<int> mixed;
+    for (int i = 0; i < 32; i++)
+        mixed.push_back((i * i + i / 4) % 4);
+    std::vector<double> one, more;
+    const double oneLoss = lossAndGradient(model, Kind::drive, pool, mixed, 16384, 8192, &one, 1);
+    for (const int threads : {3, 8}) {
+        const bool same = lossAndGradient(model, Kind::drive, pool, mixed, 16384, 8192, &more, threads) == oneLoss && more == one;
+        std::printf("%d threads: %s as one thread\n", threads, same ? "the same bits" : "other bits");
+        ok = ok && same;
     }
 
     std::atomic<bool> cancel{false}, started{false};
