@@ -378,7 +378,6 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
-    friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
     friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
@@ -389,7 +388,6 @@ private:
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
-    friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
