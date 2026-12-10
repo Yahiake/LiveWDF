@@ -29,11 +29,13 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <regex>
 #include <thread>
@@ -1112,6 +1114,48 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
     }
 }
 
+// fastfit.SEED_EDGES: the edge of seed band b (fractional b: its centre)
+constexpr int seedBands = 24;
+double seedEdge(double b) { return 80 * std::pow(200.0, b / seedBands); }
+
+// fastfit.transfer_db: |Sxy| / Sxx over the quietest 30 % of the non-silent frames, the mean |H|^2 per seed band in dB
+void transferDb(Stft& st, const float* x, const float* y, double* out) {
+    std::vector<double> a(x, x + st.length), power(static_cast<size_t>(st.frames * st.bins)), e(static_cast<size_t>(st.frames));
+    st.power(a.data(), power.data(), true);
+    const std::vector<double> X = st.kept;
+    for (int f = 0; f < st.frames; f++)
+        e[static_cast<size_t>(f)] = std::accumulate(power.begin() + f * st.bins, power.begin() + (f + 1) * st.bins, 0.0);
+    a.assign(y, y + st.length);
+    st.power(a.data(), power.data(), true);
+    const double floor = *std::max_element(e.begin(), e.end()) * 1e-6;
+    std::vector<double> loud;
+    std::copy_if(e.begin(), e.end(), std::back_inserter(loud), [&](double v) { return v > floor; });
+    std::sort(loud.begin(), loud.end());
+    const double at = .3 * static_cast<double>(loud.size() - 1);
+    const size_t lo = static_cast<size_t>(at);
+    const double quiet = loud[lo] + (lo + 1 < loud.size() ? (loud[lo + 1] - loud[lo]) * (at - static_cast<double>(lo)) : 0);
+    for (int b = 0; b < seedBands; b++) {
+        double sum = 0;
+        int count = 0;
+        for (int k = 0; k < st.bins; k++) {
+            if (sampleRate * k / st.n < seedEdge(b) || sampleRate * k / st.n >= seedEdge(b + 1))
+                continue;
+            std::complex<double> sxy = 0;
+            double sxx = 0;
+            for (int f = 0; f < st.frames; f++)
+                if (e[static_cast<size_t>(f)] > floor && e[static_cast<size_t>(f)] <= quiet) {
+                    const size_t u = static_cast<size_t>((f * st.bins + k) * 2);
+                    sxy += std::complex<double>(X[u], -X[u + 1]) * std::complex<double>(st.kept[u], st.kept[u + 1]);
+                    sxx += X[u] * X[u] + X[u + 1] * X[u + 1];
+                }
+            const double h = std::abs(sxy) / std::max(sxx, 1e-20);
+            sum += h * h;
+            count++;
+        }
+        out[b] = 10 * std::log10(sum / count);
+    }
+}
+
 // shared values' chain rule and the prune masks (fastfit.prune at the recipe's eq layer)
 void sharedChain(const Shared& s, Acc& acc) {
     const Model& m = *s.m;
@@ -1146,6 +1190,59 @@ void sharedChain(const Shared& s, Acc& acc) {
     g[m.control + 1] += gla * s.dla;
     g[m.control + 2] += acc.gctl[2] * s.dfa;
     g[m.control + 3] += acc.gctl[3] * s.dsa;
+}
+
+// fastfit.spectral_seed's loss: the small-signal response (fastfit.response_db: biquads and levels at the piece's knobs, every
+// clip as its input gain) per piece and seed band against the piece's transferDb; the gradient reaches the filters, the knob
+// mappings and curves, the levels and the last output gain
+double seedLoss(const Model& m, const Recipe& r, const Pool& pool, const std::vector<int>& pieces, const std::vector<double>& target, std::vector<double>* gradient) {
+    const Shared s = derive(m, r);
+    Acc acc;
+    acc.reset(m.theta.size());
+    const double n = static_cast<double>(target.size()), k10 = 10 / ln10;
+    double loss = 0;
+    for (size_t i = 0; i < pieces.size(); i++) {
+        Lane ln{};
+        deriveLane(ln, s, pool.positions.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(s.nk));
+        for (int b = 0; b < seedBands; b++) {
+            const double w = 2 * pi * seedEdge(b + .5) / sampleRate;
+            const std::complex<double> z[3] = {1.0, std::polar(1.0, -w), std::polar(1.0, -2 * w)};
+            const auto num = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return c[0] + c[1] * z[1] + c[2] * z[2]; };
+            const auto den = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return 1.0 + c[3] * z[1] + c[4] * z[2]; };
+            double db = 0;
+            for (int l = 0; l < s.L; l++) {
+                const int mode = m.pattern[static_cast<size_t>(l)];
+                if (mode == biquad) {
+                    for (int sec = 0; sec < sections; sec++)
+                        db += k10 * std::log(std::norm(num(l, sec)) / std::norm(den(l, sec)));
+                    db += 2 * k10 * std::log(ln.lev[l]);
+                }
+                db += 2 * k10 * std::log(s.og[l] * (mode == clip ? s.p[l][0] : 1));
+            }
+            const double e = db - target[i * seedBands + static_cast<size_t>(b)], g = 2 * e / n;
+            loss += e * e / n;
+            for (int l = 0; gradient && l < s.L; l++)
+                if (m.pattern[static_cast<size_t>(l)] == biquad) {
+                    for (int sec = 0; sec < sections; sec++) {
+                        const auto N = num(l, sec), D = den(l, sec);
+                        for (int j = 0; j < 3; j++)
+                            ln.gcoef[l][sec][j] += g * 2 * k10 * std::real(std::conj(N) * z[j]) / std::norm(N);
+                        for (int j = 1; j < 3; j++)
+                            ln.gcoef[l][sec][2 + j] -= g * 2 * k10 * std::real(std::conj(D) * z[j]) / std::norm(D);
+                    }
+                    ln.glev[l] += g * 2 * k10 / ln.lev[l];
+                }
+            acc.gog[s.L - 1] += g * 2 * k10;
+        }
+        if (gradient)
+            laneChain(s, ln, acc);
+    }
+    if (gradient) {
+        acc.gog[s.L - 1] /= s.og[s.L - 1];
+        sharedChain(s, acc);
+        *gradient = std::move(acc.g);
+    }
+    return loss;
 }
 
 // ---------------------------------------------------------------- the evaluator: threads, buffers, batches
@@ -1982,14 +2079,59 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 if (static_cast<int>(pieces.size()) < r.lbfgsPieces && !directPieces)
                     pieces.push_back(kept[static_cast<size_t>(i)]);
             const Batch first = directPieces ? kernel.batch(pool, pieces, 2 * chunk, chunk, true) : kernel.batch(pool, pieces, chunk, 0, false);
+            Model seeded = fresh();
+            if (directPieces) {  // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
+                seeded.tied = false;
+                const double biquads = static_cast<double>(std::count(seeded.pattern.begin(), seeded.pattern.end(), biquad));
+                double nth = 0;
+                for (size_t l = 0; l < shape.size(); l++) {
+                    const auto& at = seeded.layer[l];
+                    if (seeded.pattern[l] == biquad) {
+                        for (int sec = 2; sec < sections; sec++)
+                            seeded.theta[static_cast<size_t>(at.freq + sec)] += 4 * ((nth + .5) / biquads - .5);
+                        nth++;
+                    } else if (seeded.pattern[l] == clip)
+                        seeded.theta[static_cast<size_t>(at.texture)] = rawBounded(.1, 0, 2);
+                }
+                Stft st(12, 1024, pool.length - skip);
+                std::vector<int> linear;
+                std::vector<double> response;
+                const auto quiet = [&](const float* a) {
+                    const int n = pool.length - skip;
+                    const double mean = std::accumulate(a, a + n, 0.0) / n;
+                    return std::sqrt(std::accumulate(a, a + n, 0.0, [&](double sum, float v) { return sum + (v - mean) * (v - mean); }) / (n - 1)) <= 1e-6;
+                };
+                for (const int piece : pieces) {
+                    const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(pool.length) + skip;
+                    double db[seedBands];
+                    if (quiet(pool.input.data() + at) || quiet(pool.target.data() + at))
+                        continue;
+                    transferDb(st, pool.input.data() + at, pool.target.data() + at, db);
+                    if (std::all_of(db, db + seedBands, [](double v) { return std::isfinite(v); })) {
+                        linear.push_back(piece);
+                        response.insert(response.end(), db, db + seedBands);
+                    }
+                }
+                const Objective seedObjective = [&](const Vec& x, Vec& g) {
+                    Model m = seeded;
+                    m.theta = x;
+                    return seedLoss(m, r, pool, linear, response, &g);
+                };
+                const double before = seedLoss(seeded, r, pool, linear, response, nullptr);
+                seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
+                log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, pool, linear, response, nullptr)));
+            }
             // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
             double best = INFINITY;
             for (int i = 0; i < 13; i++) {
-                Model candidate = fresh();
+                Model candidate = seeded;
                 candidate.tied = !directPieces;
                 for (size_t l = 0; l < shape.size(); l++)
-                    if (candidate.pattern[l] == clip)
+                    if (candidate.pattern[l] == clip) {
                         candidate.theta[static_cast<size_t>(candidate.layer[l].in)] += std::log(.25 * std::pow(64.0, i / 12.0));
+                        if (directPieces)  // directfit.scale_drives: the small-signal gain the seed fitted stays
+                            candidate.theta[static_cast<size_t>(candidate.layer[l].out)] -= std::log(.25 * std::pow(64.0, i / 12.0));
+                    }
                 const auto out = kernel.forward(candidate, pool, pieces, chunk);
                 double pp = 0, pt = 0;
                 for (size_t j = 0; j < pieces.size(); j++) {
