@@ -120,18 +120,10 @@
     },
     {
       "id": "R3",
-      "properties": {
-        "calibrate": "-5..-4.5 at Q2.collector",
-        "internal": "true",
-        "label": "Q2 bias",
-        "taper": "Linear",
-        "taperNote": "Q1's collector load as the bias trimmer, 50K set to the drawn 33K; builders set Q2's collector to -4.5 V",
-        "tol": "20% unif"
-      },
-      "type": "varres",
+      "properties": {},
+      "type": "res",
       "values": {
-        "maxR": 50000,
-        "pos": 0.66
+        "value": 33000
       },
       "visual": {
         "flipped": false,

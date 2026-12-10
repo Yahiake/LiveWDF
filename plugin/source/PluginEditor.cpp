@@ -1248,10 +1248,11 @@ void LiveWDFPluginEditor::showService() {
     const auto read = [this, slot, doc](Row& row) {
         auto unit = processor_.slot(slot).units()[0];
         unit.set[row.key] = row.trim.getValue();
-        const auto at = row.spec.find(" at ");
+        const auto tp = wdf::testPoint(row.spec);
         try {
-            const double volts = wdf::testPointVolts(doc, unit, row.spec.substr(at + 4), 48000.);
-            row.reading.setText(juce::String(volts, 1) + " V, target " + juce::String(row.spec.substr(0, at)).replace("..", " to ") + " V",
+            const double volts = wdf::testPointVolts(doc, unit, tp.point, 48000.);
+            row.reading.setText(juce::String::fromUTF8((tp.name + ' ').c_str()) + juce::String(volts, 1) + " V, target "
+                                    + juce::String::fromUTF8(tp.target.c_str()),
                                 juce::dontSendNotification);
         } catch (const std::exception&) {
             row.reading.setText("no reading", juce::dontSendNotification);

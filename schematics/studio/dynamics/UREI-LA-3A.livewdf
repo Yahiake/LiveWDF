@@ -247,7 +247,7 @@
       "id": "R7",
       "type": "pot",
       "properties": {
-        "calibrate": "12..13 at R7.wiper",
+        "calibrate": "TP-1 12..13 at R18.b",
         "internal": "true",
         "label": "Bias Trim",
         "taper": "Linear",

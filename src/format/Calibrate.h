@@ -1,10 +1,10 @@
 #pragma once
 
-// Calibrate a unit the way its service manual does: move each internal trimmer
-// until its test point reads the manual's DC voltage. A trimmer names its test
-// point as "-52 at Bias pot.wiper", or a window as "12..13 at R7.wiper" that it
-// is only moved into when it reads outside. The solve runs with the mains
-// supplies made stiff, as a meter on a settled amp reads them.
+// Calibrate a unit the way its service manual does: a trimmer whose test point
+// reads outside the manual's figure is moved until it reads the nominal. A
+// trimmer names its test point and figure as "grid -35 ±20% at Bias pot.wiper"
+// or "TP-1 12..13 at R18.b". The solve runs with the mains supplies made stiff,
+// as a meter on a settled amp reads them.
 
 #include "format/MainsSupply.h"
 #include "format/Unit.h"
@@ -40,19 +40,43 @@ inline double testPointVolts(const LiveWDFDocument& doc, const Unit& unit, const
     return nodes[static_cast<size_t>(node)];
 }
 
+struct TestPoint {
+    std::string name, point, target;
+    double nominal, low, high;
+};
+
+/// A trimmer's "calibrate" property read as its test point and the manual's figure for it.
+inline TestPoint testPoint(const std::string& spec) {
+    const auto space = spec.find(' '), at = spec.find(" at "), dots = spec.find(".."), plusMinus = spec.find("±");
+    TestPoint tp{spec.substr(0, space), spec.substr(at + 4), spec.substr(space + 1, at - space - 1), 0., 0., 0.};
+    const double first = std::stod(spec.substr(space + 1));
+    if (dots < at) {
+        const double second = std::stod(spec.substr(dots + 2));
+        tp.low = std::min(first, second), tp.high = std::max(first, second), tp.nominal = (first + second) / 2.;
+        tp.target = spec.substr(space + 1, dots - space - 1) + " to " + spec.substr(dots + 2, at - dots - 2) + " V";
+    } else {
+        const double tolerance = plusMinus < at ? std::stod(spec.substr(plusMinus + 2)) : 0.;
+        const double spread = plusMinus < at && spec[at - 1] == '%' ? std::abs(first) * tolerance / 100. : tolerance;
+        tp.nominal = first, tp.low = first - spread, tp.high = first + spread;
+        tp.target = spec.substr(space + 1, (plusMinus < at ? plusMinus : at) - space - 1);
+        tp.target.insert(tp.target.find_last_not_of(' ') + 1, " V");
+        if (plusMinus < at)
+            tp.target += spec.substr(plusMinus, at - plusMinus);
+    }
+    return tp;
+}
+
 /// The unit with every trimmer that names a test point set to read it, or as near as its travel goes.
 inline Unit calibrated(const LiveWDFDocument& doc, Unit unit, double fs) {
     for (const auto& trim : doc.components) {
         const auto spec = trim.properties.find("calibrate");
         if (!isTrimmer(trim) || spec == trim.properties.end())
             continue;
-        const auto at = spec->second.find(" at "), dots = spec->second.find("..");
-        const double a = std::stod(spec->second), b = dots < at ? std::stod(spec->second.substr(dots + 2)) : a;
-        const auto point = spec->second.substr(at + 4);
-        const double now = testPointVolts(doc, unit, point, fs), low = std::min(a, b), high = std::max(a, b);
-        if (now >= low && now <= high)
+        const auto tp = testPoint(spec->second);
+        const auto& point = tp.point;
+        if (const double now = testPointVolts(doc, unit, point, fs); now >= tp.low && now <= tp.high)
             continue;
-        const double target = now < low ? low : high;
+        const double target = tp.nominal;
         const auto key = trim.id + ".pos";
         const double from = unit.set.contains(key) ? unit.set.at(key) : trim.values.at("pos");
         auto& pos = unit.set[key];
