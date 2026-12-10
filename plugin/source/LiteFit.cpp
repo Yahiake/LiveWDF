@@ -2244,11 +2244,6 @@ Setting setting(Kind) {
 }
 
 std::vector<int> trainingPieces(const Pool& pool, int count) {
-    if (pool.pieces() <= count) {  // a rendered training list: all of it
-        std::vector<int> all(static_cast<size_t>(pool.pieces()));
-        std::iota(all.begin(), all.end(), 0);
-        return all;
-    }
     const Flat flat = flatten(pool);
     auto byLevel = flat.kept;
     std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return flat.level[static_cast<size_t>(a)] < flat.level[static_cast<size_t>(b)]; });
