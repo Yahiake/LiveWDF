@@ -4400,12 +4400,9 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
     juce::AudioBuffer<float> tone(1, clip.getNumSamples());
     for (int i = 0; i < tone.getNumSamples(); ++i)
         tone.setSample(0, i, .003f * static_cast<float>(std::sin(2. * std::numbers::pi * 20000. * i / kSampleRate)));
-    // The tone renders offline so the correction is derived before the first block.
     const auto render = [&](int oversampling, float card, float preview, bool withTone = false) {
         const auto& in = withTone ? tone : clip;
         livewdf::LiveWDFPluginProcessor processor;
-        processor.getAPVTS().getParameter("accurate_export")->setValueNotifyingHost(0.f);
-        processor.setNonRealtime(withTone);
         for (const auto* id : {"solve_quality", "compiled_preview"})
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(preview);
         for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
@@ -4437,6 +4434,7 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
     // Preview's Card plays 1x with the warp undone, so its top end is the 4x one.
     const auto level = [](const std::vector<float>& y) {
         std::complex<double> sum;
+        std::printf("tone %zu samples, last %g\n", y.size(), y.empty() ? 0. : double(y.back()));
         for (size_t i = y.size() / 2; i < y.size(); ++i)
             sum += double(y[i]) * std::polar(1., -2. * std::numbers::pi * 20000. * static_cast<double>(i) / kSampleRate);
         return 20. * std::log10(std::abs(sum) + 1e-30);
