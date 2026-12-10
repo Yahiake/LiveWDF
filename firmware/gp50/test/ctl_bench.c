@@ -94,7 +94,7 @@ extern const uint8_t ctl_blob[], ctl_blob_end[];
 extern const float ctl_di[], ctl_di_end[];
 int main(void)
 {
-    static uint8_t blob[8192] __attribute__((aligned(8))), cb_arena[8192] __attribute__((aligned(8)));
+    static uint8_t blob[16384] __attribute__((aligned(8))), cb_arena[16384] __attribute__((aligned(8)));
     size_t n = (size_t)(ctl_blob_end - ctl_blob);
     memcpy(blob, ctl_blob, n);
     __nds32__mtsr(1u, NDS32_SR_PFM_CTL);

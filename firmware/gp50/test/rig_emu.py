@@ -183,7 +183,7 @@ def ctl_costs(opengp5, pack, models, block, measured):
     (work / 'di.f32').write_bytes(di.tobytes())
     linked(work / 'di.f32', 'ctl_di')
     for m in models:
-        if m['engine'] in (0, 5) and m.get('file') and m['ram'] <= 8192:      # the bench's arena, lean_firmware.c ovf_arena
+        if m['engine'] in (0, 5) and m.get('file') and m['ram'] <= 16384:     # the bench's arena
             (work / 'blob').write_bytes((pack / m['file']).read_bytes())
             linked(work / 'blob', 'ctl_blob')
             run(bin_ / 'nds32le-elf-gcc', '-mcpu=d1088-spu', '-mcmodel=medium', *[work / f'{s}.o' for s in
