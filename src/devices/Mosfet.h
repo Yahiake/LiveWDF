@@ -95,6 +95,7 @@ struct MosfetDevice {
     using Model = MosfetModel;
     using Element = Mosfet;
     static std::array<PortPins, 2> rootPorts(const Mosfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static std::array<std::string_view, 3> nodes(const Mosfet& e) { return {e.d, e.g, e.s}; }
     static constexpr std::array active{0, 1};
     using Values = MosfetParams;
     static constexpr Param<Values> params[] = {

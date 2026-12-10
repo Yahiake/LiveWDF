@@ -113,7 +113,7 @@ std::string fingerprint(const wdf::Circuit& c) {
         mixDouble(hash, e.position);
     }
     for (const auto& e : c.ctrlRes) {
-        mixElement(hash, e.a, e.b, e.initialOhms, e.name);
+        mixDouble(hash, e.initialOhms);
         if (e.photo) {
             mixString(hash, e.photo->sensePos);
             mixString(hash, e.photo->senseNeg);
@@ -144,7 +144,6 @@ std::string fingerprint(const wdf::Circuit& c) {
         mixBytes(hash, &pair.pnp, sizeof(pair.pnp));
         mixBytes(hash, &pair.npn, sizeof(pair.npn));
     }
-    for (const auto& e : c.diode) mixElement(hash, e.a, e.b, 0.0, e.name);
     for (const auto& e : c.bucketBrigades) {
         mixString(hash, e.input);
         mixString(hash, e.control);
@@ -177,49 +176,14 @@ std::string fingerprint(const wdf::Circuit& c) {
         mixDouble(hash, e.model.outputOhms);
         mixBytes(hash, &e.outputCurrentIndex, sizeof(e.outputCurrentIndex));
     }
-    for (const auto& e : c.tri) {
-        mixString(hash, e.g);
-        mixString(hash, e.p);
-        mixString(hash, e.k);
-        mixString(hash, e.gi);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.pent) {
-        mixString(hash, e.p);
-        mixString(hash, e.s);
-        mixString(hash, e.g);
-        mixString(hash, e.k);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.jfet) {
-        mixString(hash, e.d);
-        mixString(hash, e.g);
-        mixString(hash, e.s);
-        mixString(hash, e.dExt);
-        mixString(hash, e.gExt);
-        mixString(hash, e.sExt);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.mosfet) {
-        mixString(hash, e.d);
-        mixString(hash, e.g);
-        mixString(hash, e.s);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.bjt) {
-        mixString(hash, e.c);
-        mixString(hash, e.b);
-        mixString(hash, e.e);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.opamp) {
-        mixString(hash, e.out);
-        mixString(hash, e.neg);
-        mixString(hash, e.pos);
-        mixString(hash, e.vcc);
-        mixString(hash, e.vee);
-        mixString(hash, e.name);
-    }
+    wdf::RootDevices::forEach([&]<class D>(D) {
+        for (const auto& e : c.of<D>()) {
+            mixString(hash, D::type);
+            for (const auto n : D::nodes(e))
+                mixString(hash, n);
+            mixString(hash, e.name);
+        }
+    });
     for (const auto& e : c.vcvs) {
         mixString(hash, e.outA);
         mixString(hash, e.outB);

@@ -819,6 +819,7 @@ struct PentodeDevice {
     using Model = Pentode;
     using Element = Pent;
     static std::array<PortPins, 3> rootPorts(const Pent& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.s, e.k}}}; }
+    static std::array<std::string_view, 4> nodes(const Pent& e) { return {e.p, e.s, e.g, e.k}; }
     static constexpr std::array active{0, 1, 2};
 };
 
