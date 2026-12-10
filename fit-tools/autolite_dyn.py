@@ -803,6 +803,12 @@ def cal_music():
     return np.concatenate([x, 4 * x]).astype(np.float32)
 
 
+def cal_burst():
+    """1 kHz at -40, -10, -40 dBFS (0.4, 0.6, 2.5 s): attack and release."""
+    t = np.arange(int(3.5 * RATE)) / RATE
+    return (np.where((t >= .4) & (t < 1.), 10 ** (-10 / 20), 10 ** (-40 / 20)) * math.sqrt(2) * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
+
+
 def steps(y):
     """[row, step] means over each staircase step's last 40 %."""
     return np.array([[r[k * CAL_STEP + int(.6 * CAL_STEP):(k + 1) * CAL_STEP].mean() for k in range(len(CAL_STAIR))] for r in y])
@@ -812,6 +818,11 @@ def frames(y):
     """[row, frame] means over 20 ms frames past the first half second."""
     n = (y.shape[1] - RATE // 2) // CAL_FRAME
     return y[:, RATE // 2:RATE // 2 + n * CAL_FRAME].reshape(len(y), n, CAL_FRAME).mean(-1)
+
+
+def ms(y):
+    """[row, ms] means over 1 ms frames."""
+    return y[:, :y.shape[1] // 48 * 48].reshape(len(y), -1, 48).mean(-1)
 
 
 def law_at(entry, pos):
@@ -860,7 +871,7 @@ def calibrate(doc, prof, slug, log=print):
     """The sidechain's static law fitted to Full's: the detector's diode, gain law (one value per position of its knob, or per
     throw of its switch) and attack/release scale outside, the map to control volts (resting volts per position of its knob,
     slopes) solved exactly inside, in dB of the gain element's measured law. Full's own sense and control volts drive it: a
-    3 dB 1 kHz staircase at default and at each of those positions, plus program material at default. The fit alone can park
+    3 dB 1 kHz staircase at default and at each of those positions, program material and a burst at default. The fit alone can park
     the diode above what the sense swings (dbx 160: no gain reduction at any level) or the rest volts off (CS-3 -5 dB)."""
     from scipy.optimize import least_squares, lsq_linear
     A = al()
@@ -900,14 +911,22 @@ def calibrate(doc, prof, slug, log=print):
         control = probe_rows(*cp_, x, rows)
         lo, hi = control.min(), control.max()
         lv, ld = gain_law(A, doc, dict(removed=prof["removed"], sense=sp_, control=cp_), lo - .5 * (hi - lo) - .05, hi + .5 * (hi - lo) + .05)
-        np.savez(cache, sense=probe_rows(*sp_, x, rows), control=control, lv=lv, ld=ld, sm=probe_rows(*sp_, xm, rows[:1]), cm=probe_rows(*cp_, xm, rows[:1]))
+        np.savez(cache, sense=probe_rows(*sp_, x, rows), control=control, lv=lv, ld=ld, sm=probe_rows(*sp_, xm, rows[:1]), cm=probe_rows(*cp_, xm, rows[:1]),
+                 sb=probe_rows(*sp_, cal_burst(), rows[:1]), cb=probe_rows(*cp_, cal_burst(), rows[:1]))
     z = np.load(cache)
-    sense, sm, lv, ld = z["sense"], z["sm"], z["lv"], z["ld"]
+    sense, sm, sb, lv, ld = z["sense"], z["sm"], z["sb"], z["lv"], z["ld"]
     G = lambda c: np.interp(c, lv, ld)
-    cF, cM = steps(z["control"]), frames(z["cm"])
+    cF, cM, cB = steps(z["control"]), frames(z["cm"]), ms(z["cb"])
     slope = np.abs(np.gradient(ld, lv))
-    wm = math.sqrt(cF.size / cM.size)  # program material weighs as much as the whole staircase
-    wt = np.r_[(np.interp(cF, lv, slope) + .05 * slope.max() + 1e-6).ravel(), wm * (np.interp(cM, lv, slope) + .05 * slope.max() + 1e-6).ravel()]
+    # A sense after the gain element (a feedback compressor) moves less than the input by what the loop takes back, and a control
+    # error moves the output by that much less in closed loop: each error counts as much as it moves the output.
+    amp = 10 * np.log10(steps((sense - steps(sense).repeat(CAL_STEP, 1)) ** 2).clip(1e-24))
+    sig = np.clip(np.gradient(amp, axis=1) / (CAL_STAIR[1] - CAL_STAIR[0]), .05, 1.)
+    order = np.argsort(cF[0])
+    sig_at = lambda c: np.interp(c, cF[0][order], sig[0][order])
+    wm, wb = math.sqrt(cF.size / cM.size), math.sqrt(cF.size / cB.size)  # program material and the burst weigh as much as the staircase
+    w = lambda c: np.interp(c, lv, slope) + .05 * slope.max() + 1e-6
+    wt = np.r_[(w(cF) * sig).ravel(), wm * (w(cM) * sig_at(cM)).ravel(), wb * (w(cB) * sig_at(cB)).ravel()]
     swing = max(cF.max() - cF.min(), 1e-3)
     at = {law: [position(law, r[1], r[2], law in ("gain", "quiescent")) for r in rows] for law in LAWS}
     peaks, attacks, releases = ([law_at(prof[law], p) for p in at[law]] for law in ("peak_gain", "attack", "release"))
@@ -922,22 +941,23 @@ def calibrate(doc, prof, slug, log=print):
         diode, ta, tr, lg = theta[0], math.exp(theta[1]), math.exp(theta[2]), theta[3:]
         g = [math.exp(np.interp(p or 0., ggrid, lg)) for p in at["gain"]]
         B = hinges(side_levels(prof, sense, g, diode, peaks, [a * ta for a in attacks], [r * tr for r in releases]), steps)
-        Bm = hinges(side_levels(prof, sm, g[:1], diode, peaks[:1], [attacks[0] * ta], [releases[0] * tr]), frames)
-        M = np.r_[np.concatenate([np.repeat(Q[:, :, None], cF.shape[1], 2), pol * B]).reshape(len(Q) + len(KNOTS), -1).T,
-                  np.concatenate([np.repeat(Q[:, :1, None], cM.shape[1], 2), pol * Bm]).reshape(len(Q) + len(KNOTS), -1).T]
-        sol = lsq_linear(M * wt[:, None], np.r_[cF.ravel(), cM.ravel()] * wt, bounds=([-np.inf] * len(Q) + [0.] * len(KNOTS), np.inf), method="bvls")
+        one = lambda s, avg: hinges(side_levels(prof, s, g[:1], diode, peaks[:1], [attacks[0] * ta], [releases[0] * tr]), avg)
+        rows_of = lambda q, h: np.concatenate([np.repeat(q[:, :, None], h.shape[2], 2), pol * h]).reshape(len(Q) + len(KNOTS), -1).T
+        M = np.r_[rows_of(Q, B), rows_of(Q[:, :1], one(sm, frames)), rows_of(Q[:, :1], one(sb, ms))]
+        sol = lsq_linear(M * wt[:, None], np.r_[cF.ravel(), cM.ravel(), cB.ravel()] * wt, bounds=([-np.inf] * len(Q) + [0.] * len(KNOTS), np.inf), method="bvls")
         c = M @ sol.x
-        return sol.x, c[:cF.size].reshape(cF.shape), c[cF.size:].reshape(cM.shape)
+        return sol.x, c[:cF.size].reshape(cF.shape), c[cF.size:cF.size + cM.size].reshape(cM.shape), c[cF.size + cM.size:].reshape(cB.shape)
 
     def resid(theta):
-        _, c, cm = solve(theta)
-        return np.concatenate([(G(c) - G(cF)).ravel(), wm * (G(cm) - G(cM)).ravel(), .1 * ((c - cF) / swing).ravel()])
+        _, c, cm, cb = solve(theta)
+        return np.concatenate([(sig * (G(c) - G(cF))).ravel(), wm * (sig_at(cM) * (G(cm) - G(cM))).ravel(), wb * (sig_at(cB) * (G(cb) - G(cB))).ravel(),
+                               .1 * ((c - cF) / swing).ravel()])
     shipped = np.r_[prof["diode_volts"], 0., 0., np.log([law_at(prof["gain"], p if gk else None) for p in ggrid])]
     starts = [np.r_[d, shipped[1:3], shipped[3:] + math.log(m)] for d in (prof["diode_volts"], .05) for m in np.logspace(-2, 2, 9)]
     best = min(starts, key=lambda s: float(np.sum(resid(s) ** 2)))  # a parked diode has no gradient: start where the level moves
     r = least_squares(resid, best, bounds=([0., -3., -3.] + [-np.inf] * len(ggrid), [prof["clip_volts"], 3., 3.] + [np.inf] * len(ggrid)),
-                      diff_step=1e-3, max_nfev=200)
-    sol, c, _ = solve(r.x)
+                      diff_step=1e-3, max_nfev=60, ftol=1e-4, xtol=1e-4)
+    sol, c, _, _ = solve(r.x)
     out = json.loads(json.dumps(prof))
     out["diode_volts"] = float(r.x[0])
     out["gain"]["values"] = [float(v) for v in np.exp(r.x[3:])]
@@ -947,7 +967,7 @@ def calibrate(doc, prof, slug, log=print):
         out["quiescent"]["values"] = [float(v) for v in sol[:len(Q)]]
     out["quiescent_volts"] = float(sol[len(Q) // 2] if qk else sol[0])
     out["slopes"] = [float(pol * v) for v in sol[len(Q):]]
-    err = G(c) - G(cF)
+    err = sig * (G(c) - G(cF))
     log(f"  calibrated to Full: {float(np.sum(resid(shipped) ** 2)):.1f} -> {float(np.sum(r.fun ** 2)):.1f} dB^2, worst step {np.abs(err).max():.2f} dB "
         f"(default {np.abs(err[0]).max():.2f}), diode {prof['diode_volts']:.3f} -> {out['diode_volts']:.3f} V, times x{math.exp(r.x[1]):.2f} / x{math.exp(r.x[2]):.2f}")
     return out
