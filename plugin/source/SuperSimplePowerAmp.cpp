@@ -123,7 +123,8 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
         layer.clip = mode == "clip" || mode == "full";
         layer.rail = mode == "rail";
         layer.biquad = mode == "biquad" || layer.rail;
-        if (!layer.fir && !layer.clip && !layer.biquad)
+        layer.rect = mode == "rect";
+        if (!layer.fir && !layer.clip && !layer.biquad && !layer.rect)
             return false;
         const auto& gains = value["branch_gain"];
         const auto& biases = value["branch_bias"];
@@ -214,6 +215,14 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
         layer.railLow = number(value["rail_low"], 0.f);
         layer.railHigh = number(value["rail_high"], 0.f);
         layer.clipBias = number(value["clip_bias"], 0.f);
+        if (layer.rect) {
+            const auto& r = value["rect"];
+            if (r.arrVal.size() != 6)
+                return false;
+            layer.rows = std::max(layer.rows, 5);
+            layer.rectGp = number(r[0], 0.f), layer.rectGn = number(r[1], 0.f), layer.rectTp = number(r[2], 0.f);
+            layer.rectTn = number(r[3], 0.f), layer.rectWidth = number(r[4], .01f), layer.rectLeak = number(r[5], 1.f);
+        }
         layer.sagAmount = number(value["sag_amount"], 0.f);
         layer.sagDecay = number(value["sag_decay"], .988f);
         layer.hysteresis = number(value["hysteresis_amount"], 0.f);

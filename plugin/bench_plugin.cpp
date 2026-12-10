@@ -4434,6 +4434,38 @@ static bool checkKnobCurveLength() {
     return worst <= 1e-6f;
 }
 
+// The rect stage plays its closed form, and with no diode gain it passes the input bit for bit.
+static bool checkLiteRectifier() {
+    const auto profile = [](const char* rect) {
+        return std::string(R"({"branches": 1, "kernel_size": 1, "num_layers": 1, "layers": [{"layer_mode": "rect",
+            "branch_gain": [1], "branch_bias": [0], "fir_taps": [[1]], "rect": [)") + rect + "]}]}";
+    };
+    const double gp = 2.05, gn = 2.05, tp = .615e-3, tn = -.615e-3, w = 8.1e-3;
+    const auto k = [w](double u) { return .5 * (u + std::sqrt(u * u + w * w)); };
+    livewdf::SuperSimplePowerAmp diodes, identity;
+    if (!diodes.load(profile("2.05, 2.05, 0.000615, -0.000615, 0.0081, 0")) || !identity.load(profile("0, 0, 0, 0, 0.0081, 1")))
+        return false;
+    bool ok = true;
+    for (const double level : {1e-3, 1e-2, 1e-1}) {
+        std::vector<float> samples(4800);
+        for (size_t i = 0; i < samples.size(); ++i)
+            samples[i] = static_cast<float>(
+                level * std::sin(juce::MathConstants<double>::twoPi * 330. * static_cast<double>(i) / kSampleRate));
+        auto played = samples, passed = samples;
+        diodes.process(played.data(), static_cast<int>(played.size()));
+        identity.process(passed.data(), static_cast<int>(passed.size()));
+        double worst = 0., peak = 0.;
+        for (size_t i = 0; i < samples.size(); ++i) {
+            const double x = samples[i], y = gp * (k(x - tp) - k(-tp)) + gn * (k(-x - tn) - k(-tn));
+            worst = std::max(worst, std::abs(played[i] - y));
+            peak = std::max(peak, std::abs(y));
+        }
+        std::printf("rect at %g: worst %g of the output peak\n", level, worst / peak);
+        ok = ok && worst <= 2e-5 * peak && passed == samples;
+    }
+    return ok;
+}
+
 // A session from before the chain restores as the amp alone, even over a chain that held a pedal.
 static bool checkAmpOnlySession(const juce::File& amp, const juce::File& pedal) {
     const auto render = [](livewdf::LiveWDFPluginProcessor& processor) {
@@ -5117,6 +5149,8 @@ int main(int argc, char** argv) {
         return checkSingleLegPot() ? 0 : 1;
     if (argc == 2 && std::string(argv[1]) == "--check-knob-curve-length")
         return checkKnobCurveLength() ? 0 : 1;
+    if (argc == 2 && std::string(argv[1]) == "--check-lite-rectifier")
+        return checkLiteRectifier() ? 0 : 1;
     const char* circuitPath = argc > 1 ? argv[1] : "";
     const juce::File file(circuitPath);
     if (!file.existsAsFile()) {
