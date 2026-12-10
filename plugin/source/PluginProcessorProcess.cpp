@@ -970,7 +970,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } fadeIn{buffer, top ? &calibrationFade_ : nullptr, static_cast<float>(1. / (.02 * sampleRate_))};
     if (ampPart == AmpPart::tail && !host_)
         return finishSplitAmp(buffer);
-    juce::ignoreUnused(midiMessages);
     const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
     if (numChannels == 0 || numSamples == 0) return;
@@ -1052,6 +1051,30 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         || (lastInChain_ && *chainRoute.getRawParameterValue("match_output") > 0.5f));
     const bool wantStereo = stereoRequested && numChannels > 1;
     std::unique_lock<std::mutex> lock = tryLockEngine();
+    // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
+    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty());
+    const bool playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
+    if (playsCv) {
+        for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
+            midiCv_.play(0, held.bytes.data(), held.size);
+        if (std::exchange(smokeNote_, false)) {
+            const std::uint8_t noteOn[] = {0x90, 60, 100};
+            midiCv_.play(0, noteOn, 3);
+        }
+        for (const auto event : midiMessages)
+            midiCv_.play(event.samplePosition, event.data, event.numBytes);
+        midiCv_.finish(numSamples);
+    } else if (takesMidi) {
+        for (const auto event : midiMessages)
+            if (event.numBytes <= 3 && heldMidiCount_ < heldMidi_.size()) {
+                auto& held = heldMidi_[heldMidiCount_++];
+                std::copy_n(event.data, event.numBytes, held.bytes.begin());
+                held.size = event.numBytes;
+            }
+    }
+    if (playsCv || !takesMidi)
+        heldMidiCount_ = 0;
+    const auto cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
@@ -1376,7 +1399,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
     // With the standby preamp feeding the profile, a miss can stop both stages and solve the rest of the block later,
     // so the exact amp's state never skips a sample. Cabled and AC sources are not kept for that, so those amps hold instead.
-    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && static_cast<size_t>(blockSamples) <= deferred_.capacity();
+    const bool deferMisses = standbyTap && cabledCount == 0 && acSources_.empty() && !playsCv && static_cast<size_t>(blockSamples) <= deferred_.capacity();
     // The real power stage loads the cut to its own DC, so only the swing goes to the profile.
     auto lastTap = solveStart;
     const auto recordTap = [&](int s, double gainMakeup) {
@@ -1566,6 +1589,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                         setAcSources();
                     for (size_t j = 0; j < cabledCount; ++j)
                         sources[cabled[j].first] = cabled[j].second[s] * scale;
+                    for (const auto& port : cvPorts)
+                        sources[port.source] = port.buffer[static_cast<size_t>(s)];
                     if (powerAmpProfileActive_)
                         railsAt(sources, (s + 1.) / numSamples);
                     if (route.linked && last)
@@ -1593,6 +1618,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 setAcSources();
             for (size_t j = 0; j < cabledCount; ++j)
                 sources[cabled[j].first] = cabled[j].second[s / static_cast<size_t>(oversampling)] * scale;
+            for (const auto& port : cvPorts)
+                sources[port.source] = port.buffer[s / static_cast<size_t>(oversampling)];
             if (powerAmpProfileActive_)
                 railsAt(sources, (s + 1.) / (numSamples * oversampling));
             if (route.linked && last)

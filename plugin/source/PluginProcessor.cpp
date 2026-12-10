@@ -221,7 +221,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
 // ==============================================================================
 LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp)
     : AudioProcessor([&] {
-          const auto buses = BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), true)
+          const auto buses = BusesProperties().withInput("Input", juce::AudioChannelSet::stereo(), !chain::synth)
                                               .withOutput("Output", juce::AudioChannelSet::stereo(), true);
           // Off until the host routes something to it.
           return chain::rig && !host ? buses.withInput("Sidechain", juce::AudioChannelSet::stereo(), false) : buses;
@@ -260,8 +260,9 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
         juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
     else if (loadDefaultAmp)
-        loadCircuitFromFile(FactorySchematics::folder().getChildFile("amps")
-            .getChildFile("Marshall JCM800 2203.livewdf"));
+        loadCircuitFromFile(chain::synth ? FactorySchematics::folder().getChildFile("synths").getChildFile("Mono Voice.livewdf")
+                                         : FactorySchematics::folder().getChildFile("amps")
+                                               .getChildFile("Marshall JCM800 2203.livewdf"));
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
@@ -1338,6 +1339,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     if (inSrcIdx == -1 && !c.src.empty()) {
         inSrcIdx = 0; // Default to first source
     }
+    if (doc.instrument)
+        inSrcIdx = -1;
 
     baseSources.resize(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i) {
@@ -1393,6 +1396,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
             varyingSources.push_back(static_cast<std::size_t>(inSrcIdx));
         for (const auto& source : acSourcesOut)
             varyingSources.push_back(static_cast<std::size_t>(source.index));
+        for (const wdf::MidiCv cv(doc, c.src, fs); const auto& port : cv.ports())
+            varyingSources.push_back(port.source);
         try {
             auto reduced = c;
             auto reducedRight = cRight.value_or(c);
@@ -1793,6 +1798,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             if (const auto at = std::ranges::find(sources, parts[j]->id, &wdf::Src::name); at != sources.end())
                 jackSources[j + 1] = static_cast<int>(at - sources.begin());
     }
+    wdf::MidiCv midiCv(playbackDoc, playbackDoc.instrument ? playbackDoc.toCircuit().src : std::vector<wdf::Src>{}, sampleRate_);
     std::unique_ptr<wdf::Engine> newStandby;
     std::vector<double> standbySources;
     int standbyIn = -1, standbyOut = -1;
@@ -1857,7 +1863,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             probeNodes.emplace_back(probe.second, idx);
     }
 
-    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ &&
+    const bool outputOnly = acSources.empty() && !attemptedStereoLink_ && !doc.instrument &&
         std::all_of(probeNodes.begin(), probeNodes.end(), [&](const auto& probe) { return probe.second == outIdx; });
     // A switch that gates parts swaps in a circuit that plays at once: its knobs set and the settled transfer's plan and
     // Preview installed here, as the timer would install them ticks after the swap. The old circuit plays until the swap.
@@ -1995,6 +2001,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
+        std::swap(midiCv_, midiCv);
+        smokeNote_ = std::getenv("LIVEWDF_SMOKE_NOTE") != nullptr;
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
         linkOut_ = linkOut;
@@ -3414,5 +3422,6 @@ juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
 // JUCE Plugin Entry Point
 // ==============================================================================
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
-    return new livewdf::LiveWDFPluginProcessor(false);
+    // An instrument without a voice plays nothing, so only the Synth starts on its default.
+    return new livewdf::LiveWDFPluginProcessor(livewdf::chain::synth);
 }

@@ -169,7 +169,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
     std::optional<livewdf::LikeApp> ticking;
     if (options.likeApp && !ticking.emplace(processor, fs, options.paced).ok)
         return 1;
-    if (options.mode != BenchMode::Accurate &&
+    // An instrument's CV sources are inputs the Fast and Preview plans do not take yet, so it plays without them.
+    if (options.mode != BenchMode::Accurate && !processor.getCurrentDocument().instrument &&
         !waitForBenchmarkPlan(processor, buffer, midi, options.mode == BenchMode::CompiledPreview))
         return 1;
     for (const auto& [index, slotFile] : options.slots)
@@ -208,6 +209,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
                 std::chrono::duration<double>(start / fs)));
         buffer.copyFrom(0, 0, input, 0, start, options.blockSize);
         buffer.copyFrom(1, 0, input, input.getNumChannels() - 1, start, options.blockSize);
+        midi.clear();
+        midi.addEvents(options.notes, start, options.blockSize, -start);
         const auto workBefore = processor.engineWork();
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
