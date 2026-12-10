@@ -59,6 +59,7 @@ inline constexpr Option compressors[] = {
     {"Teletronix-LA-2A", 2272, 0, 895},
     {"ADR-Compex-F760X-RS", 1246, 0, 219},
     {"UREI-1176LN-Rev-D", 6661, 0, 535},
+    {"Lindell-7X-500-VIN", 7950},
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
     {"UREI-LA-3A", 7421, 0, 766},
 };
