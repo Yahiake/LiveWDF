@@ -169,6 +169,7 @@ static unsigned next_frame(uint8_t *p)
         memcpy(&gw, &g, 4);
         put32(p + 8 + LEAN_KNOBS, gw);
         if (sl->model >= lean_model_count || !lean_model_table[sl->model].data) dsp_model[s] = sl->model;
+        else if (dsp_model[s] != sl->model) dsp_model[s] = DSP_UNKNOWN;   /* the DSP drops its data for a model it lacks */
         return head(p, LEAN_CMD_SLOT, 12 + LEAN_KNOBS);
     }
     if (order_dirty) {
