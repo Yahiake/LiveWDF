@@ -66,7 +66,6 @@ constexpr int kWarmupSamples = 2048;  // untimed, before the measured repeats
 // fallback.
 static double kBenchTol = 1e-9;
 static bool kTolOverride = false;
-static bool kFineBlocks = false;
 static bool kMixedAffine = false;
 static bool kPrintBlocks = false;
 static std::string kPotId;
@@ -354,8 +353,6 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
         auto e = std::make_unique<wdf::Engine>(c, fs, kGridCurrent);
         if (!allowExplicit)
             e->setExplicitRoots(false);
-        if (kFineBlocks)
-            e->setFineBlockSolver(true);
         engines.push_back(std::move(e));
     }
 
@@ -921,7 +918,7 @@ int main(int argc, char** argv) {
     }
     if (argc >= 2 && std::string(argv[1]) == "--file") {
         if (argc < 3) {
-            std::printf("usage: livewdf_bench_circuits --file <circuit.livewdf> [--profile] [--joint] [--fine] [--mixed-affine] [--tol <value>] [--drive <volts>] [--grid-current on|off] [--burst] [--pentode <koren|reefman-d|reefman-e|reefman-se|compare>]\n");
+            std::printf("usage: livewdf_bench_circuits --file <circuit.livewdf> [--profile] [--joint] [--mixed-affine] [--tol <value>] [--drive <volts>] [--grid-current on|off] [--burst] [--pentode <koren|reefman-d|reefman-e|reefman-se|compare>]\n");
             return 2;
         }
         bool profile = false;
@@ -934,8 +931,6 @@ int main(int argc, char** argv) {
                 profile = true;
             if (std::string(argv[a]) == "--joint")
                 joint = true;
-            if (std::string(argv[a]) == "--fine")
-                kFineBlocks = true;
             if (std::string(argv[a]) == "--mixed-affine")
                 kMixedAffine = true;
             if (std::string(argv[a]) == "--blocks")
@@ -1051,8 +1046,6 @@ int main(int argc, char** argv) {
         std::printf("LiveWDF engine-only file benchmark\n");
         if (kTolOverride)
             std::printf("  solve tol override: %.3e (engine default 1.000e-09; block path floors at 1e-9)\n", kBenchTol);
-        if (kFineBlocks)
-            std::printf("  fine block solver: on\n");
         if (!kPentodeModel.empty() && kPentodeModel != "koren")
             std::printf("  pentode model: %s\n", kPentodeModel.c_str());
         std::printf("  file: %s\n", argv[2]);

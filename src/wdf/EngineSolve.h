@@ -139,18 +139,6 @@ public:
         return blockCount_ >= 2;
     }
 
-    /// Enable or disable the experimental relaxed stage partition. When on,
-    /// non-scalar root blocks may be split along directed signal-flow stages
-    /// and solved with residual-verified block Gauss-Seidel sweeps. This is an
-    /// experiment: the joint Newton remains the fallback and the reference.
-    bool setFineBlockSolver(bool on) {
-        if (fineBlockSolver_ == on)
-            return fineBlockSolver_;
-        fineBlockSolver_ = on;
-        refreshRootGroups();
-        return fineBlockSolver_;
-    }
-
     /// Turn the exact closed-form root on/off. Returns whether the engine now
     /// matches the request: disabling always succeeds, enabling only does for the
     /// circuits `allowsExplicitRoot()` selects. `rebuild()` -- and so any pot move
@@ -261,7 +249,7 @@ protected:
         return solver::RootGroupsContext{
             rootDevices_, circuit_, comp_, ctrlResValues_, Z_,
             K_, nTri_, nD_, nCtrl_, nPent_, nJfet_, nMosfet_, nBjt_, nOpAmp_,
-            explicitRootsAllowed_, fineBlockSolver_,
+            explicitRootsAllowed_,
             explicitRootsActive_, closed, antiParallel,
             count, scalars, groupCount_,
             order, grpIndeg_, grpQueue_, grpDiode_,
@@ -498,7 +486,7 @@ protected:
                     lamp_.order.push_back(b);
             view = {view.blocks, &lamp_.order, static_cast<int>(lamp_.order.size()), view.held, skip.data()};
         }
-        solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol, fineBlockSolver_ ? 6 : 0);
+        solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
     }
 
     void solvePipelineStage(int maxIter, double tol, bool adjusted) {
@@ -516,7 +504,7 @@ protected:
                              static_cast<int>(pipe_.order.size()),
                              first ? pipe_.held.data() : pipe_.lagView ? lagHeld_.data() : nullptr, pipe_.frozen.data(),
                              first ? nullptr : &pipe_.inPorts};
-        solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol, fineBlockSolver_ ? 6 : 0);
+        solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
     }
 
     /// Port `r`'s open-circuit voltage with every live column of the `s` blocks

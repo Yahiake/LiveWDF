@@ -30,7 +30,6 @@ struct RootGroupsContext {
     int nOpAmp;
 
     bool explicitRootsAllowed;
-    bool allowNonScalarSignalFlow;
     bool& explicitRootsActive;
     bool& allClosedFormBlocks;
     bool& hasAntiParallelBlock;
@@ -424,8 +423,7 @@ public:
             for (int h = 0; h < nGroups && everyPrunedCouplingLagged; ++h)
                 everyPrunedCouplingLagged = g == h || !zCoupled(g, h) || coupled(g, h) || lagged(g, h);
         if (allowSignalFlowPruning &&
-            (!ctx.allClosedFormBlocks || cutCouplingIntoPair) &&
-            !ctx.allowNonScalarSignalFlow && !(useSignalFlow && everyPrunedCouplingLagged))
+            (!ctx.allClosedFormBlocks || cutCouplingIntoPair) && !(useSignalFlow && everyPrunedCouplingLagged))
             return buildRootOrder(ctx, false, slope, lag);
 
         compileBlockZAndPredFold(ctx.newtonBlocks, ctx.groupOrder.data(), nb, ctx.rootDevices.data(), ctx.Z.data(), ctx.K,
