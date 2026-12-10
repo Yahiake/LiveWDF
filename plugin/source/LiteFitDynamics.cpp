@@ -251,8 +251,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const double span = t.steady - t.rest;
         for (int i = marks[3]; std::abs(span) > 1e-6 && i < marks[4] && t.rise <= 0; ++i)
             t.rise = (c[i] - t.rest) / span > .63 ? std::max(1, i - marks[3]) / double(rate) : 0;
-        for (int i = marks[4]; std::abs(span) > 1e-6 && i < marks[5] && t.fall <= 0; ++i)
-            t.fall = (c[i] - t.rest) / span < .37 || i + 1 == marks[5] ? std::max(1, i - marks[4]) / double(rate) : 0;
+        // the fall from where the control leaves its level, so a gate's hold does not read as release
+        int leaves = marks[4];
+        for (int i = marks[4]; std::abs(span) > 1e-6 && i < marks[5] && t.fall <= 0; ++i) {
+            leaves = (c[i] - t.rest) / span > .9 ? i : leaves;
+            t.fall = (c[i] - t.rest) / span < .37 || i + 1 == marks[5] ? std::max(1, i - leaves) / double(rate) : 0;
+        }
         measured.push_back(t);
     }
     const auto measure = [&](size_t trace) { return measured[trace]; };
@@ -441,7 +445,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return loss / std::max(sum[features * features + features + 1], 1e-300);
     };
-    const auto solve = [&](const auto& sum, std::array<double, features>& best) {
+    const auto solve = [&](auto sum, std::array<double, features>& best) {
+        // neighbouring slopes held together a little, so a knot the pool's levels never reach continues the last one they do
+        double ridge = 0;
+        for (size_t a = 0; a < features; ++a)
+            ridge += 1e-4 / features * sum[a * features + a];
+        for (size_t a = 2; a < features; ++a)
+            sum[a * features + a] += ridge, sum[(a - 1) * features + a - 1] += ridge, sum[(a - 1) * features + a] -= ridge;
         double bestLoss = 1e300;
         for (const double sign : {1., -1.}) {
             std::array<double, features> map{};
