@@ -14,6 +14,8 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <map>
 #include <thread>
 
@@ -407,10 +409,36 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     }
     PoolRender rendered;
     const Section part = kind->second == Kind::power ? Section::power : kind->second == Kind::preamp ? Section::preamp : Section::device;
-    if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
-                    result.message)) {
+    // fit experiments: LIVEWDF_LITE_POOL=<file> renders the pool once into the file and reads it back on later runs
+    const char* cached = std::getenv("LIVEWDF_LITE_POOL");
+    Pool& pool = rendered.pool;
+    const auto io = [&](auto& stream, auto&& raw) {
+        int sizes[] = {static_cast<int>(pool.knobs.size()), pool.length, pool.pieces()};
+        raw(sizes, sizeof sizes);
+        pool.knobs.resize(static_cast<size_t>(sizes[0]));
+        pool.length = sizes[1];
+        for (auto& k : pool.knobs) {
+            int n = static_cast<int>(k.name.size());
+            raw(&n, sizeof n);
+            k.name.resize(static_cast<size_t>(n));
+            raw(k.name.data(), static_cast<size_t>(n));
+            raw(&k.defaultValue, sizeof k.defaultValue); raw(&k.effect, sizeof k.effect); raw(&k.level, sizeof k.level); raw(&k.isSwitch, sizeof k.isSwitch);
+        }
+        raw(&pool.fullScaleVolts, sizeof pool.fullScaleVolts);
+        for (auto* v : {&pool.positions, &pool.input, &pool.target}) {
+            v->resize(static_cast<size_t>(sizes[2]) * (v == &pool.positions ? static_cast<size_t>(sizes[0]) : static_cast<size_t>(sizes[1])));
+            raw(v->data(), v->size() * sizeof(float));
+        }
+        return stream.good();
+    };
+    if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
+    } else if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+                           result.message)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
+    } else if (cached) {
+        std::ofstream out(cached, std::ios::binary);
+        io(out, [&](void* p, size_t n) { out.write(static_cast<const char*>(p), static_cast<std::streamsize>(n)); });
     }
     signal = {};
     if (log)
