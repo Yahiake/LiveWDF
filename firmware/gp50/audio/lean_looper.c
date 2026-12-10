@@ -240,7 +240,7 @@ LEAN_LOOP_HOT static void synthesis(lean_looper *l, const float *from, float *ou
     memset(a + LEAN_LOOP_QMF, 0, LEAN_LOOP_HOP * sizeof *a);
 }
 
-void lean_looper_init(lean_looper *l, uint8_t *mem, uint32_t bytes)
+__attribute__((cold)) void lean_looper_init(lean_looper *l, uint8_t *mem, uint32_t bytes)
 {
     volatile uint8_t *v = mem;
     memset(l, 0, sizeof *l);
@@ -309,7 +309,7 @@ static void toggle_undo(lean_looper *l)
     if (lean_looper_can_undo(l)) l->undone ^= 1u;
 }
 
-void lean_looper_command(lean_looper *l, int cmd)
+__attribute__((cold)) void lean_looper_command(lean_looper *l, int cmd)
 {
     switch (cmd) {
     case LEAN_LOOP_A_PRESS:

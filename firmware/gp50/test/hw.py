@@ -23,8 +23,9 @@ NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'ri
          'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips', 'ovf_miss',
          'busy_worst', 'ovf_wait_worst', 'gap_worst', 'late_armed']
 WORDS = len(NAMES) + 2 * len(KINDS)
-LATCH = 20 + 1024 + 48 + 17                 # header, the first and last 16 late blocks with the one before, the firmware's,
-                                            # the longest poll gap's command, the last block (0x7F0B [FFFFFFFE])
+LATCH = 20 + 1024 + 48 + 17 + 10            # header, the first and last 16 late blocks with the one before, the firmware's,
+                                            # the longest poll gap's command, the last block (0x7F0B [FFFFFFFE]), the
+                                            # audio interrupt's (OpenGP5 audio.h IRQ_ST)
 CHUNK = 7                                   # one 64-byte USB packet: longer 7E 11 replies come back cut since image 36
 
 

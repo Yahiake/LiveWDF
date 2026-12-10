@@ -289,8 +289,10 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         s->received = at;
     } else if (cmd == LEAN_CMD_BLOB_END) {
         gp5_yield();
-        s->ready = s->received == s->bytes && blob_check(s, arena);
-        s->knob_new = s->ready ? 0xFFFFu : 0u;
+        int ready = s->received == s->bytes && blob_check(s, arena);
+        gp5_hold();                                 /* ready last: the block may run the slot from here */
+        s->knob_new = ready ? 0xFFFFu : 0u, s->ready = (uint8_t)ready;
+        gp5_release();
         if (!s->ready) gp5_log("rig: slot %u model %u refused (%u of %u bytes)", slot, s->model, (unsigned)s->received, (unsigned)s->bytes);
     } else if (cmd == LEAN_CMD_SLOT && n >= 12u + LEAN_KNOBS) {
         uint8_t engine = p[7];

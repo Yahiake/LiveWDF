@@ -62,7 +62,7 @@ static inline float soft_knee(float x)
     return x < 0.0f ? -y : y;
 }
 
-static void fw_init(void)
+static __attribute__((cold)) void fw_init(void)
 {
     lean_looper_init(&looper, LOOP_MEM, LEAN_LOOP_BYTES);
     lean_tuner_init(&tuner);
@@ -219,6 +219,7 @@ LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_TUNER] = tuner_on ? (uint32_t)(tuner.hz * 1000.0f) : 0u;
     rig_status(w);
     gp5_yield();
+    gp5_hold();                                     /* the peaks and worsts read and reset with no block between */
     w[LEAN_ST_IN_PEAK] = (uint32_t)(in_peak * 1e6f);
     w[LEAN_ST_OUT_PEAK] = (uint32_t)(out_peak * 1e6f);
     w[LEAN_ST_LOOPER_LAST] = looper_last;
@@ -238,6 +239,7 @@ LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)
         rig_total_worst = looper_worst = fw_worst = busy_worst = ovf_wait_worst = gap_worst = 0;
         for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].worst = 0;
     }
+    gp5_release();
     gp5_yield();
     for (unsigned i = 0; i < LEAN_STATUS_WORDS; i++)
         for (unsigned b = 0; b < 4u; b++) p[4u + 4u * i + b] = (uint8_t)(w[i] >> (8u * b));
@@ -251,10 +253,14 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
         gp5_reply(r, sizeof r);
         return 1;
     }
-    if (rig_command(cmd, payload, n)) { gp5_ack(); return 1; }
+    int held = cmd != LEAN_CMD_BLOB_DATA && cmd != LEAN_CMD_BLOB_END;   /* those two run long, on a slot not ready */
+    if (held) gp5_hold();
+    int rig = rig_command(cmd, payload, n);
+    if (held) gp5_release();
+    if (rig) { gp5_ack(); return 1; }
     if (cmd != LEAN_CMD_SET || n < 10u) return 0;
     uint32_t id = (uint32_t)payload[4] | (uint32_t)payload[5] << 8, v = gp5_get32(payload + 6);
-    if (id == LEAN_ID_LOOPER) lean_looper_command(&looper, (int)v);
+    if (id == LEAN_ID_LOOPER) { gp5_hold(); lean_looper_command(&looper, (int)v); gp5_release(); }
     else if (id == LEAN_ID_LOOP_LEVELS) { looper.rec_level = (float)(v & 255u) / 100.0f; looper.play_level = (float)(v >> 8) / 100.0f; }
     else if (id == LEAN_ID_TEST) { test_on = (uint8_t)v; test_n = 0; }
     else if (id == LEAN_ID_LEVEL) rig_level = (float)v / 128.0f;
@@ -263,8 +269,10 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
     else if (id == LEAN_ID_INPUT) memcpy(&input_to, &v, 4);
     else if (id == LEAN_ID_TUNER) {
         if ((v & 1u) && !tuner_on) lean_tuner_init(&tuner);
+        gp5_hold();
         tuner_on = (uint8_t)(v & 1u);
         tuner_mute = (uint8_t)((v >> 1) & 1u);
+        gp5_release();
     }
     gp5_ack();
     return 1;
