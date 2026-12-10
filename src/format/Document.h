@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
@@ -263,6 +264,10 @@ struct LiveWDFDocument {
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.
     double previewPadDb = 0.;
     static constexpr bool validPreviewPadDb(double db) noexcept { return db >= 0. && db <= 24.; }
+    /// Part tolerances by part type or `type.param`, drawn per unit; see `format/Unit.h`.
+    std::map<std::string, std::string> tolerances;
+    /// The unit this copy plays, as `withUnit` made it; 0 is the drawn device. Its engines keep no DC start of their own.
+    std::uint64_t unit = 0;
 
     // Standard I/O Nodes
     //

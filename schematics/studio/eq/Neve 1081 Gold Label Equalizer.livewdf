@@ -1287,7 +1287,8 @@
     {
       "id": "A6_TR2",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1367,7 +1368,8 @@
     {
       "id": "A6_TR3",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1449,7 +1451,8 @@
     {
       "id": "A6_D3",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1517,7 +1520,8 @@
     {
       "id": "A6_D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1557,7 +1561,8 @@
     {
       "id": "A6_D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2410,7 +2415,8 @@
     {
       "id": "A4_TR2",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -2490,7 +2496,8 @@
     {
       "id": "A4_TR3",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -2572,7 +2579,8 @@
     {
       "id": "A4_D3",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2640,7 +2648,8 @@
     {
       "id": "A4_D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2680,7 +2689,8 @@
     {
       "id": "A4_D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -3788,7 +3798,8 @@
     {
       "id": "A5_TR2",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -3868,7 +3879,8 @@
     {
       "id": "A5_TR3",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -3950,7 +3962,8 @@
     {
       "id": "A5_D3",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -4018,7 +4031,8 @@
     {
       "id": "A5_D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -4058,7 +4072,8 @@
     {
       "id": "A5_D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -5152,7 +5167,8 @@
     {
       "id": "A7_TR2",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -5232,7 +5248,8 @@
     {
       "id": "A7_TR3",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -5314,7 +5331,8 @@
     {
       "id": "A7_D3",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -5382,7 +5400,8 @@
     {
       "id": "A7_D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -5422,7 +5441,8 @@
     {
       "id": "A7_D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -6173,6 +6193,9 @@
   "name": "Neve 1081 Gold Label Equalizer",
   "outputNode": "out",
   "previewPadDb": 12.0,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

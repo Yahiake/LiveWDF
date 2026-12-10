@@ -291,7 +291,8 @@
     {
       "id": "D_CLIP_HI",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -305,7 +306,8 @@
     {
       "id": "D_CLIP_LO",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -332,7 +334,9 @@
     },
     {
       "id": "C_SERVO",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2731,6 +2735,11 @@
   },
   "name": "GML 8200 Series II Circuit Model",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

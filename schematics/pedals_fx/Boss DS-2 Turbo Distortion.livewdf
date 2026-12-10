@@ -206,7 +206,8 @@
       "id": "D14",
       "type": "diode",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "values": {},
       "visual": {
@@ -220,7 +221,8 @@
       "id": "D15",
       "type": "diode",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "values": {},
       "visual": {
@@ -262,7 +264,8 @@
       "id": "Q22",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -416,7 +419,8 @@
       "id": "Q23",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -657,7 +661,8 @@
       "id": "Q18",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -760,7 +765,8 @@
       "id": "D8",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -774,7 +780,8 @@
       "id": "D9",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -875,7 +882,8 @@
       "id": "D12",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -889,7 +897,8 @@
       "id": "D11",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1020,7 +1029,8 @@
       "id": "Q13",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1219,7 +1229,8 @@
       "id": "Q12",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1407,7 +1418,8 @@
       "id": "Q5",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1519,7 +1531,8 @@
       "id": "Q11",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -2042,6 +2055,10 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

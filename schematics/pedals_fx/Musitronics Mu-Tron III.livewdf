@@ -45,7 +45,8 @@
       "properties": {
         "label": "Gain",
         "taper": "RevLog",
-        "taperNote": "Mu-Tron III 1975 schematic: Gain 1M CCW log rheostat ahead of R2 3.3k, gain 0.12 to 36 (spec 0.1-40), CW = more; no maker so taperMid .15, default remapped to same 100.6k"
+        "taperNote": "Mu-Tron III 1975 schematic: Gain 1M CCW log rheostat ahead of R2 3.3k, gain 0.12 to 36 (spec 0.1-40), CW = more; no maker so taperMid .15, default remapped to same 100.6k",
+        "tol": "30% unif"
       },
       "values": {
         "totalR": 1000000.0,
@@ -76,7 +77,9 @@
     {
       "id": "C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -652,7 +655,9 @@
     {
       "id": "C10",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1.5e-05
       },
@@ -724,7 +729,9 @@
     {
       "id": "C8",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 2.2e-06
       },
@@ -878,7 +885,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -892,7 +900,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -933,7 +942,9 @@
     {
       "id": "C9",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -1357,6 +1368,12 @@
       }
     }
   ],
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

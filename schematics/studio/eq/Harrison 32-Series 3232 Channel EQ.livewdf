@@ -1990,6 +1990,9 @@
   },
   "name": "Harrison 32-Series 3232 Channel EQ",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -36,7 +36,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -185,7 +186,8 @@
       "type": "bjt",
       "properties": {
         "model": "2N3904",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -432,7 +434,8 @@
       "type": "bjt",
       "properties": {
         "model": "2N3904",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -540,7 +543,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -592,7 +596,8 @@
       "id": "D3",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -619,7 +624,8 @@
       "type": "bjt",
       "properties": {
         "model": "2N3904",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -646,7 +652,8 @@
       "type": "bjt",
       "properties": {
         "model": "2N3904",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -713,7 +720,8 @@
       "type": "bjt",
       "properties": {
         "model": "2N3904",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -857,6 +865,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

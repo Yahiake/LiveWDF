@@ -381,7 +381,8 @@
     {
       "id": "Q4",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -2487,7 +2488,8 @@
     {
       "id": "Q6",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -2527,7 +2529,8 @@
     {
       "id": "Q7",
       "properties": {
-        "model": "BC109C"
+        "model": "BC109C",
+        "tol": "-31%/+31% unif"
       },
       "type": "bjt",
       "values": {},
@@ -2712,6 +2715,9 @@
   },
   "name": "Helios Type 69 Musicland EQ",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -162,7 +162,9 @@
     },
     {
       "id": "C-Filter",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 5e-05
@@ -191,7 +193,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "!BRIGHT ONLY"
+        "enabledBy": "!BRIGHT ONLY",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -236,7 +239,8 @@
       "id": "V1A-CK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!ERA"
+        "enabledBy": "!ERA",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -252,7 +256,8 @@
     {
       "id": "V1A-CK JCM800",
       "properties": {
-        "enabledBy": "ERA"
+        "enabledBy": "ERA",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -282,7 +287,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "!NORMAL ONLY"
+        "enabledBy": "!NORMAL ONLY",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -407,7 +413,8 @@
       "properties": {
         "label": "Loudness II",
         "taper": "Log",
-        "taperNote": "Unicord 1959 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
+        "taperNote": "Unicord 1959 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -439,7 +446,8 @@
       "properties": {
         "label": "Loudness I",
         "taper": "Log",
-        "taperNote": "Unicord 1959 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
+        "taperNote": "Unicord 1959 drawing: 1M, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -544,7 +552,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -619,7 +628,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -755,7 +765,8 @@
       "id": "Bass",
       "properties": {
         "taper": "Log",
-        "taperNote": "Unicord 1959 drawing: 1M rheostat, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)"
+        "taperNote": "Unicord 1959 drawing: 1M rheostat, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -850,7 +861,8 @@
       "id": "PI-A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -867,7 +879,8 @@
       "id": "PI-B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2020,6 +2033,11 @@
     ]
   },
   "name": "Marshall 1959 Super Lead - Jumped",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

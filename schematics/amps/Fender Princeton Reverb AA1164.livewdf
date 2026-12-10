@@ -99,7 +99,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -155,7 +156,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -323,7 +325,8 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Log",
-        "taperNote": "AA1164 drawing: 1M-A (faint); no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "AA1164 drawing: 1M-A (faint); no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -433,7 +436,8 @@
       "id": "V3B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -662,7 +666,8 @@
       "id": "PA Cathodyne",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1346,7 +1351,8 @@
         "powerAmp": "1",
         "enabledBy": "VIBRATO",
         "label": "Vibrato oscillator",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1550,7 +1556,8 @@
         "enabledBy": "VIBRATO",
         "label": "Speed",
         "taper": "RevLog",
-        "taperNote": "AA1164 drawing: 3M-RA; CTS reverse track 10% (alt 15%)"
+        "taperNote": "AA1164 drawing: 3M-RA; CTS reverse track 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2114,6 +2121,9 @@
     ]
   },
   "name": "Fender Princeton Reverb AA1164",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -74,7 +74,8 @@
     {
       "id": "V1a",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -200,7 +201,8 @@
       "properties": {
         "label": "Lead Gain",
         "taper": "Log",
-        "taperNote": "E530 drawing: Lead gain 1M A; no maker printed, 15% (alt 10%)"
+        "taperNote": "E530 drawing: Lead gain 1M A; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -232,7 +234,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -601,7 +604,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "GAIN"
+        "enabledBy": "GAIN",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -740,7 +744,8 @@
     {
       "id": "V2b",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -945,7 +950,8 @@
         "taper": "Log",
         "taperNote": "E530 drawing: Lead bass 1M A, wiper tied to top lug; no maker printed, 15% (alt 10%)",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1895,7 +1901,8 @@
         "label": "Clean Gain",
         "taper": "Log",
         "taperNote": "E530 drawing: Clean gain 1M A; no maker printed, 15% (alt 10%)",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2813,6 +2820,10 @@
     ]
   },
   "name": "ENGL E530 - Lead Hi Gain",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

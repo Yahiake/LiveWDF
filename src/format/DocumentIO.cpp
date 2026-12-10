@@ -77,6 +77,8 @@ std::string LiveWDFDocument::toJson() const {
             root["allowPreviewInputPad"] = true;
         if (previewPadDb > 0. && validPreviewPadDb(previewPadDb))
             root["previewPadDb"] = previewPadDb;
+        for (const auto& [key, spec] : tolerances)
+            root["tolerances"][key] = spec;
 
         json::Value io(json::Type::Object);
         io["inputNode"] = inputNode;
@@ -206,6 +208,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.allowPreviewInputPad = root["allowPreviewInputPad"].asBool(false);
         const double padDb = root["previewPadDb"].asDouble();
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
+        for (const auto& [key, spec] : root["tolerances"].objVal)
+            doc.tolerances[key] = spec.asString();
 
         // ==========================================================================
         // **A version-3 document is a drawing, and a file that *names*
