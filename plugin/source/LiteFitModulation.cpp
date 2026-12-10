@@ -397,13 +397,18 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     // parameters: knots, then per stage offset, Nyquist gain, signal k and q; per Color loop gain (atanh), input gain, dry, thump gain;
     // the loop highpass (log2 Hz, gain), the in, out and three thump biquads as pole-pair mixes
     const size_t stages = static_cast<size_t>(profile["loop"]["tap"].asInt()), knots = 12, perStage = knots, perColor = perStage + 4 * stages,
-                 highpass = perColor + 8, in = highpass + 2, out = in + 5, thump = out + 5, size = thump + 15;
+                 highpass = perColor + 8, in = highpass + 2, out = in + 5, thump = out + 5, level = thump + 15, size = level + 9;
     Vec x(size, 0.);
     for (size_t j = 0; j < stages; ++j)
         x[perStage + stages + j] = -1;
     for (size_t c = 0; c < 2; ++c)
         x[perColor + 2 + c] = x[perColor + 4 + c] = x[perColor + 6 + c] = 1;
     x[highpass] = std::log2(30.), x[highpass + 1] = 1;
+    std::fill(x.begin() + static_cast<std::ptrdiff_t>(level), x.end(), 1.);
+    // a user pot outside the cut scales the output through a curve over its position (fit.py --out-knob)
+    const auto audioPot = std::ranges::find_if(document.components, [&](const auto& p) { return user(p) && std::ranges::find(cutParts, p.id) == cutParts.end(); });
+    const bool scaled = audioPot != document.components.end();
+    const size_t levelColumn = scaled ? static_cast<size_t>(std::ranges::find(pool.knobs, name(*audioPot), &Knob::name) - pool.knobs.begin()) : k;
     for (const auto& [at, hz] : {std::pair{in, 20.}, {out, 5.}, {thump, 1.}, {thump + 5, 8.}, {thump + 10, 2.}})
         x[at + 2] = at < thump, x[at + 3] = std::log2(hz), x[at + 4] = std::log(at < thump ? .5 : .7);
     const auto range = [&](size_t from, size_t n) { return Array(x.begin() + static_cast<std::ptrdiff_t>(from), x.begin() + static_cast<std::ptrdiff_t>(from + n)); };
@@ -419,11 +424,13 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
         profile["in_biquad"] = mixed(&p[in]);
         profile["out_biquad"] = mixed(&p[out]);
         profile["thump"] = Object{{"biquads", Array{mixed(&p[thump]), mixed(&p[thump + 5]), mixed(&p[thump + 10])}}, {"gain", range(perColor + 6, 2)}};
+        if (scaled)
+            profile["out_knob"] = Object{{"part", audioPot->id}, {"curve", range(level, 9)}, {"default", audioPot->values.at("pos")}};
         return profile.serialize();
     };
     std::vector<size_t> active;
     for (size_t d = 0; d < size; ++d)
-        if (d < perColor || d >= highpass || d % 2 == perColor % 2)
+        if ((d < perColor || d >= highpass || d % 2 == perColor % 2) && (scaled || d < level))
             active.push_back(d);
 
     // the loss: squared error after the lead-in, each piece over its own power, down to 15 dB under the mean (fit.py loss_terms)
@@ -450,6 +457,9 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
                 return true;
             auto lite = lites[job / on.size()];
             const size_t i = static_cast<size_t>(on[job % on.size()]);
+            const std::atomic<float> position{levelColumn < k ? pool.positions[i * k + levelColumn] : 0.f};
+            if (scaled && levelColumn < k)
+                lite.bindKnob(audioPot->id, &position);
             const float *input = pool.input.data() + i * length, *target = pool.target.data() + i * length;
             double sum = 0;
             for (size_t t = 0; t < length; ++t)
