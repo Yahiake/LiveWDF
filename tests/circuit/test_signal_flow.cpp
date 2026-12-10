@@ -250,11 +250,10 @@ static void runUserCircuitTest(const std::string& path, bool preampOnly = false)
     // A real user circuit that chose a block partition must solve through that
     // partition. A fallback is allowed only as a guard against a stale or
     // mis-partitioned graph, not as a steady-state way of hiding a solver bug.
-    const bool blockPathActive = engine.blockRoots() || engine.runtimeBlockCount() > 1;
-    if (blockPathActive)
+    if (engine.blockRoots()) {
         REQUIRE(engine.blockFallbackCount() == 0);
-    if (engine.blockRoots() || engine.lastRuntimeBlockUsed())
         REQUIRE(engine.lastBlockResidual() < 1e-9);
+    }
 }
 
 TEST_CASE("User Circuit: Fuzz Face (Germanium BJT)", "[user_circuits][fuzz_face]") {

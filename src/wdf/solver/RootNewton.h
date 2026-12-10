@@ -81,8 +81,6 @@ struct NewtonContext {
     long long& limitHits;
     long long& gridLimitHits;
     long long& deviceEvals;
-    long long& jointLastIters;
-    long long& jointLastTrials;
     double& bestFn;
     bool& keptBest;
     bool& lastConverged;
@@ -323,8 +321,6 @@ public:
                                            bool usePrediction, bool useCurrentSeed = false,
                                            bool allowExtraBacktracking = true) noexcept {
         bool usedExtraBacktracking = false;
-        const long long jointIt0 = ctx.newtonIters;
-        const long long jointTr0 = ctx.lineTrials;
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
         clk::time_point tPhase = tick();
@@ -573,8 +569,6 @@ public:
         ctx.keptBest = kept_best;
         ctx.lastResidual = kept_best ? ctx.bestFn : finalFn;
         ctx.lastConverged = reached || ((kept_best ? ctx.bestFn : finalFn) < tol);
-        ctx.jointLastIters = ctx.newtonIters - jointIt0;
-        ctx.jointLastTrials = ctx.lineTrials - jointTr0;
         return usedExtraBacktracking;
     }
 
