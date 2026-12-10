@@ -88,6 +88,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/LiteAdapt.h
         source/LiteFit.cpp
         source/LiteFit.h
+        source/LiteFitCore.cpp
+        source/LiteFitCore.h
         source/LitePool.cpp
         source/LiteFitDynamics.cpp
         source/LitePool.h
@@ -173,7 +175,7 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
     add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
 
-    add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp)
+    add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp source/LiteFitCore.cpp)
     target_compile_definitions(livewdf_lite_fit_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_lite_fit_test PRIVATE livewdf_options juce::juce_dsp)
     add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lite_fit_gradient.txt")

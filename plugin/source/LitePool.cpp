@@ -3,6 +3,8 @@
 // preamp output), then LiteFit's recipe for the kind.
 #include "LitePool.h"
 
+#include "LiteFitCore.h"
+
 #include "ChainSlots.h"
 #include "FactoryImpulseData.h"
 #include "FactorySchematics.h"
@@ -22,7 +24,7 @@
 
 namespace livewdf::litefit {
 namespace {
-constexpr int piece = 32768, listLength = 16384, leadIn = 8192, probe = leadIn + 48000, block = 128, poolPieces = 1600;
+constexpr int piece = 32768, listLength = 16384, probe = leadIn + 48000, block = 128, poolPieces = 1600;
 constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
 constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, poolShare = .15;
 constexpr std::uint32_t knobSeed = 1, levelSeed = 2, startSeed = 3;
@@ -133,25 +135,16 @@ struct PoolWorker {
 
 bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
                 const std::atomic<bool>& cancel) {
-    std::atomic<size_t> next{0};
-    std::atomic<bool> ok{true};
-    std::vector<std::thread> running;
-    for (int t = 0; t < threads; ++t)
-        running.emplace_back([&] {
-            lowerThreadPriority();
-            const juce::ScopedNoDenormals noDenormals;
-            std::unique_ptr<PoolWorker> worker;
-            for (size_t i; ok && !cancel && (i = next++) < jobs.size();) {
-                if (!worker || worker->loaded != jobs[i].document) {
-                    (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
-                    ok = ok && worker->load(*(worker->loaded = jobs[i].document), 2.f);
-                }
-                ok = ok && worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel);
-            }
-        });
-    for (auto& thread : running)
-        thread.join();
-    return ok && !cancel;
+    std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
+    return parallel(threads, jobs.size(), &cancel, [&](size_t t, size_t i) {
+        auto& worker = workers[t];
+        if (!worker || worker->loaded != jobs[i].document) {
+            (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+            if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
+                return false;
+        }
+        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel);
+    });
 }
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
@@ -169,22 +162,12 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
     // each worker takes the next piece until none is left; false if any failed or the fit was cancelled
     const auto onWorkers = [&](size_t count, const auto& job) {
-        std::atomic<size_t> next{0};
-        std::atomic<bool> ok{true};
-        std::vector<std::thread> running;
-        for (auto& worker : workers)
-            running.emplace_back([&, &worker = worker] {
-                lowerThreadPriority();
-                const juce::ScopedNoDenormals noDenormals;
-                for (size_t i; ok && !cancel && (i = next++) < count;) {
-                    ok = ok && job(worker, i);
-                    if (done)
-                        done(static_cast<double>(++finished) / static_cast<double>(jobs));
-                }
-            });
-        for (auto& thread : running)
-            thread.join();
-        return ok && !cancel;
+        return parallel(threads, count, &cancel, [&](size_t t, size_t i) {
+            const bool ok = job(workers[t], i);
+            if (done)
+                done(static_cast<double>(++finished) / static_cast<double>(jobs));
+            return ok;
+        });
     };
     const auto start = [&](float part) {
         return onWorkers(workers.size(), [&](auto& worker, size_t) {

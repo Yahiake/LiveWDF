@@ -7,17 +7,9 @@
 // forward pass (every intermediate kept, float like the fitter), the loss and its gradient, then the reverse-time adjoints.
 // Random draws use torch's CPU generator (mt19937), so a fit picks the pieces and batches the reference picks.
 // The recipe's symmetry break is not here: drive_start replaces the model it touched, so it never reaches the fit.
-#include "LiteFit.h"
+#include "LiteFitCore.h"
 #if defined(LIVEWDF_BUILD_AVX2)
 #include "wdf/RuntimeKernelsX86.h"
-#endif
-
-#if defined(_WIN32)
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <pthread.h>
 #endif
 
 #include <juce_dsp/juce_dsp.h>
@@ -36,7 +28,6 @@
 #include <numeric>
 #include <random>
 #include <regex>
-#include <thread>
 #if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
 #include <immintrin.h>
 // AVX2 on the lane kernels only: library code they instantiate and implicit members stay baseline, so the copies the linker
@@ -49,7 +40,7 @@
 namespace livewdf::litefit {
 namespace {
 
-constexpr int skip = 8192, lbfgsHistory = 30, adamSteps = 1000, adamBatch = 16, flattenPerBin = 200;
+constexpr int adamSteps = 1000, adamBatch = 16;
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
@@ -1463,59 +1454,48 @@ double seedLoss(const Model& m, const Recipe& r, const Pool& pool, const std::ve
     const size_t blocks = (pieces.size() + block - 1) / block;
     std::vector<Acc> accs(blocks);
     std::vector<double> losses(blocks);
-    std::atomic<size_t> next{0};
-    const auto work = [&] {
-        for (size_t k; (k = next++) < blocks;) {
-            Acc& acc = accs[k];
-            acc.reset(m.theta.size());
-            double& loss = losses[k];
-            for (size_t i = k * block; i < std::min(pieces.size(), (k + 1) * block); i++) {
-                Lane ln{};
-                deriveLane(ln, s, pool.positions.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(s.nk));
-                for (int b = 0; b < seedBands; b++) {
-                    const double w = 2 * pi * seedEdge(b + .5) / sampleRate;
-                    const std::complex<double> z[3] = {1.0, std::polar(1.0, -w), std::polar(1.0, -2 * w)};
-                    const auto num = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return c[0] + c[1] * z[1] + c[2] * z[2]; };
-                    const auto den = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return 1.0 + c[3] * z[1] + c[4] * z[2]; };
-                    double db = 0;
-                    for (int l = 0; l < s.L; l++) {
-                        const int mode = m.pattern[static_cast<size_t>(l)];
-                        if (mode == biquad) {
-                            for (int sec = 0; sec < sections; sec++)
-                                db += k10 * std::log(std::norm(num(l, sec)) / std::norm(den(l, sec)));
-                            db += 2 * k10 * std::log(ln.lev[l]);
-                        }
-                        db += 2 * k10 * std::log(s.og[l] * (mode == clip ? s.p[l][0] : 1));
+    parallel(threads, blocks, nullptr, [&](size_t, size_t k) {
+        Acc& acc = accs[k];
+        acc.reset(m.theta.size());
+        double& loss = losses[k];
+        for (size_t i = k * block; i < std::min(pieces.size(), (k + 1) * block); i++) {
+            Lane ln{};
+            deriveLane(ln, s, pool.positions.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(s.nk));
+            for (int b = 0; b < seedBands; b++) {
+                const double w = 2 * pi * seedEdge(b + .5) / sampleRate;
+                const std::complex<double> z[3] = {1.0, std::polar(1.0, -w), std::polar(1.0, -2 * w)};
+                const auto num = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return c[0] + c[1] * z[1] + c[2] * z[2]; };
+                const auto den = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return 1.0 + c[3] * z[1] + c[4] * z[2]; };
+                double db = 0;
+                for (int l = 0; l < s.L; l++) {
+                    const int mode = m.pattern[static_cast<size_t>(l)];
+                    if (mode == biquad) {
+                        for (int sec = 0; sec < sections; sec++)
+                            db += k10 * std::log(std::norm(num(l, sec)) / std::norm(den(l, sec)));
+                        db += 2 * k10 * std::log(ln.lev[l]);
                     }
-                    const double e = db - target[i * seedBands + static_cast<size_t>(b)], g = 2 * e / n;
-                    loss += e * e / n;
-                    for (int l = 0; gradient && l < s.L; l++)
-                        if (m.pattern[static_cast<size_t>(l)] == biquad) {
-                            for (int sec = 0; sec < sections; sec++) {
-                                const auto N = num(l, sec), D = den(l, sec);
-                                for (int j = 0; j < 3; j++)
-                                    ln.gcoef[l][sec][j] += g * 2 * k10 * std::real(std::conj(N) * z[j]) / std::norm(N);
-                                for (int j = 1; j < 3; j++)
-                                    ln.gcoef[l][sec][2 + j] -= g * 2 * k10 * std::real(std::conj(D) * z[j]) / std::norm(D);
-                            }
-                            ln.glev[l] += g * 2 * k10 / ln.lev[l];
-                        }
-                    acc.gog[s.L - 1] += g * 2 * k10;
+                    db += 2 * k10 * std::log(s.og[l] * (mode == clip ? s.p[l][0] : 1));
                 }
-                if (gradient)
-                    laneChain(s, ln, acc);
+                const double e = db - target[i * seedBands + static_cast<size_t>(b)], g = 2 * e / n;
+                loss += e * e / n;
+                for (int l = 0; gradient && l < s.L; l++)
+                    if (m.pattern[static_cast<size_t>(l)] == biquad) {
+                        for (int sec = 0; sec < sections; sec++) {
+                            const auto N = num(l, sec), D = den(l, sec);
+                            for (int j = 0; j < 3; j++)
+                                ln.gcoef[l][sec][j] += g * 2 * k10 * std::real(std::conj(N) * z[j]) / std::norm(N);
+                            for (int j = 1; j < 3; j++)
+                                ln.gcoef[l][sec][2 + j] -= g * 2 * k10 * std::real(std::conj(D) * z[j]) / std::norm(D);
+                        }
+                        ln.glev[l] += g * 2 * k10 / ln.lev[l];
+                    }
+                acc.gog[s.L - 1] += g * 2 * k10;
             }
+            if (gradient)
+                laneChain(s, ln, acc);
         }
-    };
-    std::vector<std::thread> helpers;
-    for (int t = 1; t < threads; t++)
-        helpers.emplace_back([&] {
-            lowerThreadPriority();
-            work();
-        });
-    work();
-    for (auto& helper : helpers)
-        helper.join();
+        return true;
+    });
     Acc acc;
     acc.reset(m.theta.size());
     double loss = 0;
@@ -1696,18 +1676,10 @@ public:
 
 private:
     template <typename Job> void parallel(int jobs, const Job& job) {
-        std::atomic<int> next{0};
-        std::vector<std::thread> threads;
-        for (size_t t = 0; t < work_.size(); t++)
-            threads.emplace_back([&, t] {
-                lowerThreadPriority();
-                const juce::ScopedNoDenormals noDenormals;  // float adjoints decay into denormals, which cost 10-100x per operation
-                for (int i; (i = next++) < jobs && !(cancel_ && *cancel_);)
-                    job(*work_[t], t, i);
-            });
-        for (auto& thread : threads)
-            thread.join();
-        if (cancel_ && *cancel_)
+        if (!litefit::parallel(static_cast<int>(work_.size()), static_cast<size_t>(jobs), cancel_, [&](size_t t, size_t i) {
+                job(*work_[t], t, static_cast<int>(i));
+                return true;
+            }))
             throw Cancelled{};
     }
 
@@ -1739,188 +1711,6 @@ private:
     const std::atomic<bool>* cancel_;
     std::vector<std::unique_ptr<Work>> work_;
 };
-
-// ---------------------------------------------------------------- torch's CPU generator
-std::vector<int> randperm(int n, std::uint32_t seed) {
-    std::mt19937 g(seed);
-    std::vector<int> r(static_cast<size_t>(n));
-    for (int i = 0; i < n; i++)
-        r[static_cast<size_t>(i)] = i;
-    for (int i = 0; i < n - 1; i++)
-        std::swap(r[static_cast<size_t>(i)], r[static_cast<size_t>(i + static_cast<int>(g() % static_cast<std::uint32_t>(n - i)))]);
-    return r;
-}
-
-// ---------------------------------------------------------------- L-BFGS: fastfit.lbfgs and torch's _strong_wolfe
-using Vec = std::vector<double>;
-double dot(const Vec& a, const Vec& b) {
-    double s = 0;
-    for (size_t i = 0; i < a.size(); i++)
-        s += a[i] * b[i];
-    return s;
-}
-Vec axpy(const Vec& x, double t, const Vec& d) {
-    Vec r(x);
-    for (size_t i = 0; i < r.size(); i++)
-        r[i] += t * d[i];
-    return r;
-}
-using Objective = std::function<double(const Vec&, Vec&)>;
-
-double cubicInterpolate(double x1, double f1, double g1, double x2, double f2, double g2, const double* bounds = nullptr) {
-    const double lo = bounds ? bounds[0] : std::min(x1, x2), hi = bounds ? bounds[1] : std::max(x1, x2);
-    const double d1 = g1 + g2 - 3 * (f1 - f2) / (x1 - x2), d2s = d1 * d1 - g1 * g2;
-    if (d2s < 0)
-        return (lo + hi) / 2;
-    const double d2 = std::sqrt(d2s);
-    const double at = x1 <= x2 ? x2 - (x2 - x1) * ((g2 + d2 - d1) / (g2 - g1 + 2 * d2)) : x1 - (x1 - x2) * ((g1 + d2 - d1) / (g1 - g2 + 2 * d2));
-    return std::min(std::max(at, lo), hi);
-}
-
-struct Step {
-    double f;
-    Vec g;
-    double t;
-    int evals;
-};
-Step strongWolfe(const Objective& obj, const Vec& x, double t, const Vec& d, double f, const Vec& g, double gtd) {
-    constexpr double c1 = 1e-4, c2 = .9, toleranceChange = 1e-9;
-    constexpr int maxLs = 25;
-    double dNorm = 0;
-    for (const double v : d)
-        dNorm = std::max(dNorm, std::fabs(v));
-    Vec gNew;
-    double fNew = obj(axpy(x, t, d), gNew);
-    int evals = 1;
-    double gtdNew = dot(gNew, d);
-    double tPrev = 0, fPrev = f, gtdPrev = gtd;
-    Vec gPrev = g;
-    bool done = false;
-    int ls = 0;
-    std::array<double, 2> br{}, brF{}, brGtd{};
-    std::array<Vec, 2> brG;
-    int size = 0;
-    while (ls < maxLs) {
-        if (fNew > f + c1 * t * gtd || (ls > 1 && fNew >= fPrev)) {
-            br = {tPrev, t}; brF = {fPrev, fNew}; brG = {gPrev, gNew}; brGtd = {gtdPrev, gtdNew}; size = 2;
-            break;
-        }
-        if (std::fabs(gtdNew) <= -c2 * gtd) {
-            br[0] = t; brF[0] = fNew; brG[0] = gNew; size = 1; done = true;
-            break;
-        }
-        if (gtdNew >= 0) {
-            br = {tPrev, t}; brF = {fPrev, fNew}; brG = {gPrev, gNew}; brGtd = {gtdPrev, gtdNew}; size = 2;
-            break;
-        }
-        const double bounds[2] = {t + .01 * (t - tPrev), t * 10};
-        const double previous = t;
-        t = cubicInterpolate(tPrev, fPrev, gtdPrev, t, fNew, gtdNew, bounds);
-        tPrev = previous; fPrev = fNew; gPrev = gNew; gtdPrev = gtdNew;
-        fNew = obj(axpy(x, t, d), gNew);
-        evals++;
-        gtdNew = dot(gNew, d);
-        ls++;
-    }
-    if (ls == maxLs) {
-        br = {0, t}; brF = {f, fNew}; brG = {g, gNew}; size = 2;
-    }
-    bool insufficient = false;
-    int low = brF[0] <= brF[size - 1] ? 0 : 1, high = 1 - low;
-    while (!done && ls < maxLs) {
-        if (std::fabs(br[1] - br[0]) * dNorm < toleranceChange)
-            break;
-        t = cubicInterpolate(br[0], brF[0], brGtd[0], br[1], brF[1], brGtd[1]);
-        const double bMax = std::max(br[0], br[1]), bMin = std::min(br[0], br[1]), eps = .1 * (bMax - bMin);
-        if (std::min(bMax - t, t - bMin) < eps) {
-            if (insufficient || t >= bMax || t <= bMin) {
-                t = std::fabs(t - bMax) < std::fabs(t - bMin) ? bMax - eps : bMin + eps;
-                insufficient = false;
-            } else {
-                insufficient = true;
-            }
-        } else {
-            insufficient = false;
-        }
-        fNew = obj(axpy(x, t, d), gNew);
-        evals++;
-        gtdNew = dot(gNew, d);
-        ls++;
-        if (fNew > f + c1 * t * gtd || fNew >= brF[static_cast<size_t>(low)]) {
-            br[static_cast<size_t>(high)] = t; brF[static_cast<size_t>(high)] = fNew; brG[static_cast<size_t>(high)] = gNew; brGtd[static_cast<size_t>(high)] = gtdNew;
-            low = brF[0] <= brF[1] ? 0 : 1;
-            high = 1 - low;
-        } else {
-            if (std::fabs(gtdNew) <= -c2 * gtd) {
-                done = true;
-            } else if (gtdNew * (br[static_cast<size_t>(high)] - br[static_cast<size_t>(low)]) >= 0) {
-                br[static_cast<size_t>(high)] = br[static_cast<size_t>(low)]; brF[static_cast<size_t>(high)] = brF[static_cast<size_t>(low)];
-                brG[static_cast<size_t>(high)] = brG[static_cast<size_t>(low)]; brGtd[static_cast<size_t>(high)] = brGtd[static_cast<size_t>(low)];
-            }
-            br[static_cast<size_t>(low)] = t; brF[static_cast<size_t>(low)] = fNew; brG[static_cast<size_t>(low)] = gNew; brGtd[static_cast<size_t>(low)] = gtdNew;
-        }
-    }
-    return {brF[static_cast<size_t>(low)], brG[static_cast<size_t>(low)], br[static_cast<size_t>(low)], evals};
-}
-
-Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(int, double, int)>& progress) {
-    Vec g;
-    double loss = obj(x, g);
-    std::vector<Vec> steps, diffs;
-    int evals = 1;
-    for (int it = 0; it < iterations; it++) {
-        Vec q(g.size());
-        for (size_t i = 0; i < g.size(); i++)
-            q[i] = -g[i];
-        std::vector<double> alphas;
-        for (size_t i = steps.size(); i-- > 0;) {
-            const double alpha = dot(steps[i], q) / dot(diffs[i], steps[i]);
-            for (size_t j = 0; j < q.size(); j++)
-                q[j] -= alpha * diffs[i][j];
-            alphas.push_back(alpha);
-        }
-        if (!steps.empty()) {
-            const double h = dot(steps.back(), diffs.back()) / dot(diffs.back(), diffs.back());
-            for (auto& v : q)
-                v *= h;
-        }
-        for (size_t i = 0; i < steps.size(); i++) {
-            const double c = alphas[steps.size() - 1 - i] - dot(diffs[i], q) / dot(diffs[i], steps[i]);
-            for (size_t j = 0; j < q.size(); j++)
-                q[j] += c * steps[i][j];
-        }
-        const double gtd = dot(g, q);
-        if (gtd > -1e-9)
-            break;
-        double gAbs = 0;
-        for (const double v : g)
-            gAbs += std::fabs(v);
-        const Step s = strongWolfe(obj, x, it || !steps.empty() ? 1.0 : std::min(1.0, 1.0 / gAbs), q, loss, g, gtd);
-        Vec step(q.size()), diff(q.size());
-        double stepMax = 0;
-        for (size_t j = 0; j < q.size(); j++) {
-            step[j] = s.t * q[j];
-            x[j] += step[j];
-            diff[j] = s.g[j] - g[j];
-            stepMax = std::max(stepMax, std::fabs(step[j]));
-        }
-        if (dot(diff, step) > 1e-10) {
-            steps.push_back(step);
-            diffs.push_back(diff);
-            if (static_cast<int>(steps.size()) > lbfgsHistory) {
-                steps.erase(steps.begin());
-                diffs.erase(diffs.begin());
-            }
-        }
-        loss = s.f;
-        g = s.g;
-        evals += s.evals;
-        progress(it, loss, evals);
-        if (evals >= iterations * 1.25 || stepMax <= 1e-12)
-            break;
-    }
-    return x;
-}
 
 std::string number(double v) {
     char text[32];
@@ -1975,54 +1765,9 @@ double melPercent(Stft& stft, const float* full, const float* lite) {
     return 50 * (kept[(kept.size() - 1) / 2] + kept[kept.size() / 2]);
 }
 
-// poolfit POOL_FLATTEN: per 6 dB bin of input level, at most 200 pieces kept, the rest held out; every piece's input level
-struct Flat {
-    std::vector<int> kept, heldOut;
-    std::vector<double> level;
-};
-Flat flatten(const Pool& pool) {
-    const int P = pool.pieces();
-    Flat f;
-    std::vector<int> bin(static_cast<size_t>(P));
-    f.level.resize(static_cast<size_t>(P));
-    for (int i = 0; i < P; i++) {
-        const float* x = pool.input.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.length) + skip;
-        const int n = pool.length - skip;
-        double sum = 0, sq = 0;
-        for (int t = 0; t < n; t++)
-            sum += x[t];
-        const double mean = sum / n;
-        for (int t = 0; t < n; t++)
-            sq += (x[t] - mean) * (x[t] - mean);
-        const double db = f.level[static_cast<size_t>(i)] = 20 * std::log10(std::sqrt(sq / (n - 1)) + 1e-9);
-        bin[static_cast<size_t>(i)] = std::clamp(static_cast<int>(std::floor((db + 66) / 6)), 0, 10);
-    }
-    for (int b = 0; b <= 10; b++) {
-        std::vector<int> members;
-        for (int i = 0; i < P; i++)
-            if (bin[static_cast<size_t>(i)] == b)
-                members.push_back(i);
-        const auto perm = randperm(static_cast<int>(members.size()), 5);
-        for (size_t i = 0; i < perm.size(); i++)
-            (i < flattenPerBin ? f.kept : f.heldOut).push_back(members[static_cast<size_t>(perm[i])]);
-    }
-    return f;
-}
-
 }  // namespace
 
 #ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
-void lowerThreadPriority() {
-#if defined(_WIN32)
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
-#elif defined(__APPLE__)
-    pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND, 0);
-#else
-    sched_param lowest{};  // Linux and Android, as KeepAwake does
-    pthread_setschedparam(pthread_self(), SCHED_IDLE, &lowest);
-#endif
-}
-
 Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob)
     : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob) {
     for (const auto& name : shape)
@@ -2240,26 +1985,6 @@ std::string Model::profileJson(double fullScaleVolts) const {
         }) : std::string()) + "}\n";
 }
 
-Setting setting(Kind) {
-    Setting s = {128, 60, 300, 512, 16384, 32};
-    if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
-        s = {};
-        std::sscanf(direct, "%d,%d,%d,%d,%d,%d", &s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch);
-    }
-    return s;
-}
-
-std::vector<int> trainingPieces(const Pool& pool, int count) {
-    const Flat flat = flatten(pool);
-    auto byLevel = flat.kept;
-    std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return flat.level[static_cast<size_t>(a)] < flat.level[static_cast<size_t>(b)]; });
-    const int K = static_cast<int>(byLevel.size()), n = std::min(count, K);
-    std::vector<int> list;
-    for (int i = 0; i < n; i++)
-        list.push_back(byLevel[static_cast<size_t>(i * K / n)]);
-    return list;
-}
-
 double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const std::vector<int>& pieces, int samples, int leadIn,
                        std::vector<double>* gradient, int threads) {
     Kernel kernel(threads, nullptr, recipe(kind));
@@ -2415,7 +2140,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             double sum = 0;
             for (size_t i = 0; i < pick.size(); i++) {
                 const float* y = pool.target.data() + static_cast<size_t>(pick[i]) * static_cast<size_t>(pool.length);
-                for (int t = skip; t < pool.length; t++)
+                for (int t = leadIn; t < pool.length; t++)
                     sum += static_cast<double>(out[i * static_cast<size_t>(pool.length) + static_cast<size_t>(t)]) * y[t];
             }
             if (sum < 0)
@@ -2452,16 +2177,16 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     } else if (seeded.pattern[l] == clip)
                         seeded.theta[static_cast<size_t>(at.texture)] = rawBounded(.1, 0, 2);
                 }
-                Stft st(12, 1024, from.length - skip);
+                Stft st(12, 1024, from.length - leadIn);
                 std::vector<int> linear;
                 std::vector<double> response;
                 const auto quiet = [&](const float* a) {
-                    const int n = from.length - skip;
+                    const int n = from.length - leadIn;
                     const double mean = std::accumulate(a, a + n, 0.0) / n;
                     return std::sqrt(std::accumulate(a, a + n, 0.0, [&](double sum, float v) { return sum + (v - mean) * (v - mean); }) / (n - 1)) <= 1e-6;
                 };
                 for (const int piece : on) {
-                    const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(from.length) + skip;
+                    const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(from.length) + leadIn;
                     double db[seedBands];
                     if (quiet(from.input.data() + at) || quiet(from.target.data() + at))
                         continue;
@@ -2630,29 +2355,21 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 
         // poolfit ADAM_STEPS: a fresh random batch every step (torch.randint, seed 7), cosine rate down to 5 %
         std::mt19937 generator(7);
-        Vec m1(model.theta.size(), 0.0), m2(model.theta.size(), 0.0), g;
         double adamLoss = 0, batchSeconds = 0;
         std::map<int, Target> prepared;  // a short list's targets, each piece prepared once
         const int length = std::min(set.length, pool.length), batchSize = set.pieces ? set.batch : adamBatch;
         const int steps = directPieces ? directAdam : adamSteps;
-        for (int step = 0; step < steps; step++) {
-            const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / steps)));
+        adam(model.theta, steps, r.rate, [&](int step, Vec& g) {
             std::vector<int> pick;
             for (int i = 0; i < batchSize; i++)
                 pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
             const auto batchBegan = Clock::now();
-            const Batch batch = kernel.batch(pool, pick, length, skip, true, set.pieces && K <= 512 ? &prepared : nullptr);
+            const Batch batch = kernel.batch(pool, pick, length, leadIn, true, set.pieces && K <= 512 ? &prepared : nullptr);
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
             adamLoss = kernel.evaluate(model, pool, batch, &g);
-            const double c1 = 1 - std::pow(.9, step + 1), c2 = std::sqrt(1 - std::pow(.999, step + 1));
-            for (size_t i = 0; i < g.size(); i++) {
-                m1[i] += (g[i] - m1[i]) * .1;
-                m2[i] = m2[i] * .999 + .001 * g[i] * g[i];
-                model.theta[i] -= rate / c1 * m1[i] / (std::sqrt(m2[i]) / c2 + 1e-8);
-            }
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
             report("Adam", static_cast<double>(batchSize) * length);
-        }
+        });
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(steps) * batchSize * length, adamLoss);
         polarityCheck();
@@ -2660,7 +2377,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         std::vector<int> unseen;  // up to 64 of the pieces flatten left out, spread over them
         for (size_t i = 0, n = std::min<size_t>(64, heldOut.size()); i < n; i++)
             unseen.push_back(heldOut[i * heldOut.size() / n]);
-        const int scored = pool.length - skip;
+        const int scored = pool.length - leadIn;
         Stft spectra(11, 512, scored);
         const auto out = kernel.forward(model, pool, unseen, pool.length);
         double mel = 0;
