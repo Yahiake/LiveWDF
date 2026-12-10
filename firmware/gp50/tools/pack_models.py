@@ -34,12 +34,12 @@ CYCLES_PER_KSLOT, BLOCK = 2590, 278464
 FIXED = 100340                                   # lean_models.h LEAN_FIXED_CYCLES, measured on the pedal
 LOOPER = {'yes': 10087, 'play-only': 10087}      # lean_models.h LEAN_LOOP_*
 PEDAL = set()                                    # measured.json pedal: devices with a mark on the pedal, the only ones packed
-# The control CPU (lean_firmware.c on_block) takes a run of Lites and mod pedals that don't fit the DSP, answering in the next exchange:
-# its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4, not measured on the pedal) within CTL_SHARE
-# of the block and before the next exchange starts, next to the delay, hall and link (about a tenth). The DSP sends the
-# run's input in the block's exchange, which must end before the block does (USB audio's words ride it) and waits for
-# the answer (lean_models.h).
-CTL_CPI, CTL_SHARE, CTL_MHZ = 2.4, 0.65, 288
+# The control CPU (lean_firmware.c on_block) takes a run of Lites and mod pedals that don't fit the DSP, answering in
+# the next exchange: per block its instructions (rig_emu.py --ctl, a knob move's included) times CTL_CPI plus CTL_WET
+# (delay, hall, link) within nine tenths of CTL_DEADLINE, in its cycle counter's units, measured at 32-sample blocks
+# (lean_models.h LEAN_CTL_WINDOW). The DSP sends the run's input in the block's exchange, which must end before the
+# block does (USB audio's words ride it).
+CTL_CPI, CTL_DEADLINE, CTL_WET = 2.4, 130000, 12200
 CTL_ARENA = 8192                                # lean_firmware.c ovf_arena, a slot's room there
 LINK_BYTE = 111                                 # DSP cycles per byte on the link at SPI-1 divider 7 (session 22: 1778 per 16)
 
@@ -205,7 +205,6 @@ def overflow(models, slots, order):
         return 0
     block = BLOCK * SAMPLES // 64
     wire = (36 + 4 * ((2 * SAMPLES + 9) // 8 * 8 + SAMPLES)) * LINK_BYTE   # firmware.json's words + USB audio's, sync, pad
-    share = min(CTL_SHARE, 0.9 - wire / block)
     best = None
     for i in range(len(order)):
         for j in range(i, len(order)):
@@ -214,10 +213,9 @@ def overflow(models, slots, order):
                 continue
             ctl = sum(1 << s for s in order[i:j + 1])
             pre = sum(cycles(models[slots[s][0]]['slots']) for s in order[:i] if s in slots) * SAMPLES // 64
-            w = [CTL.get(models[slots[s][0]]['name'], [models[slots[s][0]]['slots'] * SAMPLES // 40] * 2) for s in run]
-            work = (sum(x for x, _ in w) + max(k - x for x, k in w)) * CTL_CPI
+            work = sum(models[slots[s][0]]['ctl'] for s in run) * CTL_CPI + CTL_WET
             if dsp_cycles(models, slots, ctl) <= limit() and pre + wire <= block * 9 // 10 \
-                    and work <= share * CTL_MHZ * 1e6 * SAMPLES / FS and (best is None or work < best[0]):
+                    and work <= (CTL_DEADLINE * 9 // 10) * SAMPLES // 32 and (best is None or work < best[0]):
                 best = (work, ctl)
     return best[1] if best else 0
 
@@ -562,6 +560,8 @@ def main():
     if len({m['name'] for m in models}) < len(models) or len(models) >= 0xFF:
         sys.exit('model names must be unique and fewer than 255 (a patch holds a model index in a byte, 0xFF is none)')
     index = {m['name']: i for i, m in enumerate(models)}
+    for m in models:
+        m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD) else 0
 
     rigs = artist_rigs(models, collection)
     for pname, slots, order, left in rigs:
@@ -599,7 +599,7 @@ def main():
         elif len(m['knobs']) < LEAN_KNOBS:
             defaults += ', 255'                       # not a member: the byte past its knobs reads 0xFF (lean_throw_of)
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
-        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, '
+        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["slots"]}u, {m["ctl"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
     most = max(len(m['knobs']) + ('throw_of' in m) for m in models)
     if most > LEAN_KNOBS:

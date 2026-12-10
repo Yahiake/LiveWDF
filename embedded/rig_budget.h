@@ -13,18 +13,13 @@
 #define RIG_BUDGET_HEADROOM_PERMILLE 850u
 /* the control-side constraint, as pack_models.py overflow() models it: the link's wire time must leave 90 % of the
  * block, and the control CPU never takes more than 65 % */
-#define RIG_BUDGET_CTL_ROOM_PERMILLE 900u
-#define RIG_BUDGET_CTL_SHARE_PERMILLE 650u
-#define RIG_BUDGET_SAMPLE_RATE 44100u
-#define RIG_BUDGET_LINK_CYCLES_PER_BYTE 192u /* DSP cycles per link byte at stock's SPI-1 clock */
-#define RIG_BUDGET_CTL_MHZ 288u              /* the control CPU's clock */
 
 typedef struct {
     uint32_t block_cycles;  /* DSP cycles per 64-sample block: 278464 at 44.1 kHz; the fit's and the bars' unit */
     uint32_t reserve_cycles; /* held back for what can start at any time: looper, platform I/O */
     uint32_t ram_bytes;      /* arena for model state */
     uint32_t block_samples;  /* samples per DSP block at the build (the link exchanges once per such block) */
-    uint32_t link_bytes;     /* bytes per link exchange; 0 = the window is unknown, the 65 % share stands */
+    uint32_t ctl_window;     /* the control CPU's room for a run per block, in its own cycles; 0 = no control CPU */
 } rig_budget;
 
 typedef struct {
@@ -47,20 +42,7 @@ static inline rig_fit rig_fits(const rig_budget* budget, const rig_cost* slots, 
     uint64_t cycles = 0, ram = 0, ctl = 0;
     unsigned i;
     const uint32_t dsp_limit = usable > budget->reserve_cycles ? (uint32_t)(usable - budget->reserve_cycles) : 0u;
-    /* the control CPU's window, in DSP-block units: what the link's wire time leaves of the block it rides, priced
-     * at the control CPU's clock (pack_models.py's overflow()); ctl cycles scale by the blocks' lengths */
-    uint64_t window = 0;
-    if (budget->link_bytes && budget->block_samples) {
-        uint64_t block = (uint64_t)budget->block_cycles * budget->block_samples / 64u;
-        uint64_t wire = (uint64_t)budget->link_bytes * RIG_BUDGET_LINK_CYCLES_PER_BYTE;
-        uint64_t room = wire < block * RIG_BUDGET_CTL_ROOM_PERMILLE / 1000u
-                            ? block * RIG_BUDGET_CTL_ROOM_PERMILLE / 1000u - wire : 0u;
-        uint64_t span = (uint64_t)RIG_BUDGET_CTL_MHZ * 1000000u * budget->block_samples / RIG_BUDGET_SAMPLE_RATE;
-        uint64_t share = span * 1000u / block;
-        uint64_t bound = share > RIG_BUDGET_CTL_SHARE_PERMILLE ? RIG_BUDGET_CTL_SHARE_PERMILLE
-                                                               : share < room ? share : room;
-        window = span * bound / 1000u * 64u / budget->block_samples;
-    }
+    uint64_t window = budget->block_samples ? (uint64_t)budget->ctl_window * 64u / budget->block_samples : 0u;
     for (i = 0; i < count && i < RIG_BUDGET_MAX_SLOTS; ++i) {
         cycles += slots[i].cycles;
         ram += slots[i].ram_bytes;

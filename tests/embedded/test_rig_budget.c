@@ -21,7 +21,7 @@ int main(void)
 
     /* on the control CPU: the run sits exactly at the window while the DSP total is far under the DSP limit — the
      * limit becomes the DSP total itself, so the bar reads 1000 permille of the real wall (fits still true) */
-    const rig_budget linked = {278464u, 8400u, 122880u, 32u, 452u}; /* the shipped build: a 271672 window per 64 */
+    const rig_budget linked = {278464u, 8400u, 122880u, 32u, 135836u}; /* a 271672 window per 64 */
     rig_cost run[3] = {{60000u, 0u, 135836u}, {0u, 0u, 0u}, {0u, 0u, 0u}};
     fit = rig_fits(&linked, run, 3u);
     failures += !fit.fits || fit.limit_cycles != 60000u || fit.share_permille[0] != 1000u;

@@ -28,10 +28,12 @@
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
  * the link's exchange; the wire's bytes up to it per 64 samples, 111 cycles a byte (SPI-1 divider 7) */
 #define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 111u * 64u / GP5_BLOCK)
-/* the control CPU: 2.4 cycles a measured instruction (pedal, 12-08), 288 MHz; the exchange's bytes are the sync word
- * and pad, the firmware's rounded words and USB audio's, at the build's block */
+/* The control CPU, in its cycle counter's units (417,920 a 32-sample block), measured on the pedal (session 34, a pad
+ * in the link's handler): the DSP misses the run's answer once the handler takes more than about 131k (130.3k answered,
+ * 133.4k missed every block); the handler without a run (delay, hall, link) 12.2k; 1.8-2.3 cycles an instruction of a
+ * run. A run's instructions times 2.4 plus that 12.2k stay within nine tenths of the 130k. Measured at 32 only. */
 #define LEAN_CTL_CPI_X10 24u
-#define LEAN_LINK_BYTES (36u + 4u * (((2u * GP5_BLOCK + 9u) / 8u * 8u) + GP5_BLOCK))
+#define LEAN_CTL_WINDOW ((130000u * 9u / 10u - 12200u) * GP5_BLOCK / 32u)
 
 /* the slots in the desktop's default order (ChainSlots.h circuitSlots, defaultOrder), modulation and EQ in the amp's
  * effects loop as there; each circuit slot offers its desktop list */
@@ -46,6 +48,7 @@ typedef struct {
     const char *name;
     uint8_t kind, engine, knobs;
     uint32_t slots;                     /* worst emulated slots per block */
+    uint32_t ctl;                       /* on the control CPU: worst instructions per block, a knob move's included */
     uint32_t ram;
     float gain;                         /* a Lite's output to the rig's digital level */
     const uint8_t *data;                /* model data sent to the DSP (Lite blob, cab sections), or 0 */

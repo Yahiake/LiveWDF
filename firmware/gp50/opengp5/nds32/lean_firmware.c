@@ -113,6 +113,12 @@ static void ovf_setup(void)
             if (ovf[n].mod) mod_player_set_knob(ovf[n].mod, (int)k, v);
             else lite_player_set_knob(ovf[n].lite, (int)k, v);
         }
+        /* its first block runs here on silence, not in the link's interrupt: on the pedal E Mistress's first block
+         * switched on took 130k of the 131k the answer may take, a second switch-on 103k (as the DSP's warm-up) */
+        static float hush[GP5_BLOCK];
+        memset(hush, 0, sizeof hush);
+        if (ovf[n].mod) mod_player_process(ovf[n].mod, hush, (int)GP5_BLOCK, ovf_sig);
+        else lite_player_process(ovf[n].lite, hush, (int)GP5_BLOCK);
         n++;
     }
     ovf_count = (uint8_t)n;
@@ -169,6 +175,7 @@ static unsigned next_frame(uint8_t *p)
         order_dirty = 0;
         memcpy(p + 4, rig_want.order, LEAN_SLOTS);
         p[4 + LEAN_SLOTS] = (uint8_t)rig_want.ctl, p[5 + LEAN_SLOTS] = (uint8_t)(rig_want.ctl >> 8);
+        ovf_setup();                                   /* with the frame that moves the DSP's run: no block unanswered */
         return head(p, LEAN_CMD_ORDER, 6 + LEAN_SLOTS);
     }
     if (hold_sent) {
@@ -274,10 +281,9 @@ void lean_engine_load(const lean_patch *p)
             if (blob_at >= 0 && p->slot[s].model != rig_want.slot[s].model && needs_data(s)) blob_at = -1;
             slot_dirty |= (uint16_t)(1u << s);
         }
-    order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0 || p->ctl != rig_want.ctl;
+    order_dirty = 1;                                   /* the ORDER frame also sets up the control CPU's run */
     if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
     rig_want = *p;
-    ovf_setup();
     cab_mix_at = -1;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
@@ -295,7 +301,6 @@ void lean_engine_order(const uint8_t *order)
 {
     memcpy(rig_want.order, order, LEAN_SLOTS);
     order_dirty = 1;
-    ovf_setup();
 }
 
 void lean_engine_slot_on(unsigned slot, int on)
@@ -469,7 +474,7 @@ void fw_init(void)
  * 0x204 the tuner on | mute << 1 as its screen would, 0x205 switches slot << 8 | on as its footswitch would,
  * 0x202 sets slot << 16 | knob << 8 | value; 0x300 + 2i and + 1 read the low and high half of the DSP's status word i
  * (lean_link.h), 0x380 + 2i the SPI-1 sweep's (bench), 0x3A0 + 4k the control-CPU bench's cycles and instructions of kernel k (bench),
- * 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays */
+ * 0x3FC this CPU's FPU configuration (FPCFG, low half), 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
     if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) {
@@ -485,6 +490,9 @@ int fw_param_get(uint32_t id, uint32_t *value)
     if (id == 0x3FEu) { *value = gp5_usb_errors & 0xFFFFu; return 1; }
 #endif
     if (ctl_bench_param && ctl_bench_param(id, value)) return 1;
+#ifndef GP5_HOST
+    if (id == 0x3FCu) { *value = __nds32__fmfcfg() & 0xFFFFu; return 1; }
+#endif
     if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
     return 0;
 }

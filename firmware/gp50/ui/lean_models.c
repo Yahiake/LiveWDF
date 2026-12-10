@@ -15,20 +15,16 @@ uint32_t lean_model_cycles(unsigned model)
     return model < lean_model_count ? cycles(lean_model_table[model].slots) : 0u;
 }
 
-/* the control CPU's worst block for a model at the build's block (pack_models.py estimates its instructions as
- * slots * block / 40), its knob move included, in the control CPU's own cycles */
 uint32_t lean_model_ctl_cycles(unsigned model)
 {
-    return model < lean_model_count
-               ? (uint32_t)((uint64_t)lean_model_table[model].slots * GP5_BLOCK / 40u * LEAN_CTL_CPI_X10 / 10u)
-               : 0u;
+    return model < lean_model_count ? lean_model_table[model].ctl * LEAN_CTL_CPI_X10 / 10u : 0u;
 }
 
 static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
 {
     /* the measured limit (lean_models.h) takes the place of rig_budget's headroom */
     const rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_BLOCK_CYCLES * RIG_BUDGET_HEADROOM_PERMILLE / 1000u - LEAN_LIMIT_CYCLES,
-                                LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_LINK_BYTES };
+                                LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_CTL_WINDOW };
     rig_cost c[LEAN_SLOTS];
     for (unsigned s = 0; s < LEAN_SLOTS; s++) {
         unsigned m = s == slot ? model : p->slot[s].model;
@@ -36,12 +32,6 @@ static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
         c[s].ctl_cycles = p->ctl >> s & 1u ? lean_model_ctl_cycles(m) : 0u;
         c[s].ram_bytes = m < lean_model_count && lean_model_table[m].engine == 0u ? lean_model_table[m].ram : 0u;
     }
-    if (p->ctl)                                     /* the run's knob move costs one slot's extra work (pack_models.py) */
-        for (unsigned s = 0; s < LEAN_SLOTS; s++)
-            if (p->ctl >> s & 1u) {
-                c[s].ctl_cycles += lean_model_ctl_cycles(p->slot[s].model) / 10u;
-                break;
-            }
     return rig_fits(&budget, c, LEAN_SLOTS);
 }
 
