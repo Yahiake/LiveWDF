@@ -227,6 +227,7 @@ LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_BUSY_WORST] = busy_worst;
     w[LEAN_ST_OVF_WAIT_WORST] = ovf_wait_worst;
     w[LEAN_ST_GAP_WORST] = gap_worst;
+    w[LEAN_ST_LATE_ARMED] = GP5_LATE_ARMED;
     in_peak = out_peak = mix_peak = 0.0f;
     clips = 0;
     if (reset) {
