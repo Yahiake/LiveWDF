@@ -1359,6 +1359,10 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         c = circuitFor(playingUnits_[0]);
         if (unitsDiffer(playingUnits_))
             cRight = circuitFor(playingUnits_[1]);
+        // The Input terminal converts to a source named after itself.
+        inSrcIdx = static_cast<int>(std::ranges::find(c.src, doc.inputId(), &wdf::Src::name) - c.src.begin());
+        if (inSrcIdx == static_cast<int>(c.src.size()))
+            throw std::runtime_error("the sheet has no Input terminal");
     } catch (const std::exception& e) {
         left.reset();
         right.reset();
@@ -1377,37 +1381,6 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         acSourcesOut.clear();
         lastError_ = "circuit rejected (unknown error)";
         return;
-    }
-
-    // Where the audio enters.
-    //
-    // The Input terminal is a part, and it converts to a source *named after
-    // itself* -- so this is a lookup, not a guess. The guess is still here, as
-    // the fallback for a document with no Input terminal: a source called
-    // "Vin", or one with a non-zero AC amplitude, or the first source there is.
-    // A document that has an Input terminal never reaches it.
-    inSrcIdx = -1;
-
-    const std::string inputId = doc.inputId();
-    if (!inputId.empty()) {
-        for (size_t i = 0; i < c.src.size(); ++i) {
-            if (c.src[i].name == inputId) {
-                inSrcIdx = static_cast<int>(i);
-                break;
-            }
-        }
-    }
-
-    if (inSrcIdx == -1) {
-        for (size_t i = 0; i < c.src.size(); ++i) {
-            if (c.src[i].name == "Vin" || c.src[i].name == "in" || c.src[i].ac != 0.0) {
-                inSrcIdx = static_cast<int>(i);
-                break;
-            }
-        }
-    }
-    if (inSrcIdx == -1 && !c.src.empty()) {
-        inSrcIdx = 0; // Default to first source
     }
 
     baseSources.resize(c.src.size());
