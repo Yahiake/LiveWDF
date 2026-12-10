@@ -7870,24 +7870,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17204242364037986,
-        "mean": -0.0014826784581009316,
-        "peak": 0.5096970816596763,
-        "max_step": 0.12390026322382788,
-        "band_375": 0.15870801472367066,
-        "band_1500": 0.09520964911029763,
-        "band_6000": 0.0634443623802081
+        "ac_rms": 0.17204916311520518,
+        "mean": -0.0014829920454181584,
+        "peak": 0.5097173553212031,
+        "max_step": 0.1239051232388379,
+        "band_375": 0.1587142238950258,
+        "band_1500": 0.09521337925366533,
+        "band_6000": 0.06344684961172042
       },
       "wave_bounds": {
-        "ac_rms": 0.17204242364037986,
-        "mean": -0.0014826784581009316,
-        "peak": 0.5096970816596763,
-        "max_step": 0.12390026322382788
+        "ac_rms": 0.17204916311520518,
+        "mean": -0.0014829920454181584,
+        "peak": 0.5097173553212031,
+        "max_step": 0.1239051232388379
       },
-      "circuit_sha256": "cb6895d9c9425feb76929d781ee539130d6f383f62b8a84cc1408f848268afcf",
+      "circuit_sha256": "ecce8b08442e86fb17e678cf86aced9de25b846b37173d2c800e055a5c8a0285",
       "case": "Manley Massive Passive Standard Circuit Model",
-      "wave": "6d686b996b2a3bd9cb7b0082d991d4dec1b316e07689c1d0be0b8aa17bcf74f0.f32.gz",
-      "wave_sha256": "6d686b996b2a3bd9cb7b0082d991d4dec1b316e07689c1d0be0b8aa17bcf74f0",
+      "wave": "a6d42df4d670d27e3bf352ffeb41778f9fd1bb488b5022e854b20446f51c07c5.f32.gz",
+      "wave_sha256": "a6d42df4d670d27e3bf352ffeb41778f9fd1bb488b5022e854b20446f51c07c5",
       "reference_stride": 7
     },
     "Manley Massive Passive Standard Circuit Model/fast": {
@@ -7904,58 +7904,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382,
-        "band_375": 0.1587080152413919,
-        "band_1500": 0.09520965054291616,
-        "band_6000": 0.06344437059683937
+        "ac_rms": 0.17204916685461913,
+        "mean": -0.0014829919160521902,
+        "peak": 0.5097173559899151,
+        "max_step": 0.12390513245194042,
+        "band_375": 0.1587142244126958,
+        "band_1500": 0.09521338068660888,
+        "band_6000": 0.06344685783054954
       },
       "wave_bounds": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382
+        "ac_rms": 0.17204916685461913,
+        "mean": -0.0014829919160521902,
+        "peak": 0.5097173559899151,
+        "max_step": 0.12390513245194042
       },
-      "circuit_sha256": "cb6895d9c9425feb76929d781ee539130d6f383f62b8a84cc1408f848268afcf",
+      "circuit_sha256": "ecce8b08442e86fb17e678cf86aced9de25b846b37173d2c800e055a5c8a0285",
       "case": "Manley Massive Passive Standard Circuit Model",
-      "wave": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441.f32.gz",
-      "wave_sha256": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441",
+      "wave": "ef807276b306ac3c46ee7225259f7525bcdd579fa1fac0d9c9523c7e2d16a979.f32.gz",
+      "wave_sha256": "ef807276b306ac3c46ee7225259f7525bcdd579fa1fac0d9c9523c7e2d16a979",
       "reference_stride": 7
     },
     "Manley Massive Passive Standard Circuit Model/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 55951,
+      "evaluations": 49392,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "preview",
       "moves": 0,
-      "newton": 3897,
+      "newton": 2961,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382,
-        "band_375": 0.1587080152413919,
-        "band_1500": 0.09520965054291616,
-        "band_6000": 0.06344437059683937
+        "ac_rms": 0.17204914763564905,
+        "mean": -0.0014829217667481577,
+        "peak": 0.5097174454882027,
+        "max_step": 0.12390513911274023,
+        "band_375": 0.1587142142587211,
+        "band_1500": 0.09521337195498092,
+        "band_6000": 0.06344683665282476
       },
       "wave_bounds": {
-        "ac_rms": 0.17204242737886438,
-        "mean": -0.001482678329686253,
-        "peak": 0.50969708235264,
-        "max_step": 0.12390027230161382
+        "ac_rms": 0.17204914763564905,
+        "mean": -0.0014829217667481577,
+        "peak": 0.5097174454882027,
+        "max_step": 0.12390513911274023
       },
-      "circuit_sha256": "cb6895d9c9425feb76929d781ee539130d6f383f62b8a84cc1408f848268afcf",
+      "circuit_sha256": "ecce8b08442e86fb17e678cf86aced9de25b846b37173d2c800e055a5c8a0285",
       "case": "Manley Massive Passive Standard Circuit Model",
-      "wave": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441.f32.gz",
-      "wave_sha256": "8e2ecfad2c303009eef1b92b05fb4bd118eba86e50086e330a4205d0a01ba441",
+      "wave": "7a44c34a060f504065d495a59d5f661ffbd24d10387a50ed897bcb344f9b268c.f32.gz",
+      "wave_sha256": "7a44c34a060f504065d495a59d5f661ffbd24d10387a50ed897bcb344f9b268c",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/accurate": {
