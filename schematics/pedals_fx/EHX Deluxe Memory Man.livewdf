@@ -289,7 +289,8 @@
       "properties": {
         "label": "Level",
         "taper": "Log",
-        "taperNote": "EHX DMM schematic (civade scan): 1M Level rheostat with 22k in input gain stage, no letter printed; kept Log (only Blend is marked LIN), taperMid .15, default remapped to same 79.8k"
+        "taperNote": "EHX DMM schematic (civade scan): 1M Level rheostat with 22k in input gain stage, no letter printed; kept Log (only Blend is marked LIN), taperMid .15, default remapped to same 79.8k",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2896,6 +2897,9 @@
     ]
   },
   "name": "EHX Deluxe Memory Man",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

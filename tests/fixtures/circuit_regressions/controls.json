@@ -4490,7 +4490,7 @@
       "wave_sha256": "027132de694c7ebfab59ccb96e9db52976ad6ec237d09dcfe613075e38c0a66e",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.2/accurate": {
+    "Marshall 1959 Super Lead/Presence/0.2/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4519,12 +4519,12 @@
         "max_step": 100.57315529585404
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.2",
+      "case": "Marshall 1959 Super Lead/Presence/0.2",
       "wave": "bba6ec86e91721fbbfe2aa54a2196636a5b10ed2e36e1ad05b4b9b181110b773.f32.gz",
       "wave_sha256": "bba6ec86e91721fbbfe2aa54a2196636a5b10ed2e36e1ad05b4b9b181110b773",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.2/fast": {
+    "Marshall 1959 Super Lead/Presence/0.2/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4553,12 +4553,12 @@
         "max_step": 100.57315529812062
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.2",
+      "case": "Marshall 1959 Super Lead/Presence/0.2",
       "wave": "c732006307604a783e1bcaade26c43e08143494e04b8f720e5c7ec2ce616b0d5.f32.gz",
       "wave_sha256": "c732006307604a783e1bcaade26c43e08143494e04b8f720e5c7ec2ce616b0d5",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.2/preview": {
+    "Marshall 1959 Super Lead/Presence/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4587,12 +4587,12 @@
         "max_step": 100.57315529812062
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.2",
+      "case": "Marshall 1959 Super Lead/Presence/0.2",
       "wave": "c732006307604a783e1bcaade26c43e08143494e04b8f720e5c7ec2ce616b0d5.f32.gz",
       "wave_sha256": "c732006307604a783e1bcaade26c43e08143494e04b8f720e5c7ec2ce616b0d5",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.5/accurate": {
+    "Marshall 1959 Super Lead/Presence/0.5/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4621,12 +4621,12 @@
         "max_step": 106.5795856930621
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.5",
+      "case": "Marshall 1959 Super Lead/Presence/0.5",
       "wave": "2fe633a8a02b6abef77eef6d9f701162dc68af2154b6ffe907a35bd6bb2f53de.f32.gz",
       "wave_sha256": "2fe633a8a02b6abef77eef6d9f701162dc68af2154b6ffe907a35bd6bb2f53de",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.5/fast": {
+    "Marshall 1959 Super Lead/Presence/0.5/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4655,12 +4655,12 @@
         "max_step": 106.57958691599384
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.5",
+      "case": "Marshall 1959 Super Lead/Presence/0.5",
       "wave": "40a2e05b2e70ead79e85fe8ec05063ce7dbe49dfc40beeeb4cf634cd83dbf9a0.f32.gz",
       "wave_sha256": "40a2e05b2e70ead79e85fe8ec05063ce7dbe49dfc40beeeb4cf634cd83dbf9a0",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.5/preview": {
+    "Marshall 1959 Super Lead/Presence/0.5/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4689,12 +4689,12 @@
         "max_step": 106.57958691599384
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.5",
+      "case": "Marshall 1959 Super Lead/Presence/0.5",
       "wave": "40a2e05b2e70ead79e85fe8ec05063ce7dbe49dfc40beeeb4cf634cd83dbf9a0.f32.gz",
       "wave_sha256": "40a2e05b2e70ead79e85fe8ec05063ce7dbe49dfc40beeeb4cf634cd83dbf9a0",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.8/accurate": {
+    "Marshall 1959 Super Lead/Presence/0.8/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4723,12 +4723,12 @@
         "max_step": 121.94231734042111
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.8",
+      "case": "Marshall 1959 Super Lead/Presence/0.8",
       "wave": "7d843864e177dba3986a493812f256fb061675c179495711866eee70e3625227.f32.gz",
       "wave_sha256": "7d843864e177dba3986a493812f256fb061675c179495711866eee70e3625227",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.8/fast": {
+    "Marshall 1959 Super Lead/Presence/0.8/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4757,12 +4757,12 @@
         "max_step": 121.94231728718597
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.8",
+      "case": "Marshall 1959 Super Lead/Presence/0.8",
       "wave": "7b439055b7a7896be981292687504db4398298585a3f11bffbb98a1ca1c78939.f32.gz",
       "wave_sha256": "7b439055b7a7896be981292687504db4398298585a3f11bffbb98a1ca1c78939",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/0.8/preview": {
+    "Marshall 1959 Super Lead/Presence/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4791,12 +4791,12 @@
         "max_step": 121.94231728718597
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/0.8",
+      "case": "Marshall 1959 Super Lead/Presence/0.8",
       "wave": "7b439055b7a7896be981292687504db4398298585a3f11bffbb98a1ca1c78939.f32.gz",
       "wave_sha256": "7b439055b7a7896be981292687504db4398298585a3f11bffbb98a1ca1c78939",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/moving/accurate": {
+    "Marshall 1959 Super Lead/Presence/moving/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4825,12 +4825,12 @@
         "max_step": 110.51035122771083
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/moving",
+      "case": "Marshall 1959 Super Lead/Presence/moving",
       "wave": "97ba967d762af9a6ff6a9125161fbfe27b66d9a6a5dad2d5d0721b0e20088fa4.f32.gz",
       "wave_sha256": "97ba967d762af9a6ff6a9125161fbfe27b66d9a6a5dad2d5d0721b0e20088fa4",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/moving/fast": {
+    "Marshall 1959 Super Lead/Presence/moving/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4859,12 +4859,12 @@
         "max_step": 110.51035122787744
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/moving",
+      "case": "Marshall 1959 Super Lead/Presence/moving",
       "wave": "8e4b7820f637f0945158798aa270fc08f77f6eeca5d611502788daa8bd062b0c.f32.gz",
       "wave_sha256": "8e4b7820f637f0945158798aa270fc08f77f6eeca5d611502788daa8bd062b0c",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Presence/moving/preview": {
+    "Marshall 1959 Super Lead/Presence/moving/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4893,12 +4893,12 @@
         "max_step": 110.51035122787744
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Presence/moving",
+      "case": "Marshall 1959 Super Lead/Presence/moving",
       "wave": "8e4b7820f637f0945158798aa270fc08f77f6eeca5d611502788daa8bd062b0c.f32.gz",
       "wave_sha256": "8e4b7820f637f0945158798aa270fc08f77f6eeca5d611502788daa8bd062b0c",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.2/accurate": {
+    "Marshall 1959 Super Lead/Treble/0.2/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4927,12 +4927,12 @@
         "max_step": 88.04674010495364
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.2",
+      "case": "Marshall 1959 Super Lead/Treble/0.2",
       "wave": "95cb74b334d68c8f0fbe7a6908559fa9ac080a68f529a0aec9093f5819be9aa6.f32.gz",
       "wave_sha256": "95cb74b334d68c8f0fbe7a6908559fa9ac080a68f529a0aec9093f5819be9aa6",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.2/fast": {
+    "Marshall 1959 Super Lead/Treble/0.2/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4961,12 +4961,12 @@
         "max_step": 88.04674010263108
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.2",
+      "case": "Marshall 1959 Super Lead/Treble/0.2",
       "wave": "ae0f4265e36b1090817d0ec03f3c721a60e85a6d629ac5f780747f3770b347ce.f32.gz",
       "wave_sha256": "ae0f4265e36b1090817d0ec03f3c721a60e85a6d629ac5f780747f3770b347ce",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.2/preview": {
+    "Marshall 1959 Super Lead/Treble/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -4995,12 +4995,12 @@
         "max_step": 88.04674010263108
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.2",
+      "case": "Marshall 1959 Super Lead/Treble/0.2",
       "wave": "ae0f4265e36b1090817d0ec03f3c721a60e85a6d629ac5f780747f3770b347ce.f32.gz",
       "wave_sha256": "ae0f4265e36b1090817d0ec03f3c721a60e85a6d629ac5f780747f3770b347ce",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.5/accurate": {
+    "Marshall 1959 Super Lead/Treble/0.5/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5029,12 +5029,12 @@
         "max_step": 111.02899061868257
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.5",
+      "case": "Marshall 1959 Super Lead/Treble/0.5",
       "wave": "ea55e393819c378bf6ce00423062fe40aa36a6bfef400f700a9c41e004a3b43a.f32.gz",
       "wave_sha256": "ea55e393819c378bf6ce00423062fe40aa36a6bfef400f700a9c41e004a3b43a",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.5/fast": {
+    "Marshall 1959 Super Lead/Treble/0.5/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5063,12 +5063,12 @@
         "max_step": 111.02899061849081
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.5",
+      "case": "Marshall 1959 Super Lead/Treble/0.5",
       "wave": "b3466b1b15ad9e67fd1159715c211b39efa30e862979487c0dfde3c00581d682.f32.gz",
       "wave_sha256": "b3466b1b15ad9e67fd1159715c211b39efa30e862979487c0dfde3c00581d682",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.5/preview": {
+    "Marshall 1959 Super Lead/Treble/0.5/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5097,12 +5097,12 @@
         "max_step": 111.02899061849081
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.5",
+      "case": "Marshall 1959 Super Lead/Treble/0.5",
       "wave": "b3466b1b15ad9e67fd1159715c211b39efa30e862979487c0dfde3c00581d682.f32.gz",
       "wave_sha256": "b3466b1b15ad9e67fd1159715c211b39efa30e862979487c0dfde3c00581d682",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.8/accurate": {
+    "Marshall 1959 Super Lead/Treble/0.8/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5131,12 +5131,12 @@
         "max_step": 113.58236151414171
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.8",
+      "case": "Marshall 1959 Super Lead/Treble/0.8",
       "wave": "22ebb0a699970f418225919f110b93438d3434aa9d80ff7cc5e456d4b8b1bc4a.f32.gz",
       "wave_sha256": "22ebb0a699970f418225919f110b93438d3434aa9d80ff7cc5e456d4b8b1bc4a",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.8/fast": {
+    "Marshall 1959 Super Lead/Treble/0.8/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5165,12 +5165,12 @@
         "max_step": 113.58236166608805
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.8",
+      "case": "Marshall 1959 Super Lead/Treble/0.8",
       "wave": "18899ddfe16c8eaddba8c8f27c3d50e8ab78c4f5dd00cedc9dc1947444e7d131.f32.gz",
       "wave_sha256": "18899ddfe16c8eaddba8c8f27c3d50e8ab78c4f5dd00cedc9dc1947444e7d131",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/0.8/preview": {
+    "Marshall 1959 Super Lead/Treble/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5199,12 +5199,12 @@
         "max_step": 113.58236166608805
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/0.8",
+      "case": "Marshall 1959 Super Lead/Treble/0.8",
       "wave": "18899ddfe16c8eaddba8c8f27c3d50e8ab78c4f5dd00cedc9dc1947444e7d131.f32.gz",
       "wave_sha256": "18899ddfe16c8eaddba8c8f27c3d50e8ab78c4f5dd00cedc9dc1947444e7d131",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/moving/accurate": {
+    "Marshall 1959 Super Lead/Treble/moving/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5233,12 +5233,12 @@
         "max_step": 111.02899061868257
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/moving",
+      "case": "Marshall 1959 Super Lead/Treble/moving",
       "wave": "e72ea6a0a6609b69197982db1f490f6b4c1f41534a1996f6849d4840939bcac0.f32.gz",
       "wave_sha256": "e72ea6a0a6609b69197982db1f490f6b4c1f41534a1996f6849d4840939bcac0",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/moving/fast": {
+    "Marshall 1959 Super Lead/Treble/moving/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5267,12 +5267,12 @@
         "max_step": 111.02899061849081
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/moving",
+      "case": "Marshall 1959 Super Lead/Treble/moving",
       "wave": "0184937b9eb1090772c80650fa4fba9e3e675fb51a322718e5b11db0f223d878.f32.gz",
       "wave_sha256": "0184937b9eb1090772c80650fa4fba9e3e675fb51a322718e5b11db0f223d878",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead - Jumped/Treble/moving/preview": {
+    "Marshall 1959 Super Lead/Treble/moving/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
@@ -5301,7 +5301,7 @@
         "max_step": 111.02899061849081
       },
       "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead - Jumped/Treble/moving",
+      "case": "Marshall 1959 Super Lead/Treble/moving",
       "wave": "0184937b9eb1090772c80650fa4fba9e3e675fb51a322718e5b11db0f223d878.f32.gz",
       "wave_sha256": "0184937b9eb1090772c80650fa4fba9e3e675fb51a322718e5b11db0f223d878",
       "reference_stride": 7

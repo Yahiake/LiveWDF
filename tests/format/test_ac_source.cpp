@@ -22,6 +22,7 @@
 #include "format/AcSource.h"
 #include "format/LiveWDFFile.h"
 #include "spice/Net.h"
+#include "support/Part.h"
 
 #include <cmath>
 #include <string>
@@ -144,13 +145,10 @@ TEST_CASE("A source with no mode set is a DC source") {
 TEST_CASE("A source survives a save and reopen with its AC settings") {
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent src;
-    src.id = "V1";
-    src.type = "src";
-    src.pins = {{"pos", "n1"}, {"neg", "0"}};
-    src.values = {{"dc", 12.0}, {"ac", 2.0}, {"freq", 1.0}};
-    src.properties = {{"mode", "AC"}};
-    doc.components.push_back(src);
+    doc.components.push_back(part("V1", "src",
+        {{"pos", "n1"}, {"neg", "0"}},
+        {{"dc", 12.0}, {"ac", 2.0}, {"freq", 1.0}},
+        {{"mode", "AC"}}));
 
     const auto json = doc.toJson();
 
@@ -169,11 +167,7 @@ TEST_CASE("The AC settings line up with the sources the circuit has") {
     // sine on the wrong source -- or, worse, on the *input*.
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent in;
-    in.id = "IN1";
-    in.type = "in";
-    in.pins = {{"sig", "audio"}};
-    doc.components.push_back(in);
+    doc.components.push_back(part("IN1", "in", {{"sig", "audio"}}));
 
     wdf::SchematicComponent rail;
     rail.id = "mains";

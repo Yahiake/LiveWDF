@@ -39,7 +39,8 @@
     {
       "id": "C4",
       "properties": {
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -321,7 +322,8 @@
       "properties": {
         "label": "EQ bypass",
         "select": "0",
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -931,7 +933,8 @@
     {
       "id": "CMix1",
       "properties": {
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -947,7 +950,8 @@
     {
       "id": "CMix2",
       "properties": {
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -993,7 +997,8 @@
       "properties": {
         "label": "EQ bypass",
         "select": "0",
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1019,7 +1024,8 @@
     {
       "id": "C17",
       "properties": {
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1063,7 +1069,8 @@
     {
       "id": "C20",
       "properties": {
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1107,7 +1114,8 @@
     {
       "id": "C19",
       "properties": {
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1151,7 +1159,8 @@
     {
       "id": "C18",
       "properties": {
-        "enabledBy": "!ISSUE"
+        "enabledBy": "!ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3343,6 +3352,12 @@
     "pots": []
   },
   "name": "Trident Series 80B Four-Band EQ S800",
+  "oversampling": 4,
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

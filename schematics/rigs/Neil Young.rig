@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Neil Young" amp_file="amps/Fender Tweed Deluxe 5E3 - Instrument.livewdf" cabinet_ir_factory="air-deluxe-p12q-sm57">
+<Parameters artist="Neil Young" amp_file="amps/Fender Tweed Deluxe 5E3.livewdf" cabinet_ir_factory="air-deluxe-p12q-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>

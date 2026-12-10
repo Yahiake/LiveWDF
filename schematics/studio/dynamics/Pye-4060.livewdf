@@ -55,7 +55,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -80,7 +80,7 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "BBC notes: opposed ganged threshold attenuators (with THRESH_OUT); values calibrated, no code, kept \u2014 undecidable"
+        "taperNote": "BBC notes: opposed ganged threshold attenuators (with THRESH_OUT); values calibrated, no code, kept — undecidable"
       },
       "values": {
         "totalR": 20000,
@@ -288,7 +288,7 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "ganged with THRESH_IN, opposed sense; values calibrated, no code, kept \u2014 undecidable"
+        "taperNote": "ganged with THRESH_IN, opposed sense; values calibrated, no code, kept — undecidable"
       },
       "values": {
         "totalR": 20000,
@@ -347,7 +347,7 @@
       "id": "T2",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -385,7 +385,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -469,7 +470,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -483,7 +485,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -642,7 +645,8 @@
       "id": "D3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -728,7 +732,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compression Off"
+        "label": "Compression Off",
+        "steps": "In|Out",
+        "display": "Compression"
       },
       "values": {},
       "visual": {
@@ -1334,6 +1340,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

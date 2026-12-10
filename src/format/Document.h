@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
@@ -146,6 +147,22 @@ inline std::string switchResThrowPin(int position) {
     return "out" + std::string(1, static_cast<char>('A' + position));
 }
 
+/// The throw whose contact `position` closes. A selector standing in for toggles (`toggles`) wires several throws to
+/// each net an old toggle throw was on; those throws are one contact, the first on the net, so each net leaks once
+/// as it did through the toggles instead of once per open throw.
+inline int switchResContact(const SchematicComponent& part, int position) {
+    if (!part.properties.contains("toggles"))
+        return position;
+    const auto net = [&](int throwIndex) {
+        const auto it = part.pins.find(switchResThrowPin(throwIndex));
+        return it != part.pins.end() ? it->second : std::string();
+    };
+    int first = 0;
+    while (first < position && (net(first).empty() || net(first) != net(position)))
+        ++first;
+    return first;
+}
+
 /// True when a `switch_res` is on throw B.
 ///
 /// The document stores `select` as a zero-based throw index.
@@ -223,13 +240,7 @@ struct ProbeMarker {
 inline constexpr int kLiveWDFVersion = 3;
 
 inline bool validNetLabelName(const std::string& name, const std::string& groundName = "0") {
-    if (name.empty() || name == groundName || name == "in" || name == "out")
-        return false;
-    if (name[0] != 'n' || name.size() == 1)
-        return true;
-    return !std::all_of(name.begin() + 1, name.end(), [](char c) {
-        return c >= '0' && c <= '9';
-    });
+    return !name.empty() && name != groundName && name != "in" && name != "out";
 }
 
 /// A part of the sheet that can play a Light model instead of being solved. Parts join it by
@@ -269,6 +280,12 @@ struct LiveWDFDocument {
     // Optional user-selectable Preview attenuation with reciprocal wet output gain, in dB.
     double previewPadDb = 0.;
     static constexpr bool validPreviewPadDb(double db) noexcept { return db >= 0. && db <= 24.; }
+    // The factor the card plays at on a 44.1 or 48 kHz host unless its player picks another: its top end warps at 1x.
+    int oversampling = 1;
+    /// Part tolerances by part type or `type.param`, drawn per unit; see `format/Unit.h`.
+    std::map<std::string, std::string> tolerances;
+    /// The unit this copy plays, as `withUnit` made it; 0 is the drawn device. Its engines keep no DC start of their own.
+    std::uint64_t unit = 0;
 
     // Standard I/O Nodes
     //
@@ -541,7 +558,7 @@ struct LiveWDFDocument {
             const auto labelName = comp.properties.find("name");
             if (labelName == comp.properties.end() || !validNetLabelName(labelName->second, groundNode))
                 warnings.emplace_back(comp.id, "Net label " + comp.id +
-                    " needs a name other than ground, in, out, or n<digits>");
+                    " needs a name other than ground, in, or out");
             else if (counts[labelName->second] == 1)
                 warnings.emplace_back(comp.id, "Net label '" + labelName->second + "' occurs only once");
         }
@@ -696,7 +713,8 @@ struct LiveWDFDocument {
     /// The sections the nets alone imply, including refused candidates (no parts, a note saying why).
     std::vector<ProfileSection> detectedSections() const;
     bool inSection(const SchematicComponent& part, const ProfileSection& section) const;
-    /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit.
+    /// Whether the switch a part is gated by (`enabledBy`, `!` for while off) lets it into the circuit; on a selector
+    /// with more throws `enabledAt` names the ones it plays on ("0|2").
     bool partEnabled(const SchematicComponent& part) const;
     /// A fitted section stands for its parts as they were switched: every switch-gated part outside the power amp
     /// must be in the section exactly while it is switched in (a vibrato switched on plays Full), and every ungated
@@ -706,7 +724,9 @@ struct LiveWDFDocument {
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
     /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
-    /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself.
+    /// they were fitted on. The copy keeps its switch throws and the Lites it fitted itself; a selector once drawn as
+    /// toggles takes its position from the old ids its `toggles` names per position, the empty one for all off
+    /// ("|SW-2|SW-3", "|CHAN|BANK|BANK+CHAN").
     void followFactory(const LiveWDFDocument& drawn);
     bool makePreampDocument(LiveWDFDocument& preamp, std::string& error) const;
     /// `positionLevel`: the Power amp position's own output calibration (powerAmp*), fitted to the chain's hand-off; an amp

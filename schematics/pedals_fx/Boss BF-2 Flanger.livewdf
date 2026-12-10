@@ -85,7 +85,9 @@
     },
     {
       "id": "C025",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 3.3e-05
@@ -168,7 +170,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -207,7 +210,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -405,7 +410,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -419,7 +425,8 @@
     {
       "id": "D4",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -619,7 +626,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -718,7 +726,9 @@
     },
     {
       "id": "C011",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -946,7 +956,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1325,7 +1336,9 @@
     },
     {
       "id": "C024",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1419,7 +1432,9 @@
     },
     {
       "id": "C029",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -1608,7 +1623,8 @@
     {
       "id": "C27_C28",
       "properties": {
-        "label": "C27 + C28"
+        "label": "C27 + C28",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1724,7 +1740,8 @@
     {
       "id": "Q8",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1796,6 +1813,12 @@
     ]
   },
   "name": "Boss BF-2 Flanger",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

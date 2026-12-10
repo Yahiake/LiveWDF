@@ -49,7 +49,8 @@
     {
       "id": "V1",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -78,7 +79,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 0.00025
@@ -162,7 +165,8 @@
       "id": "POT1",
       "properties": {
         "label": "Normal",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -205,7 +209,8 @@
     {
       "id": "V2",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -221,7 +226,8 @@
     {
       "id": "C4",
       "properties": {
-        "label": "C4"
+        "label": "C4",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -277,7 +283,8 @@
     {
       "id": "V3",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -380,7 +387,8 @@
       "id": "POT3",
       "properties": {
         "label": "Bass",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -460,7 +468,8 @@
       "id": "POT5",
       "properties": {
         "label": "Master Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -508,7 +517,8 @@
       "id": "V4",
       "properties": {
         "model": "12AX7A",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -525,7 +535,8 @@
       "id": "V5",
       "properties": {
         "model": "12AX7A",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -793,7 +804,8 @@
     {
       "id": "V6",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7A",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -866,7 +878,8 @@
       "id": "POT7",
       "properties": {
         "label": "Brite",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1565,6 +1578,11 @@
     ]
   },
   "name": "Sunn Model T",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

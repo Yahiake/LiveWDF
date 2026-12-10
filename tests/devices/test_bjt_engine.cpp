@@ -462,6 +462,29 @@ TEST_CASE("BJT transient step settles at DC and responds to base bias", "[bjt][e
     }
 }
 
+TEST_CASE("A ladder rung tied to the circuit only by transistor pins follows its emitters", "[bjt][engine]") {
+    using namespace wdf;
+    const auto& npn = findBjtByName("2N3904")->model;
+    Circuit c;
+    c.addSrc("vcc", "0", 12.0);
+    c.addSrc("in", "0", 5.0);
+    c.addSrc("bias", "0", 1.0);
+    for (const std::string side : {"x", "y"}) {
+        c.addBjt("vcc", "in", side, npn);
+        c.addBjt(side, "bias", side + "e", npn);
+        c.addRes(side + "e", "0", 1000.0);
+    }
+    c.addCap("x", "y", 33e-9);
+
+    Engine e(c, 48000.0);
+    const auto x = static_cast<size_t>(e.nodeIndex("x"));
+    e.reset();
+    double vx = 0.0;
+    for (int n = 0; n < 64; ++n)
+        vx = e.step({12.0, 5.1, 1.0})[x];
+    CHECK(vx == Approx(4.45).margin(0.1));
+}
+
 TEST_CASE("floating-emitter BJT DC Jacobian differentiates the root residual",
           "[bjt][engine][dc][jacobian]") {
     struct Probe : wdf::Engine {

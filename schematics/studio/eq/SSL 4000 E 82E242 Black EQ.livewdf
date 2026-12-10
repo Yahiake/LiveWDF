@@ -1632,7 +1632,9 @@
       "id": "SW_HF_F1",
       "properties": {
         "label": "HF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "HF"
       },
       "type": "switch_res",
       "values": {},
@@ -1814,7 +1816,9 @@
       "id": "SW_HF_F2",
       "properties": {
         "label": "HF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "HF"
       },
       "type": "switch_res",
       "values": {},
@@ -2018,7 +2022,9 @@
       "id": "SW_LF_IN",
       "properties": {
         "label": "LF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "LF"
       },
       "type": "switch_res",
       "values": {},
@@ -2220,7 +2226,9 @@
       "id": "SW_LF_F1",
       "properties": {
         "label": "LF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "LF"
       },
       "type": "switch_res",
       "values": {},
@@ -2402,7 +2410,9 @@
       "id": "SW_LF_F2",
       "properties": {
         "label": "LF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "LF"
       },
       "type": "switch_res",
       "values": {},
@@ -2589,6 +2599,10 @@
   },
   "name": "SSL 4000 E 82E242 Black EQ",
   "outputNode": "out",
+  "oversampling": 2,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

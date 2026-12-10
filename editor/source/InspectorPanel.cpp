@@ -317,7 +317,7 @@ void InspectorPanel::rebuild() {
                                    glow::getColourBorder());
         ed->setSelectAllWhenFocused(true);
         ed->setTooltip(netLabel
-            ? "Case-sensitive net name. Ground, in, out, and n followed by digits are reserved."
+            ? "Case-sensitive net name. Ground, in, and out are reserved."
             : "The name shown on the sheet. Blank uses the part id.");
         ed->setColour(juce::TextEditor::backgroundColourId,
                       juce::Colour(0xFF161A22));
