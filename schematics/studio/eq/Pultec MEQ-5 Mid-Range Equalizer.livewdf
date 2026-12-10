@@ -1568,7 +1568,7 @@
     {
       "id": "V2",
       "properties": {
-        "model": "Koren-6V6S"
+        "model": "6V6S"
       },
       "type": "pentode",
       "values": {},

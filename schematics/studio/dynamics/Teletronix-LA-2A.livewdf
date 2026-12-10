@@ -176,7 +176,7 @@
       "id": "V1A",
       "type": "triode",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "values": {},
@@ -261,7 +261,7 @@
       "id": "V1B",
       "type": "triode",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "values": {},
@@ -618,7 +618,7 @@
       "id": "V3A",
       "type": "triode",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "values": {},
@@ -633,7 +633,7 @@
       "id": "V3B",
       "type": "triode",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "values": {},
@@ -802,7 +802,7 @@
       "id": "V4",
       "type": "pentode",
       "properties": {
-        "model": "KOREN-6V6S"
+        "model": "6V6S"
       },
       "values": {},
       "visual": {

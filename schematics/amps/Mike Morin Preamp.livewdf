@@ -59,7 +59,7 @@
     {
       "id": "V1",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -289,7 +289,7 @@
     {
       "id": "V2",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -479,7 +479,7 @@
     {
       "id": "V3",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -667,7 +667,7 @@
     {
       "id": "V4",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -744,7 +744,7 @@
     {
       "id": "V5",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -945,7 +945,7 @@
     {
       "id": "V6",
       "properties": {
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -1023,7 +1023,7 @@
       "id": "V7",
       "properties": {
         "label": "V7",
-        "model": "12AX7A",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",

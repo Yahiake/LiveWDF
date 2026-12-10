@@ -95,7 +95,10 @@ struct NewtonContext {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     bool coupledPentodes = false;
     bool dropZeroCorrections = false;
-    bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
+    long long evalCap = std::numeric_limits<long long>::max();
+    bool spent() const noexcept {
+        return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+    }
 };
 
 class RootNewton {
