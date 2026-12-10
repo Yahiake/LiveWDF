@@ -97,7 +97,8 @@
       "id": "S1a",
       "properties": {
         "label": "Mic pad",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -112,7 +113,8 @@
       "id": "S1b",
       "properties": {
         "label": "Mic pad",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -341,7 +343,8 @@
       "id": "Q102",
       "properties": {
         "label": "S39568",
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -472,7 +475,9 @@
     },
     {
       "id": "C101",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 0.00025
@@ -558,7 +563,9 @@
     },
     {
       "id": "C100",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -624,6 +631,11 @@
   },
   "name": "MCI JH-400B Mic Preamp 43E241",
   "oversampling": 2,
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

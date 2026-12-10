@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <queue>
 #include <set>
 #include <sstream>
@@ -79,6 +80,8 @@ std::string LiveWDFDocument::toJson() const {
             root["previewPadDb"] = previewPadDb;
         if (oversampling > 1)
             root["oversampling"] = oversampling;
+        for (const auto& [key, spec] : tolerances)
+            root["tolerances"][key] = spec;
 
         json::Value io(json::Type::Object);
         io["inputNode"] = inputNode;
@@ -210,6 +213,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
         const int oversampling = root["oversampling"].asInt(1);
         doc.oversampling = oversampling == 2 || oversampling == 4 ? oversampling : 1;
+        for (const auto& [key, spec] : root["tolerances"].objVal)
+            doc.tolerances[key] = spec.asString();
 
         // ==========================================================================
         // **A version-3 document is a drawing, and a file that *names*
@@ -567,6 +572,8 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
         return true;
     const bool whileOff = gate->second.starts_with('!');
     const auto sw = std::ranges::find(components, whileOff ? gate->second.substr(1) : gate->second, &SchematicComponent::id);
+    if (const auto at = part.properties.find("enabledAt"); at != part.properties.end() && sw != components.end())
+        return ('|' + at->second + '|').find('|' + std::to_string(switchResPosition(*sw)) + '|') != std::string::npos;
     return sw != components.end() && switchResSelectsB(*sw) != whileOff;
 }
 
@@ -636,12 +643,45 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
 
 void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
     auto played = drawn;
-    for (auto& part : played.components)
-        if (const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
-            saved != components.end() && saved->properties.contains("select")) {
-            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
-            part.properties["select"] = saved->properties.at("select");
+    const auto label = [](const SchematicComponent& part) {
+        const auto it = part.properties.find("label");
+        return it != part.properties.end() ? it->second : part.id;
+    };
+    for (auto& part : played.components) {
+        std::optional<int> position;
+        const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
+        const auto toggles = part.properties.find("toggles");
+        if (saved != components.end() && saved->properties.contains("select") && (toggles == part.properties.end()
+                || (switchResThrowCount(*saved) == switchResThrowCount(part) && label(*saved) == label(part))))
+            position = switchResPosition(*saved);
+        else if (toggles != part.properties.end()) {
+            // A selector once drawn as toggles: the last position whose toggles ("+" joins them) were all on, else
+            // the empty entry's.
+            std::istringstream entries(toggles->second);
+            int index = 0;
+            std::optional<int> off;
+            bool seen = false;
+            for (std::string entry; std::getline(entries, entry, '|'); ++index) {
+                bool on = !entry.empty();
+                std::istringstream ids(entry);
+                for (std::string id; std::getline(ids, id, '+');) {
+                    const auto toggle = std::ranges::find(components, id, &SchematicComponent::id);
+                    seen = seen || toggle != components.end();
+                    on = on && toggle != components.end() && switchResPosition(*toggle) == 1;
+                }
+                if (on)
+                    position = index;
+                else if (entry.empty())
+                    off = index;
+            }
+            if (seen && !position)
+                position = off;
         }
+        if (position) {
+            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
+            part.properties["select"] = std::to_string(*position);
+        }
+    }
     std::ranges::copy_if(profileSections, std::back_inserter(played.profileSections),
                          [](const ProfileSection& section) { return !section.modelInline.empty(); });
     *this = std::move(played);

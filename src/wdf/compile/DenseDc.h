@@ -517,7 +517,7 @@ public:
             if (!solveDcCold(eng, node, rootV, currentOverrides, direct, start.gmin, start.tol))
                 return false;
             start.rootV = rootV;
-            if (shared)
+            if (shared && eng.circuit_.unit == 0)  // a unit seeds from the drawn device's start and keeps none, so rerolls never grow the cache
                 keepDcStart(key, start);
             std::vector<double> warmNode, warmRoot;
             if (fromStart(warmNode, warmRoot))

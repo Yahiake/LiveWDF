@@ -11,7 +11,7 @@ import rtcheck as rt  # noqa: E402
 os.makedirs(out + "/raw", exist_ok=True)
 x = rt.load_take("143950")[:15 * rt.FS]
 rt.write_wav(f"{out}/in-{only}.wav", x)
-amp = f"{repo}/schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+amp = f"{repo}/schematics/amps/Marshall JCM800 2203.livewdf"
 devs = [("ce2", "modulation", "Boss CE-2 Chorus", "MOD"), ("cc", "delay", "MXR Carbon Copy Analog Delay", "DELAY"),
         ("sc", "modulation", "EHX Small Clone MN3007", "MOD"), ("bf2", "modulation", "Boss BF-2 Flanger", "MOD"),
         ("em", "modulation", "EHX Electric Mistress 9V", "MOD"), ("dmm", "delay", "EHX Deluxe Memory Man", "DELAY"),

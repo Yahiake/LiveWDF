@@ -34,8 +34,8 @@ CONTROL_CASES = (
     ('UREI-1176LN-Rev-D', 'Input', 'dynamics'),
     ('Boss CS-3 Compression Sustainer (August 1986)', 'Sustain', 'dynamics'),
     ('Boss DM-2 Analog Delay', 'Echo', 'delay'),
-    ('Marshall 1959 Super Lead - Jumped', 'Presence', 'tone'),
-    ('Marshall 1959 Super Lead - Jumped', 'Treble', 'tone', {'JCM800 era': 1}),
+    ('Marshall 1959 Super Lead', 'Presence', 'tone'),
+    ('Marshall 1959 Super Lead', 'Treble', 'tone', {'JCM800 era': 1}),
 )
 
 

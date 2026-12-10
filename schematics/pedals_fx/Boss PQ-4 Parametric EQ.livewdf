@@ -595,7 +595,8 @@
     {
       "id": "Q9",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -865,7 +866,8 @@
     {
       "id": "Q5",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -996,7 +998,8 @@
     {
       "id": "Q6",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1796,6 +1799,9 @@
   "name": "Boss PQ-4 Parametric EQ",
   "outputNode": "out",
   "oversampling": 4,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

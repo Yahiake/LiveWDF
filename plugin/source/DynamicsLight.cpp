@@ -181,6 +181,11 @@ int DynamicsLight::knobIndex(const std::string& name) const noexcept {
     return layer < 0 ? -1 : static_cast<int>(laws_.size()) + layer;
 }
 
+int DynamicsLight::switchKnobIndex(const std::string& name, int throws) const noexcept {
+    const int law = knobIndex(name);
+    return law >= 0 && law < static_cast<int>(laws_.size()) && laws_[static_cast<size_t>(law)].points == throws ? law : -1;
+}
+
 void DynamicsLight::setKnob(int index, float position) noexcept {
     if (index >= static_cast<int>(laws_.size())) {
         layers_.setKnob(index - static_cast<int>(laws_.size()), position);

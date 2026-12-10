@@ -196,7 +196,8 @@
       "id": "SW_EQ",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2624,6 +2625,9 @@
   "name": "API 560 Graphic EQ Gyrator Model",
   "outputNode": "out",
   "oversampling": 2,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

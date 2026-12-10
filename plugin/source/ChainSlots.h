@@ -96,9 +96,7 @@ inline constexpr Option distortions[] = {
     {"EHX Big Muff Pi Ram's Head Violet", 2308, 0, 126},
     {"Sola Sound Tone Bender Professional Mk II", 1502, 0, 120},
     {"Maestro FZ-1 Fuzz-Tone 1962", 1365, 0, 122},
-    {"Jordan Boss Tone - Version 1", 247}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows
-    {"Jordan Boss Tone - Version 2", 257},
-    {"Jordan Boss Tone - Version 3", 239},
+    {"Jordan Boss Tone", 257}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows; its costliest version
     {"MSA Pedal Steel Fuzz", 253},
     {"UMI Buzz Tone & Volume Expander", 331},
 };
@@ -113,37 +111,37 @@ inline constexpr Option gates[] = {
 inline constexpr Option amps[] = {
     {"Ampeg B-15N Portaflex", 64, 380, 240},
     {"Ampeg VT-40", 862, 350, 256}, // Full estimated from the 5150 and Twin, not measured
-    {"Fender Tweed Champ 5F1 - Input 1", 114, 64, 247},
+    {"Fender Tweed Champ 5F1", 114, 64, 247},
     {"Fender Princeton Reverb AA1164", 150, 257, 227},
     {"Orange OR120 Graphic MkII", 121, 462, 222},
     {"Orange OR100", 121, 462, 228}, // Full is the OR120's, not measured
-    {"Vox AC30 - Top Boost", 337, 392, 204},
-    {"Marshall 1959 Super Lead - Jumped", 318, 435, 238},
-    {"Marshall Major 1967 - Jumped", 318, 435, 258}, // Full is the 1959's, not measured
+    {"Vox AC30", 337, 392, 204},
+    {"Marshall 1959 Super Lead", 318, 435, 238},
+    {"Marshall Major 1967", 318, 435, 258}, // Full is the 1959's, not measured
     {"Fender Bassman 5F6-A", 344, 349, 238},
     {"Hiwatt DR103", 345, 450, 198},
     {"Fender Twin Reverb AB763", 388, 350, 210},
     {"Fender Dual Showman AB763", 388, 350, 231}, // Full is the Twin's, not measured
     {"Vox AC15 No. 3 - EF86 Normal", 151, 432, 219},
-    {"ENGL E530 - Lead Hi Gain", 582, 50, 226},
-    {"Diezel VH4 - Channel 3", 813, 435, 229}, // Full is the Dual Rectifier's preamp and the 1959's power, not measured
-    {"Marshall JCM800 2203 - High Input", 486, 435, 256}, // Lite measured without the cab
+    {"ENGL E530", 582, 50, 226},
+    {"Diezel VH4", 813, 435, 229}, // Full is the Dual Rectifier's preamp and the 1959's power, not measured
+    {"Marshall JCM800 2203", 486, 435, 256}, // Lite measured without the cab
     {"Roland JC-120", 574, 46, 257},
     {"Fender Deluxe Reverb AB763", 720, 476, 229}, // Lite measured without the cab
-    {"Peavey 5150 - Lead", 862, 4083, 240},
-    {"EVH 5150 III 100S Stealth - Channel 3", 749, 1801, 208},
+    {"Peavey 5150", 862, 4083, 240},
+    {"EVH 5150 III 100S Stealth", 749, 1801, 208},
     {"Marshall JTM45", 384, 467, 242},
     {"Orange Rockerverb 50w", 548, 417, 212},
-    {"Laney GH100L - Drive", 929, 435, 287},
+    {"Laney GH100L", 929, 435, 287},
     {"Mesa Boogie Dual Rectifier", 813, 557, 301},
     {"Mesa Boogie Triple Rectifier", 813, 836, 220}, // Full is the Dual's, power scaled by six tubes over four, not measured
     {"Fender Super Reverb AB763", 396, 273, 223},
-    {"Fender Tweed Deluxe 5E3 - Instrument", 1316, 248, 224},
-    {"Marshall 2555 Silver Jubilee - Lead", 1827, 317, 225},
-    {"Soldano SLO-100 - Overdrive", 625, 435, 231},
+    {"Fender Tweed Deluxe 5E3", 1316, 248, 224},
+    {"Marshall 2555 Silver Jubilee", 1827, 317, 225},
+    {"Soldano SLO-100", 625, 435, 231},
     {"Marshall Valvestate 8100 - Boost Channel", 1324, 37, 239},
     {"Peavey Decade", 1567, 0, 122}, // its Lite is the whole amp
-    {"Mesa Boogie Mark IIC+ - Lead", 1338, 435, 215},
+    {"Mesa Boogie Mark IIC+", 1338, 435, 215},
     {"Matchless DC30", 555, 349}, // the 493/310 Batocera figures scaled by enabled part count, not re-timed
     {"Sunn Model T", 312, 534},
     {"Orange Thunderverb 50w", 168}, // no power stage in the drawing
@@ -421,9 +419,9 @@ inline constexpr std::pair<std::string_view, std::string_view> featuredDevices[]
     {"distortion", "Fuzz Face"},
     {"amp", "Fender Deluxe Reverb AB763"},
     {"amp", "Fender Twin Reverb AB763"},
-    {"amp", "Marshall JCM800 2203 - High Input"},
-    {"amp", "Marshall 1959 Super Lead - Jumped"},
-    {"amp", "Vox AC30 - Top Boost"},
+    {"amp", "Marshall JCM800 2203"},
+    {"amp", "Marshall 1959 Super Lead"},
+    {"amp", "Vox AC30"},
     {"modulation", "Boss CE-2 Chorus"},
     {"modulation", "EHX Small Clone MN3007"},
     {"modulation", "Boss BF-2 Flanger"},
