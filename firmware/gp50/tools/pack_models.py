@@ -33,6 +33,7 @@ TARGET_DBFS = -20                               # every factory patch's rms on t
 CYCLES_PER_KSLOT, BLOCK = 2590, 278464
 FIXED = 100340                                   # lean_models.h LEAN_FIXED_CYCLES, measured on the pedal
 LOOPER = {'yes': 10087, 'play-only': 10087}      # lean_models.h LEAN_LOOP_*
+PEDAL = set()                                    # measured.json pedal: devices with a mark on the pedal, the only ones packed
 # The control CPU (lean_firmware.c on_block) takes a run of Lites that don't fit the DSP, answering in the next exchange:
 # its instructions per block (rig_emu.py --ctl) times CTL_CPI (2.4 until ctl_bench measures the pedal) within CTL_SHARE
 # of the block and before the next exchange starts, next to the delay, hall and link (about a tenth). The DSP sends the
@@ -143,6 +144,9 @@ def artist_rigs(models, collection):
             i for i, m in enumerate(models) if m['engine'] == MOD and (m['source'] in doc_profiles(doc(s)) or m['kind'] == 'Comp' and m.get('doc') == doc(s))]), None)
 
         def place(i, travel, on=True, kind=None):
+            if models[i]['name'] not in PEDAL:
+                left.append(models[i]['name'] + ' (not measured)')
+                return
             slots[KINDS.index(kind or models[i]['kind'])] = (i, [round(255 * min(max(travel.get(knob_key(n), v / 255), 0), 1))
                                                                   for n, v in models[i]['knobs']], int(on))
         whole = lite.get((doc('amp'), 'amp'))           # a whole-amp Lite: no power section to add
@@ -488,6 +492,7 @@ def main():
     if measured.get('block', 64) != SAMPLES or measured.get('ctl_block', SAMPLES) != SAMPLES:
         sys.exit(f'{a.costs}: measured at {measured.get("block", 64)}-sample blocks, not {SAMPLES}: test/rig_emu.py --block {SAMPLES} (and --ctl)')
     CTL = measured.get('ctl', {})
+    PEDAL.update(measured['pedal'])
     per64 = lambda name, d: measured['slots'][name] * 64 // SAMPLES if name in measured.get('slots', {}) else d
     host = out / 'lite_host'
     if not host.exists():
