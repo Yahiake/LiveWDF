@@ -95,6 +95,8 @@ FactorySchematics::Preset describe(const juce::File& file, const juce::String& r
     } else if (collection == "amps") {
         group = Collection::Amps;
         label = effect;
+    } else if (collection == "synths") {
+        group = Collection::Synths;
     }
 
     return {file, group, label, isFeatured(name.toRawUTF8(), group)};
@@ -150,7 +152,7 @@ std::vector<FactorySchematics::Preset> FactorySchematics::list(const juce::File&
         if (file.getFileName().startsWithChar('.') || (!listDsp && file.getFileNameWithoutExtension().endsWith("(DSP)")))
             continue;
         const auto relative = file.getRelativePathFrom(root).replaceCharacter('\\', '/');
-        if (!hiddenPaths.contains(relative))
+        if (!hiddenPaths.contains(relative) && relative.startsWith("synths/") == listSynths)
             files.push_back(describe(file, relative));
     }
 
@@ -171,6 +173,7 @@ juce::String FactorySchematics::collectionName(Collection collection) {
         case Collection::Pedals: return "Pedals";
         case Collection::Studio: return "Studio";
         case Collection::Amps: return "Amps";
+        case Collection::Synths: return "Synths";
         case Collection::Other: return "Other factory";
     }
     return {};

@@ -11,14 +11,16 @@
 // charge, high-current base charge or series parasitics.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
+#include <string>
 #include <string_view>
 
+#include "devices/Device.h"
 #include "devices/Diode.h"
 
 namespace wdf {
-
-namespace solver { class RootResidual; }
 
 enum class BjtRegion {
     Invalid,
@@ -323,10 +325,6 @@ public:
     }
 
 private:
-    friend class solver::RootResidual;
-
-    /// The compiled engine validates the fixed model once. Trial voltages
-    /// and computed currents still receive the same checks on every solve.
     BjtCurrents evaluateValidatedTerminals(double vce, double vbe) const noexcept {
         BjtCurrents out{};
         const double p = pnp ? -1.0 : 1.0;
@@ -398,6 +396,18 @@ inline const BjtEntry kBjtTable[] = {
     // https://blog.kdenki.com/2020/01/spice.html
     {"2SC2240", makeEM(1.41e-15, 310.0,  0.8893, 1.0,  1.0,   false)},
     {"2N5089",  makeEM(1.543e-13,743.8,  1.262, 1.09,  1.09,  false)},
+    // GE 2N3392: the 2N3904 die with its gain terms (BF, ISE) scaled so hFE at
+    // 2 mA, 4.5 V is 212, the middle of the 150-300 grade.
+    {"2N3392", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(6.734e-15, 581.2, 0.7371, 1.0, 1.0), 74.03, 4.825e-15, 1.259),
+               66.78e-3)},
+    // TI TIS97 (Minimoog filter ladder): the 2N3904 die, gain terms scaled to
+    // hFE 418 at 1 mA, 5 V, the middle of its 250-700 grade.
+    {"TIS97", withForwardRolloff(withLowCurrentCorrections(
+                  makeEM(6.734e-15, 1237.3, 0.7371, 1.0, 1.0), 74.03, 2.266e-15, 1.259),
+              66.78e-3)},
+    // RCA CA3046 array transistor: hFE 100 and VBE 0.715 V at 1 mA, 3 V (typical).
+    {"CA3046",  makeEM(9.7e-16,  100.0,  1.0,   1.0,   1.0,   false)},
 
     // Silicon PNP (LTspice standard.bjt)
     // onsemi 2N3906 Fig. 13 typical forward gain, normalized, so about 200 at
@@ -406,10 +416,19 @@ inline const BjtEntry kBjtTable[] = {
                    makeEM(1.41e-15, 350.0, 4.977, 1.0, 1.0, true), 18.7, 2.513e-15, 1.318),
                0.04462)},
     {"2N2907",  makeEM(1e-14,    250.0,  3.0,   1.0,   1.0,   true)},
+    // GE 2N4058: the 2N3906 die, gain terms scaled to hFE 173 at 100 uA, 5 V, the middle of its
+    // 100-300 grade.
+    {"2N4058", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(1.41e-15, 360.7, 4.977, 1.0, 1.0, true), 18.7, 2.438e-15, 1.318),
+               0.04462)},
     // onsemi 2N4403 Figs. 14-16 typical gain and VBE(on); Early voltage from LTspice.
     {"2N4403", withForwardRolloff(withLowCurrentCorrections(
                     makeEM(999.3e-15, 193.7, 3.578, 1.15, 1.15, true),
                     115.7, 9.486e-12, 1.887), 0.4952)},
+    // 2N4402: the 2N4403 die in its 50-150 grade (2N4403: 100-300): gain terms halved.
+    {"2N4402", withForwardRolloff(withLowCurrentCorrections(
+                    makeEM(999.3e-15, 96.85, 3.578, 1.15, 1.15, true),
+                    115.7, 18.97e-12, 1.887), 0.4952)},
     {"BC557B",  makeEM(3.83e-14, 344.4,  14.84, 1.008, 1.005, true)},
     {"2N5087",  makeEM(6.734e-15,254.1,  2.683, 1.0,   1.0,   true)},
 
@@ -456,6 +475,81 @@ inline const BjtEntry* findBjtByName(std::string_view name) noexcept {
     }
     return nullptr;
 }
+
+/// A three-terminal BJT with Ebers-Moll model (Ebers-Moll + Early effect).
+/// Three terminals: collector (c), base (b), emitter (e).
+struct Bjt {
+    std::string c, b, e;    // collector, base, emitter
+    BjtModel model;
+    std::string name;
+};
+
+struct BjtDevice {
+    static constexpr std::string_view type = "bjt", cardKey = "model", defaultCard = "2N3904";
+    static constexpr std::array<std::string_view, 3> pins{"collector", "base", "emitter"};
+    static constexpr bool polarityChoice = false;
+    using Model = BjtModel;
+    using Element = Bjt;
+    // The emitter-to-ground port is a third voltage variable; its current is
+    // the return of the other two, so node reconstruction skips it.
+    static std::array<PortPins, 3> rootPorts(const Bjt& e) { return {{{e.c, e.e}, {e.b, e.e}, {e.e, "0"}}}; }
+    static std::array<std::string_view, 3> nodes(const Bjt& e) { return {e.c, e.b, e.e}; }
+    static constexpr std::array active{0, 1};
+    static constexpr int nodePorts = 2;
+    using Values = BjtModel;
+    static constexpr Param<Values> params[] = {
+        {"is", "Is", "A", 0.0, true, &Values::Is},
+        {"bf", "Bf", "", 0.0, true, &Values::Bf},
+        {"br", "Br", "", 0.0, true, &Values::Br},
+        {"nf", "Nf", "", 0.0, true, &Values::Nf},
+        {"nr", "Nr", "", 0.0, true, &Values::Nr},
+        {"ise", "Ise", "A", 0.0, false, &Values::Ise, true},
+    };
+
+    // `Q<name> collector base emitter <model>`, `.model <name> NPN(...)`; the
+    // junction capacitances stay the linear elements `addBjt` made.
+    struct Spice {
+        static constexpr char letter = 'Q';
+        static constexpr std::array<std::string_view, 2> modelTypes{"npn", "pnp"};
+        using Card = BjtModel;
+        static constexpr Param<Card> params[] = {
+            {"is", "IS", "A", 0.0, true, &Card::Is},
+            {"bf", "BF", "", 0.0, true, &Card::Bf},
+            {"br", "BR", "", 0.0, true, &Card::Br},
+            {"nf", "NF", "", 0.0, true, &Card::Nf},
+            {"nr", "NR", "", 0.0, true, &Card::Nr},
+            {"vaf", "VAF", "V", 0.0, false, &Card::Vaf},
+            {"var", "VAR", "V", 0.0, false, &Card::Var},
+            {"ise", "ISE", "A", 0.0, false, &Card::Ise},
+            {"ne", "NE", "", 1.5, false, &Card::Ne},
+            {"ikf", "IKF", "A", 0.0, false, &Card::Ikf},
+        };
+        static constexpr std::array<std::string_view, 0> instanceParams{};
+        static Model model(const Card& c, bool pnp) { return BjtDevice::model(c, pnp); }
+        // NE means nothing without ISE.
+        static Card card(Card m) {
+            if (m.Ise == 0.0)
+                m.Ne = 1.5;
+            return m;
+        }
+    };
+
+    static std::optional<Model> card(std::string_view name) {
+        const BjtEntry* e = findBjtByName(name);
+        return e ? std::optional<Model>(e->model) : std::nullopt;
+    }
+    static Values values(const Model& m) { return m; }
+    static Model model(Values v, bool pnp) {
+        v.pnp = pnp;
+        v.prepare();
+        return v;
+    }
+    static bool pType(const Model& m) noexcept { return m.pnp; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addBjt(pin[0], pin[1], pin[2], m, name);
+    }
+};
 
 } // namespace wdf
 #endif // WDF_BJT_H

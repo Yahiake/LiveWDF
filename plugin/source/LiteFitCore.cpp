@@ -309,15 +309,4 @@ Setting setting(Kind kind) {
     return s;
 }
 
-std::vector<int> trainingPieces(const Pool& pool, int count) {
-    const Flat flat = flatten(pool);
-    auto byLevel = flat.kept;
-    std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return flat.level[static_cast<size_t>(a)] < flat.level[static_cast<size_t>(b)]; });
-    const int K = static_cast<int>(byLevel.size()), n = std::min(count, K);
-    std::vector<int> list;
-    for (int i = 0; i < n; i++)
-        list.push_back(byLevel[static_cast<size_t>(i * K / n)]);
-    return list;
-}
-
 }

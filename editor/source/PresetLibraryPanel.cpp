@@ -399,7 +399,7 @@ void PresetLibraryPanel::chooseFirstMatch() {
 
     for (int i = 0; i < static_cast<int>(shown_.size()); ++i)
         if (shown_[static_cast<size_t>(i)].kind != Kind::Section &&
-            shown_[static_cast<size_t>(i)].kind != Kind::Note) {
+            shown_[static_cast<size_t>(i)].kind != Kind::Note && shown_[static_cast<size_t>(i)].kind != Kind::LoadFile) {
             chooseRow(i);
             return;
         }
@@ -465,6 +465,9 @@ void PresetLibraryPanel::chooseRow(int row) {
         factoryFolder().revealToUser();
         if (onDismiss) onDismiss();
         break;
+    case Kind::LoadFile:
+        if (onLoadFile) onLoadFile();
+        break;
     case Kind::Section:
     case Kind::Note:
         break;
@@ -482,6 +485,7 @@ juce::String PresetLibraryPanel::scopeName(Scope scope) {
         case Scope::Pedals: return FactorySchematics::collectionName(Collection::Pedals);
         case Scope::Studio: return FactorySchematics::collectionName(Collection::Studio);
         case Scope::Amps: return FactorySchematics::collectionName(Collection::Amps);
+        case Scope::Synths: return FactorySchematics::collectionName(Collection::Synths);
         case Scope::Other: return FactorySchematics::collectionName(Collection::Other);
     }
     return {};
@@ -522,7 +526,8 @@ void PresetLibraryPanel::rebuild() {
         using Collection = FactorySchematics::Collection;
         const auto scope = preset.collection == Collection::Pedals ? Scope::Pedals
                          : preset.collection == Collection::Studio ? Scope::Studio
-                         : preset.collection == Collection::Amps ? Scope::Amps : Scope::Other;
+                         : preset.collection == Collection::Amps ? Scope::Amps
+                         : preset.collection == Collection::Synths ? Scope::Synths : Scope::Other;
         files_.push_back({Kind::File, preset.file.getFileNameWithoutExtension(), preset.file,
                           {}, scope, preset.effect, featured ? featured(preset.file) : preset.featured});
     }
@@ -585,6 +590,8 @@ void PresetLibraryPanel::applyFilter() {
         shown_.push_back({kind, std::move(label), {}, {}, Scope::User, {}, false});
     };
 
+    if (onLoadFile && mode_ == Mode::Factory)
+        addRow(Kind::LoadFile, "Load from file...");
     if (browsingAll && mode_ == Mode::Editor) {
         addRow(Kind::NewSheet, "New empty sheet");
         addRow(Kind::Starter, "Starter: RC lowpass");
@@ -738,13 +745,18 @@ void PresetLibraryPanel::resized() {
     search_.setBounds(searchRow.withTrimmedRight(5));
     content.removeFromTop(5);
     auto scopes = filters ? content.removeFromTop(kFilterH) : juce::Rectangle<int>();
-    const auto count = mode_ == Mode::Editor ? kScopes.size() : kScopes.size() - 1;
+    // A collection this app has nothing in gets no button.
+    std::vector<juce::TextButton*> shownScopes;
+    for (size_t i = 0; i < kScopes.size(); ++i) {
+        scopeButtons_[i].setVisible(filters && scopeButtons_[i].isEnabled() && (mode_ == Mode::Editor || kScopes[i] != Scope::User));
+        if (scopeButtons_[i].isVisible())
+            shownScopes.push_back(&scopeButtons_[i]);
+    }
     constexpr int gap = 4;
-    const int buttonWidth = (scopes.getWidth() - gap * static_cast<int>(count - 1))
-                          / static_cast<int>(count);
-    for (size_t i = 0; i < count; ++i) {
-        scopeButtons_[i].setVisible(filters);
-        scopeButtons_[i].setBounds(scopes.removeFromLeft(i + 1 == count ? scopes.getWidth() : buttonWidth));
+    const int count = static_cast<int>(shownScopes.size());
+    const int buttonWidth = (scopes.getWidth() - gap * (count - 1)) / std::max(1, count);
+    for (auto* button : shownScopes) {
+        button->setBounds(scopes.removeFromLeft(button == shownScopes.back() ? scopes.getWidth() : buttonWidth));
         scopes.removeFromLeft(gap);
     }
     content.removeFromTop(5);
@@ -852,7 +864,8 @@ void PresetLibraryPanel::paintListBoxItem(int row, juce::Graphics& g, int width,
     case Kind::ChooseFolder:
     case Kind::SaveCurrent:
     case Kind::OpenFactoryFolder:
-        g.setColour(entry.kind == Kind::NewSheet     ? glow::getColourAccent()
+    case Kind::LoadFile:
+        g.setColour(entry.kind == Kind::NewSheet || entry.kind == Kind::LoadFile ? glow::getColourAccent()
                     : entry.kind == Kind::Starter    ? glow::getColourSignal()
                                                      : glow::getColourTextSecondary());
         g.setFont(Fonts::mono(12.0f));

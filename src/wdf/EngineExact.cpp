@@ -1950,8 +1950,8 @@ void EngineStep::detectExactSection() {
         if (free(a) && free(b))
             parent[static_cast<size_t>(find(a))] = find(b);
     };
-    for (size_t q = 0; q < comp_.opamp.size(); ++q) {
-        const int o = comp_.opamp[q].out.a;
+    for (size_t q = 0; q < comp_.of<OpAmpDevice>().size(); ++q) {
+        const int o = comp_.of<OpAmpDevice>()[q].port[0].a;
         if (o < 0 || o >= N || cutOwner[static_cast<size_t>(o)] >= 0)
             return;
         cutOwner[static_cast<size_t>(o)] = static_cast<int>(q);
@@ -1987,7 +1987,7 @@ void EngineStep::detectExactSection() {
                 atomOf[static_cast<size_t>(r)] = atoms++;
             atomOf[static_cast<size_t>(a)] = atomOf[static_cast<size_t>(r)];
         }
-    std::vector<int> ampAtom(comp_.opamp.size(), -1), devAtom(rootDevices_.size(), -1);
+    std::vector<int> ampAtom(comp_.of<OpAmpDevice>().size(), -1), devAtom(rootDevices_.size(), -1);
     for (size_t d = 0; d < rootDevices_.size(); ++d) {
         for (int nd : devNodes[d])
             if (free(nd)) {
@@ -2100,7 +2100,7 @@ void EngineStep::detectExactSection() {
             break;
         }
         case DeviceKind::Diode: {
-            const DiodeModel& dm = comp_.diode[dev.compIndex].second;
+            const DiodeModel& dm = comp_.of<DiodeDevice>()[dev.compIndex].model;
             if (!m.switching) {
                 m.smooth.push_back(d);
                 break;
@@ -2140,7 +2140,7 @@ void EngineStep::detectExactSection() {
             break;
         }
         case DeviceKind::Bjt:
-            if (!comp_.bjt[dev.compIndex].validModel)
+            if (!comp_.of<BjtDevice>()[dev.compIndex].model.valid())
                 return;
             m.smooth.push_back(d);
             break;

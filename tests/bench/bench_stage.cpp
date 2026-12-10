@@ -139,7 +139,7 @@ double maxDiff(const std::vector<double>& a, const std::vector<double>& b) {
 //  solve than it is.)
 int reducedSystemSize() {
     wdf::Engine e(stageCircuit(), kFs);
-    return 2 * static_cast<int>(e.compiled().tri.size());
+    return 2 * static_cast<int>(e.compiled().of<wdf::TriodeDevice>().size());
 }
 
 /// One config's `step()` breakdown, in ns/sample and as a share of the phases

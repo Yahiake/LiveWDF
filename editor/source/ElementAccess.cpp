@@ -154,11 +154,6 @@ std::string valueKeyLabel(const std::string& key) {
     if (key == "slowClockLossDb") return "Loss at a 1 kHz clock (dB)";
     if (const auto label = wdf::paramLabel(key); !label.empty())
         return std::string(label);
-    if (key == "is")             return "Is";
-    if (key == "bf")             return "Bf";
-    if (key == "br")             return "Br";
-    if (key == "nf")             return "Nf";
-    if (key == "nr")             return "Nr";
 
     // Quadric triode coefficients (kP2, kPg, kP).
     if (key == "kp2")            return "kP2";

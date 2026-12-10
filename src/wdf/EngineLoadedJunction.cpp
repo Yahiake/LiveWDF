@@ -139,8 +139,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 const int k = pair.compIndex;
                 if (law.string < 0 && pair.kind == RootKind::Diode && strings[k] < 0 && k > ci && !used[k] &&
                     isAntiParallelDiodePair(comp_, ci, k) &&
-                    std::equal(comp_.diode[ci].first.off.begin(), comp_.diode[ci].first.off.end(),
-                               comp_.diode[k].first.off.begin(), comp_.diode[k].first.off.end(),
+                    std::equal(comp_.of<DiodeDevice>()[ci].port[0].off.begin(), comp_.of<DiodeDevice>()[ci].port[0].off.end(),
+                               comp_.of<DiodeDevice>()[k].port[0].off.begin(), comp_.of<DiodeDevice>()[k].port[0].off.end(),
                                [](double a, double b) { return a == -b; })) {
                     law.opposite = k;
                     law.oppositePort = pair.portBase;
@@ -222,7 +222,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r, g * amp.outputVoltageWeight()});
             p.injection.push_back({r, j, -g});
         } else if (d.kind == RootKind::Jfet) {
-            const auto e = comp_.jfet[ci].model.evaluate(vv_[r + 1], vv_[r]);
+            const auto e = comp_.of<JfetDevice>()[ci].model.evaluate(vv_[r + 1], vv_[r]);
             if (!e.valid) return false;
             const double c = e.id - e.did_ds * vv_[r] - e.did_gs * vv_[r + 1];
             p.laws.emplace_back();
@@ -315,7 +315,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             const double v = s < -1500 ? -std::ldexp(1.0, -s - 1500) : .001 * s;
             double i = 0.0, g = 0.0;
             if (law.diode >= 0) {
-                comp_.diode[law.diode].second.eval(v, i, g);
+                comp_.of<DiodeDevice>()[law.diode].model.eval(v, i, g);
                 if (law.string >= 0) {
                     double drop;
                     auto& pair = p.strings[law.string];
@@ -323,7 +323,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                     if (s >= -1500) pair.firstDrop.push_back(drop);
                 } else if (law.opposite >= 0) {
                     double reverse;
-                    comp_.diode[law.opposite].second.eval(-v, reverse, g);
+                    comp_.of<DiodeDevice>()[law.opposite].model.eval(-v, reverse, g);
                     i -= reverse;
                 }
             } else {
@@ -453,7 +453,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const double* gate = &p.voltageMap[(f.port + 1) * m];
                 const double vds = x - law.resistance * p.q[i];
                 const double vgs = p.open[f.port + 1] + dot(gate, p.q.data(), m);
-                const auto e = comp_.jfet[f.device].model.evaluate(vgs, vds);
+                const auto e = comp_.of<JfetDevice>()[f.device].model.evaluate(vgs, vds);
                 if (!e.valid) return false;
                 y = 1000.0 * (e.id - f.offset - f.conductance*vds - f.transconductance*vgs);
                 const double dds = 1000.0 * (e.did_ds - f.conductance);
@@ -593,7 +593,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             const double first = pair.firstDrop[j] + (position-static_cast<double>(j))*(pair.firstDrop[j+1]-pair.firstDrop[j]);
             const double second = -v - first;
             double current, derivative;
-            comp_.diode[pair.first].second.eval(first, current, derivative);
+            comp_.of<DiodeDevice>()[pair.first].model.eval(first, current, derivative);
             const double total = current + pair.firstShunt*first;
             iv_[pair.firstPort] = current;
             iv_[pair.secondPort] = total - pair.secondShunt*second;
@@ -604,7 +604,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
         if (law.opposite < 0) continue;
         double reverse, conductance;
-        comp_.diode[law.opposite].second.eval(-vt_[law.sense.port], reverse, conductance);
+        comp_.of<DiodeDevice>()[law.opposite].model.eval(-vt_[law.sense.port], reverse, conductance);
         iv_[law.oppositePort] = reverse;
         iv_[law.sense.port] += reverse;
     }

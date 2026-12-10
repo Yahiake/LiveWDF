@@ -859,4 +859,23 @@ struct OpAmpEngineLaw {
     }
 };
 
+/// Operational Amplifier (Op-Amp) model.
+/// Pins: out, neg (inverting input), pos (non-inverting input), vcc, vee (supply rails)
+struct OpAmp {
+    std::string out, neg, pos, vcc, vee;
+    OpAmpModel model;
+    std::string name;
+};
+
+// Every port is referenced to ground and solved: the output current drives the
+// feedback network, and the two zero input currents pin the input voltages.
+struct OpAmpDevice {
+    static constexpr std::string_view type = "opamp";
+    using Model = OpAmpModel;
+    using Element = OpAmp;
+    static std::array<PortPins, 3> rootPorts(const OpAmp& e) { return {{{e.out, "0"}, {e.pos, "0"}, {e.neg, "0"}}}; }
+    static std::array<std::string_view, 5> nodes(const OpAmp& e) { return {e.out, e.neg, e.pos, e.vcc, e.vee}; }
+    static constexpr std::array active{0, 1, 2};
+};
+
 }  // namespace wdf

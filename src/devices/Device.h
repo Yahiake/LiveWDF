@@ -9,6 +9,8 @@
 #include <concepts>
 #include <optional>
 #include <string_view>
+#include <tuple>
+#include <vector>
 
 namespace wdf {
 
@@ -18,7 +20,17 @@ struct Param {
     double fallback;  // used when the part omits an optional parameter
     bool required;
     double Values::*member;
+    bool keep = false;  // a part without it keeps its card's value instead
 };
+
+/// Whether a part picks its polarity; otherwise its card decides it.
+template <class D>
+constexpr bool polarityChoice() {
+    if constexpr (requires { D::polarityChoice; })
+        return D::polarityChoice;
+    else
+        return true;
+}
 
 template <class D>
 concept DeviceDefinition = requires(const typename D::Model& m, const typename D::Values& v) {
@@ -43,6 +55,28 @@ struct DeviceList {
     template <class F>
     static bool visit(std::string_view type, F&& f) {
         return ((type == D::type && (f(D{}), true)) || ...);
+    }
+};
+
+/// A root port's two nodes, positive first.
+using PortPins = std::array<std::string_view, 2>;
+
+/// The engine's nonlinear root devices, in root-port order (ngspice DEVices[]).
+/// Each supplies its `Element`, `rootPorts(element)` and the `active` port
+/// offsets that are Newton unknowns; a kind's place in the list is its
+/// `RootKind`. Passes loop with `forEach` and dispatch a device with `visit`.
+template <class... D>
+struct RootList {
+    template <template <class> class Of>
+    using Lists = std::tuple<std::vector<Of<D>>...>;
+    template <class F>
+    static void forEach(F&& f) {
+        (f(D{}), ...);
+    }
+    template <class F>
+    static void visit(int kind, F&& f) {
+        int i = 0;
+        ((i++ == kind && (f(D{}), true)) || ...);
     }
 };
 

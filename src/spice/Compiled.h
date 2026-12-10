@@ -2,7 +2,10 @@
 
 // Compiled view: ports, offsets, and the circuit-to-port compilation.
 
+#include <array>
 #include <stdexcept>
+#include <string_view>
+#include <tuple>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -25,10 +28,12 @@ struct Port {
     std::vector<double> off;
 };
 
-struct CompiledTube {
-    Port pk, gk, gik;
-    int ip = -1, ik = -1, ig = -1, igi = -1;  // node indices for stamping
-    TriodeModel model;
+/// A root device as the solver sees it: its root ports in definition order.
+template <class D>
+struct CompiledRoot {
+    std::array<Port, std::tuple_size_v<decltype(D::rootPorts(std::declval<typename D::Element>()))>> port;
+    typename D::Model model;
+    std::string name;
 };
 
 struct Compiled {
@@ -52,11 +57,7 @@ struct Compiled {
         std::size_t outputCurrentIndex;
     };
     std::vector<CompiledRmsDetector> rmsDetectors;
-    std::vector<CompiledTube> tri;
-    /// Diodes as compiled ports: each becomes a root port, after the tubes'.
-    std::vector<std::pair<Port, DiodeModel>> diode;
-    /// Controlled resistors as compiled root ports, after the diodes'.
-    std::vector<std::pair<Port, double>> ctrlRes;
+    RootDevices::Lists<CompiledRoot> roots;
     /// High-impedance sense ports, indexed by the controlled resistance moved.
     std::vector<std::pair<size_t, Port>> photoSensePorts;
     std::vector<std::pair<size_t, Port>> vcaSensePorts;
@@ -74,53 +75,6 @@ struct Compiled {
         std::string name;
     };
     std::vector<CompiledVCVS> vcvs;
-    /// Power pentodes: root ports (p, k), (s, k), (g, k).
-    struct CompiledPentode {
-        Port pk, sk, gk;
-        int ip = -1, is = -1, ig = -1, ik = -1;
-        Pentode model;
-        std::string name;
-    };
-    std::vector<CompiledPentode> pent;
-    /// JFETs: two root ports, (drain, source) and (gate, source). The gate port
-    /// carries no current; its voltage still matters to the law and to the
-    /// network's coupling, so it is a real port rather than a folded column.
-    struct CompiledJfet {
-        Port ds, gs;
-        int id = -1, ig = -1, is = -1;
-        JfetModel model;
-        std::string name;
-    };
-    std::vector<CompiledJfet> jfet;
-    /// N-channel MOSFETs: the same two root ports as a JFET, (drain, source)
-    /// and (gate, source). The gate carries no current.
-    struct CompiledMosfet {
-        Port ds, gs;
-        int id = -1, ig = -1, is = -1;
-        MosfetModel model;
-        std::string name;
-    };
-    std::vector<CompiledMosfet> mosfet;
-    /// BJT: three root ports (c,e), (b,e), (e,ground) for Ebers-Moll evaluation.
-    struct CompiledBjt {
-        Port ce, be, e0;
-        int ic = -1, ib = -1, ie = -1;
-        BjtModel model;
-        std::string name;
-        bool validModel = false;
-    };
-    std::vector<CompiledBjt> bjt;
-    /// Op-Amp: three root ports, all referenced to ground:
-    /// (out, 0), (pos, 0), (neg, 0). The output current is the VCVS output;
-    /// the two input ports carry zero current. The real feedback network stays
-    /// in the linear WDF tree, so the closed-loop gain is Rf/Ri rather than a
-    /// precomputed scalar. The supply pins set the output rails only.
-    struct CompiledOpAmp {
-        Port out, pos, neg;
-        OpAmpModel model;
-        std::string name;
-    };
-    std::vector<CompiledOpAmp> opamp;
     /// Magnetically coupled inductors (SPICE `K` directive) and explicit
     /// transformer matrices. An empty `L` uses the equal-`k` K model; a real
     /// transformer carries its full inductance matrix here.
@@ -133,6 +87,11 @@ struct Compiled {
     std::vector<CompiledMutual> mutual;
     // node name -> (representative name or "" for ground, affine potential)
     std::unordered_map<std::string, std::pair<std::string, std::vector<double>>> info;
+
+    template <class D>
+    std::vector<CompiledRoot<D>>& of() { return std::get<std::vector<CompiledRoot<D>>>(roots); }
+    template <class D>
+    const std::vector<CompiledRoot<D>>& of() const { return std::get<std::vector<CompiledRoot<D>>>(roots); }
 
     /// Port voltage of `p` at node voltages `v` (ground and the affine source
     /// offsets included).
@@ -153,8 +112,8 @@ inline bool isAntiParallel(const Port& a, const Port& b) noexcept {
 /// use it to choose the anti-parallel pair law instead of a coupled Newton
 /// block; the branch models may differ.
 inline bool isAntiParallelDiodePair(const Compiled& c, int i0, int i1) noexcept {
-    return isAntiParallel(c.diode[static_cast<size_t>(i0)].first,
-                          c.diode[static_cast<size_t>(i1)].first);
+    const auto& d = c.of<DiodeDevice>();
+    return isAntiParallel(d[static_cast<size_t>(i0)].port[0], d[static_cast<size_t>(i1)].port[0]);
 }
 
 /// Offset of an element whose port is held by ideal sources, at source values `sv`.
@@ -202,7 +161,8 @@ inline Compiled compile(const Circuit& c, const std::vector<double>& /*sourceVal
         const std::string& rep = out.info.at(n).first;
         return rep.empty() ? -1 : out.index.at(rep);
     };
-    auto port = [&](const std::string& a, const std::string& b) -> Port {
+    auto port = [&](std::string_view as, std::string_view bs) -> Port {
+        const std::string a(as), b(bs);
         Port p;
         p.a = slotIndex(a);
         p.b = slotIndex(b);
@@ -229,33 +189,19 @@ inline Compiled compile(const Circuit& c, const std::vector<double>& /*sourceVal
     for (const auto& detector : c.rmsDetectors)
         out.rmsDetectors.push_back({port(detector.input, detector.common),
                                     detector.model, detector.outputCurrentIndex});
-    for (const auto& t : c.tri) {
-        CompiledTube ct;
-        ct.pk = port(t.p, t.k);
-        ct.gk = port(t.g, t.k);
-        ct.gik = port(t.gi, t.k);
-        ct.ip = slotIndex(t.p);
-        ct.ik = slotIndex(t.k);
-        ct.ig = slotIndex(t.g);
-        ct.igi = slotIndex(t.gi);
-        ct.model = t.model;
-        out.tri.push_back(std::move(ct));
-    }
-    for (const auto& d : c.diode)
-        out.diode.emplace_back(port(d.a, d.b), d.model);
-    for (const auto& cr : c.ctrlRes) {
+    for (size_t i = 0; i < c.ctrlRes.size(); ++i) {
+        const auto& cr = c.ctrlRes[i];
         if (cr.photo)
-            out.photoSensePorts.emplace_back(out.ctrlRes.size(),
+            out.photoSensePorts.emplace_back(i,
                                              port(cr.photo->sensePos, cr.photo->senseNeg));
         if (cr.vca)
-            out.vcaSensePorts.emplace_back(out.ctrlRes.size(),
+            out.vcaSensePorts.emplace_back(i,
                                             port(cr.vca->control, cr.vca->reference));
         if (cr.ota)
-            out.otaSensePorts.emplace_back(out.ctrlRes.size(),
+            out.otaSensePorts.emplace_back(i,
                                             port(cr.ota->bias, cr.ota->biasDiode));
         out.otaCurrentLaw.push_back(cr.ota.has_value());
         out.dbx200Crossover.push_back(cr.dbx200Crossover);
-        out.ctrlRes.emplace_back(port(cr.a, cr.b), cr.initialOhms);
     }
     for (const auto& bias : c.dbx200Biases)
         out.dbx200BiasPorts.push_back({bias.pnp, bias.npn, port(bias.ni, bias.pi)});
@@ -270,41 +216,21 @@ inline Compiled compile(const Circuit& c, const std::vector<double>& /*sourceVal
         cv.name = v.name;
         out.vcvs.push_back(std::move(cv));
     }
-    for (const auto& pt : c.pent) {
-        Compiled::CompiledPentode cp;
-        cp.pk = port(pt.p, pt.k);
-        cp.sk = port(pt.s, pt.k);
-        cp.gk = port(pt.g, pt.k);
-        cp.ip = slotIndex(pt.p);
-        cp.is = slotIndex(pt.s);
-        cp.ig = slotIndex(pt.g);
-        cp.ik = slotIndex(pt.k);
-        cp.model = pt.model;
-        cp.name = pt.name;
-        out.pent.push_back(std::move(cp));
-    }
-    for (const auto& j : c.jfet) {
-        Compiled::CompiledJfet cj;
-        cj.ds = port(j.d, j.s);
-        cj.gs = port(j.g, j.s);
-        cj.id = slotIndex(j.d);
-        cj.ig = slotIndex(j.g);
-        cj.is = slotIndex(j.s);
-        cj.model = j.model;
-        cj.name = j.name;
-        out.jfet.push_back(std::move(cj));
-    }
-    for (const auto& m : c.mosfet) {
-        Compiled::CompiledMosfet cm;
-        cm.ds = port(m.d, m.s);
-        cm.gs = port(m.g, m.s);
-        cm.id = slotIndex(m.d);
-        cm.ig = slotIndex(m.g);
-        cm.is = slotIndex(m.s);
-        cm.model = m.model;
-        cm.name = m.name;
-        out.mosfet.push_back(std::move(cm));
-    }
+    RootDevices::forEach([&]<class D>(D) {
+        for (const auto& e : c.of<D>()) {
+            auto model = [&] {
+                if constexpr (requires { D::model(e); })
+                    return D::model(e);
+                else
+                    return e.model;
+            };
+            CompiledRoot<D> r{{}, model(), e.name};
+            const auto pins = D::rootPorts(e);
+            for (size_t q = 0; q < pins.size(); ++q)
+                r.port[q] = port(pins[q][0], pins[q][1]);
+            out.of<D>().push_back(std::move(r));
+        }
+    });
 
     auto equalCi = [](const std::string& a, const std::string& b) {
         if (a.size() != b.size())
@@ -315,29 +241,6 @@ inline Compiled compile(const Circuit& c, const std::vector<double>& /*sourceVal
                 return false;
         return true;
     };
-    for (const auto& b : c.bjt) {
-        Compiled::CompiledBjt cb;
-        cb.ce = port(b.c, b.e);
-        cb.be = port(b.b, b.e);
-        cb.e0 = port(b.e, "0");  // emitter to ground: independent third voltage variable
-        cb.ic = slotIndex(b.c);
-        cb.ib = slotIndex(b.b);
-        cb.ie = slotIndex(b.e);
-        cb.model = b.model;
-        cb.name = b.name;
-        cb.validModel = cb.model.valid();
-        out.bjt.push_back(std::move(cb));
-    }
-    for (const auto& o : c.opamp) {
-        Compiled::CompiledOpAmp co;
-        const std::string ref = "0";
-        co.out = port(o.out, ref);
-        co.pos = port(o.pos, ref);
-        co.neg = port(o.neg, ref);
-        co.model = o.model;
-        co.name = o.name;
-        out.opamp.push_back(std::move(co));
-    }
     for (const auto& m : c.mutual) {
         Compiled::CompiledMutual cm;
         cm.name = m.name;

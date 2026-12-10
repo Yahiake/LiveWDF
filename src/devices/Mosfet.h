@@ -75,12 +75,28 @@ using MosfetEvaluation = MosfetModel::Evaluation;
 using MosfetGroupSolution = MosfetModel::GroupSolution;
 using MosfetRootSet = MosfetModel::RootSet;
 
+/// One n-channel MOSFET (`M1 drain gate source model`). The paper's device is
+/// three-terminal and the gate carries no current, so this is the intrinsic
+/// two-port root device: (drain, source) and (gate, source). No model-card
+/// parasitics are invented or added here. A SPICE bulk terminal may be supplied
+/// only when it is tied to the source, because the body effect is outside this
+/// model.
+struct Mosfet {
+    std::string d, g, s;
+    MosfetModel model;
+    std::string name;
+};
+
 struct MosfetDevice {
     static constexpr std::string_view type = "mosfet", cardKey = "preset", defaultCard = "";
     static constexpr std::array<std::string_view, 3> pins{"drain", "gate", "source"};
     // The law has no body effect, so a bulk pin must sit on the source.
     static constexpr std::array<std::pair<std::string_view, int>, 1> tiedPins{{{"bulk", 2}}};
     using Model = MosfetModel;
+    using Element = Mosfet;
+    static std::array<PortPins, 2> rootPorts(const Mosfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static std::array<std::string_view, 3> nodes(const Mosfet& e) { return {e.d, e.g, e.s}; }
+    static constexpr std::array active{0, 1};
     using Values = MosfetParams;
     static constexpr Param<Values> params[] = {
         {"k", "K", "A/V^2", 0.0, true, &Values::K},
@@ -92,7 +108,7 @@ struct MosfetDevice {
     // NMOS(...)`, Level 1 with K = KP*W/L.
     struct Spice {
         static constexpr char letter = 'M';
-        static constexpr std::string_view modelType = "nmos";
+        static constexpr std::array<std::string_view, 2> modelTypes{"nmos", "pmos"};
         struct Card { double level, kp, vto, lambda, w, l; };
         static constexpr Param<Card> params[] = {
             {"level", "Level", "", 1.0, false, &Card::level},
@@ -103,11 +119,14 @@ struct MosfetDevice {
             {"l", "L", "m", 1.0, false, &Card::l},
         };
         static constexpr std::array<std::string_view, 2> instanceParams{"w", "l"};
-        static Model model(const Card& c) {
+        static Model model(const Card& c, bool pChannel) {
             if (c.level != 1.0)
-                throw std::runtime_error("NMOS LEVEL=" + std::to_string(c.level) +
+                throw std::runtime_error("MOS LEVEL=" + std::to_string(c.level) +
                                          ": this engine implements Level 1 only");
-            return Model::fromSpice(c.kp, c.vto, c.lambda, c.w, c.l);
+            return Model::fromSpice(c.kp, c.vto, c.lambda, c.w, c.l, pChannel);
+        }
+        static constexpr Card card(const Model& m) {
+            return {1.0, m.p.K, m.p.pChannel ? -m.p.Vth : m.p.Vth, m.p.lambda, 1.0, 1.0};
         }
     };
 
