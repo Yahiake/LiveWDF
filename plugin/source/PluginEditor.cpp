@@ -31,6 +31,10 @@ int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
+int switchTextWidth(const juce::String& text) {
+    return juce::roundToInt(juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(Ui::bodyFont), text));
+}
+
 /// A switch that chooses between named positions: every position on show with the playing one lit, or the
 /// dropdown when they do not fit the width it is given.
 class SwitchSelector : public juce::Component {
@@ -61,17 +65,17 @@ public:
         addChildComponent(box_);
     }
 
-    int captionWidth() const { return textWidth(caption_.getText()) + caption_.getBorderSize().getLeftAndRight() + Ui::gap; }
+    int captionWidth() const { return switchTextWidth(caption_.getText()) + caption_.getBorderSize().getLeftAndRight() + Ui::gap; }
     int preferredWidth() const {
         int width = captionWidth();
         for (const auto* segment : segments_)
-            width += textWidth(segment->getButtonText()) + 2 * Ui::gutter + Ui::gap;
+            width += switchTextWidth(segment->getButtonText()) + 2 * Ui::gutter + Ui::gap;
         return width;
     }
     int dropdownWidth() const {
         int widest = 0;
         for (const auto* segment : segments_)
-            widest = juce::jmax(widest, textWidth(segment->getButtonText()));
+            widest = juce::jmax(widest, switchTextWidth(segment->getButtonText()));
         return captionWidth() + widest + 2 * Ui::gutter + Ui::deviceButton;
     }
 
@@ -90,10 +94,6 @@ public:
     }
 
 private:
-    static int textWidth(const juce::String& text) {
-        return juce::roundToInt(juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(Ui::bodyFont), text));
-    }
-
     juce::Label caption_;
     juce::OwnedArray<juce::TextButton> segments_;
     juce::ComboBox box_;
@@ -669,6 +669,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
                               static_cast<juce::Component*>(&loadFileBtn_),
                               static_cast<juce::Component*>(&titleLabel_)})
             control->setVisible(false);
+    } else {
+        switchStripViewport_.setViewedComponent(&switchStrip_, false);
+        switchStripViewport_.setScrollBarsShown(true, false);
+        addChildComponent(switchStripViewport_);
     }
     if (compactLayout || LiveWDFPluginProcessor::phoneSettings)
         for (auto* control : std::initializer_list<juce::Component*>{&inputRoute_, &oversamplingCombo_, &stereoBtn_, &solveQualityCombo_})
@@ -868,7 +872,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             dynamicToggleAttachments_.push_back(std::make_unique<ButtonAttachment>(
                 processor_.getAPVTS(), circuit().potParameterId(static_cast<int>(i)), *button));
             button->onStateChange();
-            (compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this)).addAndMakeVisible(*button);
+            (compactLayout ? mobileControls_ : switchStrip_).addAndMakeVisible(*button);
             dynamicSwitchButtons_.push_back(std::move(button));
             continue;
         }
@@ -922,7 +926,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     // them: the processor owns the state and writes every member's controlled
     // resistors, so the drawing, the document and the sound agree.
     const auto switchGroups = circuit().getSwitchGroups();
-    for (size_t i = 0; i < switchGroups.size() && i < static_cast<size_t>(kMaxDynamicSwitches); ++i) {
+    for (size_t i = 0; i < switchGroups.size(); ++i) {
         const int groupIndex = static_cast<int>(i);
         const int throws = circuit().getSwitchGroupThrowCount(groupIndex);
         const auto part = std::ranges::find(doc.components, switchGroups[i].members.front().id, &wdf::SchematicComponent::id);
@@ -931,7 +935,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
             ? part->properties.at("display") : switchGroups[i].name).toUpperCase());
         const auto steps = juce::StringArray::fromTokens(
             part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", "");
-        auto& parent = compactLayout ? mobileControls_ : static_cast<juce::Component&>(*this);
+        auto& parent = compactLayout ? mobileControls_ : switchStrip_;
         // Named positions that are a choice, not an on/off, are all shown at once.
         if (throws > 2 || (steps.size() == 2 && steps != juce::StringArray{"Off", "On"})) {
             juce::StringArray positions = steps;
@@ -1364,6 +1368,7 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
     if (chain::rig) {
         browser_->favouritesKey = chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id;
+        browser_->renamed = &LiveWDFPluginProcessor::mergedCircuitName;
         browser_->accepts = [this, &slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension().toStdString();
             return chain::offers(slot, name) && (!chain::experimental(name)
@@ -1900,14 +1905,15 @@ void LiveWDFPluginEditor::resized() {
 
     // 4. Dynamic Switch Strip, directly above the knobs.
     if (!dynamicSwitchButtons_.empty()) {
-        // Every position stays on show: the strip wraps into rows, and only a selector wider than a whole row
-        // becomes a dropdown.
-        const int available = bounds.getWidth() - 24;
-        const int toggleWidth = juce::jmin(160, available / static_cast<int>(dynamicSwitchButtons_.size()));
+        // Every position stays on show: the strip wraps into rows, scrolls past three of them, and only a selector
+        // wider than a whole row becomes a dropdown.
+        const int available = bounds.getWidth() - 24 - switchStripViewport_.getScrollBarThickness();
+        const int share = juce::jmin(160, available / static_cast<int>(dynamicSwitchButtons_.size()));
         std::vector<int> widths, rowOf, rowWidths{0};
         for (const auto& control : dynamicSwitchButtons_) {
             const auto* selector = dynamic_cast<const SwitchSelector*>(control.get());
-            const int width = selector == nullptr ? toggleWidth
+            const int width = selector == nullptr
+                ? juce::jmin(available, juce::jmax(share, switchTextWidth(static_cast<const juce::Button&>(*control).getButtonText()) + 2 * Ui::gutter))
                 : selector->preferredWidth() <= available ? selector->preferredWidth()
                 : juce::jmin(selector->dropdownWidth(), available);
             if (rowWidths.back() > 0 && rowWidths.back() + width > available)
@@ -1916,17 +1922,19 @@ void LiveWDFPluginEditor::resized() {
             widths.push_back(width);
             rowOf.push_back(static_cast<int>(rowWidths.size()) - 1);
         }
-        switchStripRows_ = static_cast<int>(rowWidths.size());
-        const auto switchStrip = bounds.removeFromBottom(36 * switchStripRows_).reduced(12, 0);
+        switchStripRows_ = juce::jmin(3, static_cast<int>(rowWidths.size()));
+        switchStripViewport_.setBounds(bounds.removeFromBottom(36 * switchStripRows_).reduced(12, 0));
+        switchStrip_.setSize(available, 36 * static_cast<int>(rowWidths.size()));
         std::vector<int> x;
         for (const int rowWidth : rowWidths)
-            x.push_back(switchStrip.getX() + (available - rowWidth) / 2);
+            x.push_back((available - rowWidth) / 2);
         for (size_t i = 0; i < widths.size(); ++i) {
             const auto row = static_cast<size_t>(rowOf[i]);
-            dynamicSwitchButtons_[i]->setBounds(juce::Rectangle<int>(x[row], switchStrip.getY() + 36 * rowOf[i], widths[i], 36).reduced(0, 2));
+            dynamicSwitchButtons_[i]->setBounds(juce::Rectangle<int>(x[row], 36 * rowOf[i], widths[i], 36).reduced(0, 2));
             x[row] += widths[i];
         }
     }
+    switchStripViewport_.setVisible(!compactLayout && !dynamicSwitchButtons_.empty());
 
     // 5. Central schematic (shared editor canvas, remaining space)
     schematicCanvas_.setBounds(bounds.reduced(4));
