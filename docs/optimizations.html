@@ -152,9 +152,6 @@
         <tr><th scope="row">Falls back to</th><td>The full set of tubes when the guards do not hold.</td></tr>
       </table></div>
 
-      <h3>Shared columns</h3>
-      <p>Parts wired in parallel inject the same column into the network. The solver then solves for their summed current once and splits it, instead of carrying each as a separate unknown. Not measured on its own; exact.</p>
-
       <h3>Knob moves without rebuilding</h3>
       <p>A knob ramps over 15 ms, updated every eight samples, and lands exactly on its end value. A pot move only changes a few conductances, so instead of rebuilding the network the engine applies a small prepared correction from storage made at load. The capacitor and delay states carry straight through, and the circuit's blocks follow the moving pot instead of falling back to the joint solve.</p>
       <div class="facts-wrap"><table class="facts">
@@ -538,6 +535,7 @@
         <li><strong>A stall break</strong> in powered Preview solves. On the SLO-100 lead it handed back a bad answer, samples got rejected and the amp restarted from its resting point with a thump.</li>
         <li><strong>Keeping a block's answer on a near miss, per circuit.</strong> It gave the EVH and ENGL a lot of headroom but was a per-circuit switch. Removed, brought back when the ENGL dimed at +12 dB overran (2.75 against 62.97 M instructions), and removed for good once repairs bounded the exact route: 5.28 M on the ENGL and 19.66 M on the EVH, against 2.33 and 18.81 with the shortcut. A more exact, simpler path was worth that headroom.</li>
         <li><strong>One 6L6GC table everywhere.</strong> Merged, then reverted the same day for the deadline misses shown above.</li>
+        <li><strong>Shared columns and the triode domain transfer</strong>: parallel parts solved as one summed current, and packed plate and grid rows for the triode domain choice. With either off all 10 renders of the 2026-12-10 path audit were bit-identical and CPU did not rise.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>
     </section>
