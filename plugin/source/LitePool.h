@@ -19,6 +19,21 @@ struct PoolRender {
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error);
 
+// One render of `samples` through a document (Full, Preview, settled) at a row of knob positions, one per id.
+struct RenderJob {
+    const wdf::LiveWDFDocument* document;
+    std::vector<double> row;
+    const float* in;
+    float* out;
+};
+bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
+                const std::atomic<bool>& cancel);
+
+// prepareLite's dynamics devices (LiteFitDynamics.cpp)
+Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const std::vector<float>& signal, int threads,
+                           bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                           const std::function<void(const std::string&)>& log);
+
 // prepareLite for the bench: callTimers as above, and the fit's log
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log);
