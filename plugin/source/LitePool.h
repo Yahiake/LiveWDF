@@ -15,9 +15,10 @@ struct PoolRender {
     std::vector<std::int64_t> starts;
     std::string dead;  // controls with no effect, dropped
 };
-// callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them
+// callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; only: render just the
+// direct fit's training pieces at its length
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
-                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error);
+                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error, const Setting* only = nullptr);
 
 // prepareLite for the bench: callTimers as above, and the fit's log
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,

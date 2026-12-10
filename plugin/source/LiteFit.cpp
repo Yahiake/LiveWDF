@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <random>
@@ -1460,7 +1461,8 @@ public:
     }
 
     // lowVolumeRows: the recipe's Adam stage weighs pieces with knob 0 below 0.05 down
-    Batch batch(const Pool& pool, std::vector<int> pieces, int samples, int leadIn, bool lowVolumeRows) {
+    // memo: targets of pieces already prepared at these samples and lead-in, reused and added to
+    Batch batch(const Pool& pool, std::vector<int> pieces, int samples, int leadIn, bool lowVolumeRows, std::map<int, Target>* memo = nullptr) {
         Batch b;
         b.pieces = std::move(pieces);
         b.samples = samples;
@@ -1470,6 +1472,10 @@ public:
         b.targets.resize(b.pieces.size());
         parallel(P, [&](Work& w, size_t, int i) {
             Target& T = b.targets[static_cast<size_t>(i)];
+            if (const auto hit = memo ? memo->find(b.pieces[static_cast<size_t>(i)]) : std::map<int, Target>::iterator{}; memo && hit != memo->end()) {
+                T = hit->second;
+                return;
+            }
             const float* y = scored(pool, b, static_cast<size_t>(i));
             T.gate.resize(static_cast<size_t>(nch) * chunk);
             for (auto* v : {&T.power, &T.mean, &T.gatedPower, &T.levelDb})
@@ -1516,6 +1522,8 @@ public:
                 }
             }
         });
+        for (size_t i = 0; memo && i < b.pieces.size(); i++)
+            memo->emplace(b.pieces[i], b.targets[i]);
         const int R = P * nch;
         double frames = 0, kurt = 0, on = 0;
         for (const auto& T : b.targets)
@@ -1898,6 +1906,40 @@ double melPercent(Stft& stft, const float* full, const float* lite) {
     return 50 * (kept[(kept.size() - 1) / 2] + kept[kept.size() / 2]);
 }
 
+// poolfit POOL_FLATTEN: per 6 dB bin of input level, at most 200 pieces kept, the rest held out; every piece's input level
+struct Flat {
+    std::vector<int> kept, heldOut;
+    std::vector<double> level;
+};
+Flat flatten(const Pool& pool) {
+    const int P = pool.pieces();
+    Flat f;
+    std::vector<int> bin(static_cast<size_t>(P));
+    f.level.resize(static_cast<size_t>(P));
+    for (int i = 0; i < P; i++) {
+        const float* x = pool.input.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.length) + skip;
+        const int n = pool.length - skip;
+        double sum = 0, sq = 0;
+        for (int t = 0; t < n; t++)
+            sum += x[t];
+        const double mean = sum / n;
+        for (int t = 0; t < n; t++)
+            sq += (x[t] - mean) * (x[t] - mean);
+        const double db = f.level[static_cast<size_t>(i)] = 20 * std::log10(std::sqrt(sq / (n - 1)) + 1e-9);
+        bin[static_cast<size_t>(i)] = std::clamp(static_cast<int>(std::floor((db + 66) / 6)), 0, 10);
+    }
+    for (int b = 0; b <= 10; b++) {
+        std::vector<int> members;
+        for (int i = 0; i < P; i++)
+            if (bin[static_cast<size_t>(i)] == b)
+                members.push_back(i);
+        const auto perm = randperm(static_cast<int>(members.size()), 5);
+        for (size_t i = 0; i < perm.size(); i++)
+            (i < flattenPerBin ? f.kept : f.heldOut).push_back(members[static_cast<size_t>(perm[i])]);
+    }
+    return f;
+}
+
 }  // namespace
 
 #ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
@@ -2126,6 +2168,26 @@ std::string Model::profileJson(double fullScaleVolts) const {
         }) : std::string()) + "}\n";
 }
 
+Setting setting(Kind kind) {
+    Setting s = kind == Kind::preamp ? Setting{512, 160, 1000} : Setting{256, 160, 1000};
+    if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
+        s = {};
+        std::sscanf(direct, "%d,%d,%d,%d,%d", &s.pieces, &s.iterations, &s.adam, &s.pool, &s.length);
+    }
+    return s;
+}
+
+std::vector<int> trainingPieces(const Pool& pool, int count) {
+    const Flat flat = flatten(pool);
+    auto byLevel = flat.kept;
+    std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return flat.level[static_cast<size_t>(a)] < flat.level[static_cast<size_t>(b)]; });
+    const int K = static_cast<int>(byLevel.size()), n = std::min(count, K);
+    std::vector<int> list;
+    for (int i = 0; i < n; i++)
+        list.push_back(byLevel[static_cast<size_t>(i * K / n)]);
+    return list;
+}
+
 double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const std::vector<int>& pieces, int samples, int leadIn,
                        std::vector<double>* gradient, int threads) {
     Kernel kernel(threads, nullptr, recipe(kind));
@@ -2258,30 +2320,15 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             return result;
         }
 
-        // poolfit POOL_FLATTEN: per 6 dB bin of input level, at most 200 pieces
-        std::vector<int> bin(static_cast<size_t>(P));
-        std::vector<double> level(static_cast<size_t>(P));
-        for (int i = 0; i < P; i++) {
-            const float* x = pool.input.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.length) + skip;
-            const int n = pool.length - skip;
-            double sum = 0, sq = 0;
-            for (int t = 0; t < n; t++)
-                sum += x[t];
-            const double mean = sum / n;
-            for (int t = 0; t < n; t++)
-                sq += (x[t] - mean) * (x[t] - mean);
-            const double db = level[static_cast<size_t>(i)] = 20 * std::log10(std::sqrt(sq / (n - 1)) + 1e-9);
-            bin[static_cast<size_t>(i)] = std::clamp(static_cast<int>(std::floor((db + 66) / 6)), 0, 10);
-        }
-        std::vector<int> kept, heldOut;
-        for (int b = 0; b <= 10; b++) {
-            std::vector<int> members;
+        const Flat flat = flatten(pool);
+        const Setting set = r.lbfgsPieces ? setting(kind) : Setting{};
+        // the direct fit trains on its list alone: Adam and the polarity draw from it, the held-out mel scores the rest
+        std::vector<int> kept = set.pieces ? trainingPieces(pool, set.pool) : flat.kept, heldOut = flat.heldOut;
+        if (set.pieces) {
+            heldOut.clear();
             for (int i = 0; i < P; i++)
-                if (bin[static_cast<size_t>(i)] == b)
-                    members.push_back(i);
-            const auto perm = randperm(static_cast<int>(members.size()), 5);
-            for (size_t i = 0; i < perm.size(); i++)
-                (i < flattenPerBin ? kept : heldOut).push_back(members[static_cast<size_t>(perm[i])]);
+                if (std::find(kept.begin(), kept.end(), i) == kept.end())
+                    heldOut.push_back(i);
         }
         const int K = static_cast<int>(kept.size());
         log("flatten: kept " + std::to_string(K) + " of " + std::to_string(P));
@@ -2302,18 +2349,13 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         };
         stage("pool view, flatten", 0, 0);
 
-        // experiment (directfit.py): LIVEWDF_LITE_DIRECT="pieces,iterations" fits whole pieces picked evenly over input level by
-        // L-BFGS alone, untied from the start, no Adam: nothing random
-        int directPieces = 0, directIterations = 0, directAdam = 0;  // a third number: Adam steps after the L-BFGS
-        if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"))
-            std::sscanf(direct, "%d,%d,%d", &directPieces, &directIterations, &directAdam);
+        // directfit.py: whole pieces picked evenly over input level, L-BFGS untied from the start, then Adam on the list
+        const int directPieces = set.pieces, directIterations = set.iterations, directAdam = set.adam;
         if (r.lbfgsPieces) {
             std::vector<int> pieces;
             if (directPieces) {
-                auto byLevel = kept;
-                std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return level[static_cast<size_t>(a)] < level[static_cast<size_t>(b)]; });
-                for (int i = 0; i < directPieces; i++)
-                    pieces.push_back(byLevel[static_cast<size_t>(i * K / directPieces)]);
+                for (int i = 0, n = std::min(directPieces, K); i < n; i++)
+                    pieces.push_back(kept[static_cast<size_t>(i * K / n)]);
                 model.tied = false;
             }
             for (const int i : randperm(K, 0))
@@ -2490,10 +2532,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             });
             report("L-BFGS", (1.25 * r.lbfgsIterations - evaluations) * r.lbfgsPieces * chunk);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * (directPieces ? 2 * chunk : chunk), lbfgsLoss);
-            if (directPieces)
-                log("direct fit loss on the whole pieces " + number(kernel.evaluate(model, pool, kernel.batch(pool, pieces, pool.length, skip, true), nullptr)));
             polarityCheck();
-            stage("whole-piece loss, polarity", 0, 0);
             for (size_t l = 0; l < model.pattern.size(); l++)
                 for (size_t c = 1; model.tied && model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
                     std::copy_n(model.theta.begin() + model.layer[l].taps, kernelSize, model.theta.begin() + model.layer[l].taps + static_cast<std::ptrdiff_t>(c * kernelSize));
@@ -2504,6 +2543,8 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         std::mt19937 generator(7);
         Vec m1(model.theta.size(), 0.0), m2(model.theta.size(), 0.0), g;
         double adamLoss = 0, batchSeconds = 0;
+        std::map<int, Target> prepared;  // a short list's targets, each piece prepared once
+        const int length = std::min(set.length, pool.length);
         const int steps = directPieces ? directAdam : adamSteps;
         for (int step = 0; step < steps; step++) {
             const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / steps)));
@@ -2511,7 +2552,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             for (int i = 0; i < adamBatch; i++)
                 pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
             const auto batchBegan = Clock::now();
-            const Batch batch = kernel.batch(pool, pick, pool.length, skip, true);
+            const Batch batch = kernel.batch(pool, pick, length, skip, true, set.pieces && K <= 512 ? &prepared : nullptr);
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
             adamLoss = kernel.evaluate(model, pool, batch, &g);
             const double c1 = 1 - std::pow(.9, step + 1), c2 = std::sqrt(1 - std::pow(.999, step + 1));

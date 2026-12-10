@@ -51,6 +51,16 @@ struct Pool {
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
 
+// The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length]" over it: L-BFGS pieces and
+// iterations, Adam steps, then the list both train on (pool pieces spread over input level) and the samples of each piece used.
+struct Setting {
+    int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768;
+};
+Setting setting(Kind kind);
+// The pool pieces a direct fit trains on: `count` of them spread evenly over input level, from the input alone, so the same
+// pieces for every device; Prepare Lite renders only these.
+std::vector<int> trainingPieces(const Pool& pool, int count);
+
 // The fitted profile; start is the shipped profile a power fit continues from. Empty profile when cancelled.
 Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& log = {});

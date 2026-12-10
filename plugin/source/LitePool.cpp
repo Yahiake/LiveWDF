@@ -130,7 +130,7 @@ struct PoolWorker {
 };
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
-                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error) {
+                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const Setting* only) {
     wdf::LiveWDFDocument doc = document;
     doc.powerAmpProfile.clear();
     doc.profileSections.clear();
@@ -139,7 +139,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     const size_t n = static_cast<size_t>(pieces);
     const int renders = section == Section::power ? 2 : 1;
     std::atomic<size_t> finished{0};
-    const size_t jobs = static_cast<size_t>(renders) * (n + 1 + 2 * all.size());
+    size_t jobs = static_cast<size_t>(renders) * (n + 1 + 2 * all.size());
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
     // each worker takes the next piece until none is left; false if any failed or the fit was cancelled
     const auto onWorkers = [&](size_t count, const auto& job) {
@@ -281,8 +281,26 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         at = startRng.integers(0, std::ssize(signal) - piece);
         x.insert(x.end(), signal.begin() + at, signal.begin() + at + piece);
     }
+    int length = piece;
+    if (only && section != Section::power) {  // only the pieces the fit trains on, each its last `length` samples
+        const Setting& set = *only;
+        Pool inputs;
+        inputs.input = std::move(x);
+        length = std::min(set.length, piece);
+        std::vector<std::vector<double>> listed;
+        std::vector<std::int64_t> starts;
+        for (const int i : trainingPieces(inputs, set.pool)) {
+            const auto at = inputs.input.begin() + static_cast<std::ptrdiff_t>(i) * piece;
+            x.insert(x.end(), at + piece - length, at + piece);
+            listed.push_back(positions[static_cast<size_t>(i)]);
+            starts.push_back(result.starts[static_cast<size_t>(i)] + piece - length);
+        }
+        jobs -= n - listed.size();
+        positions = std::move(listed);
+        result.starts = std::move(starts);
+    }
     std::vector<float> y;
-    if ((section == Section::power && !start(0.f)) || !render(positions, x, y, piece))
+    if ((section == Section::power && !start(0.f)) || !render(positions, x, y, length))
         return false;
     if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
         x = std::move(y);
@@ -317,6 +335,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     for (const auto& row : positions)
         for (const size_t j : columns)
             result.pool.positions.push_back(static_cast<float>(row[j]));
+    result.pool.length = length;
     result.pool.input = std::move(x);
     result.pool.target = std::move(y);
     result.pool.fullScaleVolts = section == Section::device ? 0 : doc.outputFullScaleVolts();
@@ -432,8 +451,9 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return stream.good();
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
-    } else if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
-                           result.message)) {
+    } else if (const Setting set = setting(kind->second);
+               !renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+                           result.message, &set)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
     } else if (cached) {
