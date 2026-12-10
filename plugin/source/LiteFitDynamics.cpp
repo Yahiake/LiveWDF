@@ -67,6 +67,7 @@ std::vector<float> tones(std::initializer_list<std::pair<double, double>> amplit
 
 struct Trace {
     double rest, steady, low, rise, fall;
+    bool fresh;  // the loud burst found the control at rest: a long release still under way makes its rise mean nothing
 };
 }  // namespace
 
@@ -247,8 +248,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<Trace> measured;
     for (size_t trace = 0; trace < 1 + 5 * knobs.size(); ++trace) {
         const float* c = traces.data() + trace * length;
-        Trace t{median({c + marks[0] + 4800, c + marks[1]}), median({c + marks[4] - 4800, c + marks[4]}), median({c + marks[6] - 4800, c + marks[6]}), 0, 0};
+        Trace t{median({c + marks[0] + 4800, c + marks[1]}), median({c + marks[4] - 4800, c + marks[4]}), median({c + marks[6] - 4800, c + marks[6]}), 0, 0, false};
         const double span = t.steady - t.rest;
+        t.fresh = std::abs(c[marks[3] - 1] - t.rest) < .1 * std::abs(span);
         for (int i = marks[3]; std::abs(span) > 1e-6 && i < marks[4] && t.rise <= 0; ++i)
             t.rise = (c[i] - t.rest) / span > .63 ? std::max(1, i - marks[3]) / double(rate) : 0;
         // the fall from where the control leaves its level, so a gate's hold does not read as release
@@ -276,7 +278,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const bool moves = std::min(std::abs(a.steady - a.rest), std::abs(b.steady - b.rest)) > .05 * swing;
         const auto lg = [&](double u, double v) { return moves ? std::abs(std::log(std::max(u, 2e-5) / std::max(v, 2e-5))) : 0.; };
         // a knob the pool leaves at its default can only set times, from the bursts
-        const std::array<double, lawCount + 1> s{lg(a.rise, b.rise), lg(a.fall, b.fall), pooled * std::abs(a.steady - b.steady) / swing * 2,
+        const std::array<double, lawCount + 1> s{a.fresh && b.fresh ? lg(a.rise, b.rise) : 0, lg(a.fall, b.fall), pooled * std::abs(a.steady - b.steady) / swing * 2,
                                                  pooled * std::abs((a.low - a.rest) - (b.low - b.rest) - (a.steady - b.steady)) / swing * 2,
                                                  pooled * std::abs(a.rest - b.rest) / swing * 4};
         scored.emplace_back(carried, -std::ranges::max(s), q, s);
