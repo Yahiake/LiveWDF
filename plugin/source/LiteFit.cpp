@@ -794,6 +794,18 @@ struct Acc {
         std::fill(std::begin(gog), std::end(gog), 0);
         std::fill(std::begin(gbr), std::end(gbr), 0);
     }
+    void add(const Acc& o) {
+        for (size_t i = 0; i < g.size(); i++)
+            g[i] += o.g[i];
+        for (int i = 0; i < 4; i++)
+            gctl[i] += o.gctl[i];
+        for (int l = 0; l < maxLayers; l++) {
+            gog[l] += o.gog[l];
+            gbr[l] += o.gbr[l];
+            for (int i = 0; i < clipValues; i++)
+                gp[l][i] += o.gp[l][i];
+        }
+    }
 };
 
 struct Pack {
@@ -1402,47 +1414,73 @@ void sharedChain(const Shared& s, Acc& acc) {
 // fastfit.spectral_seed's loss: the small-signal response (fastfit.response_db: biquads and levels at the piece's knobs, every
 // clip as its input gain) per piece and seed band against the piece's transferDb; the gradient reaches the filters, the knob
 // mappings and curves, the levels and the last output gain
-double seedLoss(const Model& m, const Recipe& r, const Pool& pool, const std::vector<int>& pieces, const std::vector<double>& target, std::vector<double>* gradient) {
+double seedLoss(const Model& m, const Recipe& r, const Pool& pool, const std::vector<int>& pieces, const std::vector<double>& target, std::vector<double>* gradient,
+                int threads) {
     const Shared s = derive(m, r);
+    const double n = static_cast<double>(target.size()), k10 = 10 / ln10;
+    constexpr size_t block = 16;  // pieces per partial sum, added up in block order: the same bits on any thread count
+    const size_t blocks = (pieces.size() + block - 1) / block;
+    std::vector<Acc> accs(blocks);
+    std::vector<double> losses(blocks);
+    std::atomic<size_t> next{0};
+    const auto work = [&] {
+        for (size_t k; (k = next++) < blocks;) {
+            Acc& acc = accs[k];
+            acc.reset(m.theta.size());
+            double& loss = losses[k];
+            for (size_t i = k * block; i < std::min(pieces.size(), (k + 1) * block); i++) {
+                Lane ln{};
+                deriveLane(ln, s, pool.positions.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(s.nk));
+                for (int b = 0; b < seedBands; b++) {
+                    const double w = 2 * pi * seedEdge(b + .5) / sampleRate;
+                    const std::complex<double> z[3] = {1.0, std::polar(1.0, -w), std::polar(1.0, -2 * w)};
+                    const auto num = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return c[0] + c[1] * z[1] + c[2] * z[2]; };
+                    const auto den = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return 1.0 + c[3] * z[1] + c[4] * z[2]; };
+                    double db = 0;
+                    for (int l = 0; l < s.L; l++) {
+                        const int mode = m.pattern[static_cast<size_t>(l)];
+                        if (mode == biquad) {
+                            for (int sec = 0; sec < sections; sec++)
+                                db += k10 * std::log(std::norm(num(l, sec)) / std::norm(den(l, sec)));
+                            db += 2 * k10 * std::log(ln.lev[l]);
+                        }
+                        db += 2 * k10 * std::log(s.og[l] * (mode == clip ? s.p[l][0] : 1));
+                    }
+                    const double e = db - target[i * seedBands + static_cast<size_t>(b)], g = 2 * e / n;
+                    loss += e * e / n;
+                    for (int l = 0; gradient && l < s.L; l++)
+                        if (m.pattern[static_cast<size_t>(l)] == biquad) {
+                            for (int sec = 0; sec < sections; sec++) {
+                                const auto N = num(l, sec), D = den(l, sec);
+                                for (int j = 0; j < 3; j++)
+                                    ln.gcoef[l][sec][j] += g * 2 * k10 * std::real(std::conj(N) * z[j]) / std::norm(N);
+                                for (int j = 1; j < 3; j++)
+                                    ln.gcoef[l][sec][2 + j] -= g * 2 * k10 * std::real(std::conj(D) * z[j]) / std::norm(D);
+                            }
+                            ln.glev[l] += g * 2 * k10 / ln.lev[l];
+                        }
+                    acc.gog[s.L - 1] += g * 2 * k10;
+                }
+                if (gradient)
+                    laneChain(s, ln, acc);
+            }
+        }
+    };
+    std::vector<std::thread> helpers;
+    for (int t = 1; t < threads; t++)
+        helpers.emplace_back([&] {
+            lowerThreadPriority();
+            work();
+        });
+    work();
+    for (auto& helper : helpers)
+        helper.join();
     Acc acc;
     acc.reset(m.theta.size());
-    const double n = static_cast<double>(target.size()), k10 = 10 / ln10;
     double loss = 0;
-    for (size_t i = 0; i < pieces.size(); i++) {
-        Lane ln{};
-        deriveLane(ln, s, pool.positions.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(s.nk));
-        for (int b = 0; b < seedBands; b++) {
-            const double w = 2 * pi * seedEdge(b + .5) / sampleRate;
-            const std::complex<double> z[3] = {1.0, std::polar(1.0, -w), std::polar(1.0, -2 * w)};
-            const auto num = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return c[0] + c[1] * z[1] + c[2] * z[2]; };
-            const auto den = [&](int l, int sec) { const double* c = ln.coef[l][sec]; return 1.0 + c[3] * z[1] + c[4] * z[2]; };
-            double db = 0;
-            for (int l = 0; l < s.L; l++) {
-                const int mode = m.pattern[static_cast<size_t>(l)];
-                if (mode == biquad) {
-                    for (int sec = 0; sec < sections; sec++)
-                        db += k10 * std::log(std::norm(num(l, sec)) / std::norm(den(l, sec)));
-                    db += 2 * k10 * std::log(ln.lev[l]);
-                }
-                db += 2 * k10 * std::log(s.og[l] * (mode == clip ? s.p[l][0] : 1));
-            }
-            const double e = db - target[i * seedBands + static_cast<size_t>(b)], g = 2 * e / n;
-            loss += e * e / n;
-            for (int l = 0; gradient && l < s.L; l++)
-                if (m.pattern[static_cast<size_t>(l)] == biquad) {
-                    for (int sec = 0; sec < sections; sec++) {
-                        const auto N = num(l, sec), D = den(l, sec);
-                        for (int j = 0; j < 3; j++)
-                            ln.gcoef[l][sec][j] += g * 2 * k10 * std::real(std::conj(N) * z[j]) / std::norm(N);
-                        for (int j = 1; j < 3; j++)
-                            ln.gcoef[l][sec][2 + j] -= g * 2 * k10 * std::real(std::conj(D) * z[j]) / std::norm(D);
-                    }
-                    ln.glev[l] += g * 2 * k10 / ln.lev[l];
-                }
-            acc.gog[s.L - 1] += g * 2 * k10;
-        }
-        if (gradient)
-            laneChain(s, ln, acc);
+    for (size_t k = 0; k < blocks; k++) {
+        acc.add(accs[k]);
+        loss += losses[k];
     }
     if (gradient) {
         acc.gog[s.L - 1] /= s.og[s.L - 1];
@@ -1585,18 +1623,8 @@ public:
             loss += l;
         if (gradient) {
             Acc& total = accs[0];
-            for (size_t t = 1; t < accs.size(); t++) {
-                for (size_t i = 0; i < total.g.size(); i++)
-                    total.g[i] += accs[t].g[i];
-                for (int i = 0; i < 4; i++)
-                    total.gctl[i] += accs[t].gctl[i];
-                for (int l = 0; l < s.L; l++) {
-                    total.gog[l] += accs[t].gog[l];
-                    total.gbr[l] += accs[t].gbr[l];
-                    for (int i = 0; i < clipValues; i++)
-                        total.gp[l][i] += accs[t].gp[l][i];
-                }
-            }
+            for (size_t t = 1; t < accs.size(); t++)
+                total.add(accs[t]);
             sharedChain(s, total);
             *gradient = std::move(total.g);
         }
@@ -2172,7 +2200,7 @@ Setting setting(Kind kind) {
     Setting s = kind == Kind::preamp ? Setting{512, 160, 1000} : Setting{256, 160, 1000};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         s = {};
-        std::sscanf(direct, "%d,%d,%d,%d,%d", &s.pieces, &s.iterations, &s.adam, &s.pool, &s.length);
+        std::sscanf(direct, "%d,%d,%d,%d,%d,%d", &s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch);
     }
     return s;
 }
@@ -2400,11 +2428,11 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 const Objective seedObjective = [&](const Vec& x, Vec& g) {
                     Model m = seeded;
                     m.theta = x;
-                    return seedLoss(m, r, pool, linear, response, &g);
+                    return seedLoss(m, r, pool, linear, response, &g, threads);
                 };
-                const double before = seedLoss(seeded, r, pool, linear, response, nullptr);
+                const double before = seedLoss(seeded, r, pool, linear, response, nullptr, threads);
                 seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
-                log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, pool, linear, response, nullptr)));
+                log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, pool, linear, response, nullptr, threads)));
                 return seeded;
             };
             // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
@@ -2544,12 +2572,12 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         Vec m1(model.theta.size(), 0.0), m2(model.theta.size(), 0.0), g;
         double adamLoss = 0, batchSeconds = 0;
         std::map<int, Target> prepared;  // a short list's targets, each piece prepared once
-        const int length = std::min(set.length, pool.length);
+        const int length = std::min(set.length, pool.length), batchSize = set.pieces ? set.batch : adamBatch;
         const int steps = directPieces ? directAdam : adamSteps;
         for (int step = 0; step < steps; step++) {
             const double rate = r.rate * (.05 + .95 * .5 * (1 + std::cos(pi * step / steps)));
             std::vector<int> pick;
-            for (int i = 0; i < adamBatch; i++)
+            for (int i = 0; i < batchSize; i++)
                 pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
             const auto batchBegan = Clock::now();
             const Batch batch = kernel.batch(pool, pick, length, skip, true, set.pieces && K <= 512 ? &prepared : nullptr);
@@ -2562,10 +2590,10 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 model.theta[i] -= rate / c1 * m1[i] / (std::sqrt(m2[i]) / c2 + 1e-8);
             }
             log("adam step " + std::to_string(step) + " loss " + number(adamLoss));
-            report("Adam", static_cast<double>(adamBatch) * pool.length);
+            report("Adam", static_cast<double>(batchSize) * pool.length);
         }
         log("Adam batch targets " + number(batchSeconds) + " s");
-        stage("Adam", static_cast<double>(steps) * adamBatch * pool.length, adamLoss);
+        stage("Adam", static_cast<double>(steps) * batchSize * length, adamLoss);
         polarityCheck();
 
         std::vector<int> unseen;  // up to 64 of the pieces flatten left out, spread over them

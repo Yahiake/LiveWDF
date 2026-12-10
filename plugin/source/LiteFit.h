@@ -51,10 +51,11 @@ struct Pool {
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
 
-// The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length]" over it: L-BFGS pieces and
-// iterations, Adam steps, then the list both train on (pool pieces spread over input level) and the samples of each piece used.
+// The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces
+// and iterations, Adam steps, then the list both train on (pool pieces spread over input level), the samples of each piece
+// used and Adam's batch.
 struct Setting {
-    int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768;
+    int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
 };
 Setting setting(Kind kind);
 // The pool pieces a direct fit trains on: `count` of them spread evenly over input level, from the input alone, so the same
