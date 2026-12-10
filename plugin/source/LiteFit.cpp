@@ -2364,11 +2364,17 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                             candidate.theta[static_cast<size_t>(candidate.layer[l].out)] -= std::log(scale);
                     }
             };
-            const auto consider = [&](Model candidate, const std::string& name) {
-                const auto out = kernel.forward(candidate, pool, pieces, chunk);
+            // successive halving (Jamieson and Talwalkar 2016): every start on an eighth of the pieces, the best three on all of them
+            std::vector<int> few;
+            for (size_t j = 0; j < pieces.size() && few.size() < std::max<size_t>(lanes, pieces.size() / 8 / lanes * lanes); j += 8)
+                few.push_back(pieces[j]);
+            const Batch firstFew = directPieces ? kernel.batch(pool, few, 2 * chunk, chunk, true) : kernel.batch(pool, few, chunk, 0, false);
+            std::vector<std::pair<Model, std::string>> starts;
+            const auto score = [&](Model candidate, const std::vector<int>& on, const Batch& b, const std::string& name) {
+                const auto out = kernel.forward(candidate, pool, on, chunk);
                 double pp = 0, pt = 0;
-                for (size_t j = 0; j < pieces.size(); j++) {
-                    const float* y = pool.target.data() + static_cast<size_t>(pieces[j] + 1) * static_cast<size_t>(pool.length) - chunk;
+                for (size_t j = 0; j < on.size(); j++) {
+                    const float* y = pool.target.data() + static_cast<size_t>(on[j] + 1) * static_cast<size_t>(pool.length) - chunk;
                     for (int t = 0; t < chunk; t++) {
                         const double p = out[j * chunk + static_cast<size_t>(t)];
                         pp += p * p;
@@ -2376,14 +2382,11 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     }
                 }
                 candidate.theta[static_cast<size_t>(candidate.layer.back().out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(pt / pp, .05, 20.0));
-                const double loss = kernel.evaluate(candidate, pool, first, nullptr);
+                const double loss = kernel.evaluate(candidate, pool, b, nullptr);
                 log("drive_start " + name + " loss " + number(loss));
-                if (loss < best) {
-                    best = loss;
-                    model = candidate;
-                }
-                report("drive start", 2.0 * r.lbfgsPieces * chunk);
+                return std::pair{loss, std::move(candidate)};
             };
+            const auto consider = [&](Model candidate, const std::string& name) { starts.emplace_back(std::move(candidate), name); };
             const Model seeded = seed(fresh(shape));
             stage("spectral seed", 0, 0);
             for (int i = 0; i < 13; i++) {
@@ -2391,7 +2394,6 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 drive(candidate, .25 * std::pow(64.0, i / 12.0));
                 consider(candidate, "drive " + number(.25 * std::pow(64.0, i / 12.0)));
             }
-            stage("drive grid", 26.0 * r.lbfgsPieces * chunk, best);
             if (kind == Kind::drive) {  // a full-wave rectifier stage (octave fuzz) after the first filter, the clips near-linear
                 constexpr int rectAt = 3;
                 auto withRect = shape;
@@ -2413,8 +2415,20 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     candidate.theta[static_cast<size_t>(candidate.layer[rectAt].rect + 4)] = std::log(knee);
                     consider(candidate, "rect knee " + number(knee));
                 }
-                stage("rect start", 12.0 * r.lbfgsPieces * chunk, best);
+                stage("rect seed", 0, 0);
             }
+            std::vector<std::pair<double, size_t>> ranked;
+            for (size_t i = 0; i < starts.size(); i++)
+                if (const double loss = score(starts[i].first, few, firstFew, starts[i].second + " (few)").first; !std::isnan(loss))
+                    ranked.emplace_back(loss, i);
+            std::sort(ranked.begin(), ranked.end());
+            for (size_t i = 0; i < std::min<size_t>(3, ranked.size()); i++)
+                if (auto [loss, candidate] = score(starts[ranked[i].second].first, pieces, first, starts[ranked[i].second].second); loss < best) {
+                    best = loss;
+                    model = std::move(candidate);
+                }
+            report("drive start", (static_cast<double>(starts.size()) / 8 + 3) * 2.0 * r.lbfgsPieces * chunk);
+            stage("start grid", 0, best);
             {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
                 const auto out = kernel.forward(model, pool, pieces, chunk);
                 std::vector<double> power;
