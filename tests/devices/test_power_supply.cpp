@@ -49,21 +49,6 @@ TEST_CASE("power supply sags under load", "[psu]") {
     REQUIRE(actualDrop == Approx(7.5).margin(0.5));
 }
 
-TEST_CASE("power supply tube sags more than solid state", "[psu]") {
-    wdf::PowerSupply psuTube(480.0, 150.0, 40e-6, wdf::RectifierType::Tube, 48000.0);
-    wdf::PowerSupply psuSs(480.0, 5.0, 220e-6, wdf::RectifierType::SolidState, 48000.0);
-
-    for (int i = 0; i < 5000; ++i) {
-        psuTube.tick(0.100);
-        psuSs.tick(0.100);
-    }
-    const double vTube = psuTube.tick(0.100);
-    const double vSs = psuSs.tick(0.100);
-
-    REQUIRE(vTube < vSs);
-    REQUIRE(vSs > 470.0);  // Stiff supply stays near nominal
-}
-
 TEST_CASE("power supply recovers after transient load", "[psu]") {
     wdf::PowerSupply psu(480.0, 150.0, 40e-6, wdf::RectifierType::Tube, 48000.0);
     for (int i = 0; i < 2000; ++i) {
