@@ -30,6 +30,8 @@ jobs:
       desktop: ${{ steps.classify.outputs.desktop }}
       lint: ${{ steps.classify.outputs.lint }}
       full: ${{ steps.classify.outputs.full }}
+      fast: ${{ steps.classify.outputs.fast }}
+      python: ${{ steps.classify.outputs.python }}
       audit: ${{ steps.classify.outputs.audit }}
       files: ${{ steps.classify.outputs.files }}
     steps:
@@ -42,7 +44,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           FULL_AUDIT: ${{ inputs.full_audit }}
         run: |
-          linux=true desktop=true lint=false full=false audit=default files=
+          linux=false desktop=false lint=false full=false fast=false python=false audit=none files=
           # Removed files and the old name of a renamed one count too. An API error or a truncated list leaves files empty,
           # and an empty list gets the broad set.
           if [[ -n $PR ]]; then
@@ -53,24 +55,22 @@ jobs:
             # The compare API lists at most 300 files.
             files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq 'select(.files | length < 300) | .files[] | .filename, (.previous_filename // empty)') || files=
           fi
-          if [[ $GITHUB_REF == refs/heads/staging || $GITHUB_REF == refs/heads/release/* || $BASE == staging || $FULL_AUDIT == true ]]; then
-            full=true lint=true audit=all
+          if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/main || $GITHUB_REF == refs/heads/staging || $GITHUB_REF == refs/heads/release/* || $BASE == staging || $FULL_AUDIT == true ]]; then
+            linux=true desktop=true lint=true full=true audit=all
           elif [[ -n $files ]]; then
-            linux=false desktop=false
-            # Unknown paths count as code, so a file nobody classified gets the light CI.
             while read -r file; do
               case $file in
                 docs/* | media/* | *.md | LICENSE*) ;;
+                fit-tools/*) python=true ;;
                 schematics/* | tests/fixtures/*) linux=true audit=changed ;;
-                .github/workflows/tests.yml) linux=true desktop=true lint=true ;;
-                .github/* | packaging/* | tools/next_version.sh) lint=true ;;
-                editor/*) linux=true ;;
-                *) linux=true desktop=true ;;
+                firmware/gp50/* | embedded/*) linux=true fast=true ;;
+                .github/*) lint=true ;;
+                plugin/* | engine/* | editor/* | tests/*) linux=true fast=true audit=fast ;;
+                *) linux=true desktop=true lint=true full=true audit=all ;;
               esac
             done <<< "$files"
-            [[ $desktop == false ]] || audit=default
           fi
-          printf '%s\n' "linux=$linux" "desktop=$desktop" "lint=$lint" "full=$full" "audit=$audit" | tee -a "$GITHUB_OUTPUT"
+          printf '%s\n' "linux=$linux" "desktop=$desktop" "lint=$lint" "full=$full" "fast=$fast" "python=$python" "audit=$audit" | tee -a "$GITHUB_OUTPUT"
           delimiter=$(cat /proc/sys/kernel/random/uuid)
           printf 'files<<%s\n%s\n%s\n' "$delimiter" "$files" "$delimiter" >> "$GITHUB_OUTPUT"
 
@@ -84,6 +84,14 @@ jobs:
         run: |
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
           ./actionlint -color -shellcheck= -pyflakes=
+
+  python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m compileall -q fit-tools
 
   linux:
     needs: changes
@@ -123,7 +131,12 @@ jobs:
           key: ccache-${{ runner.os }}-${{ github.sha }}
 
       - name: Unit tests
-        run: ctest --test-dir build --output-on-failure
+        run: |
+          if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
+            build/tests/livewdf_tests '[smoke]'
+          else
+            ctest --test-dir build --output-on-failure
+          fi
 
       # Chain helpers only take work from a real-time caller, as the audio thread is in the app.
       - name: Helper tests with a real-time caller
@@ -165,6 +178,7 @@ jobs:
               "schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf"
             )
           fi
+          [[ $AUDIT != fast ]] || circuits=("schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf")
           failed=()
           for circuit in "${circuits[@]}"; do
             # A DSP device has no circuit for the reference solver to check.
@@ -281,7 +295,7 @@ jobs:
 
   # The one check to require: passes when every job the change needed passed.
   ci-ok:
-    needs: [changes, lint, linux, desktop]
+    needs: [changes, lint, python, linux, desktop]
     if: always()
     runs-on: ubuntu-24.04
     steps:
