@@ -2003,7 +2003,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         eqDerived_ = false;
         eqLeft_.clear();
         eqRight_.clear();
+        warpLeft_.clear();
+        warpRight_.clear();
         eqLight_ = eqLight && acSources.empty();
+        warpCorrected_ = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
@@ -2830,6 +2833,16 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
 // An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
+        if (warpCorrected_ && result.warp) {
+            warpLeft_.offer(*result.warp);
+            warpRight_.offer(*result.warp);
+        } else if (warpCorrected_) {
+            lastError_ = "The card plays uncorrected: " + result.warpError;
+            warpLeft_.drop();
+            warpRight_.drop();
+        }
+        if (!eqLight_)
+            return;
         eqDerived_ = result.model != nullptr;
         if (!result.model) {
             lastError_ = "The EQ plays Full: " + result.error;
@@ -2843,7 +2856,7 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     };
     if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
         take(eqJob_.get());
-    if (!eqLight_ || eqJob_.valid())
+    if ((!eqLight_ && !warpCorrected_) || eqJob_.valid())
         return;
     std::vector<std::pair<int, double>> pots, varRes, resistors;
     auto key = controlMoves(pots, varRes, resistors);
@@ -2852,9 +2865,12 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     eqDerivedKey_ = std::move(key);
     auto job = [circuit = settledControlCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
                 resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
-                output = outNodeIndex_, series = eqSeries_] {
+                output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
         EqDerivation result;
-        result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+        if (eq)
+            result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+        if (warp)
+            result.warp = EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, result.warpError);
         return result;
     };
     if (wait)
