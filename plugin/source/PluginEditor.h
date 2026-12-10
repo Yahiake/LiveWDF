@@ -9,6 +9,7 @@
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
 #include "gui/Tuner.h"
+#include "gui/ComputerKeyboard.h"
 #include "PresetLibraryPanel.h"
 #include "SchematicEditor.h"
 #include "UiLookAndFeel.h"
@@ -159,6 +160,8 @@ private:
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
     juce::TextButton settingsBtn_{juce::String::fromUTF8("\u2022\u2022\u2022")};
     void showSettings();
+    ComputerKeyboard keyboard_;
+    juce::Component::SafePointer<juce::Component> keyboardWindow_;
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();

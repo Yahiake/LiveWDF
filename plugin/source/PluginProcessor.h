@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_dsp/juce_dsp.h>
 #include "wdf/Engine.h"
 #include "dsp/HalfBandOversampler.h"
@@ -37,6 +38,32 @@
 
 namespace livewdf {
 namespace litefit { struct PoolWorker; }
+
+/// The standalone's MIDI inputs and computer keyboard, played at the start of the next block: no wait for a block's
+/// worth of spreading as JUCE's MidiMessageCollector does. One single-producer queue per source.
+struct LiveMidi final : juce::MidiInputCallback {
+    struct Fifo {
+        struct Event { juce::uint8 bytes[3], size; };
+        juce::AbstractFifo fifo{512};
+        std::array<Event, 512> events{};
+        void push(const juce::MidiMessage& message) noexcept {
+            if (message.getRawDataSize() <= 3)
+                fifo.write(1).forEach([&](int i) {
+                    auto& event = events[static_cast<size_t>(i)];
+                    event.size = static_cast<juce::uint8>(message.getRawDataSize());
+                    std::copy_n(message.getRawData(), event.size, event.bytes);
+                });
+        }
+        void playAtStart(juce::MidiBuffer& buffer) noexcept {
+            fifo.read(fifo.getNumReady()).forEach([&](int i) {
+                const auto& event = events[static_cast<size_t>(i)];
+                buffer.addEvent(event.bytes, event.size, 0);
+            });
+        }
+    };
+    Fifo inputs, keys;
+    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override { inputs.push(message); }
+};
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -359,6 +386,7 @@ public:
     void setTunerOpen(bool open) noexcept { tunerOpen_.store(open, std::memory_order_relaxed); }
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
+    LiveMidi liveMidi;
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline or unpaced render turns it off so no wall-clock limit decides what it hears
     bool waitsForTails() const noexcept { return isNonRealtime() || !(host_ ? host_ : this)->timedFallback_; }
