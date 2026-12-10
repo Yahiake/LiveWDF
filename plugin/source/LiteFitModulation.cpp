@@ -2,14 +2,19 @@
 // the oscillator side the player runs exactly, and either the swept all-pass stages (ModulationLite) or the bucket-brigade
 // chain with the sections around it (BbdLite). A section sums its paths into its target net; its recipe of filters is the one
 // the shipped BBD Lites were fitted with, by the section's role.
+#include "LiteFitCore.h"
 #include "LitePool.h"
+#include "ModulationLite.h"
 #include "format/CircuitMatch.h"
 #include "format/Document.h"
 #include "format/Json.h"
+#include "format/PartLibrary.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <numbers>
+#include <numeric>
 #include <sstream>
 #include <utility>
 
@@ -87,7 +92,7 @@ Array layers(const std::string& specs) {
 }
 
 // The all-pass sweep: controlled elements whose control terminal an oscillator drives.
-std::string allPass(const View& v) {
+J allPass(const View& v) {
     const auto oscillating = v.oscillating();
     std::vector<std::string> elements;
     std::vector<int> controls;
@@ -111,20 +116,10 @@ std::string allPass(const View& v) {
             }))
             color = s.id;
     }
-    const int stages = static_cast<int>(elements.size()), colors = color.empty() ? 1 : 2;
     Object lfoField{{"parts", strings(lfo)}, {"output", v.pinOn(controls[0], indices(v, lfo))}};
     if (!color.empty())
         lfoField["color"] = color;
-    const auto each = [&](double value, int count) { return Array(static_cast<size_t>(count), value); };
-    const J identity = numbers({1., 0., 0., 0., 0.});
-    return J(Object{{"kind", "modulation-lite"}, {"lfo", lfoField},
-                    {"control", Object{{"lo", 0.}, {"hi", 1.}, {"knots_log2_hz", each(std::log2(1000.), 12)}}},
-                    {"stages", Object{{"offset_log2", each(0., stages)}, {"nyquist_gain", each(-1., stages)}, {"signal_k", each(0., stages)},
-                                      {"signal_q", each(0., stages)}}},
-                    {"loop", Object{{"tap", stages}, {"g", each(0., colors)}, {"input_gain", each(1., colors)}, {"highpass_hz_gain", numbers({30., 1.})}}},
-                    {"in_biquad", identity}, {"out_biquad", identity}, {"dry", 1.},
-                    {"thump", Object{{"biquads", Array(3, numbers({0., 0., 0., 0., 0.}))}, {"gain", each(0., colors)}}}})
-        .serialize();
+    return J(Object{{"kind", "modulation-lite"}, {"lfo", lfoField}, {"loop", Object{{"tap", static_cast<int>(elements.size())}}}});
 }
 
 // The bucket-brigade chain: chips in signal order, the clock side, and the sections that play the circuit around them.
@@ -265,19 +260,255 @@ std::string bucketBrigade(const View& v) {
         .serialize();
 }
 
+// one pole pair's lowpass, bandpass and highpass mix, log2 pole Hz, log Q (automod_allpass/fit.py coefs): the numerator stays
+// well conditioned with the poles near DC
+J mixed(const double* p) {
+    const double w = 2 * std::numbers::pi * std::clamp(std::exp2(p[3]), .5, 20000.) / 48000, cw = std::cos(w), alpha = std::sin(w) / (2 * std::exp(p[4]));
+    const double lp = (1 - cw) / 2 * p[0], hp = (1 + cw) / 2 * p[2], bp = std::sin(w) / 2 * p[1], a0 = 1 + alpha;
+    return numbers({(lp + bp + hp) / a0, (2 * lp - 2 * hp) / a0, (lp - bp + hp) / a0, -2 * cw / a0, (1 - alpha) / a0});
+}
+
+double median(std::vector<double> v) {
+    std::ranges::sort(v);
+    return (v[(v.size() - 1) / 2] + v[v.size() / 2]) / 2;
+}
+
+// The swept stages' numbers fitted to Full over the pool: automod_allpass/fit.py's Model with its base flags, the stage signal
+// terms and the LFO thump, on the core's L-BFGS with forward differences. Full's control net is recorded per piece and mapped onto
+// the cut's volts, which is what the player feeds: the controlled elements load that node in Full only.
+Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
+                  const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log) {
+    const auto began = std::chrono::steady_clock::now();
+    Result result;
+    result.outcome = Result::Outcome::failed;
+    std::vector<std::string> cutParts;
+    for (const auto& part : profile["lfo"]["parts"].arrVal)
+        cutParts.push_back(part.asString());
+    const auto output = profile["lfo"]["output"].asString(), colorSwitch = profile["lfo"]["color"].asString();
+    const auto colon = output.find(':');
+    const auto& outPart = *std::ranges::find(document.components, output.substr(0, colon), &wdf::SchematicComponent::id);
+    const auto& outPins = editor::partPins(outPart);
+    const std::pair<std::string, int> pin{outPart.id, static_cast<int>(std::ranges::find(outPins, output.substr(colon + 1)) - outPins.begin())};
+    const auto name = [](const wdf::SchematicComponent& p) {
+        const auto label = p.properties.find("label");
+        return label != p.properties.end() && !label->second.empty() ? label->second : p.id;
+    };
+    const auto user = [](const wdf::SchematicComponent& p) {
+        const auto internal = p.properties.find("internal");
+        return p.values.contains("pos") && (internal == p.properties.end() || internal->second != "true");
+    };
+
+    // the calibration on 6 s of silence (autolite_mod.py calibrate_allpass): Full's node = a x the cut's + b, at default, each knob at
+    // 0 and 1, the Color switch both ways
+    auto full = document;
+    full.profileSections.clear();
+    full.powerAmpProfile.clear();
+    auto cut = full;
+    std::erase_if(cut.components, [&](const auto& p) { return p.type != "in" && p.type != "out" && std::ranges::find(cutParts, p.id) == cutParts.end(); });
+    std::vector<std::pair<std::string, double>> settings{{"", 0.}};
+    for (const auto& p : document.components)
+        if (user(p) && std::ranges::find(settings, std::pair(name(p), 0.)) == settings.end())
+            settings.insert(settings.end(), {{name(p), 0.}, {name(p), 1.}});
+    const auto color = std::ranges::find(document.components, colorSwitch, &wdf::SchematicComponent::id);
+    if (color != document.components.end())
+        settings.insert(settings.end(), {{name(*color), 0.}, {name(*color), 1.}});
+    std::vector<wdf::LiveWDFDocument> docs;
+    for (const auto& [control, value] : settings)
+        for (const auto* from : {&full, &cut}) {
+            auto at = *from;
+            for (auto& p : at.components)
+                if (name(p) == control && p.type == "switch_res")
+                    p.properties["select"] = std::to_string(static_cast<int>(value));
+                else if (name(p) == control && p.values.contains("pos"))
+                    p.values["pos"] = value;
+            docs.push_back(probeAt(at, pin));
+        }
+    const int rate = 48000, quiet = 6 * rate;
+    const std::vector<float> silence(static_cast<size_t>(quiet));
+    std::vector<float> volts(docs.size() * silence.size());
+    std::vector<RenderJob> jobs;
+    for (size_t d = 0; d < docs.size(); ++d)
+        jobs.push_back({&docs[d], {}, silence.data(), volts.data() + d * silence.size()});
+    report("measuring the oscillator", 0);
+    if (!renderJobs(jobs, {}, quiet, threads, callTimers, cancel))
+        return result.message = "the oscillator did not render", result;
+    std::vector<double> ratios, means;
+    for (size_t d = 0; d < docs.size(); d += 2) {
+        double mean[2], swing[2];
+        for (size_t w = 0; w < 2; ++w) {
+            const float* v = volts.data() + (d + w) * silence.size() + rate;
+            const auto [lo, hi] = std::minmax_element(v, v + quiet - rate);
+            mean[w] = std::accumulate(v, v + quiet - rate, 0.) / (quiet - rate);
+            swing[w] = *hi - *lo;
+        }
+        if (swing[1] > 1e-3)
+            ratios.push_back(swing[0] / swing[1]);
+        means.insert(means.end(), {mean[0], mean[1]});
+    }
+    const double a = ratios.empty() ? 1. : median(ratios);
+    std::vector<double> offsets;
+    for (size_t d = 0; d < means.size(); d += 2)
+        offsets.push_back(means[d] - a * means[d + 1]);
+    const double b = median(offsets);
+
+    // Full's control net over the pool's pieces, in the cut's volts
+    const auto probed = probeAt(full, pin);
+    const size_t length = static_cast<size_t>(pool.length), count = static_cast<size_t>(pool.pieces()), k = pool.knobs.size();
+    std::vector<std::string> ids;
+    std::vector<size_t> columns;
+    for (size_t q = 0; q < k; ++q)
+        for (const auto& p : full.components)
+            if (p.values.contains("pos") && name(p) == pool.knobs[q].name)
+                ids.push_back(p.id), columns.push_back(q);
+    std::vector<float> recorded(count * length);
+    jobs.clear();
+    for (size_t i = 0; i < count; ++i) {
+        std::vector<double> row;
+        for (const size_t q : columns)
+            row.push_back(pool.positions[i * k + q]);
+        jobs.push_back({&probed, row, pool.input.data() + i * length, recorded.data() + i * length});
+    }
+    report("recording the oscillator", .1);
+    if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
+        return result.message = "the oscillator did not render over the pool", result;
+    std::vector<double> control(recorded.size());
+    for (size_t t = 0; t < control.size(); ++t)
+        control[t] = (recorded[t] - b) / a;
+    const auto [lo, hi] = std::minmax_element(control.begin(), control.end());
+    profile["control"] = Object{{"lo", *lo}, {"hi", *hi}};
+    const int throwAt = color == document.components.end() ? 0 : std::stoi(color->properties.contains("select") ? color->properties.at("select") : "0");
+
+    // parameters: knots, then per stage offset, Nyquist gain, signal k and q; per Color loop gain (atanh), input gain, dry, thump gain;
+    // the loop highpass (log2 Hz, gain), the in, out and three thump biquads as pole-pair mixes
+    const size_t stages = static_cast<size_t>(profile["loop"]["tap"].asInt()), knots = 12, perStage = knots, perColor = perStage + 4 * stages,
+                 highpass = perColor + 8, in = highpass + 2, out = in + 5, thump = out + 5, size = thump + 15;
+    Vec x(size, 0.);
+    for (size_t j = 0; j < stages; ++j)
+        x[perStage + stages + j] = -1;
+    for (size_t c = 0; c < 2; ++c)
+        x[perColor + 2 + c] = x[perColor + 4 + c] = x[perColor + 6 + c] = 1;
+    x[highpass] = std::log2(30.), x[highpass + 1] = 1;
+    for (const auto& [at, hz] : {std::pair{in, 20.}, {out, 5.}, {thump, 1.}, {thump + 5, 8.}, {thump + 10, 2.}})
+        x[at + 2] = at < thump, x[at + 3] = std::log2(hz), x[at + 4] = std::log(at < thump ? .5 : .7);
+    const auto range = [&](size_t from, size_t n) { return Array(x.begin() + static_cast<std::ptrdiff_t>(from), x.begin() + static_cast<std::ptrdiff_t>(from + n)); };
+    const auto json = [&](const Vec& p) {
+        x = p;
+        profile["control"]["knots_log2_hz"] = range(0, knots);
+        profile["stages"] = Object{{"offset_log2", range(perStage, stages)}, {"nyquist_gain", range(perStage + stages, stages)},
+                                   {"signal_k", range(perStage + 2 * stages, stages)}, {"signal_q", range(perStage + 3 * stages, stages)}};
+        profile["loop"]["g"] = numbers({.98 * std::tanh(p[perColor]), .98 * std::tanh(p[perColor + 1])});
+        profile["loop"]["input_gain"] = range(perColor + 2, 2);
+        profile["loop"]["highpass_hz_gain"] = numbers({std::exp2(p[highpass]), p[highpass + 1]});
+        profile["dry"] = range(perColor + 4, 2);
+        profile["in_biquad"] = mixed(&p[in]);
+        profile["out_biquad"] = mixed(&p[out]);
+        profile["thump"] = Object{{"biquads", Array{mixed(&p[thump]), mixed(&p[thump + 5]), mixed(&p[thump + 10])}}, {"gain", range(perColor + 6, 2)}};
+        return profile.serialize();
+    };
+    std::vector<size_t> active;
+    for (size_t d = 0; d < size; ++d)
+        if (color != document.components.end() || d < perColor || d >= highpass || d % 2 == perColor % 2)
+            active.push_back(d);
+
+    // the loss: squared error after the lead-in, each piece over its own power, down to 15 dB under the mean (fit.py loss_terms)
+    const Setting plan = setting(Kind::modulation);
+    const auto train = trainingPieces(pool, plan.pieces);
+    std::vector<double> weight(count);
+    double meanPower = 0;
+    for (const int i : train) {
+        const float* y = pool.target.data() + static_cast<size_t>(i) * length;
+        weight[static_cast<size_t>(i)] = std::inner_product(y + leadIn, y + length, y + leadIn, 0.) / static_cast<double>(length - leadIn);
+        meanPower += weight[static_cast<size_t>(i)] / static_cast<double>(train.size());
+    }
+    for (auto& w : weight)
+        w = 1 / (std::max(w, .03 * meanPower) * static_cast<double>((length - leadIn) * train.size()));
+    const auto losses = [&](const std::vector<Vec>& xs, const std::vector<int>& on) {
+        std::vector<ModulationLite> lites(xs.size());
+        std::vector<bool> loaded(xs.size());
+        for (size_t v = 0; v < xs.size(); ++v)
+            if ((loaded[v] = lites[v].load(json(xs[v]))))
+                lites[v].prepare(rate);
+        std::vector<double> each(xs.size() * on.size(), 1e30), sums(xs.size(), 0.);
+        parallel(threads, each.size(), &cancel, [&](size_t, size_t job) {
+            if (!loaded[job / on.size()])
+                return true;
+            auto lite = lites[job / on.size()];
+            const size_t i = static_cast<size_t>(on[job % on.size()]);
+            const float *input = pool.input.data() + i * length, *target = pool.target.data() + i * length;
+            double sum = 0;
+            for (size_t t = 0; t < length; ++t)
+                if (const double e = lite.process(input[t], control[i * length + t], throwAt) - target[t]; t >= leadIn)
+                    sum += e * e;
+            each[job] = std::isfinite(sum) ? sum * weight[i] : 1e30;
+            return true;
+        });
+        for (size_t job = 0; job < each.size(); ++job)
+            sums[job / on.size()] += each[job];
+        return sums;
+    };
+
+    // the start: the best straight log-frequency sweep, dry sign and input polarity on a few pieces (fit.py's init sweep)
+    std::vector<Vec> starts;
+    for (const double low : {30., 60., 120., 250., 500.})
+        for (const double high : {500., 1000., 2000., 4000., 8000., 16000.})
+            for (const double dry : {1., -1.})
+                for (const double polarity : {1., -1.}) {
+                    auto s = x;
+                    for (size_t i = 0; i < knots; ++i)
+                        s[i] = std::log2(low) + (std::log2(high) - std::log2(low)) * static_cast<double>(i) / (knots - 1);
+                    s[perColor + 4] = s[perColor + 5] = dry;
+                    s[in + 2] = polarity;
+                    starts.push_back(s);
+                }
+    std::vector<int> few;
+    for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / 32))
+        few.push_back(train[i]);
+    report("fitting the swept stages", .2);
+    const auto swept = losses(starts, few);
+    const Vec start = starts[static_cast<size_t>(std::ranges::min_element(swept) - swept.begin())];
+    const Objective objective = [&](const Vec& p, Vec& g) {
+        std::vector<Vec> xs{p};
+        for (const size_t d : active)
+            xs.push_back(p), xs.back()[d] += 1e-3;
+        const auto l = losses(xs, train);
+        g.assign(p.size(), 0.);
+        for (size_t j = 0; j < active.size(); ++j)
+            g[active[j]] = (l[j + 1] - l[0]) / 1e-3;
+        return l[0];
+    };
+    const double startLoss = losses({start}, train)[0];
+    const Vec fitted = lbfgs(objective, start, plan.iterations, [&](int it, double, int) { report("fitting the swept stages", .2 + .8 * it / plan.iterations); });
+    if (cancel)
+        return result.outcome = Result::Outcome::cancelled, result;
+    log("modulation fit: control = (Full's " + output + " - " + std::to_string(b) + " V) / " + std::to_string(a) + ", loss " +
+        std::to_string(10 * std::log10(startLoss)) + " dB at the start, " + std::to_string(10 * std::log10(losses({fitted}, train)[0])) + " dB fitted, " +
+        std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
+    result.profileJson = json(fitted);
+    result.outcome = Result::Outcome::ok;
+    report("done", 1);
+    return result;
+}
+
 }  // namespace
 
-Result prepareModulationLite(const wdf::LiveWDFDocument& document, const std::function<void(const std::string&)>& log) {
+Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
+                             const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log) {
     Result result;
     const auto v = view(document);
     result.profileJson = bucketBrigade(v);
-    if (result.profileJson.empty())
-        result.profileJson = allPass(v);
-    result.outcome = result.profileJson.empty() ? Result::Outcome::failed : Result::Outcome::ok;
-    result.message = result.profileJson.empty() ? "no swept stages or bucket-brigade chain in the circuit" : "";
-    if (log && !result.profileJson.empty())
-        log("structure only: the numbers are starts, not fitted yet");
-    return result;
+    if (!result.profileJson.empty()) {
+        if (log)
+            log("structure only: the numbers are starts, not fitted yet");
+        result.outcome = Result::Outcome::ok;
+        return result;
+    }
+    const auto swept = allPass(v);
+    if (swept.objVal.empty()) {
+        result.outcome = Result::Outcome::failed;
+        result.message = "no swept stages or bucket-brigade chain in the circuit";
+        return result;
+    }
+    return fitAllPass(document, swept, pool, threads, callTimers, cancel, report, log);
 }
 
 }  // namespace livewdf::litefit

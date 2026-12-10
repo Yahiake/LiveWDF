@@ -26,24 +26,6 @@ constexpr const char* laws[] = {"attack", "release", "gain", "peak_gain"};
 using Doc = wdf::LiveWDFDocument;
 using Pin = std::pair<std::string, int>;
 
-Doc reload(const Doc& drawing) {
-    Doc doc;
-    std::string error;
-    Doc::fromJson(drawing.toJson(), doc, error);
-    return doc;
-}
-
-// OUT moved onto the pin at 1 V full scale: the render is that net's volts
-Doc probe(Doc doc, const Pin& pin) {
-    const auto at = editor::pinAt(*std::ranges::find(doc.components, pin.first, &wdf::SchematicComponent::id), pin.second);
-    auto& out = *std::ranges::find(doc.components, std::string("out"), &wdf::SchematicComponent::type);
-    const auto frame = editor::pinFrame(std::string("out"))[0];
-    out.visual = {static_cast<float>(at.x - frame.x), static_cast<float>(at.y - frame.y), 0, false};
-    out.values = {{"fullScaleVolts", 1.}};
-    out.properties.clear();
-    return reload(doc);
-}
-
 double median(std::vector<float> v) {
     std::ranges::nth_element(v, v.begin() + std::ssize(v) / 2);
     return v[v.size() / 2];
@@ -146,7 +128,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // the rest volts, then each candidate in Full and in the cut on a soft tone
     const int soft = rate;
     const auto x = tones({{.01, 150.}, {.01, 1000.}, {.01, 4000.}}, soft);
-    std::vector<Doc> docs{probe(doc, controlPin)};
+    std::vector<Doc> docs{probeAt(doc, controlPin)};
     std::vector<float> y(static_cast<size_t>(soft));
     if (!renderJobs({{&docs[0], {}, x.data(), y.data()}}, {}, soft, 1, callTimers, cancel))
         return result.message = "the circuit did not render", result;
@@ -156,7 +138,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<std::string> nets;
     for (const auto& net : order)
         if (const auto pin = pinOn(net, false); !pin.first.empty())
-            candidates.push_back(pin), nets.push_back(net), docs.push_back(probe(doc, pin)), docs.push_back(probe(restCut, pin));
+            candidates.push_back(pin), nets.push_back(net), docs.push_back(probeAt(doc, pin)), docs.push_back(probeAt(restCut, pin));
     std::vector<RenderJob> jobs;
     y.assign(docs.size() * soft, 0.f);
     for (size_t d = 1; d < docs.size(); ++d)
@@ -183,7 +165,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     log("dynamics: removed " + std::to_string(gone.size()) + " parts, control " + controlPin.first + "." + std::to_string(controlPin.second) +
         " at rest " + std::to_string(rest) + " V, sense " + sense.first + "." + std::to_string(sense.second) + " of" + choice);
-    const Doc senseFull = probe(doc, sense), controlFull = docs[0], senseCut = probe(restCut, sense);
+    const Doc senseFull = probeAt(doc, sense), controlFull = docs[0], senseCut = probeAt(restCut, sense);
 
     // the pool's pieces again at the control and the sense
     const size_t piece = static_cast<size_t>(pool.length);
