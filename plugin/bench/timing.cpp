@@ -279,9 +279,13 @@ int runWav(const juce::File& file, const WavOptions& options) {
     missed.print(wall.size());
     std::printf("profile fallbacks: %lld\n", processor.profileFallbacks());
     std::printf("latency: %d samples\n", processor.getLatencySamples());
-    for (const auto& [index, slotFile] : options.slots)
+    long long capped = processor.cappedSamples();
+    for (const auto& [index, slotFile] : options.slots) {
         std::printf("slot %d: profile fallbacks %lld, aborted %lld samples\n", index, processor.slot(index).profileFallbacks(),
                     processor.slot(index).engineWork()[0]);
+        capped += processor.slot(index).cappedSamples();
+    }
+    std::printf("work cap: %lld samples\n", capped);
     const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
     std::printf("deadline: aborted %lld samples in %lld blocks, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n"
                 "late blocks %lld: after an abort %lld, waiting with no abort %lld (helper off its core %lld), computing %lld\n",

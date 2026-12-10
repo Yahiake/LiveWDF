@@ -60,7 +60,7 @@ class PresetLibraryPanel : public juce::Component,
                            private juce::ListBoxModel {
 public:
     enum class Mode { Editor, Factory };
-    enum class Scope { All, Featured, User, Pedals, Studio, Amps, Other };
+    enum class Scope { All, Featured, User, Pedals, Studio, Amps, Synths, Other };
 
     struct View {
         Scope scope = Scope::All;
@@ -115,6 +115,8 @@ public:
     std::function<void()> onChooseFolder;
     std::function<void()> onSaveCurrent;
     std::function<void()> onDismiss;
+    /// Factory mode: the first row opens a file chooser, as the host's own load button does.
+    std::function<void()> onLoadFile;
     /// Limits the list to the files this accepts; set before the folder.
     std::function<bool(const juce::File&)> accepts;
     /// Factory cards' weight bars: a circuit's share of its core's budget on Lite, then on Full; a Lite section only with `hasLite`.
@@ -145,7 +147,7 @@ public:
 
 private:
     static constexpr std::array kScopes{
-        Scope::All, Scope::Amps, Scope::Pedals, Scope::Studio, Scope::Featured, Scope::User
+        Scope::All, Scope::Amps, Scope::Pedals, Scope::Studio, Scope::Synths, Scope::Featured, Scope::User
     };
 
     enum class Kind {
@@ -157,6 +159,7 @@ private:
         ChooseFolder,
         SaveCurrent,
         OpenFactoryFolder,
+        LoadFile,
     };
 
     struct Entry {

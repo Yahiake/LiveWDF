@@ -916,6 +916,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     juce::ScopedNoDenormals noDenormals;
     playedSincePrepare_.store(true, std::memory_order_relaxed);
     const RealtimeHint::Block realtimeHint{buffer.getNumSamples() * 1e9 / sampleRate_};
+    if (!host_ && !pipelineChunk_) {
+        liveMidi.inputs.playAtStart(midiMessages);
+        liveMidi.keys.playAtStart(midiMessages);
+    }
     // The sidechain bus only feeds cables; the chain plays the main bus.
     if (!host_ && !pipelineChunk_ && buffer.getNumChannels() > getMainBusNumOutputChannels()) {
         auto main = getBusBuffer(buffer, false, 0);
@@ -1170,6 +1174,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const BlockRoute route = chooseRoute(buffer, wantStereo, compiledPreview, activeOversampler != nullptr);
     if (!route.rightBusy)
         waitRight();
+    // Fast and Accurate stop far tighter than Preview, so their normal playing takes up to about four times the iterations.
+    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
+    for (auto* engine : {leftEngine_.get(), route.rightBusy ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+        if (engine)
+            engine->capBlockWork(capSteps);
     if (route.processStereo && std::exchange(rightFollowsLeft_, false)) {
         rightEngine_->copyStateFrom(*leftEngine_);
         svRight_ = svLeft_;

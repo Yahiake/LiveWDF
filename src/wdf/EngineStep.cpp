@@ -470,7 +470,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // anchor to the DC operating point after a sustained stall and solve
     // the current sample from there. This recovery runs only after
     // consecutive rejected samples, not on normal switch changes.
-    if (consecutiveStateRejects_ >= 8) {
+    if (consecutiveStateRejects_ >= 8 && blockEvals_ < blockCap_) {
         consecutiveStateRejects_ = 0;
         recoverOperatingPoint();
         ++recoveries_;
@@ -486,6 +486,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lastRejectNodeIndex_ = -1;
         lastRejectNodeVolts_ = 0.0;
     }
+    evalCap_ = blockCap_ - blockEvals_;
 
     split_ = false;
     if (!latches_.empty()) {
@@ -688,7 +689,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // from the one the last accepted root solves to this sample's, each step seeding the next. It
     // runs where its cost is bounded, before a deadline or offline.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && (bounded || unboundedRetry_)) {
+    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && (bounded || unboundedRetry_) && deviceEvals_ < evalCap_) {
         constexpr int steps = 4;
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
@@ -761,7 +762,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     const double* eoffData = eoff_.data();
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
-    bool stateOk = !lastAborted_ && stateAcceptable();
+    // Past the work cap the last iterate is the sample's answer, as long as it passes the range checks below.
+    const bool capped = deviceEvals_ >= evalCap_;
+    capped_ += capped;
+    blockEvals_ += deviceEvals_;
+    evalCap_ = kNoCap;
+    bool stateOk = !lastAborted_ && (capped || stateAcceptable());
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;

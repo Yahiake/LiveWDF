@@ -178,6 +178,7 @@ inline constexpr Option eqs[] = {
     {"Trident A-Range 1038 Four-Band EQ ED3001", 407, 0, 61},
     {"SSL 4000 E 82E242 Black EQ", 540},
     {"API 560 Graphic EQ Gyrator Model", 675, 0, 104},
+    {"Motown Graphic EQ", 680},
     {"Drawmer-MQ-2", 1670},
     {"Pultec MEQ-5 Mid-Range Equalizer", 801, 0, 52},
     {"Neve 1081 Gold Label Equalizer", 748, 0, 75},
