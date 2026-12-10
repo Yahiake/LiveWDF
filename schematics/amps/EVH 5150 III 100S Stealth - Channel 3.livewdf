@@ -90,7 +90,8 @@
     {
       "id": "V1",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -302,7 +303,8 @@
       "properties": {
         "label": "GAIN",
         "taper": "Log",
-        "taperNote": "EVH 7700254000 drawing: Gain R11 1M5A, so 5% audio"
+        "taperNote": "EVH 7700254000 drawing: Gain R11 1M5A, so 5% audio",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -451,7 +453,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -607,7 +610,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -751,7 +755,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -927,7 +932,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1088,7 +1094,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1245,7 +1252,8 @@
       "properties": {
         "model": "12AX7",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1447,7 +1455,8 @@
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Low R12 1M10A rheostat, so 10% audio",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1502,7 +1511,8 @@
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Volume R15 1M30A, so 30% audio",
         "enabledBy": "K1",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1584,7 +1594,8 @@
       "id": "Power PI A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1601,7 +1612,8 @@
       "id": "Power PI B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2396,7 +2408,8 @@
       "id": "D17 1N4006",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2411,7 +2424,8 @@
       "id": "D16 1N4006",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2426,7 +2440,8 @@
       "id": "D11 1N4006",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2441,7 +2456,8 @@
       "id": "D10 1N4006",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -2456,7 +2472,8 @@
       "id": "D23 1N4006",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -3136,7 +3153,8 @@
       "id": "V1-B",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -3893,7 +3911,8 @@
       "id": "V2-A",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -4312,7 +4331,8 @@
       "id": "V2-B",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -4631,7 +4651,8 @@
       "id": "V3-A",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -4990,7 +5011,8 @@
       "id": "V3-B",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -5454,7 +5476,8 @@
         "label": "ONE VOLUME",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: One Volume R5 1M30A, so 30% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -6006,7 +6029,8 @@
         "label": "TWO VOLUME",
         "taper": "Log",
         "taperNote": "EVH 7700254000 drawing: Two Volume R10 1M30A, so 30% audio",
-        "enabledBy": "!K1"
+        "enabledBy": "!K1",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -6552,6 +6576,10 @@
     ]
   },
   "name": "EVH 5150 III 100S Stealth - Channel 3",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -102,7 +102,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -216,7 +217,8 @@
       "properties": {
         "label": "Input Gain",
         "taper": "Log",
-        "taperNote": "2555 drawing: Gain VR1 1M LOG; no maker printed, 15% (alt 10%)"
+        "taperNote": "2555 drawing: Gain VR1 1M LOG; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -274,7 +276,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -477,7 +480,8 @@
       "id": "D1",
       "properties": {
         "model": "1N4007",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -494,7 +498,8 @@
       "id": "D2",
       "properties": {
         "model": "1N4007",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -511,7 +516,8 @@
       "id": "D3",
       "properties": {
         "model": "1N4007",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -682,7 +688,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -860,7 +867,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -934,7 +942,8 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
-        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, front gang; no maker printed, 15% (alt 10%)"
+        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, front gang; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1213,7 +1222,8 @@
       "properties": {
         "label": "Output Master",
         "taper": "Log",
-        "taperNote": "2555 drawing: Output master VR3 1M LOG; no maker printed, 15% (alt 10%)"
+        "taperNote": "2555 drawing: Output master VR3 1M LOG; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1293,7 +1303,8 @@
       "id": "Power PI A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1310,7 +1321,8 @@
       "id": "Power PI B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2280,7 +2292,8 @@
     {
       "id": "D4",
       "properties": {
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2322,7 +2335,8 @@
     {
       "id": "D5",
       "properties": {
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2504,6 +2518,10 @@
     ]
   },
   "name": "Marshall 2555 Silver Jubilee - Lead",
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

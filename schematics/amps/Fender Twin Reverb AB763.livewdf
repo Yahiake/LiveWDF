@@ -96,7 +96,8 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "model": "7025",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -152,7 +153,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -326,7 +328,8 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Log",
-        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -376,7 +379,8 @@
         "enabledBy": "!CHANNEL",
         "label": "Idle channel",
         "model": "7025",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -491,7 +495,8 @@
     {
       "id": "V4B",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -600,7 +605,8 @@
       "id": "V4A",
       "properties": {
         "label": "Reverb return idle",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1427,7 +1433,8 @@
       "id": "V2A",
       "properties": {
         "enabledBy": "CHANNEL",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1619,7 +1626,8 @@
         "enabledBy": "CHANNEL",
         "label": "Vibrato Volume",
         "taper": "Log",
-        "taperNote": "AB763 Twin drawing: 1M-A; CTS A track 10% (alt 15%)"
+        "taperNote": "AB763 Twin drawing: 1M-A; CTS A track 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1670,7 +1678,8 @@
       "id": "V2B",
       "properties": {
         "enabledBy": "CHANNEL",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1894,7 +1903,8 @@
         "enabledBy": "VIBRATO",
         "label": "Speed",
         "taper": "RevLog",
-        "taperNote": "AB763 Twin drawing: 3M-RA; CTS reverse track 10% (alt 15%)"
+        "taperNote": "AB763 Twin drawing: 3M-RA; CTS reverse track 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1976,7 +1986,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Tremolo oscillator",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -2054,7 +2065,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Tremolo driver",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -2488,6 +2500,9 @@
     ]
   },
   "name": "Fender Twin Reverb AB763",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

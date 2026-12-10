@@ -92,7 +92,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -148,7 +149,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -318,7 +320,8 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Log",
-        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -366,7 +369,8 @@
       "id": "VIdle",
       "properties": {
         "label": "Vibrato channel, idle",
-        "model": "7025"
+        "model": "7025",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1248,6 +1252,9 @@
     ]
   },
   "name": "Fender Dual Showman AB763",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

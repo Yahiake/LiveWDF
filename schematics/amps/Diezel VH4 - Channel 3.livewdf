@@ -78,7 +78,8 @@
     {
       "id": "V1a",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -119,7 +120,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -243,7 +246,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -292,7 +296,8 @@
       "id": "C17",
       "properties": {
         "section": "preamp",
-        "enabledBy": "BANK"
+        "enabledBy": "BANK",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -370,7 +375,8 @@
     {
       "id": "V3a",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -411,7 +417,9 @@
     },
     {
       "id": "C19",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -426,7 +434,8 @@
     {
       "id": "V3b",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -619,7 +628,8 @@
         "taper": "Log",
         "section": "preamp",
         "enabledBy": "BANK",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -778,7 +788,8 @@
     {
       "id": "V4a",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -820,7 +831,8 @@
     {
       "id": "V4b",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -907,7 +919,8 @@
         "label": "Master",
         "preampTap": "wiper",
         "taper": "Log",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -959,7 +972,8 @@
       "id": "PI-A",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -974,7 +988,8 @@
       "id": "PI-B",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1132,7 +1147,8 @@
     {
       "id": "C7-Depth",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1183,7 +1199,8 @@
     {
       "id": "C7-Pres",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2950,7 +2967,8 @@
       "id": "V2b",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -3092,7 +3110,8 @@
     {
       "id": "C10",
       "properties": {
-        "enabledBy": "!BANK"
+        "enabledBy": "!BANK",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3572,7 +3591,8 @@
       "id": "V1b",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -3714,7 +3734,8 @@
     {
       "id": "C15",
       "properties": {
-        "enabledBy": "CHAN"
+        "enabledBy": "CHAN",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -4170,7 +4191,8 @@
         "label": "CH1 Bass",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -4678,7 +4700,8 @@
         "label": "CH2 Bass",
         "taper": "Log",
         "enabledBy": "!BANK",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -5186,7 +5209,8 @@
         "label": "CH4 Bass",
         "taper": "Log",
         "enabledBy": "CHAN",
-        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "VH4 trace: 1000K audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -5784,6 +5808,11 @@
     ]
   },
   "name": "Diezel VH4 - Channel 3",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {
