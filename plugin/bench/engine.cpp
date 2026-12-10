@@ -1865,10 +1865,10 @@ std::optional<Probe> probeOptions(int argc, char** argv) {
 // <document> --voice-lite <out.wav>: plays a phrase (notes 48 55 60 67 55, 0.4 s each, Cutoff swept 0.5 -> 0.85) through the
 // document's voice Lite (its "voice" profile section, schematics/power-profiles) fed by the plugin's MidiCv; prints the
 // per-block cost and writes the output (volts over the document's full scale) as 16-bit WAV.
-int voiceLiteBench(const juce::File& file, const char* outPath) {
+int voiceLiteBench(const juce::File& circuit, const char* outPath) {
     wdf::LiveWDFDocument doc;
     std::string error;
-    if (!doc.loadFromFile(file.getFullPathName().toStdString(), error)) {
+    if (!doc.loadFromFile(circuit.getFullPathName().toStdString(), error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
