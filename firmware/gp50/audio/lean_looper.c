@@ -16,10 +16,15 @@ static uint8_t *base_block(const lean_looper *l, uint32_t i) { return l->mem + i
 static uint8_t *layer_block(const lean_looper *l, uint32_t i) { return base_block(l, l->half + i); }
 /* A block of the loop memory into RAM. GP-50 0x29 reads return the byte one address lower (l->rd = 1), and a read at a
  * word's first byte returns the last byte of the word read before it: so in order, after a read of the byte before. */
+#ifdef GP5_LATE_LATCH
 static uint32_t loop_steps, loop_bytes;            /* codec steps and loop-memory bytes, for the late-block latch */
+#define LOOP_NOTE(x) (x)
+#else
+#define LOOP_NOTE(x) ((void)0)
+#endif
 static const uint8_t *fetch(const lean_looper *l, const uint8_t *p, uint8_t *to)
 {
-    loop_bytes += LEAN_LOOP_BLOCK_BYTES;
+    LOOP_NOTE(loop_bytes += LEAN_LOOP_BLOCK_BYTES);
     const volatile uint8_t *v = p + l->rd;
     if (l->rd) (void)v[-1];
     for (unsigned k = 0; k < LEAN_LOOP_BLOCK_BYTES; k++) to[k] = v[k];
@@ -28,7 +33,7 @@ static const uint8_t *fetch(const lean_looper *l, const uint8_t *p, uint8_t *to)
 static void store(uint8_t *p, const uint8_t *from)
 {
     volatile uint8_t *v = p;
-    loop_bytes += LEAN_LOOP_BLOCK_BYTES;
+    LOOP_NOTE(loop_bytes += LEAN_LOOP_BLOCK_BYTES);
     for (unsigned k = 0; k < LEAN_LOOP_BLOCK_BYTES; k++) v[k] = from[k];
 }
 static int bit(const uint32_t *m, uint32_t i) { return (int)(m[i >> 5] >> (i & 31u)) & 1; }
@@ -141,7 +146,7 @@ LEAN_LOOP_HOT static void dec_add(const lean_loop_dec *d, unsigned k, unsigned j
 LEAN_LOOP_HOT static void job_step(lean_looper *l)
 {
     lean_loop_job *j = &l->job[l->job_at];
-    loop_steps++;
+    LOOP_NOTE(loop_steps++);
     switch (*j->op++) {
     case 'H': enc_head(l, l->held); break;
     case 'h': if (enc_band(l, l->held, j->dst)) l->held_busy = 0; break;
