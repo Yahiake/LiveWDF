@@ -7,7 +7,6 @@
 
 #include "wdf/EngineCompile.h"
 
-#include <cstdlib>
 #include <optional>
 
 namespace wdf {
@@ -16,15 +15,6 @@ struct ExactSection;
 
 class EngineStep : public EngineCompile {
 public:
-    // Engine-work switches of the offline tools: true puts every circuit on the exact path, false none, to compare a
-    // circuit with its own solve. Only a tool's main() reads them in, so the plugins and apps never see the environment.
-    static inline std::optional<bool> forceExact;
-    static inline bool exactDiagnostics = false;
-    static void switchesFromEnvironment() {
-        if (const char* force = std::getenv("LWDF_FORCE_EXACT"))
-            forceExact = *force == '1';
-        exactDiagnostics = std::getenv("LWDF_EXACT_DIAG") != nullptr;
-    }
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
     void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = (enabled || exactRoute(exact::optical)) && sharedLamps_; }
 
@@ -183,9 +173,6 @@ public:
         loadedJunctionEnabled_ = enabled;
     }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
-    long long switchEventCount() const noexcept { return switchEvents_; }
-    /// Where in the last sample (0..1) its comparator flips fell on average, or -1 without one.
-    double lastSwitchEventAt() const noexcept { return switchEventAt_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
@@ -467,9 +454,8 @@ protected:
     std::vector<SwitchLatch> latches_;
     std::vector<int> capPorts_;
     std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
-    double spanTau_ = 0.0, transferTau_ = 0.0, switchEventAt_ = -1.0;
+    double spanTau_ = 0.0, transferTau_ = 0.0;
     bool split_ = false;
-    long long switchEvents_ = 0;
     void detectSwitchLatches();
     void resetSwitchLatches() noexcept;
     // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).

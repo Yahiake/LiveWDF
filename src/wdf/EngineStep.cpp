@@ -1,5 +1,4 @@
 #include "wdf/EngineStep.h"
-#include <cstdlib>
 
 namespace wdf {
 
@@ -100,8 +99,7 @@ bool EngineStep::seedOtherRails() noexcept {
 }
 
 void EngineStep::detectSwitchLatches() {
-    const bool forced = forceExact == true;
-    if (!(circuit_.timesSwitchEvents || forced) || !comp_.ind.empty() || K_ == 0)
+    if (!circuit_.timesSwitchEvents || !comp_.ind.empty() || K_ == 0)
         return;
     const size_t k = static_cast<size_t>(K_);
     for (const auto& dev : rootDevices_) {
@@ -114,7 +112,7 @@ void EngineStep::detectSwitchLatches() {
             opAmpAlpha_[dev.compIndex] = 0.0;
         }
     }
-    if (latches_.empty() && !forced)
+    if (latches_.empty())
         return;
     transferTau_ = T_;
     const size_t caps = comp_.cap.size(), amps = opAmps_.size();
@@ -231,8 +229,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
         spanAmps_[k] = (capState_[k] - capVolts_[k]) * 2.0 * comp_.cap[k].second / T_;
     }
     const long long revision = linearRebuilds_;
-    double t = 0.0, flipsAt = 0.0;
-    int flips = 0;
+    double t = 0.0;
     bool ok = true;
     for (int spans = 0; ok && t < 1.0 - 1e-12; ++spans) {
         double length = spans + 1 >= maxSpans ? 1.0 - t : std::min(1.0 - t, 1.0 / perSample);
@@ -286,9 +283,6 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
             if (&l == flipped) {
                 l.dir = -l.dir;
                 l.moving = true;
-                ++switchEvents_;
-                flipsAt += t;
-                ++flips;
             } else if (l.moving) {
                 const OpAmpModel& oa = opAmps_[l.amp];
                 l.dir = spanVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
@@ -297,7 +291,6 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
             l.g = drive(l, spanVv_);
         }
     }
-    switchEventAt_ = flips > 0 ? flipsAt / flips : -1.0;
     if (ok) {
         // finishStep turns this wave into the full step's state for the voltage and current the split ended on.
         for (size_t k = 0; k < capPorts_.size(); ++k)
@@ -495,7 +488,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
 
     split_ = false;
-    switchEventAt_ = -1.0;
     if (!latches_.empty()) {
         std::copy(opAmpVp_.begin(), opAmpVp_.end(), vpFrom_.begin());
         for (auto& l : latches_) {
