@@ -2959,7 +2959,16 @@ constexpr MergedCircuit mergedCircuits[] = {
     {"amps/Marshall 1959 Super Lead - Jumped.livewdf", "amps/Marshall 1959 Super Lead.livewdf", "", keepPosition},
     {"amps/Marshall Major 1967 - Jumped.livewdf", "amps/Marshall Major 1967.livewdf", "", keepPosition},
 };
+
+juce::String circuitName(const char* file) {
+    return juce::String(file).fromLastOccurrenceOf("/", false, false).upToLastOccurrenceOf(".", false, false);
+}
 } // namespace
+
+juce::String LiveWDFPluginProcessor::mergedCircuitName(const juce::String& name) {
+    const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return circuitName(circuit.file) == name; });
+    return merged != std::end(mergedCircuits) ? circuitName(merged->merged) : name;
+}
 
 void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInBytes) {
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));

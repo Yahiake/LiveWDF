@@ -211,6 +211,8 @@ public:
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);
+    /// The card name a factory circuit saved as `name` (its file name without extension) is now under.
+    static juce::String mergedCircuitName(const juce::String& name);
     /// Rig presets one click away. Each is built whole beside the chain ahead of time, so a switch never builds
     /// on the audio thread. Message thread only.
     static constexpr int kQuickRigs = 4;
