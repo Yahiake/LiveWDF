@@ -112,10 +112,9 @@ foreach(plugin IN LISTS livewdf_plugins)
         gui/Tuner.cpp
         gui/Tuner.h
     )
-    if(livewdf_avx2_kernels)
-        set_source_files_properties(source/LiteFitAvx2.cpp PROPERTIES COMPILE_OPTIONS "${livewdf_avx2_options}")
-        target_sources(${plugin} PRIVATE source/LiteFitAvx2.cpp)
-        target_compile_definitions(${plugin} PRIVATE LIVEWDF_BUILD_AVX2)
+    if(NOT MSVC)
+        target_sources(${plugin} PRIVATE source/LiteFitLanes.cpp)
+        target_compile_definitions(${plugin} PRIVATE LIVEWDF_LITE_LANES $<$<BOOL:${livewdf_avx2_kernels}>:LIVEWDF_BUILD_AVX2>)
     endif()
 
     target_compile_definitions(${plugin} PRIVATE

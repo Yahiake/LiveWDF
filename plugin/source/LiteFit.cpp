@@ -11,9 +11,6 @@
 #if defined(LIVEWDF_BUILD_AVX2)
 #include "wdf/RuntimeKernelsX86.h"
 #endif
-#if defined(LITEFIT_AVX2)
-#include <immintrin.h>
-#endif
 
 #if defined(_WIN32)
 #define NOMINMAX
@@ -39,6 +36,16 @@
 #include <random>
 #include <regex>
 #include <thread>
+#if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
+#include <immintrin.h>
+// AVX2 for this file's own code only: the library code included above stays baseline, so the copies the linker shares
+// between this object and LiteFit.cpp's never need AVX2
+#if defined(__clang__)
+#pragma clang attribute push(__attribute__((target("avx2,fma"))), apply_to = function)
+#else
+#pragma GCC target("avx2,fma")
+#endif
+#endif
 
 namespace livewdf::litefit {
 namespace {
@@ -48,8 +55,8 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
                  wDc = 1, wLateTap = .005;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 11 + 5 * (signals + maxKnobs), maxLayers = 7;
-#if defined(LITEFIT_AVX2) && defined(__GNUC__)
-constexpr int lanes = 8;  // eight floats in a ymm register
+#if defined(LITEFIT_LANES)
+constexpr int lanes = 8;  // a ymm register, two NEON registers
 #else
 constexpr int lanes = 4;
 #endif
@@ -137,8 +144,8 @@ void sectionCoefficients(int s, double fr, double gr, double qr, double mf, doub
 }
 
 // ---------------------------------------------------------------- four pieces side by side
-#if defined(LITEFIT_AVX2) && defined(__GNUC__)
-// one ymm register of floats per V in the AVX2 build: GCC and Clang left the lane loops below mostly scalar
+#if defined(LITEFIT_LANES)
+// eight float lanes per V in the lanes build: GCC and Clang left the lane loops below mostly scalar
 typedef float Lanes __attribute__((vector_size(lanes * sizeof(float))));
 typedef int LaneBits __attribute__((vector_size(lanes * sizeof(float))));
 struct V {
@@ -158,7 +165,11 @@ inline V load(const float* p) { V r; std::memcpy(&r.a, p, sizeof r.a); return r;
 inline void store(float* p, V v) { std::memcpy(p, &v.a, sizeof v.a); }
 inline V atLeast(V x, double lo) { return {x.a > static_cast<float>(lo) ? x.a : Lanes{} + static_cast<float>(lo)}; }
 inline V above(V x, double edge, V g) { return {x.a > static_cast<float>(edge) ? g.a : Lanes{}}; }
+#if defined(LIVEWDF_HAS_AVX2_KERNELS)
 inline V root(V x) { return {_mm256_sqrt_ps(x.a)}; }
+#else
+inline V root(V x) { for (int i = 0; i < lanes; i++) x.a[i] = std::sqrt(x.a[i]); return x; }
+#endif
 inline V expv(V x) {  // |rel err| < 2e-7 on [-87, 87]
     const Lanes c = x.a < -87.f ? Lanes{} - 87.f : x.a > 87.f ? Lanes{} + 87.f : x.a, magic = Lanes{} + 12582912.f;
     const Lanes t = c * 1.44269504f + magic, n = t - magic, r = c - n * .693359375f + n * 2.12194440e-4f;
@@ -1673,7 +1684,7 @@ double melPercent(Stft& stft, const float* full, const float* lite) {
 
 }  // namespace
 
-#ifndef LITEFIT_AVX2  // LiteFitAvx2.cpp builds only the fit again
+#ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
 void lowerThreadPriority() {
 #if defined(_WIN32)
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
@@ -1831,7 +1842,7 @@ Model loadProfile(const std::string& text, int points) {
 }
 }  // namespace
 
-#ifndef LITEFIT_AVX2
+#ifndef LITEFIT_LANES
 std::string Model::profileJson(double fullScaleVolts) const {
     const int nk = static_cast<int>(knobs.size()), nc = signals + nk, L = static_cast<int>(pattern.size());
     const auto th = [&](int i) { return theta[static_cast<size_t>(i)]; };
@@ -1897,17 +1908,22 @@ double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const st
 }
 #endif
 
-#if defined(LITEFIT_AVX2)
-#define fit fitAvx2
-#elif defined(LIVEWDF_HAS_AVX2_KERNELS)
-Result fitAvx2(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
+#if defined(LITEFIT_LANES)
+#define fit fitLanes
+#elif defined(LIVEWDF_LITE_LANES) && (defined(LIVEWDF_HAS_AVX2_KERNELS) || defined(__aarch64__))
+#define LITEFIT_HAS_LANES
+Result fitLanes(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
                const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine);
 #endif
 Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
-#if defined(LIVEWDF_HAS_AVX2_KERNELS) && !defined(LITEFIT_AVX2)
+#if defined(LITEFIT_HAS_LANES)
+#if defined(LIVEWDF_HAS_AVX2_KERNELS)
     if (directFit() && !std::getenv("LIVEWDF_LITE_BASELINE") && &wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
-        return fitAvx2(kind, std::move(pool), start, threads, cancel, progress, logLine);
+#else
+    if (directFit() && !std::getenv("LIVEWDF_LITE_BASELINE"))
+#endif
+        return fitLanes(kind, std::move(pool), start, threads, cancel, progress, logLine);
 #endif
     using Clock = std::chrono::steady_clock;
     const auto log = [&](const std::string& line) { if (logLine) logLine(line); };
@@ -2254,3 +2270,6 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 }
 
 }
+#if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS) && defined(__clang__)
+#pragma clang attribute pop
+#endif
