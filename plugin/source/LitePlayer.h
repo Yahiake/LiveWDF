@@ -112,7 +112,7 @@ struct LitePlayer {
         std::array<Biquad, maxBiquads> biquads{};
         std::array<std::array<float, sharedControls>, layerControls> controlMix{};
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
-        float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
+        float outputGain = 1.f, clipShape = 1.f, clipKnee = 1.f, clipGateThreshold = .55f;
         float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
         float previous = 0.f, lowState = 0.f, clipBias = 0.f;
         // The profile's features: sag (own envelope moves the bias), biasEnv (control row 4 does), memory
@@ -356,6 +356,8 @@ void LitePlayer<Real, limits>::Layer::process(
     const float shape = std::clamp(clipShape, .25f, 8.f), gateThreshold = std::clamp(clipGateThreshold, .1f, 1.5f);
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f), texture = std::clamp(textureAmount, 0.f, 2.f);
     const float rest = clipBias + clipShift, restAbs = lite::smoothAbs(rest), leak = std::clamp(postClipLowLeak, 0.f, 1.f);
+    const float knee = std::clamp(clipKnee, .5f, 8.f);
+    const auto gain = [knee](float u) { return std::pow(1.f + std::pow(u, knee), -1.f / knee); };  // (1 + u^n)^(-1/n)
     float last = previous, low = lowState, sagged = sagState;
     for (int frame = 0; frame < frames; ++frame) {
         const auto at = static_cast<size_t>(frame);
@@ -380,7 +382,8 @@ void LitePlayer<Real, limits>::Layer::process(
         const float dynamicShape = shape * std::max(.25f, hardness);
         if (edge)
             biased += edgeAmount * gate * std::tanh(edgeGain * slope);
-        const float clipped = biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs);
+        const float clipped = knee == 1.f ? biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs)
+                                          : biased * gain(dynamicShape * lite::smoothAbs(biased)) - rest * gain(dynamicShape * restAbs);
         const float restored = lite::onePole((spiked - clipped) * lowInputGain, lowAlpha, maxAlpha, low);
         samples[frame] = (clipped + leak * restored) * outputGain * clipLevel;
     }
