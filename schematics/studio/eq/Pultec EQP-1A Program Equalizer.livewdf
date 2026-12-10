@@ -948,7 +948,8 @@
       "id": "SW2A",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1061,7 +1062,8 @@
       "id": "SW2B",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

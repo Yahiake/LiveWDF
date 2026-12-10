@@ -1701,7 +1701,9 @@
       "id": "A6_SW_BELL",
       "properties": {
         "label": "Treble Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "Treble"
       },
       "type": "switch_res",
       "values": {},
@@ -5564,7 +5566,9 @@
       "id": "A7_SW_BELL",
       "properties": {
         "label": "Bass Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "Bass"
       },
       "type": "switch_res",
       "values": {},

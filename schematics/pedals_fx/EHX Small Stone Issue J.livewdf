@@ -1070,7 +1070,8 @@
       "id": "SW1",
       "properties": {
         "label": "Effect / Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Effect|Bypass"
       },
       "type": "switch_res",
       "values": {},
@@ -1099,7 +1100,8 @@
       "id": "SW2A",
       "properties": {
         "label": "Color",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1469,7 +1471,8 @@
       "id": "SW2B",
       "properties": {
         "label": "Color",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},

@@ -811,7 +811,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Key Listen",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -938,7 +939,8 @@
       "type": "switch_res",
       "properties": {
         "label": "External Key",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1954,7 +1956,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Duck",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {

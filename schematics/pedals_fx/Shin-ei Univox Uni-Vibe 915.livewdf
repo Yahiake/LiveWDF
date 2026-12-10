@@ -2045,7 +2045,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Cancel Sweep",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {

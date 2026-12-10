@@ -667,7 +667,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Vibrato",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1902,7 +1903,8 @@
         "section": "preamp",
         "enabledBy": "CHANNEL",
         "label": "Vibrato Bright",
-        "select": "1"
+        "select": "1",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2157,7 +2159,8 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "label": "Normal Bright",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2383,7 +2386,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Normal|Vibrato"
       },
       "type": "switch_res",
       "values": {},

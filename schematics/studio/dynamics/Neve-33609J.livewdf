@@ -58,7 +58,7 @@
       "id": "T2",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -337,7 +337,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -528,7 +528,7 @@
       "id": "T3",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -566,7 +566,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -853,7 +854,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compressor Off"
+        "label": "Compressor Off",
+        "steps": "In|Out",
+        "display": "Compressor"
       },
       "values": {},
       "visual": {
@@ -1239,7 +1242,9 @@
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Limiter Off"
+        "label": "Limiter Off",
+        "steps": "In|Out",
+        "display": "Limiter"
       },
       "values": {},
       "visual": {
