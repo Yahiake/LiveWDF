@@ -186,6 +186,8 @@ struct TriodeDevice {
     using Model = TriodeModel;
     using Element = Tri;
     static std::array<PortPins, 3> rootPorts(const Tri& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.gi, e.k}}}; }
+    static constexpr std::string_view prefix = "V";
+    static FlowPins flow(const Tri& e, const auto& isRail) { return commonFlow(e.g, {e.p}, e.k, isRail); }
     // The plate conducts, and the internal grid too when grid current is on;
     // the external grid is passive.
     static constexpr std::array active{0, 2};

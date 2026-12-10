@@ -874,6 +874,14 @@ struct OpAmpDevice {
     using Model = OpAmpModel;
     using Element = OpAmp;
     static std::array<PortPins, 3> rootPorts(const OpAmp& e) { return {{{e.out, "0"}, {e.pos, "0"}, {e.neg, "0"}}}; }
+    static constexpr std::string_view prefix = "U";
+    static FlowPins flow(const OpAmp& e, const auto& isRail) {
+        FlowPins f{{}, {e.out}, true};
+        for (const auto& input : {e.pos, e.neg})
+            if (!isRail(input) && input != e.out)
+                f.in.push_back(input);
+        return f;
+    }
     static constexpr std::array active{0, 1, 2};
 };
 

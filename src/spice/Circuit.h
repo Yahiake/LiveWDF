@@ -250,6 +250,8 @@ struct ControlledResDevice {
     using Element = ControlledRes;
     static double model(const ControlledRes& e) { return e.initialOhms; }
     static std::array<PortPins, 1> rootPorts(const ControlledRes& e) { return {{{e.a, e.b}}}; }
+    static constexpr std::string_view prefix = "CR";
+    static FlowPins flow(const ControlledRes& e, const auto&) { return {{e.a, e.b}, {e.a, e.b}}; }
     static constexpr std::array active{0};
 };
 
