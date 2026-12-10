@@ -88,6 +88,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/SuperSimplePowerAmp.h
         source/TremoloLite.cpp
         source/TremoloLite.h
+        source/VoiceLite.cpp
         source/LiteAdapt.cpp
         source/LiteAdapt.h
         source/LiteFit.cpp
@@ -168,6 +169,11 @@ if(LIVEWDF_BUILD_TESTS)
 
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
+
+    add_executable(livewdf_voice_lite_test tests/test_voice_lite.cpp source/VoiceLite.cpp)
+    target_include_directories(livewdf_voice_lite_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(livewdf_voice_lite_test PRIVATE livewdf_options)
+    add_test(NAME livewdf_voice_lite COMMAND livewdf_voice_lite_test)
 
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)

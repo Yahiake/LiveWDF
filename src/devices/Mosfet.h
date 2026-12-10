@@ -75,12 +75,31 @@ using MosfetEvaluation = MosfetModel::Evaluation;
 using MosfetGroupSolution = MosfetModel::GroupSolution;
 using MosfetRootSet = MosfetModel::RootSet;
 
+/// One n-channel MOSFET (`M1 drain gate source model`). The paper's device is
+/// three-terminal and the gate carries no current, so this is the intrinsic
+/// two-port root device: (drain, source) and (gate, source). No model-card
+/// parasitics are invented or added here. A SPICE bulk terminal may be supplied
+/// only when it is tied to the source, because the body effect is outside this
+/// model.
+struct Mosfet {
+    std::string d, g, s;
+    MosfetModel model;
+    std::string name;
+};
+
 struct MosfetDevice {
     static constexpr std::string_view type = "mosfet", cardKey = "preset", defaultCard = "";
     static constexpr std::array<std::string_view, 3> pins{"drain", "gate", "source"};
     // The law has no body effect, so a bulk pin must sit on the source.
     static constexpr std::array<std::pair<std::string_view, int>, 1> tiedPins{{{"bulk", 2}}};
     using Model = MosfetModel;
+    using Element = Mosfet;
+    static std::array<PortPins, 2> rootPorts(const Mosfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
+    static constexpr std::string_view prefix = "M";
+    static FlowPins flow(const Mosfet& e, const auto& isRail) { return commonFlow(e.g, {e.d}, e.s, isRail); }
+    static std::array<std::string_view, 3> nodes(const Mosfet& e) { return {e.d, e.g, e.s}; }
+    static constexpr std::array active{0, 1};
     using Values = MosfetParams;
     static constexpr Param<Values> params[] = {
         {"k", "K", "A/V^2", 0.0, true, &Values::K},

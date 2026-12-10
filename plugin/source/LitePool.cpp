@@ -15,6 +15,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -25,6 +26,18 @@
 
 namespace livewdf::litefit {
 namespace {
+
+// The Lite's fixed shape by circuit (owner, 2026-12-10): a drive by its card's category, else by whether an op-amp makes its
+// gain; a preamp is crunch until its gain stages are counted from the netlist
+std::string category(const wdf::LiveWDFDocument& document, Kind kind) {
+    if (kind != Kind::drive)
+        return kind == Kind::power ? "power" : kind == Kind::preamp ? "crunch" : "";
+    const auto card = juce::String(document.category).toLowerCase();
+    for (const char* name : {"fuzz", "distortion", "overdrive"})
+        if (card.contains(name))
+            return name;
+    return std::ranges::any_of(document.components, [](const auto& c) { return c.type == "opamp" || c.type == "idealopamp"; }) ? "overdrive" : "fuzz";
+}
 constexpr int piece = 32768, listLength = 16384, probe = leadIn + 48000, block = 128, poolPieces = 1600, dynamicsPieces = 256;
 constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
 constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, poolShare = .15;
@@ -370,6 +383,29 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     return true;
 }
 
+static std::string resource(std::string_view name) {
+    for (int i = 0; i < FactoryImpulseData::namedResourceListSize; ++i)
+        if (FactoryImpulseData::originalFilenames[i] == name) {
+            int size = 0;
+            const auto* data = FactoryImpulseData::getNamedResource(FactoryImpulseData::namedResourceList[i], size);
+            return std::string(data, static_cast<size_t>(size));
+        }
+    return std::string();
+}
+
+std::vector<ListPiece> bestPieces(Kind kind, int count) {
+    static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation"};
+    const char* file = std::getenv("LIVEWDF_LITE_LIST");
+    std::string text = file ? juce::File(file).loadFileAsString().toStdString() : resource(std::string("lite-order-") + name[static_cast<int>(kind)] + ".txt");
+    if (text.empty())  // a kind without its own order yet trains on the amp preamps' order
+        text = resource("lite-order-preamp.txt");
+    std::istringstream lines(text);
+    std::vector<ListPiece> best;
+    for (ListPiece p; std::ssize(best) < count && lines >> p.source >> p.start >> p.row;)
+        best.push_back(p);
+    return best;
+}
+
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress) {
     return prepareLite(document, section, threads, cancel, progress, false, {});
@@ -436,15 +472,6 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end())
             part.properties["select"] = std::to_string(throwAt->second);
 
-    const auto resource = [](std::string_view name) {
-        for (int i = 0; i < FactoryImpulseData::namedResourceListSize; ++i)
-            if (FactoryImpulseData::originalFilenames[i] == name) {
-                int size = 0;
-                const auto* data = FactoryImpulseData::getNamedResource(FactoryImpulseData::namedResourceList[i], size);
-                return std::string(data, static_cast<size_t>(size));
-            }
-        return std::string();
-    };
     const auto flac = [&](std::string_view name) {
         const auto data = resource(name);
         std::vector<float> samples;
@@ -461,14 +488,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         result.message = "the training signal is missing";
         return result;
     }
-    // the kind's training list (fit experiments: LIVEWDF_LITE_LIST=<file>), lines of "signal start row"
-    static const char* listName[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation"};
-    const char* listFile = std::getenv("LIVEWDF_LITE_LIST");
-    std::istringstream text(listFile ? juce::File(listFile).loadFileAsString().toStdString()
-                                     : resource(std::string("lite-list-") + listName[static_cast<int>(kind->second)] + ".txt"));
-    std::vector<ListPiece> list;
-    for (ListPiece p; text >> p.source >> p.start >> p.row;)
-        list.push_back(p);
+    // dynamics and modulation keep their long random pieces: a detector or an LFO needs seconds of lead-in
+    const auto list = kind->second == Kind::dynamics || kind->second == Kind::modulation ? std::vector<ListPiece>{} : bestPieces(kind->second, setting(kind->second).pool);
     if (std::ranges::any_of(list, &ListPiece::source))
         take = flac("livewdf-take-143950-di.flac");
     PoolRender rendered;
@@ -525,6 +546,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         if (const auto name = file.getFileName().toStdString(); name.ends_with("-preamp.json") == (part == Section::preamp) &&
             std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
             pool.priors.push_back(file.loadFileAsString().toStdString());
+    rendered.pool.category = category(document, kind->second);
     return fit(kind->second, std::move(rendered.pool), start, threads, cancel,
                [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
 }

@@ -416,7 +416,7 @@ public:
                 const int o = dev.portBase;
                 const double vpk = vv_[static_cast<size_t>(o)];
                 const double vgint = vv_[static_cast<size_t>(o + 2)];
-                const auto& model = comp_.tri[dev.compIndex].model;
+                const auto& model = comp_.of<wdf::TriodeDevice>()[dev.compIndex].model;
 
                 auto cur = model.evaluateQuadric(vgint, vpk);
                 double dummySlope = 0.0;

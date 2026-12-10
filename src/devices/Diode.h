@@ -55,9 +55,11 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "devices/Device.h"
 #include "devices/WrightOmega.h"
 
 namespace wdf {
@@ -576,9 +578,14 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // https://assets.nexperia.com/documents/spice-model/1N4148.txt
     {"1N914",  4.352e-9, 1.906, 0.6458, 5.827e9, 110.0, 1e-4},
     {"1N4007", 1.0e-6, 1.0, 0.04, 1e6},
+    // 1N458A low-leakage diode: the 1N4148's emission and series resistance,
+    // saturation current from its 1.0 V at 7 mA limit, shunt from 25 nA at 125 V.
+    {"1N458A", 1.06e-11, 1.905, 0.56, 5e9},
     // Diodes Inc. 1N4003 static SPICE parameters. CJO and TT are not used here.
     // https://www.diodes.com/spice/download/337/1N4003.spice.txt
     {"1N4003", 76.9e-12, 1.45, 0.042, 0.0, 200.0, 5.0e-6},
+    // 1N4004: the 1N4003 die in its 400 V grade.
+    {"1N4004", 76.9e-12, 1.45, 0.042, 0.0, 400.0, 5.0e-6},
     // MiSTer-Discrete circuits/parts/d1n34a.lib: typical germanium VF, no vendor card.
     {"1N34A",  2.6e-6, 1.6, 4.0, 1e6},
     {"1N5819", 1.0e-6, 1.0, 0.05, 1e6},
@@ -655,5 +662,34 @@ inline const DiodeEntry* findDiodeByName(std::string_view name) noexcept {
     }
     return nullptr;
 }
+
+/// A diode, as an element (`D1 anode cathode <model>`). LiveWDF step G.
+///
+/// Unlike `Res`/`Cap`/`Ind` this is **not** an element port: it is nonlinear, so
+/// it does not reduce to a conductance. It becomes a *root port* instead --
+/// exactly like each of a tube's three -- and the Newton solve finds its
+/// current. That is the whole point of the element: it is the test of whether
+/// the root abstraction is genuinely device-independent, or whether it only ever
+/// worked because every root happened to be a triode.
+///
+/// `model` is SPICE's junction law with its own `RS` inside it; the rest of the
+/// series resistance a diode sees is the network's, and stays in `Z`.
+struct Diode {
+    std::string a, b;  // anode, cathode
+    DiodeModel model;
+    std::string name;
+};
+
+struct DiodeDevice {
+    static constexpr std::string_view type = "diode";
+    using Model = DiodeModel;
+    using Element = Diode;
+    static std::array<PortPins, 1> rootPorts(const Diode& e) { return {{{e.a, e.b}}}; }
+    static std::array<Swing, 1> swing(const DiodeModel& m) { return {m.perveance > 0.0 ? Swing::Plate : Swing::Diode}; }
+    static constexpr std::string_view prefix = "D";
+    static FlowPins flow(const Diode& e, const auto&) { return {{e.a, e.b}, {e.a, e.b}}; }
+    static std::array<std::string_view, 2> nodes(const Diode& e) { return {e.a, e.b}; }
+    static constexpr std::array active{0};
+};
 
 }  // namespace wdf

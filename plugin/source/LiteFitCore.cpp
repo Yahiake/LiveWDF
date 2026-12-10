@@ -293,21 +293,20 @@ Setting setting(Kind kind) {
                     s.layers.push_back(name);
             } else if (item.compare(0, eq, "points") == 0) {
                 s.points = std::atoi(item.c_str() + eq + 1);
+            } else if (item.compare(0, eq, "sections") == 0) {
+                std::stringstream counts(item.substr(eq + 1));
+                for (std::string n; std::getline(counts, n, '.');)
+                    s.sections.push_back(std::atoi(n.c_str()));
+            } else if (item.compare(0, eq, "table") == 0) {
+                s.table = std::atoi(item.c_str() + eq + 1);
+            } else if (item.compare(0, eq, "curvature") == 0) {
+                s.curvature = std::atof(item.c_str() + eq + 1);
+            } else if (item.compare(0, eq, "taps") == 0) {
+                s.taps = std::atoi(item.c_str() + eq + 1);
             }
         }
     }
     return s;
-}
-
-std::vector<int> trainingPieces(const Pool& pool, int count) {
-    const Flat flat = flatten(pool);
-    auto byLevel = flat.kept;
-    std::stable_sort(byLevel.begin(), byLevel.end(), [&](int a, int b) { return flat.level[static_cast<size_t>(a)] < flat.level[static_cast<size_t>(b)]; });
-    const int K = static_cast<int>(byLevel.size()), n = std::min(count, K);
-    std::vector<int> list;
-    for (int i = 0; i < n; i++)
-        list.push_back(byLevel[static_cast<size_t>(i * K / n)]);
-    return list;
 }
 
 }

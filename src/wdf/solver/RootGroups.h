@@ -251,8 +251,8 @@ public:
                                             static_cast<int>(d1.compIndex))) {
                     block.isAntiParallelDiodePair = true;
                     block.diodePair = AntiParallelDiodeModel(
-                        ctx.comp.diode[static_cast<size_t>(d0.compIndex)].second,
-                        ctx.comp.diode[static_cast<size_t>(d1.compIndex)].second);
+                        ctx.comp.of<DiodeDevice>()[static_cast<size_t>(d0.compIndex)].model,
+                        ctx.comp.of<DiodeDevice>()[static_cast<size_t>(d1.compIndex)].model);
                 }
             }
         }
@@ -363,7 +363,7 @@ public:
         const double* z = ctx.Z.data();
         for (int q = 0; q < ctx.nD; ++q) {
             const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(ctx.nTri + q)];
-            const DiodeModel& m = ctx.comp.diode[dev.compIndex].second;
+            const DiodeModel& m = ctx.comp.of<DiodeDevice>()[dev.compIndex].model;
             const int e = dev.portBase;
             const double rtot = z[static_cast<size_t>(e) * ctx.K + e] + m.rs;
             if (!(rtot > 0.0))
@@ -383,7 +383,7 @@ public:
             const double zdd = z[static_cast<size_t>(o) * ctx.K + o];
             if (!(zdd > 0.0))
                 return false;
-            if (!ctx.comp.jfet[dev.compIndex].model.valid())
+            if (!ctx.comp.of<JfetDevice>()[dev.compIndex].model.valid())
                 return false;
         }
         for (int m = 0; m < ctx.nMosfet; ++m) {
@@ -392,7 +392,7 @@ public:
             const double zdd = z[static_cast<size_t>(o) * ctx.K + o];
             if (!(zdd > 0.0))
                 return false;
-            if (!ctx.comp.mosfet[dev.compIndex].model.valid())
+            if (!ctx.comp.of<MosfetDevice>()[dev.compIndex].model.valid())
                 return false;
         }
 
@@ -620,8 +620,8 @@ public:
                                             static_cast<int>(d1.compIndex))) {
                     block.isAntiParallelDiodePair = true;
                     block.diodePair = AntiParallelDiodeModel(
-                        ctx.comp.diode[static_cast<size_t>(d0.compIndex)].second,
-                        ctx.comp.diode[static_cast<size_t>(d1.compIndex)].second);
+                        ctx.comp.of<DiodeDevice>()[static_cast<size_t>(d0.compIndex)].model,
+                        ctx.comp.of<DiodeDevice>()[static_cast<size_t>(d1.compIndex)].model);
                     ctx.hasAntiParallelBlock = true;
                 }
             }

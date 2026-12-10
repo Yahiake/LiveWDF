@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cmath>
+#include <string>
 
+#include "devices/Device.h"
 #include "devices/QuadricTriode.h"
 
 namespace wdf {
@@ -169,5 +171,29 @@ inline TriodeModel quadricTriode(const QuadricTriodeParams& params = kQuadric12A
 inline TriodeModel k12ax7Quadric() {
     return quadricTriode(kQuadric12AX7);
 }
+
+/// One tube: the nonlinear part of the Tubes.lib subckt.
+/// `g`/`k` are the external grid and cathode (the grid diode sits between them),
+/// `gi` the internal grid behind rgi + vct, `p` the plate.
+struct Tri {
+    std::string g, p, k, gi;
+    TriodeModel model;
+    std::string name;       // device name (from LiveWDFDocument component ID)
+};
+
+struct TriodeDevice {
+    static constexpr std::string_view type = "triode";
+    using Model = TriodeModel;
+    using Element = Tri;
+    static std::array<PortPins, 3> rootPorts(const Tri& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.gi, e.k}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid, Swing::Grid};
+    static constexpr std::string_view prefix = "V";
+    static FlowPins flow(const Tri& e, const auto& isRail) { return commonFlow(e.g, {e.p}, e.k, isRail); }
+    static std::array<std::string_view, 4> nodes(const Tri& e) { return {e.g, e.p, e.k, e.gi}; }
+    // The plate conducts, and the internal grid too when grid current is on;
+    // the external grid is passive.
+    static constexpr std::array active{0, 2};
+    static int activeRows(const TriodeModel& m) { return m.gridConducts ? 2 : 1; }
+};
 
 }  // namespace wdf

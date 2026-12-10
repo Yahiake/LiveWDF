@@ -297,6 +297,18 @@ void mixedBackward(const double* p, const double* gc, double* g) {
     g[3] += hz > .5 && hz < 20000. ? (cw * gSin - sw * gCos) * w * std::numbers::ln2 : 0.;
 }
 
+// the pieces trained on: count of the pool's kept pieces spread over their input levels
+std::vector<int> trainingPieces(const Pool& pool, int count) {
+    const Flat flat = flatten(pool);
+    auto byLevel = flat.kept;
+    std::ranges::stable_sort(byLevel, {}, [&](int i) { return flat.level[static_cast<size_t>(i)]; });
+    const int kept = static_cast<int>(byLevel.size()), n = std::min(count, kept);
+    std::vector<int> list;
+    for (int i = 0; i < n; i++)
+        list.push_back(byLevel[static_cast<size_t>(i * kept / n)]);
+    return list;
+}
+
 double median(std::vector<double> v) {
     std::ranges::sort(v);
     return (v[(v.size() - 1) / 2] + v[v.size() / 2]) / 2;

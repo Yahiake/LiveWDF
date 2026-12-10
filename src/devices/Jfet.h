@@ -177,6 +177,16 @@ inline constexpr JfetModel kJ176 = JfetModel::fromSpice(
 inline constexpr JfetModel kJ177 = JfetModel::fromSpice(
     3.3e-3, -1.386, 18.18e-3, 1.0, 1.0, 9.0e-12, 6.5e-12, 0.0, 1.0e9, true);
 
+// Siliconix E402 dual, one half: IDSS 2.2 mA and VGS(off) -1.5 V, the middle of
+// the family's 0.5-10 mA and -0.5..-2.5 V ranges; lambda and capacitances of the 2N5952.
+inline constexpr JfetModel kE402 = JfetModel::fromSpice(
+    2.2e-3 / (1.5 * 1.5), -1.5, 4.0e-3, 1.0, 1.0, 2.414e-12, 1.6e-12);
+
+// 2N4303 (Minimoog glide and sample-hold switches): IDSS 6.3 mA and VGS(off) -3.5 V,
+// the middle of its 4-10 mA and -2..-6 V limits; lambda and capacitances of the 2N5952.
+inline constexpr JfetModel k2N4303 = JfetModel::fromSpice(
+    6.3e-3 / (3.5 * 3.5), -3.5, 4.0e-3, 1.0, 1.0, 2.414e-12, 1.6e-12);
+
 struct JfetEntry {
     const char* name;
     JfetModel model;
@@ -202,6 +212,8 @@ inline constexpr JfetEntry kJfetTable[] = {
     {"J113",   kJ113},
     {"J310",   kJ310},
     {"J202", kJ202},
+    {"E402", kE402},
+    {"2N4303", k2N4303},
     // P-channel cards. The picker shows them alongside the N-channel cards;
     // selecting one is what makes a placed JFET a P-channel device.
     {"2N5460", k2N5460},
@@ -252,10 +264,30 @@ inline const JfetEntry* findJfetByName(std::string_view name) noexcept {
     return nullptr;
 }
 
+/// One n-channel JFET (`J1 drain gate source model`). The intrinsic device has
+/// three terminals and two nonlinear root ports: drain-source and gate-source.
+/// `d`/`s` are the intrinsic nodes behind the model's `rd`/`rs`; `dExt`/`sExt`
+/// are the nodes the schematic connects. `addJfet` creates the series
+/// resistors, the gate resistor and the intrinsic capacitances, so the
+/// converter only has to name the three visible pins.
+struct Jfet {
+    std::string d, g, s;          // intrinsic drain, gate, source
+    std::string dExt, gExt, sExt; // visible terminals
+    JfetModel model;
+    std::string name;
+};
+
 struct JfetDevice {
     static constexpr std::string_view type = "jfet", cardKey = "model", defaultCard = "2N5952";
     static constexpr std::array<std::string_view, 3> pins{"drain", "gate", "source"};
     using Model = JfetModel;
+    using Element = Jfet;
+    static std::array<PortPins, 2> rootPorts(const Jfet& e) { return {{{e.d, e.s}, {e.g, e.s}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
+    static constexpr std::string_view prefix = "J";
+    static FlowPins flow(const Jfet& e, const auto& isRail) { return commonFlow(e.g, {e.d}, e.s, isRail); }
+    static std::array<std::string_view, 6> nodes(const Jfet& e) { return {e.d, e.g, e.s, e.dExt, e.gExt, e.sExt}; }
+    static constexpr std::array active{0, 1};
     struct Values { double beta, vto, lambda, rd, rs, cgs, cgd, cds; };
     static constexpr Param<Values> params[] = {
         {"beta", "Beta", "A/V^2", 0.0, true, &Values::beta},

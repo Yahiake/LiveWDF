@@ -130,11 +130,11 @@ inline RootGroupCoupling rootGroupCoupling(const wdf::Circuit& c, const CircuitC
     RootGroupCoupling out;
     wdf::Engine e(c, fs, false);
     const int K = e.rootCount();
-    out.nTri = static_cast<int>(e.compiled().tri.size());
-    out.nD = static_cast<int>(e.compiled().diode.size());
-    out.nCtrl = static_cast<int>(e.compiled().ctrlRes.size());
-    out.nPent = static_cast<int>(e.compiled().pent.size());
-    out.nJfet = static_cast<int>(e.compiled().jfet.size());
+    out.nTri = static_cast<int>(e.compiled().of<wdf::TriodeDevice>().size());
+    out.nD = static_cast<int>(e.compiled().of<wdf::DiodeDevice>().size());
+    out.nCtrl = static_cast<int>(e.compiled().of<wdf::ControlledResDevice>().size());
+    out.nPent = static_cast<int>(e.compiled().of<wdf::PentodeDevice>().size());
+    out.nJfet = static_cast<int>(e.compiled().of<wdf::JfetDevice>().size());
     // A self-check on this file's own reading of the port layout: `K` is the
     // triodes' three ports plus the diodes' one each, plus one per controlled resistor,
     // plus three per pentode, plus two per JFET.

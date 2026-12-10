@@ -28,6 +28,9 @@ typename D::Model partModel(const SchematicComponent& part) {
     };
     const std::string name = componentProperty(part, D::cardKey.data(), D::defaultCard.data());
     const auto card = D::card(name);
+    if (!card && !name.empty() && name != "Custom")
+        throw std::runtime_error("unknown " + std::string(D::type) + " card '" + name +
+                                 "' on part '" + part.id + "'");
     if (std::ranges::all_of(D::params, [&](const auto& p) { return has(p) || !p.required; })) {
         typename D::Values v = card ? D::values(*card) : typename D::Values{};
         for (const auto& p : D::params)
@@ -36,8 +39,7 @@ typename D::Model partModel(const SchematicComponent& part) {
         return D::model(overlay(v), transistorPolarity(part) == TransistorPolarity::PType);
     }
     if (!card)
-        throw std::runtime_error("unknown " + std::string(D::type) + " card '" + name +
-                                 "' on part '" + part.id + "'");
+        throw std::runtime_error(std::string(D::type) + " part '" + part.id + "' has neither a card nor its values");
     // Untouched cards keep their own numbers rather than a round trip through
     // the document's units.
     if (std::ranges::none_of(D::params, has))

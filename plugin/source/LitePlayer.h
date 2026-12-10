@@ -145,6 +145,10 @@ struct LitePlayer {
         std::array<int, 3> clipPoints{};
         std::array<std::array<float, maxCurvePoints>, 3> clipCurves{};
         float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
+        // clip_table: the clip is these knots over [-clipRange, clipRange], linear between them and past the ends
+        std::array<float, 33> clipTable{};
+        int clipTableSize = 0;
+        float clipRange = 4.f;
         // rect: two diodes after a phase splitter, gp k(x - tp) + gn k(-x - tn) + leak x;
         // control rows 0-4 move leak, gp, gn, tp, tn.
         float rectGp = 0.f, rectGn = 0.f, rectTp = 0.f, rectTn = 0.f, rectWidth = .01f, rectLeak = 1.f;
@@ -364,6 +368,18 @@ void LitePlayer<Real, limits>::Layer::process(
         return;
     }
 
+    if (clipTableSize) {
+        const float h = static_cast<float>(clipTableSize - 1) / (2.f * clipRange);
+        const auto table = [&](float u) {
+            const float q = (u + clipRange) * h;
+            const int k = std::clamp(static_cast<int>(std::floor(q)), 0, clipTableSize - 2);
+            return clipTable[static_cast<size_t>(k)] + (clipTable[static_cast<size_t>(k + 1)] - clipTable[static_cast<size_t>(k)]) * (q - static_cast<float>(k));
+        };
+        const float rest = clipBias + clipShift, zero = table(rest), drive = inputGain * clipDrive, level = outputGain * clipLevel;
+        for (int frame = 0; frame < frames; ++frame)
+            samples[frame] = (table(samples[frame] * drive + rest) - zero) * level;
+        return;
+    }
     const float shape = std::clamp(clipShape, .25f, 8.f), gateThreshold = std::clamp(clipGateThreshold, .1f, 1.5f);
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f), texture = std::clamp(textureAmount, 0.f, 2.f);
     const float rest = clipBias + clipShift, restAbs = lite::smoothAbs(rest), leak = std::clamp(postClipLowLeak, 0.f, 1.f);

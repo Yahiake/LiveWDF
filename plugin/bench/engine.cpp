@@ -2,6 +2,9 @@
 // wiring and sweep dumps, and the runtime facade check.
 #include "Bench.h"
 
+#include "source/VoiceLite.h"
+
+#include "format/MidiCv.h"
 #include "runtime/Runtime.h"
 #include "spice/SpiceExport.h"
 
@@ -1321,31 +1324,17 @@ int runWiring(const juce::File& file) {
         for (const auto& e : c.src)
             if (e.a == net || e.b == net)
                 out.push_back(e.name + " src dc=" + fmt(e.dc) + " ac=" + fmt(e.ac) + " [" + e.a + "," + e.b + "]");
-        for (const auto& e : c.ctrlRes)
-            if (e.a == net || e.b == net) out.push_back(e.name + " ctrlres " + fmt(e.initialOhms));
-        for (const auto& e : c.diode)
-            if (e.a == net || e.b == net) out.push_back(e.name + " diode [" + e.a + "," + e.b + "]");
         for (const auto& e : c.pots)
             if (e.n1 == net || e.wiper == net || e.n2 == net)
                 out.push_back(e.name + " pot " + fmt(e.totalResistance) + " pos=" + fmt(e.position));
-        for (const auto& e : c.tri)
-            if (e.g == net || e.p == net || e.k == net || e.gi == net)
-                out.push_back(e.name + " triode");
-        for (const auto& e : c.pent)
-            if (e.p == net || e.s == net || e.g == net || e.k == net)
-                out.push_back(e.name + " pentode");
-        for (const auto& e : c.opamp)
-            if (e.out == net || e.neg == net || e.pos == net || e.vcc == net || e.vee == net)
-                out.push_back(e.name + " opamp");
         for (const auto& e : c.vcvs)
             if (e.outA == net || e.outB == net || e.inA == net || e.inB == net)
                 out.push_back(e.name + " vcvs");
-        for (const auto& e : c.jfet)
-            if (e.d == net || e.g == net || e.s == net || e.dExt == net || e.gExt == net ||
-                e.sExt == net)
-                out.push_back(e.name + " jfet");
-        for (const auto& e : c.bjt)
-            if (e.c == net || e.b == net || e.e == net) out.push_back(e.name + " bjt");
+        wdf::RootDevices::forEach([&]<class D>(D) {
+            for (const auto& e : c.of<D>())
+                if (const auto pins = D::nodes(e); std::ranges::find(pins, net) != pins.end())
+                    out.push_back(e.name + " " + std::string(D::type));
+        });
         return out;
     };
 
@@ -1758,12 +1747,74 @@ std::optional<Probe> probeOptions(int argc, char** argv) {
     return probe;
 }
 
+// <document> --voice-lite <out.wav>: plays a phrase (notes 48 55 60 67 55, 0.4 s each, Cutoff swept 0.5 -> 0.85) through the
+// document's voice Lite (its "voice" profile section, schematics/power-profiles) fed by the plugin's MidiCv; prints the
+// per-block cost and writes the output (volts over the document's full scale) as 16-bit WAV.
+int voiceLiteBench(const juce::File& document, const char* outPath) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!doc.loadFromFile(document.getFullPathName().toStdString(), error)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
+    }
+    const auto section = std::ranges::find(doc.profileSections, "voice", &wdf::ProfileSection::type);
+    const auto json = section == doc.profileSections.end() ? std::string()
+        : !section->modelInline.empty() ? section->modelInline
+        : juce::File::getCurrentWorkingDirectory().getChildFile("schematics/power-profiles").getChildFile(section->modelFile).loadFileAsString().toStdString();
+    constexpr double fs = 48000.;
+    constexpr int block = 128;
+    livewdf::voicelite::Voice voice;
+    if (!voice.load(json, fs)) {
+        std::fprintf(stderr, "no voice Lite profile\n");
+        return 1;
+    }
+    const auto circuit = doc.toCircuit();
+    wdf::MidiCv cv(doc, circuit.src, fs);
+    const int notes[] = {48, 55, 60, 67, 55}, noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
+    std::vector<float> out(static_cast<size_t>(total));
+    std::vector<double> volts(block), cost;
+    std::vector<float> velocity(static_cast<size_t>(block), 1.f);
+    for (int start = 0; start < total; start += block) {
+        for (int i = 0; i < 5; ++i)
+            for (const auto [at, on] : {std::pair{i * noteSamples, true}, std::pair{i * noteSamples + noteSamples * 9 / 10, false}})
+                if (at >= start && at < start + block) {
+                    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(on ? 0x90 : 0x80), static_cast<std::uint8_t>(notes[i]), 100};
+                    cv.play(at - start, bytes, 3);
+                }
+        cv.finish(block);
+        const float* midi[6]{};
+        for (const auto& port : cv.ports()) {
+            midi[static_cast<size_t>(port.kind)] = port.buffer.data();
+            if (port.kind == wdf::MidiCv::Kind::velocity) // the voice Lite takes velocity as 0..1, each drawn port has its own volts
+                for (size_t n = 0; n < velocity.size(); ++n)
+                    velocity[n] = port.buffer[n] / static_cast<float>(port.volts);
+        }
+        midi[static_cast<size_t>(wdf::MidiCv::Kind::velocity)] = velocity.data();
+        voice.setKnob("Cutoff", 0.5 + 0.35 * start / total);
+        const auto t0 = std::chrono::steady_clock::now();
+        voice.process(midi, volts.data(), block);
+        cost.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
+        for (int n = 0; n < block && start + n < total; ++n)
+            out[static_cast<size_t>(start + n)] = static_cast<float>(volts[static_cast<size_t>(n)] / doc.outputFullScaleVolts());
+    }
+    std::ranges::sort(cost);
+    std::printf("voice Lite per %d-sample block: p50 %.1f us p99 %.1f us (%.1f ns/sample)\n", block, cost[cost.size() / 2],
+                cost[cost.size() * 99 / 100], cost[cost.size() / 2] * 1e3 / block);
+    juce::AudioBuffer<float> buffer(1, total);
+    buffer.copyFrom(0, 0, out.data(), total);
+    const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile(outPath);
+    file.deleteFile();
+    std::unique_ptr<juce::AudioFormatWriter> writer(juce::WavAudioFormat().createWriterFor(new juce::FileOutputStream(file), fs, 1, 16, {}, 0));
+    return writer != nullptr && writer->writeFromAudioSampleBuffer(buffer, 0, total) ? 0 : 1;
+}
+
 const BenchCommand commands[] = {
     {"--check-external-impedance-defaults", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkExternalImpedanceDefaults()); }},
     {"--check-rigs-load-on-phone-stack", false, 3, 3, [](const juce::File&, int, char** a) { return ok(checkRigsLoadOnPhoneStack(juce::File(a[2]))); }},
     {"--audit", true, 3, 3, [](const juce::File& f, int, char**) { return runAudit(f); }},
     {"--check-stereo-link", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkStereoLink(f)); }},
     {"--check-preview-pad", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkPreviewPad(f)); }},
+    {"--voice-lite", true, 4, 4, [](const juce::File& f, int, char** a) { return voiceLiteBench(f, a[3]); }},
     {"--spice", true, 4, 4, [](const juce::File& f, int, char** a) { return runSpice(f, a[3]); }},
     {"--probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);

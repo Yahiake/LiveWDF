@@ -78,11 +78,11 @@ public:
                     cur.ip = vpk * gShort;
                     cur.dvpk = gShort;
                 } else if (pin != 2) {
-                    cur = comp.tri[dev.compIndex].model.evaluateQuadric(vgint, vpk);
+                    cur = comp.of<TriodeDevice>()[dev.compIndex].model.evaluateQuadric(vgint, vpk);
                 }
                 ++deviceEvals;
                 double dig = 0.0;
-                const double ig = comp.tri[dev.compIndex].model.gridCurrent(vgint, dig);
+                const double ig = comp.of<TriodeDevice>()[dev.compIndex].model.gridCurrent(vgint, dig);
                 iData[o] = cur.ip;
                 iData[o + 1] = 0.0;
                 iData[o + 2] = ig;
@@ -96,7 +96,7 @@ public:
             case DeviceKind::Diode: {
                 const int e = dev.portBase;
                 double id = 0.0, dd = 0.0;
-                comp.diode[dev.compIndex].second.eval(vData[e], id, dd);
+                comp.of<DiodeDevice>()[dev.compIndex].model.eval(vData[e], id, dd);
                 ++deviceEvals;
                 iData[e] = id;
                 if (jData)
@@ -157,17 +157,15 @@ public:
                 break;
             }
             case DeviceKind::Jfet:
-                stampFet(comp.jfet[dev.compIndex].model);
+                stampFet(comp.of<JfetDevice>()[dev.compIndex].model);
                 break;
             case DeviceKind::Mosfet:
-                stampFet(comp.mosfet[dev.compIndex].model);
+                stampFet(comp.of<MosfetDevice>()[dev.compIndex].model);
                 break;
             case DeviceKind::Bjt: {
                 const double vce = vData[o];
                 const double vbe = vData[o + 1];
-                const auto cur = comp.bjt[dev.compIndex].validModel
-                    ? bjts[dev.compIndex].evaluateValidatedTerminals(vce, vbe)
-                    : BjtModel::BjtCurrents{};
+                const auto cur = bjts[dev.compIndex].evaluateTerminals(vce, vbe);
                 ++deviceEvals;
                 iData[o] = cur.valid ? cur.iC : 0.0;
                 iData[o + 1] = cur.valid ? cur.iB : 0.0;

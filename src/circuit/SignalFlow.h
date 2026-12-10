@@ -159,150 +159,26 @@ inline FlowGraph analyzeSignalFlow(const Circuit& c) {
         return fg.railNodes.count(node) > 0 || detail::isRailName(node);
     };
 
-    // 1. Collect active elements in the exact order established by buildRootLayout:
-    //    triodes, diodes, controlled resistors, pentodes, jfets, mosfets, bjts, opamps.
+    // 1. Collect active elements in the order established by buildRootLayout.
     int elementIdx = 0;
-
-    for (int t = 0; t < static_cast<int>(c.tri.size()); ++t) {
-        const auto& ct = c.tri[static_cast<size_t>(t)];
-        FlowElement el;
-        el.kind = RootKind::Triode;
-        el.index = elementIdx++;
-        el.compIndex = t;
-        el.name = ct.name.empty() ? ("V" + std::to_string(t)) : ct.name;
-        el.inPins = {ct.g};
-        el.outPins = {ct.p};
-        el.isBarrierInput = true;
-        if (!isRail(ct.k)) {
-            el.outPins.push_back(ct.k);
-            if (isRail(ct.g)) {
-                el.inPins.push_back(ct.k); // grounded grid: cathode is the driven input
-                el.isBarrierInput = false;
-            }
+    int kind = 0;
+    RootDevices::forEach([&]<class D>(D) {
+        const auto& list = c.of<D>();
+        for (int i = 0; i < static_cast<int>(list.size()); ++i) {
+            const auto& e = list[static_cast<size_t>(i)];
+            auto pins = D::flow(e, isRail);
+            FlowElement el;
+            el.kind = static_cast<RootKind>(kind);
+            el.index = elementIdx++;
+            el.compIndex = i;
+            el.name = e.name.empty() ? (std::string(D::prefix) + std::to_string(i)) : e.name;
+            el.inPins = std::move(pins.in);
+            el.outPins = std::move(pins.out);
+            el.isBarrierInput = pins.barrierInput;
+            fg.elements.push_back(std::move(el));
         }
-        fg.elements.push_back(std::move(el));
-    }
-
-    for (int d = 0; d < static_cast<int>(c.diode.size()); ++d) {
-        const auto& cd = c.diode[static_cast<size_t>(d)];
-        FlowElement el;
-        el.kind = RootKind::Diode;
-        el.index = elementIdx++;
-        el.compIndex = d;
-        el.name = cd.name.empty() ? ("D" + std::to_string(d)) : cd.name;
-        el.inPins = {cd.a, cd.b};
-        el.outPins = {cd.a, cd.b};
-        fg.elements.push_back(std::move(el));
-    }
-
-    for (int cr = 0; cr < static_cast<int>(c.ctrlRes.size()); ++cr) {
-        const auto& ccr = c.ctrlRes[static_cast<size_t>(cr)];
-        FlowElement el;
-        el.kind = RootKind::ControlledRes;
-        el.index = elementIdx++;
-        el.compIndex = cr;
-        el.name = ccr.name.empty() ? ("CR" + std::to_string(cr)) : ccr.name;
-        el.inPins = {ccr.a, ccr.b};
-        el.outPins = {ccr.a, ccr.b};
-        fg.elements.push_back(std::move(el));
-    }
-
-    for (int p = 0; p < static_cast<int>(c.pent.size()); ++p) {
-        const auto& cp = c.pent[static_cast<size_t>(p)];
-        FlowElement el;
-        el.kind = RootKind::Pentode;
-        el.index = elementIdx++;
-        el.compIndex = p;
-        el.name = cp.name.empty() ? ("P" + std::to_string(p)) : cp.name;
-        el.inPins = {cp.g};
-        el.outPins = {cp.p, cp.s};
-        el.isBarrierInput = true;
-        if (!isRail(cp.k)) {
-            el.outPins.push_back(cp.k);
-            if (isRail(cp.g)) {
-                el.inPins.push_back(cp.k);
-                el.isBarrierInput = false;
-            }
-        }
-        fg.elements.push_back(std::move(el));
-    }
-
-    for (int j = 0; j < static_cast<int>(c.jfet.size()); ++j) {
-        const auto& cj = c.jfet[static_cast<size_t>(j)];
-        FlowElement el;
-        el.kind = RootKind::Jfet;
-        el.index = elementIdx++;
-        el.compIndex = j;
-        el.name = cj.name.empty() ? ("J" + std::to_string(j)) : cj.name;
-        el.inPins = {cj.g};
-        el.outPins = {cj.d};
-        el.isBarrierInput = true;
-        if (!isRail(cj.s)) {
-            el.outPins.push_back(cj.s);
-            if (isRail(cj.g)) {
-                el.inPins.push_back(cj.s); // common-gate
-                el.isBarrierInput = false;
-            }
-        }
-        fg.elements.push_back(std::move(el));
-    }
-
-    for (int m = 0; m < static_cast<int>(c.mosfet.size()); ++m) {
-        const auto& cm = c.mosfet[static_cast<size_t>(m)];
-        FlowElement el;
-        el.kind = RootKind::Mosfet;
-        el.index = elementIdx++;
-        el.compIndex = m;
-        el.name = cm.name.empty() ? ("M" + std::to_string(m)) : cm.name;
-        el.inPins = {cm.g};
-        el.outPins = {cm.d};
-        el.isBarrierInput = true;
-        if (!isRail(cm.s)) {
-            el.outPins.push_back(cm.s);
-            if (isRail(cm.g)) {
-                el.inPins.push_back(cm.s); // common-gate
-                el.isBarrierInput = false;
-            }
-        }
-        fg.elements.push_back(std::move(el));
-    }
-
-    for (int b = 0; b < static_cast<int>(c.bjt.size()); ++b) {
-        const auto& cb = c.bjt[static_cast<size_t>(b)];
-        FlowElement el;
-        el.kind = RootKind::Bjt;
-        el.index = elementIdx++;
-        el.compIndex = b;
-        el.name = cb.name.empty() ? ("Q" + std::to_string(b)) : cb.name;
-        el.inPins = {cb.b};
-        el.outPins = {cb.c};
-        el.isBarrierInput = true;
-        if (!isRail(cb.e)) {
-            el.outPins.push_back(cb.e);
-            if (isRail(cb.b)) {
-                el.inPins.push_back(cb.e); // common-base: emitter is the driven input
-                el.isBarrierInput = false;
-            }
-        }
-        fg.elements.push_back(std::move(el));
-    }
-
-    for (int a = 0; a < static_cast<int>(c.opamp.size()); ++a) {
-        const auto& ca = c.opamp[static_cast<size_t>(a)];
-        FlowElement el;
-        el.kind = RootKind::OpAmp;
-        el.index = elementIdx++;
-        el.compIndex = a;
-        el.name = ca.name.empty() ? ("U" + std::to_string(a)) : ca.name;
-        el.inPins.clear();
-        if (!isRail(ca.pos) && ca.pos != ca.out)
-            el.inPins.push_back(ca.pos);
-        if (!isRail(ca.neg) && ca.neg != ca.out)
-            el.inPins.push_back(ca.neg);
-        el.outPins = {ca.out};
-        el.isBarrierInput = true;
-        fg.elements.push_back(std::move(el));
-    }
+        ++kind;
+    });
 
     fg.numElements = elementIdx;
     fg.flowAdj.assign(static_cast<size_t>(fg.numElements), {});

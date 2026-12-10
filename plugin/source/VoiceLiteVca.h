@@ -1,0 +1,67 @@
+#pragma once
+
+// vca: input coupling highpass, gain and bleed tables over the control volts, a
+// tanh limit, output coupling highpass.
+
+#include "VoiceLite.h"
+
+#include <cmath>
+
+namespace livewdf::voicelite {
+
+class Vca final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"in", "cv"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        const auto read = [](const wdf::json::Value& v) {
+            std::vector<double> r;
+            for (const auto& x : v.arrVal)
+                r.push_back(x.asDouble());
+            return r;
+        };
+        knots_ = read(p["knots"]);
+        gain_ = read(p["gain"]);
+        bleed_ = read(p["bleed"]);
+        rest_ = p["rest"].asDouble();
+        limit_ = p["limit"].asDouble();
+        in_.set(p["in_tau_s"].asDouble(), sampleRate);
+        out_.set(p["out_tau_s"].asDouble(), sampleRate);
+        return knots_.size() >= 2 && gain_.size() == knots_.size() && bleed_.size() == knots_.size() && limit_ > 0.;
+    }
+
+    void reset(const double* in, const double*, double* out) noexcept override {
+        in_.reset(in[0]);
+        out_.reset(rest_);
+        out[0] = 0.;
+    }
+
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double h = in_.process(in[0]);
+        const double s = limit_ < 1e8 ? limit_ * std::tanh(h / limit_) : h;
+        out[0] = out_.process(rest_ + table(knots_, gain_, in[1]) * s + table(knots_, bleed_, in[1]));
+    }
+
+private:
+    struct Highpass {
+        double b0 = 1., a1 = 0., start = 0., z = 0.;
+        void set(double tau, double rate) noexcept {
+            const double k = 2. * tau * rate;
+            b0 = k / (1. + k);
+            a1 = (1. - k) / (1. + k);
+        }
+        void reset(double dc) noexcept { start = dc, z = 0.; }
+        double process(double x) noexcept {
+            const double u = x - start, y = b0 * u + z;
+            z = -b0 * u - a1 * y;
+            return y;
+        }
+    };
+    std::vector<double> knots_, gain_, bleed_;
+    double rest_ = 0., limit_ = 1e9;
+    Highpass in_, out_;
+};
+
+} // namespace livewdf::voicelite
