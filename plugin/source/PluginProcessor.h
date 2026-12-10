@@ -810,6 +810,7 @@ private:
     std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
     std::atomic<bool> unitsChanged_{false};
     std::atomic<bool> unitsOffered_{false};
+    bool unitsFolded_ = false, unitsSplit_ = false; // the last load: mono played the left unit on both engines; the engines play different units
     bool rightOwnUnit_ = false; // the right engine plays another unit, so it cannot run half of the left channel
     static bool unitsDiffer(const std::array<wdf::Unit, 2>& units) { return units[0].toJson() != units[1].toJson(); }
     std::atomic<bool> liveControlUpdateFailed_{false};
