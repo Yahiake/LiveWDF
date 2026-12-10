@@ -228,8 +228,7 @@ protected:
             newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
-            lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_,
-            jfetFallbacks_, mosfetFallbacks_, gridLag_,
+            lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_, gridLag_,
             (mixedAffineEnabled_ || exactRoute(exact::mixed)) &&
                 (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_ || exactRoute(exact::mixed)),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,

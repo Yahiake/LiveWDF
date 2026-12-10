@@ -30,8 +30,8 @@
 // A_r = -voDS, voGS_r = voGS - voDS, zg_r = zd - zg, Id = -Id_r. Roots that
 // break their own region or half-plane are rejected; of the rest the one
 // nearest the previous sample's current wins (smallest |Id| on a cold start).
-// A bracketed scalar reference, which never uses the cubics, is the fallback
-// and the tests' independent root set.
+// A bracketed scalar reference, which never uses the cubics, is the tests'
+// independent root set.
 
 #include <algorithm>
 #include <array>
@@ -75,7 +75,6 @@ struct FetModel {
         double id = 0.0;
         Region region = Region::Invalid;
         double residual = 0.0;
-        bool usedReference = false;
     };
 
     struct RootSet {
@@ -278,12 +277,12 @@ struct FetModel {
                 GroupSolution& r = out.roots[static_cast<size_t>(i)];
                 if (std::abs(r.id - id) <= 1.0e-8 * (1.0 + std::abs(id))) {
                     if (residual < r.residual)
-                        r = {true, id, e.region, residual, false};
+                        r = {true, id, e.region, residual};
                     return;
                 }
             }
             if (out.count < static_cast<int>(out.roots.size()))
-                out.roots[static_cast<size_t>(out.count++)] = {true, id, e.region, residual, false};
+                out.roots[static_cast<size_t>(out.count++)] = {true, id, e.region, residual};
         };
 
         const auto g = [&](double id) {

@@ -87,8 +87,6 @@ struct BlockSolveContext {
     bool& keptBest;
     bool& jfetSolveFailed;
     bool& mosfetSolveFailed;
-    long long& jfetFallbacks;
-    long long& mosfetFallbacks;
     std::vector<double>& gridLag;
     bool mixedEnabled;
     long long& mixedAttempts;
@@ -1134,14 +1132,12 @@ public:
         case DeviceKind::Jfet:
             RootClosedForms::solveFetGroup<JfetDevice>(
                 g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetFallbacks,
-                ctx.jfetSolveFailed);
+                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetSolveFailed);
             break;
         case DeviceKind::Mosfet:
             RootClosedForms::solveFetGroup<MosfetDevice>(
                 g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetFallbacks,
-                ctx.mosfetSolveFailed);
+                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetSolveFailed);
             break;
         case DeviceKind::OpAmp:
             RootClosedForms::solveOpAmpGroup(
@@ -1439,12 +1435,12 @@ public:
             case DeviceKind::Jfet:
                 RootClosedForms::solveFetGroup<JfetDevice>(
                     g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetFallbacks, ctx.jfetSolveFailed);
+                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetSolveFailed);
                 break;
             case DeviceKind::Mosfet:
                 RootClosedForms::solveFetGroup<MosfetDevice>(
                     g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetFallbacks, ctx.mosfetSolveFailed);
+                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetSolveFailed);
                 break;
             case DeviceKind::OpAmp:
                 RootClosedForms::solveOpAmpGroup(
