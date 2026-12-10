@@ -1,0 +1,423 @@
+// Prepare Lite in the app: the section's kind found as fit-tools/autolite.py finds it, its pool rendered by processors of the
+// app's own (tools/lite_pool/POOL-SPEC.md: device pools from the input, preamp pools to the preamp tap, power pools from the
+// preamp output), then LiteFit's recipe for the kind.
+#include "LitePool.h"
+
+#include "ChainSlots.h"
+#include "FactoryImpulseData.h"
+#include "FactorySchematics.h"
+#include "NumpyRandom.h"
+#include "PluginProcessor.h"
+#include "format/Document.h"
+
+#include <juce_audio_formats/juce_audio_formats.h>
+
+#include <chrono>
+#include <cmath>
+#include <map>
+#include <thread>
+
+namespace livewdf::litefit {
+namespace {
+constexpr int piece = 32768, leadIn = 8192, probe = leadIn + 48000, block = 128, poolPieces = 1600;
+constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
+constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, poolShare = .15;
+constexpr std::uint32_t knobSeed = 1, levelSeed = 2, startSeed = 3;
+
+struct Control {
+    std::string name;
+    std::vector<std::string> members;
+    double defaultValue = 0, effect = 0;
+    bool isSwitch = false, level = false, power = false;
+};
+
+std::string property(const wdf::SchematicComponent& part, const char* key) {
+    const auto found = part.properties.find(key);
+    return found == part.properties.end() ? std::string() : found->second;
+}
+
+// gen_pool.py controls(doc): every player knob and switch, grouped by label, trimmers skipped
+std::vector<Control> controls(const wdf::LiveWDFDocument& doc) {
+    std::vector<Control> groups;
+    for (const auto& part : doc.components) {
+        const bool knob = part.values.contains("pos") && property(part, "internal") != "true";
+        if (!knob && part.type != "switch_res")
+            continue;
+        const auto name = property(part, "label").empty() ? part.id : property(part, "label");
+        auto group = std::ranges::find(groups, name, &Control::name);
+        if (group == groups.end())
+            group = groups.insert(groups.end(), {name, {}, knob ? part.values.at("pos") : std::stod(property(part, "select").empty() ? "0" : property(part, "select")), 0,
+                                                 !knob, false, property(part, "powerAmp") == "1"});
+        group->members.push_back(part.id);
+    }
+    return groups;
+}
+}  // namespace
+
+// One processor rendering pieces of one section, each from its settled state at the piece's knobs.
+struct PoolWorker {
+    LiveWDFPluginProcessor processor;
+    wdf::LiveWDFDocument doc;
+    juce::AudioBuffer<float> wet{2, block};
+    juce::MidiBuffer midi;
+    bool callTimers = true;
+
+    void set(const char* id, float value) {
+        auto* p = processor.getAPVTS().getParameter(id);
+        p->setValueNotifyingHost(p->convertTo0to1(value));
+    }
+    // Preview, every device on Full, the section's part of an amp alone (power_amp 0 preamp, 1 power amp, 2 both), unit levels
+    bool load(const wdf::LiveWDFDocument& circuit, float section) {
+        processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
+        processor.setNonRealtime(false);
+        processor.timedFallback_ = false;
+        set("power_amp", section);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            set(id, 0);
+        set("export_4x", 0);
+        set("accurate_export", 1);
+        set("oversampling", 0);
+        set("solve_quality", 1);
+        set("compiled_preview", 1);
+        processor.setPlayConfigDetails(2, 2, 48000, block);
+        processor.prepareToPlay(48000, block);
+        if (!processor.loadCircuitDocument(circuit))
+            return false;
+        set("input_trim", 0);
+        set("output_master", 0);
+        set("mix", 100);
+        set("match_output", 1);
+        set("chain_input", 0);
+        doc = processor.getDocumentSnapshot();
+        return settle(processor);
+    }
+    // the bench's waitForBenchmarkPlan: pump the capture and the worker until the plan is installed
+    bool settle(LiveWDFPluginProcessor& p) {
+        if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none)
+            return true;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (callTimers)
+                p.timerCallback();
+            if (p.pendingSettledTransfer_.load(std::memory_order_acquire)) {
+                wet.setSize(2, block, false, false, true);
+                wet.clear();
+                p.processBlock(wet, midi);
+            }
+            if (p.previewPrepared_)
+                return !p.loopSplit_ || settle(*p.slots_[chain::ampSlot]);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return false;
+    }
+    bool render(const std::vector<std::string>& ids, const std::vector<double>& row, const float* in, float* out, int samples, const std::atomic<bool>& cancel) {
+        for (size_t k = 0; k < ids.size(); ++k)
+            std::ranges::find(doc.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
+        if (!processor.loadCircuitDocument(doc) || !settle(processor))
+            return false;
+        for (int at = 0; at < samples && !cancel; at += block) {
+            const int frames = std::min(block, samples - at);
+            wet.setSize(2, frames, false, false, true);
+            for (int c = 0; c < 2; ++c)
+                wet.copyFrom(c, 0, in + at, frames);
+            processor.processBlock(wet, midi);
+            std::copy_n(wet.getReadPointer(0), frames, out + at);
+        }
+        return !cancel;
+    }
+};
+
+bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
+                const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error) {
+    wdf::LiveWDFDocument doc = document;
+    doc.powerAmpProfile.clear();
+    doc.profileSections.clear();
+    auto all = controls(doc);
+    FactorySchematics::ensureInstalled();
+    const size_t n = static_cast<size_t>(pieces);
+    const int renders = section == Section::power ? 2 : 1;
+    std::atomic<size_t> finished{0};
+    const size_t jobs = static_cast<size_t>(renders) * (n + 1 + 2 * all.size());
+    std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
+    // each worker takes the next piece until none is left; false if any failed or the fit was cancelled
+    const auto onWorkers = [&](size_t count, const auto& job) {
+        std::atomic<size_t> next{0};
+        std::atomic<bool> ok{true};
+        std::vector<std::thread> running;
+        for (auto& worker : workers)
+            running.emplace_back([&, &worker = worker] {
+                lowerThreadPriority();
+                const juce::ScopedNoDenormals noDenormals;
+                for (size_t i; ok && !cancel && (i = next++) < count;) {
+                    ok = ok && job(worker, i);
+                    if (done)
+                        done(static_cast<double>(++finished) / static_cast<double>(jobs));
+                }
+            });
+        for (auto& thread : running)
+            thread.join();
+        return ok && !cancel;
+    };
+    const auto start = [&](float part) {
+        return onWorkers(workers.size(), [&](auto& worker, size_t) {
+            (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+            return worker->load(doc, part);
+        });
+    };
+    // the knob schedule gen_pool writes holds six decimals, and the bench reads them back with JUCE
+    const auto render = [&](const std::vector<std::vector<double>>& positions, const std::vector<float>& in, std::vector<float>& y, int samples) {
+        std::vector<std::string> ids;
+        std::vector<std::vector<double>> rows;
+        for (const auto& values : positions) {
+            rows.emplace_back();
+            for (size_t j = 0; j < all.size(); ++j)
+                for (const auto& member : all[j].members)
+                    if (!all[j].isSwitch) {
+                        char text[32];
+                        std::snprintf(text, sizeof text, "%.6f", values[j]);
+                        rows.back().push_back(juce::String(text).getDoubleValue());
+                        if (rows.size() == 1)
+                            ids.push_back(member);
+                    }
+        }
+        y.assign(in.size(), 0.f);
+        return onWorkers(rows.size(), [&](auto& worker, size_t i) {
+            return worker->render(ids, rows[i], in.data() + i * static_cast<size_t>(samples), y.data() + i * static_cast<size_t>(samples), samples, cancel);
+        });
+    };
+    if (!start(section == Section::preamp ? 0.f : 2.f)) {  // a power knob is probed through the whole amp
+        error = cancel ? "" : "the circuit did not load";
+        return false;
+    }
+
+    // gen_pool.py probe(): each knob at 0 and at 1 on the signal's loudest second, against the default, through the whole section
+    std::vector<double> energy(signal.size() + 1);
+    for (size_t i = 0; i < signal.size(); ++i)
+        energy[i + 1] = energy[i] + static_cast<double>(signal[i]) * static_cast<double>(signal[i]);
+    size_t loudest = 0;
+    for (size_t i = 1; i + probe < energy.size(); ++i)
+        if (energy[i + probe] - energy[i] > energy[loudest + probe] - energy[loudest])
+            loudest = i;
+    std::vector<double> defaults;
+    std::vector<size_t> knobs;
+    for (size_t j = 0; j < all.size(); ++j) {
+        defaults.push_back(all[j].defaultValue);
+        if (!all[j].isSwitch)
+            knobs.push_back(j);
+    }
+    std::vector<std::vector<double>> probeRows{defaults};
+    for (const auto j : knobs)
+        for (const double v : {0., 1.})
+            (probeRows.emplace_back(defaults))[j] = v;
+    std::vector<float> probeIn, probeOut;
+    for (size_t r = 0; r < probeRows.size(); ++r)
+        probeIn.insert(probeIn.end(), signal.begin() + static_cast<std::ptrdiff_t>(loudest), signal.begin() + static_cast<std::ptrdiff_t>(loudest + probe));
+    if (!render(probeRows, probeIn, probeOut, probe))
+        return false;
+    const auto db = [&](size_t row, const float* minus) {
+        double sum = 0;
+        for (int i = leadIn; i < probe; ++i) {
+            const double v = static_cast<double>(probeOut[row * probe + static_cast<size_t>(i)]) - (minus ? static_cast<double>(minus[i]) : 0.);
+            sum += v * v;
+        }
+        return 10 * std::log10(sum / (probe - leadIn) + 1e-30);
+    };
+    std::vector<std::string> dead;
+    for (size_t k = 0; k < knobs.size(); ++k) {
+        auto& c = all[knobs[k]];
+        c.level = db(1 + 2 * k, nullptr) < db(0, nullptr) + levelDb;
+        c.effect = std::max(db(1 + 2 * k, probeOut.data()), db(2 + 2 * k, probeOut.data())) - db(0, nullptr);
+        if (c.effect < noEffectDb)
+            dead.push_back(c.name);
+    }
+    std::erase_if(all, [&](const Control& c) { return !c.isSwitch && std::ranges::find(dead, c.name) != dead.end(); });
+    for (const auto& name : dead)
+        result.dead += (result.dead.empty() ? "" : ", ") + name;
+
+    // gen_pool.py sample(): corners, around the default, anywhere; at most one level knob low
+    const size_t k = all.size();
+    NumpyRandom rng(knobSeed), levelRng(levelSeed), startRng(startSeed);
+    std::vector<int> kind(n);
+    const double cdf[] = {shares[0], shares[0] + shares[1], shares[0] + shares[1] + shares[2]};
+    for (auto& draw : kind) {
+        const double u = rng.random();
+        draw = static_cast<int>(std::ranges::count_if(cdf, [&](double c) { return c / cdf[2] <= u; }));
+    }
+    const auto draws = [&](auto&& draw) {
+        std::vector<double> values(n * k);
+        for (auto& v : values)
+            v = draw();
+        return values;
+    };
+    const auto cornerBits = draws([&] { return static_cast<double>(rng.integers(0, 2)); });
+    const auto cornerJitter = draws([&] { return rng.normal(0, cornerSpread); });
+    const auto aroundDefault = draws([&] { return rng.normal(0, defaultSpread); });
+    const auto anywhere = draws([&] { return rng.uniform(0, 1); });
+    std::vector<std::vector<double>> positions(n, std::vector<double>(k));
+    const double logLow[] = {std::log(levelLow[0]), std::log(levelLow[1])};
+    for (size_t i = 0; i < n; ++i) {
+        std::vector<size_t> low;
+        for (size_t j = 0; j < k; ++j) {
+            const size_t at = i * k + j;
+            const double v = kind[i] == 0 ? cornerBits[at] + cornerJitter[at] : kind[i] == 1 ? all[j].defaultValue + aroundDefault[at] : anywhere[at];
+            positions[i][j] = std::clamp(v, 0., 1.);
+            if (all[j].level && positions[i][j] < levelLow[1])
+                low.push_back(j);
+        }
+        const auto keep = low.empty() ? k : low[static_cast<size_t>(levelRng.integers(0, std::ssize(low)))];
+        for (const auto j : low)
+            positions[i][j] = j == keep ? std::exp(levelRng.uniform(logLow[0], logLow[1]))
+                : kind[i] == 0 ? 1 - std::abs(levelRng.normal(0, cornerSpread)) : levelRng.uniform(levelLow[1], 1);
+        for (size_t j = 0; j < k; ++j)
+            if (all[j].isSwitch)
+                positions[i][j] = all[j].defaultValue;
+    }
+    result.starts.resize(n);
+    std::vector<float> x;
+    x.reserve(n * piece);
+    for (auto& at : result.starts) {
+        at = startRng.integers(0, std::ssize(signal) - piece);
+        x.insert(x.end(), signal.begin() + at, signal.begin() + at + piece);
+    }
+    std::vector<float> y;
+    if ((section == Section::power && !start(0.f)) || !render(positions, x, y, piece))
+        return false;
+    if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
+        x = std::move(y);
+        std::vector<size_t> silent;  // gen_pool -nonsilent: pieces the preamp leaves below -100 dB
+        for (size_t i = 0; i < n; ++i) {
+            double sum = 0;
+            for (int t = leadIn; t < piece; ++t)
+                sum += static_cast<double>(x[i * piece + static_cast<size_t>(t)]) * x[i * piece + static_cast<size_t>(t)];
+            if (10 * std::log10(sum / (piece - leadIn) + 1e-30) < silentDb)
+                silent.push_back(i);
+        }
+        for (auto it = silent.rbegin(); it != silent.rend(); ++it) {
+            x.erase(x.begin() + static_cast<std::ptrdiff_t>(*it * piece), x.begin() + static_cast<std::ptrdiff_t>((*it + 1) * piece));
+            positions.erase(positions.begin() + static_cast<std::ptrdiff_t>(*it));
+            result.starts.erase(result.starts.begin() + static_cast<std::ptrdiff_t>(*it));
+        }
+        if (!start(1.f) || !render(positions, x, y, piece))
+            return false;
+    }
+    if (!std::ranges::all_of(y, [](float v) { return std::isfinite(v); })) {
+        error = "the circuit's output is not finite";
+        return false;
+    }
+    // a preamp pool learns the knobs before the tap, a power pool the power amp's own (the rest stay in its pieces)
+    std::vector<size_t> columns;
+    for (size_t j = 0; j < k; ++j)
+        if (section == Section::device || all[j].power == (section == Section::power)) {
+            columns.push_back(j);
+            result.pool.knobs.push_back({all[j].name, all[j].defaultValue, all[j].effect, all[j].level, all[j].isSwitch});
+            result.members.push_back(all[j].members);
+        }
+    for (const auto& row : positions)
+        for (const size_t j : columns)
+            result.pool.positions.push_back(static_cast<float>(row[j]));
+    result.pool.input = std::move(x);
+    result.pool.target = std::move(y);
+    result.pool.fullScaleVolts = section == Section::device ? 0 : doc.outputFullScaleVolts();
+    return true;
+}
+
+Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
+                   const std::function<void(const Progress&)>& progress) {
+    return prepareLite(document, section, threads, cancel, progress, false, {});
+}
+
+Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
+                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log) {
+    const auto began = std::chrono::steady_clock::now();
+    const auto report = [&](const std::string& stage, double fraction) {
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        if (progress)
+            progress({stage, fraction, fraction > .01 ? seconds * (1 - fraction) / fraction : -1});
+    };
+    Result result;
+    result.outcome = Result::Outcome::notCovered;
+    // autolite.parts and device_type: a declared section's type; a whole device by its parts, else by its chain slot
+    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}};
+    std::string type = section.type;
+    if (type.empty()) {
+        std::map<std::string, int> parts;
+        bool lfo = false;
+        for (const auto& c : document.components) {
+            parts[c.type]++;
+            const auto freq = c.values.find("freq");
+            lfo = lfo || ((c.type == "src" || c.type == "isrc") && property(c, "mode") == "AC" && property(c, "powerAmp") != "1" &&
+                          !(freq != c.values.end() && freq->second >= 45 && freq->second <= 65));
+        }
+        const auto any = [&](std::initializer_list<const char*> names) { return std::ranges::any_of(names, [&](const char* t) { return parts.contains(t); }); };
+        type = parts.contains("bbd") ? "bucket-brigade" : any({"rmsdet", "dbx209"}) ? "dynamics" : lfo ? "modulation"
+             : any({"vca", "that2180", "dbx200", "ne570", "ca3080", "photores", "triode", "pentode", "jfet", "mosfet", "bjt"}) ? ""
+             : parts.contains("diode") ? "drive" : "eq";
+        static const std::map<std::string, std::string> slotKind{{"compressor", "dynamics"}, {"gate", "dynamics"}, {"overdrive", "drive"},
+            {"distortion", "drive"}, {"wah", "drive"}, {"eq", "eq"}, {"modulation", "modulation"}, {"delay", "delay"}, {"amp", "amp"}};
+        for (const auto& slot : chain::circuitSlots)
+            for (const auto& option : slot.options)
+                if (type.empty() && option.name == document.name)
+                    type = slotKind.at(slot.id);
+    }
+    static const std::map<std::string, std::string> notAutomatic{
+        {"dynamics", "a dynamics Lite needs its sidechain cut chosen by hand"},
+        {"modulation", "modulation has no pool rule yet: its LFO needs continuous stretches"},
+        {"bucket-brigade", "a bucket-brigade Lite is fitted per clock range, there is no pool rule for it yet"},
+        {"delay", "digital and tape delays have no Lite"},
+        {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
+        {"amp", "an amp is prepared per section, its preamp and its power amp"}};
+    const auto kind = covered.find(type);
+    if (kind == covered.end()) {
+        result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
+        return result;
+    }
+    std::string start;
+    FactorySchematics::ensureInstalled();
+    if (kind->second == Kind::power) {
+        start = !section.modelInline.empty() ? section.modelInline
+            : section.modelFile.empty() ? std::string()
+            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
+        if (start.empty()) {
+            result.message = "a power amp Lite starts from its shipped profile, and this amp has none";
+            return result;
+        }
+    }
+    result.outcome = Result::Outcome::failed;
+    wdf::LiveWDFDocument doc = document;
+    for (auto& part : doc.components)  // the switch throws the section is fitted at
+        if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end())
+            part.properties["select"] = std::to_string(throwAt->second);
+
+    std::vector<float> signal;
+    for (int i = 0; i < FactoryImpulseData::namedResourceListSize; ++i)
+        if (std::string_view(FactoryImpulseData::originalFilenames[i]) == "nam-v3-training-signal.flac") {
+            int size = 0;
+            const auto* data = FactoryImpulseData::getNamedResource(FactoryImpulseData::namedResourceList[i], size);
+            std::unique_ptr<juce::AudioFormatReader> reader(
+                juce::FlacAudioFormat().createReaderFor(new juce::MemoryInputStream(data, static_cast<size_t>(size), false), true));
+            if (reader && reader->sampleRate == 48000) {
+                signal.resize(static_cast<size_t>(reader->lengthInSamples));
+                float* channel = signal.data();
+                reader->read(&channel, 1, 0, static_cast<int>(signal.size()));
+            }
+        }
+    if (signal.empty()) {
+        result.message = "the training signal is missing";
+        return result;
+    }
+    PoolRender rendered;
+    const Section part = kind->second == Kind::power ? Section::power : kind->second == Kind::preamp ? Section::preamp : Section::device;
+    if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+                    result.message)) {
+        result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
+        return result;
+    }
+    signal = {};
+    if (log)
+        log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
+            std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
+    return fit(kind->second, std::move(rendered.pool), start, threads, cancel,
+               [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
+}
+
+}
