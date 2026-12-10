@@ -127,8 +127,9 @@ def main():
     g, l = link(tree)
     if cmd == 'status':
         print(status(g, l))
-    elif cmd in ('patch', 'test', 'looper', 'knob'):
-        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201 if cmd == 'looper' else 0x202
+    elif cmd in ('patch', 'test', 'looper', 'knob', 'tuner'):
+        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201 if cmd == 'looper' \
+            else 0x202 if cmd == 'knob' else 0x204
         v = 1 if cmd == 'patch' else int(sys.argv[3]) << 16 | int(sys.argv[4]) << 8 | int(sys.argv[5]) if cmd == 'knob' else int(sys.argv[3])
         pl = g.ask(l, [0x7E, 0x10, id_ & 0xFF, id_ >> 8, *struct.pack('<I', v)])
         print('taken' if pl and pl[2] == 1 else f'refused {pl}')
@@ -140,6 +141,15 @@ def main():
             print(c, n, f'{c / max(n, 1):.2f}')
     elif cmd == 'irqoff':                   # the DSP's audio interrupt off, back to polling (OpenGP5 0x7F0C)
         print(g.ask(l, [0x7E, 0x21]))
+    elif cmd == 'reset':                    # the latch's worst marks start again
+        print(g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFF)]))
+    elif cmd == 'snap':                     # the last block's record (OpenGP5 audio.h lat.snap, latch word 1093)
+        g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFE)])
+        w = []
+        while len(w) < 16:
+            pl = g.ask(l, [0x7E, 0x20, *struct.pack('<I', 1093 + len(w))])
+            w += struct.unpack(f'<{(pl[3] - 8) // 4}I', bytes(pl[12:4 + pl[3]]))
+        print(w[:16])
     elif cmd == 'latch':
         w = []
         while len(w) < LATCH:
