@@ -2203,7 +2203,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (at < numSamples)
             (host_ ? host_->cpu_ : cpu_).cut();
     }
-    for (int ch = 0; warpCorrected_ && ch < std::min(numChannels, 2); ++ch) {
+    // The card's own 1x plays it uncorrected; it moves without a reload.
+    const bool warpCorrected = warpCorrected_ && apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed) < .5f;
+    for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch) {
         auto& warp = ch == 0 ? warpLeft_ : warpRight_;
         for (auto& sample : std::span(buffer.getWritePointer(ch), static_cast<size_t>(numSamples)))
             if (const auto corrected = warp.process(sample))

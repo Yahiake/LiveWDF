@@ -1965,8 +1965,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         warpLeft_.clear();
         warpRight_.clear();
         eqLight_ = eqLight && acSources.empty();
-        warpCorrected_ = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0
-            && apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed) < .5f;
+        warpCorrected_ = factor == 1 && doc.oversampling > 1 && acSources.empty() && inSrcIdx >= 0 && outIdx >= 0;
         eqRate_ = effectiveFs;
         eqSeries_ = std::move(eqSeries);
         eqDerivedKey_.clear();
