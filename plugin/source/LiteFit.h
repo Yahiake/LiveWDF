@@ -34,7 +34,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
                    const std::function<void(const Progress&)>& progress);
 
 // ------------------------------------------------------------------ the fit alone, for the bench and the parity test
-enum class Kind { drive, eq, preamp, power };
+enum class Kind { drive, eq, preamp, power, dynamics };
 
 struct Knob {
     std::string name;
@@ -54,7 +54,7 @@ struct Pool {
 
 // The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces
 // and iterations, Adam steps, then the list both train on (pool pieces spread over input level), the samples of each piece
-// used and Adam's batch.
+// used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage.
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
 };

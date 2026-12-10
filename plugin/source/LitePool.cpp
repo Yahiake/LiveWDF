@@ -24,7 +24,7 @@
 
 namespace livewdf::litefit {
 namespace {
-constexpr int piece = 32768, listLength = 16384, probe = leadIn + 48000, block = 128, poolPieces = 1600;
+constexpr int piece = 32768, listLength = 16384, probe = leadIn + 48000, block = 128, poolPieces = 1600, dynamicsPieces = 256;
 constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
 constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, poolShare = .15;
 constexpr std::uint32_t knobSeed = 1, levelSeed = 2, startSeed = 3;
@@ -368,7 +368,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     Result result;
     result.outcome = Result::Outcome::notCovered;
     // autolite.parts and device_type: a declared section's type; a whole device by its parts, else by its chain slot
-    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}};
+    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}};
     std::string type = section.type;
     if (type.empty()) {
         std::map<std::string, int> parts;
@@ -397,13 +397,13 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     const auto kind = covered.find(type);
-    if (kind == covered.end() && type != "dynamics") {
+    if (kind == covered.end()) {
         result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
         return result;
     }
     std::string start;
     FactorySchematics::ensureInstalled();
-    if (kind != covered.end() && kind->second == Kind::power) {
+    if (kind->second == Kind::power) {
         start = !section.modelInline.empty() ? section.modelInline
             : section.modelFile.empty() ? std::string()
             : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
@@ -443,10 +443,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         result.message = "the training signal is missing";
         return result;
     }
-    if (kind == covered.end())
-        return prepareDynamicsLite(doc, section, signal, threads, callTimers, cancel, report, log);
     // the kind's training list (fit experiments: LIVEWDF_LITE_LIST=<file>), lines of "signal start row"
-    static const char* listName[] = {"drive", "eq", "preamp", "power"};
+    static const char* listName[] = {"drive", "eq", "preamp", "power", "dynamics"};
     const char* listFile = std::getenv("LIVEWDF_LITE_LIST");
     std::istringstream text(listFile ? juce::File(listFile).loadFileAsString().toStdString()
                                      : resource(std::string("lite-list-") + listName[static_cast<int>(kind->second)] + ".txt"));
@@ -480,7 +478,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return stream.good();
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
-    } else if (!renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+    } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
                            result.message, list, take)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
@@ -492,6 +490,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     if (log)
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
+    if (kind->second == Kind::dynamics)
+        return prepareDynamicsLite(doc, section, rendered.pool, threads, callTimers, cancel, report, log);
     // the start's type prior: never this device's own Lites (or their variants), so the start is what a user's own circuit gets
     std::vector<std::string> own{document.powerAmpProfile};
     for (const auto& s : document.profileSections)

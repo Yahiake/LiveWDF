@@ -273,8 +273,8 @@ Flat flatten(const Pool& pool) {
     return f;
 }
 
-Setting setting(Kind) {
-    Setting s = {128, 60, 300, 512, 16384, 32};
+Setting setting(Kind kind) {
+    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : Setting{128, 60, 300, 512, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         s = {};
         std::sscanf(direct, "%d,%d,%d,%d,%d,%d", &s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch);

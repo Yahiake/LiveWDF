@@ -36,7 +36,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
                 const std::atomic<bool>& cancel);
 
 // prepareLite's dynamics devices (LiteFitDynamics.cpp)
-Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const std::vector<float>& signal, int threads,
+Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
 

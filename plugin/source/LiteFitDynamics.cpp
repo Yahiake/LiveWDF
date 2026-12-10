@@ -5,6 +5,7 @@
 // its ends) unless the cut's sense still follows it. The detector is fitted teacher-forced on Full's sense and control volts
 // over the pool, the loss weighted by the gain element's measured law (Thompson and Heilemann 2026 train on the control volts).
 #include "DynamicsLight.h"
+#include "LiteFitCore.h"
 #include "LitePool.h"
 #include "format/Document.h"
 #include "format/PartLibrary.h"
@@ -12,15 +13,13 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
-#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
-#include <thread>
 
 namespace livewdf::litefit {
 namespace {
-constexpr int rate = 48000, piece = 32768, leadIn = 8192, pieces = 256, features = 11, lawCount = 4;
+constexpr int rate = 48000, features = 11, lawCount = 4;
 constexpr double knots[] = {0., .02, .05, .1, .2, .4, .8, 1.6, 3.2, 6.4};
 constexpr const char* laws[] = {"attack", "release", "gain", "peak_gain"};
 
@@ -71,7 +70,7 @@ struct Trace {
 };
 }  // namespace
 
-Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given, const std::vector<float>& signal, int threads, bool callTimers,
+Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, int threads, bool callTimers,
                            const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& say) {
     Result result;
@@ -186,12 +185,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         " at rest " + std::to_string(rest) + " V, sense " + sense.first + "." + std::to_string(sense.second) + " of" + choice);
     const Doc senseFull = probe(doc, sense), controlFull = docs[0], senseCut = probe(restCut, sense);
 
-    // the pool, and its pieces again at the control and the sense
-    PoolRender rendered;
-    if (!renderPool(doc, Section::device, signal, pieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", .3 * f); }, rendered,
-                    result.message))
-        return result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed, result;
-    auto& pool = rendered.pool;
+    // the pool's pieces again at the control and the sense
+    const int piece = pool.length;
     const size_t k = pool.knobs.size(), n = static_cast<size_t>(pool.pieces());
     // every player knob, the pool's dead ones too: a time knob does nothing on the pool probe's loudest second
     struct Player {
@@ -337,7 +332,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         weight[i] = static_cast<float>(std::pow(slopeAt(controlVolts[i]), 2) + .1 * std::pow(10 / span, 2));
     report("fitting the sidechain", .75);
 
-    // the fit: law tables (three points on a knob, else one) and the peak frequency by Nelder-Mead in logs, the diode drop, and per
+    // the fit: law tables (three points on a knob, else one), the peak frequency (both in logs) and the diode drop by the core's L-BFGS, and per
     // candidate the control map by sign-constrained weighted least squares
     std::vector<int> first;
     std::vector<double> start;
@@ -397,45 +392,43 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         auto text = json(p, unit);
         text.replace(text.find("\"knots\""), text.find("\"slopes\"") - text.find("\"knots\""), R"("knots": [0], )");
         text.replace(text.find("\"slopes\""), text.find(']', text.find("\"slopes\"")) + 1 - text.find("\"slopes\""), R"("slopes": [1])");
-        std::vector<std::array<double, features * features + features + 2>> sums(static_cast<size_t>(threads));
-        std::vector<std::thread> running;
-        for (int t = 0; t < threads; ++t)
-            running.emplace_back([&, t] {
-                auto& sum = sums[static_cast<size_t>(t)];
-                sum.fill(0);
-                auto detector = std::make_unique<DynamicsLight>();
+        std::vector<std::array<double, features * features + features + 2>> sums(use.size());
+        std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
+        parallel(threads, use.size(), &cancel, [&](size_t t, size_t u) {
+            auto& detector = detectors[t];
+            if (!detector) {
+                detector = std::make_unique<DynamicsLight>();
                 detector->load(text);
                 detector->prepare(rate);
-                for (size_t u = static_cast<size_t>(t); u < use.size(); u += static_cast<size_t>(threads)) {
-                    const size_t i = use[u];
-                    for (size_t l = 0; l < lawCount; ++l)
-                        if (lawKnob[l] < knobs.size())
-                            detector->setKnob(static_cast<int>(l), static_cast<float>(position(lawKnob[l], i)));
-                    detector->reset();
-                    double level = 0;
-                    for (size_t s = i * piece; s < (i + 1) * piece; ++s) {
-                        if (s >= i * piece + leadIn) {
-                            std::array<double, features> phi{1};
-                            for (int j = 0; j < features - 1; ++j)
-                                phi[static_cast<size_t>(j) + 1] = std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
-                            const double w = weight[s], c = controlVolts[s];
-                            for (size_t a = 0; a < features; ++a) {
-                                for (size_t b = a; b < features; ++b)
-                                    sum[a * features + b] += w * phi[a] * phi[b];
-                                sum[features * features + a] += w * phi[a] * c;
-                            }
-                            sum[features * features + features] += w * c * c;
-                            sum[features * features + features + 1] += w;
-                        }
-                        level = detector->process(senseVolts[s]);
+            }
+            auto& sum = sums[u];
+            const size_t i = use[u];
+            for (size_t l = 0; l < lawCount; ++l)
+                if (lawKnob[l] < knobs.size())
+                    detector->setKnob(static_cast<int>(l), static_cast<float>(position(lawKnob[l], i)));
+            detector->reset();
+            double level = 0;
+            for (size_t s = i * piece; s < (i + 1) * piece; ++s) {
+                if (s >= i * piece + leadIn) {
+                    std::array<double, features> phi{1};
+                    for (int j = 0; j < features - 1; ++j)
+                        phi[static_cast<size_t>(j) + 1] = std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
+                    const double w = weight[s], c = controlVolts[s];
+                    for (size_t a = 0; a < features; ++a) {
+                        for (size_t b = a; b < features; ++b)
+                            sum[a * features + b] += w * phi[a] * phi[b];
+                        sum[features * features + a] += w * phi[a] * c;
                     }
+                    sum[features * features + features] += w * c * c;
+                    sum[features * features + features + 1] += w;
                 }
-            });
-        for (auto& thread : running)
-            thread.join();
-        for (size_t t = 1; t < sums.size(); ++t)
+                level = detector->process(senseVolts[s]);
+            }
+            return true;
+        });
+        for (size_t u = 1; u < sums.size(); ++u)
             for (size_t j = 0; j < sums[0].size(); ++j)
-                sums[0][j] += sums[t][j];
+                sums[0][j] += sums[u][j];
         return sums[0];
     };
     const auto error = [&](const auto& sum, const std::array<double, features>& map) {
@@ -469,11 +462,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<size_t> train, fast, heldOut;
     for (size_t i = 0; i < n; ++i)
         (i % 8 == 7 ? heldOut : train).push_back(i);
-    for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / 48))
+    const Setting plan = setting(Kind::dynamics);
+    for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / static_cast<size_t>(std::max(1, plan.pieces))))
         fast.push_back(train[i]);
     std::array<double, features> map{};
     const auto loss = [&](const std::vector<double>& p) { return solve(normal(p, fast), map); };
-    // settle the sidechain gain and the diode on a grid first, then Nelder-Mead
+    // settle the sidechain gain and the diode on a grid first, then L-BFGS on forward differences (the detector has no adjoint)
     double startLoss = 1e300;
     const auto grown = start;
     for (const double g : {-2., -1., 0., 1., 2., 3.})
@@ -485,58 +479,19 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (const double f = loss(p); f < startLoss)
                 startLoss = f, start = p;
         }
-    const size_t dim = start.size();
-    std::vector<std::vector<double>> simplex{start};
-    std::vector<double> values{startLoss};
-    for (size_t d = 0; d < dim; ++d) {
-        simplex.push_back(start);
-        simplex.back()[d] += d + 1 == dim ? .1 : .5;
-        values.push_back(loss(simplex.back()));
-    }
-    for (int evaluation = 0; evaluation < 120 * static_cast<int>(dim) && !cancel; ++evaluation) {
-        std::vector<size_t> rank(dim + 1);
-        std::iota(rank.begin(), rank.end(), 0);
-        std::ranges::sort(rank, [&](size_t a, size_t b) { return values[a] < values[b]; });
-        if (values[rank[dim]] - values[rank[0]] < 1e-7 * values[rank[0]])
-            break;
-        std::vector<double> centre(dim, 0.);
-        for (size_t v = 0; v < dim; ++v)
-            for (size_t d = 0; d < dim; ++d)
-                centre[d] += simplex[rank[v]][d] / static_cast<double>(dim);
-        const auto toward = [&](double t) {
-            auto p = centre;
-            for (size_t d = 0; d < dim; ++d)
-                p[d] += t * (simplex[rank[dim]][d] - centre[d]);
-            return p;
-        };
-        const auto worst = rank[dim];
-        auto reflected = toward(-1.);
-        const double r = loss(reflected);
-        if (r < values[rank[0]]) {
-            auto expanded = toward(-2.);
-            const double e = loss(expanded);
-            simplex[worst] = e < r ? expanded : reflected, values[worst] = std::min(e, r);
-        } else if (r < values[rank[dim - 1]]) {
-            simplex[worst] = reflected, values[worst] = r;
-        } else {
-            auto contracted = toward(r < values[worst] ? -.5 : .5);
-            const double c = loss(contracted);
-            if (c < std::min(r, values[worst])) {
-                simplex[worst] = contracted, values[worst] = c;
-            } else {
-                for (size_t v = 1; v <= dim; ++v) {
-                    for (size_t d = 0; d < dim; ++d)
-                        simplex[rank[v]][d] = simplex[rank[0]][d] + .5 * (simplex[rank[v]][d] - simplex[rank[0]][d]);
-                    values[rank[v]] = loss(simplex[rank[v]]);
-                }
-            }
+    const Objective objective = [&](const Vec& p, Vec& g) {
+        const double f = loss(p);
+        g.resize(p.size());
+        for (size_t d = 0; d < p.size(); ++d) {
+            auto q = p;
+            q[d] += 1e-3;
+            g[d] = (loss(q) - f) / 1e-3;
         }
-        report("fitting the sidechain", .75 + .2 * evaluation / (120. * static_cast<double>(dim)));
-    }
+        return f;
+    };
+    const Vec fitted = lbfgs(objective, start, plan.iterations, [&](int it, double, int) { report("fitting the sidechain", .75 + .2 * it / plan.iterations); });
     if (cancel)
         return result.outcome = Result::Outcome::cancelled, result;
-    const auto bestAt = std::ranges::min_element(values) - values.begin();
-    const auto& fitted = simplex[static_cast<size_t>(bestAt)];
     const double trainLoss = solve(normal(fitted, train), map), heldLoss = error(normal(fitted, heldOut), map);
     log("dynamics fit: rms dB of gain (to first order) " + std::to_string(std::sqrt(startLoss)) + " at the start, " + std::to_string(std::sqrt(trainLoss)) +
         " fitted, " + std::to_string(std::sqrt(heldLoss)) + " on held-out pieces");
