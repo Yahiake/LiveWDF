@@ -51,7 +51,11 @@ else()
     juce_add_plugin(LiveWDF_Rig ${plugin_options}
         BUNDLE_ID "com.yahia.livewdf.rig" PLUGIN_CODE "LWDR" PRODUCT_NAME "LiveWDF Rig")
     target_compile_definitions(LiveWDF_Rig PRIVATE LIVEWDF_RIG=1)
-    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig)
+    # LiveWDF Synth plays instruments from MIDI, as Surge XT and Surge XT Effects ship two entries from one codebase.
+    juce_add_plugin(LiveWDF_Synth ${plugin_options} IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE
+        BUNDLE_ID "com.yahia.livewdf.synth" PLUGIN_CODE "LWDS" PRODUCT_NAME "LiveWDF Synth")
+    target_compile_definitions(LiveWDF_Synth PRIVATE LIVEWDF_SYNTH=1)
+    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig LiveWDF_Synth)
 endif()
 
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS
@@ -188,11 +192,11 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_rig_presets_check PRIVATE livewdf_options juce::juce_core)
 endif()
 
-# Manual instrument, not a test and not part of the default build: times the
-# real processor's processBlock() path at several block sizes and oversampling
-# factors. Build target `LiveWDF_PluginBench`, run it from the repository root.
+# Manual instrument and ctest host, not part of the default build: times the
+# real processor's processBlock() over a WAV, renders and fits Lites, and runs
+# the plugin checks. Build target `LiveWDF_PluginBench`, run it from the repository root.
 juce_add_console_app(LiveWDF_PluginBench PRODUCT_NAME "LiveWDF Plugin Bench")
-target_sources(LiveWDF_PluginBench PRIVATE bench_plugin.cpp)
+target_sources(LiveWDF_PluginBench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/engine.cpp bench/checks.cpp bench/ui.cpp)
 target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
@@ -320,6 +324,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_stereo_link COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-stereo-link)
+    add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
     add_test(NAME livewdf_keyed_gate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
         --check-keyed-gate)

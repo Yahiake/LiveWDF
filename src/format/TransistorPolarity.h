@@ -16,9 +16,7 @@
 // explicit property supplies the answer. Old documents with neither are given
 // the same defaults the converter has always used.
 
-#include "devices/Bjt.h"
-#include "devices/Jfet.h"
-#include "devices/MosfetPresets.h"
+#include "devices/Devices.h"
 #include "format/Document.h"
 
 #include <string>
@@ -53,44 +51,15 @@ inline TransistorPolarity polarityFromProperty(const SchematicComponent& part) {
 }
 
 inline TransistorPolarity transistorPolarity(const SchematicComponent& part) {
-    if (part.type == "bjt") {
-        const std::string model = componentProperty(part, "model", "2N3904");
-        if (const auto* entry = findBjtByName(model.c_str()))
-            return entry->model.pnp ? TransistorPolarity::PType
-                                    : TransistorPolarity::NType;
-        return TransistorPolarity::Unknown;
-    }
-
-    if (part.type == "jfet") {
-        const std::string model = componentProperty(part, "model", "2N5952");
-        if (const auto* entry = findJfetByName(model.c_str()))
-            return entry->model.p.pChannel ? TransistorPolarity::PType
-                                           : TransistorPolarity::NType;
-        const TransistorPolarity explicitPolarity = polarityFromProperty(part);
-        return explicitPolarity == TransistorPolarity::Unknown
-                   ? TransistorPolarity::NType
-                   : explicitPolarity;
-    }
-
-    if (part.type == "mosfet") {
-        // A missing preset is a custom part, not the 2N7000 default: the
-        // converter treats a missing/unknown preset as Custom. Read the card
-        // only when the property is actually present and names one, so an
-        // explicit polarity on a hand-edited custom part still selects P
-        // artwork and a P-channel device.
-        const auto preset = part.properties.find("preset");
-        if (preset != part.properties.end()) {
-            if (const auto* entry = findMosfetPreset(preset->second))
-                return entry->pChannel ? TransistorPolarity::PType
-                                       : TransistorPolarity::NType;
-        }
-        const TransistorPolarity explicitPolarity = polarityFromProperty(part);
-        return explicitPolarity == TransistorPolarity::Unknown
-                   ? TransistorPolarity::NType
-                   : explicitPolarity;
-    }
-
-    return TransistorPolarity::Unknown;
+    TransistorPolarity polarity = TransistorPolarity::Unknown;
+    Devices::visit(part.type, [&](auto d) {
+        using D = decltype(d);
+        if (const auto card = D::card(componentProperty(part, D::cardKey.data(), D::defaultCard.data())))
+            polarity = D::pType(*card) ? TransistorPolarity::PType : TransistorPolarity::NType;
+        else if (polarityChoice<D>() && (polarity = polarityFromProperty(part)) == TransistorPolarity::Unknown)
+            polarity = TransistorPolarity::NType;
+    });
+    return polarity;
 }
 
 }  // namespace wdf

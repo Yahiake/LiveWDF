@@ -1,4 +1,5 @@
 #include "ElementAccess.h"
+#include "format/DeviceParts.h"
 #include "format/ValueFormat.h"
 
 namespace livewdf::editor {
@@ -14,15 +15,7 @@ double valueOf(const wdf::SchematicComponent& part) {
 }
 
 std::string modelOf(const wdf::SchematicComponent& part) {
-    // A MOSFET stores its preset under `preset`, but it is the same kind of
-    // identity: the sheet caption and the default-model checks should read it
-    // without knowing which key a particular part type happens to use.
-    if (part.type == "mosfet") {
-        const auto preset = part.properties.find("preset");
-        if (preset != part.properties.end())
-            return preset->second;
-    }
-    const auto it = part.properties.find("model");
+    const auto it = part.properties.find(std::string(wdf::cardKey(part.type)));
     return it != part.properties.end() ? it->second : std::string();
 }
 
@@ -159,23 +152,8 @@ std::string valueKeyLabel(const std::string& key) {
     if (key == "kneeWidth")      return "Clip knee width (of swing)";
     if (key == "evenOrder")      return "Second-order term (of swing)";
     if (key == "slowClockLossDb") return "Loss at a 1 kHz clock (dB)";
-    // The JFET/MOSFET parameter names are the engine's symbols, but they are
-    // displayed to a person; the one-letter keys are capitalised so a column of
-    // captions does not read as a list of variable names.
-    if (key == "beta")           return "Beta";
-    if (key == "vto")            return "Vto";
-    if (key == "vth")            return "Vth";
-    if (key == "lambda")         return "Lambda";
-    if (key == "rd")             return "Rd";
-    if (key == "rs")             return "Rs";
-    if (key == "cgs")            return "Cgs";
-    if (key == "cgd")            return "Cgd";
-    if (key == "cds")            return "Cds";
-    if (key == "is")             return "Is";
-    if (key == "bf")             return "Bf";
-    if (key == "br")             return "Br";
-    if (key == "nf")             return "Nf";
-    if (key == "nr")             return "Nr";
+    if (const auto label = wdf::paramLabel(key); !label.empty())
+        return std::string(label);
 
     // Quadric triode coefficients (kP2, kPg, kP).
     if (key == "kp2")            return "kP2";
@@ -207,14 +185,11 @@ std::string valueText(const wdf::SchematicComponent& part) {
             return model;
     }
 
-    // A MOSFET's identity is its preset even though its tuning values stay
-    // editable. It is not in `hasModelChoice` because that predicate also hides
-    // the numeric rows, which would hide K/Vth/lambda.
-    if (part.type == "mosfet") {
-        const auto preset = part.properties.find("preset");
-        if (preset != part.properties.end() && !preset->second.empty())
-            return preset->second;
-    }
+    // A defined device's identity is its card even where its values stay
+    // editable and `hasModelChoice` keeps the numeric rows visible.
+    if (wdf::Devices::visit(part.type, [](auto) {}))
+        if (std::string model = modelOf(part); !model.empty())
+            return model;
 
     // **A transformer reads as its turns ratio, not as one of its numbers.**
     // Its identity is a pair -- `valueOf` answers with the primary turns, so the

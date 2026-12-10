@@ -18,7 +18,7 @@ namespace livewdf {
 /// `Factory/`, not inside it.
 class FactorySchematics {
 public:
-    enum class Collection { Amps, Pedals, Studio, Other };
+    enum class Collection { Amps, Pedals, Studio, Synths, Other };
 
     struct Preset {
         juce::File file;
@@ -44,6 +44,8 @@ public:
     static std::vector<Preset> list(const juce::File& root);
     /// A "(DSP)" sheet only names the knobs of a plain-DSP device that the Rig plays, so only the Rig lists one.
     static inline bool listDsp = false;
+    /// The Synth app lists only the instruments under `synths/`, and the other apps never list them.
+    static inline bool listSynths = false;
     static juce::String collectionName(Collection collection);
 };
 

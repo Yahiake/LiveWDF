@@ -4,7 +4,9 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <filesystem>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -35,6 +37,36 @@ constexpr double kPi = 3.14159265358979323846;
 
 double testSine(int n, double amp, double freq = 220.0) {
     return amp * std::sin(2.0 * kPi * freq * static_cast<double>(n) / kFs);
+}
+// A synth's output over samples [from, to) with KEY at `key` volts and its GATE, if any, high from `gateAt`, and the
+// frequency of the output's upward crossings of its middle level.
+std::pair<std::vector<double>, double> playSynth(const char* schematic, double key, int from, int to, int gateAt = 0) {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile(schematic, error));
+    const auto circuit = document.toCircuit();
+    std::vector<double> sources, tail;
+    for (const auto& source : circuit.src)
+        sources.push_back(source.name == "KEY" ? key : source.name == "GATE" ? 0.0 : source.dc);
+    const auto gate = std::ranges::find(circuit.src, std::string("GATE"), &wdf::Src::name) - circuit.src.begin();
+    wdf::Engine engine(circuit, kFs);
+    const int out = engine.nodeIndex(document.outputNet());
+    for (int sample = 0; sample < to; ++sample) {
+        if (sample == gateAt && gate < std::ssize(sources))
+            sources[static_cast<size_t>(gate)] = 5.0;
+        const double v = engine.step(sources)[static_cast<size_t>(out)];
+        if (sample >= from)
+            tail.push_back(v);
+    }
+    REQUIRE(engine.stateRejectCount() == 0);
+    const auto [low, high] = std::minmax_element(tail.begin(), tail.end());
+    const double mid = 0.5 * (*low + *high);
+    std::vector<double> edges;
+    for (size_t n = 1; n < tail.size(); ++n)
+        if (tail[n - 1] < mid && tail[n] >= mid)
+            edges.push_back(n - 1 + (mid - tail[n - 1]) / (tail[n] - tail[n - 1]));
+    REQUIRE(edges.size() > 90);
+    return {tail, kFs * (edges.size() - 1) / (edges.back() - edges.front())};
 }
 }  // namespace
 
@@ -208,6 +240,28 @@ TEST_CASE("Newton backtracks through the HM-2 clipping amplifier rail", "[newton
         engine.step(sources);
     }
     REQUIRE(engine.stateRejectCount() == 0);
+}
+
+TEST_CASE("The test VCO plays its top note within 2 cents of ngspice at 48 kHz", "[newton][robustness]") {
+    // ngspice with the engine's op-amp law and its BJT thermal voltage of 25.85 mV.
+    const auto [tail, hz] = playSynth("schematics/synths/Test VCO.livewdf", 5.0, 9600, 24000);
+    CHECK(std::abs(1200.0 * std::log2(hz / 2461.081)) < 2.0);
+}
+
+TEST_CASE("The Mono Voice keeps its 20 kHz harmonic within half a dB of ngspice at 48 kHz", "[newton][robustness]") {
+    // ngspice (engine op-amp law and BJT thermal voltage), note 72, gate from 0.05 s: harmonic 33 (19.9 kHz) sits
+    // 53.34 dB under the fundamental over 0.25..0.44 s.
+    const auto [tail, f0] = playSynth("schematics/synths/Mono Voice.livewdf", 3.0, 12000, 21120, 2400);
+    const double mean = std::accumulate(tail.begin(), tail.end(), 0.0) / tail.size();
+    const auto level = [&](int k) {
+        std::complex<double> sum;
+        for (size_t n = 0; n < tail.size(); ++n) {
+            const double w = 0.5 - 0.5 * std::cos(2.0 * M_PI * n / (tail.size() - 1));
+            sum += (tail[n] - mean) * w * std::polar(1.0, -2.0 * M_PI * k * f0 * n / kFs);
+        }
+        return std::abs(sum);
+    };
+    CHECK(std::abs(20.0 * std::log10(level(33) / level(1)) - -53.34) < 0.5);
 }
 
 TEST_CASE("Long-Tailed Pair produces differential balanced phase outputs", "[newton][ltp]") {
@@ -741,4 +795,22 @@ TEST_CASE("A step that starts past the deadline returns without solving, converg
         REQUIRE(engine.lastAborted());
     }
     CHECK(engine.abortCount() == 8);
+}
+
+TEST_CASE("Past its block's work cap a sample takes one Newton iteration and keeps a finite iterate", "[deadline]") {
+    wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
+    engine.setExplicitRoots(false);
+    engine.reset();
+    engine.capBlockWork(1);
+    std::vector<double> drive = {0.0};
+    long long worst = 0;
+    for (int n = 0; n < 400; ++n) {
+        drive[0] = testSine(n, 15.0);
+        for (const double v : engine.step(drive, 60, 1e-10))
+            REQUIRE(std::isfinite(v));
+        if (engine.cappedCount() > 0)
+            worst = std::max(worst, engine.deviceEvaluations());
+    }
+    CHECK(engine.cappedCount() > 300);
+    CHECK(worst <= 4);
 }

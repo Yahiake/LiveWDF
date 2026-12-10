@@ -661,7 +661,7 @@
     {
       "id": "XP2",
       "properties": {
-        "model": "KOREN-EL84",
+        "model": "EL84",
         "powerAmp": "1"
       },
       "type": "pentode",
@@ -744,7 +744,7 @@
     {
       "id": "XP3",
       "properties": {
-        "model": "KOREN-EL84",
+        "model": "EL84",
         "powerAmp": "1"
       },
       "type": "pentode",
@@ -791,7 +791,7 @@
     {
       "id": "XP4",
       "properties": {
-        "model": "KOREN-EL84",
+        "model": "EL84",
         "powerAmp": "1"
       },
       "type": "pentode",
@@ -824,7 +824,7 @@
     {
       "id": "XP5",
       "properties": {
-        "model": "KOREN-EL84",
+        "model": "EL84",
         "powerAmp": "1"
       },
       "type": "pentode",

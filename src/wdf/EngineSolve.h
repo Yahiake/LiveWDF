@@ -249,7 +249,7 @@ protected:
             loadedJunctionEnabled_ && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
             (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::pentode),
-            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows)
+            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows), evalCap_
         };
     }
 
@@ -273,7 +273,7 @@ protected:
                 (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_ || exactRoute(exact::mixed)),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
             triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_,
-            exactRoute(exact::repair)
+            exactRoute(exact::repair), evalCap_
         };
     }
 
@@ -612,20 +612,6 @@ protected:
         solver::RootClosedForms::solveCtrlResGroup(
             g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
             ctrlResValues_.data(), rootDevices_.data(), K_);
-    }
-
-    /// One general JFET in scalar closed form / bracketed reference.
-    void solveJfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveJfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, jfetFallbacks_, jfetSolveFailed_);
-    }
-
-    /// One general n-channel MOSFET in scalar closed form / bracketed reference.
-    void solveMosfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveMosfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, mosfetFallbacks_, mosfetSolveFailed_);
     }
 
     /// One operational amplifier stage in Harold Black negative feedback closed form.

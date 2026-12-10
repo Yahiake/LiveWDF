@@ -1,10 +1,7 @@
 #include "format/PartLibrary.h"
 
 #include "format/PartModels.h"
-#include "devices/Bjt.h"
-#include "devices/Jfet.h"
-#include "devices/MosfetPresets.h"
-#include "format/TransistorPolarity.h"
+#include "format/DeviceParts.h"
 #include "spice/Circuit.h"
 
 #include <algorithm>
@@ -273,7 +270,7 @@ const std::vector<PartSpec>& paletteStorage() {
                 it != models.end())
                 std::rotate(models.begin(), it, it + 1);
 
-            const std::string property = base.type == "mosfet" ? "preset" : "model";
+            const std::string property(wdf::cardKey(base.type));
             bool first = true;
             for (auto& model : models) {
                 PartSpec spec = base;
@@ -413,44 +410,7 @@ void applyModelDefault(wdf::SchematicComponent& comp, const std::string& propert
 
     comp.properties[property] = model;
 
-    if (comp.type == "jfet") {
-        const auto* entry = wdf::findJfetByName(model.c_str());
-        if (!entry)
-            return;
-        const auto& p = entry->model.p;
-        comp.properties[wdf::kPolarityProperty] =
-            p.pChannel ? wdf::kPChannel : wdf::kNChannel;
-        comp.values["beta"] = p.Is0 / (p.Vp * p.Vp);
-        comp.values["vto"] = p.Vp;
-        comp.values["lambda"] = p.lambda;
-        comp.values["rd"] = p.rd;
-        comp.values["rs"] = p.rs;
-        comp.values["cgs"] = p.cgs;
-        comp.values["cgd"] = p.cgd;
-        comp.values["cds"] = p.cds;
-    } else if (comp.type == "mosfet") {
-        const auto* preset = wdf::findMosfetPreset(model);
-        if (!preset)
-            return;
-        comp.properties[wdf::kPolarityProperty] =
-            preset->pChannel ? wdf::kPChannel : wdf::kNChannel;
-        comp.values["k"] = preset->K;
-        comp.values["vth"] = preset->Vth;
-        comp.values["lambda"] = preset->lambda;
-    } else if (comp.type == "bjt") {
-        const auto* entry = wdf::findBjtByName(model.c_str());
-        if (!entry)
-            return;
-        const auto& m = entry->model;
-        // The five the reduced Ebers-Moll law actually reads. The Gummel-Poon
-        // fields exist on the card as reference material, but a part placed
-        // here carries only what the engine and the inspector both use.
-        comp.values["is"] = m.Is;
-        comp.values["bf"] = m.Bf;
-        comp.values["br"] = m.Br;
-        comp.values["nf"] = m.Nf;
-        comp.values["nr"] = m.Nr;
-    }
+    wdf::applyCard(comp, model);
 }
 
 }  // namespace

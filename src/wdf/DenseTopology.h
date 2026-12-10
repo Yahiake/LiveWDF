@@ -11,16 +11,7 @@
 
 namespace wdf {
 
-enum class DeviceKind {
-    Triode,
-    Diode,
-    ControlledRes,
-    Pentode,
-    Jfet,
-    Mosfet,
-    Bjt,
-    OpAmp
-};
+using DeviceKind = RootKind;
 
 struct RootDevice {
     DeviceKind kind = DeviceKind::Triode;
@@ -30,20 +21,6 @@ struct RootDevice {
     int numActiveRows = 0;
     size_t compIndex = 0;
 };
-
-inline DeviceKind deviceKind(RootKind kind) noexcept {
-    switch (kind) {
-    case RootKind::Triode: return DeviceKind::Triode;
-    case RootKind::Diode: return DeviceKind::Diode;
-    case RootKind::ControlledRes: return DeviceKind::ControlledRes;
-    case RootKind::Pentode: return DeviceKind::Pentode;
-    case RootKind::Jfet: return DeviceKind::Jfet;
-    case RootKind::Mosfet: return DeviceKind::Mosfet;
-    case RootKind::Bjt: return DeviceKind::Bjt;
-    case RootKind::OpAmp: return DeviceKind::OpAmp;
-    }
-    return DeviceKind::Triode;
-}
 
 inline int activePortCount(const RootDevice& dev) noexcept {
     switch (dev.kind) {

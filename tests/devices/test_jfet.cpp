@@ -1027,6 +1027,8 @@ TEST_CASE("JFET preset selection and edited-value persistence",
     REQUIRE(edited.jfet[0].model.p.lambda == Approx(0.02));
 
     // Serialization preserves edited parameters and preset identity.
+    doc.components.push_back(part("IN1", "in", {{"sig", "g"}}));
+    doc.components.push_back(part("OUT1", "out", {{"sig", "d"}}));
     const std::string json = doc.toJson();
     wdf::LiveWDFDocument back;
     std::string err;
