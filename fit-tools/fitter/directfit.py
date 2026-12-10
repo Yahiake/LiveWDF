@@ -69,6 +69,19 @@ with torch.no_grad():
 print(f"start drive {best[1]:.2f} polarity {best[2]:+.0f} loss {best[0]:.5f} seconds {time.perf_counter() - t0:.1f}", flush=True)
 if os.environ.get("DF_START"):  # continue an earlier solve on other pieces
     model = torch.load(os.environ["DF_START"], weights_only=False)[0]; F.prune(model, int(env["PRUNE_EQ_LAYER"])); og = model.layers[-1].output_gain_raw
+TABLE = os.environ.get("DF_TABLE") == "1"  # the last clip as a table solved by least squares (tableclip.py)
+if TABLE:
+    import tableclip
+    at = max(i for i, layer in enumerate(model.layers) if layer.mode == "clip")
+    seen = []
+    hook = model.layers[at].register_forward_pre_hook(lambda layer, a: seen.append(a[0]))
+    with torch.no_grad():
+        model(xb, pb)
+    hook.remove()
+    model.layers[at] = tableclip.Table(len(knobs), model.knob_default.clone(), 2.0 / float(seen[0][:, SKIP:].abs().quantile(0.99)))  # the loudest samples reach the table's knee
+    model.polarity = 1.0  # the table carries the sign
+    solve = lambda: tableclip.solve(model, at, xb, pb, SKIP, tgt["target"].reshape(N, -1), w.reshape(N, -1))
+    solve()
 PROJECT = os.environ.get("DF_PROJECT", "1") == "1"  # 0: the gain solved once at the start, then a free parameter like the rest
 params = [p for p in model.parameters() if p.requires_grad and (p is not og or not PROJECT)]
 evals = [0]
@@ -96,11 +109,18 @@ with torch.no_grad():
     _, g = loss_and_grad(parameters_to_vector(params))
     print(f"parameters {g.numel()} with a gradient {int((g != 0).sum())}", flush=True)
     done = 0
-    for seg in [s for s in (10, 20, 40, 80, 160) if s <= iters]:
+    if TABLE:
+        rec = dict(iters=0, evals=0, seconds=round(time.perf_counter() - t0, 1), loss=float(F.objective(tail(model(xb, pb)), tgt, model)), pieces=N, subset=sub)
+        print(json.dumps(rec), flush=True); log.write(json.dumps(rec) + "\n"); log.flush()
+    for seg in [s for s in (range(10, iters + 1, 10) if TABLE else (10, 20, 40, 80, 160)) if s <= iters]:
+        if TABLE:  # block coordinate descent: table values in closed form, then L-BFGS on the rest with them held
+            solve(); F.LBFGS_MEMORY[0].clear(); F.LBFGS_MEMORY[1].clear()
         vector_to_parameters(F.lbfgs(loss_and_grad, parameters_to_vector(params), seg - done), params)
         done = seg
         pred, g = project(model(xb, pb)) if PROJECT else (tail(model(xb, pb)), 1.0)
         og.add_(math.log(g)); loss = float(F.objective(pred, tgt, model))  # the line search's last evaluation may not be the accepted point
+        if seg not in (10, 20, 40, 80, 160):
+            continue
         rec = dict(iters=seg, evals=evals[0], seconds=round(time.perf_counter() - t0, 1), loss=loss, pieces=N, subset=sub, threads=torch.get_num_threads())
         print(json.dumps(rec), flush=True); log.write(json.dumps(rec) + "\n"); log.flush()
         torch.save((model, 1.0, knobs), f"{out}/fit-{seg}.pt")
