@@ -20,7 +20,19 @@ public:
     void reset() noexcept;
     void bindKnob(const std::string& part, const std::atomic<float>* position);
     /// x in full-scale input units, control in volts, color 0 or 1; returns full-scale output units.
-    double process(double x, double control, int color) noexcept;
+    double process(double x, double control, int color) noexcept { return step(x, lag(control), control, color); }
+    /// The photocell's lag alone: the control in the table's units, 0 to 1.
+    double lag(double control) noexcept;
+    /// process() after the lag.
+    double step(double x, double c, double control, int color) noexcept;
+
+    /// The fit's derivative: while `tape` is set step() records every sample (colour 0); backward() walks the tape from the
+    /// end, given dL/dy per sample, and adds dL/d of the fitted values to `gradient` in this order: knots, offsets, Nyquist
+    /// gains, signal k, signal q, then g, input gain, dry, thump gain, highpass pole, highpass gain, then (b0, b1, b2, a1, a2)
+    /// of the in, out and three thump biquads, then the out curve.
+    std::vector<double>* tape = nullptr;
+    size_t gradientSize() const { return knots_.size() + 4 * offsets_.size() + 6 + 25 + outCurve_.size(); }
+    void backward(const double* gy, std::vector<double>& gradient) const;
 
     static constexpr int colors = 2;
     std::vector<std::string> lfoParts;
@@ -32,12 +44,17 @@ private:
         double b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0., z1 = 0., z2 = 0.;
         double process(double x) noexcept;
     };
+    struct Sweep {
+        double a, r, slope;  // slope: da/d(c + k m + q m^2), 0 where clamped
+        size_t at;
+    };
+    Sweep sweep(size_t stage, double c, double m) const noexcept;
 
     double lo_ = 0., hi_ = 1., highPassHz_ = 0., highPassGain_ = 1., attackSeconds_ = 0., releaseSeconds_ = 0., attackKeep_ = 0.,
            releaseKeep_ = 0., lagGamma_ = 1., light_ = 0.;
     int tap_ = 0;
     std::array<double, colors> g_{}, inputGain_{}, thumpGain_{}, dry_{};
-    std::vector<double> knots_, offsets_, nyquist_, signalK_, signalQ_, table_, d_, f_, h_, s_, m_;
+    std::vector<double> knots_, offsets_, nyquist_, signalK_, signalQ_, table_, tableSlope_, d_, f_, h_, s_, m_;
     std::string outKnob_;
     std::vector<double> outCurve_;
     double outDefault_ = .5;

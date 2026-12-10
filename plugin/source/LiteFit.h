@@ -34,7 +34,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
                    const std::function<void(const Progress&)>& progress);
 
 // ------------------------------------------------------------------ the fit alone, for the bench and the parity test
-enum class Kind { drive, eq, preamp, power, dynamics };
+enum class Kind { drive, eq, preamp, power, dynamics, modulation };
 
 struct Knob {
     std::string name;

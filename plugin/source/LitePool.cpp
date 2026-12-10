@@ -11,6 +11,7 @@
 #include "NumpyRandom.h"
 #include "PluginProcessor.h"
 #include "format/Document.h"
+#include "format/PartLibrary.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -158,6 +159,23 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
         }
         return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel);
     });
+}
+
+wdf::LiveWDFDocument reload(const wdf::LiveWDFDocument& drawing) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    wdf::LiveWDFDocument::fromJson(drawing.toJson(), doc, error);
+    return doc;
+}
+
+wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::string, int>& pin) {
+    const auto at = editor::pinAt(*std::ranges::find(doc.components, pin.first, &wdf::SchematicComponent::id), pin.second);
+    auto& out = *std::ranges::find(doc.components, std::string("out"), &wdf::SchematicComponent::type);
+    const auto frame = editor::pinFrame(std::string("out"))[0];
+    out.visual = {static_cast<float>(at.x - frame.x), static_cast<float>(at.y - frame.y), 0, false};
+    out.values = {{"fullScaleVolts", 1.}};
+    out.properties.clear();
+    return reload(doc);
 }
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
@@ -376,7 +394,7 @@ static std::string resource(std::string_view name) {
 }
 
 std::vector<ListPiece> bestPieces(Kind kind, int count) {
-    static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics"};
+    static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation"};
     const char* file = std::getenv("LIVEWDF_LITE_LIST");
     std::string text = file ? juce::File(file).loadFileAsString().toStdString() : resource(std::string("lite-order-") + name[static_cast<int>(kind)] + ".txt");
     if (text.empty())  // a kind without its own order yet trains on the amp preamps' order
@@ -404,7 +422,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     Result result;
     result.outcome = Result::Outcome::notCovered;
     // autolite.parts and device_type: a declared section's type; a whole device by its parts, else by its chain slot
-    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}};
+    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}, {"modulation", Kind::modulation}};
     std::string type = section.type;
     if (type.empty()) {
         std::map<std::string, int> parts;
@@ -430,8 +448,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         {"delay", "digital and tape delays have no Lite"},
         {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
-    if (type == "modulation" || type == "bucket-brigade")
-        return prepareModulationLite(document, log);
+    if (type == "bucket-brigade" || (type == "modulation" && std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; })))
+        return prepareModulationLite(document, {}, threads, callTimers, cancel, {}, log);
     const auto kind = covered.find(type);
     if (kind == covered.end()) {
         result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
@@ -470,8 +488,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         result.message = "the training signal is missing";
         return result;
     }
-    // dynamics keeps its long random pieces: its detector needs seconds of lead-in
-    const auto list = kind->second == Kind::dynamics ? std::vector<ListPiece>{} : bestPieces(kind->second, setting(kind->second).pool);
+    // dynamics and modulation keep their long random pieces: a detector or an LFO needs seconds of lead-in
+    const auto list = kind->second == Kind::dynamics || kind->second == Kind::modulation ? std::vector<ListPiece>{} : bestPieces(kind->second, setting(kind->second).pool);
     if (std::ranges::any_of(list, &ListPiece::source))
         take = flac("livewdf-take-143950-di.flac");
     PoolRender rendered;
@@ -499,7 +517,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return stream.good();
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
-    } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+    } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics || kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
                            result.message, list, take)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
@@ -511,6 +529,9 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     if (log)
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
+    if (kind->second == Kind::modulation)
+        return prepareModulationLite(doc, rendered.pool, threads, callTimers, cancel,
+                                     [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);
     if (kind->second == Kind::dynamics)
         return prepareDynamicsLite(doc, section, rendered.pool, threads, callTimers, cancel,
                                    [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);

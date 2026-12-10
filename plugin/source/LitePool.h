@@ -38,13 +38,18 @@ struct RenderJob {
 bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
                 const std::atomic<bool>& cancel);
 
+// The document as the player reads it back; OUT moved onto a part's pin at 1 V full scale, so a render is that net's volts.
+wdf::LiveWDFDocument reload(const wdf::LiveWDFDocument& drawing);
+wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::string, int>& pin);
+
 // prepareLite's dynamics devices (LiteFitDynamics.cpp)
 Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
 
 // prepareLite's modulation and delay devices (LiteFitModulation.cpp)
-Result prepareModulationLite(const wdf::LiveWDFDocument& document, const std::function<void(const std::string&)>& log);
+Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
+                             const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
 
 // prepareLite for the bench: callTimers as above, and the fit's log
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
