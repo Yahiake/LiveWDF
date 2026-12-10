@@ -7,9 +7,7 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
-#include <cstdint>
 #include <cstddef>
 #include <span>
 #include <utility>
@@ -41,26 +39,6 @@ inline float sigmoid(float value) noexcept {
     }
     const float term = std::exp(value);
     return term / (1.f + term);
-}
-
-// log2 and exp2 as polynomials to float precision (|error| < 1e-7): the clip knee's two std::pow per sample cost more than the stage.
-inline float log2Fast(float x) noexcept {  // x > 0, normal
-    const auto bits = std::bit_cast<std::uint32_t>(x);
-    int exponent = static_cast<int>(bits >> 23) - 127;
-    float m = std::bit_cast<float>((bits & 0x7fffffu) | 0x3f800000u);
-    if (m > 1.41421356f)
-        m *= .5f, ++exponent;
-    const float s = (m - 1.f) / (m + 1.f), s2 = s * s;
-    return static_cast<float>(exponent) + s * (2.88539008f + s2 * (.961796694f + s2 * (.577078016f + s2 * (.412198583f + s2 * .320598898f))));
-}
-
-inline float exp2Fast(float x) noexcept {
-    x = std::clamp(x, -126.f, 127.f);
-    const int k = static_cast<int>(x + (x < 0.f ? -.5f : .5f));
-    const float f = x - static_cast<float>(k);
-    const float p = 1.f + f * (.693147181f + f * (.240226507f + f * (.0555041087f + f * (.00961812911f + f * (.00133335581f
-                    + f * (.000154035304f + f * 1.52527338e-5f))))));
-    return p * std::bit_cast<float>(static_cast<std::uint32_t>(k + 127) << 23);
 }
 
 inline float curveAt(std::span<const float> curve, float position) noexcept {
@@ -136,6 +114,17 @@ struct LitePlayer {
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
         float outputGain = 1.f, clipShape = 1.f, clipKnee = 1.f, clipGateThreshold = .55f;
         float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
+        // The knee's gain over its table's variable, made at load: two std::pow a sample cost more than the rest of the clip.
+        static constexpr size_t kneePoints = 1024;
+        std::array<float, kneePoints + 1> kneeTable{};
+        void tabulateKnee() noexcept {
+            const double n = std::clamp(static_cast<double>(clipKnee), .5, 8.);
+            for (size_t i = 0; i < kneePoints; ++i) {
+                const double r = static_cast<double>(i) / (kneePoints - i), u = r * r;
+                kneeTable[i] = static_cast<float>((1 + u) * std::pow(1 + std::pow(u, n), -1 / n));
+            }
+            kneeTable[kneePoints] = 1.f;
+        }
         float previous = 0.f, lowState = 0.f, clipBias = 0.f;
         // The profile's features: sag (own envelope moves the bias), biasEnv (control row 4 does), memory
         // (slow envelope plus row 5 hardens the clip), edge (gated slope texture).
@@ -379,9 +368,10 @@ void LitePlayer<Real, limits>::Layer::process(
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f), texture = std::clamp(textureAmount, 0.f, 2.f);
     const float rest = clipBias + clipShift, restAbs = lite::smoothAbs(rest), leak = std::clamp(postClipLowLeak, 0.f, 1.f);
     const float knee = std::clamp(clipKnee, .5f, 8.f);
-    const auto gain = [knee](float u) {  // (1 + u^n)^(-1/n), u > 0, the softplus form so u^n never overflows
-        const float a = knee * lite::log2Fast(u);
-        return lite::exp2Fast(-(std::max(a, 0.f) + lite::log2Fast(1.f + lite::exp2Fast(-std::abs(a)))) / knee);
+    const auto gain = [this](float u) {  // (1 + u^n)^(-1/n) = h(v) / (1 + u), h tabulated over v = sqrt(u) / (1 + sqrt(u))
+        const float r = std::sqrt(u), v = r / (1.f + r) * kneePoints;
+        const auto i = std::min(static_cast<size_t>(v), size_t{kneePoints - 1});
+        return (kneeTable[i] + (kneeTable[i + 1] - kneeTable[i]) * (v - static_cast<float>(i))) / (1.f + u);
     };
     float last = previous, low = lowState, sagged = sagState;
     for (int frame = 0; frame < frames; ++frame) {
