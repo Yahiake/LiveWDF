@@ -51,7 +51,7 @@ namespace {
 
 constexpr int skip = 8192, lbfgsHistory = 30, adamSteps = 1000, adamBatch = 16, flattenPerBin = 200;
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
-                 wDc = 1, wLateTap = .005, wAmount = .01;
+                 wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 12 + 5 * (signals + maxKnobs), maxLayers = 7;
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
@@ -87,6 +87,12 @@ struct Cancelled {};
 double sigmoid(double z) { return 1 / (1 + std::exp(-z)); }
 double bounded(double r, double lo, double hi) { return lo + (hi - lo) * sigmoid(r); }
 double boundedSlope(double r, double lo, double hi) { const double s = sigmoid(r); return (hi - lo) * s * (1 - s); }
+// r inside [lo, hi] to within e^-4 of a log unit, smooth past the bounds where a clamp has no gradient; slope: its derivative
+double softClamp(double r, double lo, double hi, double& slope) {
+    const auto softplus = [](double z) { return std::max(z, 0.0) + std::log1p(std::exp(-std::fabs(z))); };
+    slope = sigmoid(4 * (r - lo)) - sigmoid(4 * (r - hi));
+    return lo + (softplus(4 * (r - lo)) - softplus(4 * (r - hi))) / 4;
+}
 double rawBounded(double v, double lo, double hi) {
     const double p = std::clamp((v - lo) / (hi - lo), 1e-6, 1 - 1e-6);
     return std::log(p / (1 - p));
@@ -252,14 +258,14 @@ Shared derive(const Model& m, const Recipe& r) {
     for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
         const auto th = [&](int i) { return m.theta[static_cast<size_t>(i)]; };
-        const double r0 = th(at.out), rc = std::clamp(r0, std::log(1e-3), std::log(1e3));
-        s.og[l] = std::exp(rc); s.dog[l] = r0 == rc ? s.og[l] : 0;
+        double slope;
+        s.og[l] = std::exp(softClamp(th(at.out), std::log(1e-3), std::log(1e3), slope)); s.dog[l] = s.og[l] * slope;
         s.bg[l] = at.branch >= 0 ? th(at.branch) : 1;
         double *p = s.p[l], *d = s.dp[l];
         if (m.pattern[static_cast<size_t>(l)] == rect) {  // gp, gn, tp, tn, knee width, leak, then k(-tp), k(-tn)
-            const auto ex = [&](int i, double lo, double hi, double& slope) {
-                const double v = std::exp(std::clamp(th(at.rect + i), lo, hi));
-                slope = std::clamp(th(at.rect + i), lo, hi) == th(at.rect + i) ? v : 0;
+            const auto ex = [&](int i, double lo, double hi, double& dv) {
+                const double v = std::exp(softClamp(th(at.rect + i), lo, hi, dv));
+                dv *= v;
                 return v;
             };
             p[0] = ex(0, -12, 6, d[0]); p[1] = ex(1, -12, 6, d[1]); p[4] = ex(4, -9, 2, d[4]);
@@ -268,8 +274,7 @@ Shared derive(const Model& m, const Recipe& r) {
         }
         if (m.pattern[static_cast<size_t>(l)] != clip)
             continue;
-        const double ri = th(at.in), ric = std::clamp(ri, std::log(.1), std::log(64.0));
-        p[0] = std::exp(ric); d[0] = ri == ric ? p[0] : 0;
+        p[0] = std::exp(softClamp(th(at.in), std::log(.1), std::log(64.0), d[0])); d[0] *= p[0];
         const double ob = sigmoid(th(at.over));
         p[1] = 1.5 * ob; d[1] = 1.5 * ob * (1 - ob);
         p[2] = bounded(th(at.threshold), .1, 1.5); d[2] = boundedSlope(th(at.threshold), .1, 1.5);
@@ -277,8 +282,7 @@ Shared derive(const Model& m, const Recipe& r) {
         p[4] = bounded(th(at.shape), .25, 8); d[4] = boundedSlope(th(at.shape), .25, 8);
         p[5] = bounded(th(at.texture), 0, 2); d[5] = boundedSlope(th(at.texture), 0, 2);
         p[6] = bounded(th(at.leak), 0, .35); d[6] = boundedSlope(th(at.leak), 0, .35);
-        const double rk = th(at.knee), rkc = std::clamp(rk, std::log(.5), std::log(8.0));
-        p[kneeAt] = std::exp(rkc); d[11] = rk == rkc ? p[kneeAt] : 0;
+        p[kneeAt] = std::exp(softClamp(th(at.knee), std::log(.5), std::log(8.0), d[11])); d[11] *= p[kneeAt];
         p[7] = s.lg; p[8] = s.la; p[9] = s.og[l]; d[9] = s.dog[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
@@ -694,7 +698,7 @@ struct Work {
             if (const int b = bandOf(k); b >= 0) {
                 const double* v = syy.data() + k * 4;
                 sum[b] += v[0];
-                nonlinear[b] += (1 - std::min((v[2] * v[2] + v[3] * v[3]) / (v[0] * v[1] + 1e-20), 1.0)) * v[0];
+                nonlinear[b] += (1 - (v[2] * v[2] + v[3] * v[3]) / (v[0] * v[1] + 1e-20)) * v[0];  // coherence <= 1 (Cauchy-Schwarz)
             }
         for (int b = 0; b < amountBands; b++) {
             a.level[b] = 10 * std::log10(sum[b] + 1e-12);
@@ -729,9 +733,8 @@ struct Work {
             double* v = syy.data() + k * 4;
             const int b = bandOf(k);
             const double c2 = v[2] * v[2] + v[3] * v[3], q = v[0] * v[1] + 1e-20, power = v[0];
-            const bool clamped = c2 / q >= 1;
-            v[0] = b < 0 ? 0 : gBand[b] + gShare[b] * (clamped ? 0 : 1 - c2 * 1e-20 / (q * q));
-            v[1] = b < 0 || clamped ? 0 : -gShare[b] * power / q;
+            v[0] = b < 0 ? 0 : gBand[b] + gShare[b] * (1 - c2 * 1e-20 / (q * q));
+            v[1] = b < 0 ? 0 : -gShare[b] * power / q;
         }
         for (int j = 0; j < kurtFrames; j++) {
             const double e = a.kurt[j] - t->kurt[j], g = 2 * scale[1] * t->w[j + 1] * e, d2 = m2[j] * m2[j] + 1e-20, r = k10 / (m4[j] / d2 + 1e-6);
@@ -1215,8 +1218,10 @@ struct Pack {
                 for (int f = 0; f < frames; f++)
                     for (int b2 = 0; b2 < mels; b2++) {
                         const double lm = w.lm[static_cast<size_t>(b2 * frames + f)], delta = lm - tm[b2 * frames + f];
-                        total += wMel * std::fabs(delta) / count;
-                        const double gm = (delta > 0 ? 1.0 : delta < 0 ? -1.0 : 0.0) * wMel / count / std::exp(lm);  // 1 / (1 + mel)
+                        // Huber at melKnee, L1's value beyond it: the IRLS weight 1 / max(|e|, .1) of the LM solver (cpp-lm/README.md)
+                        const double ad = std::fabs(delta);
+                        total += wMel * (ad < melKnee ? delta * delta / (2 * melKnee) : ad - melKnee / 2) / count;
+                        const double gm = std::clamp(delta / melKnee, -1.0, 1.0) * wMel / count / std::exp(lm);  // 1 / (1 + mel)
                         const double* wb = mb.w.data() + static_cast<size_t>(b2) * MelBank::bins;
                         for (int k = mb.k0[static_cast<size_t>(b2)]; k < mb.k1[static_cast<size_t>(b2)]; k++)
                             gP[f * w.mel.bins + k] += wb[k] * gm;
