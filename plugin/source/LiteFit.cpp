@@ -372,6 +372,8 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
 // parity test's entry, keeps the reference fitter's
 std::atomic<bool> directRun{false};
 bool directFit() { return directRun.load(std::memory_order_relaxed); }
+// LIVEWDF_LITE_ENV_BLOCK=16 (experiment): the fast and slow envelopes update once per block from the block's RMS, alpha^block, held
+const int envBlock = [] { const char* v = std::getenv("LIVEWDF_LITE_ENV_BLOCK"); return v ? std::atoi(v) : 0; }();
 
 // An n-point real FFT as an n/2-point complex radix-2 one plus the split, in juce::dsp::FFT's real-only layout (re, im of
 // bins 0..n/2; the inverse reads them as a Hermitian spectrum and scales by 1/n). JUCE's fallback transforms a full n-point
@@ -833,8 +835,15 @@ struct Pack {
         for (int t = 0; t < N; t++) {
             const V x = load(at(w.x, t)), ax = root(x * x + 1e-6);
             s0 = (1 - s.la) * (x * s.lg) + s.la * s0;
-            s1 = (1 - s.fa) * ax + s.fa * s1;
-            s2 = (1 - s.sa) * ax + s.sa * s2;
+            if (!envBlock) {
+                s1 = (1 - s.fa) * ax + s.fa * s1;
+                s2 = (1 - s.sa) * ax + s.sa * s2;
+            } else if (t % envBlock == 0) {
+                const V m = blockRms(t);
+                const double a1 = std::pow(s.fa, envBlock), a2 = std::pow(s.sa, envBlock);
+                s1 = (1 - a1) * m + a1 * s1;
+                s2 = (1 - a2) * m + a2 * s2;
+            }
             store(at(w.c[0], t), s0); store(at(w.c[1], t), s1); store(at(w.c[2], t), s2);
         }
     }
@@ -1112,14 +1121,42 @@ struct Pack {
             }
         }
     }
+    LITEFIT_HOT V blockRms(int t0) const {
+        V e;
+        const int n = std::min(envBlock, N - t0);
+        for (int t = t0; t < t0 + n; t++)
+            e = e + load(at(w.x, t)) * load(at(w.x, t));
+        return root(e * (1.0 / n) + 1e-6);
+    }
     LITEFIT_HOT void controlsBackward(double gctl[4]) {
         const double al[3] = {s.la, s.fa, s.sa};
+        if (envBlock) {  // the held block envelopes: one recursion step per block, alpha^block
+            const double A[2] = {std::pow(s.fa, envBlock), std::pow(s.sa, envBlock)};
+            V u[2], da[2];
+            for (int t0 = (N - 1) / envBlock * envBlock; t0 >= from; t0 -= envBlock) {
+                const V m = blockRms(t0);
+                for (int k = 0; k < 2; k++) {
+                    V g;
+                    for (int t = t0; t < std::min(t0 + envBlock, N); t++)
+                        g = g + load(at(w.gc[k + 1], t));
+                    u[k] = g + A[k] * u[k];
+                    da[k] = da[k] + u[k] * ((t0 ? load(at(w.c[k + 1], t0 - 1)) : V{}) - m) * (envBlock * A[k] / al[k + 1]);
+                    store(at(w.gc[k + 1], t0), V{});
+                    for (int t = t0 + 1; t < std::min(t0 + envBlock, N); t++)
+                        store(at(w.gc[k + 1], t), V{});
+                }
+            }
+            for (int i = 0; i < lanes; i++) {
+                gctl[2] += da[0].a[i];
+                gctl[3] += da[1].a[i];
+            }
+        }
         V u0, u1, u2, da[3], dg;
         for (int t = N - 1; t >= from; t--) {
             const V x = load(at(w.x, t)), ax = root(x * x + 1e-6);
             const V y0 = t ? load(at(w.c[0], t - 1)) : V{}, y1 = t ? load(at(w.c[1], t - 1)) : V{}, y2 = t ? load(at(w.c[2], t - 1)) : V{};
             u0 = load(at(w.gc[0], t)) + al[0] * u0;
-            u1 = load(at(w.gc[1], t)) + al[1] * u1;
+            u1 = load(at(w.gc[1], t)) + al[1] * u1;  // zero in block mode: the block pass took them
             u2 = load(at(w.gc[2], t)) + al[2] * u2;
             da[0] += u0 * (y0 - x * s.lg);
             da[1] += u1 * (y1 - ax);
