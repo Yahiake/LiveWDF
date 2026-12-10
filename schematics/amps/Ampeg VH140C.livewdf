@@ -305,7 +305,7 @@
     {
       "id": "U2",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "!CHANNEL"
       },
       "type": "opamp",
@@ -528,7 +528,7 @@
     {
       "id": "U3",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "!CHANNEL"
       },
       "type": "opamp",
@@ -715,7 +715,7 @@
     {
       "id": "U4",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "!CHANNEL"
       },
       "type": "opamp",
@@ -857,7 +857,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 4.0623065
+        "fullScaleVolts": 3.1426473
       },
       "visual": {
         "flipped": false,
@@ -1471,34 +1471,6 @@
       }
     },
     {
-      "id": "C20",
-      "properties": {
-        "enabledBy": "!CHANNEL"
-      },
-      "type": "cap",
-      "values": {
-        "value": 4.7e-09
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 34,
-        "y": -15
-      }
-    },
-    {
-      "id": "GND16",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 34,
-        "y": -9
-      }
-    },
-    {
       "id": "GND17",
       "properties": {},
       "type": "gnd",
@@ -1574,7 +1546,7 @@
     {
       "id": "U7",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "!CHANNEL"
       },
       "type": "opamp",
@@ -1720,7 +1692,7 @@
       },
       "type": "res",
       "values": {
-        "value": 470000
+        "value": 270000
       },
       "visual": {
         "flipped": false,
@@ -2050,7 +2022,7 @@
     {
       "id": "U8",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "CHANNEL"
       },
       "type": "opamp",
@@ -2273,7 +2245,7 @@
     {
       "id": "U9",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "CHANNEL"
       },
       "type": "opamp",
@@ -2529,7 +2501,7 @@
       },
       "type": "res",
       "values": {
-        "value": 10000
+        "value": 33000
       },
       "visual": {
         "flipped": false,
@@ -2700,7 +2672,7 @@
     {
       "id": "U10",
       "properties": {
-        "model": "JRC4558",
+        "model": "TL072",
         "enabledBy": "CHANNEL"
       },
       "type": "opamp",
@@ -3190,6 +3162,50 @@
         "y": 27,
         "rotation": 0,
         "flipped": false
+      }
+    },
+    {
+      "id": "C46",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-06
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 55,
+        "y": -27
+      }
+    },
+    {
+      "id": "R63",
+      "properties": {
+        "enabledBy": "!CHANNEL"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 57,
+        "y": -31
+      }
+    },
+    {
+      "id": "GND34",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 57,
+        "y": -35
       }
     }
   ],
@@ -4836,36 +4852,12 @@
     {
       "points": [
         {
-          "x": 34,
-          "y": -13
-        },
-        {
-          "x": 34,
-          "y": -11
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 33,
           "y": -24
         },
         {
           "x": 38,
           "y": -24
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 34,
-          "y": -24
-        },
-        {
-          "x": 34,
-          "y": -17
         }
       ]
     },
@@ -5045,18 +5037,6 @@
         },
         {
           "x": 55,
-          "y": -25
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 55,
-          "y": -25
-        },
-        {
-          "x": 58,
           "y": -25
         }
       ]
@@ -5310,18 +5290,6 @@
         {
           "x": 79,
           "y": -17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 78,
-          "y": -24
-        },
-        {
-          "x": 82,
-          "y": -24
         }
       ]
     },
@@ -5598,18 +5566,6 @@
         {
           "x": 103,
           "y": -3
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 82,
-          "y": -24
-        },
-        {
-          "x": 82,
-          "y": -25
         }
       ]
     },
@@ -7062,6 +7018,70 @@
         {
           "x": -31,
           "y": 9
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 78,
+          "y": -24
+        },
+        {
+          "x": 79,
+          "y": -24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 82,
+          "y": -25
+        },
+        {
+          "x": 82,
+          "y": -28
+        },
+        {
+          "x": 73,
+          "y": -28
+        },
+        {
+          "x": 73,
+          "y": -24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 55,
+          "y": -29
+        },
+        {
+          "x": 57,
+          "y": -29
+        },
+        {
+          "x": 57,
+          "y": -25
+        },
+        {
+          "x": 58,
+          "y": -25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 34,
+          "y": -24
+        },
+        {
+          "x": 34,
+          "y": -18
         }
       ]
     }

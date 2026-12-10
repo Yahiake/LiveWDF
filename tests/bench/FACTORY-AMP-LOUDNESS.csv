@@ -1,6 +1,6 @@
 schematic_path,profile,status,input_full_scale_V_peak,measured_output_divisor_V,recommended_output_divisor_V,target_LUFS,mean_LUFS,pf300-high-bends_LUFS,pf300-major-chords_LUFS,pf300-palm-mutes_LUFS,sire-t7-performance-11_LUFS,strat-neck-middle-di_LUFS,max_output_peak_dBFS,loudest_peak_clip,error
 schematics/amps/Ampeg B-15N Portaflex.livewdf,amp,measured,0.87059607,129.43779,128.67866,-29.817456,-29.868548,-26.372169,-29.488801,-37.016915,-31.112695,-25.352158,-10.866086,pf300-major-chords,
-schematics/amps/Ampeg VH140C.livewdf,amp,measured,0.87059607,4.0623065,4.0623065,-29.817457,-29.817457,-29.925778,-29.926862,-31.111784,-28.811118,-29.311744,-19.641464,sire-t7-performance-11,
+schematics/amps/Ampeg VH140C.livewdf,amp,measured,0.87059607,3.1426473,3.1426473,-29.817457,-29.817458,-29.610849,-29.693324,-32.044954,-28.773448,-28.964713,-19.411545,sire-t7-performance-11,
 schematics/amps/Ampeg VT-40.livewdf,amp,measured,0.87059607,431.8042,431.8042,-29.817456,-29.817456,-27.189886,-29.146943,-37.223576,-30.395737,-25.131141,-18.955269,pf300-major-chords,
 schematics/amps/Diezel VH4.livewdf,amp,measured,0.87059607,181.18761,181.18762,-29.817456,-29.817456,-30.563344,-30.066251,-30.798401,-27.669996,-29.989287,-12.188433,strat-neck-middle-di,
 schematics/amps/ENGL E530.livewdf,amp,measured,1.1233498,0.88187901,0.87436519,-29.817456,-29.891779,-25.175328,-26.784906,-39.853336,-32.748411,-24.896917,-3.3293662,sire-t7-performance-11,
@@ -8,7 +8,7 @@ schematics/amps/EVH 5150 III 100S Stealth.livewdf,amp,measured,0.87059607,308.89
 schematics/amps/Fender Bassman 5F6-A.livewdf,amp,measured,0.87059607,78.68842,78.688421,-29.817456,-29.817456,-26.816428,-31.910821,-33.891134,-28.874021,-27.594878,-14.011369,sire-t7-performance-11,
 schematics/amps/Fender Deluxe Reverb AB763.livewdf,amp,measured,0.87059607,167.5953,167.5953,-29.817456,-29.817456,-27.793038,-29.853012,-32.707154,-28.715523,-30.018554,-11.004403,sire-t7-performance-11,
 schematics/amps/Fender Dual Showman AB763.livewdf,amp,measured,0.87059607,73.176702,72.661075,-29.817456,-29.878877,-24.360123,-27.645809,-36.843239,-30.477835,-30.067378,-6.9585884,pf300-high-bends,
-schematics/amps/Fender MH-500 Metalhead.livewdf,amp,measured,0.87059607,12.382308,12.382308,-29.817457,-29.817457,-25.862526,-27.365008,-36.093079,-30.002195,-29.764474,-4.1882207,sire-t7-performance-11,
+schematics/amps/Fender MH-500 Metalhead.livewdf,amp,measured,0.87059607,0.65922748,0.65922748,-29.817457,-29.817457,-23.821131,-26.063909,-37.75549,-30.530821,-30.915934,-2.5952495,pf300-high-bends,
 schematics/amps/Fender Princeton Reverb AA1164.livewdf,amp,measured,0.87059607,85.740018,85.601748,-29.817456,-29.831475,-27.485689,-29.843081,-32.510886,-28.350199,-30.967521,-11.142797,sire-t7-performance-11,
 schematics/amps/Fender Super Reverb AB763.livewdf,amp,measured,0.87059607,43.534635,43.534637,-29.817456,-29.817456,-24.651913,-32.637417,-35.021038,-29.69143,-27.085483,-7.155215,sire-t7-performance-11,
 schematics/amps/Fender Tweed Champ 5F1.livewdf,amp,measured,0.87059607,33.046053,32.935153,-29.817456,-29.846655,-26.531286,-29.93621,-36.47138,-30.809909,-25.484488,-14.310444,sire-t7-performance-11,

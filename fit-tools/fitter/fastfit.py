@@ -510,6 +510,8 @@ class Layer(nn.Module):
             self.kclip = nn.Parameter(torch.zeros(3, GAIN_POINTS))
         if "B" in SHAPE_ROWS:
             self.bypass = nn.Parameter(torch.ones(1, GAIN_POINTS))
+        if mode == "rect":  # gains, thresholds of the + and - branch, log knee width, leak: starts as the identity
+            self.rect = nn.Parameter(torch.tensor([0.0, 0.0, 0.0, 0.0, math.log(0.01), 1.0]))
 
     def forward(self, x, controls, low_gain, low_alpha, knobs):
         y = self.layer_forward(x, controls, low_gain, low_alpha, knobs)
@@ -560,6 +562,12 @@ class Layer(nn.Module):
             for section in range(coefs.shape[1] * (not PASSTHRU)):
                 x = IIR2.apply(x.contiguous(), coefs[:, section])
             x = x * levels.unsqueeze(1)
+        if self.mode == "rect":  # two diodes after a phase splitter: gp k(x - tp) + gn k(-x - tn) + leak x, k a smooth knee, zero at rest
+            mix = 2.0 * torch.tanh(self.control_mix_raw)
+            c = (torch.einsum("oc,bct->bot", mix[:, :3], controls) + (knobs @ mix[:, 3:].T).unsqueeze(-1)).unbind(1)
+            gp, gn, tp, tn, w = self.rect[0] + c[1], self.rect[1] + c[2], self.rect[2] + c[3], self.rect[3] + c[4], self.rect[4].clamp(-9.0, 2.0).exp()
+            k = lambda u: 0.5 * (u + torch.sqrt(u.square() + w * w))
+            x = gp * (k(x - tp) - k(-tp)) + gn * (k(-x - tn) - k(-tn)) + (self.rect[5] + c[0]) * x
         if self.mode != "clip":
             return x * output_gain
         knee = getattr(self, "clip_knee", 1.0)  # the in-app fit's knee exponent: x (1 + |x|^n)^(-1/n), scored on the plain path
@@ -702,6 +710,8 @@ def load_profile_json(model: Model, path: Path) -> float:
             layer.output_gain_raw.fill_(math.log(d["output_gain"]))
             for name, default in LAYER_DEFAULTS.items():
                 getattr(layer, f"{name}_raw").fill_(raw_bounded(d.get(name, default), *BOUNDS[name]))
+            if layer.mode == "rect":
+                layer.rect.copy_(torch.tensor(d["rect"][:4] + [math.log(d["rect"][4]), d["rect"][5]]))
             if "knob_clip" in d and getattr(layer, "kclip", None) is not None:  # a plain model (scoring) plays the K rows as before
                 layer.kclip.copy_(torch.tensor(d["knob_clip"]["curve"]))
             layer.clip_knee = d.get("clip_knee", 1.0)
@@ -737,6 +747,7 @@ def export_profile_json(model: Model, gain_scale: float, path: Path) -> None:
             output_gain=layer.gains()[1].item(), clip_bias=BIAS_MAX * math.tanh(layer.clip_bias_raw.item()),
             **(dict(knob_level_db=(layer.level_mix * LEVEL_DB).tolist()) if model.knobs and layer.mode == "biquad" else {}),
             **(dict(kfir_knobs=KFIR_KNOBS, kfir_taps=layer.kfir_taps.tolist()) if layer.mode == "kfir" else {}),
+            **(dict(rect=layer.rect[:4].tolist() + [layer.rect[4].clamp(-9.0, 2.0).exp().item(), layer.rect[5].item()]) if layer.mode == "rect" else {}),
             layer_mode=layer.mode, fir_enabled=layer.mode == "fir", clip_enabled=layer.mode == "clip",
             biquad_enabled=layer.mode == "biquad", biquad_sections=sections,
             post_clip_low_leak=layer.value("post_clip_low_leak").item(),
