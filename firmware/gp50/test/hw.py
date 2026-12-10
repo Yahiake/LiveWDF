@@ -5,6 +5,7 @@
   hw.py OPENGP5_TREE patch N           load factory patch N (0-based), as a footswitch would
   hw.py OPENGP5_TREE test 0|1          the DSP's test signal instead of the guitar
   hw.py OPENGP5_TREE looper N          a looper command (lean_looper.h lean_loop_cmd), as a footswitch would
+  hw.py OPENGP5_TREE knob SLOT K V     set a slot's knob K to V (0..255), as a turn would
   hw.py OPENGP5_TREE sweep             the SPI-1 clock sweep's words (bench builds with --spi-sweep)
   hw.py OPENGP5_TREE ctl               the control CPU's bench kernels (--bench ctl): cycles, instructions, per instruction
   hw.py OPENGP5_TREE log               the log
@@ -53,9 +54,9 @@ def main():
     g, l = link(tree)
     if cmd == 'status':
         print(status(g, l))
-    elif cmd in ('patch', 'test', 'looper'):
-        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201
-        v = 1 if cmd == 'patch' else int(sys.argv[3])
+    elif cmd in ('patch', 'test', 'looper', 'knob'):
+        id_ = 0x100 + int(sys.argv[3]) if cmd == 'patch' else 0x200 if cmd == 'test' else 0x201 if cmd == 'looper' else 0x202
+        v = 1 if cmd == 'patch' else int(sys.argv[3]) << 16 | int(sys.argv[4]) << 8 | int(sys.argv[5]) if cmd == 'knob' else int(sys.argv[3])
         pl = g.ask(l, [0x7E, 0x10, id_ & 0xFF, id_ >> 8, *struct.pack('<I', v)])
         print('taken' if pl and pl[2] == 1 else f'refused {pl}')
     elif cmd == 'sweep':
