@@ -4418,7 +4418,7 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         std::vector<float> out;
-        const bool ready = processor.loadCircuitFromFile(cardFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, true);
+        const bool ready = processor.loadCircuitFromFile(cardFile) && livewdf::waitForBenchmarkPlan(processor, block, midi, preview > .5f);
         for (int at = 0; ready && at < in.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, in, 0, at, 128);
