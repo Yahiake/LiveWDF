@@ -7,6 +7,11 @@
 #include "../opengp5/lean_link.h"
 #include "../ui/lean_models.h"
 #include "../../../embedded/lite_player.h"
+#ifndef GP5_HOST
+float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took
+                                           26k cycles of a block; the modulations' LFOs take it too (the DSP's flash is full) */
+#define expf lite_expf
+#endif
 #include "../../../embedded/mod_player.h"
 
 #ifndef GP5_HOST
@@ -287,10 +292,12 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
             else if (at - LEAN_BLOB_HEADER < room) dst[at - LEAN_BLOB_HEADER] = p[12 + i];
         }
         s->received = at;
-    } else if (cmd == LEAN_CMD_BLOB_END) {
+    } else if (cmd == LEAN_CMD_BLOB_END && !s->ready) {   /* a repeated END would check a slot that plays */
         gp5_yield();
-        s->ready = s->received == s->bytes && blob_check(s, arena);
-        s->knob_new = s->ready ? 0xFFFFu : 0u;
+        int ready = s->received == s->bytes && blob_check(s, arena);
+        gp5_hold();                                 /* ready last: the block may run the slot from here */
+        s->knob_new = ready ? 0xFFFFu : 0u, s->ready = (uint8_t)ready;
+        gp5_release();
         if (!s->ready) gp5_log("rig: slot %u model %u refused (%u of %u bytes)", slot, s->model, (unsigned)s->received, (unsigned)s->bytes);
     } else if (cmd == LEAN_CMD_SLOT && n >= 12u + LEAN_KNOBS) {
         uint8_t engine = p[7];

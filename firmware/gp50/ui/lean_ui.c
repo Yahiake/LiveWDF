@@ -22,12 +22,16 @@ enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x
 #define RIGS_MAX 252u                                    /* the two headings, saved patches and factory rigs */
 enum { RIG_FACTORY = 0x80u, RIG_MINE_HEAD = 0xFEu, RIG_FACTORY_HEAD = 0xFFu };
 #define TAP_TIMEOUT_MS 2000u
+#define LOOP_SETTLE_MS 1500u   /* a stopped overdub commits its ring for up to 1 s, a closed recording its seam after that */
 enum { PICK_DEVICE, PICK_CAB_FOR, PICK_JACK };
 #define JACK_CALIBRATE 5u                                /* the Exp jack list's row after its choices */
 
 static const char *const jack_name[] = { "Volume", "Wah", "1 switch", "2 switches", "Off", "Calibrate heel / toe" };
 static const char *const switch_name[] = { "A", "B", "Jack" };
 static const char *const loop_word[] = { "EMPTY", "RECORD", "PLAY", "OVERDUB", "STOPPED" };
+static const uint8_t loop_next[] = { [LEAN_LOOP_EMPTY] = LEAN_LOOP_RECORDING, [LEAN_LOOP_PLAYING] = LEAN_LOOP_OVERDUB,
+                                     [LEAN_LOOP_STOPPED] = LEAN_LOOP_PLAYING };   /* what footswitch A starts */
+static const char *const loop_start[] = { 0, "Record", "Play", "Overdub", 0 };   /* by loop_next */
 static const char *const note_name[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 static struct {
@@ -36,6 +40,7 @@ static struct {
     lean_fs fs;
     lean_engine_status st;
     uint32_t now, taps[4], ntaps, msg_until, global_t0;
+    uint32_t loop_cycles, loop_until;  /* the looper's share of the block (lean_looper_cycles), held after it drops */
     uint8_t screen, back, patch_no, focus, page, row, pick, swallow, tuner_mute, rec_level, play_level, dirty;
     uint8_t msg_bad, hint, preset, global_down, nrigs, rigs[RIGS_MAX], pick_for, exp_value, calibrating, assigning, knob_sel, jack_down;
     unsigned cal_lo, cal_hi;
@@ -86,14 +91,14 @@ static int load(unsigned n)
 {
     lean_patch p;
     if (!lean_store_load(n, &p)) factory_patch(n, &p);
-    uint32_t c = lean_patch_cycles(&p);
+    uint32_t c = lean_patch_cycles(&p) + ui.loop_cycles;
     if (c > lean_budget_limit()) {
         char a[28], b[28], *e;
         if (ui.msg_until) return 0;
         e = put(a, n < 9u ? "P0" : "P"); e = put_u(e, n + 1u); put(e, " does not fit");
         e = put(b, "needs "); e = put_u(e, lean_cycles_pct(c)); e = put(e, "% of "); e = put_u(e, lean_cycles_pct(lean_budget_limit()));
         put(e, "%");
-        message(1, a, b, 0);
+        message(1, a, b, ui.loop_cycles ? "beside the looper" : 0);
         return 0;
     }
     ui.patch = p;
@@ -166,6 +171,29 @@ int lean_ui_patch(unsigned n)
     return 1;
 }
 
+/* the looper's share is part of the patch's budget: footswitch A is refused when what it starts does not fit */
+static uint32_t loop_need(void) { return lean_patch_cycles(&ui.patch) + lean_looper_cycles(loop_next[ui.st.loop_state]); }
+
+int lean_ui_looper(int cmd)
+{
+    if (cmd == LEAN_LOOP_A_PRESS && loop_next[ui.st.loop_state]) {
+        uint32_t c = loop_need();
+        if (c > lean_budget_limit()) {
+            char a[28], b[28], d[28], *e;
+            put(put(a, loop_start[loop_next[ui.st.loop_state]]), " won't fit");
+            e = put(b, "patch would need "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
+            e = put(d, "the limit is "); e = put_u(e, lean_cycles_pct(lean_budget_limit())); put(e, "%");
+            message(1, a, b, d);
+            return 0;
+        }
+        uint32_t want = lean_looper_cycles(loop_next[ui.st.loop_state]);
+        if (want > ui.loop_cycles) ui.loop_cycles = want;
+        ui.loop_until = ui.now + LOOP_SETTLE_MS;
+    }
+    lean_engine_looper(cmd);
+    return 1;
+}
+
 static void footswitch_event(int e)
 {
     static const uint8_t to_looper[] = {
@@ -182,7 +210,7 @@ static void footswitch_event(int e)
     if (e == LEAN_FS_CHORD_HINT) { ui.hint = 1; ui.msg_until = 0; ui.dirty = 1; return; }
     if (e == LEAN_FS_CHORD_LONG) { ui.hint = 0; enter(ui.screen == S_LOOPER ? S_PLAY : S_LOOPER); return; }
     if (ui.screen == S_LOOPER) {
-        if (e < (int)sizeof to_looper && to_looper[e]) lean_engine_looper(to_looper[e]);
+        if (e < (int)sizeof to_looper && to_looper[e]) lean_ui_looper(to_looper[e]);
         return;
     }
     if (e != LEAN_FS_A_COMMIT && e != LEAN_FS_B_COMMIT) return;
@@ -248,6 +276,9 @@ void lean_ui_tick(uint32_t ms)
     if (ui.screen != S_GLOBAL) st.in_peak = 0.0f;       /* only the global page has a meter: no redraw for it elsewhere */
     st.out_peak = 0.0f;
     if (memcmp(&st, &ui.st, sizeof st)) { ui.st = st; ui.dirty = 1; }
+    uint32_t lc = lean_looper_cycles(ui.st.loop_state);
+    if (lc >= ui.loop_cycles) ui.loop_cycles = lc, ui.loop_until = ms + LOOP_SETTLE_MS;
+    else if ((int32_t)(ms - ui.loop_until) >= 0) { ui.loop_cycles = lc; ui.dirty = 1; }
 }
 
 /* the global page: two rows of three knobs like a device's, a gap where nothing is yet */
@@ -399,8 +430,8 @@ static void pick_device(void)
     }
     unsigned m = pick_model(ui.pick);
     int fits;
-    uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits);
-    if (!fits) {
+    uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits) + ui.loop_cycles;
+    if (!fits || c > lean_budget_limit()) {
         char a[64], b[28], *e;
         e = put(a, lean_model_table[m].name); put(e, " won't fit");
         e = put(b, "patch would need "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
@@ -632,12 +663,11 @@ static void text_clip(int x, int y, const gp5_font_t *f, const char *s, int w, u
 static void budget_bar(int x, int y, int w, uint32_t cycles, uint32_t base)
 {
     uint32_t limit = lean_budget_limit();
-    int lim = (int)((uint64_t)w * limit / LEAN_BLOCK_CYCLES), now = (int)((uint64_t)w * base / LEAN_BLOCK_CYCLES);
-    int want = (int)((uint64_t)w * (cycles < LEAN_BLOCK_CYCLES ? cycles : LEAN_BLOCK_CYCLES) / LEAN_BLOCK_CYCLES);
+    int want = (int)((uint64_t)w * (cycles < limit ? cycles : limit) / limit);
+    int now = (int)((uint64_t)w * (base < limit ? base : limit) / limit);
     fill(x, y, w, 6, FAINT);
     fill(x, y, want, 6, cycles > limit ? RED : cycles > base ? AMBER : MINT);
     if (cycles > base) fill(x, y, now, 6, MINT);
-    fill(x + lim, y - 2, 2, 10, FG);
 }
 
 static void footer_budget(uint32_t cycles, uint32_t base)
@@ -769,7 +799,7 @@ static void draw_play(void)
             fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
         }
     } else text(x, 46, &gp5_font_sans_16, "empty", DIM);
-    footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
+    footer_budget(lean_patch_cycles(&ui.patch) + ui.loop_cycles, lean_patch_cycles(&ui.patch));
 }
 
 static void draw_list_header(const char *title, const char *right)
@@ -836,7 +866,7 @@ static void draw_detail(void)
     if (cab) section(20 + (int)rows * DETAIL_ROW_H, "Cab", m->name, ui.page == rows);
     if (ui.assigning) box(1 + 53 * (ui.knob_sel % 3u), 20 + (int)(ui.knob_sel / 3u - first) * DETAIL_ROW_H, 52, DETAIL_ROW_H);
     else if (ui.page < rows) outline(20 + (int)(ui.page - first) * DETAIL_ROW_H, DETAIL_ROW_H);
-    footer_budget(lean_patch_cycles(&ui.patch), lean_patch_cycles(&ui.patch));
+    footer_budget(lean_patch_cycles(&ui.patch) + ui.loop_cycles, lean_patch_cycles(&ui.patch));
 }
 
 static void draw_global(void)
@@ -928,7 +958,8 @@ static void draw_pick(void)
             text_clip(12, y + 1, &gp5_font_sans_12, row ? lean_playback_table[row - 1u].name : "None", 144, FG);
             continue;
         }
-        lean_budget_try(&ui.patch, ui.row, m, &fits);
+        uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits);
+        fits = fits && c + ui.loop_cycles <= lean_budget_limit();
         const lean_switch *here = lean_switch_of(ui.patch.slot[ui.row].model);
         if (m == ui.patch.slot[ui.row].model || (m != LEAN_NO_MODEL && here && here->model == m))
             fill(3, y + 6, 5, 5, MINT);
@@ -939,7 +970,9 @@ static void draw_pick(void)
         text_right(156, y + 1, &gp5_font_sans_12, s, fits ? DIM : RED);
     }
     fill(0, 110, LEAN_W, 1, FAINT);
-    if (!ui.pick_for) footer_budget(lean_budget_try(&ui.patch, ui.row, pick_model(ui.pick), &fits), lean_patch_cycles(&ui.patch));
+    if (!ui.pick_for)
+        footer_budget(lean_budget_try(&ui.patch, ui.row, pick_model(ui.pick), &fits) + ui.loop_cycles,
+                      lean_patch_cycles(&ui.patch) + ui.loop_cycles);
 }
 
 static void seconds(char *s, uint32_t blocks)
@@ -957,12 +990,13 @@ static void draw_looper(void)
     patch_label(s);
     text_right(157, 2, &gp5_font_sans_12, s, DIM);
     fill(0, 18, LEAN_W, 1, FAINT);
-    text_center(80, 22, &gp5_font_sans_32, loop_word[st->loop_state], colour[st->loop_state]);
+    int empty = st->loop_state == LEAN_LOOP_EMPTY, stopped = st->loop_state == LEAN_LOOP_STOPPED;
+    int refused = (empty || stopped) && loop_need() > lean_budget_limit();
+    text_center(80, 22, &gp5_font_sans_32, loop_word[st->loop_state], refused ? DIM : colour[st->loop_state]);
     int rec = st->loop_state == LEAN_LOOP_RECORDING;
     uint32_t num = rec ? st->loop_rec : st->loop_pos, den = rec ? st->loop_cap : st->loop_len;
     fill(6, 62, 148, 8, FAINT);
     if (den) fill(6, 62, (int)((uint64_t)148 * num / den), 8, colour[st->loop_state]);
-    int empty = st->loop_state == LEAN_LOOP_EMPTY, stopped = st->loop_state == LEAN_LOOP_STOPPED;
     seconds(s, rec || empty ? st->loop_rec : stopped ? st->loop_len : st->loop_pos);
     seconds(t, rec || empty ? st->loop_cap : st->loop_len);
     if (stopped) put(s + strlen(s), " loop");
@@ -975,6 +1009,11 @@ static void draw_looper(void)
     put_u(e, ui.play_level);
     text_right(157, 92, &gp5_font_sans_12, s, DIM);
     fill(0, 109, LEAN_W, 1, FAINT);
+    if (refused) {
+        put(put_u(put(put(s, loop_start[loop_next[st->loop_state]]), " needs "), lean_cycles_pct(loop_need())), "%");
+        text_center(80, 111, &gp5_font_sans_12, s, RED);
+        return;
+    }
     text_center(80, 111, &gp5_font_sans_12, empty ? "A: record   hold A+B: exit" : rec ? "A: play   B: stop"
                 : stopped ? "A: play   hold B: clear" : !st->loop_can_undo ? "B: stop   hold B: clear" : st->loop_undone ? "hold A: redo   B: stop"
                 : "hold A: undo   B: stop", st->loop_undone && !empty && !rec && !stopped ? AMBER : DIM);
