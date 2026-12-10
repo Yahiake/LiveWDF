@@ -90,11 +90,12 @@ static int needs_data(unsigned s)
 static uint8_t ovf_arena[OVF_MAX][8192] __attribute__((aligned(8)));
 static struct { uint8_t slot, knob[LEAN_KNOBS]; lite_player *lite; mod_player *mod; } ovf[OVF_MAX];
 static float ovf_sig[MOD_SIGNALS][MOD_BLOCK];
-static volatile uint8_t ovf_count;
+static volatile uint8_t ovf_count, ovf_busy;   /* busy: a new run is being set up, the DSP's old one is answered dry */
 
 static void ovf_setup(void)
 {
     unsigned n = 0;
+    ovf_busy = 1;
     ovf_count = 0;
     for (unsigned i = 0; i < LEAN_SLOTS && n < OVF_MAX; i++) {
         unsigned s = rig_want.order[i], m = rig_want.slot[s].model;
@@ -122,6 +123,7 @@ static void ovf_setup(void)
         n++;
     }
     ovf_count = (uint8_t)n;
+    ovf_busy = 0;
 }
 
 /* the next frame; data and whole slot states only under the hold */
@@ -405,10 +407,10 @@ static void on_block(const int32_t *in, int32_t *out)
 {
     static float left[GP5_BLOCK], right[GP5_BLOCK];
     uint32_t tag = (uint32_t)in[LEAN_OVF_OUT];
-    if (ovf_count && (tag & 0xFFF00000u) == LEAN_OVF_TAG(0)) {
+    if ((ovf_count || ovf_busy) && (tag & 0xFFF00000u) == LEAN_OVF_TAG(0)) {
         float *y = (float *)(void *)out;
         memcpy(y, in + LEAN_OVF_OUT + 1u, GP5_BLOCK * sizeof *y);
-        for (unsigned i = 0; i < ovf_count; i++) {
+        for (unsigned i = 0; i < ovf_count && !hold_sent; i++) {   /* under a load's hold the DSP is muted: answered dry */
             const lean_slot *s = &rig_want.slot[ovf[i].slot];
             for (unsigned k = 0; k < LEAN_KNOBS; k++)
                 if (s->knob[k] != ovf[i].knob[k]) {
