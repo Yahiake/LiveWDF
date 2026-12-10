@@ -282,13 +282,28 @@ J mixed(const double* p) {
     return numbers({(lp + bp + hp) / a0, (2 * lp - 2 * hp) / a0, (lp - bp + hp) / a0, -2 * cw / a0, (1 - alpha) / a0});
 }
 
+// mixed()'s chain: dL/d(b0, b1, b2, a1, a2) onto its five raw values
+void mixedBackward(const double* p, const double* gc, double* g) {
+    const double hz = std::exp2(p[3]), w = 2 * std::numbers::pi * std::clamp(hz, .5, 20000.) / 48000, cw = std::cos(w), sw = std::sin(w);
+    const double e = std::exp(p[4]), alpha = sw / (2 * e), a0 = 1 + alpha;
+    const auto c = mixed(p);
+    double gn[5], gAlpha = 0;
+    for (size_t i = 0; i < 5; ++i)
+        gn[i] = gc[i] / a0, gAlpha -= gc[i] * c[i].asDouble() / a0;
+    gAlpha -= gn[4];
+    const double gLow = gn[0] + 2 * gn[1] + gn[2], gBand = gn[0] - gn[2], gHigh = gn[0] - 2 * gn[1] + gn[2];
+    const double gCos = -2 * gn[3] - gLow * p[0] / 2 + gHigh * p[2] / 2, gSin = gBand * p[1] / 2 + gAlpha / (2 * e);
+    g[0] += gLow * (1 - cw) / 2, g[1] += gBand * sw / 2, g[2] += gHigh * (1 + cw) / 2, g[4] -= gAlpha * alpha;
+    g[3] += hz > .5 && hz < 20000. ? (cw * gSin - sw * gCos) * w * std::numbers::ln2 : 0.;
+}
+
 double median(std::vector<double> v) {
     std::ranges::sort(v);
     return (v[(v.size() - 1) / 2] + v[v.size() / 2]) / 2;
 }
 
 // The swept stages' numbers fitted to Full over the pool: automod_allpass/fit.py's Model with its base flags, the stage signal
-// terms and the LFO thump, on the core's L-BFGS with forward differences. Full's control net is recorded per piece and mapped onto
+// terms and the LFO thump, on the core's L-BFGS with ModulationLite's backward pass. Full's control net is recorded per piece and mapped onto
 // the cut's volts, which is what the player feeds: the controlled elements load that node in Full only.
 Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                   const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log) {
@@ -428,86 +443,123 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
             profile["out_knob"] = Object{{"part", audioPot->id}, {"curve", range(level, 9)}, {"default", audioPot->values.at("pos")}};
         return profile.serialize();
     };
-    std::vector<size_t> active;
-    for (size_t d = 0; d < size; ++d)
-        if ((d < perColor || d >= highpass || d % 2 == perColor % 2) && (scaled || d < level))
-            active.push_back(d);
-
     // the loss: squared error after the lead-in, each piece over its own power, down to 15 dB under the mean (fit.py loss_terms)
     const Setting plan = setting(Kind::modulation);
     const auto train = trainingPieces(pool, plan.pieces);
-    std::vector<double> weight(count);
+    std::vector<double> weight(count), lagged(control.size());
     double meanPower = 0;
+    ModulationLite lagging;
+    lagging.load(json(x));
+    lagging.prepare(rate);
     for (const int i : train) {
         const float* y = pool.target.data() + static_cast<size_t>(i) * length;
         weight[static_cast<size_t>(i)] = std::inner_product(y + leadIn, y + length, y + leadIn, 0.) / static_cast<double>(length - leadIn);
         meanPower += weight[static_cast<size_t>(i)] / static_cast<double>(train.size());
+        lagging.reset();
+        for (size_t t = static_cast<size_t>(i) * length; t < (static_cast<size_t>(i) + 1) * length; ++t)
+            lagged[t] = lagging.lag(control[t]);
     }
     for (auto& w : weight)
         w = 1 / (std::max(w, .03 * meanPower) * static_cast<double>((length - leadIn) * train.size()));
-    const auto losses = [&](const std::vector<Vec>& xs, const std::vector<int>& on) {
-        std::vector<ModulationLite> lites(xs.size());
-        std::vector<bool> loaded(xs.size());
-        for (size_t v = 0; v < xs.size(); ++v)
-            if ((loaded[v] = lites[v].load(json(xs[v]))))
-                lites[v].prepare(rate);
-        std::vector<double> each(xs.size() * on.size(), 1e30), sums(xs.size(), 0.);
-        parallel(threads, each.size(), &cancel, [&](size_t, size_t job) {
-            if (!loaded[job / on.size()])
-                return true;
-            auto lite = lites[job / on.size()];
-            const size_t i = static_cast<size_t>(on[job % on.size()]);
-            const std::atomic<float> position{levelColumn < k ? pool.positions[i * k + levelColumn] : 0.f};
-            if (scaled && levelColumn < k)
-                lite.bindKnob(audioPot->id, &position);
-            const float *input = pool.input.data() + i * length, *target = pool.target.data() + i * length;
-            double sum = 0;
-            for (size_t t = 0; t < length; ++t)
-                if (const double e = lite.process(input[t], control[i * length + t], 0) - target[t]; t >= leadIn)
-                    sum += e * e;
-            each[job] = std::isfinite(sum) ? sum * weight[i] : 1e30;
-            return true;
-        });
-        for (size_t job = 0; job < each.size(); ++job)
-            sums[job / on.size()] += each[job];
+    // one piece from reset: weighted sums of e^2, y target and y^2; with g, dL/d of the model's values added to g
+    std::vector<std::vector<double>> tapes(static_cast<size_t>(std::max(threads, 1)));
+    const auto play = [&](ModulationLite lite, size_t i, std::vector<double>* tape, std::vector<double>* g) {
+        const std::atomic<float> position{levelColumn < k ? pool.positions[i * k + levelColumn] : 0.f};
+        if (scaled && levelColumn < k)
+            lite.bindKnob(audioPot->id, &position);
+        if ((lite.tape = tape))
+            tape->clear();
+        const float *input = pool.input.data() + i * length, *target = pool.target.data() + i * length;
+        std::array<double, 3> sums{};
+        std::vector<double> gy(g != nullptr ? length : 0);
+        for (size_t t = 0; t < length; ++t)
+            if (const double y = lite.step(input[t], lagged[i * length + t], control[i * length + t], 0), e = y - target[t]; t >= leadIn) {
+                sums[0] += e * e * weight[i], sums[1] += y * target[t] * weight[i], sums[2] += y * y * weight[i];
+                if (g != nullptr)
+                    gy[t] = 2 * e * weight[i];
+            }
+        if (g != nullptr)
+            lite.backward(gy.data(), *g);
         return sums;
     };
 
-    // the start: the best straight log-frequency sweep, dry sign and input polarity on a few pieces (fit.py's init sweep)
+    // the start: the best straight log-frequency sweep and dry sign on a few pieces (fit.py's init sweep), each at its least-squares
+    // output level, which also takes the input polarity
     std::vector<Vec> starts;
     for (const double low : {30., 60., 120., 250., 500.})
         for (const double high : {500., 1000., 2000., 4000., 8000., 16000.})
-            for (const double dry : {1., -1.})
-                for (const double polarity : {1., -1.}) {
-                    auto s = x;
-                    for (size_t i = 0; i < knots; ++i)
-                        s[i] = std::log2(low) + (std::log2(high) - std::log2(low)) * static_cast<double>(i) / (knots - 1);
-                    s[perColor + 4] = s[perColor + 5] = dry;
-                    s[in + 2] = polarity;
-                    starts.push_back(s);
-                }
+            for (const double dry : {1., -1.}) {
+                auto s = x;
+                for (size_t i = 0; i < knots; ++i)
+                    s[i] = std::log2(low) + (std::log2(high) - std::log2(low)) * static_cast<double>(i) / (knots - 1);
+                s[perColor + 4] = s[perColor + 5] = dry;
+                starts.push_back(s);
+            }
     std::vector<int> few;
     for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / 32))
         few.push_back(train[i]);
     report("fitting the swept stages", .2);
-    const auto swept = losses(starts, few);
-    const Vec start = starts[static_cast<size_t>(std::ranges::min_element(swept) - swept.begin())];
-    const Objective objective = [&](const Vec& p, Vec& g) {
-        std::vector<Vec> xs{p};
-        for (const size_t d : active)
-            xs.push_back(p), xs.back()[d] += 1e-3;
-        const auto l = losses(xs, train);
-        g.assign(p.size(), 0.);
-        for (size_t j = 0; j < active.size(); ++j)
-            g[active[j]] = (l[j + 1] - l[0]) / 1e-3;
-        return l[0];
+    std::vector<ModulationLite> lites(starts.size());
+    for (size_t v = 0; v < starts.size(); ++v)
+        lites[v].load(json(starts[v])), lites[v].prepare(rate);
+    std::vector<std::array<double, 3>> each(starts.size() * few.size());
+    parallel(threads, each.size(), &cancel, [&](size_t, size_t job) {
+        each[job] = play(lites[job / few.size()], static_cast<size_t>(few[job % few.size()]), nullptr, nullptr);
+        return true;
+    });
+    std::vector<double> zy(starts.size()), zz(starts.size()), fits(starts.size());
+    for (size_t job = 0; job < each.size(); ++job)
+        zy[job / few.size()] += each[job][1], zz[job / few.size()] += each[job][2];
+    for (size_t v = 0; v < starts.size(); ++v)
+        fits[v] = zz[v] > 0 && std::isfinite(zy[v]) ? -zy[v] * zy[v] / zz[v] : 0.;
+    const auto best = static_cast<size_t>(std::ranges::min_element(fits) - fits.begin());
+    Vec start = starts[best];
+    for (size_t j = 0; j < 3; ++j)
+        start[out + j] *= zz[best] > 0 ? zy[best] / zz[best] : 1.;
+
+    // the loss and its gradient through the model's backward pass, mapped onto the raw parameters
+    const auto loss = [&](const Vec& p, Vec* gradient) {
+        ModulationLite lite;
+        if (gradient != nullptr)
+            gradient->assign(p.size(), 0.);
+        if (!lite.load(json(p)))
+            return 1e30;
+        lite.prepare(rate);
+        const size_t n = lite.gradientSize();
+        std::vector<std::vector<double>> g(gradient != nullptr ? train.size() : 0, std::vector<double>(n));
+        std::vector<double> sums(train.size());
+        parallel(threads, train.size(), &cancel, [&](size_t thread, size_t job) {
+            sums[job] = play(lite, static_cast<size_t>(train[job]), gradient ? &tapes[thread] : nullptr, gradient ? &g[job] : nullptr)[0];
+            return true;
+        });
+        const double total = std::accumulate(sums.begin(), sums.end(), 0.);
+        if (gradient == nullptr)
+            return std::isfinite(total) ? total : 1e30;
+        std::vector<double> m(n);
+        for (const auto& piece : g)
+            std::ranges::transform(m, piece, m.begin(), std::plus<>());
+        if (!std::isfinite(total) || !std::ranges::all_of(m, [](double v) { return std::isfinite(v); }))
+            return 1e30;
+        auto& gp = *gradient;
+        const double* scalar = &m[perColor];
+        std::copy(m.begin(), m.begin() + static_cast<std::ptrdiff_t>(perColor), gp.begin());
+        gp[perColor] = scalar[0] * .98 * (1 - std::pow(std::tanh(p[perColor]), 2));
+        gp[perColor + 2] = scalar[1], gp[perColor + 4] = scalar[2], gp[perColor + 6] = scalar[3];
+        const double pole = std::exp(-2 * std::numbers::pi * std::exp2(p[highpass]) / rate);
+        gp[highpass] = scalar[4] * pole * std::log(pole) * std::numbers::ln2, gp[highpass + 1] = scalar[5];
+        for (const auto& [at, i] : {std::pair{in, 0}, {out, 1}, {thump, 2}, {thump + 5, 3}, {thump + 10, 4}})
+            mixedBackward(&p[at], scalar + 6 + 5 * i, &gp[at]);
+        if (scaled)
+            std::copy(m.begin() + static_cast<std::ptrdiff_t>(perColor + 31), m.end(), gp.begin() + static_cast<std::ptrdiff_t>(level));
+        return total;
     };
-    const double startLoss = losses({start}, train)[0];
-    const Vec fitted = lbfgs(objective, start, plan.iterations, [&](int it, double, int) { report("fitting the swept stages", .2 + .8 * it / plan.iterations); });
+    const double startLoss = loss(start, nullptr);
+    const Vec fitted = lbfgs([&](const Vec& p, Vec& g) { return loss(p, &g); }, start, plan.iterations,
+                             [&](int it, double, int) { report("fitting the swept stages", .2 + .8 * it / plan.iterations); });
     if (cancel)
         return result.outcome = Result::Outcome::cancelled, result;
     log("modulation fit: control = (Full's " + output + " - " + std::to_string(b) + " V) / " + std::to_string(a) + ", loss " +
-        std::to_string(10 * std::log10(startLoss)) + " dB at the start, " + std::to_string(10 * std::log10(losses({fitted}, train)[0])) + " dB fitted, " +
+        std::to_string(10 * std::log10(startLoss)) + " dB at the start, " + std::to_string(10 * std::log10(loss(fitted, nullptr))) + " dB fitted, " +
         std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
     result.profileJson = json(fitted);
     result.outcome = Result::Outcome::ok;
