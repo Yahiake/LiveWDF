@@ -141,6 +141,8 @@ def main():
             print(c, n, f'{c / max(n, 1):.2f}')
     elif cmd == 'irqoff':                   # the DSP's audio interrupt off, back to polling (OpenGP5 0x7F0C)
         print(g.ask(l, [0x7E, 0x21]))
+    elif cmd == 'inplace':                  # image 55: link words read in place on/off (toggles)
+        print(g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFD)]))
     elif cmd == 'reset':                    # the latch's worst marks start again
         print(g.ask(l, [0x7E, 0x20, *struct.pack('<I', 0xFFFFFFFF)]))
     elif cmd == 'snap':                     # the last block's record (OpenGP5 audio.h lat.snap, latch word 1093)
