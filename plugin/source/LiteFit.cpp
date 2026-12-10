@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <random>
@@ -578,10 +579,13 @@ int band(int k, int n) {  // fastfit.GAP_BANDS: the band of bin k of an n-point 
 // fastfit.clip_amount of one chunk: how much y clips against its own input x, phase-free: gain per 1024-sample frame
 // (the compression curve), level and nonlinear share (1 - input/output coherence) per band, frame kurtosis; w: the frames
 // within 50 dB of the input's loudest
-constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1;
+constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1, shortFrame = 256, shortFrames = chunk / shortFrame;
 constexpr double amountEdges[] = {40, 150, 400, 2000, 8000};
 struct Amount {
     double gain[amountFrames], kurt[kurtFrames], level[4], share[4], w[amountFrames], on;
+    // the output level per 5 ms frame and its weight: every 6 dB bin of input level weighs alike, so the loudest (attacks) count
+    double shortDb[shortFrames], shortW[shortFrames];
+    int shortBin[shortFrames];
 };
 
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
@@ -684,9 +688,29 @@ struct Work {
             }
             a.kurt[j] = 10 * std::log10(m4[j] / (m2[j] * m2[j] + 1e-20) + 1e-6);
         }
+        double py5[shortFrames], lx5[shortFrames];
+        for (int j = 0; j < shortFrames; j++) {
+            double px = 0;
+            py5[j] = 0;
+            for (int i = j * shortFrame; i < (j + 1) * shortFrame; i++) {
+                px += x[i] * x[i] / shortFrame;
+                py5[j] += y[i] * y[i] / shortFrame;
+            }
+            a.shortDb[j] = 10 * std::log10(py5[j] + 1e-12);
+            lx5[j] = 10 * std::log10(px + 1e-12);
+        }
+        const double top = *std::max_element(lx5, lx5 + shortFrames);
+        for (int j = 0; j < shortFrames; j++)
+            a.shortBin[j] = lx5[j] > top - 50 && lx5[j] > -100 ? static_cast<int>(std::floor(lx5[j] / 6)) + 40 : -1;
         if (!t)
             return 0;
         double loss = 0, gFrame[amountFrames], gBand[4], gShare[4];
+        for (int j = 0; j < shortFrames; j++) {
+            const double e = a.shortDb[j] - t->shortDb[j], g = 2 * t->shortW[j] * e * k10 / (py5[j] + 1e-12) * 2 / shortFrame;
+            loss += t->shortW[j] * e * e;
+            for (int i = j * shortFrame; i < (j + 1) * shortFrame; i++)
+                gy[i] += g * y[i];
+        }
         for (int f = 0; f < F; f++) {
             const double e = a.gain[f] - t->gain[f];
             loss += scale[0] * t->w[f] * e * e;
@@ -1512,6 +1536,16 @@ public:
         b.amountScale[0] = r_.amount / std::max(frames, 1.0);
         b.amountScale[1] = r_.amount / std::max(kurt, 1.0);
         b.amountScale[2] = r_.amount / std::max(on, 1.0);
+        std::map<int, int> bins;
+        for (const auto& T : b.targets)
+            for (const Amount& a : T.amount)
+                for (const int bin : a.shortBin)
+                    bins[bin] += bin >= 0;
+        bins.erase(-1);
+        for (auto& T : b.targets)
+            for (Amount& a : T.amount)
+                for (int j = 0; j < shortFrames; j++)
+                    a.shortW[j] = a.shortBin[j] < 0 ? 0 : r_.amount / static_cast<double>(bins.size() * static_cast<size_t>(bins[a.shortBin[j]]));
         double e = 0;
         for (const auto& T : b.targets)
             for (const double pw : T.power)
