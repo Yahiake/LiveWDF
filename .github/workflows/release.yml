@@ -65,4 +65,4 @@ jobs:
         run: |
           sha256sum -- * > SHA256SUMS
           previous=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
-          gh release create "v$VERSION" * --target "$GITHUB_SHA" --title "LiveWDF $VERSION" --generate-notes ${previous:+--notes-start-tag "$previous"}
+          gh release create "v$VERSION" * --draft --target "$GITHUB_SHA" --title "LiveWDF $VERSION" --generate-notes ${previous:+--notes-start-tag "$previous"}
