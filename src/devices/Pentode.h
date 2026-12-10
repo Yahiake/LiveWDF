@@ -820,6 +820,8 @@ struct PentodeDevice {
     using Element = Pent;
     static std::array<PortPins, 3> rootPorts(const Pent& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.s, e.k}}}; }
     static constexpr std::array active{0, 1, 2};
+    static constexpr int livePorts = 3;
+    static constexpr bool scalarClosedForm = false;
 };
 
 }  // namespace wdf

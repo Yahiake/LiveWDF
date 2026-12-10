@@ -875,6 +875,7 @@ struct OpAmpDevice {
     using Element = OpAmp;
     static std::array<PortPins, 3> rootPorts(const OpAmp& e) { return {{{e.out, "0"}, {e.pos, "0"}, {e.neg, "0"}}}; }
     static constexpr std::array active{0, 1, 2};
+    static constexpr bool scalarClosedForm = false;
 };
 
 }  // namespace wdf
