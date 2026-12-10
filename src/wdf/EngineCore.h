@@ -365,51 +365,6 @@ public:
         return rootDevices_[static_cast<size_t>(idx)].numPorts;
     }
 
-    /// Experimental runtime active-set block partition. The static partition
-    /// above is derived once from the complete coupling graph; this one selects
-    /// a precomputed partition from the grid columns that can actually conduct
-    /// at the current point. Disabled by default, so the reference solver is
-    /// unchanged.
-    bool runtimeBlockSolver() const { return runtimeBlockEnabled_; }
-    int runtimeBlockCount() const { return runtimeBlockCount_; }
-    bool lastRuntimeBlockUsed() const { return runtimeBlockUsed_; }
-    long long runtimeBlockFallbackCount() const { return runtimeBlockFallbacks_; }
-    int runtimeBlockDeviceCount(int s) const {
-        if (s < 0 || s >= runtimeBlockCount_)
-            return 0;
-        const auto& blocks = runtimePartition_ ? runtimePartition_->blocks
-                                               : runtimeBlocks_;
-        const auto& order = runtimePartition_ ? runtimePartition_->order
-                                              : runtimeOrder_;
-        return static_cast<int>(
-            blocks[static_cast<size_t>(order[static_cast<size_t>(s)])]
-                .devices.size());
-    }
-    int runtimeBlockDevice(int s, int j) const {
-        if (s < 0 || s >= runtimeBlockCount_)
-            return -1;
-        const auto& blocks = runtimePartition_ ? runtimePartition_->blocks
-                                               : runtimeBlocks_;
-        const auto& order = runtimePartition_ ? runtimePartition_->order
-                                              : runtimeOrder_;
-        const auto& devices =
-            blocks[static_cast<size_t>(order[static_cast<size_t>(s)])].devices;
-        if (j < 0 || j >= static_cast<int>(devices.size()))
-            return -1;
-        return devices[static_cast<size_t>(j)];
-    }
-    int runtimeBlockPortCount(int s) const {
-        if (s < 0 || s >= runtimeBlockCount_)
-            return 0;
-        const auto& blocks = runtimePartition_ ? runtimePartition_->blocks
-                                               : runtimeBlocks_;
-        const auto& order = runtimePartition_ ? runtimePartition_->order
-                                              : runtimeOrder_;
-        return static_cast<int>(
-            blocks[static_cast<size_t>(order[static_cast<size_t>(s)])]
-                .ports.size());
-    }
-
     void setKeepBest(bool on) { keepBestOn_ = on; }
     bool keepBest() const { return keepBestOn_; }
 
@@ -418,7 +373,6 @@ public:
     using JunctionLimiter = wdf::JunctionLimiter;
     using GridJunctionLimiter = wdf::GridJunctionLimiter;
     using NewtonBlock = wdf::NewtonBlock;
-    using RuntimePartition = wdf::RuntimePartition;
     using BlockView = wdf::BlockView;
 
     void updatePortLimits() {
@@ -1178,13 +1132,6 @@ protected:
     bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
-    /// Experimental runtime partition, selected per sample when enabled. It has
-    /// the same shape as `newtonBlocks_` and its live ports follow the static
-    /// model capability.
-    std::vector<NewtonBlock> runtimeBlocks_;
-    std::vector<int> runtimeOrder_;
-    std::vector<RuntimePartition> runtimePartitions_;
-    const RuntimePartition* runtimePartition_ = nullptr;
     std::vector<unsigned char> blockReach_, blockAdj_;
     std::vector<int> blockOf_;
     std::vector<double> blockBase_, blockI_, blockJ_, blockF_, blockV_, blockVOld_, blockDv_;
@@ -1198,14 +1145,9 @@ protected:
     std::vector<double> predDown_, predUp_, stepDown_, stepUp_;
     std::vector<double> dcValues_;
     mutable long long blockFallbacks_ = 0;
-    mutable long long runtimeBlockFallbacks_ = 0;
     bool lastBlockFallback_ = false;
     bool lastBlockSolveFailed_ = false;
     double lastBlockResidual_ = 0.0;
-    bool runtimeBlockEnabled_ = false;
-    bool runtimeBlockUsed_ = false;
-    int runtimeBlockCount_ = 0;
-    int runtimeGateCooldown_ = 0;
     int blockFallbackCooldown_ = 0;  // joint samples after a static-block fallback
     int blockFallbackCooldownLimit_ = 16;  // env-overridable A/B knob (0..64)
     /// Experimental relaxed stage partition: non-scalar SCC blocks are split by
@@ -1214,8 +1156,6 @@ protected:
     /// faster on the measured pedals and the poweramp remains one global-feedback
     /// SCC. The joint Newton is always the fallback and reference.
     bool fineBlockSolver_ = false;
-    long long jointLastIters_ = 0;
-    long long jointLastTrials_ = 0;
     bool lastConverged_ = false;
     bool lastStateRejected_ = false;
     long long stateRejections_ = 0;

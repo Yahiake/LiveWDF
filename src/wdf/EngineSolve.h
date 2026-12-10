@@ -139,33 +139,6 @@ public:
         return blockCount_ >= 2;
     }
 
-    /// Enable or disable the experimental runtime active-set partition.
-    /// Enabling precomputes the mask table here, off the audio path; disabling
-    /// drops it again. Never call this from the audio callback.
-    bool setRuntimeBlockSolver(bool on) {
-        runtimeBlockEnabled_ = on;
-        runtimeBlockCount_ = 0;
-        runtimeBlockUsed_ = false;
-        runtimeGateCooldown_ = on ? 1 : 0;
-        jointLastIters_ = 0;
-        jointLastTrials_ = 0;
-        runtimePartition_ = nullptr;
-        if (on) {
-            prepareRuntimePartitions();
-        } else {
-            runtimePartitions_.clear();
-        }
-        return runtimeBlockEnabled_;
-    }
-
-    /// Whether the experimental runtime partition is eligible to drive this
-    /// sample. `step()` selects the partition immediately before this test; a
-    /// single runtime block is not worth the block overhead.
-    bool runtimeBlockRoots() const {
-        return runtimeBlockEnabled_ && groupCount_ > 0 &&
-               runtimeBlockCount_ > 1;
-    }
-
     /// Enable or disable the experimental relaxed stage partition. When on,
     /// non-scalar root blocks may be split along directed signal-flow stages
     /// and solved with residual-verified block Gauss-Seidel sweeps. This is an
@@ -244,7 +217,7 @@ protected:
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
             newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
-            jointLastIters_, jointLastTrials_, bestFn_, keptBest_, lastConverged_, lastResidual_,
+            bestFn_, keptBest_, lastConverged_, lastResidual_,
             loadedJunctionEnabled_, triodePreviewEnabled_ && nPent_ > 0, modeTol_,
             loadedJunctionEnabled_ && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
@@ -266,7 +239,7 @@ protected:
             staticMode_, &prof_, profileOn_,
             newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
-            runtimeBlockFallbacks_, runtimeBlockUsed_, lastConverged_,
+            lastConverged_,
             lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_,
             jfetFallbacks_, mosfetFallbacks_, gridLag_,
             (mixedAffineEnabled_ || exactRoute(exact::mixed)) &&
@@ -288,13 +261,11 @@ protected:
         return solver::RootGroupsContext{
             rootDevices_, circuit_, comp_, ctrlResValues_, Z_,
             K_, nTri_, nD_, nCtrl_, nPent_, nJfet_, nMosfet_, nBjt_, nOpAmp_,
-            explicitRootsAllowed_, runtimeBlockEnabled_, fineBlockSolver_,
+            explicitRootsAllowed_, fineBlockSolver_,
             explicitRootsActive_, closed, antiParallel,
             count, scalars, groupCount_,
-            runtimeBlockCount_, runtimeBlockUsed_,
             order, grpIndeg_, grpQueue_, grpDiode_,
-            blocks, owner, blockReach_, blockAdj_,
-            runtimeBlocks_, runtimeOrder_, runtimePartitions_, runtimePartition_
+            blocks, owner, blockReach_, blockAdj_
         };
     }
 
@@ -409,13 +380,6 @@ protected:
 
     BlockView staticBlockView() const noexcept {
         return {&newtonBlocks_, &groupOrder_, blockCount_};
-    }
-
-    BlockView runtimeBlockView() const noexcept {
-        if (runtimePartition_)
-            return {&runtimePartition_->blocks, &runtimePartition_->order,
-                    runtimePartition_->count};
-        return {&runtimeBlocks_, &runtimeOrder_, runtimeBlockCount_};
     }
 
     /// The block's final port voltages after a scalar closed form. A block
@@ -555,13 +519,6 @@ protected:
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol, fineBlockSolver_ ? 6 : 0);
     }
 
-    /// Runtime active-set variant of `solveRootBlocks`.
-    void solveRootBlocksRuntime(int maxIter, double tol) {
-        auto ctx = makeBlockSolveContext();
-        auto newtonCtx = makeNewtonContext();
-        solver::RootBlockSolve::solveRootBlocksRuntime(ctx, newtonCtx, runtimeBlockView(), maxIter, tol);
-    }
-
     /// Port `r`'s open-circuit voltage with every live column of the `s` blocks
     /// already solved folded in. The solve's own fold (`NewtonBlock::predFold`)
     /// also reads a later block's internal-grid current, predicted.
@@ -683,33 +640,6 @@ protected:
             const DiodeModel& m = comp_.of<DiodeDevice>()[dev.compIndex].model;
             grpDiode_[static_cast<size_t>(q)] = m.withSeriesResistance(Z_[static_cast<size_t>(dev.portBase) * K_ + dev.portBase] + m.rs);
         }
-    }
-
-    /// Build the runtime partition. This changes only which devices are grouped
-    /// and in what order; device laws, `Z`, state, and the full-residual fallback
-    /// are unchanged.
-    bool buildRuntimeBlocks() {
-        auto ctx = makeRootGroupsContext();
-        return solver::RootGroups::buildRuntimeBlocks(ctx);
-    }
-
-    /// Reserve the per-partition storage once. `refreshRootGroups()` can run
-    /// from the audio thread on a pot move, so re-preparing an already built
-    /// table must reuse these vectors rather than destroy and reallocate them.
-    void ensureRuntimePartitionStorage(RuntimePartition& p, int nGroups) {
-        solver::RootGroups::ensureRuntimePartitionStorage(p, nGroups);
-    }
-
-    /// Precompute the runtime partition.
-    void prepareRuntimePartitions() {
-        auto ctx = makeRootGroupsContext();
-        solver::RootGroups::prepareRuntimePartitions(ctx);
-    }
-
-    /// Pick the precomputed runtime partition.
-    bool selectRuntimeRootOrder() {
-        auto ctx = makeRootGroupsContext();
-        return solver::RootGroups::selectRuntimeRootOrder(ctx);
     }
 
     /// A group's root ports.

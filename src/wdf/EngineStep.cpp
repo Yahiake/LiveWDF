@@ -436,20 +436,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (triodePreviewEnabled_ && nPent_ > 0)
         tol = std::max(tol, 3e-3);
 
-    // The runtime pass pays a small fixed cost. On cheap low-frequency
-    // samples the joint Newton is already one or two iterations, so use
-    // the previous sample's work as a cheap gate: only take the block path
-    // when the reference solve was actually expensive. A short cooldown
-    // keeps the path from oscillating on alternating samples.
-    const bool previousCostly =
-        jointLastIters_ + jointLastTrials_ >= 8;
     newtonIters_ = 0;
     deviceEvals_ = 0;
     lineTrials_ = 0;
     limitHits_ = 0;
     gridLimitHits_ = 0;
     keptBest_ = false;
-    runtimeBlockUsed_ = false;
     lastBlockFallback_ = false;
     lastStateRejected_ = false;
     lastAborted_ = false;
@@ -479,7 +471,6 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         lineTrials_ = 0;
         limitHits_ = 0;
         gridLimitHits_ = 0;
-        runtimeBlockUsed_ = false;
         lastStateRejected_ = false;
         lastMaxNodeIndex_ = -1;
         lastMaxNodeVolts_ = 0.0;
@@ -634,39 +625,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         }
     }
     if (K_ > 0 && !loadedRoot && !compiledRoot && !triodePreview) {
-        // The runtime partition is an experiment on top of the reference
-        // path. It is built only when neither of the existing exact paths
-        // is driving the solve, and it never replaces the static partition
-        // on circuits where that partition already pays.
-        bool useRuntime = false;
-        if (!adjustedTransfer && runtimeBlockEnabled_ && !explicitRootsActive_ && !blockRoots() &&
-            (runtimeGateCooldown_ > 0 || previousCostly)) {
-            selectRuntimeRootOrder();
-            useRuntime = runtimeBlockRoots();
-        }
-        if (useRuntime) {
-            // The block path's own iteration count is not comparable to a
-            // joint Newton iteration. Require a fresh joint sample to
-            // justify the next burst rather than letting a block solve
-            // keep the gate open forever.
-            jointLastIters_ = 0;
-            jointLastTrials_ = 0;
-            if (runtimeGateCooldown_ > 0)
-                --runtimeGateCooldown_;
-            else
-                runtimeGateCooldown_ = 4;
-        } else if (runtimeGateCooldown_ > 0) {
-            --runtimeGateCooldown_;
-        }
-
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (pipeline && blockFallbackCooldown_ == 0)
             solvePipelineStage(maxIter, tol, adjustedTransfer);
         else if (explicitRootsActive_ && !adjustedTransfer)
             solveRootGroups(maxIter, tol);
-        else if (useRuntime)
-            solveRootBlocksRuntime(maxIter, tol);
         else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0)
             solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer);
         else
