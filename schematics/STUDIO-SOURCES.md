@@ -64,6 +64,7 @@ The factory collection already packages nested directories. Place these circuits
 | 39 | [Thermionic Culture Vulture](studio/enhancement/Thermionic-Culture-Vulture.livewdf) | [October 2005 manufacturer manual](https://www.thermionicculture.com/images/stories/virtuemart/product/CultureVultureValveDistortionUnitManual9.pdf) and [production review](https://www.soundonsound.com/reviews/thermionic-culture-culture-vulture) |
 | 40 | [Empirical Labs FATSO EL7](studio/dynamics/Empirical%20Labs%20FATSO%20EL7.livewdf) | [Original EL7 manual and block diagram](https://www.empiricallabs.com/wp-content/uploads/fatso_manual.pdf) |
 | 41 | [SSL G-Comp 500](studio/dynamics/SSL-G-Comp-500.livewdf) | [SSL 4000G service manual](https://funkwerkes.com/web/wp-content/techdocs/MixedProAudio/SSL-4000G-Console-Service-Manual-v1_1.pdf) and [G Series Bus Compressor 500 user guide](https://www.solidstatelogic.com/assets/uploads/downloads/SSL_500_Series_G_Comp_Module_User_Guide.pdf) |
+| 42 | [Lindell 7X-500 VIN](studio/dynamics/Lindell-7X-500-VIN.livewdf) | [Lindell 7X-500 manual rev 1](https://lindellaudio.com/en/downloads/lindell-audio-7x-500-manual), [VIN product page](https://lindellaudio.com/en/products/7x-500vin) and [Sound On Sound 77X-500 review](https://www.soundonsound.com/reviews/lindell-audio-77x-500); no Lindell schematic is public, so it is the 1176LN Rev D card with the manual's controls and every derived value listed in its description |
 
 ## API 312 verification
 
