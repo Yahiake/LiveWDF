@@ -1682,6 +1682,8 @@ public:
         return b;
     }
 
+    void setAmount(double weight) { r_.amount = weight; }
+
     double evaluate(const Model& m, const Pool& pool, const Batch& b, std::vector<double>* gradient) {
         const Shared s = derive(m, r_);
         const int P = static_cast<int>(b.pieces.size()), R = P * b.chunks;
@@ -2296,7 +2298,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             for (const int i : randperm(K, 0))
                 if (static_cast<int>(pieces.size()) < r.lbfgsPieces && !directPieces)
                     pieces.push_back(kept[static_cast<size_t>(i)]);
-            const Batch first = directPieces ? kernel.batch(pool, pieces, 2 * chunk, chunk, true) : kernel.batch(pool, pieces, chunk, 0, false);
+            Batch first = directPieces ? kernel.batch(pool, pieces, 2 * chunk, chunk, true) : kernel.batch(pool, pieces, chunk, 0, false);
             if (kind != Kind::power) {  // a power amp starts from its shipped profile
                 const auto seed = [&](Model seeded, const Pool& from, const std::vector<int>& on) {
                     if (!directPieces)
@@ -2560,6 +2562,15 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     break;
                 }
 
+            if (r.amount > 0 && directPieces) {  // the clip-amount term starts at the size of the rest of the loss: at its own scale it
+                const double with = kernel.evaluate(model, pool, first, nullptr);  // outweighed the waveform tenfold
+                kernel.setAmount(0);
+                const double rest = kernel.evaluate(model, pool, first, nullptr), f = rest / std::max(with - rest, 1e-12);
+                kernel.setAmount(r.amount * f);
+                for (double& v : first.amountScale)
+                    v *= f;
+                log("clip amount term x" + number(f));
+            }
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
                 return kernel.evaluate(model, pool, first, &g);
