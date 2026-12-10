@@ -195,6 +195,8 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         for (const double v : g)
             gAbs += std::fabs(v);
         const Step s = strongWolfe(obj, x, it || !steps.empty() ? 1.0 : std::min(1.0, 1.0 / gAbs), q, loss, g, gtd);
+        if (!std::isfinite(s.f))  // the line search ended on an overflow: keep the last finite point
+            break;
         Vec step(q.size()), diff(q.size());
         double stepMax = 0;
         for (size_t j = 0; j < q.size(); j++) {
