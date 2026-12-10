@@ -1099,8 +1099,8 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
                 pendingSettledTransfer_.store(result.release(), std::memory_order_release);
                 settledTransferPublished_ = true;
             }
-        } catch (const std::exception&) {
-            // The adjusted transfer remains active.
+        } catch (const std::exception& e) {
+            juce::Logger::writeToLog(juce::String("Settled transfer failed: ") + e.what());
         }
         return;
     }
@@ -1156,8 +1156,9 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
             settledTransferJob_.wait();
         preparedTransferRevision_ = revision;
         initialTransferPending_ = false;
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
         affineWorker().clear(std::memory_order_release);
+        juce::Logger::writeToLog(juce::String("Settled transfer did not start: ") + e.what());
     }
 }
 
@@ -1233,8 +1234,9 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
             return;
         try {
             readyAffine_ = affineJob_.get();
-        } catch (const std::exception&) {
-            return; // The ordinary Fast Live solver is already running.
+        } catch (const std::exception& e) {
+            juce::Logger::writeToLog(juce::String("Preview plan failed: ") + e.what());
+            return;
         }
     }
 
@@ -1313,9 +1315,9 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
         if (tickSync || waitsForTails())
             affineJob_.wait();
         requestedAffineKey_ = key;
-    } catch (const std::exception&) {
+    } catch (const std::exception& e) {
         affineWorker().clear(std::memory_order_release);
-        // Leave the current solver active if the worker cannot start.
+        juce::Logger::writeToLog(juce::String("Preview plan did not start: ") + e.what());
     }
 }
 
