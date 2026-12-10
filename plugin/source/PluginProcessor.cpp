@@ -1404,9 +1404,15 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     // A pedal's eq or drive section is the whole device, so its fitted profile plays where a preamp Lite does.
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
     const auto preampSection = device ? sections.begin() : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
-    const auto modelJson = [](const wdf::ProfileSection* found) {
+    // LIVEWDF_LITE_NEXT: a folder of refitted Lites (schematics/power-profiles-next) that play in place of the shipped ones it has
+    const auto next = [](const std::string& file) {
+        const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
+        return folder && *folder ? juce::File(folder).getChildFile(file) : juce::File();
+    };
+    const auto modelJson = [&next](const wdf::ProfileSection* found) {
         return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
             : !found->modelInline.empty() ? found->modelInline
+            : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
             : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(found->modelFile).loadFileAsString().toStdString();
     };
     const auto lightJson = modelJson(lightSection);
