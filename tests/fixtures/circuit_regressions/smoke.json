@@ -20197,6 +20197,108 @@
       "wave": "116c379caaa41b0d0570fe78f150ec5a38dda4c087193a8e56caf202b9d2703f.f32.gz",
       "wave_sha256": "116c379caaa41b0d0570fe78f150ec5a38dda4c087193a8e56caf202b9d2703f",
       "reference_stride": 7
+    },
+    "Drawmer-OC1/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 103035,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 8009,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10832542685452921,
+        "mean": 3.519617105784536e-08,
+        "peak": 0.31911365831559235,
+        "max_step": 0.07803899047700275,
+        "band_375": 0.09994660991001254,
+        "band_1500": 0.05996132159936089,
+        "band_6000": 0.03990699441530603
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10832542685452921,
+        "mean": 3.519617105784536e-08,
+        "peak": 0.31911365831559235,
+        "max_step": 0.07803899047700275
+      },
+      "circuit_sha256": "cb1fb41e6ff0e2b559ebfa12a96e694d2102961376311bb2eb3fb367866a9e88",
+      "case": "Drawmer-OC1",
+      "wave": "46fe6f6d6439c213af7f74072a3da6dc8dbdb51fcfb092190270ffaac7369a18.f32.gz",
+      "wave_sha256": "46fe6f6d6439c213af7f74072a3da6dc8dbdb51fcfb092190270ffaac7369a18",
+      "reference_stride": 7
+    },
+    "Drawmer-OC1/fast": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 95997,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "fast",
+      "moves": 0,
+      "newton": 6914,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10832542685452934,
+        "mean": 3.5196171074321183e-08,
+        "peak": 0.3191136583155954,
+        "max_step": 0.07803899047700862,
+        "band_375": 0.09994660991001265,
+        "band_1500": 0.059961321599360975,
+        "band_6000": 0.03990699441530599
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10832542685452934,
+        "mean": 3.5196171074321183e-08,
+        "peak": 0.3191136583155954,
+        "max_step": 0.07803899047700862
+      },
+      "circuit_sha256": "cb1fb41e6ff0e2b559ebfa12a96e694d2102961376311bb2eb3fb367866a9e88",
+      "case": "Drawmer-OC1",
+      "wave": "46fe6f6d6439c213af7f74072a3da6dc8dbdb51fcfb092190270ffaac7369a18.f32.gz",
+      "wave_sha256": "46fe6f6d6439c213af7f74072a3da6dc8dbdb51fcfb092190270ffaac7369a18",
+      "reference_stride": 7
+    },
+    "Drawmer-OC1/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 2048,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10832542685452276,
+        "mean": 3.5196171067295727e-08,
+        "peak": 0.3191136583155762,
+        "max_step": 0.07803899047699885,
+        "band_375": 0.09994660991000663,
+        "band_1500": 0.05996132159935757,
+        "band_6000": 0.0399069944153031
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10832542685452276,
+        "mean": 3.5196171067295727e-08,
+        "peak": 0.3191136583155762,
+        "max_step": 0.07803899047699885
+      },
+      "circuit_sha256": "cb1fb41e6ff0e2b559ebfa12a96e694d2102961376311bb2eb3fb367866a9e88",
+      "case": "Drawmer-OC1",
+      "wave": "0def6fe621bddd63cc5eaf1e3575c141243917791f84841556c9354f685d0439.f32.gz",
+      "wave_sha256": "0def6fe621bddd63cc5eaf1e3575c141243917791f84841556c9354f685d0439",
+      "reference_stride": 7
     }
   },
   "provenance": {

@@ -1,0 +1,3360 @@
+{
+  "version": 3,
+  "name": "Drawmer OC1",
+  "category": "Dynamics",
+  "author": "LiveWDF",
+  "description": "Drawmer OC1, one channel of the 500-series optical compressor, built from the maker's block diagram and manual ranges, not from a factory schematic (none is public); its timing awaits measurements of a real unit. From the OC1 manual: Input -15 to +15 dB with Crush switched around the input stage; an optical gain cell; Mix from wet to dry with the dry taken from the module input; Output -15 to +15 dB; hard-wired Bypass; 20k input; side chain taken after the cell (feedback): Big/Air (Off, Big, Air, Big & Air), Threshold +20 to -40 dB, Ratio 1:1 to 10:1, Attack and Release Fast to Slow, PGM. Derived, not documented: the cell is our VTL5C3 card (the Diamond CPR-1 cell, LED with a 100 ohm sense resistor) as a shunt between two 220k resistors into a 442k inverting stage, unity with the cell dark and about 23 dB at full light; NE5532 stages on +-16 V rails; the 20k inverting input receiver; Input and Output as inverting stages with a 100k linear pot between 21.5k ends; Crush as 4.7k and three 1N4148 each way across the input stage; Big a first-order 100 Hz high pass (160n into 10k, the Drawmer 1969 Big corner) and Air a first-order 5 kHz low pass (12n at the middle of the 4.99k pair, assumed); Threshold a 1k plus 1M log rheostat over 10k ahead of a fixed threshold of about 1 V peak (a follower and 1N4148 rectifier into a x10 inverting stage offset by 536k from -16 V, which also keeps the timing diode reverse biased at rest); the control voltage into the timing block through a 1N4148; Ratio a 1k log divider on the timed control voltage into a 680 ohm op-amp LED current driver, the envelope read by an ideal buffer; Mix a 1k linear crossfade. Timing block (parts named TIMING_*, to be replaced by fitted values): Attack 1k plus a 20k linear rheostat into TIMING_C 1u (1 to 21 ms, the manual's advice); Release 100k plus a 2.4M log rheostat across TIMING_C (0.1 to 2.5 s, the Drawmer FC1 range); PGM 100k into 10u on the envelope; the VTL5C3 cell's own 2.5 ms attack and 14 ms release. Link, the oven, the I/P VU switch and the meters are outside the audio model.",
+  "io": {
+    "groundNode": "0",
+    "inputNode": "in",
+    "outputNode": "out"
+  },
+  "layout": {
+    "pots": [
+      "Input",
+      "Threshold",
+      "Ratio",
+      "Attack",
+      "Release",
+      "Mix",
+      "Output"
+    ],
+    "switches": [
+      "Big/Air",
+      "PGM",
+      "Crush",
+      "Bypass"
+    ]
+  },
+  "components": [
+    {
+      "id": "IN",
+      "type": "in",
+      "properties": {},
+      "values": {
+        "referenceMillivoltsRms": 775.0
+      },
+      "visual": {
+        "x": 10,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "IN_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 14,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IN",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 20000
+      },
+      "visual": {
+        "x": 26,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IN_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IN_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "U1N"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_INF",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 20000
+      },
+      "visual": {
+        "x": 42,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_INF_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "U1N"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_INF_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "DRY"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_IN",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_IN_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "DRY"
+      },
+      "values": {},
+      "visual": {
+        "x": 63,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_IN_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "U1N"
+      },
+      "values": {},
+      "visual": {
+        "x": 57,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_IN_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 55,
+        "y": 13,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_IN_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 58,
+        "y": 7,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_IN_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 58,
+        "y": 13,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IGA",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 21500
+      },
+      "visual": {
+        "x": 74,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IGA_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "DRY"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IGA_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "IG_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_INPUT",
+      "type": "pot",
+      "properties": {
+        "label": "Input",
+        "taper": "Linear",
+        "taperNote": "OC1 manual: input gain -15 to +15 dB in 21 detents. Derived: inverting stage with a 100k linear pot between two 21.5k ends, wiper to the inverting input, (21.5k + 100k)/21.5k = +15 dB at either end, 0 dB at the centre."
+      },
+      "values": {
+        "totalR": 100000,
+        "pos": 0.5
+      },
+      "visual": {
+        "x": 90,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_INPUT_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "IG_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_INPUT_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "IG_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 95,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_INPUT_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "IG_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IGB",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 21500
+      },
+      "visual": {
+        "x": 106,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IGB_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "IG_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_IGB_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_GAIN",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 122,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_GAIN_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 127,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_GAIN_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "IG_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 121,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_GAIN_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 119,
+        "y": 13,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_GAIN_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 122,
+        "y": 7,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_GAIN_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 122,
+        "y": 13,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_CRUSH",
+      "type": "switch_res",
+      "properties": {
+        "label": "Crush",
+        "steps": "Off|On",
+        "select": "0",
+        "throws": "2",
+        "stepsNote": "OC1 manual and block diagram: Crush is switched around the input gain stage and its distortion grows with Input gain. Derived: 4.7k and three 1N4148 each way across that stage, so the stage output soft-limits above about 1.8 V peak."
+      },
+      "values": {},
+      "visual": {
+        "x": 138,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_CRUSH_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "IG_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_CRUSH_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_OFF"
+      },
+      "values": {},
+      "visual": {
+        "x": 139,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_CRUSH_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 141,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 4700
+      },
+      "visual": {
+        "x": 154,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CR_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR1",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 10,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR1_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR1_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M1"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR2",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR2_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M1"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR2_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M3"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR5",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 42,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR5_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M3"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR5_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR3",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR3_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR3_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M2"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR4",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 74,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR4_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M2"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR4_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M4"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR6",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 90,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR6_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_M4"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CR6_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CR_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CELL1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 220000
+      },
+      "visual": {
+        "x": 106,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CELL1_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CELL1_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "CELL"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CELL2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 220000
+      },
+      "visual": {
+        "x": 122,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CELL2_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CELL"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_CELL2_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "VCA_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_VCAF",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 442000
+      },
+      "visual": {
+        "x": 138,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_VCAF_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "VCA_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_VCAF_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "WET"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 26,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_VCA",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 154,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_VCA_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "WET"
+      },
+      "values": {},
+      "visual": {
+        "x": 159,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_VCA_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "VCA_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 23,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_VCA_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 151,
+        "y": 27,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_VCA_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 154,
+        "y": 21,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_VCA_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 154,
+        "y": 27,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LDR",
+      "type": "photores",
+      "properties": {
+        "label": "VTL5C3"
+      },
+      "values": {
+        "darkOhms": 18000000.0,
+        "brightOhms": 8200,
+        "referenceVolts": 0.2,
+        "gamma": 1.85,
+        "attackSeconds": 0.0025,
+        "releaseSeconds": 0.014
+      },
+      "visual": {
+        "x": 10,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LDR_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "CELL"
+      },
+      "values": {},
+      "visual": {
+        "x": 15,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LDR_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 13,
+        "y": 42,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LDR_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_S"
+      },
+      "values": {},
+      "visual": {
+        "x": 9,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "LDR_L3",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 9,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BIG",
+      "type": "switch_res",
+      "properties": {
+        "label": "Big/Air",
+        "steps": "Off|Big|Air|Big & Air",
+        "select": "0",
+        "throws": "4",
+        "stepsNote": "OC1 manual: one button cycles Off, Big, Air, Big & Air; Big makes the side chain less sensitive to lows, Air to highs. Derived: Big is a first-order 100 Hz high pass (the Drawmer 1969 manual Big corner), Air a first-order 5 kHz low pass (assumed)."
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BIG_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BIG_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "WET"
+      },
+      "values": {},
+      "visual": {
+        "x": 25,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BIG_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 27,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BIG_L3",
+      "type": "net_label",
+      "properties": {
+        "name": "WET"
+      },
+      "values": {},
+      "visual": {
+        "x": 29,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BIG_L4",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 31,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_BIG",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 1.6e-07
+      },
+      "visual": {
+        "x": 42,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_BIG_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "WET"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_BIG_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_BIGB",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "x": 58,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_BIGB_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_B"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_BIGB_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 42,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THI1",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 4990
+      },
+      "visual": {
+        "x": 74,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THI1_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THI1_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THI2",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 4990
+      },
+      "visual": {
+        "x": 90,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THI2_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THI2_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "THR_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_AIR",
+      "type": "switch_res",
+      "properties": {
+        "label": "Big/Air",
+        "steps": "Off|Big|Air|Big & Air",
+        "select": "0",
+        "throws": "4"
+      },
+      "values": {},
+      "visual": {
+        "x": 106,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_AIR_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_M"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_AIR_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "AIR_0"
+      },
+      "values": {},
+      "visual": {
+        "x": 105,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_AIR_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "AIR_1"
+      },
+      "values": {},
+      "visual": {
+        "x": 107,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_AIR_L3",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 109,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_AIR_L4",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 111,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_AIR",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 1.2e-08
+      },
+      "visual": {
+        "x": 122,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_AIR_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_AIR_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 122,
+        "y": 42,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_AIRB",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 10000000.0
+      },
+      "visual": {
+        "x": 138,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_AIRB_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "SC_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_AIRB_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 138,
+        "y": 42,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THF",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000
+      },
+      "visual": {
+        "x": 154,
+        "y": 38,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THF_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "THR_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 36,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_THF_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "THR_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 40,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_THRESH",
+      "type": "pot",
+      "properties": {
+        "label": "Threshold",
+        "taper": "Log",
+        "taperNote": "OC1 manual: threshold +20 to -40 dB, soft knee. Derived: side-chain gain stage, 10k in and 1k plus a 1M log rheostat in feedback, -20 to +40 dB, ahead of a fixed threshold of about 1 V peak; knob 0 = +20 dB."
+      },
+      "values": {
+        "totalR": 1000000,
+        "pos": 0.0
+      },
+      "visual": {
+        "x": 10,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_THRESH_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "THR_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_THRESH_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "THR_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 15,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_THRESH_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "THR"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 54,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_THR",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_THR_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "THR"
+      },
+      "values": {},
+      "visual": {
+        "x": 31,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_THR_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "THR_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 25,
+        "y": 51,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_THR_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 23,
+        "y": 55,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_THR_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 26,
+        "y": 49,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_THR_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 26,
+        "y": 55,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_REC",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 42,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_REC_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "REC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 47,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_REC_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "REC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 41,
+        "y": 51,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_REC_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "THR"
+      },
+      "values": {},
+      "visual": {
+        "x": 41,
+        "y": 53,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_REC_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 42,
+        "y": 49,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_REC_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 42,
+        "y": 55,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_REC",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_REC_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "REC_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_REC_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "K"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 54,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_K",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "x": 74,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_K_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "K"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_K_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 74,
+        "y": 56,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRA",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 10000
+      },
+      "visual": {
+        "x": 90,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRA_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "K"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRA_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 54,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRB",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 536000
+      },
+      "visual": {
+        "x": 106,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRB_V0",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 106,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRB_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 54,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRF",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "x": 122,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRF_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_DRF_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 54,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_DRV",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 138,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_DRV_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV"
+      },
+      "values": {},
+      "visual": {
+        "x": 143,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_DRV_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 137,
+        "y": 51,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_DRV_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 135,
+        "y": 55,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_DRV_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 138,
+        "y": 49,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_DRV_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 138,
+        "y": 55,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CLAMP",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 154,
+        "y": 52,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CLAMP_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 50,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_CLAMP_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 54,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_ATT",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 10,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_ATT_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ATT_K"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_ATT_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "DRV"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_ATTACK_MIN",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 1000
+      },
+      "visual": {
+        "x": 26,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_ATTACK_MIN_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ATT_K"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_ATTACK_MIN_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "ATT_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_ATTACK",
+      "type": "pot",
+      "properties": {
+        "label": "Attack",
+        "taper": "Linear",
+        "taperNote": "OC1 manual: Attack Fast to Slow, no times published; advice 1 to 20 ms. Derived timing block: 1k plus a 20k linear rheostat into TIMING_C 1u, tau 1 to 21 ms."
+      },
+      "values": {
+        "totalR": 20000,
+        "pos": 0.25
+      },
+      "visual": {
+        "x": 42,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_ATTACK_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ATT_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_ATTACK_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "ATT_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 47,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_ATTACK_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "ENV"
+      },
+      "values": {},
+      "visual": {
+        "x": 44,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_C",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 1e-06
+      },
+      "visual": {
+        "x": 58,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_C_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ENV"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_C_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_RELEASE_MIN",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "x": 74,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_RELEASE_MIN_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ENV"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_RELEASE_MIN_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "REL_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_RELEASE",
+      "type": "pot",
+      "properties": {
+        "label": "Release",
+        "taper": "Log",
+        "taperNote": "OC1 manual: Release Fast to Slow, no times published. Derived timing block: 100k plus a 2.4M log rheostat across TIMING_C 1u, tau 0.1 to 2.5 s, the release range of the Drawmer FC1 manual."
+      },
+      "values": {
+        "totalR": 2400000,
+        "pos": 0.25
+      },
+      "visual": {
+        "x": 90,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_RELEASE_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "REL_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_RELEASE_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "REL_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 95,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_RELEASE_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 90,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_PGM",
+      "type": "switch_res",
+      "properties": {
+        "label": "PGM",
+        "steps": "Off|On",
+        "select": "1",
+        "throws": "2",
+        "stepsNote": "OC1 manual: PGM adds a second, slower attack and release curve in proportion to programme density above threshold. Derived timing block: TIMING_PGM_R 100k to TIMING_PGM_C 10u hung on the envelope, charged by sustained programme and holding the release up after it."
+      },
+      "values": {},
+      "visual": {
+        "x": 106,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_PGM_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ENV"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_PGM_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "PGM_OFF"
+      },
+      "values": {},
+      "visual": {
+        "x": 107,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_PGM_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "PGM_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 109,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_PGM_R",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "x": 122,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_PGM_R_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "PGM_A"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_PGM_R_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "PGM_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 68,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_PGM_C",
+      "type": "cap",
+      "properties": {},
+      "values": {
+        "value": 1e-05
+      },
+      "visual": {
+        "x": 138,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_PGM_C_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "PGM_C"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 64,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "TIMING_PGM_C_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 138,
+        "y": 70,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_ENV",
+      "type": "idealopamp",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 154,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_ENV_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ENVB"
+      },
+      "values": {},
+      "visual": {
+        "x": 159,
+        "y": 66,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_ENV_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "ENVB"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 65,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_ENV_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "ENV"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 67,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_RATIO",
+      "type": "pot",
+      "properties": {
+        "label": "Ratio",
+        "taper": "Log",
+        "taperNote": "OC1 manual: ratio 1:1 to 10:1 after the soft knee. Derived: a 1k log divider on the timed control voltage into the LED current driver (680 ohm, up to 1.5 mA per volt of a control voltage that is ten times the excess); 0 gives no light and 1:1, full gives about 10:1 through the cell law."
+      },
+      "values": {
+        "totalR": 1000,
+        "pos": 0.5
+      },
+      "visual": {
+        "x": 10,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_RATIO_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "ENVB"
+      },
+      "values": {},
+      "visual": {
+        "x": 12,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_RATIO_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "RAT_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 15,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_RATIO_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 10,
+        "y": 84,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_V",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 680
+      },
+      "visual": {
+        "x": 26,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_V_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "RAT_W"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_V_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LED",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 42,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LED_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_O"
+      },
+      "values": {},
+      "visual": {
+        "x": 47,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LED_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 41,
+        "y": 79,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LED_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 39,
+        "y": 83,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LED_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 42,
+        "y": 77,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LED_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 42,
+        "y": 83,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_LED",
+      "type": "diode",
+      "properties": {
+        "model": "Red-LED-1V8"
+      },
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_LED_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_O"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_LED_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_S"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_SENSE",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 100
+      },
+      "visual": {
+        "x": 74,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_SENSE_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_S"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_SENSE_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 76,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_LCL",
+      "type": "diode",
+      "properties": {
+        "model": "1N4148"
+      },
+      "values": {},
+      "visual": {
+        "x": 90,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_LCL_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D_LCL_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "LED_O"
+      },
+      "values": {},
+      "visual": {
+        "x": 92,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_MIX",
+      "type": "pot",
+      "properties": {
+        "label": "Mix",
+        "taper": "Linear",
+        "taperNote": "OC1 manual: Mix wet to dry, dry from the module input. Derived: 1k linear crossfade, knob 0 = fully wet."
+      },
+      "values": {
+        "totalR": 1000,
+        "pos": 0.0
+      },
+      "visual": {
+        "x": 106,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_MIX_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "DRY"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_MIX_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "MIX"
+      },
+      "values": {},
+      "visual": {
+        "x": 111,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_MIX_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "WET"
+      },
+      "values": {},
+      "visual": {
+        "x": 108,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_OGA",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 21500
+      },
+      "visual": {
+        "x": 122,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_OGA_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "MIX"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_OGA_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "OG_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_OUTPUT",
+      "type": "pot",
+      "properties": {
+        "label": "Output",
+        "taper": "Linear",
+        "taperNote": "OC1 manual: output gain -15 to +15 dB. Derived: the same inverting stage as Input."
+      },
+      "values": {
+        "totalR": 100000,
+        "pos": 0.5
+      },
+      "visual": {
+        "x": 138,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_OUTPUT_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "OG_H"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_OUTPUT_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "OG_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 143,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "VR_OUTPUT_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "OG_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_OGB",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 21500
+      },
+      "visual": {
+        "x": 154,
+        "y": 80,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_OGB_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "OG_L"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 78,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_OGB_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "OUTA"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 82,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_OUT",
+      "type": "opamp",
+      "properties": {
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 10,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_OUT_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "OUTA"
+      },
+      "values": {},
+      "visual": {
+        "x": 15,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_OUT_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "OG_N"
+      },
+      "values": {},
+      "visual": {
+        "x": 9,
+        "y": 93,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_OUT_G2",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 7,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_OUT_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 10,
+        "y": 91,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_OUT_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 10,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BYP",
+      "type": "switch_res",
+      "properties": {
+        "label": "Bypass",
+        "steps": "Off|On",
+        "select": "0",
+        "throws": "2",
+        "stepsNote": "OC1 manual: fully balanced hard-wire bypass, input to output."
+      },
+      "values": {},
+      "visual": {
+        "x": 26,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BYP_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 28,
+        "y": 96,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BYP_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "OUTA"
+      },
+      "values": {},
+      "visual": {
+        "x": 27,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "SW_BYP_L2",
+      "type": "net_label",
+      "properties": {
+        "name": "IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 29,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "OUT",
+      "type": "out",
+      "properties": {
+        "externalResistor": "RL"
+      },
+      "values": {
+        "externalMinOhms": 10000,
+        "externalMaxOhms": 100000,
+        "fullScaleVolts": 8.6215201
+      },
+      "visual": {
+        "x": 42,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "OUT_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 42,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RL",
+      "type": "res",
+      "properties": {},
+      "values": {
+        "value": 10000
+      },
+      "visual": {
+        "x": 58,
+        "y": 94,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RL_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "OUT"
+      },
+      "values": {},
+      "visual": {
+        "x": 60,
+        "y": 92,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RL_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 58,
+        "y": 98,
+        "rotation": 0,
+        "flipped": false
+      }
+    }
+  ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
+  "wires": []
+}
