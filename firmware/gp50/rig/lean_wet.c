@@ -1,14 +1,17 @@
 /* The rig's delay and hall, wet only, on the control CPU (E23's split, embedded/rig_link.h): the DSP sends its signal
  * after the cab over the audio link and adds what comes back, LEAN_WET_LEAD samples after it played. The delay line is
  * read that much early and the hall runs with that much less pre-delay (its shortest line is 1,502 samples), so the wet
- * lands on time and the dry signal gets no added latency. Delay times start at 20 ms, above the lead. */
+ * lands on time and the dry signal gets no added latency. Delay times start at 20 ms, above the lead. Mod sweeps the
+ * repeats as the desktop echo's chorus does (OutputEffects.cpp Chorus: a triangle adding up to 1.5 ms, 0.1 to 5 Hz);
+ * its chorus of the dry signal stays with the DSP's Mod slot. */
 #include "lean_wet.h"
 
-#define WET_LINE (22050u + LEAN_WET_LEAD + GP5_BLOCK)    /* 0.5 s of delay */
+#define WET_SWEEP 67u                              /* 1.5 ms */
+#define WET_LINE (22050u + LEAN_WET_LEAD + GP5_BLOCK + WET_SWEEP)    /* 0.5 s of delay and the sweep */
 #define HALL_RATE 4u                               /* the network at 11.025 kHz (E23: 6 lines, Householder) */
 #define HT(x) ((x) * 2u / HALL_RATE - LEAN_WET_LEAD / HALL_RATE)
 
-static float line[WET_LINE], echo_ring[LEAN_WET_LEAD];
+static float line[WET_LINE], echo_ring[LEAN_WET_LEAD], sweep_phase;
 static uint32_t at;
 
 /* The hall (adapted from Dreamcatcher dsp/hall.h via the pack firmware's effects.h, MIT, Copyright (c) 2026 the
@@ -68,6 +71,7 @@ void lean_wet_block(const lean_wet *p, const float *in, float *left, float *righ
     float mix_d = p->delay_on ? (float)p->delay[0] / 255.0f : 0.0f, fb = p->delay_on ? 0.85f * (float)p->delay[1] / 255.0f : 0.0f;
     float mix_r = p->hall_on ? (float)p->hall[0] / 255.0f : 0.0f;
     uint32_t d = (uint32_t)(44.1f * (20.0f + 480.0f * (float)p->delay[2] / 255.0f));
+    float sweep = (float)p->delay[3] * (66.15f / 255.0f), step = (0.1f + 4.9f * (float)p->delay[4] / 255.0f) / 44100.0f;
     if (p->hall_on && p->hall[1] != hall_decay_knob) hall_decay_knob = p->hall[1], hall_decay(1.0f + 4.0f * (float)hall_decay_knob / 255.0f);
     if (!p->hall_on && hall_age) {
         hall_age = 0;
@@ -76,10 +80,12 @@ void lean_wet_block(const lean_wet *p, const float *in, float *left, float *righ
         for (unsigned i = 0; i < 4u; i++) hall_diffuser_next[i] = 0;
     }
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
-        uint32_t w = at % WET_LINE, r = (at + WET_LINE + LEAN_WET_LEAD - d) % WET_LINE;
+        if ((sweep_phase += step) >= 1.0f) sweep_phase -= 1.0f;
+        float back = sweep * fabsf(2.0f * sweep_phase - 1.0f), f = back - (float)(uint32_t)back;
+        uint32_t w = at % WET_LINE, r = (at + WET_LINE + LEAN_WET_LEAD - d - (uint32_t)back) % WET_LINE;
         float now = echo_ring[at % LEAN_WET_LEAD], echo;
         line[w] += in[n];
-        echo = line[r];
+        echo = line[r] + f * (line[(r + WET_LINE - 1u) % WET_LINE] - line[r]);
         echo_ring[at % LEAN_WET_LEAD] = echo;
         line[(at + LEAN_WET_LEAD) % WET_LINE] = fb * echo;
         left[n] = right[n] = mix_d * echo;

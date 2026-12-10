@@ -106,7 +106,7 @@ int main(void)
 {
     static float in[GP5_BLOCK], out[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];
     const float *half = ctl_di + (ctl_di_end - ctl_di) / GP5_BLOCK / 2 * GP5_BLOCK;
-    const lean_wet wet = { 1, { 70, 90, 150 }, 1, { 60, 70 } };
+    const lean_wet wet = { 1, { 70, 90, 150, 255, 255 }, 1, { 60, 70 } };
     uint32_t worst = 0, knob = 0, wet_worst = 0, moved = 0;
     __nds32__mtsr(1u, NDS32_SR_PFM_CTL);
     rig_reset();

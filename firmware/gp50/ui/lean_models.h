@@ -30,10 +30,11 @@
 #define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 111u * 64u / GP5_BLOCK)
 /* The control CPU, in its cycle counter's units (417,920 a 32-sample block), measured on the pedal (session 34, a pad
  * in the link's handler): the DSP misses the run's answer once the handler takes more than about 131k (130.3k answered,
- * 133.4k missed every block); the handler without a run (delay, hall, link) 12.2k; 1.8-2.3 cycles an instruction of a
- * run. A run's instructions times 2.4 plus that 12.2k stay within nine tenths of the 130k. Measured at 32 only. */
+ * 133.4k missed every block); the handler without a run (delay, hall, link) 12.2k, 13.7k with the delay's Mod on
+ * (+734 instructions in the Andes simulator); 1.8-2.3 cycles an instruction of a run. A run's instructions times 2.4
+ * plus that 13.7k stay within nine tenths of the 130k. Measured at 32 only. */
 #define LEAN_CTL_CPI_X10 24u
-#define LEAN_CTL_WINDOW ((130000u * 9u / 10u - 12200u) * GP5_BLOCK / 32u)
+#define LEAN_CTL_WINDOW ((130000u * 9u / 10u - 13700u) * GP5_BLOCK / 32u)
 
 /* the slots in the desktop's default order (ChainSlots.h circuitSlots, defaultOrder), modulation and EQ in the amp's
  * effects loop as there; each circuit slot offers its desktop list */

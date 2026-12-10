@@ -39,7 +39,7 @@ PEDAL = set()                                    # measured.json pedal: devices 
 # (delay, hall, link) within nine tenths of CTL_DEADLINE, in its cycle counter's units, measured at 32-sample blocks
 # (lean_models.h LEAN_CTL_WINDOW). The DSP sends the run's input in the block's exchange, which must end before the
 # block does (USB audio's words ride it).
-CTL_CPI, CTL_DEADLINE, CTL_WET = 2.4, 130000, 12200
+CTL_CPI, CTL_DEADLINE, CTL_WET = 2.4, 130000, 13700
 CTL_ARENA = 8192                                # lean_firmware.c ovf_arena, a slot's room there
 LINK_BYTE = 111                                 # DSP cycles per byte on the link at SPI-1 divider 7 (session 22: 1778 per 16)
 
@@ -83,7 +83,7 @@ CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-
 # engine, kind, knobs (name, default 0..255), slots until measured (E23: gate, delay; cab 24 sections; hall 6 lines /4)
 # delay and hall run on the control CPU (rig/lean_wet.c): no DSP cost
 RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 128)], 1875),
-       ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150)], 0),
+       ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150), ('Mod', 0), ('Rate', 36)], 0),
        ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 0)]
 MOD_SLOTS = 30000                               # until rig_emu.py has measured a modulation model
 CAB_SLOTS = 8365                                # rig_emu.py, 8 sections and the Tightness all-pass
@@ -175,7 +175,8 @@ def artist_rigs(models, collection):
             place(cab[x.get('cabinet_ir_factory')], {})
         if x.get('delay_file'):                         # desktop echo: time 1.5 s and feedback 95 % at full travel
             d = knobs('delay')
-            echo = {'time': (1500 * d.get('time', 0.3) - 20) / 480, 'fdbk': 0.95 * d.get('feedback', 0.3) / 0.85, 'mix': d.get('mix', 0.3)}
+            echo = {'time': (1500 * d.get('time', 0.3) - 20) / 480, 'fdbk': 0.95 * d.get('feedback', 0.3) / 0.85, 'mix': d.get('mix', 0.3),
+                    'mod': d.get('depth', 0.5) * (d.get('chorus', 0) > 0.5), 'rate': d.get('rate', 0.7 / 4.9)}
             place(named['Delay'], echo) if pedal('delay') is None else place(pedal('delay'), d)
         if x.get('reverb_ir_factory'):
             place(named['Hall'], {'mix': param.get('reverb_mix', 0) / 100})

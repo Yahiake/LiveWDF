@@ -7,7 +7,7 @@
                                            with the next block's exchange, answered LEAN_OVF_LAG exchanges on */
 
 typedef struct {
-    uint8_t delay_on, delay[3], hall_on, hall[2];   /* the patch's delay knobs mix, feedback, time; hall mix, decay */
+    uint8_t delay_on, delay[5], hall_on, hall[2];   /* the patch's delay knobs mix, feedback, time, mod, rate; hall mix, decay */
 } lean_wet;
 
 /* in: a block the DSP played LEAN_WET_LEAD samples before the block left/right will be added to */

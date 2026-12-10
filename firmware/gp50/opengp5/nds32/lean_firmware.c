@@ -422,9 +422,9 @@ static void on_block(const int32_t *in, int32_t *out)
         }
         out[GP5_BLOCK] = (int32_t)tag;
     }
-    lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { rig_want.slot[LEAN_DELAY].knob[0],
-                   rig_want.slot[LEAN_DELAY].knob[1], rig_want.slot[LEAN_DELAY].knob[2] },
+    lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { 0 },
                    slot_plays(LEAN_REVERB, LEAN_ENGINE_HALL), { rig_want.slot[LEAN_REVERB].knob[0], rig_want.slot[LEAN_REVERB].knob[1] } };
+    memcpy(p.delay, rig_want.slot[LEAN_DELAY].knob, sizeof p.delay);
     lean_wet_block(&p, (const float *)(const void *)(in + 1), left, right);
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         float l = left[n] * LEAN_WET_Q, r = right[n] * LEAN_WET_Q;
