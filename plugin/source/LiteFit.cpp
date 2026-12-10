@@ -2511,8 +2511,14 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 if (const double loss = score(starts[i].first, few, firstFew, starts[i].second + " (few)").first; !std::isnan(loss))
                     ranked.emplace_back(loss, i);
             std::sort(ranked.begin(), ranked.end());
-            for (size_t i = 0; i < std::min<size_t>(3, ranked.size()); i++)
-                if (auto [loss, candidate] = score(starts[ranked[i].second].first, pieces, first, starts[ranked[i].second].second); loss < best) {
+            std::vector<size_t> finalists;  // the best three and each family's best (plain clip, rectifier): families only compete on all pieces
+            for (const auto& [loss, i] : ranked) {
+                const auto family = starts[i].second.substr(0, starts[i].second.find(' ') + 1);
+                if (finalists.size() < 3 || std::ranges::none_of(finalists, [&](size_t f) { return starts[f].second.starts_with(family); }))
+                    finalists.push_back(i);
+            }
+            for (const size_t i : finalists)
+                if (auto [loss, candidate] = score(starts[i].first, pieces, first, starts[i].second); loss < best) {
                     best = loss;
                     model = std::move(candidate);
                 }
