@@ -105,7 +105,7 @@ J allPass(const View& v) {
     elements.erase(std::unique(elements.begin(), elements.end()), elements.end());
     if (elements.size() < 2)
         return {};
-    const auto lfo = oscillatorSide(v, controls);
+    auto lfo = oscillatorSide(v, controls);
     const auto inCut = [&](const std::string& id) { return std::ranges::find(lfo, id) != lfo.end(); };
     // a Color: a switch in the cut ganged (same label) with one outside it
     std::string color;
@@ -116,10 +116,24 @@ J allPass(const View& v) {
             }))
             color = s.id;
     }
-    Object lfoField{{"parts", strings(lfo)}, {"output", v.pinOn(controls[0], indices(v, lfo))}};
+    // an OTA's bias pin draws current, so its node depends on the load: the cut ends at the input of the stage driving it, without
+    // the resistors from that stage's output to the bias net
+    auto output = v.pinOn(controls[0], indices(v, lfo));
+    for (const auto& m : find(v, {{{"ota", {"ca3080"}, {{"@control", "bias"}}}, {"driver", {"opamp", "idealopamp", "vcvs", "bjt"}, {{"@in", "drive"}, {"@out", "o"}}},
+                                   {"r", {"res", "varres"}, {{"@any", "o"}, {"@any", "bias"}}}},
+                                  [&](const Match& m) { return m.nets.at("drive") != m.nets.at("o") && inCut(v.parts[m.parts.at("driver")].id); }})) {
+        output = v.pinOn(m.nets.at("drive"), {m.parts.at("driver")});
+        std::erase(lfo, v.parts[m.parts.at("r")].id);
+    }
+    Object lfoField{{"parts", strings(lfo)}, {"output", output}}, control;
     if (!color.empty())
         lfoField["color"] = color;
-    return J(Object{{"kind", "modulation-lite"}, {"lfo", lfoField}, {"loop", Object{{"tap", static_cast<int>(elements.size())}}}});
+    // a photocell's conductance lags its lamp: the player lags the control with the cell's own times
+    for (const auto& id : elements)
+        if (const auto& cell = v.parts[v.part(id)].values; cell.contains("attackSeconds") || cell.contains("releaseSeconds"))
+            control = Object{{"attack_s", cell.contains("attackSeconds") ? cell.at("attackSeconds") : 0.},
+                             {"release_s", cell.contains("releaseSeconds") ? cell.at("releaseSeconds") : 0.}, {"lag_gamma", cell.contains("gamma") ? cell.at("gamma") : 1.}};
+    return J(Object{{"kind", "modulation-lite"}, {"lfo", lfoField}, {"control", control}, {"loop", Object{{"tap", static_cast<int>(elements.size())}}}});
 }
 
 // The bucket-brigade chain: chips in signal order, the clock side, and the sections that play the circuit around them.
@@ -375,7 +389,8 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     for (size_t t = 0; t < control.size(); ++t)
         control[t] = (recorded[t] - b) / a;
     const auto [lo, hi] = std::minmax_element(control.begin(), control.end());
-    profile["control"] = Object{{"lo", *lo}, {"hi", *hi}};
+    profile["control"]["lo"] = *lo;
+    profile["control"]["hi"] = *hi;
     const int throwAt = color == document.components.end() ? 0 : std::stoi(color->properties.contains("select") ? color->properties.at("select") : "0");
 
     // parameters: knots, then per stage offset, Nyquist gain, signal k and q; per Color loop gain (atanh), input gain, dry, thump gain;
