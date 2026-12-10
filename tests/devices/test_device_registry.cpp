@@ -1,9 +1,14 @@
 #include <catch2.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <fstream>
+#include <sstream>
 
+#include "devices/Pentode.h"
 #include "devices/QuadricTriode.h"
 #include "devices/Triode.h"
+#include "format/Document.h"
 
 TEST_CASE("12AX7 fit reproduces the datasheet at its bias point")
 {
@@ -60,3 +65,40 @@ TEST_CASE("12AX7 fit reproduces the datasheet at its bias point")
     REQUIRE(off.gds == 0.0);
 }
 
+TEST_CASE("Removed tube card ids load as their one card")
+{
+    std::ifstream file("schematics/amps/Fender Princeton Reverb AA1164.livewdf");
+    std::stringstream text;
+    text << file.rdbuf();
+    wdf::LiveWDFDocument shipped;
+    std::string shippedError;
+    REQUIRE(wdf::LiveWDFDocument::fromJson(text.str(), shipped, shippedError));
+    const auto countTriodes = [](const wdf::Circuit& c, const char* card) {
+        return std::ranges::count_if(c.tri, [&](const wdf::Tri& t) { return t.model.p.kP2 == wdf::quadricTriodeByName(card)->kP2; });
+    };
+    const auto shipped12AX7 = countTriodes(shipped.toCircuit(), "12AX7");
+    const std::pair<const char*, const char*> renamed[] = {
+        {"12AX7A", "12AX7"}, {"12AX7ASYL", "12AX7"}, {"7025", "12AX7"}, {"ECC83", "12AX7"}, {"ECC81", "12AT7"},
+        {"KOREN-EL34", "EL34"}, {"KOREN-EL34PAIR", "EL34PAIR"}, {"KOREN-6L6GC", "6L6GC"},
+        {"KOREN-6L6GCPAIR", "6L6GCPAIR"}, {"KOREN-EL84", "EL84"}, {"KOREN-6V6S", "6V6S"}};
+    for (const auto& [old, card] : renamed) {
+        INFO(old);
+        const bool pentode = wdf::findPentodeByName(card) != nullptr;
+        std::string json = text.str();
+        const std::string from = pentode ? "\"model\": \"6V6\"" : "\"model\": \"12AX7\"";
+        int replaced = 0;
+        for (auto at = json.find(from); at != std::string::npos; at = json.find(from, at), ++replaced)
+            json.replace(at, from.size(), std::string("\"model\": \"") + old + "\"");
+        wdf::LiveWDFDocument doc;
+        std::string error;
+        REQUIRE(wdf::LiveWDFDocument::fromJson(json, doc, error));
+        CHECK(std::ranges::count(doc.components, std::string(card), [](const auto& c) {
+            return c.properties.count("model") ? c.properties.at("model") : std::string();
+        }) >= replaced);
+        const auto circuit = doc.toCircuit();
+        if (pentode)
+            CHECK(std::ranges::count(circuit.pent, *wdf::findPentodeByName(card), &wdf::Pent::model) == replaced);
+        else
+            CHECK(countTriodes(circuit, card) == shipped12AX7);
+    }
+}

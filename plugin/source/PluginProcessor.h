@@ -81,6 +81,13 @@ public:
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
     }
+    /// Samples this circuit played past its block's work cap, read between callbacks.
+    long long cappedSamples() const noexcept {
+        long long capped = 0;
+        for (const auto* engine : {leftEngine_.get(), rightBusy_ ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+            capped += engine ? engine->cappedCount() : 0;
+        return capped;
+    }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
     /// Where the amp's last block spent its time past the cutoff, ns; offCpu only with LIVEWDF_DIAG_CUTOFF. Read between callbacks.
     struct PastCutoff {
@@ -1045,6 +1052,23 @@ private:
     int samplesPerBlock_ = 512;
 
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters, bool readyBeforeSwap = false);
+    // The Lites a load plays and keeps loaded, with their knobs, for the section the player chose.
+    struct LiteChoice {
+        std::unique_ptr<SectionModel> light;
+        std::unique_ptr<SuperSimplePowerAmp> preamp;
+        std::unique_ptr<TremoloLite> tremolo;
+        const wdf::ProfileSection* lightSection;
+        std::vector<wdf::ProfileSection>::const_iterator preampSection;
+        std::string lightJson;
+        bool device, fitted, lightLoaded, profileLoaded, profileAvailable, profileActive;
+        std::vector<std::pair<int, float>> profileControlDefaults;
+        std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
+        bool beforeExactPower, standIn, preampLoaded, preampLight;
+    };
+    LiteChoice chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
+                           std::vector<wdf::ProfileSection>::const_iterator tremoloSection,
+                           const std::vector<wdf::LiveControlGroup>& groups, AmpSection section, bool hasPowerAmp,
+                           bool initializePotParameters);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
