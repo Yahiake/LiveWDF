@@ -7,7 +7,6 @@
 #else   /* at 64 the code RAM is full: the looper stays in flash */
 #define LEAN_LOOP_HOT __attribute__((noinline, optimize("Os")))
 #endif
-#define LEAN_LOOPER_POLL() gp5_yield()
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
 #include "../../rig/lean_rig.c"
@@ -161,13 +160,13 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         for (unsigned n = 0; n < GP5_BLOCK; n++) dry[n] = 0.5f * (left[n] + right[n]);
         uint32_t t1 = GP5_CYCLE_COUNT();
         GP5_MARK(GP5_BLK_LOOP0, t1);
-        GP5_MARK(GP5_BLK_LOOPER, (uint32_t)looper.jobs << 8);
+        GP5_MARK(GP5_BLK_LOOPER, (looper.ring_head - looper.ring_tail) << 8);
         LOOP_NOTE(loop_steps = loop_bytes = 0);
         lean_looper_process(&looper, dry);         /* adds the loop to what was played */
         looper_last = GP5_CYCLE_COUNT() - t1;
         GP5_MARK(GP5_BLK_LOOP1, t1 + looper_last);
         GP5_MARK(GP5_BLK_LOOPER, gp5_blk[GP5_BLK_LOOPER] | looper.state | looper.closing << 4 | looper.seam_due << 5
-                 | looper.pending << 6 | (uint32_t)looper.jobs << 16 | (uint32_t)rig_hold << 24 | (link_lag & 0x7Fu) << 25);
+                 | looper.pending << 6 | (looper.ring_head - looper.ring_tail) << 16 | (uint32_t)rig_hold << 24 | (link_lag & 0x7Fu) << 25);
         looper_worst = looper_last > looper_worst ? looper_last : looper_worst;
         for (unsigned n = 0; n < GP5_BLOCK; n++) {
             float loop = dry[n] - 0.5f * (left[n] + right[n]);
@@ -195,8 +194,8 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
         float l = soft_knee(lg * left[n]), r = soft_knee(lg * right[n]);
         float a = __builtin_fabsf(l);
         peak = a > peak ? a : peak;
-        out_left[n] = TEST_QUIET ? 0 : (int32_t)(l * GP5_FULL_SCALE);
-        out_right[n] = TEST_QUIET ? 0 : (int32_t)(r * GP5_FULL_SCALE);
+        out_left[n] = (int32_t)(l * GP5_FULL_SCALE);
+        out_right[n] = (int32_t)(r * GP5_FULL_SCALE);
     }
     out_peak = peak;
     uint32_t tw = GP5_CYCLE_COUNT(), t = tw - t0;

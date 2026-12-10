@@ -167,7 +167,7 @@ static void test_looper_codec_round_trip(void)
     press(LEAN_LOOP_A_PRESS);
     run(LEN, 0, 0, lap);
     double once = best_null(lap + 640, in + 640, 64u * (LEN - 20u));
-    CHECK(once < -25.0);
+    CHECK(once < -35.0);
     for (int d = 0; d < 10; d++) {                               /* ten overdubs of nothing: decode, mix, re-encode */
         press(LEAN_LOOP_A_PRESS);
         lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
