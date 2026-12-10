@@ -551,7 +551,6 @@ TEST_CASE("the engine solves a MOSFET stage on both root paths", "[mosfet][engin
         for (size_t k = 0; k < yc.size(); ++k)
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    REQUIRE(closed.mosfetFallbackCount() == 0);
 }
 
 TEST_CASE("the engine follows a reverse-biased MOSFET stage on both root paths",
@@ -616,7 +615,6 @@ TEST_CASE("the engine follows a reverse-biased MOSFET stage on both root paths",
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
         }
     }
-    REQUIRE(closed.mosfetFallbackCount() == 0);
 }
 
 TEST_CASE("a P-channel MOSFET is the exact mirror of the N-channel law",
@@ -718,7 +716,6 @@ TEST_CASE("the engine solves a P-channel MOSFET common-source stage",
         for (size_t k = 0; k < yc.size(); ++k)
             CHECK(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    CHECK(closed.mosfetFallbackCount() == 0);
 }
 
 TEST_CASE("MOSFET group solve crosses cutoff and ohmic/saturation boundaries",

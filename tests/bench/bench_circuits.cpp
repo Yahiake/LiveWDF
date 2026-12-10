@@ -126,7 +126,6 @@ struct Result {
     double itersPerSample = 0.0;
     double lineTrialsPerSample = 0.0;
     double deviceEvalsPerSample = 0.0;
-    long long jfetFallbacks = 0;
     long long blockFallbacks = 0;
     double lastBlockResidual = 0.0;
     bool lastBlockFallback = false;
@@ -236,7 +235,6 @@ Result run(const lwdf_test::CircuitCase& tc, bool allowExplicit, bool profile) {
             e.step(sv);
     }
 
-    const long long fallbacksBefore = e.jfetFallbackCount();
     std::array<double, kRepeats> times{};
     long long iters = 0;
     for (int rep = 0; rep < kRepeats; ++rep) {
@@ -287,7 +285,6 @@ Result run(const lwdf_test::CircuitCase& tc, bool allowExplicit, bool profile) {
     }
     summarizeTiming(times, r);
     r.itersPerSample = static_cast<double>(iters) / (kSamples * kRepeats);
-    r.jfetFallbacks = e.jfetFallbackCount() - fallbacksBefore;
     r.prof = e.phaseProfile();
     return r;
 }
@@ -472,7 +469,6 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
         }
     }
 
-    const long long fallbacksBefore = first.jfetFallbackCount();
     const long long blockFallbacksBefore = first.blockFallbackCount();
     const long long stateRejectsBefore = first.stateRejectCount();
     std::array<double, kRepeats> times{};
@@ -595,7 +591,6 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
     r.itersPerSample = static_cast<double>(iters) / (samples * kRepeats);
     r.lineTrialsPerSample = static_cast<double>(trials) / (samples * kRepeats);
     r.deviceEvalsPerSample = static_cast<double>(devEvals) / (samples * kRepeats);
-    r.jfetFallbacks = first.jfetFallbackCount() - fallbacksBefore;
     r.blockFallbacks = first.blockFallbackCount() - blockFallbacksBefore;
     r.lastBlockResidual = first.lastBlockResidual();
     r.lastBlockFallback = first.lastBlockFallback();
@@ -1029,7 +1024,7 @@ int main(int argc, char** argv) {
             const double hostBlockUs = 1024.0 / 48000.0 * 1e6;
             std::printf("LiveWDF Pentode Model Comparison\n");
             std::printf("  file: %s\n", argv[2]);
-            std::printf("  model             rate   channels   form       ns/engine-sample   spread   it/sample   fb   fail  nonfinite   us/1024-host-block   %% of one core   peak\n");
+            std::printf("  model             rate   channels   form       ns/engine-sample   spread   it/sample   fail  nonfinite   us/1024-host-block   %% of one core   peak\n");
             std::printf("  -------------------------------------------------------------------------------------------------------------------------------------------------------\n");
             const std::vector<std::string> models = {"koren", "reefman-d", "reefman-e", "reefman-se"};
             for (const auto& m : models) {
@@ -1040,10 +1035,10 @@ int main(int argc, char** argv) {
                         if (r.nsPerSample <= 0.0) continue;
                         const int engineBlock = static_cast<int>(1024.0 * fs / 48000.0);
                         const double usPerBlock = r.nsPerSample * engineBlock / 1000.0;
-                        std::printf("  %-15s   %5.0f   %-8s   %-8s   %15.1f   %5.1f%%   %8.2f   %4lld   %4d  %9d   %18.1f   %13.2f%%   %10.6g\n",
+                        std::printf("  %-15s   %5.0f   %-8s   %-8s   %15.1f   %5.1f%%   %8.2f   %4d  %9d   %18.1f   %13.2f%%   %10.6g\n",
                                     m.c_str(), fs, channels == 1 ? "mono" : "stereo",
                                     r.explicitActive ? "closed" : "newton", r.nsPerSample,
-                                    spreadPercent(r), r.itersPerSample, r.jfetFallbacks,
+                                    spreadPercent(r), r.itersPerSample,
                                     static_cast<int>(fs) - r.converged, r.nonFinite, usPerBlock,
                                     100.0 * usPerBlock / hostBlockUs, r.peak);
                     }
@@ -1066,7 +1061,7 @@ int main(int argc, char** argv) {
         std::printf("  circuit sources=%zu pots=%zu varres=%zu input='%s' output='%s'\n",
                     circuit.src.size(), circuit.pots.size(), circuit.varRes.size(),
                     inputId.c_str(), doc.outputNet().c_str());
-        std::printf("  block   rate   channels   form       ns/engine-sample   spread   it/sample   fb   fail  nonfinite   us/1024-host-block   %% of one core   peak\n");
+        std::printf("  block   rate   channels   form       ns/engine-sample   spread   it/sample   fail  nonfinite   us/1024-host-block   %% of one core   peak\n");
         std::printf("  -------------------------------------------------------------------------------------------------------------------------------------------------------\n");
 
         const double hostBlockUs = 1024.0 / 48000.0 * 1e6;
@@ -1077,10 +1072,10 @@ int main(int argc, char** argv) {
                     continue;
                 const int engineBlock = static_cast<int>(1024.0 * fs / 48000.0);
                 const double usPerBlock = r.nsPerSample * engineBlock / 1000.0;
-                std::printf("  %5d   %5.0f   %-8s   %-8s   %15.1f   %5.1f%%   %8.2f   %4lld   %4d  %9d   %18.1f   %13.2f%%   %10.6g\n",
+                std::printf("  %5d   %5.0f   %-8s   %-8s   %15.1f   %5.1f%%   %8.2f   %4d  %9d   %18.1f   %13.2f%%   %10.6g\n",
                             1024, fs, channels == 1 ? "mono" : "stereo",
                             r.explicitActive ? "closed" : "newton", r.nsPerSample,
-                            spreadPercent(r), r.itersPerSample, r.jfetFallbacks,
+                            spreadPercent(r), r.itersPerSample,
                             static_cast<int>(fs) - r.converged, r.nonFinite, usPerBlock,
                             100.0 * usPerBlock / hostBlockUs, r.peak);
                 if (r.stateRejects > 0)
@@ -1117,7 +1112,7 @@ int main(int argc, char** argv) {
 
     std::printf("LiveWDF multi-circuit instrument\n");
     std::printf("=====================================================================\n");
-    std::printf("  circuit                     N    P   K  form      ns/sample   worst  spread  nt-ns   it/smp  conv      fb fail\n");
+    std::printf("  circuit                     N    P   K  form      ns/sample   worst  spread  nt-ns   it/smp  conv      fail\n");
     std::printf("  ---------------------------------------------------------------------------------------------\n");
 
     std::vector<Result> fast;   // one row per fixture: the chosen formulation
@@ -1141,10 +1136,10 @@ int main(int argc, char** argv) {
         else
             std::snprintf(ntBuf, sizeof ntBuf, "%8s", "-");
 
-        std::printf("  %-26s %4d %4d %4d  %-8s %8.1f %8.1f %5.1f%% %s  %5.2f  %d/%d  %4lld %4d  |ex-nt| %.2e\n",
+        std::printf("  %-26s %4d %4d %4d  %-8s %8.1f %8.1f %5.1f%% %s  %5.2f  %d/%d  %4d  |ex-nt| %.2e\n",
                     tc.name, a.nodes, a.elements, a.roots,
                     a.explicitActive ? "closed" : "newton", a.nsPerSample, a.nsMax, spreadPercent(a),
-                    ntBuf, a.itersPerSample, a.converged, kSamples, a.jfetFallbacks,
+                    ntBuf, a.itersPerSample, a.converged, kSamples,
                     kSamples - a.converged, diff);
 
         std::printf("    %-26s paths: runtime-block %lld/%d, block-structured %lld/%d, state-rejects %lld, grid-limits %lld\n",
@@ -1159,7 +1154,7 @@ int main(int argc, char** argv) {
     std::printf("---------------------------------------------------------------------\n");
     std::printf("  timing: median of %d measured runs after %d untimed warm-up samples;\n",
                 kRepeats, kWarmupSamples);
-    std::printf("  spread = (max-min)/median; fb = JFET independent-fallback count; fail = non-converged samples.\n");
+    std::printf("  spread = (max-min)/median; fail = non-converged samples.\n");
     std::printf("---------------------------------------------------------------------\n");
     std::printf("  which of Xe*w is provably zero (structure only)\n");
     for (size_t i = 0; i < fast.size(); ++i) {

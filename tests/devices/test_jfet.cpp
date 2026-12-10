@@ -594,7 +594,6 @@ TEST_CASE("the engine solves a JFET stage on both root paths", "[jfet][engine]")
         for (size_t k = 0; k < yc.size(); ++k)
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    REQUIRE(closed.jfetFallbackCount() == 0);
 }
 
 TEST_CASE("the engine follows a reverse-biased JFET stage on both root paths",
@@ -662,7 +661,6 @@ TEST_CASE("the engine follows a reverse-biased JFET stage on both root paths",
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
         }
     }
-    REQUIRE(closed.jfetFallbackCount() == 0);
 }
 
 TEST_CASE("the SPICE parser builds JFETs from a limited NJF card", "[jfet][spice]") {
@@ -1156,7 +1154,6 @@ TEST_CASE("the engine solves a P-channel JFET common-source stage",
         for (size_t k = 0; k < yc.size(); ++k)
             CHECK(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    CHECK(closed.jfetFallbackCount() == 0);
 }
 
 TEST_CASE("a .livewdf P-channel JFET converts with its card polarity",
