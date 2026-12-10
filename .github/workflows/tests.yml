@@ -1,12 +1,15 @@
 name: Tests
 
-# A pull request runs what its files need, a push to main, staging or a release branch everything.
+# A pull request runs what its files need, a push to main, staging or a release branch everything,
+# but main audits every factory amp and pedal only in the nightly run.
 on:
   pull_request:
     branches: [main, staging]
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, staging, 'release/**']
+  schedule:
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       full_audit:
@@ -15,8 +18,8 @@ on:
         default: false
 
 concurrency:
-  group: tests-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: tests-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.event_name == 'push' && github.ref == 'refs/heads/main' && 'push' || github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -41,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.base_ref }}
-          FULL_AUDIT: ${{ inputs.full_audit }}
+          FULL_AUDIT: ${{ inputs.full_audit || github.event_name == 'schedule' }}
         run: |
           linux=false desktop=false lint=false full=false fast=false python=false circuits=false app=false audit=none files=
           # Removed files and the old name of a renamed one count too. A push, an API error or a truncated list leaves files empty,
@@ -70,6 +73,7 @@ jobs:
           # The most demanding file decides: the fast path only when no file asked for more.
           if [[ $full == true ]]; then
             linux=true desktop=true lint=true python=true audit=all
+            [[ ${BASE:-$GITHUB_REF_NAME} != main || $FULL_AUDIT == true ]] || audit=default
           elif [[ $circuits == true ]]; then
             audit=changed
           elif [[ $app == true ]]; then
