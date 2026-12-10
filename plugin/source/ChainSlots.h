@@ -146,6 +146,8 @@ inline constexpr Option amps[] = {
     {"Sunn Model T", 312, 534},
     {"Orange Thunderverb 50w", 168}, // no power stage in the drawing
     {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
+    {"Ampeg VH140C", 996}, // the K-AD1's scaled by its heavier channel's part count, not measured
+    {"Fender MH-500 Metalhead", 901}, // the K-AD1's scaled by its heaviest channel's part count, not measured
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
 inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";
