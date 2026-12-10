@@ -191,7 +191,7 @@ endif()
 # real processor's processBlock() over a WAV, renders and fits Lites, and runs
 # the plugin checks. Build target `LiveWDF_PluginBench`, run it from the repository root.
 juce_add_console_app(LiveWDF_PluginBench PRODUCT_NAME "LiveWDF Plugin Bench")
-target_sources(LiveWDF_PluginBench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/spice.cpp bench/checks.cpp)
+target_sources(LiveWDF_PluginBench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/engine.cpp bench/checks.cpp bench/ui.cpp)
 target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
