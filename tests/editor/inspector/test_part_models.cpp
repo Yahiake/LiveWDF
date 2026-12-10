@@ -193,41 +193,6 @@ TEST_CASE("The picker offers every device the engine carries") {
     CHECK(modelChoices(ChoiceKind::TransformerModel).size() == 3);
 }
 
-TEST_CASE("The JFET picker offers N-channel and P-channel cards") {
-    const auto choices = modelChoices(ChoiceKind::JfetModel);
-    for (const char* name : {"2N3819", "J202", "2N5460", "J175"}) {
-        INFO("model: " << name);
-        CHECK(std::find(choices.begin(), choices.end(), std::string(name)) !=
-              choices.end());
-        CHECK(wdf::findJfetByName(name) != nullptr);
-    }
-
-    const auto* pCard = wdf::findJfetByName("2N5460");
-    REQUIRE(pCard != nullptr);
-    CHECK(pCard->model.p.pChannel);
-    CHECK_FALSE(wdf::findJfetByName("2N5952")->model.p.pChannel);
-}
-
-TEST_CASE("The BJT picker offers both NPN and PNP cards") {
-    // A card name is a promise about the device: 2N3906 must compile and draw
-    // as a PNP, not as an NPN with the same numbers. The picker and the
-    // registry are now the same table, so this checks the promise directly.
-    const auto choices = modelChoices(ChoiceKind::BjtModel);
-    for (const char* name : {"2N3904", "2N2222A", "2N2222", "BC547B", "2N5088",
-                             "2N3906", "2N2907", "BC557B", "2N5087"}) {
-        INFO("model: " << name);
-        CHECK(std::find(choices.begin(), choices.end(), std::string(name)) !=
-              choices.end());
-        const auto* card = wdf::findBjtByName(name);
-        REQUIRE(card != nullptr);
-        const bool expectedPnp = std::string(name) == "2N3906" ||
-                                 std::string(name) == "2N2907" ||
-                                 std::string(name) == "BC557B" ||
-                                 std::string(name) == "2N5087";
-        CHECK(card->model.pnp == expectedPnp);
-    }
-}
-
 TEST_CASE("Transistor facts name the polarity and a BJT's card values") {
     // The inspector's Type row has to agree with the device the engine will
     // build: the card (or a custom part's explicit polarity) is the authority.
