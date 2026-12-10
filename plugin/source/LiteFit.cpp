@@ -1861,7 +1861,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             for (const int i : randperm(K, 0))
                 if (static_cast<int>(pieces.size()) < r.lbfgsPieces && !directPieces)
                     pieces.push_back(kept[static_cast<size_t>(i)]);
-            const Batch first = directPieces ? kernel.batch(pool, pieces, pool.length, skip, true) : kernel.batch(pool, pieces, chunk, 0, false);
+            const Batch first = directPieces ? kernel.batch(pool, pieces, 2 * chunk, chunk, true) : kernel.batch(pool, pieces, chunk, 0, false);
             // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
             double best = INFINITY;
             for (int i = 0; i < 13; i++) {
@@ -1937,7 +1937,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                     list(6, [](int i) { return number(phaseNs[i] * 1e-9); }));
             });
             report("L-BFGS", (1.25 * r.lbfgsIterations - evaluations) * r.lbfgsPieces * chunk);
-            stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * (directPieces ? pool.length - skip : chunk), lbfgsLoss);
+            stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * (directPieces ? 2 * chunk : chunk), lbfgsLoss);
+            if (directPieces)
+                log("direct fit loss on the whole pieces " + number(kernel.evaluate(model, pool, kernel.batch(pool, pieces, pool.length, skip, true), nullptr)));
             polarityCheck();
             for (size_t l = 0; l < shape.size(); l++)
                 for (size_t c = 1; model.tied && model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
