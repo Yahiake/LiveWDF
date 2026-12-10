@@ -30,9 +30,6 @@ DenseRuntime::DenseRuntime(std::shared_ptr<const compiler::CompiledCircuit> circ
     : circuit_(std::move(circuit)),
       engine_(circuit_->netlist(), checkedSampleRate(config)),
       sampleRate_(config.sampleRate) {
-    if (config.enableRuntimeBlockSolver)
-        engine_.setRuntimeBlockSolver(true);
-
     const auto& table = circuit_->parameters();
     parameterValues_.assign(table.size(), 0.0);
     potUpdates_.reserve(8);
@@ -128,7 +125,6 @@ RuntimeDiagnostics DenseRuntime::diagnostics() const noexcept {
     d.stateRejections = engine_.stateRejectCount();
     d.lastBlockFallback = engine_.lastBlockFallback();
     d.blockFallbacks = engine_.blockFallbackCount();
-    d.lastBlockUsed = engine_.lastRuntimeBlockUsed();
     d.linearRebuilds = engine_.linearRebuilds();
     return d;
 }

@@ -241,8 +241,7 @@ public:
         }
     }
     bool slowLagActive() const noexcept {
-        return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1 &&
-               !fineBlockSolver_;
+        return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
     }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
@@ -338,16 +337,8 @@ protected:
     }
 
     void resetSolverHistory() {
-        // A reset starts a new solve history: the runtime gate's evidence from
-        // the old history would describe a different operating point.
-        runtimeGateCooldown_ = runtimeBlockEnabled_ ? 1 : 0;
         blockFallbackCooldown_ = 0;
         triodePreviewCooldown_ = 0;
-        jointLastIters_ = 0;
-        jointLastTrials_ = 0;
-        runtimeBlockUsed_ = false;
-        runtimeBlockCount_ = 0;
-        runtimePartition_ = nullptr;
     }
 
     // For a fixed netlist and sample rate these DC states depend only on

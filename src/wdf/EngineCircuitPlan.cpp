@@ -521,7 +521,6 @@ void EngineStep::commitCompiledRoot(double error) noexcept {
     vvPrev_ = vt_;
     vv_.swap(vt_);
     ii_.swap(iv_);
-    jointLastIters_ = jointLastTrials_ = 0;
     lastConverged_ = true;
     lastResidual_ = error;
 }
