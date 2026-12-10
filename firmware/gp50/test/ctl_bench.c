@@ -8,6 +8,7 @@
 #include <nds32_intrinsic.h>
 #include <nds32_transform_math.h>
 #include "../../../embedded/lite_player.h"
+#include "../../../embedded/mod_player.h"
 
 #define CB_TAPS 1024
 #define CB_PART 64u                     /* cab: 4096 taps, uniform partitions of a 64-sample block (Wefers 2015) */
@@ -70,7 +71,13 @@ static void cb_cab_full(void) { cb_cab(4096u / CB_PART); }
 
 static float cb_block[GP5_BLOCK];
 static lite_player *cb_lite;
-static void cb_player(void) { lite_player_process(cb_lite, cb_block, (int)GP5_BLOCK); }
+static mod_player *cb_mod;                 /* a mod pedal's blob plays here instead of a Lite */
+static float cb_sig[MOD_SIGNALS][MOD_BLOCK];
+static void cb_player(void)
+{
+    if (cb_mod) mod_player_process(cb_mod, cb_block, (int)GP5_BLOCK, cb_sig);
+    else lite_player_process(cb_lite, cb_block, (int)GP5_BLOCK);
+}
 
 static const struct { const char *name; void (*run)(void); unsigned macs; } cb_kernels[] = {
     { "float FIR 1024 taps x 64", cb_fir_f, 65536u }, { "fixed FIR (kmmawb) 1024 taps x 64", cb_fir_q, 65536u },
@@ -91,7 +98,9 @@ int main(void)
     size_t n = (size_t)(ctl_blob_end - ctl_blob);
     memcpy(blob, ctl_blob, n);
     __nds32__mtsr(1u, NDS32_SR_PFM_CTL);
-    if (!(cb_lite = lite_player_load(cb_arena, blob, n))) { printf("cannot load\n"); return 1; }
+    if (mod_player_fits(blob, (uint32_t)n, sizeof cb_arena))
+        memcpy(cb_arena, blob + sizeof(mod_blob_header), n - sizeof(mod_blob_header)), cb_mod = (mod_player *)(void *)cb_arena, mod_player_reset(cb_mod);
+    else if (!(cb_lite = lite_player_load(cb_arena, blob, n))) { printf("cannot load\n"); return 1; }
     uint32_t worst = 0, knob;                 /* worst instructions per block playing, then a block after every knob moved */
     for (const float *x = ctl_di; x + GP5_BLOCK <= ctl_di_end; x += GP5_BLOCK) {
         memcpy(cb_block, x, sizeof cb_block);
@@ -101,7 +110,7 @@ int main(void)
         worst = t0 > worst ? t0 : worst;
     }
     knob = cb_count();
-    for (int k = 0; k < 12; k++) lite_player_set_knob(cb_lite, k, 0.3f);
+    for (int k = 0; k < 12; k++) cb_mod ? mod_player_set_knob(cb_mod, k, 0.3f) : lite_player_set_knob(cb_lite, k, 0.3f);
     cb_player();
     knob = cb_count() - knob;
     printf("%u %u\n", (unsigned)worst, (unsigned)knob);

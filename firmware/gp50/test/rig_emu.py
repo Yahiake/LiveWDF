@@ -165,7 +165,7 @@ def null_db(a, b):
 
 
 def ctl_costs(opengp5, pack, models, block, measured):
-    """every Lite's instructions per block on the control CPU, built as the firmware builds it (-O2 player)"""
+    """every Lite's and mod pedal's instructions per block on the control CPU, built as the firmware builds it (-O2)"""
     bin_ = opengp5 / 'fw-build/andes/v3s/nds32le-elf-mculib-v3s/bin'
     work = pack.parent / 'ctl'
     work.mkdir(exist_ok=True)
@@ -183,7 +183,7 @@ def ctl_costs(opengp5, pack, models, block, measured):
     (work / 'di.f32').write_bytes(di.tobytes())
     linked(work / 'di.f32', 'ctl_di')
     for m in models:
-        if m['engine'] == 0 and m.get('file'):
+        if m['engine'] in (0, 5) and m.get('file') and m['ram'] <= 8192:      # the bench's arena, lean_firmware.c ovf_arena
             (work / 'blob').write_bytes((pack / m['file']).read_bytes())
             linked(work / 'blob', 'ctl_blob')
             run(bin_ / 'nds32le-elf-gcc', '-mcpu=d1088-spu', '-mcmodel=medium', *[work / f'{s}.o' for s in
@@ -220,7 +220,7 @@ def main():
     index = {m['name']: i for i, m in enumerate(models)}
     if a.ctl:
         measured = json.loads(costs.read_text()) if costs.exists() else {}
-        ctl_costs(a.opengp5, pack, models, a.block, measured)
+        ctl_costs(a.opengp5, pack, [m for m in models if not a.only or m['name'] in a.only.split(',')], a.block, measured)
         costs.write_text(json.dumps(measured, indent=1))
         return
     hot = build.player_object(out / 'player', a.opengp5)
