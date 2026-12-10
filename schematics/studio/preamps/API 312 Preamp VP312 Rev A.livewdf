@@ -435,6 +435,9 @@
     ]
   },
   "name": "API 312 Preamp VP312 Rev A",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
