@@ -79,7 +79,17 @@ def sweep(g, l, patches, out, only):
         return dict(whole=h[16], dt=h[1], lag=h[15], late=v[10], ctl_pct=round(100 * v[2] / v[0], 1), rig=st['rig_worst'],
                     looper=st['looper_worst'], busy=st['busy_worst'], gap=st['gap_worst'],
                     **{k: st['slots'].get(k, (0, 0))[1] for k in KINDS}, state=st['loop'] & 15,
-                    pump=h[17], pump_cmd=hex(struct.unpack('<I', bytes(cmd))[0]))
+                    pump=h[17], pump_cmd=hex(struct.unpack('<I', bytes(cmd))[0]), **worst())
+
+    def worst():                                           # the worst-whole block and the one before (latch extra, 1044)
+        w = []
+        while len(w) < 32:
+            pl = g.ask(l, [0x7E, 0x20, *struct.pack('<I', 1044 + len(w))])
+            w += struct.unpack(f'<{(pl[3] - 8) // 4}I', bytes(pl[12:4 + pl[3]]))
+        p, r = w[:16], w[16:32]
+        return dict(b_dt=r[7], b_lag=r[8], b_gap=r[12], b_pre=r[1], b_rig=r[2] - r[1], b_mid=r[3] - r[2], b_loop=r[4] - r[3],
+                    b_post=r[5] - r[4], b_wait=r[6] - r[5], b_tail=r[7] - r[6], b_cmd=hex(r[13]), b_loopbits=hex(r[14]),
+                    b_mem=hex(r[15]), p_dt=p[7], p_lag=p[8], p_gap=p[12], p_loop=p[4] - p[3], p_rig=p[2] - p[1])
 
     out.mkdir(parents=True, exist_ok=True)
     put(0x200, 1)
@@ -87,7 +97,8 @@ def sweep(g, l, patches, out, only):
     w = csv.writer(f)
     if not f.tell():
         w.writerow(['patch', 'name', 'looper', 'ctl', 'window', 'whole', 'dt', 'lag', 'late', 'ctl_pct', 'rig', 'looper_worst',
-                    'busy', 'gap', *KINDS, 'state', 'pump', 'pump_cmd'])
+                    'busy', 'gap', *KINDS, 'state', 'pump', 'pump_cmd', 'b_dt', 'b_lag', 'b_gap', 'b_pre', 'b_rig', 'b_mid',
+                    'b_loop', 'b_post', 'b_wait', 'b_tail', 'b_cmd', 'b_loopbits', 'b_mem', 'p_dt', 'p_lag', 'p_gap', 'p_loop', 'p_rig'])
     for n in only or range(len(patches)):
         p = patches[n]
         if status(g, l)['loop'] & 15:
