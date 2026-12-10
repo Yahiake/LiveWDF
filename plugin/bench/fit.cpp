@@ -398,7 +398,93 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
                              blockSize, forcedFallback, forceAbort, adapt, likeApp, paced, unit);
 }
 
+// --lite-score <profile.json> <pool>: a fitted Lite on the plugin's player against Full on every piece of a pool cached by
+// LIVEWDF_LITE_POOL (fit-tools/lite_score.sh renders pieces the fit never saw), scored after the lead-in: the mean over pieces
+// of the mel-band level error (40 bands, 2048-point frames, a band 60 dB under the piece's loudest counts at that floor) and the
+// median of the waveform error-to-signal ratio, over the pieces Full plays above -100 dB (the pool's silence rule).
+int liteScore(const juce::File&, int, char** argv) {
+    std::ifstream in(argv[3], std::ios::binary);
+    const auto raw = [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); };
+    int sizes[3] = {};
+    raw(sizes, sizeof sizes);
+    std::vector<std::string> names(static_cast<size_t>(std::clamp(sizes[0], 0, 64)));
+    for (auto& name : names) {
+        int n = 0;
+        raw(&n, sizeof n);
+        name.resize(static_cast<size_t>(std::clamp(n, 0, 256)));
+        raw(name.data(), name.size());
+        char skipped[2 * sizeof(double) + 2];  // default, effect, level, switch
+        raw(skipped, sizeof skipped);
+    }
+    double volts = 0;
+    raw(&volts, sizeof volts);
+    const size_t K = names.size(), L = static_cast<size_t>(std::max(sizes[1], 0)), P = static_cast<size_t>(std::max(sizes[2], 0));
+    std::vector<float> positions(P * K), input(P * L), target(P * L);
+    for (auto* v : {&positions, &input, &target})
+        raw(v->data(), v->size() * sizeof(float));
+    constexpr int order = 11, n = 1 << order, hop = 512, bands = 40, leadIn = 8192;
+    livewdf::SuperSimplePowerAmp lite;
+    if (!in || L < leadIn + n || !lite.load(juce::File(argv[2]).loadFileAsString().toStdString())) {
+        std::fprintf(stderr, "cannot read %s or play %s\n", argv[3], argv[2]);
+        return 1;
+    }
+    if (volts > 0)
+        lite.followFullScale(volts);
+    juce::dsp::FFT fft(order);
+    const auto mel = [](double hz) { return 2595 * std::log10(1 + hz / 700); };
+    std::vector<int> band(n / 2, -1);
+    for (int k = 0; k < n / 2; k++)
+        if (const double hz = 48000.0 * k / n; hz >= 50 && hz < 16000)
+            band[static_cast<size_t>(k)] = static_cast<int>(bands * (mel(hz) - mel(50)) / (mel(16000) - mel(50)));
+    const auto spectrum = [&](const float* x, size_t frames) {
+        std::vector<double> power(frames * bands);
+        std::vector<float> buffer(2 * n);
+        for (size_t f = 0; f < frames; f++) {
+            for (int t = 0; t < n; t++)
+                buffer[static_cast<size_t>(t)] = x[f * hop + static_cast<size_t>(t)] * static_cast<float>(.5 - .5 * std::cos(2 * juce::MathConstants<double>::pi * t / n));
+            fft.performFrequencyOnlyForwardTransform(buffer.data());
+            for (int k = 0; k < n / 2; k++)
+                if (const int b = band[static_cast<size_t>(k)]; b >= 0)
+                    power[f * bands + static_cast<size_t>(b)] += static_cast<double>(buffer[static_cast<size_t>(k)]) * buffer[static_cast<size_t>(k)];
+        }
+        return power;
+    };
+    double bandError = 0;
+    std::vector<double> esr;
+    std::vector<float> out(L);
+    for (size_t p = 0; p < P; p++) {
+        lite.reset();
+        for (size_t j = 0; j < K; j++)
+            if (const int index = lite.knobIndex(names[j]); index >= 0)
+                lite.setKnob(index, positions[p * K + j]);
+        std::copy_n(input.data() + p * L, L, out.data());
+        for (size_t at = 0; at < L; at += 128)
+            lite.process(out.data() + at, static_cast<int>(std::min<size_t>(128, L - at)));
+        const float *full = target.data() + p * L + leadIn, *played = out.data() + leadIn;
+        double error = 0, energy = 0;
+        for (size_t t = 0; t < L - leadIn; t++) {
+            error += (static_cast<double>(played[t]) - full[t]) * (static_cast<double>(played[t]) - full[t]);
+            energy += static_cast<double>(full[t]) * full[t];
+        }
+        if (energy < 1e-10 * static_cast<double>(L - leadIn))
+            continue;
+        esr.push_back(error / std::max(energy, 1e-20));
+        const size_t frames = (L - leadIn - n) / hop + 1;
+        const auto a = spectrum(full, frames), b = spectrum(played, frames);
+        const double floor = *std::max_element(a.begin(), a.end()) * 1e-6 + 1e-30;
+        double sum = 0;
+        for (size_t i = 0; i < a.size(); i++)
+            sum += std::fabs(10 * std::log10((b[i] + floor) / (a[i] + floor)));
+        bandError += sum / static_cast<double>(a.size());
+    }
+    const size_t heard = esr.size();
+    std::nth_element(esr.begin(), esr.begin() + static_cast<std::ptrdiff_t>(heard / 2), esr.end());
+    std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f\n", heard, P, bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0);
+    return 0;
+}
+
 const BenchCommand commands[] = {
+    {"--lite-score", false, 4, 4, liteScore},
     {"--prepare-pool", true, 4, std::numeric_limits<int>::max(), prepare},
     {"--prepare-lite", true, 4, std::numeric_limits<int>::max(), prepare},
     {"--calibration-render", true, 5, std::numeric_limits<int>::max(), calibrationRender},
