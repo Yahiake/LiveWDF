@@ -41,10 +41,10 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
     std::ranges::sort(rms);
     const auto quantile = [&](double q) { return rms[static_cast<size_t>(q * static_cast<double>(rms.size() - 1))]; };
     const double small = quantile(.5) * .01;  // 40 dB under the median: the best linear approximation
-    std::vector<double> wave(2 * chunk);  // lines of the chunk's own grid, log-spaced 80 Hz to 8 kHz, at equal amplitude
+    std::vector<double> wave(2 * chunk);  // lines of the chunk's own grid, log-spaced over the seed bands, at equal amplitude
     std::mt19937 phases(11);
     for (int i = 0, last = 0; i < 64; i++)
-        if (const int k = static_cast<int>(std::lround(80 * std::pow(100.0, i / 63.0) * chunk / sampleRate)); k > last) {
+        if (const int k = static_cast<int>(std::lround(seedEdge(seedBands * i / 63.0) * chunk / sampleRate)); k > last) {
             last = k;
             const double phase = 2 * pi * phases() / 4294967296.0;
             for (size_t t = 0; t < wave.size(); t++)
@@ -155,7 +155,9 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
                 chosen = std::move(c);
             }
         }
+        if (std::getenv("LIVEWDF_START_DEBUG")) { Model d = seeded; std::vector<int> f8; for (size_t j = 0; j < pieces.size(); j += 8) f8.push_back(pieces[j]); align(d, pool, f8); log("DEBUG seeded list " + number(kernel.evaluate(d, pool, first, nullptr))); d = chosen; align(d, pool, f8); log("DEBUG grid list " + number(kernel.evaluate(d, pool, first, nullptr))); }
         fitNonlinear(chosen, 30);
+        if (std::getenv("LIVEWDF_START_DEBUG")) { Model d = chosen; std::vector<int> f8; for (size_t j = 0; j < pieces.size(); j += 8) f8.push_back(pieces[j]); align(d, pool, f8); log("DEBUG fitted list " + number(kernel.evaluate(d, pool, first, nullptr))); }
         fill(chosen);
         align(chosen, probe, all);
         const double loss = kernel.evaluate(chosen, probe, probes, nullptr);
