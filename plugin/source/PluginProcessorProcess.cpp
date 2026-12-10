@@ -1166,7 +1166,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
-    const bool twoCores = !processStereo && !linked && !lanesShared && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
+    const bool twoCores = !processStereo && !linked && !lanesShared && !rightOwnUnit_ && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
         leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
     rightIdle_ = !(processStereo || (lfoEngine_ && wantStereo));
@@ -1186,7 +1186,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     captureSettledTransferIfRequested();
     leftEngine_->useCompiledOptical(compiledPreview);
     if (secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
-    if (eqLight_ && isNonRealtime())
+    if ((eqLight_ || warpCorrected_) && isNonRealtime())
         deriveEqLight(true);
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
     const auto feeds = feeds_.load(std::memory_order_relaxed);
@@ -2229,6 +2229,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (at < numSamples)
             (host_ ? host_->cpu_ : cpu_).cut();
     }
+    // The card's own 1x plays it uncorrected; it moves without a reload.
+    const bool warpCorrected = warpCorrected_ && apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed) < .5f;
+    for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch)
+        (ch == 0 ? warpLeft_ : warpRight_).process(buffer.getWritePointer(ch), numSamples);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
     processOutputEffects(buffer);

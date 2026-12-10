@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Ozzy Osbourne (Randy Rhoads)" distortion_file="pedals_fx/MXR Distortion+.livewdf" amp_file="amps/Marshall 1959 Super Lead - Jumped.livewdf" modulation_file="pedals_fx/Boss CE-2 Chorus.livewdf" eq_file="pedals_fx/MXR M108S Ten Band EQ (Rev E Reference).livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="plate-studio">
+<Parameters artist="Ozzy Osbourne (Randy Rhoads)" distortion_file="pedals_fx/MXR Distortion+.livewdf" amp_file="amps/Marshall 1959 Super Lead.livewdf" modulation_file="pedals_fx/Boss CE-2 Chorus.livewdf" eq_file="pedals_fx/MXR M108S Ten Band EQ (Rev E Reference).livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="plate-studio">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>

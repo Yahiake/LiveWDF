@@ -174,15 +174,6 @@ public:
         return elementVoltage(it->second);
     }
 
-    /// Current through an element: i = (a - b) / (2 * R)
-    double elementCurrent(const std::string& name) const {
-        const auto it = leafMap_.find(name);
-        if (it == leafMap_.end())
-            throw std::runtime_error("element not found: " + name);
-        const ExecNode& n = nodes_[static_cast<size_t>(it->second)];
-        return (n.a - n.b) * (0.5 * n.G);
-    }
-
     /// Dynamically update a leaf resistor value and propagate through the tree
     /// in O(depth) = O(log N) operations without rebuilding the tree.
     bool setResistance(const std::string& name, double ohms) noexcept {

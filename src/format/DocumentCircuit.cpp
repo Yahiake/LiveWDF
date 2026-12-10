@@ -143,6 +143,8 @@ Circuit LiveWDFDocument::toCircuit() const {
                                       : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
                                                    getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
                                                    getVal("ibv", 1e-3), getVal("nbv", 0.0));
+                if (entry && comp.values.contains("isat"))
+                    dm = DiodeModel(comp.values.at("isat"), entry->n, entry->rs, entry->rp, entry->bv, entry->ibv, entry->nbv);
                 // A part whose reverse leakage carries a timing current (a VCO's reset diode) names its own floor.
                 if (const double rp = getVal("rp", dm.rp); rp != dm.rp)
                     dm = DiodeModel(dm.isat, dm.n, dm.rs, rp, dm.bv, dm.ibv, dm.nbv);
@@ -341,6 +343,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                     userModel.Br = comp.values.at("br");
                     userModel.Nf = comp.values.at("nf");
                     userModel.Nr = comp.values.at("nr");
+                    userModel.Ise = getVal("ise", userModel.Ise);
                     userModel.prepare();
                     if (!userModel.valid())
                         throw std::runtime_error("BJT '" + comp.id + "' has invalid model values");
@@ -559,13 +562,13 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // These are Celine's constants: 0.01 ohm closed, 1 Gohm open.
                 const std::string common = getPin("in", "");
                 if (!common.empty()) {
-                    const int selected = switchResPosition(comp);
+                    const int closed = switchResContact(comp, switchResPosition(comp));
                     for (int i = 0; i < switchResThrowCount(comp); ++i) {
                         const auto pin = switchResThrowPin(i);
                         const auto output = getPin(pin, "");
-                        if (!output.empty())
+                        if (!output.empty() && switchResContact(comp, i) == i)
                             c.addRes(common, output,
-                                     i == selected ? kSpdtClosedOhms : kSpdtOpenOhms,
+                                     i == closed ? kSpdtClosedOhms : kSpdtOpenOhms,
                                      comp.id + "_" + pin.back());
                     }
                 }
@@ -600,6 +603,7 @@ Circuit LiveWDFDocument::toCircuit() const {
                 model.setVRailBounds(model.railLow() + (*vee + model.supplyVolts),
                                      model.railHigh() + (*vcc - model.supplyVolts));
         }
+        c.unit = unit;
         return c;
     }
 

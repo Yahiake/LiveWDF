@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -562,6 +563,7 @@ struct Circuit {
     std::vector<std::pair<std::string, std::string>> nodeAliases;
     // An instrument's oscillator pitch rides on when its comparators flip, so the engine times each flip inside the sample.
     bool timesSwitchEvents = false;
+    std::uint64_t unit = 0;  // LiveWDFDocument::unit
 
     /// Accurate solves the op-amps' class-AB output stages, Fast and Preview their linear output.
     bool hasClassABOutputs() const {

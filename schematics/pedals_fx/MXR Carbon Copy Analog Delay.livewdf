@@ -59,7 +59,9 @@
     },
     {
       "id": "C010",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -99,7 +101,9 @@
     },
     {
       "id": "C008",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -165,7 +169,9 @@
     },
     {
       "id": "C009",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -231,7 +237,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -314,7 +322,8 @@
     {
       "id": "Q8",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -353,7 +362,9 @@
     },
     {
       "id": "C038",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -452,7 +463,9 @@
     },
     {
       "id": "C030",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -480,7 +493,9 @@
     },
     {
       "id": "C017",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -593,7 +608,9 @@
     },
     {
       "id": "C029",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -607,7 +624,9 @@
     },
     {
       "id": "C024",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -878,7 +897,8 @@
     {
       "id": "Q7",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -917,7 +937,9 @@
     },
     {
       "id": "C021",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -977,7 +999,9 @@
     },
     {
       "id": "C039",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1108,7 +1132,9 @@
     },
     {
       "id": "C022",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1168,7 +1194,9 @@
     },
     {
       "id": "C040",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1299,7 +1327,9 @@
     },
     {
       "id": "C027",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1359,7 +1389,9 @@
     },
     {
       "id": "C043",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1490,7 +1522,9 @@
     },
     {
       "id": "C044",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1550,7 +1584,9 @@
     },
     {
       "id": "C046",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1790,7 +1826,8 @@
     {
       "id": "Q14",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1898,7 +1935,8 @@
     {
       "id": "Q9",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1937,7 +1975,9 @@
     },
     {
       "id": "C041",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -2081,7 +2121,9 @@
     },
     {
       "id": "C023",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -2228,7 +2270,9 @@
     },
     {
       "id": "C016",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2304,7 +2348,9 @@
     },
     {
       "id": "C019",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2431,7 +2477,9 @@
     },
     {
       "id": "C007",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2525,7 +2573,9 @@
     },
     {
       "id": "C001",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -2612,7 +2662,8 @@
         "internal": "true",
         "label": "Mod Speed",
         "taper": "RevLog",
-        "taperNote": "trace TR1 500k Speed trim; model value 4.2M RevLog is the calibrated RC-relaxation equivalent, internal trim, left"
+        "taperNote": "trace TR1 500k Speed trim; model value 4.2M RevLog is the calibrated RC-relaxation equivalent, internal trim, left",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2643,7 +2694,8 @@
     {
       "id": "C1112",
       "properties": {
-        "label": "4.7µ + 4.7µ"
+        "label": "4.7µ + 4.7µ",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2737,7 +2789,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -2790,7 +2843,9 @@
     },
     {
       "id": "C003",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -2819,7 +2874,9 @@
     },
     {
       "id": "C012",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2861,7 +2918,8 @@
       "id": "SW1B",
       "properties": {
         "label": "Mod",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -3057,6 +3115,11 @@
     ]
   },
   "name": "MXR Carbon Copy Analog Delay",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

@@ -69,7 +69,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -256,7 +257,8 @@
         "taper": "Log",
         "taperNote": "ORA-CD204: Gain RV4 1M A dual, first gang; no maker printed, 15% (alt 10%)",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -305,7 +307,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -497,7 +500,8 @@
         "taper": "Log",
         "taperNote": "ORA-CD204: Gain RV4 1M A dual, second gang; no maker printed, 15% (alt 10%)",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -529,7 +533,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -702,7 +707,8 @@
       "properties": {
         "model": "12AX7",
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1006,7 +1012,8 @@
       "id": "PI-A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1023,7 +1030,8 @@
       "id": "PI-B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1603,7 +1611,8 @@
       "id": "CHANNEL",
       "properties": {
         "label": "Channel",
-        "select": "1"
+        "select": "1",
+        "steps": "Clean|Dirty"
       },
       "type": "switch_res",
       "values": {},
@@ -1732,7 +1741,8 @@
       "id": "Clean V1",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2227,7 +2237,8 @@
       "id": "Clean V2",
       "properties": {
         "model": "12AX7",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -2845,6 +2856,9 @@
     ]
   },
   "name": "Orange Rockerverb 50w",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

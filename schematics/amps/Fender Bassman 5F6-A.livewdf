@@ -183,7 +183,8 @@
       "properties": {
         "label": "Normal Volume",
         "taper": "Log",
-        "taperNote": "5F6-A drawing: 1M AUD; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "5F6-A drawing: 1M AUD; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -231,7 +232,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -273,7 +275,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -378,7 +381,8 @@
       "properties": {
         "label": "BASS",
         "taper": "Log",
-        "taperNote": "5F6-A drawing: 1M AUD as rheostat in series with Middle; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "5F6-A drawing: 1M AUD as rheostat in series with Middle; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -561,7 +565,8 @@
       "id": "PA PI A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -578,7 +583,8 @@
       "id": "PA PI B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1204,7 +1210,8 @@
       "properties": {
         "label": "Bright Volume",
         "taper": "Log",
-        "taperNote": "5F6-A drawing: 1M AUD with .0001 across; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "5F6-A drawing: 1M AUD with .0001 across; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1276,6 +1283,9 @@
     ]
   },
   "name": "Fender Bassman 5F6-A",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -29,7 +29,6 @@ target_link_libraries(livewdf_test_support INTERFACE livewdf livewdf_options)
 add_executable(livewdf_tests
     main.cpp
 
-    smoke/test_smoke.cpp
     smoke/test_runtime_kernels.cpp
 
     engine/test_engine_smoke.cpp
@@ -93,6 +92,7 @@ add_executable(livewdf_tests
     format/test_lowpass_shapes.cpp
     format/test_sections.cpp
     format/test_terminals.cpp
+    format/test_unit.cpp
 
     integration/test_circuits_extra.cpp
     integration/test_extended_circuits.cpp

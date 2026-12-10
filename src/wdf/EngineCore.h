@@ -170,23 +170,6 @@ public:
         }
     }
 
-    void disableOpAmpRailSag(size_t opAmpIndex) {
-        if (opAmpIndex < opAmpSagActive_.size()) {
-            opAmpSagActive_[opAmpIndex] = false;
-            if (opAmpIndex < opAmps_.size() && opAmpIndex < opAmpNominalRailPos_.size()) {
-                opAmps_[opAmpIndex].setVRails(opAmpNominalRailPos_[opAmpIndex], opAmpNominalRailNeg_[opAmpIndex]);
-            }
-            bool anyActive = false;
-            for (bool a : opAmpSagActive_) {
-                if (a) {
-                    anyActive = true;
-                    break;
-                }
-            }
-            powerSagEnabled_ = anyActive;
-        }
-    }
-
     void disableAllOpAmpRailSag() {
         for (size_t i = 0; i < opAmpSagActive_.size(); ++i) {
             opAmpSagActive_[i] = false;
@@ -687,6 +670,16 @@ protected:
             P_ = static_cast<int>(net_.eG.size());
         }
         return embedded;
+    }
+
+    // A group of nodes joined to the rest only through device ports, such as a diode ladder's rungs, has
+    // no reference in the port-current transfer. A gigaohm from one node of each group anchors it, as
+    // SPICE's gmin does; a teraohm leaves the port Newton too ill-conditioned to converge.
+    bool keepFloatingNodes() {
+        const auto floating = floatingNodes(net_.elems, N_, &net_.rp);
+        for (const int n : floating)
+            net_.elems.push_back({n, -1, 1e-9});
+        return !floating.empty();
     }
 
     void buildRootDeviceTable() {

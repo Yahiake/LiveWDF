@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Ozzy / Black Label Society (Zakk Wylde)" amp_file="amps/Marshall JCM800 2203 - High Input.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
+<Parameters artist="Ozzy / Black Label Society (Zakk Wylde)" amp_file="amps/Marshall JCM800 2203.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>

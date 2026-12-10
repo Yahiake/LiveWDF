@@ -50,6 +50,7 @@ add_executable(livewdf_editor_tests
 
 target_link_libraries(livewdf_editor_tests PRIVATE
     LiveWDF_EditorCore
+    livewdf_test_support
     juce::juce_graphics
     juce::juce_gui_basics
 )
