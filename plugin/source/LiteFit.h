@@ -56,11 +56,13 @@ struct Pool {
 // and iterations, Adam steps, then the list both train on (pool pieces spread over input level), the samples of each piece
 // used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage. Named items after the list
 // set the Lite's size: layers=biquad.clip.kfir (a power amp given layers starts fresh, not from its shipped profile) and
-// points= knob-curve points; named items alone keep the kind's list.
+// points= knob-curve points, sections=2.1 the first sections each biquad layer plays (in order, the last count for the rest),
+// taps= the newest FIR taps kept; named items alone keep the kind's list.
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
-    int points = 0;
+    std::vector<int> sections;
+    int points = 0, taps = 0;
 };
 Setting setting(Kind kind);
 // The pool pieces a direct fit trains on: `count` of them spread evenly over input level (a rendered training list: all of it).
@@ -81,6 +83,8 @@ struct Model {
     std::vector<int> kfirKnobs, zeroKnobs;
     int curvePoints, eqLayer = -1;  // eqLayer: the one biquad layer knobs move (fastfit.prune); -1 unpruned
     int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
+    std::vector<int> sectionCount;  // per layer: the sections it plays, its first ones; the rest stay flat
+    int tapCount;  // the newest FIR taps it plays
     bool knobWarp = false, biasEnv = true, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta

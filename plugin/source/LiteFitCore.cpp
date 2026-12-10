@@ -293,6 +293,12 @@ Setting setting(Kind kind) {
                     s.layers.push_back(name);
             } else if (item.compare(0, eq, "points") == 0) {
                 s.points = std::atoi(item.c_str() + eq + 1);
+            } else if (item.compare(0, eq, "sections") == 0) {
+                std::stringstream counts(item.substr(eq + 1));
+                for (std::string n; std::getline(counts, n, '.');)
+                    s.sections.push_back(std::atoi(n.c_str()));
+            } else if (item.compare(0, eq, "taps") == 0) {
+                s.taps = std::atoi(item.c_str() + eq + 1);
             }
         }
     }

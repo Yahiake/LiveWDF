@@ -1435,6 +1435,13 @@ void sharedChain(const Shared& s, Acc& acc) {
             g[at.branch] += acc.gbr[l];
         if (mode == biquad && pruned && l != m.eqLayer)
             std::fill(g + at.eq, g + at.eq + sections * 2 * s.nk, 0.0);
+        if (const int n = m.sectionCount[static_cast<size_t>(l)]; mode == biquad && n < sections) {
+            for (const int p : {at.freq, at.gain, at.q})
+                std::fill(g + p + n, g + p + sections, 0.0);
+            std::fill(g + at.eq + n * 2 * s.nk, g + at.eq + sections * 2 * s.nk, 0.0);
+        }
+        for (int c = 0; at.taps >= 0 && c < (mode == kfir ? 1 << m.kfirKnobs.size() : 1); c++)
+            std::fill(g + at.taps + c * kernelSize, g + at.taps + c * kernelSize + kernelSize - m.tapCount, 0.0);
     }
     g[m.control] += glg * s.dlg;
     g[m.control + 1] += gla * s.dla;
@@ -1772,6 +1779,8 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
     for (const auto& name : shape)
         pattern.push_back(static_cast<int>(std::find_if(std::begin(modeName), std::end(modeName), [&](const char* m) { return name == m; }) - std::begin(modeName)));
     layer.resize(pattern.size());
+    sectionCount.assign(pattern.size(), sections);
+    tapCount = kernelSize;
     const int nk = static_cast<int>(knobs.size());
     const auto add = [&](const std::string& name, std::vector<double> values) {
         names.emplace_back(name, static_cast<int>(theta.size()));
@@ -1931,7 +1940,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
         const int mode = pattern[static_cast<size_t>(l)];
         const bool isClip = mode == clip;
         std::string sectionsJson = "[";
-        for (int sec = 0; mode == biquad && sec < sections; sec++) {
+        for (int sec = 0; mode == biquad && sec < sectionCount[static_cast<size_t>(l)]; sec++) {
             double c[5], unused[5][5];
             sectionCoefficients(sec, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
             sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[sectionKind[sec]] + "\", \"freq_hz\": " +
@@ -1947,7 +1956,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
         }
         sectionsJson += "]";
         std::string json = "{\"branch_gain\": [" + number(s.bg[l]) + "], \"branch_bias\": [0.0], \"fir_taps\": [" +
-            list(kernelSize, [&](int i) { return number(mode == fir ? th(at.taps + i) : i ? 0 : .25); }) + "]" +
+            list(tapCount, [&](int i) { return number(mode == fir ? th(at.taps + kernelSize - tapCount + i) : i ? 0 : .25); }) + "]" +
             ", \"input_gain\": " + number(isClip ? s.p[l][0] : 4.25) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (mode == rect)
@@ -1959,7 +1968,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             json += ", \"knob_level_db\": " + list(nk, [&](int j) { return number(20 * th(at.level + j)); });
         if (mode == kfir)
             json += ", \"kfir_knobs\": " + list(static_cast<int>(kfirKnobs.size()), [&](int i) { return std::to_string(kfirKnobs[static_cast<size_t>(i)]); }) +
-                ", \"kfir_taps\": " + list(1 << kfirKnobs.size(), [&](int c) { return list(kernelSize, [&](int j) { return number(th(at.taps + c * kernelSize + j)); }); });
+                ", \"kfir_taps\": " + list(1 << kfirKnobs.size(), [&](int c) { return list(tapCount, [&](int j) { return number(th(at.taps + c * kernelSize + kernelSize - tapCount + j)); }); });
         json += std::string(", \"layer_mode\": \"") + modeName[mode] + "\", \"fir_enabled\": " + (mode == fir ? "true" : "false") +
             ", \"clip_enabled\": " + (isClip ? "true" : "false") + ", \"biquad_enabled\": " + (mode == biquad ? "true" : "false") +
             ", \"biquad_sections\": " + sectionsJson + ", \"post_clip_low_leak\": " + number(isClip ? s.p[l][6] : .04) +
@@ -1974,7 +1983,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
         extra += ", \"knob_warp\": true";
     if (!zeroKnobs.empty())
         extra += ", \"zero_knobs\": " + list(static_cast<int>(zeroKnobs.size()), [&](int i) { return std::to_string(zeroKnobs[static_cast<size_t>(i)]); });
-    return "{\"branches\": 1, \"kernel_size\": 32, \"num_layers\": " + std::to_string(L) + ", \"layer_pattern\": " +
+    return "{\"branches\": 1, \"kernel_size\": " + std::to_string(tapCount) + ", \"num_layers\": " + std::to_string(L) + ", \"layer_pattern\": " +
         list(L, [&](int l) { return quoted(modeName[pattern[static_cast<size_t>(l)]]); }) + (biasEnv ? ", \"features\": [\"bias_env\"]" : "") +
         ", \"gain_scale\": " + number(polarity) + extra + ",\n \"control\": {\"low_input_gain\": " + number(s.lg) +
         ", \"low_alpha\": " + number(s.la) + ", \"fast_env_alpha\": " + number(s.fa) + ", \"slow_env_alpha\": " + number(s.sa) + "},\n \"layers\": [" +
@@ -2108,7 +2117,8 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         }
         shape = plan.layers.empty() ? shape : plan.layers;
         if (shape.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
-            || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })) {
+            || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })
+            || std::ranges::any_of(plan.sections, [](int n) { return n < 1 || n > sections; }) || plan.taps < 0 || plan.taps > kernelSize) {
             result.message = "the setting's layers or points are out of range";
             return result;
         }
@@ -2117,6 +2127,13 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             Model m(layers, knobs, kfirKnobs, r.curvePoints, gain);
             m.knobWarp = warp;
             m.zeroKnobs = zeroKnobs;
+            m.tapCount = plan.taps ? plan.taps : kernelSize;
+            for (size_t l = 0, k = 0; l < layers.size(); l++) {
+                if (m.pattern[l] == biquad && !plan.sections.empty())
+                    m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];
+                if (m.pattern[l] == fir)  // its start tap among the kept ones
+                    std::swap(m.theta[static_cast<size_t>(m.layer[l].taps)], m.theta[static_cast<size_t>(m.layer[l].taps + kernelSize - m.tapCount)]);
+            }
             m.eqLayer = r.eqLayer < 0 ? -1 : r.eqLayer + static_cast<int>(layers.size() - shape.size());  // past the inserted rect
             return m;
         };
