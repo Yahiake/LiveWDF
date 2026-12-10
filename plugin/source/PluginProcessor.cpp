@@ -212,6 +212,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         for (int i = 0; i < kMaxPotKnobs; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     }
+    if (chain::synth && juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
+        params.push_back(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", false,
+            juce::AudioParameterBoolAttributes().withAutomatable(false)));
 
     return { params.begin(), params.end() };
 }
@@ -272,6 +276,8 @@ LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     lockEngines();
     delete pendingSettledTransfer_.exchange(nullptr);
     delete retiredSettledTransfer_.exchange(nullptr);
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance())
+        standalone->deviceManager.removeMidiInputDeviceCallback({}, &liveMidi);
 }
 
 bool LiveWDFPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
