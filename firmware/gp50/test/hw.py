@@ -14,7 +14,7 @@ from pathlib import Path
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'rig_worst', 'late', 'ready',
          'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips', 'ovf_miss',
-         'busy_worst', 'ovf_wait_worst']
+         'busy_worst', 'ovf_wait_worst', 'gap_worst']
 WORDS = len(NAMES) + 2 * len(KINDS)
 CHUNK = 7                                   # one 64-byte USB packet: longer 7E 11 replies come back cut since image 36
 
