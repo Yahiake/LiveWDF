@@ -20,6 +20,7 @@
 #include "format/LiveWDFFile.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
+#include "format/Unit.h"
 #include "gui/DualOscilloscope.h"
 #include "ChainSlots.h"
 
@@ -211,6 +212,8 @@ public:
     /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
     /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
     bool loadRigPreset(const juce::XmlElement& preset);
+    /// The card name a factory circuit saved as `name` (its file name without extension) is now under.
+    static juce::String mergedCircuitName(const juce::String& name);
     /// Rig presets one click away. Each is built whole beside the chain ahead of time, so a switch never builds
     /// on the audio thread. Message thread only.
     static constexpr int kQuickRigs = 4;
@@ -353,6 +356,11 @@ public:
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
     LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
+    /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
+    void setUnits(const wdf::Unit& left, const wdf::Unit& right);
+    std::array<wdf::Unit, 2> units() const;
+    /// Whether the device grades any part, so a unit can differ from Ideal.
+    bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
     bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
@@ -378,6 +386,7 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
     friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
@@ -801,6 +810,13 @@ private:
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
     bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false;
+    mutable std::mutex unitsMutex_;
+    std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
+    std::atomic<bool> unitsChanged_{false};
+    std::atomic<bool> unitsOffered_{false};
+    bool unitsFolded_ = false, unitsSplit_ = false; // the last load: mono played the left unit on both engines; the engines play different units
+    bool rightOwnUnit_ = false; // the right engine plays another unit, so it cannot run half of the left channel
+    static bool unitsDiffer(const std::array<wdf::Unit, 2>& units) { return units[0].toJson() != units[1].toJson(); }
     std::atomic<bool> liveControlUpdateFailed_{false};
     std::atomic<bool> gatedSwitchChanged_{false};
     // A circuit whose cards differ per mode rebuilds on a mode switch.

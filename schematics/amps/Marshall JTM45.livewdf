@@ -82,7 +82,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -123,7 +124,9 @@
     },
     {
       "id": "CKV1A",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 0.00025
@@ -138,7 +141,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -182,7 +186,8 @@
       "properties": {
         "label": "Volume II",
         "taper": "Log",
-        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%"
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -228,7 +233,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -270,7 +276,8 @@
     {
       "id": "V2B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -375,7 +382,8 @@
       "properties": {
         "label": "BASS",
         "taper": "Log",
-        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%"
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -559,7 +567,8 @@
       "id": "PA PI A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -576,7 +585,8 @@
       "id": "PA PI B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1118,7 +1128,8 @@
       "properties": {
         "label": "Volume I",
         "taper": "Log",
-        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%"
+        "taperNote": "JTM45 drawing 1M, no code; StewMac kit list 1M A, Alpha 15%",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1222,6 +1233,11 @@
     ]
   },
   "name": "Marshall JTM45",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

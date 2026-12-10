@@ -85,7 +85,8 @@
       "properties": {
         "model": "ECC83",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -236,7 +237,8 @@
         "label": "A Gain",
         "taper": "Log",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -284,7 +286,8 @@
       "properties": {
         "model": "ECC83",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -434,7 +437,8 @@
         "label": "A Gain",
         "taper": "Log",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -465,7 +469,8 @@
       "properties": {
         "model": "ECC83",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -759,7 +764,8 @@
       "properties": {
         "model": "ECC83",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -938,7 +944,8 @@
       "properties": {
         "model": "ECC83",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1082,7 +1089,8 @@
       "properties": {
         "model": "ECC83",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1322,7 +1330,8 @@
         "label": "B Gain",
         "taper": "Log",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1342,7 +1351,8 @@
         "label": "B Gain",
         "taper": "Log",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1430,6 +1440,9 @@
   },
   "name": "Orange Thunderverb 50w",
   "version": 3,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [
