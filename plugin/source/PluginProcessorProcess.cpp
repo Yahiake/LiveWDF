@@ -1144,7 +1144,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Two cores needs the worker: one engine step per hand-over, at most two in a host sample.
     const int pipeSteps = activeOversampler ? currentOversamplingFactor_ : 1;
     // Only a circuit with power tubes has a cut; anything else keeps its one-core Preview routes.
-    const bool twoCores = !processStereo && !linked && !lanesShared && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
+    const bool twoCores = !processStereo && !linked && !lanesShared && !rightOwnUnit_ && numChannels > 1 && compiledPreview && rightEngine_ && !rightBusy && !useHalfBand_ && pipeSteps <= 2 &&
         leftEngine_->pentodeCount() > 0 && kAmpTwoCores && !lightOnly;
     const bool secondEngine = processStereo || twoCores;
     rightIdle_ = !(processStereo || (lfoEngine_ && wantStereo));

@@ -202,6 +202,9 @@
     ]
   },
   "name": "Tape Echo (DSP)",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": []
 }

@@ -336,7 +336,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -374,7 +374,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -403,7 +404,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Old Feedback"
+        "label": "Old Feedback",
+        "steps": "New|Old",
+        "display": "Type"
       },
       "values": {},
       "visual": {
@@ -983,7 +986,7 @@
       "properties": {
         "label": "Threshold",
         "taper": "Linear",
-        "taperNote": "API 2500: continuous threshold, no drawing; Linear no code, kept \u2014 undecidable"
+        "taperNote": "API 2500: continuous threshold, no drawing; Linear no code, kept — undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -1207,7 +1210,8 @@
       "id": "DKM",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1294,7 +1298,8 @@
       "id": "DKS",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1410,7 +1415,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Old Feedback"
+        "label": "Old Feedback",
+        "steps": "New|Old",
+        "display": "Type"
       },
       "values": {},
       "visual": {
@@ -1441,7 +1448,8 @@
       "id": "DATT",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2690,6 +2698,10 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

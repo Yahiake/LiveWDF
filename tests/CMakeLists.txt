@@ -92,6 +92,7 @@ add_executable(livewdf_tests
     format/test_lowpass_shapes.cpp
     format/test_sections.cpp
     format/test_terminals.cpp
+    format/test_unit.cpp
 
     integration/test_circuits_extra.cpp
     integration/test_extended_circuits.cpp
