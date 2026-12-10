@@ -146,6 +146,22 @@ inline std::string switchResThrowPin(int position) {
     return "out" + std::string(1, static_cast<char>('A' + position));
 }
 
+/// The throw whose contact `position` closes. A selector standing in for toggles (`toggles`) wires several throws to
+/// each net an old toggle throw was on; those throws are one contact, the first on the net, so each net leaks once
+/// as it did through the toggles instead of once per open throw.
+inline int switchResContact(const SchematicComponent& part, int position) {
+    if (!part.properties.contains("toggles"))
+        return position;
+    const auto net = [&](int throwIndex) {
+        const auto it = part.pins.find(switchResThrowPin(throwIndex));
+        return it != part.pins.end() ? it->second : std::string();
+    };
+    int first = 0;
+    while (first < position && (net(first).empty() || net(first) != net(position)))
+        ++first;
+    return first;
+}
+
 /// True when a `switch_res` is on throw B.
 ///
 /// The document stores `select` as a zero-based throw index.

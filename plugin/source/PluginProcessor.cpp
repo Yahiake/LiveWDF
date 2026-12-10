@@ -2185,7 +2185,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     lfoColorGroup_ = static_cast<int>(i);
                 std::vector<int> resistors, lfo;
                 for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position) {
-                    const auto name = member.id + "_" + static_cast<char>('A' + position);
+                    const auto name = member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position));
                     resistors.push_back(leftEngine_->resIndexByName(name));
                     lfo.push_back(lfoEngine_ ? lfoEngine_->resIndexByName(name) : -1);
                 }
@@ -2738,12 +2738,11 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
 void LiveWDFPluginProcessor::appendSwitchMoves(std::vector<std::pair<int, double>>& moves,
                                                const std::vector<SwitchTarget>& targets) const {
     for (const auto& t : targets) {
-        const int selected = switchGroupStates_[t.group];
-        for (size_t position = 0; position < t.resistors.size(); ++position)
-            if (t.resistors[position] >= 0)
-                moves.emplace_back(t.resistors[position],
-                    static_cast<int>(position) == selected ? wdf::kSpdtClosedOhms
-                                                           : wdf::kSpdtOpenOhms);
+        const auto selected = static_cast<size_t>(switchGroupStates_[t.group]);
+        const int closed = selected < t.resistors.size() ? t.resistors[selected] : -1;
+        for (const int resistor : t.resistors)
+            if (resistor >= 0)
+                moves.emplace_back(resistor, resistor == closed ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
     }
 }
 

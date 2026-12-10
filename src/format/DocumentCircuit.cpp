@@ -553,23 +553,15 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // to the common; Celine's own Switch.h makes the same choice.
                 //
                 // These are Celine's constants: 0.01 ohm closed, 1 Gohm open.
-                //
-                // Throws on one net are one contact: a selector folded from toggles wires several throws to each old
-                // throw's net, and a lead per open throw would stack their leaks in parallel.
                 const std::string common = getPin("in", "");
                 if (!common.empty()) {
-                    const int selected = switchResPosition(comp);
-                    std::vector<std::string> outputs;
-                    for (int i = 0; i < switchResThrowCount(comp); ++i)
-                        outputs.push_back(getPin(switchResThrowPin(i), ""));
+                    const int closed = switchResContact(comp, switchResPosition(comp));
                     for (int i = 0; i < switchResThrowCount(comp); ++i) {
                         const auto pin = switchResThrowPin(i);
-                        const auto& output = outputs[static_cast<size_t>(i)];
-                        const bool contact = output == outputs[static_cast<size_t>(selected)]
-                            ? i == selected : std::ranges::find(outputs, output) == outputs.begin() + i;
-                        if (!output.empty() && contact)
+                        const auto output = getPin(pin, "");
+                        if (!output.empty() && switchResContact(comp, i) == i)
                             c.addRes(common, output,
-                                     i == selected ? kSpdtClosedOhms : kSpdtOpenOhms,
+                                     i == closed ? kSpdtClosedOhms : kSpdtOpenOhms,
                                      comp.id + "_" + pin.back());
                     }
                 }
