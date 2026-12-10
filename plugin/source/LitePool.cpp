@@ -14,6 +14,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -24,6 +25,18 @@
 
 namespace livewdf::litefit {
 namespace {
+
+// The Lite's fixed shape by circuit (owner, 2026-12-10): a drive by its card's category, else by whether an op-amp makes its
+// gain; a preamp is crunch until its gain stages are counted from the netlist
+std::string category(const wdf::LiveWDFDocument& document, Kind kind) {
+    if (kind != Kind::drive)
+        return kind == Kind::power ? "power" : kind == Kind::preamp ? "crunch" : "";
+    const auto card = juce::String(document.category).toLowerCase();
+    for (const char* name : {"fuzz", "distortion", "overdrive"})
+        if (card.contains(name))
+            return name;
+    return std::ranges::any_of(document.components, [](const auto& c) { return c.type == "opamp" || c.type == "idealopamp"; }) ? "overdrive" : "fuzz";
+}
 constexpr int piece = 32768, listLength = 16384, probe = leadIn + 48000, block = 128, poolPieces = 1600, dynamicsPieces = 256;
 constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
 constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, poolShare = .15;
@@ -512,6 +525,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         if (const auto name = file.getFileName().toStdString(); name.ends_with("-preamp.json") == (part == Section::preamp) &&
             std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
             pool.priors.push_back(file.loadFileAsString().toStdString());
+    rendered.pool.category = category(document, kind->second);
     return fit(kind->second, std::move(rendered.pool), start, threads, cancel,
                [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
 }

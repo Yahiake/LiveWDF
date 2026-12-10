@@ -44,7 +44,7 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 12 + 5 * (signals + maxKnobs), maxLayers = 7;
-constexpr double tableRange = 4, wCurvature = 1e-3;  // the table clip's knots span [-range, range], linear between them and past the ends
+constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
 constexpr int lanes = 8;  // a ymm register, two NEON registers
@@ -834,15 +834,8 @@ struct Pack {
         for (int t = 0; t < N; t++) {
             const V x = load(at(w.x, t)), ax = root(x * x + 1e-6);
             s0 = (1 - s.la) * (x * s.lg) + s.la * s0;
-            if (!s.m->envBlock) {
-                s1 = (1 - s.fa) * ax + s.fa * s1;
-                s2 = (1 - s.sa) * ax + s.sa * s2;
-            } else if (t % s.m->envBlock == 0) {
-                const V m = blockRms(t);
-                const double a1 = std::pow(s.fa, s.m->envBlock), a2 = std::pow(s.sa, s.m->envBlock);
-                s1 = (1 - a1) * m + a1 * s1;
-                s2 = (1 - a2) * m + a2 * s2;
-            }
+            s1 = (1 - s.fa) * ax + s.fa * s1;
+            s2 = (1 - s.sa) * ax + s.sa * s2;
             store(at(w.c[0], t), s0); store(at(w.c[1], t), s1); store(at(w.c[2], t), s2);
         }
     }
@@ -1174,42 +1167,14 @@ struct Pack {
             }
         }
     }
-    LITEFIT_HOT V blockRms(int t0) const {
-        V e;
-        const int n = std::min(s.m->envBlock, N - t0);
-        for (int t = t0; t < t0 + n; t++)
-            e = e + load(at(w.x, t)) * load(at(w.x, t));
-        return root(e * (1.0 / n) + 1e-6);
-    }
     LITEFIT_HOT void controlsBackward(double gctl[4]) {
         const double al[3] = {s.la, s.fa, s.sa};
-        if (s.m->envBlock) {  // the held block envelopes: one recursion step per block, alpha^block
-            const double A[2] = {std::pow(s.fa, s.m->envBlock), std::pow(s.sa, s.m->envBlock)};
-            V u[2], da[2];
-            for (int t0 = (N - 1) / s.m->envBlock * s.m->envBlock; t0 >= from; t0 -= s.m->envBlock) {
-                const V m = blockRms(t0);
-                for (int k = 0; k < 2; k++) {
-                    V g;
-                    for (int t = t0; t < std::min(t0 + s.m->envBlock, N); t++)
-                        g = g + load(at(w.gc[k + 1], t));
-                    u[k] = g + A[k] * u[k];
-                    da[k] = da[k] + u[k] * ((t0 ? load(at(w.c[k + 1], t0 - 1)) : V{}) - m) * (s.m->envBlock * A[k] / al[k + 1]);
-                    store(at(w.gc[k + 1], t0), V{});
-                    for (int t = t0 + 1; t < std::min(t0 + s.m->envBlock, N); t++)
-                        store(at(w.gc[k + 1], t), V{});
-                }
-            }
-            for (int i = 0; i < lanes; i++) {
-                gctl[2] += da[0].a[i];
-                gctl[3] += da[1].a[i];
-            }
-        }
         V u0, u1, u2, da[3], dg;
         for (int t = N - 1; t >= from; t--) {
             const V x = load(at(w.x, t)), ax = root(x * x + 1e-6);
             const V y0 = t ? load(at(w.c[0], t - 1)) : V{}, y1 = t ? load(at(w.c[1], t - 1)) : V{}, y2 = t ? load(at(w.c[2], t - 1)) : V{};
             u0 = load(at(w.gc[0], t)) + al[0] * u0;
-            u1 = load(at(w.gc[1], t)) + al[1] * u1;  // zero in block mode: the block pass took them
+            u1 = load(at(w.gc[1], t)) + al[1] * u1;
             u2 = load(at(w.gc[2], t)) + al[2] * u2;
             da[0] += u0 * (y0 - x * s.lg);
             da[1] += u1 * (y1 - ax);
@@ -1513,7 +1478,7 @@ void sharedChain(const Shared& s, Acc& acc) {
             for (int j = 0; j < 5 && at.table < 0; j++)
                 for (int k = 0; k < nc; k++) {
                     const double t = std::tanh(m.theta[static_cast<size_t>(at.mix + j * nc + k)]);
-                    if ((k < signals || j == 0 || !pruned) && (j != 4 || m.biasEnv) && !m.plainClip)
+                    if ((k < signals || j == 0 || !pruned) && (j != 4 || m.biasEnv))
                         g[at.mix + j * nc + k] += gp[11 + j * nc + k] * 2 * (1 - t * t);
                 }
         }
@@ -1811,9 +1776,9 @@ private:
         for (const auto& at : m.layer)
             for (int j = 1; at.table >= 0 && j < m.tableN; j++) {
                 const double* v = m.theta.data() + at.table, d2 = v[j - 1] - 2 * v[j] + v[j + 1];
-                total += wCurvature * d2 * d2;
+                total += m.curvature * d2 * d2;
                 for (int o = -1; o <= 1; o++)
-                    g[static_cast<size_t>(at.table + j + o)] += wCurvature * 2 * d2 * (o ? 1 : -2);
+                    g[static_cast<size_t>(at.table + j + o)] += m.curvature * 2 * d2 * (o ? 1 : -2);
             }
         return total;
     }
@@ -2114,6 +2079,23 @@ double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const st
 Result fitLanes(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
                const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine);
 #endif
+// The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps
+struct Shape {
+    std::string_view category;
+    std::vector<std::string> layers;
+    std::vector<int> sections;
+    int taps;
+};
+const Shape shapes[] = {
+    {"clean", {"biquad", "clip", "kfir", "biquad"}, {1, 1}, 4},
+    {"crunch", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4},
+    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {2, 2}, 8},
+    {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4},
+    {"distortion", {"biquad", "clip", "kfir", "biquad"}, {2, 2}, 4},
+    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {1, 1}, 4},
+    {"power", {"biquad", "clip", "biquad", "clip", "fir", "clip"}, {1, 1}, 4},
+};
+
 Result fit(Kind kind, Pool pool, const std::string& start, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
     directRun = true;
@@ -2130,7 +2112,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
     Recipe r = recipe(kind);
     const auto began = Clock::now();
     auto stageBegan = began;
-    const Setting plan = setting(kind);
+    Setting plan = setting(kind);
     r.curvePoints = plan.points ? plan.points : r.curvePoints;
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
@@ -2222,11 +2204,13 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             if (kfirKnobs.empty())
                 kfirKnobs.push_back(0);
         }
+        if (const auto fixed = std::ranges::find(shapes, pool.category, &Shape::category); plan.layers.empty() && fixed != std::end(shapes))
+            plan.layers = fixed->layers, plan.sections = fixed->sections, plan.taps = fixed->taps;
         shape = plan.layers.empty() ? shape : plan.layers;
         if (shape.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
             || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })
             || std::ranges::any_of(plan.sections, [](int n) { return n < 1 || n > sections; }) || plan.taps < 0 || plan.taps > kernelSize
-            || plan.table == 1 || plan.table < 0 || plan.table > 32) {
+            || plan.table < 2 || plan.table > 32) {
             result.message = "the setting's layers or points are out of range";
             return result;
         }
@@ -2236,10 +2220,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             m.knobWarp = warp;
             m.zeroKnobs = zeroKnobs;
             m.tapCount = plan.taps ? plan.taps : kernelSize;
-            m.envBlock = plan.envBlock;
-            m.plainClip = plan.plainClip;
             m.tableN = plan.table;
-            m.biasEnv = m.biasEnv && !m.plainClip && !m.tableN;
+            m.curvature = plan.curvature;
+            m.biasEnv = false;
             for (size_t l = 0; l < layers.size() && m.tableN; l++)
                 if (m.pattern[l] == clip) {  // its knots start on the rational curve u / (1 + |u|)
                     m.layer[l].table = static_cast<int>(m.theta.size());
@@ -2471,6 +2454,72 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                         model.polarity = -model.polarity;
                 }
                 stage("polarity", 0, best);
+                // the last clip's table in closed form (separable least squares, Golub and Pereyra 1973): with everything else held the
+                // output is linear in its knots, so one ridge-regularised solve against the target replaces the sampled curve
+                for (int l = static_cast<int>(model.pattern.size()) - 1; l >= 0 && model.tableN; l--) {
+                    if (model.pattern[static_cast<size_t>(l)] != clip)
+                        continue;
+                    const int n = model.tableN + 1, at = model.layer[static_cast<size_t>(l)].table;
+                    std::vector<int> few;
+                    for (size_t i = 0, count = std::min<size_t>(64, pieces.size()); i < count; i++)
+                        few.push_back(pieces[i * pieces.size() / count]);
+                    while (few.size() % lanes)
+                        few.push_back(few.back());
+                    Model hat = model;
+                    std::vector<std::vector<float>> basis;
+                    for (int j = 0; j < n; j++) {
+                        std::fill_n(hat.theta.begin() + at, n, 0.0);
+                        hat.theta[static_cast<size_t>(at + j)] = 1;
+                        basis.push_back(kernel.forward(hat, pool, few, chunk));
+                    }
+                    std::vector<double> A(static_cast<size_t>(n * n)), b(static_cast<size_t>(n));
+                    for (size_t p = 0; p < few.size(); p++) {
+                        const float* y = pool.target.data() + static_cast<size_t>(few[p] + 1) * static_cast<size_t>(pool.length) - chunk;
+                        for (int t = 0; t < chunk; t++)
+                            for (int i = 0; i < n; i++) {
+                                const double bi = basis[static_cast<size_t>(i)][p * chunk + static_cast<size_t>(t)];
+                                b[static_cast<size_t>(i)] += bi * y[t];
+                                for (int k = 0; k <= i; k++)
+                                    A[static_cast<size_t>(i * n + k)] += bi * basis[static_cast<size_t>(k)][p * chunk + static_cast<size_t>(t)];
+                            }
+                    }
+                    double trace = 0;
+                    for (int i = 0; i < n; i++)
+                        trace += A[static_cast<size_t>(i * n + i)];
+                    for (int j = 1; j + 1 < n; j++)  // the curvature penalty as a ridge on the second differences
+                        for (int a = -1; a <= 1; a++)
+                            for (int c = -1; c <= a; c++)
+                                A[static_cast<size_t>((j + a) * n + j + c)] += model.curvature * trace / n * (a ? 1 : -2) * (c ? 1 : -2);
+                    for (int i = 0; i < n; i++) {  // Cholesky, lower triangle in place
+                        for (int k = 0; k < i; k++) {
+                            double sum = A[static_cast<size_t>(i * n + k)];
+                            for (int j = 0; j < k; j++)
+                                sum -= A[static_cast<size_t>(i * n + j)] * A[static_cast<size_t>(k * n + j)];
+                            A[static_cast<size_t>(i * n + k)] = sum / A[static_cast<size_t>(k * n + k)];
+                        }
+                        double d = A[static_cast<size_t>(i * n + i)];
+                        for (int j = 0; j < i; j++)
+                            d -= A[static_cast<size_t>(i * n + j)] * A[static_cast<size_t>(i * n + j)];
+                        A[static_cast<size_t>(i * n + i)] = std::sqrt(std::max(d, 1e-12 * trace));
+                    }
+                    for (int i = 0; i < n; i++) {
+                        for (int j = 0; j < i; j++)
+                            b[static_cast<size_t>(i)] -= A[static_cast<size_t>(i * n + j)] * b[static_cast<size_t>(j)];
+                        b[static_cast<size_t>(i)] /= A[static_cast<size_t>(i * n + i)];
+                    }
+                    for (int i = n - 1; i >= 0; i--) {
+                        for (int j = i + 1; j < n; j++)
+                            b[static_cast<size_t>(i)] -= A[static_cast<size_t>(j * n + i)] * b[static_cast<size_t>(j)];
+                        b[static_cast<size_t>(i)] /= A[static_cast<size_t>(i * n + i)];
+                    }
+                    Model solved = model;
+                    std::copy(b.begin(), b.end(), solved.theta.begin() + at);
+                    const double before = kernel.evaluate(model, pool, first, nullptr), after = kernel.evaluate(solved, pool, first, nullptr);
+                    if (after < before)
+                        model = std::move(solved);
+                    stage("table solve", 0, std::min(before, after));
+                    break;
+                }
             }
 
             const Objective objective = [&](const Vec& x, Vec& g) {

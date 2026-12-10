@@ -48,6 +48,7 @@ struct Pool {
     int length = 32768;
     std::vector<float> input, target, positions;
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
+    std::string category;  // the Lite's fixed shape: clean, crunch, high gain, overdrive, distortion, fuzz, power
     std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
@@ -57,13 +58,14 @@ struct Pool {
 // used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage. Named items after the list
 // set the Lite's size: layers=biquad.clip.kfir (a power amp given layers starts fresh, not from its shipped profile) and
 // points= knob-curve points, sections=2.1 the first sections each biquad layer plays (in order, the last count for the rest),
-// taps= the newest FIR taps kept; named items alone keep the kind's list.
+// taps= the newest FIR taps kept, table= segments of every clip's table, curvature= its smoothness weight; named items alone
+// keep the kind's list. Without layers= a kind's pool category (clean, crunch, ...) picks the fixed shape.
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
     std::vector<int> sections;
-    int points = 0, taps = 0, envBlock = 0, table = 0;  // clip=table16: every clip a 16-segment linear table  // clip=block16: envelopes once per 16-sample block, held; clip=plain: no envelope rows
-    bool plainClip = false;
+    int points = 0, taps = 0, table = 8;
+    double curvature = 1e-3;
 };
 Setting setting(Kind kind);
 
@@ -84,8 +86,8 @@ struct Model {
     int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
     std::vector<int> sectionCount;  // per layer: the sections it plays, its first ones; the rest stay flat
     int tapCount;  // the newest FIR taps it plays
-    int envBlock = 0, tableN = 0;
-    bool plainClip = false;
+    int tableN = 0;  // segments of each clip's table, 0: the clip law of shipped Lites
+    double curvature = 0;
     bool knobWarp = false, biasEnv = true, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta
