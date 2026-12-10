@@ -50,7 +50,7 @@ namespace {
 
 constexpr int skip = 8192, lbfgsHistory = 30, adamSteps = 1000, adamBatch = 16, flattenPerBin = 200;
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
-                 wDc = 1, wLateTap = .005;
+                 wDc = 1, wLateTap = .005, wAmount = .01;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, clipValues = 11 + 5 * (signals + maxKnobs), maxLayers = 7;
 #if defined(LITEFIT_LANES)
@@ -72,11 +72,12 @@ struct Recipe {
     int lbfgsPieces, lbfgsIterations, curvePoints, eqLayer;
     double esr, balanceFloor, bands, rate;
     bool waveLog, lowVolume;
+    double amount;  // the clip amount term's weight (fastfit LOSS_CLIPAMT)
 };
 Recipe recipe(Kind kind) {
-    return kind == Kind::preamp ? Recipe{512, 100, 17, 2, 1, 1e-6, 0, .01, true, true}
-        : kind == Kind::power   ? Recipe{0, 0, 5, -1, .03, .003, 1e-4, .003, false, false}
-                                : Recipe{256, 50, 5, 5, 1, 1e-6, 0, .01, true, true};
+    return kind == Kind::preamp ? Recipe{512, 100, 17, 2, 1, 1e-6, 0, .01, true, true, wAmount}
+        : kind == Kind::power   ? Recipe{0, 0, 5, -1, .03, .003, 1e-4, .003, false, false, 0}
+                                : Recipe{256, 50, 5, 5, 1, 1e-6, 0, .01, true, true, wAmount};
 }
 
 struct Cancelled {};
@@ -467,12 +468,15 @@ struct Stft {
     }
     // the gradient by power [frame][bin] of the kept spectra, added onto gAudio
     void adjoint(const double* gPower, double* gAudio) {
+        adjointSpectra(gAudio, [&](int f, int k, int part) { return gPower[f * bins + k] * kept[static_cast<size_t>((f * bins + k) * 2 + part)]; });
+    }
+    // half: half the gradient by the real (part 0) and imaginary (part 1) value of bin k of frame f
+    template <typename Half> void adjointSpectra(double* gAudio, const Half& half) {
         std::fill(pad.begin(), pad.end(), 0.0);
         for (int f = 0; f < frames; f++) {
-            const double* X = kept.data() + static_cast<size_t>(f) * static_cast<size_t>(bins) * 2;
             for (int k = 0; k < bins; k++) {
-                spectrum[static_cast<size_t>(2 * k)] = static_cast<float>(gPower[f * bins + k] * X[2 * k]);
-                spectrum[static_cast<size_t>(2 * k + 1)] = static_cast<float>(gPower[f * bins + k] * X[2 * k + 1]);
+                spectrum[static_cast<size_t>(2 * k)] = static_cast<float>(half(f, k, 0));
+                spectrum[static_cast<size_t>(2 * k + 1)] = static_cast<float>(half(f, k, 1));
             }
             spectrum[0] *= 2;  // DC and Nyquist appear once in the inverse sum, twice in d|X|^2/dx
             spectrum[1] = 0;
@@ -571,14 +575,24 @@ int band(int k, int n) {  // fastfit.GAP_BANDS: the band of bin k of an n-point 
     return -1;
 }
 
+// fastfit.clip_amount of one chunk: how much y clips against its own input x, phase-free: gain per 1024-sample frame
+// (the compression curve), level and nonlinear share (1 - input/output coherence) per band, frame kurtosis; w: the frames
+// within 50 dB of the input's loudest
+constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1;
+constexpr double amountEdges[] = {40, 150, 400, 2000, 8000};
+struct Amount {
+    double gain[amountFrames], kurt[kurtFrames], level[4], share[4], w[amountFrames], on;
+};
+
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
 struct Work {
     int n = 0;
     std::vector<int> pattern;
     std::vector<float> x, out, g, y, gate, c[signals], gc[signals], s[maxLayers][sections + 1], d[maxLayers], r[maxLayers];
-    Stft mel{13, 2048, chunk}, bands{10, 512, chunk};
+    Stft mel{13, 2048, chunk}, bands{10, 512, chunk}, spectra{10, 512, chunk};
     std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), melPower = std::vector<double>(static_cast<size_t>(mel.frames * mel.bins)),
-                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames)), lanePower, laneGradient;
+                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames)), lanePower, laneGradient,
+                        amountPower, amountInput, amountBins, input = std::vector<double>(chunk);
     void resize(int samples, const std::vector<int>& shape) {
         if (n == samples && pattern == shape)
             return;
@@ -616,6 +630,101 @@ struct Work {
                 into[b * mel.frames + f] = std::log1p(sum);
             }
     }
+    // y's clip amount against x into a; against a target t (weights by `scale`: gain, kurtosis, bands) also the loss term,
+    // its gradient added onto gy
+    double amount(const double* x, const double* y, Amount& a, const Amount* t, const double* scale, double* gy) {
+        const int F = spectra.frames, K = spectra.bins;
+        const double k10 = 10 / ln10;
+        amountPower.resize(static_cast<size_t>(F * K) * 2);
+        double *pxx = amountPower.data(), *pyy = pxx + F * K;
+        spectra.power(x, pxx, true);
+        amountInput = spectra.kept;
+        spectra.power(y, pyy, true);
+        const auto& X = amountInput;
+        const auto& Y = spectra.kept;
+        double lx[amountFrames], py[amountFrames], loudest = -1e300;
+        for (int f = 0; f < F; f++) {
+            lx[f] = 10 * std::log10(std::accumulate(pxx + f * K, pxx + (f + 1) * K, 0.0) + 1e-12);
+            py[f] = std::accumulate(pyy + f * K, pyy + (f + 1) * K, 0.0);
+            a.gain[f] = 10 * std::log10(py[f] + 1e-12) - lx[f];
+            loudest = std::max(loudest, lx[f]);
+        }
+        a.on = 0;
+        for (int f = 0; f < F; f++)
+            a.on = std::max(a.on, a.w[f] = lx[f] > loudest - 50 && lx[f] > -100 ? 1.0 : 0.0);
+        std::vector<double>& syy = amountBins;  // per bin: syy, sxx, re and im of the cross spectrum
+        syy.assign(static_cast<size_t>(K) * 4, 0.0);
+        for (int f = 0; f < F; f++)
+            for (int k = 0; k < K; k++) {
+                const size_t u = static_cast<size_t>(f * K + k);
+                double* b = syy.data() + k * 4;
+                b[0] += pyy[u]; b[1] += pxx[u];
+                b[2] += X[2 * u] * Y[2 * u] + X[2 * u + 1] * Y[2 * u + 1];
+                b[3] += X[2 * u] * Y[2 * u + 1] - X[2 * u + 1] * Y[2 * u];
+            }
+        const auto bandOf = [&](int k) { const double hz = sampleRate * k / spectra.n; int b = -1; for (int i = 0; i < 4; i++) if (hz >= amountEdges[i] && hz < amountEdges[i + 1]) b = i; return b; };
+        double sum[4] = {}, nonlinear[4] = {};
+        for (int k = 0; k < K; k++)
+            if (const int b = bandOf(k); b >= 0) {
+                const double* v = syy.data() + k * 4;
+                sum[b] += v[0];
+                nonlinear[b] += (1 - std::min((v[2] * v[2] + v[3] * v[3]) / (v[0] * v[1] + 1e-20), 1.0)) * v[0];
+            }
+        for (int b = 0; b < 4; b++) {
+            a.level[b] = 10 * std::log10(sum[b] + 1e-12);
+            a.share[b] = 10 * std::log10(nonlinear[b] / (sum[b] + 1e-12) + 1e-4);
+        }
+        double m2[kurtFrames], m4[kurtFrames];
+        for (int j = 0; j < kurtFrames; j++) {
+            m2[j] = m4[j] = 0;
+            for (int i = 0; i < 1024; i++) {
+                const double v = y[j * 512 + i] * y[j * 512 + i];
+                m2[j] += v / 1024;
+                m4[j] += v * v / 1024;
+            }
+            a.kurt[j] = 10 * std::log10(m4[j] / (m2[j] * m2[j] + 1e-20) + 1e-6);
+        }
+        if (!t)
+            return 0;
+        double loss = 0, gFrame[amountFrames], gBand[4], gShare[4];
+        for (int f = 0; f < F; f++) {
+            const double e = a.gain[f] - t->gain[f];
+            loss += scale[0] * t->w[f] * e * e;
+            gFrame[f] = 2 * scale[0] * t->w[f] * e * k10 / (py[f] + 1e-12);
+        }
+        for (int b = 0; b < 4; b++) {
+            const double el = a.level[b] - t->level[b], es = a.share[b] - t->share[b], d = sum[b] + 1e-12;
+            loss += scale[2] * t->on * (el * el + es * es);
+            gBand[b] = 2 * scale[2] * t->on * el * k10 / d;
+            gShare[b] = 2 * scale[2] * t->on * es * k10 / (nonlinear[b] / d + 1e-4) / d;  // by the nonlinear sum; minus share/d by the band sum
+            gBand[b] -= gShare[b] * nonlinear[b] / d;
+        }
+        for (int k = 0; k < K; k++) {  // per bin: the gradient by syy (v[0]) and by |cross|^2 (v[2])
+            double* v = syy.data() + k * 4;
+            const int b = bandOf(k);
+            const double c2 = v[2] * v[2] + v[3] * v[3], q = v[0] * v[1] + 1e-20, power = v[0];
+            const bool clamped = c2 / q >= 1;
+            v[0] = b < 0 ? 0 : gBand[b] + gShare[b] * (clamped ? 0 : 1 - c2 * 1e-20 / (q * q));
+            v[1] = b < 0 || clamped ? 0 : -gShare[b] * power / q;
+        }
+        for (int j = 0; j < kurtFrames; j++) {
+            const double e = a.kurt[j] - t->kurt[j], g = 2 * scale[1] * t->w[j + 1] * e, d2 = m2[j] * m2[j] + 1e-20, r = k10 / (m4[j] / d2 + 1e-6);
+            loss += scale[1] * t->w[j + 1] * e * e;
+            const double g4 = g * r / d2, g2 = -g * r * m4[j] * 2 * m2[j] / (d2 * d2);
+            for (int i = 0; i < 1024; i++) {
+                const double v = y[j * 512 + i];
+                gy[j * 512 + i] += (g4 * 4 * v * v * v + g2 * 2 * v) / 1024;
+            }
+        }
+        // d|Y|^2 = 2 Y, d|sum conj(X) Y|^2 = 2 C X: half of each
+        spectra.adjointSpectra(gy, [&](int f, int k, int part) {
+            const size_t u = static_cast<size_t>(f * K + k);
+            const double* v = syy.data() + k * 4;
+            const double cx = v[2] * X[2 * u] - v[3] * X[2 * u + 1], cy = v[2] * X[2 * u + 1] + v[3] * X[2 * u];
+            return (gFrame[f] + v[0]) * Y[2 * u + static_cast<size_t>(part)] + v[1] * (part ? cy : cx);
+        });
+        return loss;
+    }
     // fastfit.band_db before the floor: power per [frame][band] of one chunk, and the most any frame holds over all bins
     double bandPowers(const double* audio, double* into, bool keep) {
         bands.power(audio, bandPower.data(), keep);
@@ -641,6 +750,7 @@ struct Target {
     std::vector<double> power, mean, gatedPower, levelDb;  // per chunk
     std::vector<double> mel;  // per chunk [mels][frames]
     std::vector<double> bands, floor;  // per chunk [frames][bands] in dB, and the floor under it
+    std::vector<Amount> amount;  // per chunk
 };
 struct Row {
     double a, b, c, d, z, weight, den;  // wave weight a + b gate, edge weight c + d gate gate', z, row weight, dc denominator
@@ -650,6 +760,7 @@ struct Batch {
     int samples = 0, leadIn = 0, chunks = 0;
     std::vector<Target> targets;
     std::vector<Row> rows;
+    double amountScale[3] = {};  // fastfit.clip_amount_loss: the weight over the batch's frames, kurtosis frames, bands
 };
 
 const float* scored(const Pool& pool, const Batch& b, size_t slot) {
@@ -1055,6 +1166,12 @@ struct Pack {
                     }
                 if (!wide)
                     w.mel.adjoint(gP, w.gframe.data());
+                if (s.r.amount > 0) {
+                    for (int t = 0; t < chunk; t++)
+                        w.input[static_cast<size_t>(t)] = w.x[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)];
+                    Amount a;
+                    total += w.amount(w.input.data(), w.frame.data(), a, &tg[lane].amount[static_cast<size_t>(c)], b.amountScale, w.gframe.data());
+                }
                 if (s.r.bands > 0) {  // fastfit.band_db against the target's, under the target's floor
                     double powers[64 * bandCount], gB[64 * bandCount];
                     w.bandPowers(w.frame.data(), powers, true);
@@ -1348,6 +1465,7 @@ public:
             for (auto* v : {&T.power, &T.mean, &T.gatedPower, &T.levelDb})
                 v->resize(static_cast<size_t>(nch));
             T.mel.resize(static_cast<size_t>(nch) * mels * static_cast<size_t>(w.mel.frames));
+            T.amount.resize(r_.amount > 0 ? static_cast<size_t>(nch) : 0);
             if (r_.bands > 0) {
                 T.bands.resize(static_cast<size_t>(nch * w.bands.frames * bandCount));
                 T.floor.resize(static_cast<size_t>(nch));
@@ -1370,6 +1488,11 @@ public:
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = yc[t];
                 w.logMel(w.frame.data(), T.mel.data() + u * mels * static_cast<size_t>(w.mel.frames), false);
+                if (r_.amount > 0) {
+                    const float* x = pool.input.data() + (y - pool.target.data()) + c * chunk;
+                    std::copy_n(x, chunk, w.input.begin());
+                    w.amount(w.input.data(), w.frame.data(), T.amount[u], nullptr, nullptr, nullptr);
+                }
                 if (r_.bands > 0) {
                     double* bands = T.bands.data() + u * static_cast<size_t>(w.bands.frames * bandCount);
                     T.floor[u] = w.bandPowers(w.frame.data(), bands, false) * 1e-7;
@@ -1379,6 +1502,16 @@ public:
             }
         });
         const int R = P * nch;
+        double frames = 0, kurt = 0, on = 0;
+        for (const auto& T : b.targets)
+            for (const Amount& a : T.amount) {
+                frames += std::accumulate(a.w, a.w + amountFrames, 0.0);
+                kurt += std::accumulate(a.w + 1, a.w + 1 + kurtFrames, 0.0);
+                on += 4 * a.on;
+            }
+        b.amountScale[0] = r_.amount / std::max(frames, 1.0);
+        b.amountScale[1] = r_.amount / std::max(kurt, 1.0);
+        b.amountScale[2] = r_.amount / std::max(on, 1.0);
         double e = 0;
         for (const auto& T : b.targets)
             for (const double pw : T.power)
