@@ -217,9 +217,9 @@ LEAN_STATUS_RAM static void put_status(uint8_t *p, int reset)
     w[LEAN_ST_REC] = looper.rec;
     w[LEAN_ST_CAP] = looper.cap;
     w[LEAN_ST_TUNER] = tuner_on ? (uint32_t)(tuner.hz * 1000.0f) : 0u;
-    rig_status(w);
     gp5_yield();
     gp5_hold();                                     /* the peaks and worsts read and reset with no block between */
+    rig_status(w);
     w[LEAN_ST_IN_PEAK] = (uint32_t)(in_peak * 1e6f);
     w[LEAN_ST_OUT_PEAK] = (uint32_t)(out_peak * 1e6f);
     w[LEAN_ST_LOOPER_LAST] = looper_last;

@@ -287,7 +287,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
             else if (at - LEAN_BLOB_HEADER < room) dst[at - LEAN_BLOB_HEADER] = p[12 + i];
         }
         s->received = at;
-    } else if (cmd == LEAN_CMD_BLOB_END) {
+    } else if (cmd == LEAN_CMD_BLOB_END && !s->ready) {   /* a repeated END would check a slot that plays */
         gp5_yield();
         int ready = s->received == s->bytes && blob_check(s, arena);
         gp5_hold();                                 /* ready last: the block may run the slot from here */
