@@ -96,7 +96,7 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -203,7 +203,7 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -451,7 +451,7 @@
     {
       "id": "V3A",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "powerAmp": "1",
         "tol": "30% gauss3"
       },
@@ -1597,7 +1597,7 @@
     {
       "id": "Brilliant V",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "label": "V1B",
         "tol": "30% gauss3"
       },

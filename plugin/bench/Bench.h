@@ -161,6 +161,7 @@ struct WavOptions {
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
     juce::String seriesPath, expectPath;
+    juce::MidiBuffer notes;
 };
 
 int runWav(const juce::File& file, const WavOptions& options);

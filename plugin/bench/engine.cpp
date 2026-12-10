@@ -592,8 +592,46 @@ bool checkExternalImpedanceDefaults() {
     return true;
 }
 
+// An instrument has no audio input to compare, so it plays one held note in Accurate instead.
+int auditInstrument(const juce::File& file) {
+    std::printf("LiveWDF plugin audit  instrument  fs=%.0f Hz  circuit=%s\n", kSampleRate, file.getFileName().toRawUTF8());
+    constexpr int blockSize = 128, noteOff = static_cast<int>(kSampleRate * 0.75);
+    livewdf::LiveWDFPluginProcessor processor;
+    selectMode(processor, BenchMode::Accurate);
+    processor.prepareToPlay(kSampleRate, blockSize);
+    if (!processor.loadCircuitFromFile(file)) {
+        std::printf("  load failed: %s\n", processor.lastError().c_str());
+        return 1;
+    }
+    juce::AudioBuffer<float> block(2, blockSize);
+    juce::MidiBuffer midi;
+    double peak = 0.0;
+    bool finite = true;
+    for (int start = 0; start < static_cast<int>(kSampleRate); start += blockSize) {
+        block.clear();
+        midi.clear();
+        if (start == 0)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+        if (start <= noteOff && noteOff < start + blockSize)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60), noteOff - start);
+        processor.processBlock(block, midi);
+        for (int i = 0; i < blockSize; ++i) {
+            finite = finite && std::isfinite(block.getSample(0, i));
+            peak = std::max(peak, std::abs(static_cast<double>(block.getSample(0, i))));
+        }
+    }
+    const long long rejects = processor.engineWork()[1];
+    const bool pass = finite && rejects == 0 && peak > 1e-4 && peak < 4.0;
+    std::printf("  note 60 held 0.75 s of 1 s: peak %.6f  rejects %lld  finite %s  %s\n", peak, rejects,
+                finite ? "yes" : "no", pass ? "PASS" : "FAIL");
+    return pass ? 0 : 1;
+}
 
 int runAudit(const juce::File& file) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error) && doc.instrument)
+        return auditInstrument(file);
     if (!checkPhysicalRouting()) {
         std::fprintf(stderr, "Physical voltage routing failed at 50%% wet/dry\n");
         return 1;

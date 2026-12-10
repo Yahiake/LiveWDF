@@ -95,7 +95,7 @@
       "id": "V1A",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "model": "7025",
+        "model": "12AX7",
         "section": "preamp",
         "tol": "30% gauss3"
       },
@@ -153,7 +153,7 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -379,7 +379,7 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "label": "Idle channel",
-        "model": "7025",
+        "model": "12AX7",
         "section": "preamp",
         "tol": "30% gauss3"
       },
@@ -496,7 +496,7 @@
     {
       "id": "V4B",
       "properties": {
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -606,7 +606,7 @@
       "id": "V4A",
       "properties": {
         "label": "Reverb return idle",
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -1434,7 +1434,7 @@
       "id": "V2A",
       "properties": {
         "enabledBy": "CHANNEL",
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",
@@ -1680,7 +1680,7 @@
       "id": "V2B",
       "properties": {
         "enabledBy": "CHANNEL",
-        "model": "7025",
+        "model": "12AX7",
         "tol": "30% gauss3"
       },
       "type": "triode",

@@ -30,7 +30,7 @@ TEST_CASE("Small-signal pentodes match their published bias references", "[pento
 }
 
 TEST_CASE("Koren Pentode analytical Jacobian matches numerical finite differences", "[pentode][jacobian]") {
-    const wdf::Pentode& el34 = wdf::kKorenEL34;
+    const wdf::Pentode el34 = wdf::Pentode::makeKoren(wdf::KorenPentode::el34());
     const double vgk = -12.0;
     const double vsk = 250.0;
     const double vpk = 250.0;
@@ -89,7 +89,7 @@ TEST_CASE("Single-ended EL34 Koren power stage solves DC operating point accurat
         "R_k k 0 250.0\n"
         "C_k k 0 47u\n"
         "XP1 plate screen in k EL34\n");
-    c.pent[0].model = wdf::kKorenEL34;
+    c.pent[0].model = wdf::Pentode::makeKoren(wdf::KorenPentode::el34());
 
     REQUIRE(c.pent.size() == 1);
     REQUIRE(c.pent[0].name == "XP1");

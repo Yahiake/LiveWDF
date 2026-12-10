@@ -3,7 +3,8 @@
 // then the seconds from the clip's first note to the app's (-1 for none), exact-zero gaps, clicks and the side level against the mid (dB).
 // A .wav is 16-bit PCM at any rate, a .f32 raw floats at the server's rate; the clip is resampled linearly.
 // LIVE_DI_NAME names our client ("system" stands in for a sound card), LIVE_DI_SECONDS shortens the clip and
-// LIVE_DI_STEREO plays the other inputs a quarter second late, so a stereo app's sides differ.
+// LIVE_DI_STEREO plays the other inputs a quarter second late, so a stereo app's sides differ, and LIVE_DI_NO_INPUT records
+// an instrument, which has none.
 #include <jack/jack.h>
 #include <math.h>
 #include <stdatomic.h>
@@ -75,7 +76,7 @@ int main(int argc, char **argv) {
     jack_set_xrun_callback(c, xrun, NULL);
     jack_activate(c);
     const char *ins[9], *outs[9];
-    for (int tries = 0; !(ports(c, argv[1], JackPortIsInput, ins) && ports(c, argv[1], JackPortIsOutput, outs)); ++tries, usleep(100000))
+    for (int tries = 0; !((ports(c, argv[1], JackPortIsInput, ins) || getenv("LIVE_DI_NO_INPUT")) && ports(c, argv[1], JackPortIsOutput, outs)); ++tries, usleep(100000))
         if (tries == 300) return fprintf(stderr, "live_di: no app with audio ports\n"), 1;
     const double wait = argc > 4 ? atof(argv[4]) : .5;
     lead = -rate * step * wait;  // silence first, so the app is settled and the connections are in place

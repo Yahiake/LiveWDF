@@ -155,6 +155,10 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         dest.write(reinterpret_cast<const char*>(wet.getReadPointer(channel)), frames * sizeof(float));
     }
     dest.close();
+    long long capped = processor.cappedSamples();
+    for (const auto& [index, slotFile] : slots)
+        capped += processor.slot(index).cappedSamples();
+    std::fprintf(stderr, "work cap: %lld samples\n", capped);
     if (forcedFallback) {
         const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
         std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n",

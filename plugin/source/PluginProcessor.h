@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_dsp/juce_dsp.h>
 #include "wdf/Engine.h"
 #include "dsp/HalfBandOversampler.h"
@@ -18,6 +19,7 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "format/LiveWDFFile.h"
+#include "format/MidiCv.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
 #include "format/Unit.h"
@@ -37,6 +39,32 @@
 namespace livewdf {
 namespace litefit { struct PoolWorker; }
 
+/// The standalone's MIDI inputs and computer keyboard, played at the start of the next block: no wait for a block's
+/// worth of spreading as JUCE's MidiMessageCollector does. One single-producer queue per source.
+struct LiveMidi final : juce::MidiInputCallback {
+    struct Fifo {
+        struct Event { juce::uint8 bytes[3], size; };
+        juce::AbstractFifo fifo{512};
+        std::array<Event, 512> events{};
+        void push(const juce::MidiMessage& message) noexcept {
+            if (message.getRawDataSize() <= 3)
+                fifo.write(1).forEach([&](int i) {
+                    auto& event = events[static_cast<size_t>(i)];
+                    event.size = static_cast<juce::uint8>(message.getRawDataSize());
+                    std::copy_n(message.getRawData(), event.size, event.bytes);
+                });
+        }
+        void playAtStart(juce::MidiBuffer& buffer) noexcept {
+            fifo.read(fifo.getNumReady()).forEach([&](int i) {
+                const auto& event = events[static_cast<size_t>(i)];
+                buffer.addEvent(event.bytes, event.size, 0);
+            });
+        }
+    };
+    Fifo inputs, keys;
+    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override { inputs.push(message); }
+};
+
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
     enum class AmpSection { preamp, powerAmp, both };
@@ -52,6 +80,13 @@ public:
             aborts += engine ? engine->abortCount() : 0;
         return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
                 helperCuts_, liteChainBlocks_};
+    }
+    /// Samples this circuit played past its block's work cap, read between callbacks.
+    long long cappedSamples() const noexcept {
+        long long capped = 0;
+        for (const auto* engine : {leftEngine_.get(), rightBusy_ ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+            capped += engine ? engine->cappedCount() : 0;
+        return capped;
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
     /// Where the amp's last block spent its time past the cutoff, ns; offCpu only with LIVEWDF_DIAG_CUTOFF. Read between callbacks.
@@ -188,7 +223,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "LiveWDF"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return chain::synth; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override;
@@ -228,7 +263,13 @@ public:
     void selectQuickRig(int index);
     void assignQuickRig(int index, const juce::File& file);
     std::function<bool()> rigPresetLoad(const juce::File& file) {
-        return [this, file] { const auto preset = juce::parseXML(file); return preset != nullptr && loadRigPreset(*preset); };
+        return [this, file] {
+            const auto preset = juce::parseXML(file);
+            // Kept in the state, so a session reopens with the preset's name.
+            if (preset != nullptr)
+                preset->setAttribute("preset", file.getFileNameWithoutExtension());
+            return preset != nullptr && loadRigPreset(*preset);
+        };
     }
     /// Runs a load on a worker so only its install touches the message thread; `done` gets the result there. A newer
     /// request replaces one still waiting. Message thread only, and the timers skip their work while a load runs.
@@ -351,6 +392,7 @@ public:
     void setTunerOpen(bool open) noexcept { tunerOpen_.store(open, std::memory_order_relaxed); }
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
+    LiveMidi liveMidi;
     std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
     bool timedFallback_ = true; // an offline or unpaced render turns it off so no wall-clock limit decides what it hears
     bool waitsForTails() const noexcept { return isNonRealtime() || !(host_ ? host_ : this)->timedFallback_; }
@@ -387,6 +429,7 @@ private:
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
+    friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
@@ -436,6 +479,13 @@ private:
     std::atomic<std::uint32_t> feeds_{0};
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
+    wdf::MidiCv midiCv_;
+    // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
+    struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
+    std::array<HeldMidi, 512> heldMidi_{};
+    size_t heldMidiCount_ = 0;
+    // LIVEWDF_SMOKE_NOTE: the smoke test has no MIDI device on Linux, so each loaded instrument holds middle C.
+    bool smokeNote_ = false;
     // This chunk's cable audio per input jack, from where this slot is in the block.
     std::array<const float*, kJacks> feed_{};
     int blockAt_ = 0;
@@ -865,6 +915,11 @@ private:
             secondEngine;
     };
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
+    void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
+                       int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
+    void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
+    void publishProbes(const OutputSample& last, int outIdx) noexcept;
     void waitRight() noexcept {
         if (std::exchange(rightBusy_, false)) {
             rightWorker_.join();
@@ -997,6 +1052,23 @@ private:
     int samplesPerBlock_ = 512;
 
     bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters, bool readyBeforeSwap = false);
+    // The Lites a load plays and keeps loaded, with their knobs, for the section the player chose.
+    struct LiteChoice {
+        std::unique_ptr<SectionModel> light;
+        std::unique_ptr<SuperSimplePowerAmp> preamp;
+        std::unique_ptr<TremoloLite> tremolo;
+        const wdf::ProfileSection* lightSection;
+        std::vector<wdf::ProfileSection>::const_iterator preampSection;
+        std::string lightJson;
+        bool device, fitted, lightLoaded, profileLoaded, profileAvailable, profileActive;
+        std::vector<std::pair<int, float>> profileControlDefaults;
+        std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
+        bool beforeExactPower, standIn, preampLoaded, preampLight;
+    };
+    LiteChoice chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
+                           std::vector<wdf::ProfileSection>::const_iterator tremoloSection,
+                           const std::vector<wdf::LiveControlGroup>& groups, AmpSection section, bool hasPowerAmp,
+                           bool initializePotParameters);
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;

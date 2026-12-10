@@ -518,6 +518,41 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
     return full > 3. && std::abs(lite - full) < 2.;
 }
 
+// A note-off in a block that misses the engine lock still closes the gate: the next block plays it.
+bool checkHeldMidi(const juce::File& voice) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(voice))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    double held = 0., released = 0.;
+    for (int b = 0; b < 500; ++b) {
+        juce::MidiBuffer midi;
+        if (b == 10)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+        if (b == 200)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60), 64);
+        std::atomic<bool> busy{false}, done{false};
+        std::thread loader;
+        if (b == 200)
+            loader = std::thread([&] { const std::lock_guard lock(processor.engineMutex_); busy = true; while (!done) std::this_thread::yield(); });
+        while (b == 200 && !busy)
+            std::this_thread::yield();
+        block.clear();
+        processor.processBlock(block, midi);
+        done = true;
+        if (loader.joinable())
+            loader.join();
+        const double level = block.getRMSLevel(0, 0, 128);
+        held += b >= 150 && b < 200 ? level : 0.;
+        released += b >= 450 ? level : 0.;
+    }
+    std::printf("held %.1f dB, released %.1f dB\n", 20. * std::log10(held / 50. + 1e-20), 20. * std::log10(released / 50. + 1e-20));
+    return released < .1 * held;
+}
+
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
 // trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
 bool checkKeyedGate(const juce::File& file) {
@@ -832,19 +867,21 @@ static bool checkDeviceLite(const juce::File& pedalFile) {
         processor.getAPVTS().getParameter(pedal.potParameterId(0))->setValueNotifyingHost(gain);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
-        float level = 0.f;
+        if (choice == 0.f && !livewdf::waitForBenchmarkPlan(pedal, block, midi, true, false))
+            return -200.f;
+        double power = 0.;
         for (int at = 0; at < 80 * 128; at += 128) {
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .1f * std::sin(juce::MathConstants<float>::twoPi * 1000.f * static_cast<float>(at + i) / static_cast<float>(kSampleRate)));
             pedal.processBlock(block, midi);
-            level = block.getRMSLevel(0, 0, 128);
+            power += at < 40 * 128 ? 0. : std::pow(block.getRMSLevel(0, 0, 128), 2) / 40.;
         }
-        return juce::Decibels::gainToDecibels(level, -200.f);
+        return juce::Decibels::gainToDecibels(static_cast<float>(std::sqrt(power)), -200.f);
     };
-    const float liteHigh = play(1.f, 1.f), liteLow = play(1.f, 0.f), full = play(0.f, 1.f);
-    std::printf("lite gain 1: %.1f dB, lite gain 0: %.1f dB, full gain 1: %.1f dB\n", liteHigh, liteLow, full);
-    return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f;
+    const float liteHigh = play(1.f, 1.f), liteLow = play(1.f, 0.f), full = play(0.f, 1.f), fullLow = play(0.f, 0.f);
+    std::printf("lite gain 1: %.1f dB, lite gain 0: %.1f dB, full gain 1: %.1f dB, full gain 0: %.1f dB\n", liteHigh, liteLow, full, fullLow);
+    return std::abs(liteHigh - liteLow - 24.f) < 1.f && full - liteHigh > 20.f && full - fullLow > 20.f;
 }
 
 // A drive pedal's Lite, fitted at 48 kHz, plays quiet tones at 44.1 kHz as loud as at 48 kHz.
@@ -1939,6 +1976,7 @@ const BenchCommand commands[] = {
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
+    {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},

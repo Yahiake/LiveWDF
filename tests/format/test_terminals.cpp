@@ -186,8 +186,9 @@ TEST_CASE("Manual Preview pad is optional, bounded and independent of automatic 
         CHECK(loaded.previewPadDb == db);
         CHECK_FALSE(loaded.allowPreviewInputPad);
     }
+    const auto unpadded = terminalDocument().toJson();
     for (const std::string value : {"0", "-1", "25", "\"12\""}) {
-        REQUIRE(wdf::LiveWDFDocument::fromJson("{\"version\":3,\"previewPadDb\":" + value + "}", loaded, error));
+        REQUIRE(wdf::LiveWDFDocument::fromJson("{\"previewPadDb\":" + value + "," + unpadded.substr(1), loaded, error));
         CHECK(loaded.previewPadDb == 0.);
     }
     doc.previewPadDb = std::numeric_limits<double>::infinity();

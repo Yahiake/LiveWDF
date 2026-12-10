@@ -12,11 +12,16 @@
 #ifndef LIVEWDF_RIG
 #define LIVEWDF_RIG 0
 #endif
+#ifndef LIVEWDF_SYNTH
+#define LIVEWDF_SYNTH 0
+#endif
 
 namespace livewdf::chain {
 
 /// LiveWDF Rig plays the whole chain; LiveWDF plays the amp slot alone.
 inline constexpr bool rig = LIVEWDF_RIG;
+/// LiveWDF Synth takes MIDI and plays instruments.
+inline constexpr bool synth = LIVEWDF_SYNTH;
 
 /// A factory circuit a slot offers, with its p99.9 cost per 128-sample block at 48 kHz in Preview at recorded level past
 /// the first two seconds; an amp's is its preamp, which is what it costs on Light, and powerUs is what Full adds, at its
@@ -59,6 +64,7 @@ inline constexpr Option compressors[] = {
     {"Teletronix-LA-2A", 2272, 0, 895},
     {"ADR-Compex-F760X-RS", 1246, 0, 219},
     {"UREI-1176LN-Rev-D", 6661, 0, 535},
+    {"Lindell-7X-500-VIN", 7950},
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
     {"UREI-LA-3A", 7421, 0, 766},
 };
@@ -171,6 +177,8 @@ inline constexpr Option eqs[] = {
     {"Trident A-Range 1038 Four-Band EQ ED3001", 407, 0, 61},
     {"SSL 4000 E 82E242 Black EQ", 540},
     {"API 560 Graphic EQ Gyrator Model", 675, 0, 104},
+    {"Motown Graphic EQ", 680},
+    {"Drawmer-MQ-2", 1670},
     {"Pultec MEQ-5 Mid-Range Equalizer", 801, 0, 52},
     {"Neve 1081 Gold Label Equalizer", 748, 0, 75},
     {"API 550A Proportional-Q Circuit Model", 869},
