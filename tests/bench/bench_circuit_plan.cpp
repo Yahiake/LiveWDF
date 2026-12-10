@@ -96,7 +96,6 @@ void run(const std::string& name, bool screen) {
         candidate.prepareCircuitPlan();
     }
     candidate.useCircuitPlan(true);
-    const bool drive = candidate.hasLinearDrivePlan();
     std::array<wdf::Engine*, 2> engines{&reference, &candidate};
     std::array<Times, 2> times;
     std::array<long long, 2> rejects{};
@@ -156,8 +155,8 @@ void run(const std::string& name, bool screen) {
     }
     for (auto& side : times)
         std::sort(side.ms.begin(), side.ms.end());
-    std::printf("%s | %s | %d | %.4f %.4f | %.4f %.4f | %zu %zu | %lld/%lld | %lld %lld %d | %.7g %.7g %.7g | %lld/%lld\n",
-                name.c_str(), policy, int(drive), times[0].quantile(.5), times[1].quantile(.5),
+    std::printf("%s | %s | %.4f %.4f | %.4f %.4f | %zu %zu | %lld/%lld | %lld %lld %d | %.7g %.7g %.7g | %lld/%lld\n",
+                name.c_str(), policy, times[0].quantile(.5), times[1].quantile(.5),
                 times[0].quantile(.99), times[1].quantile(.99), times[0].missed(), times[1].missed(),
                 candidate.circuitPlanHits() - hits, candidate.circuitPlanAttempts() - attempts,
                 reference.stateRejectCount() - rejects[0], candidate.stateRejectCount() - rejects[1],
@@ -175,7 +174,7 @@ int main(int argc, char** argv) {
     std::puts("Wall clock time (engine only)");
 #endif
     std::puts("48 kHz mono 1x | 128 frames | 375 paired blocks | times in ms, reference then compiled");
-    std::puts("fixture | policy | drive plan | median | p99 | missed | root hits/attempts | rejected reference/compiled/mismatched | peak error / RMS error / reference peak (V) | affine hits/attempts");
+    std::puts("fixture | policy | median | p99 | missed | root hits/attempts | rejected reference/compiled/mismatched | peak error / RMS error / reference peak (V) | affine hits/attempts");
     try {
         const bool screen = argc > 1 && std::string(argv[1]) == "--screen";
         const int first = screen ? 2 : 1;

@@ -586,12 +586,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
     const bool compiled = (circuitPlanEnabled_ || exactRoute(exact::plan)) && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
-    if (compiled && !driveCoefficients_.empty() && applyCompiledDrive(sourceValues, sourceCount)) {
-        tock(prof_.offsets);
-    } else {
-        assembleDrive();
-        tock(prof_.offsets);
-    }
+    assembleDrive();
+    tock(prof_.offsets);
     openCircuitVoltages(adjustedTransfer);
     double* LIVEWDF_RESTRICT vOcData = vOc_.data();
     tock(prof_.network);
