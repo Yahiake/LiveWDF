@@ -614,20 +614,6 @@ protected:
             ctrlResValues_.data(), rootDevices_.data(), K_);
     }
 
-    /// One general JFET in scalar closed form / bracketed reference.
-    void solveJfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveJfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, jfetFallbacks_, jfetSolveFailed_);
-    }
-
-    /// One general n-channel MOSFET in scalar closed form / bracketed reference.
-    void solveMosfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveMosfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, mosfetFallbacks_, mosfetSolveFailed_);
-    }
-
     /// One operational amplifier stage in Harold Black negative feedback closed form.
     void solveOpAmpGroup(int g, int s, bool relaxed = false, int b = 0) {
         solver::RootClosedForms::solveOpAmpGroup(

@@ -420,7 +420,6 @@ public:
     using NewtonBlock = wdf::NewtonBlock;
     using RuntimePartition = wdf::RuntimePartition;
     using BlockView = wdf::BlockView;
-    static DeviceKind deviceKind(RootKind kind) noexcept { return wdf::deviceKind(kind); }
 
     void updatePortLimits() {
         if (K_ <= 0) return;
@@ -694,7 +693,7 @@ protected:
         junctionLimiters_.clear();
         gridJunctionLimiters_.clear();
         for (const auto& dev : rootLayout_.devices) {
-            rootDevices_.push_back({deviceKind(dev.kind), dev.portBase, dev.numPorts,
+            rootDevices_.push_back({dev.kind, dev.portBase, dev.numPorts,
                                     dev.activeRowBase, dev.numActiveRows,
                                     static_cast<size_t>(dev.compIndex)});
             switch (dev.kind) {

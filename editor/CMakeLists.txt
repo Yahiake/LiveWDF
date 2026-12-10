@@ -66,6 +66,7 @@ set(LIVEWDF_EDITOR_CORE_SOURCES
     gui/DevicePicture.cpp
     gui/DevicePicture.h
     gui/AboutDialog.h
+    gui/ModalCard.h
     gui/PluginLayoutDialog.cpp
     gui/PluginLayoutDialog.h
     gui/glow/Glow.cpp

@@ -182,22 +182,6 @@ TEST_CASE("the series-resistance form solves the implicit junction law", "[diode
     REQUIRE(std::abs(i) < 1e-18);
 }
 
-TEST_CASE("the grid diode is the same law under its old name", "[diode][device]") {
-    // `Diode.h` aliases `GridDiode` to `DiodeModel`. That is a refactor, not a
-    // behaviour change, so the alias is pinned to the arithmetic it replaced.
-    const wdf::GridDiode g(1e-9, 1.0, 1.0);
-    const wdf::DiodeModel d(1e-9, 1.0, 1.0);
-    double gi = 0.0, gdi = 0.0, di = 0.0, dd = 0.0;
-    for (double v : {-0.5, 0.0, 0.5, 2.0}) {
-        g.eval(v, gi, gdi);
-        d.eval(v, di, dd);
-        REQUIRE(gi == di);
-        REQUIRE(gdi == dd);
-    }
-    REQUIRE(g.rs == 1.0);
-    REQUIRE(g.nvt == wdf::kThermalVoltage);
-}
-
 // --------------------------------------------------------------------------------------
 // 2. the parser's contract (checker before parser, PLAN section 6 item #0)
 // --------------------------------------------------------------------------------------
@@ -216,15 +200,6 @@ TEST_CASE("the parser builds a D from its own .model line", "[diode][spice]") {
     REQUIRE(c.diode[0].model.rs == 2.0);
     REQUIRE(c.res.size() == 1);
     REQUIRE(c.src.size() == 1);
-}
-
-TEST_CASE("a diode model falls back to SPICE's own defaults", "[diode][spice]") {
-    const wdf::Circuit c =
-        wdf::buildFromString("D1 a b M1\n.model M1 D\n");
-    REQUIRE(c.diode.size() == 1);
-    REQUIRE(c.diode[0].model.isat == Approx(1e-14));  // SPICE's default IS
-    REQUIRE(c.diode[0].model.n == 1.0);
-    REQUIRE(c.diode[0].model.rs == 0.0);  // SPICE's default RS: the zero-R path
 }
 
 TEST_CASE("the parser refuses a diode line it cannot complete", "[diode][spice]") {

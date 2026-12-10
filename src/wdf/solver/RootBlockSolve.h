@@ -1134,13 +1134,13 @@ public:
                 ctx.ctrlResValues.data(), ctx.rootDevices.data(), ctx.K);
             break;
         case DeviceKind::Jfet:
-            RootClosedForms::solveJfetGroup(
+            RootClosedForms::solveFetGroup<&Compiled::jfet>(
                 g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
                 ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetFallbacks,
                 ctx.jfetSolveFailed);
             break;
         case DeviceKind::Mosfet:
-            RootClosedForms::solveMosfetGroup(
+            RootClosedForms::solveFetGroup<&Compiled::mosfet>(
                 g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
                 ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetFallbacks,
                 ctx.mosfetSolveFailed);
@@ -1620,12 +1620,12 @@ public:
                     ctx.ctrlResValues.data(), ctx.rootDevices.data(), ctx.K);
                 break;
             case DeviceKind::Jfet:
-                RootClosedForms::solveJfetGroup(
+                RootClosedForms::solveFetGroup<&Compiled::jfet>(
                     g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
                     ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetFallbacks, ctx.jfetSolveFailed);
                 break;
             case DeviceKind::Mosfet:
-                RootClosedForms::solveMosfetGroup(
+                RootClosedForms::solveFetGroup<&Compiled::mosfet>(
                     g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
                     ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetFallbacks, ctx.mosfetSolveFailed);
                 break;

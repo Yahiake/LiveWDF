@@ -2011,10 +2011,11 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 #endif
     using Clock = std::chrono::steady_clock;
     const auto log = [&](const std::string& line) { if (logLine) logLine(line); };
-    const Recipe r = recipe(kind);
+    Recipe r = recipe(kind);
     const auto began = Clock::now();
     auto stageBegan = began;
     const Setting plan = setting(kind);
+    r.curvePoints = plan.points ? plan.points : r.curvePoints;
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
     const auto report = [&](const char* stage, double units) {
@@ -2105,6 +2106,13 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             if (kfirKnobs.empty())
                 kfirKnobs.push_back(0);
         }
+        shape = plan.layers.empty() ? shape : plan.layers;
+        if (shape.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
+            || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })) {
+            result.message = "the setting's layers or points are out of range";
+            return result;
+        }
+        r.eqLayer = r.eqLayer < std::ssize(shape) && shape[static_cast<size_t>(std::max(r.eqLayer, 0))] == "biquad" ? r.eqLayer : -1;
         const auto fresh = [&](const std::vector<std::string>& layers) {
             Model m(layers, knobs, kfirKnobs, r.curvePoints, gain);
             m.knobWarp = warp;
@@ -2112,7 +2120,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             m.eqLayer = r.eqLayer < 0 ? -1 : r.eqLayer + static_cast<int>(layers.size() - shape.size());  // past the inserted rect
             return m;
         };
-        Model model = kind == Kind::power ? loadProfile(start, r.curvePoints) : fresh(shape);
+        Model model = kind == Kind::power && plan.layers.empty() ? loadProfile(start, r.curvePoints) : fresh(shape);
         if (model.knobs.size() != knobs.size()) {
             result.message = "the pool's knobs do not match the shipped profile's";
             return result;

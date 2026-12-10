@@ -40,6 +40,9 @@ Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::Prof
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
 
+// prepareLite's modulation and delay devices (LiteFitModulation.cpp)
+Result prepareModulationLite(const wdf::LiveWDFDocument& document, const std::function<void(const std::string&)>& log);
+
 // prepareLite for the bench: callTimers as above, and the fit's log
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log);

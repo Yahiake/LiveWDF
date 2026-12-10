@@ -385,7 +385,6 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
-    friend bool checkSwapUncut(const juce::File& a, const juce::File& b);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
     friend int checkHeldHelper(const juce::File& amp, const juce::File& wav);
@@ -396,7 +395,6 @@ private:
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
-    friend bool checkChainTakeover(const juce::File& amp, const juce::File& drive, const juce::File& distortion, const juce::File& loop);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
@@ -868,6 +866,12 @@ private:
     void earlyStep(double sample, double scale) noexcept;
     // Stage 1 the audio thread did not wait for: until it finishes the amp plays on one core and leaves the right engine alone.
     bool rightBusy_ = false;
+    // Which engines and Lites play a block, decided once at its start.
+    struct BlockRoute {
+        bool profileOnly, lightOnly, modulationLite, modulationPlays, rightBusy, linked, lanesShared, processStereo, twoCores,
+            secondEngine;
+    };
+    BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
     void waitRight() noexcept {
         if (std::exchange(rightBusy_, false)) {
             rightWorker_.join();

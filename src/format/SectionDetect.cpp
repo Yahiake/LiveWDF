@@ -85,7 +85,9 @@ struct Graph {
         return b;
     }
 
-    explicit Graph(const LiveWDFDocument& doc) : parts(doc.components), pins(parts.size()), links(parts.size()), timeVarying(parts.size(), false) {
+    // railPins: a net on an active part's vcc or vee pin is a supply too, even behind a small resistor and a decoupling cap the
+    // filter-node rule does not accept (the Small Clone's n6 behind R32 47 ohm); the circuit matcher's view takes it, the sections keep theirs
+    explicit Graph(const LiveWDFDocument& doc, bool railPins = false) : parts(doc.components), pins(parts.size()), links(parts.size()), timeVarying(parts.size(), false) {
         const std::string ground = doc.groundNode.empty() ? "0" : doc.groundNode;
         for (std::size_t i = 0; i < parts.size(); ++i)
             for (const auto& [pin, name] : parts[i].pins)
@@ -141,9 +143,9 @@ struct Graph {
                 supply[n] = true, grow.push(n);
         };
         for (int i = 0; i < static_cast<int>(parts.size()); ++i)
-            if (isSupply(i))
-                for (const auto& pin : pins[i])
-                    join(pin.second);
+            for (const auto& [pin, n] : pins[i])
+                if (isSupply(i) || (railPins && (pin == "vcc" || pin == "vee")))
+                    join(n);
         for (; !grow.empty(); grow.pop())
             for (const int i : on[grow.front()]) {
                 const auto& p = parts[i];
@@ -591,6 +593,15 @@ std::vector<ProfileSection> LiveWDFDocument::detectedSections() const {
     if (std::ranges::none_of(found, [](const ProfileSection& s) { return s.type == "power-amp" && !s.parts.empty(); }))
         detectEq(g, found);
     return found;
+}
+
+std::set<std::string> LiveWDFDocument::supplyNets() const {
+    const Graph g(*this, true);
+    std::set<std::string> nets;
+    for (const auto& [name, n] : g.netOf)
+        if (g.supply[n])
+            nets.insert(name);
+    return nets;
 }
 
 } // namespace wdf
