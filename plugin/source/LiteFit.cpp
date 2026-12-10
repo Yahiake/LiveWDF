@@ -59,8 +59,8 @@ constexpr int lanes = 8;  // a ymm register, two NEON registers
 constexpr int lanes = 4;
 #endif
 constexpr double sampleRate = 48000, ln10 = 2.302585092994046, pi = 3.14159265358979323846;
-enum Mode { biquad, clip, kfir, fir };
-constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
+enum Mode { biquad, clip, kfir, fir, rect };
+constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir", "rect"};
 constexpr double sectionLo[] = {20, 40, 150, 150, 150}, sectionHi[] = {120, 1200, 6000, 20000, 20000};
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
 constexpr int sectionKind[] = {0, 1, 2, 2, 2};
@@ -238,9 +238,19 @@ Shared derive(const Model& m, const Recipe& r) {
         const double r0 = th(at.out), rc = std::clamp(r0, std::log(1e-3), std::log(1e3));
         s.og[l] = std::exp(rc); s.dog[l] = r0 == rc ? s.og[l] : 0;
         s.bg[l] = at.branch >= 0 ? th(at.branch) : 1;
+        double *p = s.p[l], *d = s.dp[l];
+        if (m.pattern[static_cast<size_t>(l)] == rect) {  // gp, gn, tp, tn, knee width, leak, then k(-tp), k(-tn)
+            const auto ex = [&](int i, double lo, double hi, double& slope) {
+                const double v = std::exp(std::clamp(th(at.rect + i), lo, hi));
+                slope = std::clamp(th(at.rect + i), lo, hi) == th(at.rect + i) ? v : 0;
+                return v;
+            };
+            p[0] = ex(0, -12, 6, d[0]); p[1] = ex(1, -12, 6, d[1]); p[4] = ex(4, -9, 2, d[4]);
+            p[2] = th(at.rect + 2) * p[4]; p[3] = th(at.rect + 3) * p[4]; p[5] = th(at.rect + 5);
+            p[6] = .5 * (std::hypot(p[2], p[4]) - p[2]); p[7] = .5 * (std::hypot(p[3], p[4]) - p[3]);
+        }
         if (m.pattern[static_cast<size_t>(l)] != clip)
             continue;
-        double *p = s.p[l], *d = s.dp[l];
         const double ri = th(at.in), ric = std::clamp(ri, std::log(.1), std::log(64.0));
         p[0] = std::exp(ric); d[0] = ri == ric ? p[0] : 0;
         const double ob = sigmoid(th(at.over));
@@ -735,6 +745,40 @@ struct Pack {
         }
     }
 
+    // rect: gp k(x - tp) + gn k(-x - tn) + leak x, k(u) = (u + sqrt(u^2 + w^2)) / 2, zero at rest
+    LITEFIT_HOT void rectForward(int l, std::vector<float>& out) {
+        const double* p = s.p[l];
+        const double w2 = p[4] * p[4];
+        for (int t = 0; t < N; t++) {
+            const V x = load(at(w.s[l][0], t)), up = x - p[2], un = -x - p[3];
+            const V y = p[0] * (.5 * (up + root(up * up + w2)) - p[6]) + p[1] * (.5 * (un + root(un * un + w2)) - p[7]) + p[5] * x;
+            store(at(out, t), y * s.og[l]);
+        }
+    }
+    LITEFIT_HOT void rectBackward(int l) {
+        const double* p = s.p[l];
+        const double knee = p[4], w2 = knee * knee, r0p = std::hypot(p[2], knee), r0n = std::hypot(p[3], knee);
+        V acc[6], gog;
+        for (int t = from; t < N; t++) {
+            const V x = load(at(w.s[l][0], t)), up = x - p[2], un = -x - p[3], rp = root(up * up + w2), rn = root(un * un + w2);
+            const V kp = .5 * (up + rp) - p[6], kn = .5 * (un + rn) - p[7], sp = .5 * (1.0 + up / rp), sn = .5 * (1.0 + un / rn);
+            const V go = load(at(w.g, t)), gy = go * s.og[l];
+            gog += go * (p[0] * kp + p[1] * kn + p[5] * x);
+            acc[0] += gy * kp;
+            acc[1] += gy * kn;
+            acc[2] += gy * (p[0] * (.5 * (1 - p[2] / r0p) - sp));
+            acc[3] += gy * (p[1] * (.5 * (1 - p[3] / r0n) - sn));
+            acc[4] += gy * (.5 * knee) * (p[0] * (1.0 / rp - 1 / r0p) + p[1] * (1.0 / rn - 1 / r0n));
+            acc[5] += gy * x;
+            store(at(w.g, t), gy * (p[0] * sp - p[1] * sn + p[5]));
+        }
+        for (int i = 0; i < lanes; i++) {
+            ln[i].gog[l] += gog.a[i];
+            for (int j = 0; j < 6; j++)
+                ln[i].gp[l][j] += acc[j].a[i];
+        }
+    }
+
     LITEFIT_HOT void biquadBackward(int l, bool needInputGradient) {
         {
             const V sc = scale(l);
@@ -1037,7 +1081,7 @@ struct Pack {
         for (int l = 0; l < s.L; l++) {
             auto& out = l + 1 < s.L ? w.s[l + 1][0] : w.out;
             const int mode = s.m->pattern[static_cast<size_t>(l)];
-            mode == biquad ? biquadForward(l, out) : mode == clip ? clipForward(l, out) : convForward(l, out);
+            mode == biquad ? biquadForward(l, out) : mode == clip ? clipForward(l, out) : mode == rect ? rectForward(l, out) : convForward(l, out);
         }
         const V outScale = gather([&](int i) { return ln[i].outScale; });
         for (int t = 0; t < N; t++)
@@ -1065,6 +1109,8 @@ struct Pack {
                 biquadBackward(l, l > 0);
             else if (mode == clip)
                 clipBackward(l, std::exchange(lastClip, false));
+            else if (mode == rect)
+                rectBackward(l);
             else
                 convBackward(l);
         }
@@ -1188,6 +1234,11 @@ void sharedChain(const Shared& s, Acc& acc) {
                     if ((k < signals || j == 0 || !pruned) && (j != 4 || m.biasEnv))
                         g[at.mix + j * nc + k] += gp[11 + j * nc + k] * 2 * (1 - t * t);
                 }
+        }
+        if (mode == rect) {
+            const double *gp = acc.gp[l], *d = s.dp[l], *q = m.theta.data() + at.rect;
+            g[at.rect] += gp[0] * d[0]; g[at.rect + 1] += gp[1] * d[1]; g[at.rect + 2] += gp[2] * s.p[l][4];
+            g[at.rect + 3] += gp[3] * s.p[l][4]; g[at.rect + 4] += (gp[4] + gp[2] * q[2] + gp[3] * q[3]) * d[4]; g[at.rect + 5] += gp[5];
         }
         g[at.out] += gog * s.dog[l];
         if (at.branch >= 0)
@@ -1735,6 +1786,8 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
             at.in = add(p + "input_gain_raw", {std::log(4.25)});
             at.over = add(p + "overshoot_beta_raw", {-1.2});
         }
+        if (mode == rect)  // gp, gn log; tp, tn in knee widths; knee width log; leak
+            at.rect = add(p + "rect_raw", {0.0, 0.0, .1, -.1, std::log(.01), 0.0});
         at.out = add(p + "output_gain_raw", {0.0});
         if (mode == clip)
             at.bias = add(p + "clip_bias_raw", {0.0});
@@ -1870,6 +1923,8 @@ std::string Model::profileJson(double fullScaleVolts) const {
             list(kernelSize, [&](int i) { return number(mode == fir ? th(at.taps + i) : i ? 0 : .25); }) + "]" +
             ", \"input_gain\": " + number(isClip ? s.p[l][0] : 4.25) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
+        if (mode == rect)
+            json += ", \"rect\": " + list(6, [&](int i) { return number(s.p[l][i]); });
         if (mode == biquad && nk)
             json += ", \"knob_level_db\": " + list(nk, [&](int j) { return number(20 * th(at.level + j)); });
         if (mode == kfir)
@@ -2018,14 +2073,14 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             if (kfirKnobs.empty())
                 kfirKnobs.push_back(0);
         }
-        const auto fresh = [&] {
-            Model m(shape, knobs, kfirKnobs, r.curvePoints);
+        const auto fresh = [&](const std::vector<std::string>& layers) {
+            Model m(layers, knobs, kfirKnobs, r.curvePoints);
             m.knobWarp = warp;
             m.zeroKnobs = zeroKnobs;
-            m.eqLayer = r.eqLayer;
+            m.eqLayer = r.eqLayer < 0 ? -1 : r.eqLayer + static_cast<int>(layers.size() - shape.size());  // past the inserted rect
             return m;
         };
-        Model model = kind == Kind::power ? loadProfile(start, r.curvePoints) : fresh();
+        Model model = kind == Kind::power ? loadProfile(start, r.curvePoints) : fresh(shape);
         if (model.knobs.size() != knobs.size()) {
             result.message = "the pool's knobs do not match the shipped profile's";
             return result;
@@ -2093,12 +2148,14 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 if (static_cast<int>(pieces.size()) < r.lbfgsPieces && !directPieces)
                     pieces.push_back(kept[static_cast<size_t>(i)]);
             const Batch first = directPieces ? kernel.batch(pool, pieces, 2 * chunk, chunk, true) : kernel.batch(pool, pieces, chunk, 0, false);
-            Model seeded = fresh();
-            if (directPieces) {  // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
+            const auto seed = [&](Model seeded) {
+                if (!directPieces)
+                    return seeded;
+                // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
                 seeded.tied = false;
                 const double biquads = static_cast<double>(std::count(seeded.pattern.begin(), seeded.pattern.end(), biquad));
                 double nth = 0;
-                for (size_t l = 0; l < shape.size(); l++) {
+                for (size_t l = 0; l < seeded.pattern.size(); l++) {
                     const auto& at = seeded.layer[l];
                     if (seeded.pattern[l] == biquad) {
                         for (int sec = 2; sec < sections; sec++)
@@ -2134,18 +2191,20 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 const double before = seedLoss(seeded, r, pool, linear, response, nullptr);
                 seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
                 log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, pool, linear, response, nullptr)));
-            }
+                return seeded;
+            };
             // fastfit.drive_start: every clip's drive scaled alike over a grid, the output level matched, the best kept
             double best = INFINITY;
-            for (int i = 0; i < 13; i++) {
-                Model candidate = seeded;
+            const auto drive = [&](Model& candidate, double scale) {
                 candidate.tied = !directPieces;
-                for (size_t l = 0; l < shape.size(); l++)
+                for (size_t l = 0; l < candidate.pattern.size(); l++)
                     if (candidate.pattern[l] == clip) {
-                        candidate.theta[static_cast<size_t>(candidate.layer[l].in)] += std::log(.25 * std::pow(64.0, i / 12.0));
+                        candidate.theta[static_cast<size_t>(candidate.layer[l].in)] += std::log(scale);
                         if (directPieces)  // directfit.scale_drives: the small-signal gain the seed fitted stays
-                            candidate.theta[static_cast<size_t>(candidate.layer[l].out)] -= std::log(.25 * std::pow(64.0, i / 12.0));
+                            candidate.theta[static_cast<size_t>(candidate.layer[l].out)] -= std::log(scale);
                     }
+            };
+            const auto consider = [&](Model candidate, const std::string& name) {
                 const auto out = kernel.forward(candidate, pool, pieces, chunk);
                 double pp = 0, pt = 0;
                 for (size_t j = 0; j < pieces.size(); j++) {
@@ -2158,12 +2217,40 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
                 }
                 candidate.theta[static_cast<size_t>(candidate.layer.back().out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(pt / pp, .05, 20.0));
                 const double loss = kernel.evaluate(candidate, pool, first, nullptr);
-                log("drive_start drive " + number(.25 * std::pow(64.0, i / 12.0)) + " loss " + number(loss));
+                log("drive_start " + name + " loss " + number(loss));
                 if (loss < best) {
                     best = loss;
                     model = candidate;
                 }
                 report("drive start", 2.0 * r.lbfgsPieces * chunk);
+            };
+            const Model seeded = seed(fresh(shape));
+            for (int i = 0; i < 13; i++) {
+                Model candidate = seeded;
+                drive(candidate, .25 * std::pow(64.0, i / 12.0));
+                consider(candidate, "drive " + number(.25 * std::pow(64.0, i / 12.0)));
+            }
+            if (kind == Kind::drive) {  // a full-wave rectifier stage (octave fuzz) after the first filter, the clips near-linear
+                constexpr int rectAt = 3;
+                auto withRect = shape;
+                withRect.insert(withRect.begin() + rectAt, "rect");
+                const Model rectified = seed(fresh(withRect));
+                Model front = fresh({shape.begin(), shape.begin() + rectAt});  // what the stage hears: its knee scale
+                std::copy_n(rectified.theta.begin(), front.curve, front.theta.begin());  // the same layout up to the stage, the knob curves last
+                std::copy(rectified.theta.begin() + rectified.curve, rectified.theta.end(), front.theta.begin() + front.curve);
+                const auto heard = kernel.forward(front, pool, pieces, chunk);
+                std::vector<double> levels(pieces.size());
+                for (size_t j = 0; j < pieces.size(); j++)
+                    for (int t = 0; t < chunk; t++)
+                        levels[j] += heard[j * chunk + static_cast<size_t>(t)] * heard[j * chunk + static_cast<size_t>(t)] / chunk;
+                std::nth_element(levels.begin(), levels.begin() + std::ssize(levels) / 2, levels.end());
+                for (int i = -3; i <= 2; i++) {
+                    Model candidate = rectified;
+                    drive(candidate, 1.0 / 16);
+                    const double knee = std::clamp(std::sqrt(levels[levels.size() / 2]) * std::pow(4.0, i), std::exp(-9.0), std::exp(2.0));
+                    candidate.theta[static_cast<size_t>(candidate.layer[rectAt].rect + 4)] = std::log(knee);
+                    consider(candidate, "rect knee " + number(knee));
+                }
             }
             {  // fastfit.fit polarity: the loudest quarter of the pieces, at the lag where model and target line up best
                 const auto out = kernel.forward(model, pool, pieces, chunk);
@@ -2217,7 +2304,7 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             if (directPieces)
                 log("direct fit loss on the whole pieces " + number(kernel.evaluate(model, pool, kernel.batch(pool, pieces, pool.length, skip, true), nullptr)));
             polarityCheck();
-            for (size_t l = 0; l < shape.size(); l++)
+            for (size_t l = 0; l < model.pattern.size(); l++)
                 for (size_t c = 1; model.tied && model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
                     std::copy_n(model.theta.begin() + model.layer[l].taps, kernelSize, model.theta.begin() + model.layer[l].taps + static_cast<std::ptrdiff_t>(c * kernelSize));
             model.tied = false;
