@@ -358,7 +358,8 @@
    "properties": {
     "label": "130 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -584,7 +585,8 @@
    "properties": {
     "label": "130 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -809,7 +811,9 @@
    "type": "switch_res",
    "properties": {
     "label": "130 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -866,7 +870,9 @@
    "type": "switch_res",
    "properties": {
     "label": "130 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -921,7 +927,9 @@
    "type": "switch_res",
    "properties": {
     "label": "130 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -978,7 +986,9 @@
    "type": "switch_res",
    "properties": {
     "label": "130 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -1035,7 +1045,9 @@
    "type": "switch_res",
    "properties": {
     "label": "130 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -1078,7 +1090,9 @@
    "type": "switch_res",
    "properties": {
     "label": "130 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -1710,7 +1724,8 @@
    "properties": {
     "label": "800 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -1936,7 +1951,8 @@
    "properties": {
     "label": "800 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -2161,7 +2177,9 @@
    "type": "switch_res",
    "properties": {
     "label": "800 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -2218,7 +2236,9 @@
    "type": "switch_res",
    "properties": {
     "label": "800 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -2273,7 +2293,9 @@
    "type": "switch_res",
    "properties": {
     "label": "800 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -2330,7 +2352,9 @@
    "type": "switch_res",
    "properties": {
     "label": "800 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -2387,7 +2411,9 @@
    "type": "switch_res",
    "properties": {
     "label": "800 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -2430,7 +2456,9 @@
    "type": "switch_res",
    "properties": {
     "label": "800 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -3062,7 +3090,8 @@
    "properties": {
     "label": "5 kHz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -3288,7 +3317,8 @@
    "properties": {
     "label": "5 kHz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -3513,7 +3543,9 @@
    "type": "switch_res",
    "properties": {
     "label": "5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -3570,7 +3602,9 @@
    "type": "switch_res",
    "properties": {
     "label": "5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -3625,7 +3659,9 @@
    "type": "switch_res",
    "properties": {
     "label": "5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -3682,7 +3718,9 @@
    "type": "switch_res",
    "properties": {
     "label": "5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -3737,7 +3775,9 @@
    "type": "switch_res",
    "properties": {
     "label": "5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -3780,7 +3820,9 @@
    "type": "switch_res",
    "properties": {
     "label": "5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -4662,7 +4704,8 @@
    "properties": {
     "label": "50 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -4888,7 +4931,8 @@
    "properties": {
     "label": "50 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -5113,7 +5157,9 @@
    "type": "switch_res",
    "properties": {
     "label": "50 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -5170,7 +5216,9 @@
    "type": "switch_res",
    "properties": {
     "label": "50 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -5225,7 +5273,9 @@
    "type": "switch_res",
    "properties": {
     "label": "50 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -5282,7 +5332,9 @@
    "type": "switch_res",
    "properties": {
     "label": "50 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -5339,7 +5391,9 @@
    "type": "switch_res",
    "properties": {
     "label": "50 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -5382,7 +5436,9 @@
    "type": "switch_res",
    "properties": {
     "label": "50 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -6014,7 +6070,8 @@
    "properties": {
     "label": "320 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -6240,7 +6297,8 @@
    "properties": {
     "label": "320 Hz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -6465,7 +6523,9 @@
    "type": "switch_res",
    "properties": {
     "label": "320 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -6522,7 +6582,9 @@
    "type": "switch_res",
    "properties": {
     "label": "320 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -6577,7 +6639,9 @@
    "type": "switch_res",
    "properties": {
     "label": "320 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -6634,7 +6698,9 @@
    "type": "switch_res",
    "properties": {
     "label": "320 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -6691,7 +6757,9 @@
    "type": "switch_res",
    "properties": {
     "label": "320 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -6734,7 +6802,9 @@
    "type": "switch_res",
    "properties": {
     "label": "320 Hz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -7366,7 +7436,8 @@
    "properties": {
     "label": "2 kHz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -7592,7 +7663,8 @@
    "properties": {
     "label": "2 kHz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -7817,7 +7889,9 @@
    "type": "switch_res",
    "properties": {
     "label": "2 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -7874,7 +7948,9 @@
    "type": "switch_res",
    "properties": {
     "label": "2 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -7929,7 +8005,9 @@
    "type": "switch_res",
    "properties": {
     "label": "2 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -7986,7 +8064,9 @@
    "type": "switch_res",
    "properties": {
     "label": "2 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -8043,7 +8123,9 @@
    "type": "switch_res",
    "properties": {
     "label": "2 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -8086,7 +8168,9 @@
    "type": "switch_res",
    "properties": {
     "label": "2 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -8718,7 +8802,8 @@
    "properties": {
     "label": "12.5 kHz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -8944,7 +9029,8 @@
    "properties": {
     "label": "12.5 kHz",
     "select": "0",
-    "throws": "9"
+    "throws": "9",
+    "steps": "0 dB|1 dB|2 dB|3 dB|4 dB|5 dB|6 dB|7 dB|8 dB"
    },
    "values": {},
    "visual": {
@@ -9169,7 +9255,9 @@
    "type": "switch_res",
    "properties": {
     "label": "12.5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -9226,7 +9314,9 @@
    "type": "switch_res",
    "properties": {
     "label": "12.5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -9281,7 +9371,9 @@
    "type": "switch_res",
    "properties": {
     "label": "12.5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -9338,7 +9430,9 @@
    "type": "switch_res",
    "properties": {
     "label": "12.5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -9393,7 +9487,9 @@
    "type": "switch_res",
    "properties": {
     "label": "12.5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
@@ -9436,7 +9532,9 @@
    "type": "switch_res",
    "properties": {
     "label": "12.5 kHz Cut",
-    "select": "0"
+    "select": "0",
+    "throws": "2",
+    "steps": "Boost|Cut"
    },
    "values": {},
    "visual": {
