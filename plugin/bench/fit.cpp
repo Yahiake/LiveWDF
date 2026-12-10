@@ -449,7 +449,7 @@ int liteScore(const juce::File&, int, char** argv) {
         }
         return power;
     };
-    // the ESR again after the one sign and integer lag (Full later by lag) that suit the pieces best: an offset is not a miss
+    // the ESR again after the one sign and integer lag (Full later by lag) that give the lowest median: an offset is not a miss
     constexpr int window = 128;
     double bandError = 0;
     std::vector<double> esr, playedEnergy, fullEnergy, cross;
@@ -493,26 +493,21 @@ int liteScore(const juce::File&, int, char** argv) {
         bandError += sum / static_cast<double>(a.size());
     }
     const size_t heard = esr.size(), lags = 2 * window + 1;
-    int best = 0;
-    double bestSum = 0;
-    for (size_t l = 0; l < lags; l++) {
-        double sum = 0;
-        for (size_t p = 0; p < heard; p++)
-            sum += cross[p * lags + l] / fullEnergy[p];
-        if (std::fabs(sum) > std::fabs(bestSum)) {
-            bestSum = sum;
-            best = static_cast<int>(l);
+    double aligned = INFINITY, sign = 1;
+    int lag = 0;
+    std::vector<double> at(heard);
+    for (size_t l = 0; l < lags; l++)
+        for (const double s : {1.0, -1.0}) {
+            for (size_t p = 0; p < heard; p++)
+                at[p] = (playedEnergy[p] + fullEnergy[p] - 2 * s * cross[p * lags + l]) / fullEnergy[p];
+            std::nth_element(at.begin(), at.begin() + static_cast<std::ptrdiff_t>(heard / 2), at.end());
+            if (heard && at[heard / 2] < aligned)
+                aligned = at[heard / 2], sign = s, lag = static_cast<int>(l) - window;
         }
-    }
-    const double sign = bestSum < 0 ? -1 : 1;
-    std::vector<double> aligned;
-    for (size_t p = 0; p < heard; p++)
-        aligned.push_back((playedEnergy[p] + fullEnergy[p] - 2 * sign * cross[p * lags + static_cast<size_t>(best)]) / fullEnergy[p]);
     std::nth_element(esr.begin(), esr.begin() + static_cast<std::ptrdiff_t>(heard / 2), esr.end());
-    std::nth_element(aligned.begin(), aligned.begin() + static_cast<std::ptrdiff_t>(heard / 2), aligned.end());
     std::printf("%zu of %zu pieces: mel-band error %.3f dB, median ESR %.4f, aligned ESR %.4f (sign %c, lag %d)\n", heard, P,
-                bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned[heard / 2] : 0.0,
-                sign < 0 ? '-' : '+', best - window);
+                bandError / static_cast<double>(std::max<size_t>(heard, 1)), heard ? esr[heard / 2] : 0.0, heard ? aligned : 0.0,
+                sign < 0 ? '-' : '+', lag);
     return 0;
 }
 
