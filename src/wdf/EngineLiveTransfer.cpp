@@ -13,7 +13,7 @@
 namespace wdf {
 
 bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) const noexcept {
-    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !explicitRootsAllowed_ || runtimeBlockEnabled_ ||
+    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !explicitRootsAllowed_ ||
         fineBlockSolver_ || powerSagEnabled_ ||
         setup.circuit_.res.size() != circuit_.res.size() ||
         setup.circuit_.pots.size() != circuit_.pots.size() ||
@@ -533,7 +533,7 @@ bool Engine::canInstallLiveTransferSetup(const LiveTransferSetup& setup) const n
            (!setup.planOnly_ || setup.affineRevision_ == mixedAffineRevision()) &&
            setup.linearRevision_ == linearRebuilds() &&
            setup.controlRevision_ == liveControlRevision() &&
-           explicitRootsAllowed_ && !runtimeBlockEnabled_ && !fineBlockSolver_ &&
+           explicitRootsAllowed_ && !fineBlockSolver_ &&
            !powerSagEnabled_ &&
            std::equal(opAmps_.begin(), opAmps_.end(), prepared->opAmps_.begin(),
                       prepared->opAmps_.end(), [](const auto& a, const auto& b) {
