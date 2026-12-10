@@ -372,8 +372,6 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
 // parity test's entry, keeps the reference fitter's
 std::atomic<bool> directRun{false};
 bool directFit() { return directRun.load(std::memory_order_relaxed); }
-// LIVEWDF_LITE_ENV_BLOCK=16 (experiment): the fast and slow envelopes update once per block from the block's RMS, alpha^block, held
-const int envBlock = [] { const char* v = std::getenv("LIVEWDF_LITE_ENV_BLOCK"); return v ? std::atoi(v) : 0; }();
 
 // An n-point real FFT as an n/2-point complex radix-2 one plus the split, in juce::dsp::FFT's real-only layout (re, im of
 // bins 0..n/2; the inverse reads them as a Hermitian spectrum and scales by 1/n). JUCE's fallback transforms a full n-point
@@ -835,12 +833,12 @@ struct Pack {
         for (int t = 0; t < N; t++) {
             const V x = load(at(w.x, t)), ax = root(x * x + 1e-6);
             s0 = (1 - s.la) * (x * s.lg) + s.la * s0;
-            if (!envBlock) {
+            if (!s.m->envBlock) {
                 s1 = (1 - s.fa) * ax + s.fa * s1;
                 s2 = (1 - s.sa) * ax + s.sa * s2;
-            } else if (t % envBlock == 0) {
+            } else if (t % s.m->envBlock == 0) {
                 const V m = blockRms(t);
-                const double a1 = std::pow(s.fa, envBlock), a2 = std::pow(s.sa, envBlock);
+                const double a1 = std::pow(s.fa, s.m->envBlock), a2 = std::pow(s.sa, s.m->envBlock);
                 s1 = (1 - a1) * m + a1 * s1;
                 s2 = (1 - a2) * m + a2 * s2;
             }
@@ -1123,26 +1121,26 @@ struct Pack {
     }
     LITEFIT_HOT V blockRms(int t0) const {
         V e;
-        const int n = std::min(envBlock, N - t0);
+        const int n = std::min(s.m->envBlock, N - t0);
         for (int t = t0; t < t0 + n; t++)
             e = e + load(at(w.x, t)) * load(at(w.x, t));
         return root(e * (1.0 / n) + 1e-6);
     }
     LITEFIT_HOT void controlsBackward(double gctl[4]) {
         const double al[3] = {s.la, s.fa, s.sa};
-        if (envBlock) {  // the held block envelopes: one recursion step per block, alpha^block
-            const double A[2] = {std::pow(s.fa, envBlock), std::pow(s.sa, envBlock)};
+        if (s.m->envBlock) {  // the held block envelopes: one recursion step per block, alpha^block
+            const double A[2] = {std::pow(s.fa, s.m->envBlock), std::pow(s.sa, s.m->envBlock)};
             V u[2], da[2];
-            for (int t0 = (N - 1) / envBlock * envBlock; t0 >= from; t0 -= envBlock) {
+            for (int t0 = (N - 1) / s.m->envBlock * s.m->envBlock; t0 >= from; t0 -= s.m->envBlock) {
                 const V m = blockRms(t0);
                 for (int k = 0; k < 2; k++) {
                     V g;
-                    for (int t = t0; t < std::min(t0 + envBlock, N); t++)
+                    for (int t = t0; t < std::min(t0 + s.m->envBlock, N); t++)
                         g = g + load(at(w.gc[k + 1], t));
                     u[k] = g + A[k] * u[k];
-                    da[k] = da[k] + u[k] * ((t0 ? load(at(w.c[k + 1], t0 - 1)) : V{}) - m) * (envBlock * A[k] / al[k + 1]);
+                    da[k] = da[k] + u[k] * ((t0 ? load(at(w.c[k + 1], t0 - 1)) : V{}) - m) * (s.m->envBlock * A[k] / al[k + 1]);
                     store(at(w.gc[k + 1], t0), V{});
-                    for (int t = t0 + 1; t < std::min(t0 + envBlock, N); t++)
+                    for (int t = t0 + 1; t < std::min(t0 + s.m->envBlock, N); t++)
                         store(at(w.gc[k + 1], t), V{});
                 }
             }
@@ -1458,7 +1456,7 @@ void sharedChain(const Shared& s, Acc& acc) {
             for (int j = 0; j < 5; j++)
                 for (int k = 0; k < nc; k++) {
                     const double t = std::tanh(m.theta[static_cast<size_t>(at.mix + j * nc + k)]);
-                    if ((k < signals || j == 0 || !pruned) && (j != 4 || m.biasEnv))
+                    if ((k < signals || j == 0 || !pruned) && (j != 4 || m.biasEnv) && !m.plainClip)
                         g[at.mix + j * nc + k] += gp[11 + j * nc + k] * 2 * (1 - t * t);
                 }
         }
@@ -2165,6 +2163,9 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
             m.knobWarp = warp;
             m.zeroKnobs = zeroKnobs;
             m.tapCount = plan.taps ? plan.taps : kernelSize;
+            m.envBlock = plan.envBlock;
+            m.plainClip = plan.plainClip;
+            m.biasEnv = m.biasEnv && !m.plainClip;
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
                 if (m.pattern[l] == biquad && !plan.sections.empty())
                     m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];

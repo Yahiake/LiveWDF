@@ -62,7 +62,8 @@ struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
     std::vector<int> sections;
-    int points = 0, taps = 0;
+    int points = 0, taps = 0, envBlock = 0;  // clip=block16: envelopes once per 16-sample block, held; clip=plain: no envelope rows
+    bool plainClip = false;
 };
 Setting setting(Kind kind);
 // The pool pieces a direct fit trains on: `count` of them spread evenly over input level (a rendered training list: all of it).
@@ -85,6 +86,8 @@ struct Model {
     int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
     std::vector<int> sectionCount;  // per layer: the sections it plays, its first ones; the rest stay flat
     int tapCount;  // the newest FIR taps it plays
+    int envBlock = 0;
+    bool plainClip = false;
     bool knobWarp = false, biasEnv = true, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta

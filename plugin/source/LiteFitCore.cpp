@@ -297,6 +297,9 @@ Setting setting(Kind kind) {
                 std::stringstream counts(item.substr(eq + 1));
                 for (std::string n; std::getline(counts, n, '.');)
                     s.sections.push_back(std::atoi(n.c_str()));
+            } else if (item.compare(0, eq, "clip") == 0) {
+                s.plainClip = item.compare(eq + 1, std::string::npos, "plain") == 0;
+                s.envBlock = item.compare(eq + 1, 5, "block") == 0 ? std::atoi(item.c_str() + eq + 6) : 0;
             } else if (item.compare(0, eq, "taps") == 0) {
                 s.taps = std::atoi(item.c_str() + eq + 1);
             }
