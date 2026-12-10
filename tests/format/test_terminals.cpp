@@ -27,6 +27,7 @@
 
 #include "format/LiveWDFFile.h"
 #include "format/PortImpedance.h"
+#include "support/Part.h"
 
 #include <limits>
 #include <string>
@@ -37,11 +38,7 @@ namespace {
 wdf::LiveWDFDocument terminalDocument(double fullScaleVolts = 1.0) {
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent in;
-    in.id = "IN1";
-    in.type = "in";
-    in.pins = {{"sig", "audio"}};
-    doc.components.push_back(in);
+    doc.components.push_back(part("IN1", "in", {{"sig", "audio"}}));
 
     wdf::SchematicComponent res;
     res.id = "R1";
@@ -50,12 +47,7 @@ wdf::LiveWDFDocument terminalDocument(double fullScaleVolts = 1.0) {
     res.values = {{"value", 1000.0}};
     doc.components.push_back(res);
 
-    wdf::SchematicComponent out;
-    out.id = "OUT1";
-    out.type = "out";
-    out.pins = {{"sig", "out"}};
-    out.values = {{"fullScaleVolts", fullScaleVolts}};
-    doc.components.push_back(out);
+    doc.components.push_back(part("OUT1", "out", {{"sig", "out"}}, {{"fullScaleVolts", fullScaleVolts}}));
 
     return doc;
 }
