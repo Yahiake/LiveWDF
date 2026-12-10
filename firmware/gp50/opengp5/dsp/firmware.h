@@ -4,6 +4,7 @@
 #include "gp5_math.h"
 #if GP5_BLOCK <= 32
 #define LEAN_LOOP_HOT GP5_CODE_RAM          /* from flash the looper misses its fetch cache every block */
+#define LEAN_LOOP_CMD GP5_FAST              /* once a footswitch: off the full code RAM, still off the flash */
 #else   /* at 64 the code RAM is full: the looper stays in flash */
 #define LEAN_LOOP_HOT __attribute__((noinline, optimize("Os")))
 #endif

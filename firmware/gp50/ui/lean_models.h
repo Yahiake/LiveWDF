@@ -24,6 +24,7 @@
 #define GP5_BLOCK 64u
 #endif
 #define LEAN_RAM_ARENA 7560u            /* per Lite slot: the largest Lite (5150 III) is 7556 B; ten fit the 128 KB bank */
+#define LEAN_DELAY_EXTRA 4288u          /* the Delay slot's arena (the last) also holds a BBD delay: Memory Man 11,844 B */
 /* A patch with slots on the control CPU (lean_patch.ctl): the DSP waits for the run's answer, which comes first in
  * the link's exchange; the wire's bytes up to it per 64 samples, 111 cycles a byte (SPI-1 divider 7) */
 #define LEAN_OVF_WAIT_CYCLES ((40u + 4u * GP5_BLOCK) * 111u * 64u / GP5_BLOCK)

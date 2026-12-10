@@ -324,7 +324,7 @@
   "M234 Chorus": 21321,
   "Small Clone": 11668,
   "TR-2": 4410,
-  "Memory Man": 0,
+  "Memory Man": 20653,
   "API 2500": 11843,
   "Compex": 11351,
   "dbx 160": 12128,
@@ -335,8 +335,8 @@
   "Phase 90": 7804,
   "Small Stone": 15923,
   "Uni-Vibe": 25283,
-  "Carbon Copy": 0,
-  "DM-2": 12752
+  "Carbon Copy": 23245,
+  "DM-2": 15563
  },
  "ctl": {
   "Cry Baby GCB-95": [
@@ -1259,7 +1259,7 @@
   "Phase 90": 1740895559,
   "Small Stone": 2582073910,
   "Uni-Vibe": 838011573,
-  "Carbon Copy": 366803227,
+  "Carbon Copy": 1964315754,
   "DM-2": 575167312
  },
  "block": 32,

@@ -34,6 +34,9 @@
 #ifndef LEAN_LOOP_HOT
 #define LEAN_LOOP_HOT
 #endif
+#ifndef LEAN_LOOP_CMD
+#define LEAN_LOOP_CMD LEAN_LOOP_HOT
+#endif
 
 enum lean_loop_state { LEAN_LOOP_EMPTY, LEAN_LOOP_RECORDING, LEAN_LOOP_PLAYING, LEAN_LOOP_OVERDUB, LEAN_LOOP_STOPPED };
 enum lean_loop_cmd {

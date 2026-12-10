@@ -600,8 +600,9 @@ def main():
     most = max(len(m['knobs']) + ('throw_of' in m) for m in models)
     if most > LEAN_KNOBS:
         sys.exit(f'a model has {most} knobs: raise LEAN_KNOBS in ui/lean_models.h')
-    if max(m['ram'] for m in models if m['engine'] == LITE) > int(re.search(r'#define LEAN_RAM_ARENA (\d+)u', header).group(1)):
-        sys.exit('a Lite is larger than the DSP arena: raise LEAN_RAM_ARENA in ui/lean_models.h')
+    arena, delay = (int(re.search(rf'#define {n} (\d+)u', header).group(1)) for n in ('LEAN_RAM_ARENA', 'LEAN_DELAY_EXTRA'))
+    if any(m['ram'] > arena + delay * (m['kind'] == 'Delay') for m in models if m['engine'] in (LITE, MOD)):
+        sys.exit('a model is larger than its DSP arena: raise LEAN_RAM_ARENA or LEAN_DELAY_EXTRA in ui/lean_models.h')
     pack_id = zlib.crc32('\n'.join(f'{m["name"]}/{m["kind"]}/{len(m["knobs"])}' for m in models).encode())
     c += ['};', 'const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];',
           f'const uint32_t lean_pack_id = 0x{pack_id:08x}u;', '',

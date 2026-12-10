@@ -183,7 +183,7 @@ static void toggle_undo(lean_looper *l)
     if (lean_looper_can_undo(l)) l->undone ^= 1u;
 }
 
-LEAN_LOOP_HOT void lean_looper_command(lean_looper *l, int cmd)
+LEAN_LOOP_CMD void lean_looper_command(lean_looper *l, int cmd)
 {
     switch (cmd) {
     case LEAN_LOOP_A_PRESS:

@@ -238,10 +238,10 @@ const lean_model lean_model_table[] = {
     { "Roland JC77", 9, 1, 3, 6992u, 0u, 0u, 1.000000000e+00f, lean_pack_data + 942544, 948u, { "Level", "Transp", "Tight" }, { 128, 0, 128, 255 } },
     { "Twin Oxford", 9, 1, 3, 7024u, 0u, 0u, 1.000000000e+00f, lean_pack_data + 943496, 948u, { "Level", "Transp", "Tight" }, { 128, 0, 128, 255 } },
     { "Vox Blue", 9, 1, 3, 7016u, 0u, 0u, 1.000000000e+00f, lean_pack_data + 944448, 948u, { "Level", "Transp", "Tight" }, { 128, 0, 128, 255 } },
-    { "Carbon Copy", 10, 5, 4, 0u, 24815u, 11760u, 1.000000000e+00f, lean_pack_data + 945400, 3584u, { "Mix", "Regen", "Delay", "Mod" }, { 128, 51, 128, 0, 255 } },
+    { "Carbon Copy", 10, 5, 4, 46490u, 24815u, 11760u, 1.000000000e+00f, lean_pack_data + 945400, 3584u, { "Mix", "Regen", "Delay", "Mod" }, { 128, 51, 128, 0, 255 } },
     { "Delay", 10, 3, 3, 56u, 0u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Fdbk", "Time" }, { 70, 90, 150, 255 } },
-    { "DM-2", 10, 5, 3, 25504u, 16858u, 7376u, 1.000000000e+00f, lean_pack_data + 948984, 3296u, { "Repeat Rate", "Echo", "Intensity" }, { 140, 153, 97, 255 } },
-    { "Memory Man", 10, 5, 6, 0u, 22535u, 11844u, 1.000000000e+00f, lean_pack_data + 952280, 3668u, { "Level", "Blend", "Feedback", "Delay", "Chorus/Vibrato", "Vibrato" }, { 102, 107, 145, 125, 97, 0, 255 } },
+    { "DM-2", 10, 5, 3, 31126u, 16858u, 7376u, 1.000000000e+00f, lean_pack_data + 948984, 3296u, { "Repeat Rate", "Echo", "Intensity" }, { 140, 153, 97, 255 } },
+    { "Memory Man", 10, 5, 6, 41306u, 22535u, 11844u, 1.000000000e+00f, lean_pack_data + 952280, 3668u, { "Level", "Blend", "Feedback", "Delay", "Chorus/Vibrato", "Vibrato" }, { 102, 107, 145, 125, 97, 0, 255 } },
     { "Hall", 11, 4, 2, 60u, 0u, 0u, 1.000000000e+00f, 0, 0u, { "Mix", "Decay" }, { 60, 70, 255 } },
 };
 const unsigned lean_model_count = sizeof lean_model_table / sizeof lean_model_table[0];
