@@ -40,7 +40,7 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
     }
     std::ranges::sort(rms);
     const auto quantile = [&](double q) { return rms[static_cast<size_t>(q * static_cast<double>(rms.size() - 1))]; };
-    const double small = quantile(.5) * .01;  // 40 dB under the median: the best linear approximation
+    const double small = std::getenv("LIVEWDF_START_SMALL") ? quantile(std::atof(std::getenv("LIVEWDF_START_SMALL"))) : quantile(.5) * .01;
     std::vector<double> wave(2 * chunk);  // lines of the chunk's own grid, log-spaced over the seed bands, at equal amplitude
     std::mt19937 phases(11);
     for (int i = 0, last = 0; i < 64; i++)
@@ -137,11 +137,15 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
         families.push_back(shape);
         families.back().insert(families.back().begin() + 3, "rect");
     }
-    double bestLoss = INFINITY;
+    std::vector<int> few;  // every eighth list piece aligns a candidate's output gain
+    for (size_t j = 0; j < pieces.size(); j += 8)
+        few.push_back(pieces[j]);
+    double loss = INFINITY;
     Model best = fresh(shape), measured = best;
     for (const auto& layers : families) {
         const bool rectified = layers.size() > shape.size();
         const Model seeded = seed(fresh(layers), probe, quiet);
+        log("DEBUG seeded " + seconds());
         Model chosen = seeded;
         double gridLoss = INFINITY;
         for (int i = 0; i < 13; i++) {
@@ -156,24 +160,19 @@ std::optional<std::pair<double, Model>> measuredStart(Kind kind, const Pool& poo
             }
         }
         if (std::getenv("LIVEWDF_START_DEBUG")) { Model d = seeded; std::vector<int> f8; for (size_t j = 0; j < pieces.size(); j += 8) f8.push_back(pieces[j]); align(d, pool, f8); log("DEBUG seeded list " + number(kernel.evaluate(d, pool, first, nullptr))); d = chosen; align(d, pool, f8); log("DEBUG grid list " + number(kernel.evaluate(d, pool, first, nullptr))); }
-        fitNonlinear(chosen, 30);
+        log("DEBUG grid " + seconds());
+        fitNonlinear(chosen, std::getenv("LIVEWDF_START_ITS") ? std::atoi(std::getenv("LIVEWDF_START_ITS")) : 30);
         if (std::getenv("LIVEWDF_START_DEBUG")) { Model d = chosen; std::vector<int> f8; for (size_t j = 0; j < pieces.size(); j += 8) f8.push_back(pieces[j]); align(d, pool, f8); log("DEBUG fitted list " + number(kernel.evaluate(d, pool, first, nullptr))); }
         fill(chosen);
-        align(chosen, probe, all);
-        const double loss = kernel.evaluate(chosen, probe, probes, nullptr);
-        log("start " + std::string(rectified ? "rect" : "clip") + ": probe loss grid " + number(gridLoss) + ", fitted " + number(loss) + ", " + seconds() + " s");
-        if (loss < bestLoss) {
-            bestLoss = loss;
+        align(chosen, pool, few);
+        const double listLoss = kernel.evaluate(chosen, pool, first, nullptr);
+        log("start " + std::string(rectified ? "rect" : "clip") + ": probe loss grid " + number(gridLoss) + ", list loss " + number(listLoss) + ", " + seconds() + " s");
+        if (listLoss < loss) {
+            loss = listLoss;
             best = std::move(chosen);
             measured = seeded;
         }
     }
-
-    std::vector<int> few;  // every eighth list piece aligns a candidate's output gain
-    for (size_t j = 0; j < pieces.size(); j += 8)
-        few.push_back(pieces[j]);
-    align(best, pool, few);
-    double loss = kernel.evaluate(best, pool, first, nullptr);
     std::vector<Model> shipped;
     for (const auto& text : pool.priors)
         if (const juce::var d = juce::JSON::parse(juce::String(text)); d["layer_pattern"].isArray() && d["layers"].isArray() &&
