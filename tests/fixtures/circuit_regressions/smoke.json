@@ -7972,58 +7972,58 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.019932504956344594,
-        "mean": -0.00017800106965430804,
-        "peak": 0.059523298967562255,
-        "max_step": 0.014586007872980034,
-        "band_375": 0.0183857286590321,
-        "band_1500": 0.011032897352917374,
-        "band_6000": 0.007350247764947297
+        "ac_rms": 0.01993251216166903,
+        "mean": -0.00017800113394277062,
+        "peak": 0.059523319538106634,
+        "max_step": 0.014586013495591743,
+        "band_375": 0.018385735316537578,
+        "band_1500": 0.011032901332300431,
+        "band_6000": 0.007350250385028261
       },
       "wave_bounds": {
-        "ac_rms": 0.019932504956344594,
-        "mean": -0.00017800106965430804,
-        "peak": 0.059523298967562255,
-        "max_step": 0.014586007872980034
+        "ac_rms": 0.01993251216166903,
+        "mean": -0.00017800113394277062,
+        "peak": 0.059523319538106634,
+        "max_step": 0.014586013495591743
       },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
+      "circuit_sha256": "31ce86da63fc1a8d5287a8106945a8d0b7c0420c5111d2eb9569bc10426b2879",
       "case": "Neve 1081 Gold Label Equalizer",
-      "wave": "7dafa57d46e59dfe685ffc6f402e8aeab119834a56a1027d1875774c728bc88f.f32.gz",
-      "wave_sha256": "7dafa57d46e59dfe685ffc6f402e8aeab119834a56a1027d1875774c728bc88f",
+      "wave": "1c563477d50abe3d43de13611683307012c774cc5b0c022b9a75b70104dfc409.f32.gz",
+      "wave_sha256": "1c563477d50abe3d43de13611683307012c774cc5b0c022b9a75b70104dfc409",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/fast": {
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 209408,
-      "line_trials": 0,
+      "evaluations": 184640,
+      "line_trials": 3722,
       "loaded_hits": 0,
       "mode": "fast",
       "moves": 0,
-      "newton": 0,
-      "plan_hits": 2048,
+      "newton": 3723,
+      "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.019932505397678383,
-        "mean": -0.00017800410540236636,
-        "peak": 0.059523337535294374,
-        "max_step": 0.014586008011852059,
-        "band_375": 0.018385729298040037,
-        "band_1500": 0.011032898238020818,
-        "band_6000": 0.007350249694413865
+        "ac_rms": 0.019932514101682116,
+        "mean": -0.00017799897527537648,
+        "peak": 0.0595233183747812,
+        "max_step": 0.014586013993822533,
+        "band_375": 0.01838573684493781,
+        "band_1500": 0.011032901970271939,
+        "band_6000": 0.007350251917469236
       },
       "wave_bounds": {
-        "ac_rms": 0.019932505397678383,
-        "mean": -0.00017800410540236636,
-        "peak": 0.059523337535294374,
-        "max_step": 0.014586008011852059
+        "ac_rms": 0.019932514101682116,
+        "mean": -0.00017799897527537648,
+        "peak": 0.0595233183747812,
+        "max_step": 0.014586013993822533
       },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
+      "circuit_sha256": "31ce86da63fc1a8d5287a8106945a8d0b7c0420c5111d2eb9569bc10426b2879",
       "case": "Neve 1081 Gold Label Equalizer",
-      "wave": "dbbba7bb92a034f6e57aca65926802b2dc8f0e28b7d3b7e8e3c6b12c479e3c8d.f32.gz",
-      "wave_sha256": "dbbba7bb92a034f6e57aca65926802b2dc8f0e28b7d3b7e8e3c6b12c479e3c8d",
+      "wave": "b99464bdd40829e76e358bb4f0fd8e602bbecbaf8cfaaca07f34dbebe958128d.f32.gz",
+      "wave_sha256": "b99464bdd40829e76e358bb4f0fd8e602bbecbaf8cfaaca07f34dbebe958128d",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/preview": {
@@ -8040,24 +8040,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.019932505087287444,
-        "mean": -0.00017800222109518564,
-        "peak": 0.059523328198166706,
-        "max_step": 0.014586006503312113,
-        "band_375": 0.018385728703347898,
-        "band_1500": 0.01103289739544248,
-        "band_6000": 0.0073502478069972016
+        "ac_rms": 0.01993251229311291,
+        "mean": -0.00017800229759801103,
+        "peak": 0.059523348792874596,
+        "max_step": 0.014586012144681285,
+        "band_375": 0.01838573536002313,
+        "band_1500": 0.011032901375198328,
+        "band_6000": 0.007350250429109845
       },
       "wave_bounds": {
-        "ac_rms": 0.019932505087287444,
-        "mean": -0.00017800222109518564,
-        "peak": 0.059523328198166706,
-        "max_step": 0.014586006503312113
+        "ac_rms": 0.01993251229311291,
+        "mean": -0.00017800229759801103,
+        "peak": 0.059523348792874596,
+        "max_step": 0.014586012144681285
       },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
+      "circuit_sha256": "31ce86da63fc1a8d5287a8106945a8d0b7c0420c5111d2eb9569bc10426b2879",
       "case": "Neve 1081 Gold Label Equalizer",
-      "wave": "28c1c550ef38aeb6fbbb3af01b60affeb87ed27be8d7be878391125c0281e833.f32.gz",
-      "wave_sha256": "28c1c550ef38aeb6fbbb3af01b60affeb87ed27be8d7be878391125c0281e833",
+      "wave": "177161526b062c4e2c5ec35fec390f5c7e74dfb1dfe6837d216538b76f1c4e68.f32.gz",
+      "wave_sha256": "177161526b062c4e2c5ec35fec390f5c7e74dfb1dfe6837d216538b76f1c4e68",
       "reference_stride": 7
     },
     "Pultec EQP-1A Program Equalizer/accurate": {
