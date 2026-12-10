@@ -261,6 +261,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         2, 3, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
 
     FactorySchematics::listDsp = chain::rig;
+    FactorySchematics::listSynths = chain::synth;
     if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
         juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
     else if (loadDefaultAmp)
