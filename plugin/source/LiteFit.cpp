@@ -2128,13 +2128,12 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
 
         const Flat flat = flatten(pool);
         const Setting& set = plan;
-        // the direct fit trains on its list alone: Adam and the polarity draw from it, the held-out mel scores the rest
-        std::vector<int> kept = set.pieces ? trainingPieces(pool, set.pool) : flat.kept, heldOut = flat.heldOut;
+        // the direct fit trains on the whole rendered list, best pieces first (bestPieces): Adam and the polarity draw from it
+        std::vector<int> kept = flat.kept, heldOut = flat.heldOut;
         if (set.pieces) {
+            kept.resize(static_cast<size_t>(P));
+            std::iota(kept.begin(), kept.end(), 0);
             heldOut.clear();
-            for (int i = 0; i < P; i++)
-                if (std::find(kept.begin(), kept.end(), i) == kept.end())
-                    heldOut.push_back(i);
         }
         const int K = static_cast<int>(kept.size());
         log("flatten: kept " + std::to_string(K) + " of " + std::to_string(P));
@@ -2155,13 +2154,12 @@ Result fit(Kind kind, Pool pool, const std::string& start, int threads, const st
         };
         stage("pool view, flatten", 0, 0);
 
-        // directfit.py: whole pieces picked evenly over input level, L-BFGS untied from the start, then Adam on the list
+        // directfit.py: L-BFGS untied from the start on the list's best pieces, then Adam on the whole list
         const int directPieces = set.pieces, directIterations = set.iterations;
         if (r.lbfgsPieces || directPieces) {
             std::vector<int> pieces;
             if (directPieces) {
-                for (int i = 0, n = std::min(directPieces, K); i < n; i++)
-                    pieces.push_back(kept[static_cast<size_t>(i * K / n)]);
+                pieces.assign(kept.begin(), kept.begin() + std::min(directPieces, K));
                 model.tied = false;
             }
             for (const int i : randperm(K, 0))
