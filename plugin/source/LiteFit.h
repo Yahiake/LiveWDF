@@ -88,6 +88,7 @@ struct Model {
     int tapCount;  // the newest FIR taps it plays
     int tableN = 0;  // segments of each clip's table, 0: the clip law of shipped Lites
     double curvature = 0;
+    bool shelf = false;  // every biquad layer's first section a low shelf, not a low cut: the fit's choice
     bool knobWarp = false, biasEnv = true, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta
