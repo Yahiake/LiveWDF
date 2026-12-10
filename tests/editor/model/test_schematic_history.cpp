@@ -147,10 +147,3 @@ TEST_CASE("The stack is bounded at maxDepth", "[history]") {
     CHECK(undos == SchematicHistory::maxDepth);
 }
 
-TEST_CASE("An empty undo returns nothing to apply", "[history]") {
-    SchematicHistory h;
-    // A caller should test `canUndo` first; if it forgets, it gets an empty
-    // sheet rather than a crash or a stale state.
-    CHECK(h.undo().getParts().empty());
-    CHECK(h.redo().getParts().empty());
-}

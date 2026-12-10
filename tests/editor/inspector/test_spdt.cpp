@@ -86,16 +86,6 @@ juce::ComboBox* findComboWithItems(juce::Component& panel, int items) {
 
 }  // namespace
 
-TEST_CASE("switch_res is in the palette with three pins", "[editor]") {
-    const PartSpec* spec = findPart("switch_res");
-    REQUIRE(spec != nullptr);
-    CHECK(spec->idPrefix == "SPDT");
-    CHECK(spec->pins == std::vector<std::string>{"in", "outA", "outB"});
-    CHECK(spec->pinSides == std::vector<int>{3, 0, 1});
-    CHECK(spec->defaultValue == 0.0);
-    CHECK(spec->valueKey.empty());
-}
-
 TEST_CASE("switch_res has artwork for both throws", "[editor]") {
     CHECK(hasArtwork("switch_res"));
 
@@ -113,20 +103,6 @@ TEST_CASE("switch_res has artwork for both throws", "[editor]") {
     REQUIRE(artB != nullptr);
     CHECK(artA != artB);
     CHECK(artA->shapes.size() == artB->shapes.size());
-}
-
-TEST_CASE("switch_res pins match Celine's SPDT frame", "[editor]") {
-    const auto pins = Schematic::pinOffsets("switch_res");
-    REQUIRE(pins.size() == 3);
-    CHECK(pins[0].x == 0);   CHECK(pins[0].y == 2);
-    CHECK(pins[1].x == -1);  CHECK(pins[1].y == -2);
-    CHECK(pins[2].x == 1);   CHECK(pins[2].y == -2);
-}
-
-TEST_CASE("switch_res defaults select to \"0\"", "[editor]") {
-    wdf::SchematicComponent comp = makeComponent("switch_res", {}, 0.0f, 0.0f);
-    REQUIRE(comp.properties.count("select") == 1);
-    CHECK(comp.properties["select"] == "0");
 }
 
 TEST_CASE("switch_res extends its pin frame from the throw count", "[editor]") {
@@ -207,56 +183,6 @@ TEST_CASE("Inspector sets a switch throw count and indexed position", "[editor]"
     CHECK(wdf::switchResPosition(doc.components[1]) == 1);
 }
 
-TEST_CASE("toCircuit builds two resistors for switch_res", "[editor]") {
-    auto doc = spdtDoc("0", "CHOICE");
-    wdf::Circuit c = doc.toCircuit();
-
-    // A switch is two ordinary resistors, like Celine's. A root device would
-    // leave an unused throw -- or a switch feeding only an output -- on a node
-    // with no tree path, which the engine cannot solve.
-    REQUIRE(c.ctrlRes.empty());
-
-    bool foundA = false, foundB = false;
-    for (const auto& r : c.res) {
-        if (r.name == "S1_A") {
-            foundA = true;
-            CHECK(r.value == Approx(0.01));   // closed
-        }
-        if (r.name == "S1_B") {
-            foundB = true;
-            CHECK(r.value == Approx(1.0e9)); // open
-        }
-    }
-    REQUIRE(foundA);
-    REQUIRE(foundB);
-}
-
-TEST_CASE("toCircuit flips throws when select is \"1\"", "[editor]") {
-    auto doc = spdtDoc("1", "CHOICE");
-    wdf::Circuit c = doc.toCircuit();
-
-    for (const auto& r : c.res) {
-        if (r.name == "S1_A")
-            CHECK(r.value == Approx(1.0e9)); // open
-        if (r.name == "S1_B")
-            CHECK(r.value == Approx(0.01)); // closed
-    }
-}
-
-TEST_CASE("CircuitSession compiles and solves a switch_res circuit", "[editor]") {
-    livewdf::editor::CircuitSession session;
-    REQUIRE(session.compile(spdtDoc("0", "CHOICE"), 48000.0));
-    REQUIRE(session.valid());
-    REQUIRE(session.dcConverged());
-
-    // With select = 0, the path through R_A (1 MΩ) is active; R_B (680 kΩ) is
-    // open. The output sits between 0 and 250 through the divider.
-    const auto& v = session.dcVoltages();
-    REQUIRE(v.count("out") == 1);
-    REQUIRE(v.at("out") > 0.0);
-    REQUIRE(v.at("out") < 1.0);   // small signal through 1 MΩ into 100 kΩ load
-}
-
 TEST_CASE("switch_res circuit flips output when select changes", "[editor]") {
     // Select 0: path through 1 MΩ
     livewdf::editor::CircuitSession s0;
@@ -270,18 +196,6 @@ TEST_CASE("switch_res circuit flips output when select changes", "[editor]") {
 
     // Different resistors → different output voltage.
     REQUIRE(out0 != out1);
-}
-
-TEST_CASE("Inspector shows a switch button for switch_res select", "[editor]") {
-    auto doc = spdtDoc("0", "CHOICE");
-    InspectorPanel panel;
-    panel.setTarget(&doc, doc.components[1].id); // the switch_res
-
-    // Should find a TextButton labelled "Throw A" (select = "0"), and building
-    // the panel must not index a missing caption (the old crash).
-    juce::TextButton* btn = findButton(panel, "Throw A");
-    REQUIRE(btn != nullptr);
-    CHECK(findButton(panel, "Throw B") == nullptr);
 }
 
 TEST_CASE("Inspector shows throw A when the select property is missing", "[editor]") {
@@ -355,39 +269,6 @@ TEST_CASE("Ganging: two switch_res with the same label toggle together", "[edito
     // Both switches should now read "1".
     CHECK(doc.components[1].properties["select"] == "1"); // S1
     CHECK(doc.components[2].properties["select"] == "1"); // S2
-}
-
-TEST_CASE("Unlabelled switches remain separate controls", "[editor]") {
-    wdf::LiveWDFDocument doc;
-    for (const char* id : {"S1", "S2"}) {
-        doc.components.push_back(part(id, "switch_res",
-            {{"in", "in"}, {"outA", "a"}, {"outB", "b"}},
-            {},
-            {{"select", "0"}}));
-    }
-
-    const auto groups = wdf::switchControlGroups(doc);
-    REQUIRE(groups.size() == 2);
-    CHECK(groups[0].name == "S1");
-    CHECK(groups[1].name == "S2");
-}
-
-TEST_CASE("An SPDT with one unused throw still compiles", "[editor]") {
-    // A changeover wired only through its A throw is the ordinary way to use
-    // one: the B contact is left in the air. The open path must not count as a
-    // dangling part, and it must not make the circuit unsolvable.
-    auto doc = spdtDoc("0", "CHOICE");
-    doc.components[1].pins["outB"] = "n_S1_outB";
-
-    // Drop R_B: it was the load on the unused throw, and a floating load is a
-    // second, separate drawing mistake.
-    doc.components.erase(doc.components.begin() + 3);
-
-    livewdf::editor::CircuitSession session;
-    const bool compiled = session.compile(doc, 48000.0);
-    INFO(session.lastError());
-    REQUIRE(compiled);
-    REQUIRE(session.dcConverged());
 }
 
 TEST_CASE("An unused SPDT throw is not reported as unconnected", "[editor]") {

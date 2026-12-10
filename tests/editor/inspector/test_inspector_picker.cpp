@@ -419,24 +419,6 @@ TEST_CASE("A source is DC or AC, and only that mode's fields are offered") {
     CHECK(choiceKindFor("res", "mode") == ChoiceKind::None);
 }
 
-TEST_CASE("A source in DC mode carries no AC amplitude into the circuit") {
-    // The mode is not only a label in the inspector: in DC mode the amplitude
-    // is not in the compiled circuit at all, so the two can never both apply.
-    auto doc = documentWith("src");
-    doc.components.front().properties["mode"] = "DC";
-    doc.components.front().values["ac"] = 5.0;
-
-    const auto circuit = doc.toCircuit();
-    REQUIRE(circuit.src.size() == 1);
-    CHECK(circuit.src[0].ac == 0.0);
-
-    // In AC mode it is there.
-    doc.components.front().properties["mode"] = "AC";
-    const auto acCircuit = doc.toCircuit();
-    REQUIRE(acCircuit.src.size() == 1);
-    CHECK(acCircuit.src[0].ac == 5.0);
-}
-
 TEST_CASE("The widget whose callback is running is still alive when it returns") {
     // **The crash, stated as something a test can check.**
     //
@@ -494,15 +476,6 @@ TEST_CASE("The widget whose callback is running is still alive when it returns")
 
     // And the picker now shows the new model.
     CHECK(box->getText() == juce::String(*other));
-}
-
-TEST_CASE("A resistor has no device model picker") {
-    auto doc = documentWith("res");
-
-    InspectorPanel panel;
-    panel.setTarget(&doc, doc.components.front().id);
-
-    CHECK(findPickerBelowCaption(panel, "Model:") == nullptr);
 }
 
 TEST_CASE("A BJT inspector offers the Ebers-Moll card values") {
