@@ -146,7 +146,7 @@ void sectionCoefficients(int s, double fr, double gr, double qr, double mf, doub
 // eight float lanes per V in the lanes build: GCC and Clang left the lane loops below mostly scalar
 typedef float Lanes __attribute__((vector_size(lanes * sizeof(float))));
 typedef int LaneBits __attribute__((vector_size(lanes * sizeof(float))));
-struct V {
+struct alignas(sizeof(Lanes)) V {  // without AVX enabled the type itself would get 16, what code allocated there gives it
     Lanes a = {};
 };
 #define LITEFIT_VOP(op)                                                                      \
