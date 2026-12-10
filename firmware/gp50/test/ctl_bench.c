@@ -1,8 +1,7 @@
 /* Control-CPU cost bench (build.py --bench ctl): each kernel with interrupts off, timed with the cycle counter (PFMC0)
  * and counted in completed instructions (PFMC1, SEL1 = 1), logged and served at 0x3A0 + 4k (hw.py ctl): the cycles per
  * instruction of the Lite player there are what the packer's control-CPU costs assume. In the Andes simulator
- * (-DCTL_BENCH_MAIN) the counters count instructions: a Lite blob on a DI, linked in, prints the player's worst
- * instructions per block and those of a block with every knob moved (test/rig_emu.py --ctl). */
+ * (-DCTL_BENCH_MAIN) the counters count instructions: any model in the DSP's rig code on a DI (test/rig_emu.py --ctl). */
 #include <stdint.h>
 #include <string.h>
 #include <nds32_intrinsic.h>
@@ -80,31 +79,54 @@ static const struct { const char *name; void (*run)(void); unsigned macs; } cb_k
 #define CB_N (sizeof cb_kernels / sizeof *cb_kernels)
 
 #ifdef CTL_BENCH_MAIN
+/* The DSP's rig (rig/lean_rig.c) built for this CPU, any engine in its slot as rig_emu.py's frames load it, on the DI at
+ * the ADC's level; its slot counters count instructions here. Prints the worst slot instructions per block playing,
+ * those of the block after the knob frames, and the delay + hall's worst (rig/lean_wet.c, both on). */
 #include <stdio.h>
-static uint32_t cb_count(void) { return __nds32__mfsr(NDS32_SR_PFMC0); }
-/* the simulator passes no arguments and opens no files: rig_emu.py links the blob and the DI (float) in */
-extern const uint8_t ctl_blob[], ctl_blob_end[];
+#define GP5_CYCLE_COUNT() ((uint32_t)__nds32__mfsr(NDS32_SR_PFMC0))
+#define GP5_LATE_BLOCKS 0u
+#define GP5_LARGE
+static void gp5_yield(void) {}
+static void gp5_hold(void) {}
+static void gp5_release(void) {}
+static void gp5_log(const char *fmt, ...) { (void)fmt; }
+#include "../rig/lean_rig.c"
+#include "../rig/lean_wet.c"
+#undef expf
+float lite_expf(float x) { return expf(x); }
+extern const uint8_t ctl_frames[], ctl_frames_end[], ctl_knobs[], ctl_knobs_end[];
 extern const float ctl_di[], ctl_di_end[];
+
+static void cb_send(const uint8_t *p, const uint8_t *end)
+{
+    for (unsigned n; p + 4 <= end; p += n) n = p[2] | p[3] << 8u, rig_command(p[0] | p[1] << 8u, p, n);
+}
+
 int main(void)
 {
-    static uint8_t blob[8192] __attribute__((aligned(8))), cb_arena[8192] __attribute__((aligned(8)));
-    size_t n = (size_t)(ctl_blob_end - ctl_blob);
-    memcpy(blob, ctl_blob, n);
+    static float in[GP5_BLOCK], out[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];
+    const float *half = ctl_di + (ctl_di_end - ctl_di) / GP5_BLOCK / 2 * GP5_BLOCK;
+    const lean_wet wet = { 1, { 70, 90, 150 }, 1, { 60, 70 } };
+    uint32_t worst = 0, knob = 0, wet_worst = 0, moved = 0;
     __nds32__mtsr(1u, NDS32_SR_PFM_CTL);
-    if (!(cb_lite = lite_player_load(cb_arena, blob, n))) { printf("cannot load\n"); return 1; }
-    uint32_t worst = 0, knob;                 /* worst instructions per block playing, then a block after every knob moved */
+    rig_reset();
+    cb_send(ctl_frames, ctl_frames_end);
     for (const float *x = ctl_di; x + GP5_BLOCK <= ctl_di_end; x += GP5_BLOCK) {
-        memcpy(cb_block, x, sizeof cb_block);
-        uint32_t t0 = cb_count();
-        cb_player();
-        t0 = cb_count() - t0;
-        worst = t0 > worst ? t0 : worst;
+        if (x == half) cb_send(ctl_knobs, ctl_knobs_end), moved = 1;
+        for (unsigned n = 0; n < GP5_BLOCK; n++) in[n] = x[n] * (0.8706f / 1.26f);
+        rig_front(in);
+        rig_back(0, out);
+        uint32_t t = GP5_CYCLE_COUNT();
+        lean_wet_block(&wet, out, left, right);
+        t = GP5_CYCLE_COUNT() - t;
+        wet_worst = t > wet_worst ? t : wet_worst;
+        if (run.quiet) continue;
+        t = 0;
+        for (unsigned s = 0; s < LEAN_SLOTS; s++) t += rig[s].last;
+        if (moved == 1) knob = t, moved = 2;
+        else worst = t > worst ? t : worst;
     }
-    knob = cb_count();
-    for (int k = 0; k < 12; k++) lite_player_set_knob(cb_lite, k, 0.3f);
-    cb_player();
-    knob = cb_count() - knob;
-    printf("%u %u\n", (unsigned)worst, (unsigned)knob);
+    printf("%u %u %u\n", (unsigned)worst, (unsigned)knob, (unsigned)wet_worst);
     return 0;
 }
 #else
