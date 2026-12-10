@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -85,6 +86,29 @@ struct MosfetDevice {
         {"k", "K", "A/V^2", 0.0, true, &Values::K},
         {"vth", "Vth", "V", 0.0, true, &Values::Vth},
         {"lambda", "Lambda", "1/V", 0.0, true, &Values::lambda},
+    };
+
+    // `M<name> drain gate source bulk <model> [W=] [L=]`, `.model <name>
+    // NMOS(...)`, Level 1 with K = KP*W/L.
+    struct Spice {
+        static constexpr char letter = 'M';
+        static constexpr std::string_view modelType = "nmos";
+        struct Card { double level, kp, vto, lambda, w, l; };
+        static constexpr Param<Card> params[] = {
+            {"level", "Level", "", 1.0, false, &Card::level},
+            {"kp", "KP", "A/V^2", 0.0, true, &Card::kp},
+            {"vto", "Vto", "V", 0.0, true, &Card::vto},
+            {"lambda", "Lambda", "1/V", 0.0, false, &Card::lambda},
+            {"w", "W", "m", 1.0, false, &Card::w},
+            {"l", "L", "m", 1.0, false, &Card::l},
+        };
+        static constexpr std::array<std::string_view, 2> instanceParams{"w", "l"};
+        static Model model(const Card& c) {
+            if (c.level != 1.0)
+                throw std::runtime_error("NMOS LEVEL=" + std::to_string(c.level) +
+                                         ": this engine implements Level 1 only");
+            return Model::fromSpice(c.kp, c.vto, c.lambda, c.w, c.l);
+        }
     };
 
     static std::optional<Model> card(std::string_view name) noexcept {

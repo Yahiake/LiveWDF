@@ -268,6 +268,26 @@ struct JfetDevice {
         {"cds", "Cds", "F", 0.0, false, &Values::cds},
     };
 
+    // `J<name> drain gate source <model>`, `.model <name> NJF(...)`; a card
+    // carries no Rd/Rs unless it says so.
+    struct Spice {
+        static constexpr char letter = 'J';
+        static constexpr std::string_view modelType = "njf";
+        using Card = Values;
+        static constexpr Param<Card> params[] = {
+            {"beta", "Beta", "A/V^2", 0.0, true, &Card::beta},
+            {"vto", "Vto", "V", 0.0, true, &Card::vto},
+            {"lambda", "Lambda", "1/V", 0.0, false, &Card::lambda},
+            {"rd", "Rd", "Ohm", 0.0, false, &Card::rd},
+            {"rs", "Rs", "Ohm", 0.0, false, &Card::rs},
+            {"cgs", "Cgs", "F", 0.0, false, &Card::cgs},
+            {"cgd", "Cgd", "F", 0.0, false, &Card::cgd},
+            {"cds", "Cds", "F", 0.0, false, &Card::cds},
+        };
+        static constexpr std::array<std::string_view, 0> instanceParams{};
+        static Model model(const Card& c) { return JfetDevice::model(c, false); }
+    };
+
     static std::optional<Model> card(std::string_view name) noexcept {
         const JfetEntry* e = findJfetByName(name);
         return e ? std::optional<Model>(e->model) : std::nullopt;
