@@ -1,0 +1,22 @@
+[
+ {"name": "jcm800-preamp", "type": "high-gain amp preamp", "doc": "schematics/amps/Marshall JCM800 2203.livewdf", "section": "preamp", "kind": "preamp",
+  "shipped": "marshall-jcm800-2203-preamp.json", "amount": {"Preamp Volume": 1.0}, "setting": "512,160,1000"},
+ {"name": "deluxe-preamp", "type": "clean amp preamp", "doc": "schematics/amps/Fender Deluxe Reverb AB763.livewdf", "section": "preamp", "kind": "preamp",
+  "shipped": "fender-deluxe-reverb-ab763-preamp.json", "amount": {"VOLUME": 1.0}, "setting": "512,160,1000"},
+ {"name": "jtm45-power", "type": "power amp", "doc": "schematics/amps/Marshall JTM45.livewdf", "section": "power", "kind": "power",
+  "shipped": "marshall-jtm45.json", "amount": {"Volume I": 1.0, "Volume II": 1.0}, "setting": "512,160,1000"},
+ {"name": "ts808", "type": "overdrive", "doc": "schematics/pedals_fx/Ibanez TS_808.livewdf", "section": "drive", "kind": "drive",
+  "shipped": "ibanez-ts-808.json", "amount": {"DRIVE": 1.0}, "setting": "256,160,1000"},
+ {"name": "octavia", "type": "octave fuzz", "doc": "schematics/pedals_fx/Roger Mayer Octavia Transistor.livewdf", "section": "drive", "kind": "drive",
+  "shipped": "roger-mayer-octavia-transistor.json", "amount": {"Drive": 1.0}, "setting": "256,160,1000"},
+ {"name": "la3a", "type": "compressor", "doc": "schematics/studio/dynamics/UREI-LA-3A.livewdf", "section": null, "kind": "dynamics",
+  "shipped": "urei-la-3a.json", "amount": {"Peak Reduction": 1.0}, "setting": "256,160,1000"},
+ {"name": "ds201", "type": "noise gate", "doc": "schematics/studio/dynamics/Drawmer-DS201.livewdf", "section": null, "kind": "dynamics",
+  "shipped": "drawmer-ds201.json", "amount": {"Threshold": 1.0}, "setting": "256,160,1000"},
+ {"name": "ge7", "type": "eq", "doc": "schematics/pedals_fx/Boss GE-7 Equalizer.livewdf", "section": "eq", "kind": "eq",
+  "shipped": null, "amount": {"3.2 kHz": 1.0}, "setting": "256,160,1000"},
+ {"name": "univibe", "type": "modulation", "doc": "schematics/pedals_fx/Shin-ei Univox Uni-Vibe 915.livewdf", "section": "modulation", "kind": "modulation",
+  "shipped": "shin-ei-univox-uni-vibe-915.json", "amount": {"Intensity": 1.0}, "setting": "256,160,1000"},
+ {"name": "carbon-copy", "type": "analog delay", "doc": "schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf", "section": "modulation", "kind": "modulation",
+  "shipped": "mxr-carbon-copy-analog-delay.json", "amount": {"Regen": 1.0}, "setting": "256,160,1000"}
+]
