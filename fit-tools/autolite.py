@@ -477,6 +477,29 @@ def torch_mode(fdir, envfile, pt, out, xin, posfile, yout):
     y.numpy().astype("<f4").tofile(yout)
 
 
+def _audio(x, mid):  # src/spice/Circuit.h makerAudioTaper, or the plain 10^x law without a mid
+    if mid <= 0:
+        return (10.0 ** x - 1.0) / 9.0
+    odds = (np.clip(x, 1e-12, 1 - 1e-12) / (1 - np.clip(x, 1e-12, 1 - 1e-12))) ** 1.78
+    return np.where(x <= 0, 0.0, np.where(x >= 1, 1.0, mid * odds / (1 - mid + mid * odds)))
+
+
+def _audio_inv(y, mid):
+    if mid <= 0:
+        return np.log10(1.0 + 9.0 * y)
+    yc = np.clip(y, 1e-12, 1 - 1e-12); odds = (yc * (1 - mid) / ((1 - yc) * mid)) ** (1 / 1.78)
+    return np.where((y <= 0) | (y >= 1), y, odds / (1 + odds))
+
+
+def _taper(p, kind, mid, a):
+    p = np.clip(p, 0.0, 1.0)
+    return {"Log": lambda: a(p, mid), "RevLog": lambda: 1 - a(1 - p, mid),
+            "W": lambda: np.where(p < 0.5, 0.5 - 0.5 * a(1 - 2 * p, mid), 0.5 + 0.5 * a(2 * p - 1, mid))}.get(kind, lambda: p)()
+
+
+taper_fraction, taper_position = (lambda p, k, m: _taper(p, k, m, _audio)), (lambda r, k, m: _taper(r, k, m, _audio_inv))
+
+
 def held_mode(kind, pool, envfile, path):
     """Subprocess: a Lite (fit .pt or profile JSON) in torch on the held-out pool pieces against the pool's Preview Full target.
     Medians over all pieces (held), the loudest quarter by input peak (hot) and pieces with a gain-type knob at 0.95 or more (gain);
@@ -503,6 +526,10 @@ def held_mode(kind, pool, envfile, path):
     word = sa.DRIVE if kind == "preamp" else GAINWORD
     gk = [j for j, (k, _) in enumerate(knobs) if word.search(k)]
     hot, hi = set(np.argsort(-peak)[:len(held) // 4]), set(np.nonzero((pos[:, gk] >= 0.95).any(1).numpy())[0]) if gk else set()
+    for j, c in enumerate(json.load(open(path)).get("knobs", []) if path.endswith(".json") else []):  # a retapered or turned pot plays the law the Lite was fitted on (PotChange)
+        if "pot_change" in c:
+            pc = c["pot_change"]; f = taper_fraction(pos[:, j].double().numpy(), pc["taper"], pc["mid"])
+            pos[:, j] = torch.from_numpy(taper_position(1.0 - f if pc["reversed"] else f, pc["fitted_taper"], pc["fitted_mid"])).float()
     rows = []
     with torch.no_grad():
         for k in range(0, len(held), 32):
