@@ -1302,7 +1302,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Fast Limit Attack"
+        "label": "Fast Limit Attack",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
