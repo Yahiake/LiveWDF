@@ -4345,6 +4345,9 @@
     ]
   },
   "name": "Neve 1073 Line Preamp EH10023",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

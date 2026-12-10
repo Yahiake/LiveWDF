@@ -158,7 +158,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
             if (bufferTransistors[ci]) {
-                const auto a = b.evaluateTerminals(vv_[r], vv_[r + 1]);
+                const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
                 p.buffers.push_back({ci, r, sign * vv_[r + 1]});
                 const double gds[] = {a.diC_dVce, a.diB_dVce, -a.diC_dVce - a.diB_dVce};
                 const double gm[] = {a.diC_dVbe, a.diB_dVbe, -a.diC_dVbe - a.diB_dVbe};

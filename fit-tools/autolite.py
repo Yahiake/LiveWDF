@@ -718,7 +718,9 @@ def with_model(doc, sid, kind, fname):
         for c in d["components"]:
             pr, gate = c.setdefault("properties", {}), c.get("properties", {}).get("enabledBy")
             sw = gate and next((x for x in d["components"] if x["id"] == gate.lstrip("!")), None)
-            if sw and "powerAmp" not in pr and "section" not in pr and (str(sw.get("properties", {}).get("select", "0")) == "1") != gate.startswith("!"):
+            select = str(sw.get("properties", {}).get("select", "0")) if sw else ""
+            if sw and "powerAmp" not in pr and "section" not in pr and (
+                    select in pr["enabledAt"].split("|") if "enabledAt" in pr else (select == "1") != gate.startswith("!")):
                 pr["section"] = "preamp"
     return d
 

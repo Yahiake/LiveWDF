@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Red Hot Chili Peppers (John Frusciante)" distortion_file="pedals_fx/Boss DS-2 Turbo Distortion.livewdf" amp_file="amps/Marshall Major 1967 - Jumped.livewdf" modulation_file="pedals_fx/EHX Electric Mistress 9V.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="plate-studio">
+<Parameters artist="Red Hot Chili Peppers (John Frusciante)" distortion_file="pedals_fx/Boss DS-2 Turbo Distortion.livewdf" amp_file="amps/Marshall Major 1967.livewdf" modulation_file="pedals_fx/EHX Electric Mistress 9V.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="plate-studio">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>

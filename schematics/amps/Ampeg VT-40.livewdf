@@ -128,7 +128,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -197,7 +198,9 @@
     },
     {
       "id": "V1A-CK",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -227,7 +230,8 @@
       "id": "Volume",
       "properties": {
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -244,7 +248,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -287,7 +292,8 @@
       "id": "V2B idle",
       "properties": {
         "label": "Channel Two, idle",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -401,7 +407,8 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
-        "taperNote": "VT-40 drawing: VR103 1M LOG; no maker printed, 15% (alt 10%)"
+        "taperNote": "VT-40 drawing: VR103 1M LOG; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -421,7 +428,8 @@
       "properties": {
         "label": "Treble",
         "taper": "Log",
-        "taperNote": "VT-40 drawing: VR104 1M LOG; no maker printed, 15% (alt 10%)"
+        "taperNote": "VT-40 drawing: VR104 1M LOG; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -481,7 +489,8 @@
     {
       "id": "V201 unit 3",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -579,7 +588,8 @@
     {
       "id": "V201 unit 2",
       "properties": {
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -792,7 +802,9 @@
     },
     {
       "id": "C205",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -995,7 +1007,8 @@
       "id": "V3B",
       "properties": {
         "powerAmp": "1",
-        "model": "12AX7"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1979,7 +1992,8 @@
       "id": "ULTRA HIGH",
       "properties": {
         "label": "Ultra-High",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2118,7 +2132,7 @@
       "id": "MIDRANGE SELECT",
       "properties": {
         "label": "Midrange Select",
-        "steps": "1|2|3",
+        "steps": "100 mH|300 mH|800 mH",
         "select": "1",
         "throws": "3"
       },
@@ -2173,6 +2187,11 @@
     ]
   },
   "name": "Ampeg VT-40",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

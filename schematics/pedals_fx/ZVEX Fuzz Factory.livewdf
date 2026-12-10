@@ -30,7 +30,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -45,7 +47,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -101,7 +104,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol": "-50%/+83% unif"
       },
       "type": "bjt",
       "values": {
@@ -168,7 +172,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol": "-50%/+83% unif"
       },
       "type": "bjt",
       "values": {
@@ -225,7 +230,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -272,7 +279,9 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -420,6 +429,11 @@
   },
   "name": "ZVEX Fuzz Factory",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

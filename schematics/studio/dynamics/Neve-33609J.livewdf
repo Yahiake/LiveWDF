@@ -58,7 +58,7 @@
       "id": "T2",
       "type": "transformer_ct",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -151,7 +151,8 @@
       "id": "D14",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -165,7 +166,8 @@
       "id": "D15",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -179,7 +181,8 @@
       "id": "D16",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -193,7 +196,8 @@
       "id": "D17",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -235,18 +239,10 @@
       "id": "TR16",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 24,
@@ -258,18 +254,10 @@
       "id": "TR17",
       "type": "jfet",
       "properties": {
-        "model": "Custom",
-        "label": "J109 equivalent"
+        "model": "J109",
+        "label": "J109"
       },
-      "values": {
-        "beta": 0.004,
-        "vto": -3.5,
-        "lambda": 0.005,
-        "rd": 1.0,
-        "rs": 1.0,
-        "cgs": 4e-12,
-        "cgd": 4e-12
-      },
+      "values": {},
       "visual": {
         "x": 88,
         "y": 43,
@@ -337,7 +325,7 @@
       "id": "T1",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -528,7 +516,7 @@
       "id": "T3",
       "type": "transformer",
       "properties": {
-        "model": "Real \u2014 Manual"
+        "model": "Real — Manual"
       },
       "values": {
         "turnsPrimary": 1,
@@ -566,7 +554,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Bypass"
+        "label": "Bypass",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -682,7 +671,8 @@
       "id": "CD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -696,7 +686,8 @@
       "id": "CD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -853,7 +844,9 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Compressor Off"
+        "label": "Compressor Off",
+        "steps": "In|Out",
+        "display": "Compressor"
       },
       "values": {},
       "visual": {
@@ -882,7 +875,8 @@
       "id": "CD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1068,7 +1062,8 @@
       "id": "LD1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1082,7 +1077,8 @@
       "id": "LD2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1239,7 +1235,9 @@
       "type": "switch_res",
       "properties": {
         "select": "1",
-        "label": "Limiter Off"
+        "label": "Limiter Off",
+        "steps": "In|Out",
+        "display": "Limiter"
       },
       "values": {},
       "visual": {
@@ -1268,7 +1266,8 @@
       "id": "LD3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1297,7 +1296,8 @@
       "type": "switch_res",
       "properties": {
         "select": "0",
-        "label": "Fast Limit Attack"
+        "label": "Fast Limit Attack",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -2820,7 +2820,8 @@
       "id": "CDAU2",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2862,7 +2863,8 @@
       "id": "CDAU1",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
