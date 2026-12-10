@@ -37,6 +37,11 @@ public:
     static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
                                        int output, const std::vector<std::string>& series, std::string& error);
+    /// One FIR layer that takes the circuit at `rate` to its analog response near Nyquist, from the same linearisation.
+    static std::unique_ptr<Model> warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
+                                                 const Moves& varRes, const Moves& resistors,
+                                                 const std::vector<double>& sources, size_t input, int output,
+                                                 std::string& error);
 
     void offer(const Model& model);
     void clear();

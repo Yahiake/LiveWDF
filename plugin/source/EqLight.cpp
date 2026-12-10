@@ -363,28 +363,35 @@ std::vector<std::string> EqLight::seriesOpAmps(const wdf::LiveWDFDocument& doc) 
     return ids;
 }
 
-std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
-                                               const Moves& varRes, const Moves& resistors,
-                                               const std::vector<double>& sources, size_t input, int output,
-                                               const std::vector<std::string>& series, std::string& error) try {
-    wdf::Engine base(circuit, rate), probe(circuit, rate);
+namespace {
+
+// The engine's step linearised around the operating point: rows and columns the states (capacitor and inductor waves,
+// op-amp poles) then the output and the input, and A and b, the states' own part.
+struct Linear {
+    size_t n = 0;
+    std::vector<double> jacobian, a, b;
+    Tap row(size_t r) const {
+        const auto first = jacobian.begin() + static_cast<std::ptrdiff_t>(r * (n + 1));
+        return Tap{{first, first + static_cast<std::ptrdiff_t>(n)}, first[static_cast<std::ptrdiff_t>(n)]};
+    }
+};
+
+// By central differences of the step; base is left at the operating point.
+std::optional<Linear> linearise(wdf::Engine& base, wdf::Engine& probe, const EqLight::Moves& pots,
+                                             const EqLight::Moves& varRes, const EqLight::Moves& resistors,
+                                             const std::vector<double>& sources, size_t input, size_t outputIndex,
+                                             double& outputDc, std::string& error) {
     for (auto* engine : {&base, &probe}) {
         if (!engine->setParametersByIndex(pots, varRes, resistors)) {
             error = "the knob settings did not apply";
-            return nullptr;
+            return std::nullopt;
         }
         engine->reset();
     }
     // Tight enough that the central differences below carry the solve's error far under -84 dB.
     constexpr int iterations = 100;
     constexpr double tolerance = 1e-13, delta = 1e-6;
-    const auto outputIndex = static_cast<size_t>(output);
-    auto model = std::make_unique<Model>();
-    model->inputDc = sources[input];
-    model->outputDc = base.step(sources, iterations, tolerance)[outputIndex];
-    model->fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
-
-    // The step's Jacobian around the operating point: states are capacitor and inductor waves and op-amp poles.
+    outputDc = base.step(sources, iterations, tolerance)[outputIndex];
     const size_t caps = base.capState_.size(), inductors = base.indState_.size();
     const size_t n = caps + inductors + static_cast<size_t>(base.opAmpCount()), m = n + 1;
     const auto state = [&](wdf::Engine& engine, size_t k) -> double& {
@@ -407,7 +414,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
             }
             if (probe.lastStateRejected()) {
                 error = "the circuit did not solve around its operating point";
-                return nullptr;
+                return std::nullopt;
             }
             for (size_t row = 0; row < m; ++row) {
                 const double value = row < n ? state(probe, row) : out;
@@ -415,20 +422,35 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
                 else jacobian[row * m + column] = (plus[row] - value) / (2. * delta);
             }
         }
-    std::vector<double> a(n * n), b(n);
+    Linear linear{n, std::move(jacobian), std::vector<double>(n * n), std::vector<double>(n)};
     for (size_t i = 0; i < n; ++i) {
-        std::copy_n(jacobian.begin() + static_cast<std::ptrdiff_t>(i * m), n, a.begin() + static_cast<std::ptrdiff_t>(i * n));
-        b[i] = jacobian[i * m + n];
+        std::copy_n(linear.jacobian.begin() + static_cast<std::ptrdiff_t>(i * m), n, linear.a.begin() + static_cast<std::ptrdiff_t>(i * n));
+        linear.b[i] = linear.jacobian[i * m + n];
     }
-    const auto row = [&](size_t r) {
-        return Tap{{jacobian.begin() + static_cast<std::ptrdiff_t>(r * m), jacobian.begin() + static_cast<std::ptrdiff_t>(r * m + n)},
-                   jacobian[r * m + n]};
-    };
+    return linear;
+}
+
+} // namespace
+
+std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, double rate, const Moves& pots,
+                                               const Moves& varRes, const Moves& resistors,
+                                               const std::vector<double>& sources, size_t input, int output,
+                                               const std::vector<std::string>& series, std::string& error) try {
+    wdf::Engine base(circuit, rate), probe(circuit, rate);
+    auto model = std::make_unique<Model>();
+    model->inputDc = sources[input];
+    model->fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
+    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), model->outputDc, error);
+    if (!linear)
+        return nullptr;
+    const size_t n = linear->n;
+    const auto &a = linear->a, &b = linear->b;
+    const size_t caps = base.capState_.size(), inductors = base.indState_.size();
 
     // One tap per series op-amp pole, clamped where the op-amp rails, then the output node.
     const auto& opAmps = base.compiled().opamp;
     const auto opAmpTap = [&](size_t index) {
-        auto tap = row(caps + inductors + index);
+        auto tap = linear->row(caps + inductors + index);
         const double bias = base.opAmpPole(index);
         tap.low = static_cast<float>(base.opAmpModel(index).railLow() - bias);
         tap.high = static_cast<float>(base.opAmpModel(index).railHigh() - bias);
@@ -445,8 +467,7 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     // SuperSimple holds eight layers; the op-amps nearest the input keep no clamp.
     if (taps.size() > 7)
         taps.erase(taps.begin(), taps.end() - 7);
-    const Tap out{{jacobian.begin() + static_cast<std::ptrdiff_t>(n * m), jacobian.begin() + static_cast<std::ptrdiff_t>(n * m + n)},
-                  jacobian[n * m + n]};
+    const Tap out = linear->row(n);
     taps.push_back(out);
 
     // Layer j runs from tap j-1 to tap j, so its poles are tap j-1's zeros (the circuit's poles for the first).
@@ -546,6 +567,71 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
     root["layers"] = std::move(layers);
     if (!model->layers.load(root.serialize())) {
         error = "the derived layers did not load";
+        return nullptr;
+    }
+    return model;
+} catch (const std::exception& e) {
+    error = e.what();
+    return nullptr;
+}
+
+// The trapezoidal step plays the analog response at f at rate/pi atan(pi f/rate) instead, so the analog response is
+// the step's own at that warped frequency. The FIR takes the step there: minimum phase from the magnitude ratio by
+// the folded real cepstrum (Oppenheim and Schafer), so it adds no latency, and capped where the step has a notch.
+std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
+                                                        const Moves& varRes, const Moves& resistors,
+                                                        const std::vector<double>& sources, size_t input, int output,
+                                                        std::string& error) try {
+    wdf::Engine base(circuit, rate), probe(circuit, rate);
+    double outputDc = 0.;
+    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
+    if (!linear)
+        return nullptr;
+    constexpr size_t size = 512, taps = 32;
+    const double cap = std::log(4.);
+    const Tap out = linear->row(linear->n);
+    const auto gain = [&](double w) { return std::abs(out.at(resolvent(linear->a, linear->b, linear->n, std::polar(1., w)))); };
+    std::vector<Complex> spectrum(size), twiddle(size);
+    for (size_t k = 0; k < size; ++k)
+        twiddle[k] = std::polar(1., 2. * std::numbers::pi * static_cast<double>(k) / size);
+    for (size_t k = 0; k <= size / 2; ++k) {
+        const double w = 2. * std::numbers::pi * static_cast<double>(k) / size;
+        spectrum[k] = spectrum[(size - k) % size] = std::clamp(std::log(gain(2. * std::atan(w / 2.)) / gain(w)), -cap, cap);
+    }
+    const auto transform = [&](const std::vector<Complex>& x, bool inverse) {
+        std::vector<Complex> y(size);
+        for (size_t k = 0; k < size; ++k)
+            for (size_t j = 0; j < size; ++j)
+                y[k] += x[j] * (inverse ? twiddle[k * j % size] : std::conj(twiddle[k * j % size]));
+        if (inverse)
+            for (auto& v : y) v /= static_cast<double>(size);
+        return y;
+    };
+    auto cepstrum = transform(spectrum, true);
+    for (size_t k = 1; k < size; ++k)
+        cepstrum[k] *= k < size / 2 ? 2. : k == size / 2 ? 1. : 0.;
+    auto minimum = transform(cepstrum, false);
+    for (auto& v : minimum) v = std::exp(v);
+    const auto impulse = transform(minimum, true);
+    // Oldest sample first, and the last quarter faded out.
+    std::vector<wdf::json::Value> kernel;
+    for (size_t tap = taps; tap-- > 0;) {
+        const double fade = tap < taps * 3 / 4 ? 1. : .5 + .5 * std::cos(std::numbers::pi * static_cast<double>(tap + 1 - taps * 3 / 4) / (taps / 4));
+        kernel.emplace_back(impulse[tap].real() * fade);
+    }
+    wdf::json::Value layer(wdf::json::Type::Object), root(wdf::json::Type::Object);
+    layer["layer_mode"] = "fir";
+    layer["branch_gain"] = std::vector<wdf::json::Value>{1.};
+    layer["branch_bias"] = std::vector<wdf::json::Value>{0.};
+    layer["fir_taps"] = std::vector<wdf::json::Value>{wdf::json::Value(std::move(kernel))};
+    root["branches"] = 1;
+    root["kernel_size"] = static_cast<int>(taps);
+    root["num_layers"] = 1;
+    root["layers"] = std::vector<wdf::json::Value>{std::move(layer)};
+    auto model = std::make_unique<Model>();
+    model->fadeSamples = std::max(1, static_cast<int>(std::lround(.01 * rate)));
+    if (!model->layers.load(root.serialize())) {
+        error = "the correction did not load";
         return nullptr;
     }
     return model;
