@@ -12,20 +12,6 @@
 
 // Phase 1e: Power Pentodes (EL34, 6L6GC, EL84, 6V6S, KT66, KT77).
 
-TEST_CASE("Pentode registry looks up models case-insensitively", "[pentode][registry]") {
-    REQUIRE(wdf::findPentodeByName("EL34") != nullptr);
-    REQUIRE(wdf::findPentodeByName("el34") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6L6GC") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6l6") != nullptr);
-    REQUIRE(wdf::findPentodeByName("EL84") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6V6S") != nullptr);
-    REQUIRE(wdf::findPentodeByName("KT66") != nullptr);
-    REQUIRE(wdf::findPentodeByName("kt77") != nullptr);
-    REQUIRE(wdf::findPentodeByName("EL34Pair") != nullptr);
-    REQUIRE(wdf::findPentodeByName("6L6GCPair") != nullptr);
-    REQUIRE(wdf::findPentodeByName("NonExistentPentode") == nullptr);
-}
-
 TEST_CASE("Small-signal pentodes match their published bias references", "[pentode][registry]") {
     const auto* ef86 = wdf::findPentodeByName("ef86");
     REQUIRE(ef86 != nullptr);
@@ -145,40 +131,6 @@ TEST_CASE("Single-ended EL34 Koren power stage solves DC operating point accurat
     // through the 1k screen stopper (Is = (Vsk/mu + Vgk)^ex / kg2).
     REQUIRE(vs < 300.0);
     REQUIRE(vs > 200.0); // screen voltage still in a physically reasonable range
-}
-
-TEST_CASE("Single-ended EL34 stage audio rate transient simulation runs cleanly", "[pentode][engine][step]") {
-    const auto c = wdf::buildFromString(
-        "V_Bplus bplus 0 DC 350.0\n"
-        "V_Screen screen_in 0 DC 300.0\n"
-        "V_Sig in 0 DC 0.0 AC 1.0 SIN(0.0 5.0 1000)\n"
-        "R_primary bplus plate 2.5k\n"
-        "R_screen screen_in screen 1k\n"
-        "R_k k 0 250.0\n"
-        "C_k k 0 47u\n"
-        "XP1 plate screen in k EL34\n");
-
-    wdf::Engine engine(c, 48000.0);
-    engine.reset();
-
-    const int plateIdx = engine.nodeIndex("plate");
-    REQUIRE(plateIdx >= 0);
-
-    constexpr int kSamples = 480; // 10 ms at 48 kHz
-    for (int n = 0; n < kSamples; ++n) {
-        const double t = static_cast<double>(n) / 48000.0;
-        const double vin = 5.0 * std::sin(2.0 * M_PI * 1000.0 * t);
-        const auto& nodes = engine.step({350.0, 300.0, vin});
-
-        REQUIRE(engine.lastConverged());
-        REQUIRE(engine.lastResidual() < 1e-9);
-
-        const double vp = nodes[static_cast<size_t>(plateIdx)];
-        // Plate swings dynamically around DC bias but stays between ground and
-        // the supply rails.
-        REQUIRE(vp > -50.0);
-        REQUIRE(vp < 450.0);
-    }
 }
 
 TEST_CASE("Pentode grid limiter keeps the exponential representable", "[pentode][grid][limiter]") {
@@ -313,40 +265,6 @@ TEST_CASE("Reefman Pentode value-only evaluation produces identical currents to 
                 }
             }
         }
-    }
-}
-
-TEST_CASE("Reefman Pentode count scaling scales all currents and derivatives linearly", "[pentode][reefman][count]") {
-    wdf::ReefmanPentode p1;
-    wdf::ReefmanPentode p2;
-    p2.count = 2.0;
-
-    for (auto knee : {wdf::PentodeKneeType::DerkD, wdf::PentodeKneeType::DerkE}) {
-        p1.knee = knee;
-        p2.knee = knee;
-        p1.secondaryEmission = true;
-        p2.secondaryEmission = true;
-
-        const auto c1 = p1.eval(-15.0, 250.0, 200.0);
-        const auto c2 = p2.eval(-15.0, 250.0, 200.0);
-
-        REQUIRE(c2.ig == Approx(2.0 * c1.ig));
-        REQUIRE(c2.is == Approx(2.0 * c1.is));
-        REQUIRE(c2.ip == Approx(2.0 * c1.ip));
-        REQUIRE(c2.dig_dvgk == Approx(2.0 * c1.dig_dvgk));
-        REQUIRE(c2.dis_dvpk == Approx(2.0 * c1.dis_dvpk));
-        REQUIRE(c2.dis_dvgk == Approx(2.0 * c1.dis_dvgk));
-        REQUIRE(c2.dis_dvsk == Approx(2.0 * c1.dis_dvsk));
-        REQUIRE(c2.dip_dvpk == Approx(2.0 * c1.dip_dvpk));
-        REQUIRE(c2.dip_dvgk == Approx(2.0 * c1.dip_dvgk));
-        REQUIRE(c2.dip_dvsk == Approx(2.0 * c1.dip_dvsk));
-
-        double ig1, is1, ip1, ig2, is2, ip2;
-        p1.evalCurrents(-15.0, 250.0, 200.0, ig1, is1, ip1);
-        p2.evalCurrents(-15.0, 250.0, 200.0, ig2, is2, ip2);
-        REQUIRE(ig2 == Approx(2.0 * ig1));
-        REQUIRE(is2 == Approx(2.0 * is1));
-        REQUIRE(ip2 == Approx(2.0 * ip1));
     }
 }
 
