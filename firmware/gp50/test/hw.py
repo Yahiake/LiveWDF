@@ -138,6 +138,8 @@ def main():
         w = words(g, l, 0x3A0, 10)
         for c, n in zip(w[::2], w[1::2]):
             print(c, n, f'{c / max(n, 1):.2f}')
+    elif cmd == 'irqoff':                   # the DSP's audio interrupt off, back to polling (OpenGP5 0x7F0C)
+        print(g.ask(l, [0x7E, 0x21]))
     elif cmd == 'latch':
         w = []
         while len(w) < LATCH:
