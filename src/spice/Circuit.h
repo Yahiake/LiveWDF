@@ -227,6 +227,12 @@ struct OtaControl {
         const double biasAmps = std::max(senseVolts / senseOhms, minimumCurrent);
         return pairVolts / (transportGain * biasAmps);
     }
+    /// Output current at input difference v for the held slope conductance g.
+    static double current(double v, double g, double& slope) noexcept {
+        const double t = std::tanh(v / pairVolts);
+        slope = g * (1.0 - t * t);
+        return g * pairVolts * t;
+    }
 };
 
 /// A dynamic audio-rate voltage/control-modulated resistor sitting at the R-type
