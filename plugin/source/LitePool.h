@@ -7,6 +7,9 @@
 namespace juce {
 class MidiBuffer;
 }
+namespace wdf::json {
+struct Value;
+}
 
 namespace livewdf::litefit {
 
@@ -46,6 +49,8 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
 // The document as the player reads it back; OUT moved onto a part's pin at 1 V full scale, so a render is that net's volts.
 wdf::LiveWDFDocument reload(const wdf::LiveWDFDocument& drawing);
 wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::string, int>& pin);
+// the same at a "part:pin" name, as a Lite's JSON writes it
+wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin);
 
 // prepareLite's dynamics devices (LiteFitDynamics.cpp)
 Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
@@ -56,9 +61,17 @@ Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::Prof
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
 
+// a biquad from one pole pair's lowpass, bandpass and highpass weights, log2 pole Hz and log Q
+wdf::json::Value mixed(const double* p);
+
 // prepareLite's synth voices (LiteFitVoice.cpp)
 Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, bool callTimers,
                         const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                        const std::function<void(const std::string&)>& log);
+
+// prepareLite's bucket-brigade delays (LiteFitDelay.cpp), with the owner's take for the repeats' tone
+Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const std::vector<float>& take, int threads,
+                        bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& log);
 
 // prepareLite for the bench: callTimers as above, and the fit's log
