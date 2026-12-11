@@ -2,6 +2,7 @@
 #include "lean_engine.h"
 #include "lean_footswitch.h"
 #include "lean_icons.h"
+#include "../opengp5/lean_link.h"
 #include "../audio/lean_looper.h"
 #include "../audio/lean_tuner.h"
 #include "gp5_font.h"
@@ -348,12 +349,27 @@ static unsigned pos_of(unsigned row)
     return p;
 }
 
+static int wet(unsigned slot)              /* the control CPU's delay or hall: fed after the whole rig (rig/lean_wet.c) */
+{
+    unsigned m = slot < LEAN_SLOTS ? ui.patch.slot[slot].model : LEAN_NO_MODEL;
+    return m < lean_model_count && (lean_model_table[m].engine == LEAN_ENGINE_DELAY || lean_model_table[m].engine == LEAN_ENGINE_HALL);
+}
+
+static void wet_last(void)
+{
+    uint8_t o[LEAN_SLOTS];
+    unsigned n = 0;
+    for (int w = 0; w < 2; w++)
+        for (unsigned i = 0; i < LEAN_SLOTS; i++) if (wet(ui.patch.order[i]) == w) o[n++] = ui.patch.order[i];
+    memcpy(ui.patch.order, o, sizeof o);
+}
+
 void lean_ui_para_move(int detents)
 {
-    if (ui.screen != S_PLAY || ui.row >= LEAN_DELAY) return;
+    if (ui.screen != S_PLAY || wet(ui.row)) return;
     for (int step = detents > 0 ? 1 : -1; detents; detents -= step) {
         unsigned p = pos_of(ui.row), q = p + (unsigned)step;
-        if (q >= LEAN_DELAY) break;
+        if (q >= LEAN_SLOTS || wet(slot_at(q))) break;
         ui.patch.order[p] = ui.patch.order[q];
         ui.patch.order[q] = ui.row;
     }
@@ -421,6 +437,7 @@ static void pick_device(void)
     unsigned was = recommended_cab(&ui.patch), rec;
     if (m == LEAN_NO_MODEL) ui.patch.slot[ui.row].model = LEAN_NO_MODEL;
     else lean_slot_set(&ui.patch.slot[ui.row], m);
+    wet_last();
     lean_slot *cab = &ui.patch.slot[LEAN_CAB];
     if (ui.row != LEAN_CAB && cab->model == was && (rec = recommended_cab(&ui.patch)) != LEAN_NO_MODEL && rec != was &&
         (lean_budget_try(&ui.patch, LEAN_CAB, rec, &fits), fits)) {   /* a cab not chosen over the amp's follows it */

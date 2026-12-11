@@ -98,7 +98,7 @@ typedef struct {
     uint8_t level;
     uint16_t bpm10;                     /* tap tempo, tenths of a BPM */
     lean_slot slot[LEAN_SLOTS];
-    uint8_t order[LEAN_SLOTS];          /* the slots in signal order; delay and reverb stay last (the control CPU's) */
+    uint8_t order[LEAN_SLOTS];          /* the slots in signal order; the control CPU's delay and hall stay last */
     uint16_t ctl;                       /* bit s: slot s plays on the control CPU (one run in signal order, pack_models.py) */
     lean_assign assign[LEAN_SWITCHES];
 } lean_patch;
