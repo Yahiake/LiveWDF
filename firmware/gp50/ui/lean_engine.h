@@ -16,6 +16,7 @@ typedef struct {
 
 void lean_engine_load(const lean_patch *p);
 void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value);
+void lean_engine_level(uint8_t level);
 void lean_engine_slot_on(unsigned slot, int on);
 void lean_engine_order(const uint8_t *order);
 void lean_engine_tempo(uint16_t bpm10);

@@ -19,6 +19,7 @@ enum { S_PLAY, S_DETAIL, S_PICK, S_LOOPER, S_TUNER, S_GLOBAL, S_PRESETS };
 enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x3FE0B0, RED = 0xFF4A4A,
        AMBER = 0xFFB020, GREEN = 0x45E05A, SEL = 0x1C3A4A };
 #define MESSAGE_MS 1800u
+#define PATCH_LEVEL_NAME "Patch Lvl"                     /* the patch view's right knob: the patch's level byte */
 #define HOLD_MS 600u
 #define RIGS_MAX 252u                                    /* the two headings, saved patches and factory rigs */
 enum { RIG_FACTORY = 0x80u, RIG_MINE_HEAD = 0xFEu, RIG_FACTORY_HEAD = 0xFFu };
@@ -309,7 +310,13 @@ void lean_ui_knob(unsigned knob, int detents)
         ui.dirty = 1;
         return;
     }
-    if (ui.screen == S_PLAY || ui.screen == S_DETAIL) turn_knob(ui.focus, ui.page * 3u + knob, detents);
+    if (ui.screen == S_PLAY && knob == LEAN_RIGHT) {     /* 0.5 dB a detent, at least one step of the byte */
+        int v = ui.patch.level, n = (int)floorf((float)v * powf(10.0f, (float)detents * 0.025f) + 0.5f);
+        n = n != v ? n : v + (detents > 0 ? 1 : -1);
+        ui.patch.level = (uint8_t)(n < 0 ? 0 : n > 255 ? 255 : n);
+        lean_engine_level(ui.patch.level);
+        ui.dirty = 1;
+    } else if (ui.screen == S_PLAY || ui.screen == S_DETAIL) turn_knob(ui.focus, ui.page * 3u + knob, detents);
 }
 
 static unsigned recommended_cab(const lean_patch *p)       /* the amp's recommended cab, else the power amp's */
@@ -803,7 +810,7 @@ static void draw_play(void)
             e = put_u(s, ui.page + 1u); e = put(e, "/"); put_u(e, (m->knobs + 2u) / 3u);
             text_right(157, 49, &gp5_font_sans_12, s, DIM);
         } else if (!ui.patch.slot[ui.focus].on) text_right(157, 49, &gp5_font_sans_12, "off", AMBER);
-        for (unsigned i = 0; i < 3u; i++) {
+        for (unsigned i = 0; i < 2u; i++) {
             unsigned k = ui.page * 3u + i;
             int cx = 27 + 53 * (int)i;
             if (k >= m->knobs) continue;
@@ -815,6 +822,13 @@ static void draw_play(void)
             fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
         }
     } else text(x, 46, &gp5_font_sans_16, "empty", DIM);
+    text_center(133, 66, &gp5_font_sans_12, PATCH_LEVEL_NAME, MINT);       /* the patch's own, in its header's colour */
+    int db10 = ui.patch.level ? (int)floorf(200.0f * log10f((float)ui.patch.level / 128.0f) + 0.5f) : 0;
+    e = put(s, !ui.patch.level ? "off" : db10 < 0 ? "-" : db10 ? "+" : "");
+    if (ui.patch.level) put_tenths(e, (unsigned)(db10 < 0 ? -db10 : db10));
+    text_center(133, 79, &gp5_font_sans_20, s, MINT);
+    fill(111, 104, 44, 3, FAINT);
+    fill(111, 104, (44 * ui.patch.level + 127) / 255, 3, MINT);
     footer_budget(&ui.patch, ui.focus, lean_patch_cycles(&ui.patch), 1);
 }
 

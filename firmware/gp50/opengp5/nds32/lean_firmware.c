@@ -330,6 +330,8 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
     knob_dirty[slot] |= (uint16_t)(1u << knob);
 }
 
+void lean_engine_level(uint8_t level) { rig_want.level = level; send_level(); }
+
 void lean_engine_order(const uint8_t *order)
 {
     memcpy(rig_want.order, order, LEAN_SLOTS);
