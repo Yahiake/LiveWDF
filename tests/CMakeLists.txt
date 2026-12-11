@@ -148,18 +148,6 @@ endif()
 add_executable(livewdf_bench_circuits bench/bench_circuits.cpp)
 target_link_libraries(livewdf_bench_circuits PRIVATE livewdf_test_support)
 
-add_executable(livewdf_bench_circuit_plan bench/bench_circuit_plan.cpp)
-target_link_libraries(livewdf_bench_circuit_plan PRIVATE livewdf)
-
-add_executable(livewdf_bench bench/bench_stage.cpp)
-target_link_libraries(livewdf_bench PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_parts bench/bench_parts.cpp)
-target_link_libraries(livewdf_bench_parts PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_semiconductors bench/bench_semiconductors.cpp)
-target_link_libraries(livewdf_bench_semiconductors PRIVATE livewdf_test_support)
-
 # Compile the generated C++ and compare its stateful output through clipping.
 if(NOT CMAKE_CROSSCOMPILING)
     add_executable(livewdf_generate_fixtures codegen/generate_fixtures.cpp)
