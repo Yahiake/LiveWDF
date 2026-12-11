@@ -31,7 +31,7 @@ TEST_CASE("OP275 audio pole matches the measured open-loop gain", "[opamp][model
 
 TEST_CASE("MCI2001 card reproduces its published 600 ohm output rating", "[opamp][model]") {
     const auto type = wdf::opAmpTypeFromString("MCI-2001");
-    REQUIRE(std::string_view(wdf::opAmpTypeName(type)) == "MCI2001");
+    REQUIRE(type == wdf::OpAmpType::Mci2001);
     const auto m = wdf::OpAmpModel::fromType(type);
     CHECK(20 * std::log10(m.openLoopGain) == Approx(90.0));
     CHECK(m.gbw / std::pow(10.0, 50.0 / 20.0) == Approx(20000.0));

@@ -58,7 +58,7 @@ const std::vector<ModelBearing>& modelBearingTypes() {
         {"jfet",    ChoiceKind::Card,         "model"},
         {"mosfet",  ChoiceKind::Card,         "preset"},
         {"bjt",     ChoiceKind::Card,         "model"},
-        {"opamp",   ChoiceKind::OpAmpModel,   "model"},
+        {"opamp",   ChoiceKind::Card,         "model"},
         {"pot",     ChoiceKind::Taper,        "taper"},
         {"varres",  ChoiceKind::Taper,        "taper"},
         {"transformer", ChoiceKind::TransformerModel, "model"},
@@ -115,13 +115,6 @@ TEST_CASE("Every name a picker offers resolves in the engine") {
                     CHECK(known);
                     break;
                 }
-                case ChoiceKind::OpAmpModel: {
-                    // The picker entry is the canonical model name, so parsing
-                    // it and spelling the result back must be the same string.
-                    const auto type = wdf::opAmpTypeFromString(name);
-                    CHECK(std::string(wdf::opAmpTypeName(type)) == name);
-                    break;
-                }
                 case ChoiceKind::TransformerModel: {
                     // A transformer model card is an editor choice, not a
                     // device registry entry: the engine resolves the card's
@@ -176,8 +169,7 @@ TEST_CASE("The picker offers every device the engine carries") {
           == static_cast<size_t>(wdf::kNumBjts));
     CHECK(propertyChoices("mosfet", "preset").size()
           == static_cast<size_t>(wdf::kNumMosfetPresets));
-    CHECK(modelChoices(ChoiceKind::OpAmpModel).size()
-          == static_cast<size_t>(wdf::kNumOpAmpTypes));
+    CHECK(propertyChoices("opamp", "model").size() == std::size(wdf::kOpAmpCards));
     CHECK(modelChoices(ChoiceKind::TransformerModel).size() == 3);
 }
 

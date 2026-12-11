@@ -1,7 +1,6 @@
 #include "format/PartModels.h"
 
 #include "devices/Diode.h"
-#include "devices/OpAmp.h"
 #include "format/DeviceParts.h"
 #include "format/Document.h"
 #include "format/ValueFormat.h"
@@ -39,11 +38,6 @@ std::vector<std::string> modelChoices(ChoiceKind kind) {
     std::vector<std::string> out;
 
     switch (kind) {
-        case ChoiceKind::OpAmpModel:
-            for (int i = 0; i < wdf::kNumOpAmpTypes; ++i)
-                out.emplace_back(wdf::kOpAmpTypeNames[i]);
-            break;
-
         case ChoiceKind::Polarity:
             out.emplace_back(kNChannel);
             out.emplace_back(kPChannel);
@@ -99,8 +93,6 @@ ChoiceKind choiceKindFor(const std::string& type, const std::string& key) {
         return ChoiceKind::None;
     if (type == "transformer" || type == "transformer_ct")
         return ChoiceKind::TransformerModel;
-    if (type == "opamp")
-        return ChoiceKind::OpAmpModel;
 
     return ChoiceKind::None;
 }

@@ -196,6 +196,20 @@ TEST_CASE("An op-amp on a 9 V single supply clips inside that supply") {
     CHECK(circuit.opamp[0].model.railHigh() == Approx(7.5));
 }
 
+TEST_CASE("An op-amp's saved swing keeps its rails off the supply in either spelling") {
+    for (const auto& values : {std::map<std::string, double>{{"vRailPos", 6.0}, {"vRailNeg", 4.0}},
+                               std::map<std::string, double>{{"vRailMin", -4.0}, {"vRailMax", 6.0}}}) {
+        LiveWDFDocument doc;
+        doc.components.push_back(part("U1", "opamp", {{"out", "out"}, {"neg", "out"}, {"pos", "in"},
+                                                      {"vcc", "v9"}, {"vee", "0"}}, values));
+        doc.components.push_back(part("IN1", "in", {{"sig", "in"}}));
+        doc.components.push_back(part("V9", "rail", {{"pos", "v9"}}, {{"dc", 9.0}}));
+        const auto amp = doc.toCircuit().opamp.at(0).model;
+        CHECK(amp.railLow() == -4.0);
+        CHECK(amp.railHigh() == 6.0);
+    }
+}
+
 TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity][net-label]") {
     LiveWDFDocument wire;
     wire.components.push_back(part("IN1", "in", {}));
