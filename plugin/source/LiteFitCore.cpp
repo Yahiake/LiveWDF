@@ -277,7 +277,7 @@ Flat flatten(const Pool& pool) {
 }
 
 Setting setting(Kind kind) {
-    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : Setting{128, 60, 300, 256, 16384, 32};
+    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 30, 0} : Setting{128, 60, 300, 256, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         int* list[] = {&s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch};
         size_t next = 0;

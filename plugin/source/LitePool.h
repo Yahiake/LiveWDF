@@ -4,6 +4,10 @@
 
 #include <cstdint>
 
+namespace juce {
+class MidiBuffer;
+}
+
 namespace livewdf::litefit {
 
 enum class Section { device, preamp, power };
@@ -28,12 +32,13 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,
                 const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {});
 
-// One render of `samples` through a document (Full, Preview, settled) at a row of knob positions, one per id.
+// One render of `samples` through a document (Full, Preview, settled) at a row of knob positions, one per id; an instrument plays midi.
 struct RenderJob {
     const wdf::LiveWDFDocument* document;
     std::vector<double> row;
     const float* in;
     float* out;
+    const juce::MidiBuffer* midi = nullptr;
 };
 bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
                 const std::atomic<bool>& cancel);
@@ -50,6 +55,11 @@ Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::Prof
 // prepareLite's modulation and delay devices (LiteFitModulation.cpp)
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
+
+// prepareLite's synth voices (LiteFitVoice.cpp)
+Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, bool callTimers,
+                        const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                        const std::function<void(const std::string&)>& log);
 
 // prepareLite for the bench: callTimers as above, and the fit's log
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,

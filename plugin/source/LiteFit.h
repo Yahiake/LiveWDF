@@ -34,7 +34,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
                    const std::function<void(const Progress&)>& progress);
 
 // ------------------------------------------------------------------ the fit alone, for the bench and the parity test
-enum class Kind { drive, eq, preamp, power, dynamics, modulation };
+enum class Kind { drive, eq, preamp, power, dynamics, modulation, voice };
 
 struct Knob {
     std::string name;
@@ -55,7 +55,7 @@ struct Pool {
 
 // The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces
 // and iterations, Adam steps, then the list both train on (the first of the kind's best pieces), the samples of each piece
-// used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage. Named items after the list
+// used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage; a voice its iterations. Named items after the list
 // set the Lite's size: layers=biquad.clip.kfir and points= knob-curve points, sections=2.1 the first sections each biquad layer
 // plays (in order, the last count for the rest), taps= the newest FIR taps kept, table= segments of every clip's table,
 // curvature= its smoothness weight; named items alone keep the kind's list. Without layers= a kind's pool category (clean, crunch, ...) picks the fixed shape.

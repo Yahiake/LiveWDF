@@ -44,7 +44,11 @@ double table(const std::vector<double>& knots, const std::vector<double>& values
 bool Voice::load(const std::string& json, double sampleRate) {
     wdf::json::Value root;
     std::string error;
-    if (!wdf::json::Value::parse(json, root, error) || root["kind"].asString() != "voice")
+    return wdf::json::Value::parse(json, root, error) && load(root, sampleRate);
+}
+
+bool Voice::load(const wdf::json::Value& root, double sampleRate) {
+    if (root["kind"].asString() != "voice")
         return false;
     Voice next;
     next.fingerprint = root["fingerprint"].asString();
