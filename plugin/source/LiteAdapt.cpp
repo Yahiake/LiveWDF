@@ -479,10 +479,7 @@ void LiteAdapt::forward(int index) noexcept {
     float* out = wave(index + 1);
     if (layer.fir) {
         const float level = layer.outputGain * layer.knobLevel;
-        float offset = 0.f;
-        for (size_t b = 0; b < static_cast<size_t>(layer.branches); ++b)
-            offset += layer.branchBias[b] * layer.branchGain[b] * level;
-        std::fill_n(out, span, offset);
+        std::fill_n(out, span, 0.f);
         for (size_t b = 0; b < static_cast<size_t>(layer.branches); ++b)
             for (int k = 0; k < layer.kernelSize; ++k) {
                 const float weight = layer.taps[b][static_cast<size_t>(k)] * layer.branchGain[b] * level;
@@ -549,18 +546,17 @@ void LiteAdapt::backward(int index, bool input) noexcept {
         const int kernel = layer.kernelSize, taps = layer.branches * kernel;
         const double level = layer.outputGain * layer.knobLevel;
         std::array<double, Model::maxKernel> delayed{};
-        double sum = 0., levelGrad = 0.;
+        double levelGrad = 0.;
         for (int t = 0; t < span; ++t) {
             const double grad = gradOut_[static_cast<size_t>(t)];
             levelGrad += grad * out[t];
-            sum += grad * level;
             for (int k = 0; k < kernel; ++k)
                 delayed[static_cast<size_t>(k)] += grad * level * in[t - k];
         }
         g(taps + layer.branches) = levelGrad / layer.outputGain;
         for (int b = 0; b < layer.branches; ++b) {
             const auto branch = static_cast<size_t>(b);
-            g(taps + b) = layer.branchBias[branch] * sum;
+            g(taps + b) = 0.;
             for (int k = 0; k < kernel; ++k) {
                 g(taps + b) += layer.taps[branch][static_cast<size_t>(k)] * delayed[static_cast<size_t>(k)];
                 g(b * kernel + k) = layer.branchGain[branch] * delayed[static_cast<size_t>(k)];
