@@ -6,6 +6,14 @@
 // The gradient is hand-written: pieces sit in the lanes of a vector, one thread runs a pack through the model's forward pass
 // (GainLite.h's, every intermediate kept, float like the fitter), the loss and its gradient, then the model's adjoints.
 // Random draws use torch's CPU generator (mt19937), so a fit picks the pieces and batches the reference picks.
+#if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
+// AVX2 on the lane kernels only: library code they instantiate and implicit members stay baseline, so the copies the linker
+// shares between this object and LiteFit.cpp's never need AVX2 (a file-wide -mavx2 or target pragma leaked into them)
+#define LITEFIT_HOT __attribute__((target("avx2,fma")))
+#else
+#define LITEFIT_HOT
+#endif
+#define LITE_LANE_TARGET LITEFIT_HOT
 #include "GainLite.h"
 #include "LiteFitCore.h"
 #if defined(LIVEWDF_BUILD_AVX2)
@@ -29,13 +37,6 @@
 #include <random>
 #include <regex>
 #include <span>
-#if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
-// AVX2 on the lane kernels only: library code they instantiate and implicit members stay baseline, so the copies the linker
-// shares between this object and LiteFit.cpp's never need AVX2 (a file-wide -mavx2 or target pragma leaked into them)
-#define LITEFIT_HOT __attribute__((target("avx2,fma")))
-#else
-#define LITEFIT_HOT
-#endif
 
 namespace livewdf::litefit {
 namespace {
@@ -166,9 +167,9 @@ inline V load(const float* p) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = p[
 inline void store(float* p, V v) { for (int i = 0; i < lanes; ++i) p[i] = static_cast<float>(v.a[i]); }
 #endif
 template <typename F> LITEFIT_HOT V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
-inline int laneCount(V) { return lanes; }
-inline auto laneOf(V v, int i) { return v.a[i]; }
-template <typename C> void setLane(V& v, int i, C value) { v.a[i] = value; }
+LITEFIT_HOT inline int laneCount(V) { return lanes; }
+LITEFIT_HOT inline auto laneOf(V v, int i) { return v.a[i]; }
+template <typename C> LITEFIT_HOT void setLane(V& v, int i, C value) { v.a[i] = value; }
 
 // [time][lane] buffers hold `pad` zero steps before and after the model's: its FIRs and sections read back and ahead into them
 constexpr int pad = kernelSize;
@@ -176,8 +177,8 @@ float* at(std::vector<float>& v, int t) { return v.data() + static_cast<size_t>(
 // one time step of such a buffer, as GainLite.h's block functions take it
 struct Step {
     float a[lanes];
-    explicit Step(V v) { store(a, v); }
-    explicit operator V() const { return load(a); }
+    LITEFIT_HOT explicit Step(V v) { store(a, v); }
+    LITEFIT_HOT explicit operator V() const { return load(a); }
 };
 Step* steps(std::vector<float>& v) { return reinterpret_cast<Step*>(at(v, 0)); }
 

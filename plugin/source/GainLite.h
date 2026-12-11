@@ -17,6 +17,12 @@
 #include <numbers>
 #include <type_traits>
 
+// Workaround: the fit's lane build runs these on AVX2 vectors from AVX2 functions, and GCC passes a vector argument by a
+// different ABI to a function not built for AVX2; that build defines this as its target, everyone else leaves it empty.
+#ifndef LITE_LANE_TARGET
+#define LITE_LANE_TARGET
+#endif
+
 namespace livewdf::lite {
 
 // The lanes of a sample for the table's per-lane lookup: a float or double is one; the fitter's vector overloads these.
@@ -68,7 +74,7 @@ template <class T> Coefficients<T> rbj(Shape shape, T hz, T db, T q, double rate
 }
 
 /// One section over a block in transposed direct form II, from state z1, z2; T the arithmetic, S the samples, y may be x.
-template <class T, class S> void section(const Coefficients<T>& c, T& z1, T& z2, const S* x, S* y, int n) {
+template <class T, class S> LITE_LANE_TARGET void section(const Coefficients<T>& c, T& z1, T& z2, const S* x, S* y, int n) {
     const auto [b0, b1, b2, a1, a2] = c;
     T s1 = z1, s2 = z2;
     for (int t = 0; t < n; ++t) {
@@ -80,7 +86,7 @@ template <class T, class S> void section(const Coefficients<T>& c, T& z1, T& z2,
     z1 = s1, z2 = s2;
 }
 /// section()'s adjoint from zero state over [from, n): g holds dL/dy, and dL/dx after when `input`; gc gains dL/dc.
-template <class T, class S, class G> void sectionBackward(const Coefficients<T>& c, const S* x, const S* y, G* g, int from, int n, bool input,
+template <class T, class S, class G> LITE_LANE_TARGET void sectionBackward(const Coefficients<T>& c, const S* x, const S* y, G* g, int from, int n, bool input,
                                                           Coefficients<T>& gc) {
     T u1{}, u2{};
     for (int t = n - 1; t >= from; --t) {
@@ -94,7 +100,7 @@ template <class T, class S, class G> void sectionBackward(const Coefficients<T>&
 }
 
 /// y[t] = gain * sum taps[k] x[t - k] over a block, taps newest first; x holds `size` samples before x[0], y is not x.
-template <class T, class S> void fir(const T* taps, int size, T gain, const S* x, S* y, int n) {
+template <class T, class S> LITE_LANE_TARGET void fir(const T* taps, int size, T gain, const S* x, S* y, int n) {
     int t = 0;
     // Four outputs per pass over the taps, each summed in tap order as one output at a time would be.
     for (; t + 4 <= n; t += 4) {
@@ -125,7 +131,7 @@ template <class T, class S> void fir(const T* taps, int size, T gain, const S* x
 }
 /// fir()'s adjoint over [from, n): g holds dL/dy and zeros for `size` samples after n, dL/dx after; gTaps (size of them)
 /// and gGain are set to dL/dtaps and dL/dgain.
-template <class T, class S> void firBackward(const T* taps, int size, T gain, const S* x, S* g, int from, int n, T* gTaps, T& gGain) {
+template <class T, class S> LITE_LANE_TARGET void firBackward(const T* taps, int size, T gain, const S* x, S* g, int from, int n, T* gTaps, T& gGain) {
     std::fill_n(gTaps, size, T{});
     for (int t = from; t < n; ++t) {
         const T gt = static_cast<T>(g[t]);
@@ -160,7 +166,15 @@ template <class C> struct Table {
         const C f = place(u, k);
         return knots[k] + (knots[k + 1] - knots[k]) * f;
     }
-    template <class T> T operator()(T u) const {
+    /// at(u), its slope, and w times its slope by the knots added into gKnots.
+    C at(C u, C& slope, C w, C* gKnots) const {
+        int k;
+        const C f = place(u, k), rise = knots[k + 1] - knots[k];
+        gKnots[k] += w * (1 - f), gKnots[k + 1] += w * f;
+        slope = rise * perUnit;
+        return knots[k] + rise * f;
+    }
+    template <class T> LITE_LANE_TARGET T operator()(T u) const {
         for (int i = 0; i < laneCount(u); ++i)
             setLane(u, i, at(static_cast<C>(laneOf(u, i))));
         return u;
@@ -168,40 +182,39 @@ template <class C> struct Table {
 };
 
 /// The table clip over a block, y may be x.
-template <class T, class S, class C> void clip(const Table<C>& table, T drive, T bias, T level, const S* x, S* y, int n) {
+template <class T, class S, class C> LITE_LANE_TARGET void clip(const Table<C>& table, T drive, T bias, T level, const S* x, S* y, int n) {
     const T zero = table(bias);
     for (int t = 0; t < n; ++t)
         y[t] = static_cast<S>((table(static_cast<T>(x[t]) * drive + bias) - zero) * level);
 }
 /// clip()'s adjoint over [from, n): g holds dL/dy, dL/dx after; gKnots gains dL/dknots over every lane, gDrive, gBias, gLevel
 /// are set per lane.
-template <class T, class S, class C> void clipBackward(const Table<C>& table, T drive, T bias, T level, const S* x, S* g, int from, int n,
-                                                       C* gKnots, T& gDrive, T& gBias, T& gLevel) {
-    const auto slopes = [&](T u, T gy, T& value) {  // the table's slope at u, its value into `value`, gy times d/dknots into gKnots
-        T slope = u;
-        for (int i = 0; i < laneCount(u); ++i) {
-            int k;
-            const C f = table.place(static_cast<C>(laneOf(u, i)), k), w = static_cast<C>(laneOf(gy, i)), rise = table.knots[k + 1] - table.knots[k];
-            gKnots[k] += w * (1 - f), gKnots[k + 1] += w * f;
-            setLane(slope, i, rise * table.perUnit);
-            setLane(value, i, table.knots[k] + rise * f);
-        }
-        return slope;
-    };
+template <class T, class S, class C> LITE_LANE_TARGET void clipBackward(const Table<C>& table, T drive, T bias, T level, const S* x, S* g,
+                                                                        int from, int n, C* gKnots, T& gDrive, T& gBias, T& gLevel) {
     const T zero = table(bias);
-    T rest{}, unused{};
+    T rest{};
     gDrive = gBias = gLevel = T{};
     for (int t = from; t < n; ++t) {
-        const T in = static_cast<T>(x[t]), go = static_cast<T>(g[t]), gy = go * level;
-        T value;
-        const T slope = slopes(in * drive + bias, gy, value);
+        const T in = static_cast<T>(x[t]), go = static_cast<T>(g[t]), gy = go * level, u = in * drive + bias;
+        T value = u, slope = u;
+        for (int i = 0; i < laneCount(u); ++i) {
+            C s;
+            setLane(value, i, table.at(static_cast<C>(laneOf(u, i)), s, static_cast<C>(laneOf(gy, i)), gKnots));
+            setLane(slope, i, s);
+        }
         gLevel += go * (value - zero);
         rest += gy;
         gDrive += gy * slope * in;
         gBias += gy * slope;
         g[t] = static_cast<S>(gy * slope * drive);
     }
-    gBias -= rest * slopes(bias, T{} - rest, unused);
+    T slope = bias;
+    for (int i = 0; i < laneCount(bias); ++i) {
+        C s;
+        table.at(static_cast<C>(laneOf(bias, i)), s, -static_cast<C>(laneOf(rest, i)), gKnots);
+        setLane(slope, i, s);
+    }
+    gBias -= rest * slope;
 }
 
 } // namespace livewdf::lite
