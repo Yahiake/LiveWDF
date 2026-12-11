@@ -2017,9 +2017,6 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         waitRight();
     // Fast and Accurate stop far tighter than Preview, so their normal playing takes up to about four times the iterations.
     const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
-    for (auto* engine : {leftEngine_.get(), route.rightBusy ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
-        if (engine)
-            engine->capBlockWork(capSteps);
     if (route.processStereo && std::exchange(rightFollowsLeft_, false)) {
         rightEngine_->copyStateFrom(*leftEngine_);
         svRight_ = svLeft_;
@@ -2060,9 +2057,12 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             if (!route.rightBusy)
                 lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
         }
-    for (auto* engine : {leftEngine_.get(), route.secondEngine ? rightEngine_.get() : nullptr})
-        if (engine)
+    // Every engine the block may step plays its mode, the idle ones too, so none starts a block on stale routes.
+    for (auto* engine : {leftEngine_.get(), route.rightBusy ? nullptr : rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+        if (engine) {
+            engine->capBlockWork(capSteps);
             engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}));
+        }
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
     if (route.secondEngine)
         std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svRight_.begin());
