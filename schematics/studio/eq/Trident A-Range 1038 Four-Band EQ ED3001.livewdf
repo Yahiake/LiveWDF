@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "trident-a-range-1038-four-band-eq-ed3001.json"
+      }
     }
   ],
   "author": "LiveWDF",
@@ -577,7 +580,9 @@
     },
     {
       "id": "C25",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -706,7 +711,9 @@
     },
     {
       "id": "C23",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -767,7 +774,9 @@
     },
     {
       "id": "C22",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -807,7 +816,9 @@
     },
     {
       "id": "C94",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1315,7 +1326,9 @@
     },
     {
       "id": "C42",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -1444,7 +1457,9 @@
     },
     {
       "id": "C44",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -1491,7 +1506,9 @@
     },
     {
       "id": "C45",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1545,7 +1562,9 @@
     },
     {
       "id": "C46",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1608,6 +1627,12 @@
     "pots": []
   },
   "name": "Trident A-Range 1038 Four-Band EQ ED3001",
+  "oversampling": 4,
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

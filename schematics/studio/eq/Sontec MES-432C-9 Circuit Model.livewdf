@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "sontec-mes-432c-9-circuit-model.json"
+      }
     }
   ],
   "author": "LiveWDF",
@@ -884,7 +887,8 @@
       "id": "SW_HS",
       "properties": {
         "label": "Shelf Bands Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -925,7 +929,8 @@
       "id": "SW_LS",
       "properties": {
         "label": "Shelf Bands Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1088,7 +1093,9 @@
       "id": "SW_LS100",
       "properties": {
         "label": "Low Shelf 100 Hz",
-        "select": "0"
+        "select": "0",
+        "steps": "50 Hz|100 Hz",
+        "display": "Low shelf"
       },
       "type": "switch_res",
       "values": {},
@@ -2506,7 +2513,8 @@
       "id": "SW_PK",
       "properties": {
         "label": "Bell Bands Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2547,7 +2555,8 @@
       "id": "SW_E",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2599,6 +2608,10 @@
   },
   "name": "Sontec MES-432C/9 Circuit Model",
   "outputNode": "out",
+  "oversampling": 4,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

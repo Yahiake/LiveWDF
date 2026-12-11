@@ -53,7 +53,7 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('--costs', type=Path)
     ap.add_argument('--keep-elf', type=Path)
-    ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
+    ap.add_argument('--lites', type=Path, action='append', help='the pedal Lite collections (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     ap.add_argument('--block', type=int, choices=(16, 24, 32, 64), help='samples per DSP block and link exchange (default '
                     'firmware.json\'s; the packer needs costs measured at it: test/rig_emu.py --block)')
@@ -69,7 +69,7 @@ def main():
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else []) \
-            + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else []) \
+            + [v for d in a.lites or [] for v in ('--lites', d)] + (['--all'] if a.all else []) \
             + (['--block', str(a.block)] if a.block else []) + [v for d in a.mods or [] for v in ('--mods', d)]
         print(run(*pack), end='')
         hot = player_object(work, a.opengp5)

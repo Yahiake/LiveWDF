@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "spl-transient-designer-9842-det-model.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Dynamics",
   "components": [
@@ -950,6 +959,9 @@
   },
   "name": "SPL Transient Designer 9842 DET Model",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

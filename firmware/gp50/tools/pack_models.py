@@ -458,7 +458,7 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('--costs', type=Path, default=Path(__file__).with_name('measured.json'),
                     help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
-    ap.add_argument('--lites', type=Path, help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones')
+    ap.add_argument('--lites', type=Path, action='append', help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones; repeat for more, the first holding a Lite wins')
     ap.add_argument('--all', action='store_true', help='every Lite of --lites and every cab IR, not only the curated set')
     ap.add_argument('--block', type=int, help='samples per DSP block (default firmware.json\'s)')
     ap.add_argument('--mods', type=Path, action='append', help='modulation, delay and dynamics models (pack_mod.py\'s or pack_dyn.py\'s OUT_DIR)')
@@ -483,15 +483,15 @@ def main():
     refused = run(host, 'export', FS, out / 'blobs', *[profiles / f'{p}.json' for _, _, p in LITES])
     if refused.strip():
         sys.exit(refused)
-    collection = {m['name']: m for m in json.loads((a.lites / 'manifest.json').read_text())['models']} if a.lites else {}
+    collection = {m['name']: dict(m, dir=d) for d in reversed(a.lites or []) for m in json.loads((d / 'manifest.json').read_text())['models']}
     # a collection Lite counts its worst block with every knob moving, until rig_emu.py measured that same blob
-    worst = {r['profile']: r['all_knobs_block'] for r in map(json.loads, (a.lites / 'cost.jsonl').open())} if a.lites else {}
+    worst = {r['profile']: r['all_knobs_block'] for d in reversed(a.lites or []) for r in map(json.loads, (d / 'cost.jsonl').open())}
     lites = LITES + (collection_lites(collection) if a.all else [])
     cabs = CABS + ([(cab_name(ir.name), ir.name) for ir in sorted((TREE / 'plugin/assets/ir/cabinet').glob('*.wav'))
                     if ir.name not in {i for _, i in CABS}] if a.all else [])
     for _, _, p in lites:
         if p in collection:
-            (out / 'blobs' / f'{p}.lite').write_bytes((a.lites / 'blobs' / f'{p}.lite').read_bytes())
+            (out / 'blobs' / f'{p}.lite').write_bytes((collection[p]['dir'] / 'blobs' / f'{p}.lite').read_bytes())
     di = np.fromfile(DI, dtype=np.float32)
     di = resample_poly(di[:48000 * 4], 147, 160).astype(np.float32)
     di = di[:len(di) // 64 * 64]
@@ -500,7 +500,7 @@ def main():
     models = []
     for name, kind, profile in lites:
         blob = (out / 'blobs' / f'{profile}.lite').read_bytes()
-        prof = json.loads(((a.lites / 'json' if profile in collection else profiles) / f'{profile}.json').read_text())
+        prof = json.loads(((collection[profile]['dir'] / 'json' if profile in collection else profiles) / f'{profile}.json').read_text())
         knobs = []
         for kn in prof.get('knobs', []):
             d = kn.get('default', 0.5)

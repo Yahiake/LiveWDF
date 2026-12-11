@@ -1,4 +1,5 @@
 {
+  "powerAmpProfile": "gates-sta-level-m5167.json",
   "version": 3,
   "name": "Gates Sta-Level M5167",
   "category": "Dynamics",
@@ -1318,6 +1319,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [
