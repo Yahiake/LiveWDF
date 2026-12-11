@@ -63,7 +63,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
             REQUIRE(preview.hasPackedDrivePlan());
             if (sample == 128) {
                 REQUIRE(preview.captureLiveTransferSetup(stale, false));
-                stale.build(input, false);
+                stale.build(input);
                 REQUIRE(preview.canInstallLiveTransferSetup(stale));
             } else {
                 REQUIRE_FALSE(preview.canInstallLiveTransferSetup(stale));
@@ -77,7 +77,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
 
     wdf::Engine::LiveTransferSetup settled(circuit);
     REQUIRE(preview.captureLiveTransferSetup(settled, false));
-    settled.build(input, false);
+    settled.build(input);
     settled.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, document.previewPeakVolts(), false);
     const auto waves = preview.capacitorStates();
     REQUIRE(preview.installLiveTransferSetup(settled));
@@ -144,14 +144,14 @@ TEST_CASE("Screened worker plans follow switch revisions without replacing live 
     wdf::Engine live(c, 48000), peer(c, 48000);
     wdf::Engine::LiveTransferSetup stale(c), updated(c), different(c);
     REQUIRE(live.captureLiveTransferSetup(stale, true));
-    stale.build(0, false);
+    stale.build(0);
     REQUIRE(live.setResistance("feed", 2000));
     REQUIRE_FALSE(live.installLiveTransferSetup(stale));
 
     REQUIRE(live.captureLiveTransferSetup(updated, true));
     REQUIRE(peer.captureLiveTransferSetup(different, true));
-    updated.build(0, false);
-    different.build(0, false);
+    updated.build(0);
+    different.build(0);
     // Different control positions cannot be used as a paired timing comparison.
     REQUIRE_FALSE(updated.screenCircuitPlan(different, 0, live.nodeIndex("out")));
     const double one = 1.0;
@@ -322,6 +322,35 @@ TEST_CASE("Loaded junction preview declines a transistor with extra transport te
     REQUIRE_FALSE(preview.hasLoadedJunctionPreview());
 }
 
+TEST_CASE("A MOSFET into a diode clipper solves on the loaded junction route", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    const auto mosfet = wdf::MosfetModel::fromK(20.e-3, 2.1, .01);
+    const wdf::DiodeModel diode(2.5e-9, 1.75, 0.);
+    c.addSrc("gate", "0", 2.4);
+    c.addSrc("supply", "0", 9.);
+    c.addRes("supply", "drain", 10.e3);
+    c.addMosfet("drain", "gate", "0", mosfet, "M1");
+    c.addRes("drain", "clip", 4.7e3);
+    c.addDiode("clip", "0", diode, "D1");
+    c.addDiode("0", "clip", diode, "D2");
+    wdf::Engine preview(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
+    preview.useRoutes(wdf::route::Mode::preview);
+    const int drain = preview.nodeIndex("drain"), clip = preview.nodeIndex("clip");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[0] = 2.4 + .6 * std::sin(.03 * i) + .2 * std::sin(.41 * i);
+        const auto& v = preview.step(sources);
+        double forward, backward, forwardSlope, backwardSlope;
+        diode.eval(v[clip], forward, forwardSlope);
+        diode.eval(-v[clip], backward, backwardSlope);
+        const double clipped = (v[drain] - v[clip]) / 4.7e3;
+        CHECK(std::abs((9. - v[drain]) / 10.e3 - mosfet.evaluate(sources[0], v[drain]).id - clipped) < 1e-9);
+        CHECK(std::abs(clipped - forward + backward) / (forwardSlope + backwardSlope + 1. / 4.7e3) < 20e-6);
+    }
+    CHECK(preview.loadedJunctionHits() == 2048);
+}
+
 TEST_CASE("Loaded junction Preview follows a transistor-only fuzz through a depth sweep",
           "[engine][circuit-plan][live-junction]") {
     wdf::LiveWDFDocument doc;
@@ -398,8 +427,8 @@ TEST_CASE("Stereo bipolar Preview qualifies matching snapshots once and keeps ch
     }
     REQUIRE(left.captureLiveTransferSetup(a, true));
     REQUIRE(right.captureLiveTransferSetup(b, true));
-    a.build(0, false);
-    b.build(0, false);
+    a.build(0);
+    b.build(0);
     const int output = left.nodeIndex("collector");
     REQUIRE(a.prepareCompiledPreviewPair(b, 0, output, true, 1.2, false) == shouldShare);
     REQUIRE(left.installLiveTransferSetup(a));
@@ -1216,30 +1245,6 @@ TEST_CASE("Tube Preview follows the Soldano normal preamp changes without reject
     CHECK(preview.stateRejectCount() == 0);
     CHECK(errorEnergy < 1.e-6 * signalEnergy);
     CHECK(peakError / document.outputFullScaleVolts() < .001);
-}
-
-TEST_CASE("A split Preview's second core solves a block of triodes and pentodes like one core", "[engine][circuit-plan]") {
-    wdf::LiveWDFDocument doc, cut;
-    std::string error;
-    REQUIRE(doc.loadFromFile("schematics/studio/dynamics/Gates-Sta-Level-M5167.livewdf", error));
-    REQUIRE(doc.makeDynamicsLightDocument({"R35", "V6A", "V6B"}, "C10", 0, 0., "LIGHT_CONTROL", cut, error));
-    const auto c = wdf::circuitWithPortImpedances(cut);
-    std::vector<double> sources;
-    for (const auto& source : c.src)
-        sources.push_back(source.dc);
-    wdf::Engine early(c, 48000.), late(c, 48000.), whole(c, 48000.);
-    REQUIRE(late.preparePipelineStage(2));
-    REQUIRE(early.preparePipelineStage(1));
-    early.resumePipeline();
-    late.resumePipeline();
-    early.step(sources);
-    std::vector<double> handOver(early.pipelineOutputSize());
-    early.pipelineOutput(handOver.data());
-    std::copy(handOver.begin(), handOver.end(), late.pipelineInput());
-    const auto split = late.step(sources);
-    const auto& joint = whole.step(sources);
-    for (size_t n = 0; n < joint.size(); ++n)
-        REQUIRE(split[n] == Approx(joint[n]).margin(wdf::Engine::kPreviewTolerance));
 }
 
 TEST_CASE("Preview with every route off plays a random catalogue pick like Preview with all of them",

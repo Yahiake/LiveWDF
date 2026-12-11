@@ -1679,7 +1679,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     const auto began = Clock::now();
     auto stageBegan = began;
     Setting plan = setting(kind);
-    r.curvePoints = plan.points ? plan.points : r.curvePoints;
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
     const auto report = [&](const char* stage, double units) {
@@ -1710,6 +1709,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             if ((order.empty() || j != order[0]) && !held)
                 order.push_back(j);
         }
+        // the player follows maxKnobs knobs: past that the weakest play at their default
+        while (order.size() > static_cast<size_t>(maxKnobs))
+            order.erase(std::ranges::min_element(order.begin() + 1, order.end(), {}, [&](size_t j) { return pool.knobs[j].effect; }));
         std::vector<Knob> knobs;
         std::vector<float> positions;
         for (const size_t j : order)
@@ -1767,12 +1769,14 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             kfirKnobs.assign(tone.begin(), tone.begin() + std::min<std::ptrdiff_t>(3, std::ssize(tone)));
             if (tone.size() < 2 && gain >= 0)
                 kfirKnobs.push_back(gain);
-            if (kfirKnobs.empty())
+            if (kfirKnobs.empty() && nk > 0)
                 kfirKnobs.push_back(0);
         }
         if (const auto fixed = std::ranges::find(shapes, pool.category, &Shape::category); plan.layers.empty() && fixed != std::end(shapes))
             plan.layers = fixed->layers, plan.sections = fixed->sections, plan.taps = fixed->taps;
         shape = plan.layers.empty() ? shape : plan.layers;
+        if (kfirKnobs.empty())  // no knob for it to follow (the player needs one): a plain FIR
+            std::ranges::replace(shape, std::string("kfir"), std::string("fir"));
         if (shape.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
             || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })
             || std::ranges::any_of(plan.sections, [](int n) { return n < 1 || n > sections; }) || plan.taps < 0 || plan.taps > kernelSize

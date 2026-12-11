@@ -247,6 +247,9 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     livewdf::LiveWDFPluginProcessor processor;
     processor.timedFallback_ = false;
     setOversampling(processor, 0);
+    // The reference runs the engine at the host rate, so a card that asks for its own oversampling plays at 1x too.
+    auto& card = *processor.getAPVTS().getParameter("card_oversampling");
+    card.setValueNotifyingHost(card.convertTo0to1(1.f));
     // The direct reference steps with the engine's Accurate tolerance.
     auto* quality = processor.getAPVTS().getParameter("solve_quality");
     quality->setValueNotifyingHost(quality->convertTo0to1(0.0f));

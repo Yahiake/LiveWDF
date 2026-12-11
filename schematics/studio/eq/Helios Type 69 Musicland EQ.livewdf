@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "helios-type-69-musicland-eq.json"
+      }
     }
   ],
   "author": "LiveWDF",

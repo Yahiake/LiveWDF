@@ -9,7 +9,6 @@
 #include <tuple>
 
 #include "devices/Diode.h"
-#include "devices/OpAmp.h"
 #include "devices/Pentode.h"
 #include "devices/QuadricTriode.h"
 #include "devices/Triode.h"
@@ -41,7 +40,6 @@ Circuit LiveWDFDocument::toCircuit() const {
     // compares source symbols, not their values -- so collapse the repeats here
     // and let only a genuine value conflict reach the user.
     std::map<std::string, std::tuple<double, double, std::string>> railSupplies;
-    std::vector<size_t> opAmpsOnSupplyPins;
 
         // **A part joined to nothing is not in the circuit.**
         //
@@ -139,126 +137,14 @@ Circuit LiveWDFDocument::toCircuit() const {
                 c.addPhotoresistor(getPin("a"), getPin("b"), getVal("darkOhms", 1e6),
                                    photo, comp.id);
             } else if (comp.type == "lm386") {
-                opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addLm386(getPin("neg"), getPin("pos"), getPin("gain1"), getPin("gain8"), getPin("bypass"),
                            getPin("out"), getPin("vs"), getPin("gnd"), comp.id);
             } else if (comp.type == "ne570") {
-                opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addNe570(getPin("rectIn"), getPin("rectCap"), getPin("cellIn"), getPin("invIn"),
                            getPin("r3"), getPin("out"), getPin("vcc"), getPin("gnd"), comp.id);
             } else if (comp.type == "ca3080") {
                 c.addCa3080(getPin("out"), getPin("neg"), getPin("pos"), getPin("vcc"),
                            getPin("vee"), getPin("bias"), comp.id);
-            } else if (comp.type == "diode") {
-                const std::string modelName = getProp("model", "1N4148");
-                const auto* entry = findDiodeByName(modelName);
-                DiodeModel dm = entry ? entry->model()
-                                      : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
-                                                   getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
-                                                   getVal("ibv", 1e-3), getVal("nbv", 0.0));
-                if (entry && comp.values.contains("isat"))
-                    dm = DiodeModel(comp.values.at("isat"), entry->n, entry->rs, entry->rp, entry->bv, entry->ibv, entry->nbv);
-                // A part whose reverse leakage carries a timing current (a VCO's reset diode) names its own floor.
-                if (const double rp = getVal("rp", dm.rp); rp != dm.rp)
-                    dm = DiodeModel(dm.isat, dm.n, dm.rs, rp, dm.bv, dm.ibv, dm.nbv);
-                c.addDiode(getPin("anode"), getPin("cathode"), dm, comp.id);
-            } else if (comp.type == "triode") {
-                const std::string modelName = getProp("model", "12AX7");
-                const bool isCustom = modelName == "Custom";
-                const auto hasQuadric = [&comp](const char* key) {
-                    return comp.values.find(key) != comp.values.end();
-                };
-                const bool hasQuadricValues = hasQuadric("kp2") && hasQuadric("kpg") && hasQuadric("kp");
-                const auto* qp = quadricTriodeByName(modelName.c_str());
-                if (qp && hasQuadricValues) {
-                    // Recognized card with edited values -- build model from them.
-                    TriodeModel tm = quadricTriode(wdf::QuadricTriodeParams{
-                        comp.values.at("kp2"), comp.values.at("kpg"), comp.values.at("kp")});
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), tm);
-                } else if (qp) {
-                    // Recognized card, no edited values -- use card defaults.
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), quadricTriode(*qp));
-                } else if (isCustom && hasQuadricValues) {
-                    // Custom model with its three quadric values provided.
-                    TriodeModel tm = quadricTriode(wdf::QuadricTriodeParams{
-                        comp.values.at("kp2"), comp.values.at("kpg"), comp.values.at("kp")});
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), tm);
-                } else {
-                    // Fallback to 12AX7 paper fit.
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), k12ax7Quadric());
-                }
-            } else if (comp.type == "pentode") {
-                const std::string modelName = getProp("model", "EL34");
-                const bool isCustom = modelName == "Custom";
-                const auto hasPentode = [&comp](const char* key) {
-                    return comp.values.find(key) != comp.values.end();
-                };
-                const bool hasPentodeValues = hasPentode("mu") && hasPentode("ex") && hasPentode("kg1")
-                    && hasPentode("kg2") && hasPentode("kp") && hasPentode("kvb")
-                    && hasPentode("vg2") && hasPentode("vmax") && hasPentode("count")
-                    && hasPentode("gridis") && hasPentode("gridvt");
-                const auto* pm = findPentodeByName(modelName);
-                if (pm && hasPentodeValues) {
-                    // Recognized card with edited values -- build model from them.
-                    wdf::Pentode pmModel;
-                    pmModel.mu = comp.values.at("mu");
-                    pmModel.ex = comp.values.at("ex");
-                    pmModel.kg1 = comp.values.at("kg1");
-                    pmModel.kg2 = comp.values.at("kg2");
-                    pmModel.kp = comp.values.at("kp");
-                    pmModel.kvb = comp.values.at("kvb");
-                    pmModel.vg2 = comp.values.at("vg2");
-                    pmModel.v_max = comp.values.at("vmax");
-                    pmModel.count = comp.values.at("count");
-                    pmModel.grid_is = comp.values.at("gridis");
-                    pmModel.grid_vt = comp.values.at("gridvt");
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), pmModel, comp.id);
-                } else if (pm) {
-                    // Recognized card, no edited values -- use card defaults.
-                    wdf::Pentode model = *pm;
-                    const std::string kneeProp = getProp("knee", "");
-                    if (kneeProp == "derke" || kneeProp == "DerkE")
-                        model.reefman.knee = wdf::PentodeKneeType::DerkE;
-                    else if (kneeProp == "derkd" || kneeProp == "DerkD")
-                        model.reefman.knee = wdf::PentodeKneeType::DerkD;
-                    else if (kneeProp == "koren" || kneeProp == "Koren") {
-                        model.modelKind = wdf::PentodeModelKind::Koren;
-                        model.useReefman = false;
-                    }
-                    const std::string modelProp = getProp("pentode_model", getProp("pentodeModel", ""));
-                    if (modelProp == "koren" || modelProp == "Koren") {
-                        model.modelKind = wdf::PentodeModelKind::Koren;
-                        model.useReefman = false;
-                    }
-                    const std::string seProp = getProp("secondary_emission", getProp("se", ""));
-                    if (seProp == "true" || seProp == "1" || seProp == "on")
-                        model.reefman.secondaryEmission = true;
-                    else if (seProp == "false" || seProp == "0" || seProp == "off")
-                        model.reefman.secondaryEmission = false;
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), model, comp.id);
-                } else if (isCustom && hasPentodeValues) {
-                    // Custom model with its parameters provided.
-                    wdf::Pentode pmModel;
-                    pmModel.mu = comp.values.at("mu");
-                    pmModel.ex = comp.values.at("ex");
-                    pmModel.kg1 = comp.values.at("kg1");
-                    pmModel.kg2 = comp.values.at("kg2");
-                    pmModel.kp = comp.values.at("kp");
-                    pmModel.kvb = comp.values.at("kvb");
-                    pmModel.vg2 = comp.values.at("vg2");
-                    pmModel.v_max = comp.values.at("vmax");
-                    pmModel.count = comp.values.at("count");
-                    pmModel.grid_is = comp.values.at("gridis");
-                    pmModel.grid_vt = comp.values.at("gridvt");
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), pmModel, comp.id);
-                } else {
-                    // Fallback to EL34.
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), kEL34, comp.id);
-                }
             } else if (comp.type == "dbx209") {
                 const auto model = RmsDetectorModel::dbx209(getVal("referenceAmps", 23.34e-6),
                                                             getVal("timingFarads", 22e-6));
@@ -303,23 +189,6 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // block looks like, and the two references are ground.
                 c.addVCVS(getPin("out"), "0", getPin("in"), "0",
                           getVal("gain", 1.0), getVal("ro", 1e-4), comp.id);
-            } else if (comp.type == "opamp") {
-                const std::string modelName = getProp("model", "TL072");
-                const OpAmpType type = opAmpTypeFromString(modelName);
-                OpAmpModel model = OpAmpModel::fromType(type);
-                if (comp.values.count("vRailMin") || comp.values.count("vRailMax")) {
-                    const double low = getVal("vRailMin", model.railLow());
-                    const double high = getVal("vRailMax", model.railHigh());
-                    if (!std::isfinite(low) || !std::isfinite(high) || low > high)
-                        throw std::runtime_error("Op-amp '" + comp.id + "' has invalid rail bounds");
-                    model.setVRailBounds(low, high);
-                } else if (comp.values.count("vRailPos") && comp.values.count("vRailNeg")) {
-                    model.setVRails(comp.values.at("vRailPos"), comp.values.at("vRailNeg"));
-                } else {
-                    opAmpsOnSupplyPins.push_back(c.opamp.size());
-                }
-                c.addOpAmp(getPin("out"), getPin("neg"), getPin("pos"),
-                           getPin("vcc", "0"), getPin("vee", "0"), model, comp.id);
             } else if (comp.type == "idealopamp") {
                 // The ideal op-amp is the limit of the op-amp model with no
                 // supply pins to read and no headroom to clip against. The VCVS
@@ -488,10 +357,10 @@ Circuit LiveWDFDocument::toCircuit() const {
             }
             return std::nullopt;
         };
-        for (const size_t i : opAmpsOnSupplyPins) {
-            auto& model = c.opamp[i].model;
-            const auto vcc = supplyDc(c.opamp[i].vcc), vee = supplyDc(c.opamp[i].vee);
-            if (vcc && vee && *vcc > *vee)
+        for (auto& amp : c.opamp) {
+            auto& model = amp.model;
+            const auto vcc = supplyDc(amp.vcc), vee = supplyDc(amp.vee);
+            if (model.followsSupply && vcc && vee && *vcc > *vee)
                 model.setVRailBounds(model.railLow() + (*vee + model.supplyVolts),
                                      model.railHigh() + (*vcc - model.supplyVolts));
         }

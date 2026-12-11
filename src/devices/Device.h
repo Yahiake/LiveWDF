@@ -25,13 +25,22 @@ struct Param {
     bool keep = false;  // a part without it keeps its card's value instead
 };
 
+/// Whether the kind comes in two polarities: its SPICE card has an N and a P type.
+template <class D>
+constexpr bool polar() {
+    if constexpr (requires { D::Spice::modelTypes; })
+        return D::Spice::modelTypes.size() == 2;
+    else
+        return false;
+}
+
 /// Whether a part picks its polarity; otherwise its card decides it.
 template <class D>
 constexpr bool polarityChoice() {
     if constexpr (requires { D::polarityChoice; })
         return D::polarityChoice;
     else
-        return true;
+        return polar<D>();
 }
 
 template <class D>
@@ -41,6 +50,7 @@ concept DeviceDefinition = requires(const typename D::Model& m, const typename D
     { D::defaultCard } -> std::convertible_to<std::string_view>;
     D::pins;
     D::params;
+    std::begin(D::cards)->name;
     { D::card(std::string_view{}) } -> std::same_as<std::optional<typename D::Model>>;
     { D::values(m) } -> std::same_as<typename D::Values>;
     { D::model(v, false) } -> std::same_as<typename D::Model>;

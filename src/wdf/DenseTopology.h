@@ -165,7 +165,6 @@ struct BlockView {
     int count = 0;
     double* held = nullptr;  ///< Previous-sample currents of the `lagged` columns
     const unsigned char* frozen = nullptr;  ///< Root ports replayed instead of solved
-    const std::vector<int>* replayed = nullptr;  ///< Frozen ports solved before this view's blocks, folded like a predecessor
 };
 
 /// The rules a mode's generic solve accepts by, as data; `route::policy` has one row per mode. Zero is off.

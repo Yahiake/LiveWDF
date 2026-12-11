@@ -1,4 +1,5 @@
 {
+  "powerAmpProfile": "lindell-7x-500-vin.json",
   "version": 3,
   "name": "Lindell 7X-500 VIN",
   "category": "Dynamics",

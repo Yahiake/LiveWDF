@@ -48,6 +48,7 @@ struct LoadedJunctionPlan {
     struct FetStamp {
         int device, port;
         double conductance, transconductance, offset;
+        bool mosfet = false;
     };
     struct Entry {
         int row, col;

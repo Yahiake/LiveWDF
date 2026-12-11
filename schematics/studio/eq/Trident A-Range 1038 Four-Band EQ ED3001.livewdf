@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "trident-a-range-1038-four-band-eq-ed3001.json"
+      }
     }
   ],
   "author": "LiveWDF",

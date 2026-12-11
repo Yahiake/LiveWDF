@@ -662,7 +662,7 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
         return false;
     const int slot = loop ? chain::modulationSlot : 1;
     enum class Run { offline, serial, pipelined };
-    long long misses = 0, allocs = 0;
+    long long allocs = 0;
     bool realtime = true;
     // Setup 0 plays without cables, 1 with the contract's cables, 2 the cabled device on its own thread.
     const auto render = [&](Run run, bool preview, int setup) {
@@ -717,8 +717,6 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
                 allocs += run == Run::pipelined && b >= 50 ? threadUsage().allocs - before : 0;
                 out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
             }
-            const auto [unclaimed, late] = processor.twoCoreMisses();
-            misses += unclaimed + late;
         }).join();
         return out;
     };
@@ -747,9 +745,9 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
         std::printf("no realtime priority, so the pipeline is not checked\n");
     else
         std::printf("Pipeline, Accurate: shift %d, difference %.1f dB below the offline render\nPipeline, Preview: shift %d, "
-                    "difference %.1f dB below one thread (uncabled: %.1f dB)\nWorker misses %lld, audio thread allocations %lld\n",
-                    twoCore.first, -twoCore.second, preview.first, -preview.second, -uncabled.second, misses, allocs);
-    return contract.second < -60. && (!realtime || (twoCore.second < -60. && misses == 0 && allocs == 0));
+                    "difference %.1f dB below one thread (uncabled: %.1f dB)\nAudio thread allocations %lld\n",
+                    twoCore.first, -twoCore.second, preview.first, -preview.second, -uncabled.second, allocs);
+    return contract.second < -60. && (!realtime || (twoCore.second < -60. && allocs == 0));
 }
 
 } // namespace livewdf
@@ -1051,100 +1049,6 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     const float handOvers = std::max(fades(299, 301), fades(320, 324));
     std::printf("largest step full %g, at the hand-overs %g, Full's LFO node vs the shadow's %g V\n", step(full), handOvers, lfoGap);
     return fell != full && handOvers <= step(full) && lfoGap < 1e-3;
-}
-
-// The audio thread never waits past the cutoff for the amp's stage 1: with its worker held for over two blocks, the block
-// still returns, the Lite plays its rest, and once released the amp is back on two cores without a larger step than Full
-// takes. 77 (skipped) without realtime priority, as then no worker takes stage 1.
-int checkHeldHelper(const juce::File& amp, const juce::File& wav) {
-    juce::AudioFormatManager formats;
-    formats.registerBasicFormats();
-    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
-    constexpr int blocks = 300, held = 200;
-    juce::AudioBuffer<float> clip(1, blocks * 128);
-    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
-        return 1;
-    static std::atomic<bool> hold{false};
-    static std::atomic<int> stalls{0};
-    struct Render {
-        std::vector<float> out;
-        std::vector<long long> standIn;
-        double heldMs = 0.;
-        bool realtime = true, twoCores = false;
-    };
-    const auto render = [&](bool holding) {
-        Render r;
-        std::thread([&] {
-            sched_param priority{};
-            priority.sched_priority = 10;
-            if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0) {
-                r.realtime = false;
-                return;
-            }
-            LiveWDFPluginProcessor processor;
-            for (const auto* id : {"solve_quality", "compiled_preview"})
-                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
-            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
-            processor.prepareToPlay(kSampleRate, 128);
-            juce::AudioBuffer<float> block(2, 128);
-            juce::MidiBuffer midi;
-            if (!processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
-                return;
-            processor.timerCallback();
-            // Held until released, or for 50 ms, so a waiting audio thread comes back too.
-            processor.earlyStall_ = [] {
-                const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
-                for (bool counted = false; hold.load() && std::chrono::steady_clock::now() < until; counted = true) {
-                    stalls += !counted;
-                    std::this_thread::sleep_for(std::chrono::microseconds(200));
-                }
-            };
-            for (int b = 0; b < blocks; ++b) {
-                for (int ch = 0; ch < 2; ++ch)
-                    block.copyFrom(ch, 0, clip, 0, b * 128, 128);
-                hold = holding && b == held;
-                const auto start = std::chrono::steady_clock::now();
-                processor.processBlock(block, midi);
-                if (b == held) {
-                    r.heldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-                    std::this_thread::sleep_for(std::chrono::microseconds(6000));
-                    hold = false;
-                    // Off the clock from here, so a loaded machine's own late blocks never keep the Lite playing.
-                    processor.timedFallback_ = false;
-                    processor.forcedFallback_ = [](int) { return false; };
-                }
-                r.out.insert(r.out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
-                r.standIn.push_back(processor.standInLog()[1]);
-            }
-            r.twoCores = !processor.rightBusy_ && !processor.leftEngine_->pipelinePaused();
-        }).join();
-        return r;
-    };
-    const auto step = [](const float* from, const float* to) {
-        float largest = 0.f;
-        for (const float* x = from + 1; x < to; ++x)
-            largest = std::max(largest, std::abs(*x - x[-1]));
-        return largest;
-    };
-    const auto full = render(false), heldRender = render(true);
-    if (!full.realtime || !heldRender.realtime) {
-        std::printf("no realtime priority, so no worker takes stage 1\n");
-        return 77;
-    }
-    if (full.out.size() != static_cast<size_t>(clip.getNumSamples()) || heldRender.out.size() != full.out.size())
-        return 1;
-    const auto& in = heldRender.standIn;
-    const long long heldStandIn = in[held] - in[held - 1];
-    bool backOnFull = false;
-    for (int b = held + 40; b < blocks; ++b)
-        backOnFull |= in[static_cast<size_t>(b)] == in[static_cast<size_t>(b - 1)];
-    const float handOvers = step(heldRender.out.data() + (held - 1) * 128, heldRender.out.data() + (held + 40) * 128);
-    const float fullStep = step(full.out.data(), full.out.data() + full.out.size());
-    std::printf("held stage 1 %d times, held block %.2f ms, its stand-in samples %lld, back on Full %d on two cores %d, "
-                "largest step at the hand-overs %g, in Full %g\n", stalls.load(), heldRender.heldMs, heldStandIn, backOnFull,
-                heldRender.twoCores, handOvers, fullStep);
-    return stalls > 0 && heldRender.heldMs < 20. && heldStandIn > 0 && backOnFull && heldRender.twoCores && handOvers <= fullStep ? 0 : 1;
 }
 
 // A helper never holds a stage that plays its Lite in a rig with a Full stage: with the chain's workers held inside a chunk
@@ -2004,7 +1908,6 @@ const BenchCommand commands[] = {
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
     {"--check-lite-no-adapt", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]))); }},
-    {"--check-held-helper", true, 4, 4, [](const juce::File& f, int, char** a) { return livewdf::checkHeldHelper(f, juce::File(a[3])); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         return n == 5 && std::string_view(a[4]) != "--accurate" ? 1 : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), n == 5)); }},

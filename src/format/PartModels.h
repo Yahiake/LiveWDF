@@ -31,13 +31,7 @@ namespace livewdf::editor {
 /// What kind of choice a property offers.
 enum class ChoiceKind {
     None,        ///< no fixed list: the property is free text
-    DiodeModel,
-    TriodeModel,
-    PentodeModel,
-    JfetModel,
-    BjtModel,
-    MosfetPreset,
-    OpAmpModel,
+    Card,        ///< a defined device's cards, from its definition
     Taper,
     SourceMode,  ///< DC or AC -- a source is one or the other, not both
     Polarity,    ///< N-channel or P-channel for a JFET/MOSFET
@@ -46,7 +40,7 @@ enum class ChoiceKind {
 
 /// The choices for a kind, in the order they should be offered.
 ///
-/// Empty for `ChoiceKind::None`.
+/// Empty for `ChoiceKind::None` and `ChoiceKind::Card`, whose list depends on the type.
 std::vector<std::string> modelChoices(ChoiceKind kind);
 
 /// The kind of choice `key` is, for a part of `type`.

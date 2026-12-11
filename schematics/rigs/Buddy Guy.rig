@@ -3,6 +3,7 @@
 <Parameters artist="Buddy Guy" amp_file="amps/Fender Bassman 5F6-A.livewdf" cabinet_ir_factory="air-bassman-c12na-sm57" reverb_ir_factory="spring-combo">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="7.7"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="10"/>
   <KNOB slot="amp" name="Normal Volume" value="7.53"/>

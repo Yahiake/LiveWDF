@@ -216,33 +216,12 @@ const std::vector<PartSpec>& basePaletteStorage() {
     return kPalette;
 }
 
-// Which registry a model-bearing part draws its palette rows from. The mapping
-// is by `type`, because the type is the electrical contract (a triode is a
-// triode whatever bottle it names); the model is what the row chooses.
-ChoiceKind paletteModelKind(const std::string& type) {
-    if (type == "diode") return ChoiceKind::DiodeModel;
-    if (type == "triode") return ChoiceKind::TriodeModel;
-    if (type == "pentode") return ChoiceKind::PentodeModel;
-    if (type == "jfet") return ChoiceKind::JfetModel;
-    if (type == "mosfet") return ChoiceKind::MosfetPreset;
-    if (type == "bjt") return ChoiceKind::BjtModel;
-    if (type == "opamp") return ChoiceKind::OpAmpModel;
-    return ChoiceKind::None;
-}
-
 // The model a plain `makeComponent(type, ...)` starts with, and the one the
-// family's keyboard shortcut arms. Kept explicit because the registry order is
-// not always the "obvious" one: the op-amp registry begins with `generic`, but
-// a fresh op-amp has always been a TL072.
+// family's keyboard shortcut arms.
 std::string defaultModelForType(const std::string& type) {
-    if (type == "diode") return "1N4148";
-    if (type == "triode") return "12AX7";
-    if (type == "pentode") return "EL34";
-    if (type == "jfet") return "2N5952";
-    if (type == "mosfet") return "2N7000";
-    if (type == "bjt") return "2N3904";
-    if (type == "opamp") return "TL072";
-    return {};
+    std::string card;
+    wdf::Devices::visit(type, [&](auto d) { card = decltype(d)::defaultCard; });
+    return card;
 }
 
 // The full palette: base rows, with every model-bearing row expanded into one
@@ -257,7 +236,11 @@ const std::vector<PartSpec>& paletteStorage() {
     static const std::vector<PartSpec> kPalette = [] {
         std::vector<PartSpec> out;
         for (const auto& base : basePaletteStorage()) {
-            std::vector<std::string> models = modelChoices(paletteModelKind(base.type));
+            const std::string property(wdf::cardKey(base.type));
+            const ChoiceKind kind = choiceKindFor(base.type, property);
+            std::vector<std::string> models;
+            if (kind == ChoiceKind::Card)
+                models = propertyChoices(base.type, property);
             if (models.empty()) {
                 out.push_back(base);
                 continue;
@@ -270,7 +253,6 @@ const std::vector<PartSpec>& paletteStorage() {
                 it != models.end())
                 std::rotate(models.begin(), it, it + 1);
 
-            const std::string property(wdf::cardKey(base.type));
             bool first = true;
             for (auto& model : models) {
                 PartSpec spec = base;

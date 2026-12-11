@@ -203,7 +203,7 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
         REQUIRE(engine->setLiveControls({{0, 0.15}}, {}));
         wdf::Engine::LiveTransferSetup setup(c);
         REQUIRE(engine->captureLiveTransferSetup(setup));
-        setup.build(0, false);
+        setup.build(0);
         REQUIRE_FALSE(engine->prepared());
         REQUIRE(engine->installLiveTransferSetup(setup));
     }

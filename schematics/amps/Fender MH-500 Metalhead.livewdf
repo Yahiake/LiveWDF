@@ -1,4 +1,16 @@
 {
+  "profileSections": [
+    {
+      "id": "amp",
+      "type": "drive",
+      "model": {
+        "file": "fender-mh-500-metalhead.json"
+      },
+      "when": {
+        "Channel": 0
+      }
+    }
+  ],
   "author": "LiveWDF User",
   "category": "Amps / High gain",
   "components": [

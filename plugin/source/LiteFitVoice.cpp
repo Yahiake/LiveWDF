@@ -10,7 +10,6 @@
 #include "format/MidiCv.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_dsp/juce_dsp.h>
 
 #include <array>
 #include <chrono>
@@ -21,8 +20,8 @@
 namespace livewdf::litefit {
 namespace {
 using wdf::json::Value;
-constexpr int rate = 48000, length = 28800, noteOn = 960, block = 128, orders[] = {11, 9, 7};  // STFT sizes 2048, 512, 128, hop n/4
-constexpr double step = 1e-3, floorRatio = 1e-6;  // the dB floor, 60 dB under the case's loudest Full bin
+constexpr int rate = 48000, length = 28800, noteOn = 960, block = 128;
+constexpr double step = 1e-3;
 
 // the numbers the fit moves, each by an offset: a log one scales the value (an array as a whole), the others add to it
 struct Free {
@@ -45,32 +44,6 @@ void move(Value& v, double offset, bool log) {
             move(x, offset, log);
     else if (v.type == wdf::json::Type::Number)
         v.numVal = log ? v.numVal * std::exp(offset) : v.numVal + offset;
-}
-
-using Floors = std::array<double, std::size(orders)>;
-// dB of |X|^2 + floor per frame and bin at every resolution, one after the other; `measure` sets each floor under its loudest bin
-std::vector<float> spectra(const float* x, Floors& floor, bool measure) {
-    std::vector<float> out;
-    for (size_t r = 0; r < floor.size(); ++r) {
-        const int order = orders[r];
-        const auto first = out.size();
-        const int n = 1 << order;
-        juce::dsp::FFT fft(order);
-        juce::dsp::WindowingFunction<float> hann(static_cast<size_t>(n), juce::dsp::WindowingFunction<float>::hann, false);
-        std::vector<float> frame(static_cast<size_t>(2 * n));
-        for (int at = 0; at + n <= length; at += n / 4) {
-            std::fill(std::copy_n(x + at, n, frame.begin()), frame.end(), 0.f);
-            hann.multiplyWithWindowingTable(frame.data(), static_cast<size_t>(n));
-            fft.performFrequencyOnlyForwardTransform(frame.data(), true);
-            for (int k = 0; k <= n / 2; ++k)
-                out.push_back(frame[static_cast<size_t>(k)] * frame[static_cast<size_t>(k)]);
-        }
-        if (measure)
-            floor[r] = floorRatio * *std::max_element(out.begin() + static_cast<std::ptrdiff_t>(first), out.end()) + 1e-20;
-        for (auto v = out.begin() + static_cast<std::ptrdiff_t>(first); v != out.end(); ++v)
-            *v = static_cast<float>(10 * std::log10(*v + floor[r]));
-    }
-    return out;
 }
 
 // the Lite's output over the document's full scale, MIDI through the plugin's MidiCv as the bench's --voice-lite plays it
@@ -183,7 +156,7 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     std::vector<Floors> floors(notes.size());
     std::vector<std::vector<float>> targetDb(notes.size());
     for (size_t i = 0; i < notes.size(); ++i)
-        targetDb[i] = spectra(target.data() + i * length, floors[i], true);
+        targetDb[i] = spectra(target.data() + i * length, length, floors[i], true);
 
     const auto profile = [&](const Vec& x) {
         Value p = shipped;
@@ -198,40 +171,18 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::Profile
         std::vector<Value> profiles;
         for (const auto& x : points)
             profiles.push_back(profile(x));
-        const size_t count = to - from;
-        std::vector<double> each(points.size() * count);
-        parallel(threads, each.size(), &cancel, [&](size_t, size_t job) {
-            const size_t i = from + job % count;
+        return casesLoss(threads, cancel, points.size(), from, to, [&](size_t point, size_t i) {
             voicelite::Voice voice;
-            if (!voice.load(profiles[job / count], rate))
-                return each[job] = 1e30, true;
+            if (!voice.load(profiles[point], rate))
+                return 1e30;
             std::vector<float> own(length);
-            float* out = job / count == 0 ? lite.data() + i * length : own.data();
+            float* out = point == 0 ? lite.data() + i * length : own.data();
             play(voice, cv, notes[i], labels, fullScale, out);
-            const auto p = spectra(out, floors[i], false);
-            double sum = 0;
-            for (size_t b = 0; b < p.size(); ++b) {
-                const double e = p[b] - targetDb[i][b];
-                sum += e * e;
-            }
-            each[job] = std::isfinite(sum) ? sum / static_cast<double>(p.size() * count) : 1e30;
-            return true;
+            const double loss = spectralLoss(targetDb[i], out, length, floors[i]) / static_cast<double>(to - from);
+            return std::isfinite(loss) ? loss : 1e30;
         });
-        Vec loss(points.size());
-        for (size_t job = 0; job < each.size(); ++job)
-            loss[job / count] += each[job];
-        return loss;
     };
-    const Objective objective = [&](const Vec& x, Vec& g) {
-        std::vector<Vec> points{x};
-        for (size_t d = 0; d < x.size(); ++d)
-            (points.emplace_back(x))[d] += step;
-        const Vec loss = losses(points, 0, trained);
-        g.resize(x.size());
-        for (size_t d = 0; d < x.size(); ++d)
-            g[d] = loss[d + 1] < 1e30 ? (loss[d + 1] - loss[0]) / step : 0;
-        return loss[0];
-    };
+    const Objective objective = forwardDifferences([&](const std::vector<Vec>& points) { return losses(points, 0, trained); }, step);
     const Vec start(numbers.size(), 0.);
     const double startTrain = losses({start}, 0, trained)[0], startHeld = losses({start}, trained, notes.size())[0];
     const int iterations = setting(Kind::voice).iterations;
