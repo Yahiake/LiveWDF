@@ -346,12 +346,18 @@ def display_name(stem, variant=''):
     return short(' '.join(words + [w.upper() if w in ('i', 'ii') else w.title() for w in variant.split('-') if w]))
 
 
+def current_doc(doc):
+    """a fitted document under the name the desktop has now: one document per amp or pedal, its channels and versions
+    on a switch ('Peavey 5150 - Lead' is 'Peavey 5150')"""
+    return doc if (TREE / doc).exists() else str(Path(doc).with_name(Path(doc).stem.split(' - ', 1)[0] + '.livewdf'))
+
+
 def collection_lites(collection):
     """every Lite of the collection not in LITES: (name, kind, profile), a switch variant named after its document"""
     curated = {p for _, _, p in LITES}
     desktop = desktop_kinds()
     stem = lambda p, m: re.sub(r'-preamp$', '', p) if m['type'] == 'amp preamp' else p
-    docs = {stem(k, m): Path(m['doc']).stem for k, m in collection.items() if m.get('doc')}
+    docs = {stem(k, m): Path(m['fitted_doc']).stem for k, m in collection.items() if m.get('doc')}
     extra = []
     for p, m in collection.items():
         if p in curated:
@@ -381,14 +387,7 @@ def collapse_switch_lites(models, collection):
             rows.setdefault((c['doc'], c['section']), []).append(m)
     leads = []
     for (doc, _), rr in rows.items():
-        path = TREE / doc
-        if not path.exists():
-            stem = Path(doc).stem.split(' - ', 1)[0]
-            matches = sorted(path.parent.glob(stem + '.livewdf'))
-            if len(matches) != 1:
-                raise FileNotFoundError(path)
-            path = matches[0]
-        x = json.loads(path.read_text())
+        x = json.loads((TREE / doc).read_text())
         props = {}
         for c in x.get('components', []):
             if c.get('type') == 'switch_res':
@@ -492,7 +491,8 @@ def main():
     refused = run(host, 'export', FS, out / 'blobs', *[profiles / f'{p}.json' for _, _, p in LITES])
     if refused.strip():
         sys.exit(refused)
-    collection = {m['name']: dict(m, dir=d) for d in reversed(a.lites or []) for m in json.loads((d / 'manifest.json').read_text())['models']}
+    collection = {m['name']: dict(m, dir=d, **({'doc': current_doc(m['doc']), 'fitted_doc': m['doc']} if m.get('doc') else {}))
+                  for d in reversed(a.lites or []) for m in json.loads((d / 'manifest.json').read_text())['models']}
     # a collection Lite counts its worst block with every knob moving, until rig_emu.py measured that same blob
     worst = {r['profile']: r['all_knobs_block'] for d in reversed(a.lites or []) for r in map(json.loads, (d / 'cost.jsonl').open())}
     lites = LITES + (collection_lites(collection) if a.all else [])
