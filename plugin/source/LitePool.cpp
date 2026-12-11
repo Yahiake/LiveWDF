@@ -114,8 +114,9 @@ struct PoolWorker {
         return settle(processor);
     }
     // the bench's waitForBenchmarkPlan: pump the capture and the worker until the plan is installed
+    // an instrument has no input for Preview to compile against, so it plays the solver at once as the bench's instrument audit does
     bool settle(LiveWDFPluginProcessor& p) {
-        if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none)
+        if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none || doc.instrument)
             return true;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (std::chrono::steady_clock::now() < deadline) {
