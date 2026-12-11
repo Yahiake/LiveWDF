@@ -52,12 +52,12 @@ struct ModelBearing {
 
 const std::vector<ModelBearing>& modelBearingTypes() {
     static const std::vector<ModelBearing> v = {
-        {"diode",   ChoiceKind::DiodeModel,   "model"},
-        {"triode",  ChoiceKind::TriodeModel,  "model"},
-        {"pentode", ChoiceKind::PentodeModel, "model"},
-        {"jfet",    ChoiceKind::JfetModel,    "model"},
-        {"mosfet",  ChoiceKind::MosfetPreset, "preset"},
-        {"bjt",     ChoiceKind::BjtModel,     "model"},
+        {"diode",   ChoiceKind::Card,         "model"},
+        {"triode",  ChoiceKind::Card,         "model"},
+        {"pentode", ChoiceKind::Card,         "model"},
+        {"jfet",    ChoiceKind::Card,         "model"},
+        {"mosfet",  ChoiceKind::Card,         "preset"},
+        {"bjt",     ChoiceKind::Card,         "model"},
         {"opamp",   ChoiceKind::OpAmpModel,   "model"},
         {"pot",     ChoiceKind::Taper,        "taper"},
         {"varres",  ChoiceKind::Taper,        "taper"},
@@ -94,7 +94,7 @@ TEST_CASE("Every name a picker offers resolves in the engine") {
     // converter quietly replaces with a default, so the circuit stops being the
     // one that was drawn.
     for (const auto& mb : modelBearingTypes()) {
-        const auto choices = modelChoices(mb.kind);
+        const auto choices = propertyChoices(mb.type, mb.identityKey);
         INFO("type: " << mb.type);
 
         REQUIRE(!choices.empty());
@@ -109,24 +109,12 @@ TEST_CASE("Every name a picker offers resolves in the engine") {
                 continue;
 
             switch (mb.kind) {
-                case ChoiceKind::DiodeModel:
-                    CHECK(wdf::findDiodeByName(name) != nullptr);
+                case ChoiceKind::Card: {
+                    bool known = false;
+                    wdf::Devices::visit(mb.type, [&](auto d) { known = decltype(d)::card(name).has_value(); });
+                    CHECK(known);
                     break;
-                case ChoiceKind::TriodeModel:
-                    CHECK(wdf::quadricTriodeByName(name.c_str()) != nullptr);
-                    break;
-                case ChoiceKind::PentodeModel:
-                    CHECK(wdf::findPentodeByName(name) != nullptr);
-                    break;
-                case ChoiceKind::JfetModel:
-                    CHECK(wdf::findJfetByName(name) != nullptr);
-                    break;
-                case ChoiceKind::BjtModel:
-                    CHECK(wdf::findBjtByName(name) != nullptr);
-                    break;
-                case ChoiceKind::MosfetPreset:
-                    CHECK(wdf::findMosfetPreset(name) != nullptr);
-                    break;
+                }
                 case ChoiceKind::OpAmpModel: {
                     // The picker entry is the canonical model name, so parsing
                     // it and spelling the result back must be the same string.
@@ -174,19 +162,19 @@ TEST_CASE("Every name a picker offers resolves in the engine") {
 TEST_CASE("The picker offers every device the engine carries") {
     // The other direction: a device in the registry that the picker does not
     // offer is a device the user cannot select, which is the same complaint
-    // from the other side. Triode/Pentode also include "Custom" as a sentinel
-    // for user-defined parameters, so their picker size is engine count + 1.
-    CHECK(modelChoices(ChoiceKind::DiodeModel).size()
+    // from the other side. Triode also includes "Custom" as a sentinel for
+    // user-defined parameters, so its picker size is engine count + 1.
+    CHECK(propertyChoices("diode", "model").size()
           == static_cast<size_t>(wdf::kNumDiodes));
-    CHECK(modelChoices(ChoiceKind::TriodeModel).size()
+    CHECK(propertyChoices("triode", "model").size()
           == static_cast<size_t>(wdf::kNumQuadricTriodes) + 1);
-    CHECK(modelChoices(ChoiceKind::PentodeModel).size()
-          == std::size(wdf::kPentodeTable) + 1);
-    CHECK(modelChoices(ChoiceKind::JfetModel).size()
+    CHECK(propertyChoices("pentode", "model").size()
+          == std::size(wdf::kPentodeTable));
+    CHECK(propertyChoices("jfet", "model").size()
           == static_cast<size_t>(wdf::kNumJfets));
-    CHECK(modelChoices(ChoiceKind::BjtModel).size()
+    CHECK(propertyChoices("bjt", "model").size()
           == static_cast<size_t>(wdf::kNumBjts));
-    CHECK(modelChoices(ChoiceKind::MosfetPreset).size()
+    CHECK(propertyChoices("mosfet", "preset").size()
           == static_cast<size_t>(wdf::kNumMosfetPresets));
     CHECK(modelChoices(ChoiceKind::OpAmpModel).size()
           == static_cast<size_t>(wdf::kNumOpAmpTypes));
@@ -202,7 +190,7 @@ TEST_CASE("Transistor facts name the polarity and a BJT's card values") {
     CHECK(facts.details.find("Bf") != std::string::npos);
     CHECK(facts.details.find("Br") != std::string::npos);
 
-    for (const auto& name : modelChoices(ChoiceKind::BjtModel)) {
+    for (const auto& name : propertyChoices("bjt", "model")) {
         bjt.properties["model"] = name;
         const auto* card = wdf::findBjtByName(name);
         REQUIRE(card != nullptr);
@@ -260,7 +248,7 @@ TEST_CASE("A part's default model is one of the choices offered") {
         const std::string model = livewdf::editor::modelOf(comp);
         REQUIRE(!model.empty());
 
-        const auto choices = modelChoices(mb.kind);
+        const auto choices = propertyChoices(mb.type, mb.identityKey);
         CHECK(std::find(choices.begin(), choices.end(), model) != choices.end());
     }
 }

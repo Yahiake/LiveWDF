@@ -183,24 +183,23 @@ TEST_CASE("Model-bearing parts are listed once per registry model",
     // model. This is the contract that makes that true.
     struct Family {
         const char* type;
-        ChoiceKind kind;
         const char* property;
         const char* defaultModel;
     };
 
     const Family families[] = {
-        {"diode", ChoiceKind::DiodeModel, "model", "1N4148"},
-        {"triode", ChoiceKind::TriodeModel, "model", "12AX7"},
-        {"pentode", ChoiceKind::PentodeModel, "model", "EL34"},
-        {"jfet", ChoiceKind::JfetModel, "model", "2N5952"},
-        {"mosfet", ChoiceKind::MosfetPreset, "preset", "2N7000"},
-        {"bjt", ChoiceKind::BjtModel, "model", "2N3904"},
-        {"opamp", ChoiceKind::OpAmpModel, "model", "TL072"},
+        {"diode", "model", "1N4148"},
+        {"triode", "model", "12AX7"},
+        {"pentode", "model", "EL34"},
+        {"jfet", "model", "2N5952"},
+        {"mosfet", "preset", "2N7000"},
+        {"bjt", "model", "2N3904"},
+        {"opamp", "model", "TL072"},
     };
 
     for (const auto& family : families) {
         INFO("family: " << family.type);
-        const auto models = modelChoices(family.kind);
+        const auto models = propertyChoices(family.type, family.property);
         REQUIRE_FALSE(models.empty());
 
         int rows = 0;
