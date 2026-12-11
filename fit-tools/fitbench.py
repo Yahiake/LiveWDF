@@ -1,36 +1,38 @@
 #!/usr/bin/env python3
 """fitbench.py --bin <LiveWDF_PluginBench> --tag <name> [--setting pieces,iterations,adam|config] [--devices a,b]
 The in-app C++ Lite fit (--prepare-lite, LIVEWDF_LITE_DIRECT=<setting>) on the devices of fitbench.json, one per type, against the
-shipped Lites: the held-out gate on a Preview Full pool (preamp, drive, power), and take 214050 at default knobs and with the
+shipped Lites: held-out mel-band error and ESR from lite_score.sh (preamp, drive, power), and take 214050 at default knobs and with the
 device's amount knob at maximum (loud quarter of 50 ms frames, attack peak in the first 30 ms after onsets, 2.5-5 kHz band, all
-Lite minus Full in dB, and the clip amount). Pools, Full renders and shipped scores are cached per document hash under
+Lite minus Full in dB, and the clip amount). Fit pools, Full renders and shipped scores are cached per document hash under
 fitbench/cache/<device>/, so a repeat round pays the fits and their scoring only. Writes fitbench/<tag>/table.md, appends LEDGER.md,
 adds a lites.sqlite3 row per fit. Run with the torch venv python (rpi-pedal-buildroot/.venv)."""
-import argparse, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, time
+import argparse, glob, hashlib, json, os, re, shutil, subprocess, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
-import numpy as np, soundfile as sf
-os.environ["AUTOLITE_SCRATCH"] = os.environ["XDG_RUNTIME_DIR"] = SCR = tempfile.mkdtemp(prefix="fitbench-")
+import numpy as np, soundfile as sf, torch
+os.environ["XDG_RUNTIME_DIR"] = SCR = tempfile.mkdtemp(prefix="fitbench-")
 for k in ("DISPLAY", "WAYLAND_DISPLAY"):  # every bench start: no window, no sound server
     os.environ.pop(k, None)
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import autolite as A  # noqa: E402
-sys.path.insert(0, A.FITTER)
-import torch, fastfit as F  # noqa: E402
 
-A.CORES, A.LOAD_MAX = "12-19", 24  # E-cores: the P-cores play the owner's audio while a standalone runs
+H, HERE = os.path.expanduser("~"), os.path.dirname(os.path.abspath(__file__))
+REF = subprocess.run(["git", "-C", HERE, "rev-parse", "origin/main"], capture_output=True, text=True).stdout.strip()
+CORES, LOAD_MAX = "12-19", 24  # E-cores: the P-cores play the owner's audio while a standalone runs
 FAST, THREADS, AT_ONCE, PREFIX = "128,160,0", 4, 4, ["nice", "-n", "10"]  # Prepare Lite's thread count
-OUT, TAKE = f"{A.DATA}/fitbench", f"{A.H}/Music/livewdf-take-214050-di.wav"
-GATE = ("sel", "lev", "clip", "clip_worst", "hot_p95")
+OUT, TAKE = f"{os.environ.get('LIVEWDF_FIT_DATA', f'{H}/Documents/livewdf-power-profile-data')}/fitbench", f"{H}/Music/livewdf-take-214050-di.wav"
+HELD = ("mel_band_db", "esr", "aligned_esr")
 DI = tuple(f"{s}_{m}" for s in ("def", "max") for m in ("loud", "attack", "top", "clip"))
-SWITCH = {"dynamics": "lite_dynamics", "modulation": "lite_modulation"}
-WORK, LOCK = threading.Semaphore(4), threading.Lock()  # pool renders and held-out scoring, one thread each
-_slots = A.Slots
-A.Slots = lambda kind, n: _slots(kind, 3 if kind == "local" else n)  # three bench renders at a time, not autolite's one
+FITS, RENDERS, WORK, LOCK = threading.Semaphore(AT_ONCE), threading.Semaphore(3), threading.Semaphore(4), threading.Lock()
+RHOME = f"{SCR}/home"  # the bench renders' HOME: candidates go into its factory power-profiles folder
 sha = lambda b: hashlib.sha1(b if isinstance(b, bytes) else b.encode()).hexdigest()[:10]
+show = lambda path: subprocess.run(["git", "-C", HERE, "show", f"{REF}:{path}"], capture_output=True, check=True).stdout
 
 
 def flags(kind, lite):
-    return ["--set", SWITCH[kind], "2" if lite else "0"] if kind in SWITCH else A.flags(kind, lite)
+    on = "2" if lite else "0"
+    if kind == "preamp":
+        return ["--preamp-only", "--set", "lite_preamp", on, "--set", "lite_power_amp", "0"]
+    if kind == "power":
+        return ["--set", "lite_preamp", "0", "--set", "lite_power_amp", on]
+    return ["--set", {"drive": "lite_drives", "eq": "lite_eqs", "dynamics": "lite_dynamics", "modulation": "lite_modulation"}[kind], on]
 
 
 def fit(dev, docfile, bench, setting, out, pool):
@@ -38,7 +40,9 @@ def fit(dev, docfile, bench, setting, out, pool):
     pool rendered into the file pool on the first run and read back on later ones."""
     home = tempfile.mkdtemp(prefix="fitbench-home-")
     env = dict(os.environ, HOME=home, XDG_RUNTIME_DIR=home, LIVEWDF_LITE_DIRECT=setting, LIVEWDF_LITE_POOL=pool, OMP_NUM_THREADS=str(THREADS))
-    with A.Slots("fit", AT_ONCE):  # waits while the load is above LOAD_MAX
+    with FITS:
+        while os.getloadavg()[0] > LOAD_MAX:
+            time.sleep(20)
         t = time.monotonic()
         r = subprocess.run([*PREFIX, bench, docfile, "--prepare-lite", out, *(["--section", dev["section"]] if dev["section"] else []), "--threads", str(THREADS)], env=env, cwd=home, capture_output=True, text=True)
         dt = time.monotonic() - t
@@ -48,19 +52,16 @@ def fit(dev, docfile, bench, setting, out, pool):
     return dt, pool and float(pool[1]), None if r.returncode == 0 and os.path.exists(out) else why[1] if why else f"bench exit {r.returncode}: {r.stderr[-200:]}"
 
 
-def unpack(binfile, out):
-    """The in-app fit's pool file (LIVEWDF_LITE_POOL) as a gen_pool pool dir: the same pieces, knobs and Full target bit for bit."""
-    b = open(binfile, "rb").read(); (nk, n, pieces), o, ctl = struct.unpack_from("3i", b), 12, []
-    for _ in range(nk):
-        m, = struct.unpack_from("i", b, o); name = b[o + 4:o + 4 + m].decode(); o += 4 + m
-        (d, _), (lev, sw) = struct.unpack_from("2d", b, o), struct.unpack_from("2?", b, o + 16); o += 18
-        ctl.append(dict(name=name, members=[name], default=d, level=lev, **({"switch": True} if sw else {})))
-    o += 8
-    os.makedirs(out, exist_ok=True)
-    np.save(f"{out}/positions.npy", np.frombuffer(b, "<f4", pieces * nk, o).reshape(pieces, nk)); o += pieces * nk * 4
-    for f in ("input", "target"):
-        open(f"{out}/{f}.f32", "wb").write(b[o:o + pieces * n * 4]); o += pieces * n * 4
-    json.dump(ctl, open(f"{out}/controls.json", "w"), indent=1)
+def clip_amount(x, y):
+    """How much y clips against its own input x, phase-free: input level and gain per 1024-sample frame (the compression curve),
+    nonlinear share (1 - input/output coherence) per band, and the frames that count."""
+    X, Y = (torch.stft(a, 1024, 512, window=torch.hann_window(1024), return_complex=True) for a in (x, y))
+    pxx, pyy = X.abs().square(), Y.abs().square()
+    lx, syy = 10 * torch.log10(pxx.sum(1) + 1e-12), pyy.sum(-1)
+    coh, f = ((X.conj() * Y).sum(-1).abs().square() / (pxx.sum(-1) * syy + 1e-20)).clamp(max=1), torch.fft.rfftfreq(1024, 1 / 48000)
+    share = [10 * torch.log10(((1 - coh[:, b]) * syy[:, b]).sum(-1) / (syy[:, b].sum(-1) + 1e-12) + 1e-4)
+             for lo, hi in ((40, 150), (150, 400), (400, 2000), (2000, 8000)) for b in [(f >= lo) & (f < hi)]]
+    return dict(input=lx, gain=10 * torch.log10(pyy.sum(1) + 1e-12) - lx, share=torch.stack(share, -1)), ((lx > lx.amax(-1, keepdim=True) - 50) & (lx > -100)).float()
 
 
 def measure(x, y, full):
@@ -81,7 +82,7 @@ def measure(x, y, full):
             on.append(i); last = i
     pk = [db(np.abs(y[i * hop:i * hop + 1440]).max() ** 2) - db(np.abs(full[i * hop:i * hop + 1440]).max() ** 2) for i in on]
     X, Y, Fu = (torch.from_numpy(np.asarray(v, np.float32))[None] for v in (x, y, full))
-    (cf, w), (cl, _) = F.clip_amount(X, Fu), F.clip_amount(X, Y)
+    (cf, w), (cl, _) = clip_amount(X, Fu), clip_amount(X, Y)
     m = w[0] > 0
     lv, gr = cf["input"][0][m].numpy(), (cl["gain"] - cf["gain"])[0][m].numpy()
     bins = np.array([np.median(gr[(lv >= b) & (lv < b + 6)]) for b in range(-120, 0, 6) if ((lv >= b) & (lv < b + 6)).sum() >= 20])
@@ -90,24 +91,92 @@ def measure(x, y, full):
                 top=float(db(sp(y)[b].sum()) - db(sp(full)[b].sum())), clip=float((np.abs(bins - bins[0]).mean() + ds.mean()) / 2) if len(bins) else float("nan"))
 
 
+def render(bench, doc, x, table, reset, flags, out, profiles):
+    """One bench render of x in Preview, the knob table's row i from sample i * reset on, the profiles under their factory file names."""
+    w = f"{SCR}/r-{sha(out)}"
+    os.makedirs(w)
+    json.dump(doc, open(f"{w}/doc.livewdf", "w"))
+    np.asarray(x, "<f4").tofile(f"{w}/in.f32")
+    with open(f"{w}/s.csv", "w") as f:
+        f.write(",".join(table[0]) + "\n")
+        f.writelines(",".join(f"{v:.6f}" for v in r) + "\n" for r in table[1])
+    with LOCK:  # the first render unpacks the factory folder into HOME
+        if not os.path.exists(f"{RHOME}/.warm"):
+            np.zeros(9600, "<f4").tofile(f"{w}/z.f32")
+            subprocess.run([bench, f"{w}/doc.livewdf", "--calibration-render", f"{w}/z.f32", f"{w}/z.out", "--live-preview"], env=dict(os.environ, HOME=RHOME), capture_output=True)
+            open(f"{RHOME}/.warm", "w").close()
+    for name, text in profiles.items():  # inline models stop at 16 kB
+        fac = glob.glob(f"{RHOME}/**/Factory/power-profiles", recursive=True)[0]
+        if not os.path.exists(f"{fac}/{name}"):
+            open(f"{fac}/{name}.tmp", "w").write(text); os.replace(f"{fac}/{name}.tmp", f"{fac}/{name}")
+    for _ in range(2):  # one retry: the bench has exited 1 without a message on a render that then passed
+        with RENDERS:
+            t = time.monotonic()
+            r = subprocess.run(["livewdf-slot", "render", "env", f"HOME={RHOME}", bench, f"{w}/doc.livewdf", "--calibration-render", f"{w}/in.f32", out,
+                                "--live-preview", "--power-profile", "off", "--reset-every", str(reset), *(["--knob-schedule", f"{w}/s.csv"] if table[0] else []),
+                                *flags], capture_output=True, text=True)  # no schedule without knobs: the bench exits 1 on an empty one
+        if r.returncode == 0:
+            break
+    shutil.rmtree(w)
+    y = np.fromfile(out, "<f4") if os.path.exists(out) else np.zeros(0, "<f4")
+    if r.returncode or len(y) != len(x):
+        raise RuntimeError(f"bench {r.returncode} {out}: " + "\n".join(l for l in (r.stdout + r.stderr).splitlines() if "Compiled Preview" not in l or "did not install" in l)[-600:])
+    return y, time.monotonic() - t
+
+
+def playing(doc, sid):
+    """The section of this id the player picks at the document's switch throws: a section declared per throw shares the plain one's id."""
+    throws = {(c.get("properties", {}).get("label") or c["id"]): int(c.get("properties", {}).get("select", 0)) for c in doc["components"] if c["type"] == "switch_res"}
+    plays = [s for s in doc.get("profileSections") or [] if s["id"] == sid and all(throws.get(k) == int(v) for k, v in (s.get("when") or {}).items())]
+    return max(plays, key=lambda s: len(s.get("when") or {}), default=None)
+
+
+def with_model(doc, sid, kind, fname):
+    """The document with the section's Lite under a factory file name of its own (a shipped name would be unpacked over it)."""
+    d = json.loads(json.dumps(doc))
+    sec = playing(d, sid)
+    if sec is None:
+        sec = {"id": sid, "type": {"power": "power-amp"}.get(kind, kind)}; d.setdefault("profileSections", []).append(sec)
+    sec["model"] = {"file": fname}
+    if kind == "preamp":  # switch-gated parts the drawn throws enable belong to the preamp, or the player keeps the preamp on Full
+        for c in d["components"]:
+            pr, gate = c.setdefault("properties", {}), c.get("properties", {}).get("enabledBy")
+            sw = gate and next((x for x in d["components"] if x["id"] == gate.lstrip("!")), None)
+            select = str(sw.get("properties", {}).get("select", "0")) if sw else ""
+            if sw and "powerAmp" not in pr and "section" not in pr and (
+                    select in pr["enabledAt"].split("|") if "enabledAt" in pr else (select == "1") != gate.startswith("!")):
+                pr["section"] = "preamp"
+    return d
+
+
 def di(bench, doc, dev, x, text, out):
     """Take 214050 at default and at the amount knob's maximum in one render: Full (text None), the shipped switch (text ""), or a profile."""
-    g, kind = A.sp.groups(doc), dev["kind"]
-    sets = [("default", {}), ("max", dev["amount"])]
+    knobs, kind = {}, dev["kind"]
+    for c in doc["components"]:  # a label's pots move together
+        p = c.get("properties", {})
+        if c["type"] in ("pot", "varres") and p.get("internal") != "true":
+            knobs.setdefault(p.get("label") or c["id"], (c["values"]["pos"], []))[1].append(c["id"])
+    table = [i for _, ids in knobs.values() for i in ids], [[s.get(k, d) for k, (d, ids) in knobs.items() for _ in ids] for s in ({}, dev["amount"])]
     name = f"fitbench-{sha(text)}.json" if text else None
-    d = A.with_model(doc, dev["section"] or "device", kind, name) if name else doc
-    y, dt = A.render(bench, d, np.tile(x, 2), A.grid(g, sets), len(x), flags(kind, text is not None), out, {name: text} if name else None)
+    d = with_model(doc, dev["section"] or "device", kind, name) if name else doc
+    y, dt = render(bench, d, np.tile(x, 2), table, len(x), flags(kind, text is not None), out, {name: text} if name else {})
     os.remove(out)
     return y.reshape(2, -1), dt
 
 
-def scores(dev, bench, doc, x, full, pool, text, path, out):
-    """(figures, held-out seconds, take seconds): the gate in its own process while the take renders."""
+def scores(dev, bench, doc, docfile, x, full, text, path, out):
+    """(figures, held-out seconds, take seconds): lite_score.sh, the Lite on the plugin's player, while the take renders."""
     def held():
+        if not path:
+            return {}, 0.0
         t = time.monotonic()
         with WORK:
-            h = A.heldscore(dev["kind"], pool, A.RECIPE[dev["kind"]], path) if pool and path else {}
-        return {k: h[k] for k in GATE if k in h}, time.monotonic() - t
+            r = subprocess.run(["livewdf-slot", "render", "env", "OMP_NUM_THREADS=8", f"{HERE}/lite_score.sh", os.path.dirname(bench), docfile, dev["section"], path],
+                               capture_output=True, text=True)
+        m = re.search(r"mel-band error (\S+) dB, median ESR (\S+), aligned ESR (\S+) ", r.stdout)
+        if not m:
+            raise RuntimeError(f"lite_score.sh {path}: {(r.stdout + r.stderr)[-400:]}")
+        return dict(zip(HELD, map(float, m.groups()))), time.monotonic() - t
     with ThreadPoolExecutor(1) as ex:
         fh, t = ex.submit(held), time.monotonic()
         y, _ = di(bench, doc, dev, x, text, out)
@@ -120,76 +189,74 @@ def scores(dev, bench, doc, x, full, pool, text, path, out):
 
 def device(dev, bench, setting, tag, x):
     t0, kind = time.monotonic(), dev["kind"]
-    text = A.git("show", f"{A.REF}:{dev['doc']}")
+    text = show(dev["doc"])
     doc, dh, cdir, tdir = json.loads(text), sha(text), f"{OUT}/cache/{dev['name']}", f"{OUT}/{tag}"
     os.makedirs(cdir, exist_ok=True)
     docfile = f"{SCR}/{dev['name']}.livewdf"; open(docfile, "wb").write(text)
     newp = f"{tdir}/{dev['name']}.json"
     with ThreadPoolExecutor(1) as ex:
         fut = ex.submit(fit, dev, docfile, bench, setting, newp, f"{cdir}/fitpool-{dh}.bin")
-        render_s, p = 0.0, f"{cdir}/pool-{dh}"
-        pool = p + "-nonsilent" if kind == "power" else p if kind in ("preamp", "drive") else None
-        if kind == "power":  # the repo generator's pool, the gate's reference; it also keeps the pieces' starts the gate renders from
-            if not os.path.exists(p + ".ok"):  # written once gen_pool's own verify passed
-                with WORK:
-                    t = time.monotonic()
-                    r = subprocess.run([A.PY, f"{A.tools()}/gen_pool.py", "power", dev["doc"], bench, p],
-                                       capture_output=True, text=True, env=dict(os.environ, POOL_REF=A.REF, OMP_NUM_THREADS="1"))
-                if r.returncode:
-                    raise RuntimeError(f"{dev['name']} gen_pool: {r.stderr[-300:]}")
-                render_s += time.monotonic() - t
-                open(p + ".ok", "w").write(f"{time.monotonic() - t:.0f} s\n")
+        render_s, held = 0.0, kind in ("preamp", "drive", "power")
         fp = f"{cdir}/full-{dh}.npy"
         if not os.path.exists(fp):
             full, dt = di(bench, doc, dev, x, None, f"{SCR}/{dev['name']}-full.f32"); np.save(fp, full); render_s += dt
         full = np.load(fp)
         fit_s, pool_s, why = fut.result()
-        if pool and not os.path.exists(p + ".ok") and os.path.exists(f"{cdir}/fitpool-{dh}.bin"):
-            unpack(f"{cdir}/fitpool-{dh}.bin", p); open(p + ".ok", "w").write("the in-app fit's pool\n")
-        stext = A.git("show", f"{A.REF}:schematics/power-profiles/{dev['shipped']}").decode() if dev["shipped"] and pool else ""
-        sp = f"{cdir}/shipped-{dh}-{sha(stext or 'switch')}.json"
+        stext = show(f"schematics/power-profiles/{dev['shipped']}").decode() if dev["shipped"] and held else ""
+        sp = f"{cdir}/shipped-{dh}-{sha(stext or 'switch')}-{sha(bench)}.json"  # the bench's player scores it
         if not os.path.exists(sp):
             spath = f"{SCR}/{dev['name']}-shipped.json"; open(spath, "w").write(stext)
-            json.dump(scores(dev, bench, doc, x, full, pool, stext, spath if stext else None, f"{SCR}/{dev['name']}-sh.f32")[0], open(sp, "w"))
+            json.dump(scores(dev, bench, doc, docfile, x, full, stext, spath if stext else None, f"{SCR}/{dev['name']}-sh.f32")[0], open(sp, "w"))
         shipped = json.load(open(sp))
     t = time.monotonic()
-    new, held_s, di_s = ({}, 0.0, 0.0) if why else scores(dev, bench, doc, x, full, pool, open(newp).read(), newp if pool else None, f"{SCR}/{dev['name']}-new.f32")
+    new, held_s, di_s = ({}, 0.0, 0.0) if why else scores(dev, bench, doc, docfile, x, full, open(newp).read(), newp if held else None, f"{SCR}/{dev['name']}-new.f32")
     row = dict(type=dev["type"], fit_s=fit_s, fit_pool_s=pool_s, render_s=render_s, score_s=time.monotonic() - t, held_s=held_s, di_s=di_s,
                wall_s=time.monotonic() - t0, why=why, new=new, shipped=shipped)
     if not why:
         with LOCK:
-            fid = A.litesdb("add-fit", f"device={dev['shipped'][:-5] if dev['shipped'] else dev['name']}", f"section={dev['section'] or 'device'}",
+            fid = litesdb("add-fit", f"device={dev['shipped'][:-5] if dev['shipped'] else dev['name']}", f"section={dev['section'] or 'device'}",
                             f"kind={kind}", f"date={time.strftime('%F')}", "status=experiment", f"commit_sha={os.path.basename(os.path.dirname(bench))[:8]}",
                             f"data_folder={tdir}", "data_kind=v3 pool rendered in process by --prepare-lite", "rendered_in=Preview Full",
                             f"optimizer=in-app C++ fit (LiteFit.cpp), LIVEWDF_LITE_DIRECT={setting}", f"shape={','.join(json.load(open(newp)).get('layer_pattern', ['sidechain']))}",
-                            "started_from=scratch" if kind != "power" else "started_from=shipped", f"loss_settings=RECIPE[{kind}] direct {setting}",
+                            "started_from=scratch" if kind != "power" else "started_from=shipped", f"loss_settings=LiteFit.cpp recipe for {kind}, direct {setting}",
                             "fitter_file=plugin/source/LiteFit.cpp (in-app C++ fitter)", f"fitter_sha1={os.path.basename(os.path.dirname(bench))[:8]}",
                             f"command_or_log={newp[:-5]}.log", f"machine=laptop, {AT_ONCE} fits at once, {THREADS} threads, {' '.join(PREFIX)}", f"note=fitbench {tag}, in-app C++")
             for k, v in new.items():
                 if np.isfinite(v):
-                    A.litesdb("add-result", fid, "measured_by=agent ledger", "input=pool" if k in GATE else "input=take-214050",
-                              f"setting={'held-out' if k in GATE else 'default' if k.startswith('def') else 'amount knob max'}", f"metric={k}", f"value={v}",
-                              "unit=gate" if k in GATE else "unit=dB", f"source={tdir}/results.json")
+                    litesdb("add-result", fid, "measured_by=agent ledger", "input=held-out pool (lite_score.sh)" if k in HELD else "input=take-214050",
+                            f"setting={'held-out' if k in HELD else 'default' if k.startswith('def') else 'amount knob max'}", f"metric={k}", f"value={v}",
+                            f"unit={'ratio' if k.endswith('esr') else 'dB'}", f"source={tdir}/results.json")
     print(f"{dev['name']}: fit {fit_s:.1f} s (pool {pool_s or 0:.1f}), score {row['score_s']:.1f} s (held-out {held_s:.1f}, take {di_s:.1f}), "
           f"Full renders {render_s:.0f} s, {why or 'fitted'}", flush=True)
     return row
 
 
+def litesdb(*a):
+    for _ in range(30):
+        r = subprocess.run(["python3", f"{HERE}/litesdb.py", *a], capture_output=True, text=True)
+        if "locked" not in r.stderr:
+            if r.returncode:
+                raise RuntimeError(f"litesdb {a[0]}: {r.stderr[-300:]}")
+            return (re.findall(r"\d+", r.stdout) or [""])[-1]
+        time.sleep(10)
+    raise RuntimeError(r.stderr)
+
+
 def better(k, a, b):
-    return (a <= b) if k in GATE or k.endswith("clip") else abs(a) <= abs(b)
+    return (a <= b) if k in HELD or k.endswith("clip") else abs(a) <= abs(b)
 
 
 def table(res, prev, tag, setting, bench, wall, conc):
     f = lambda v: "" if v is None or not np.isfinite(v) else f"{v:.0f}" if abs(v) >= 100 else f"{v:.2f}"
     L = [f"# fitbench {tag}", "", f"bench {bench}, LIVEWDF_LITE_DIRECT {setting}, {conc}. Cells: new / shipped / previous tag "
-         f"({prev[0] if prev else 'none'}). Gate figures lower is better; take 214050 figures are Lite minus Full in dB (closest to 0 is better), "
+         f"({prev[0] if prev else 'none'}). Held-out figures (lite_score.sh) lower is better; take 214050 figures are Lite minus Full in dB (closest to 0 is better), "
          "clip lower is better; def = default knobs, max = amount knob at maximum.", "",
-         "| device | type | fit s | score s | Full renders s | " + " | ".join(GATE + DI) + " |", "|" + "---|" * (5 + len(GATE + DI))]
-    wins = {k: [0, 0] for k in GATE + DI}
+         "| device | type | fit s | score s | Full renders s | " + " | ".join(HELD + DI) + " |", "|" + "---|" * (5 + len(HELD + DI))]
+    wins = {k: [0, 0] for k in HELD + DI}
     for n, r in res.items():
         p = prev[1].get(n, {}).get("new", {}) if prev else {}
         cells = []
-        for k in GATE + DI:
+        for k in HELD + DI:
             a, b = r["new"].get(k), r["shipped"].get(k)
             cells.append(" / ".join(f(v) for v in (a, b, p.get(k))).strip(" /"))
             if a is not None and b is not None and np.isfinite(a) and np.isfinite(b):
@@ -208,16 +275,13 @@ def main():
     global PREFIX
     print(subprocess.run(["uptime"], capture_output=True, text=True).stdout.strip(), flush=True)
     if subprocess.run("pgrep -l LiveWDF | grep -v PluginB", shell=True, capture_output=True).stdout:  # process names: agents' command lines mention LiveWDF too
-        PREFIX = ["taskset", "-c", A.CORES, "nice", "-n", "19"]
-    else:
-        A.CORES = f"0-{os.cpu_count() - 1}"
+        PREFIX = ["taskset", "-c", CORES, "nice", "-n", "19"]
     os.makedirs(f"{OUT}/{a.tag}", exist_ok=True)
     x = sf.read(TAKE, always_2d=True, dtype="float32")[0][:, 0]
-    A.tools()
     torch.set_num_threads(1)
     t0 = time.monotonic()
     try:
-        with ThreadPoolExecutor(len(devs)) as ex:  # fits queue on Slots("fit"), renders on Slots("local")
+        with ThreadPoolExecutor(len(devs)) as ex:  # fits queue on FITS, renders on RENDERS
             futs = {d["name"]: ex.submit(device, d, a.bin, d["setting"] if a.setting == "config" else a.setting or FAST, a.tag, x) for d in devs}
             res = {n: f.result() for n, f in futs.items()}
     finally:
