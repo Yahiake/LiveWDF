@@ -349,29 +349,39 @@ static unsigned pos_of(unsigned row)
     return p;
 }
 
-static int wet(unsigned slot)              /* the control CPU's delay or hall: fed after the whole rig (rig/lean_wet.c) */
+static int wet(unsigned slot)              /* the control CPU's delay or hall (rig/lean_wet.c) */
 {
     unsigned m = slot < LEAN_SLOTS ? ui.patch.slot[slot].model : LEAN_NO_MODEL;
     return m < lean_model_count && (lean_model_table[m].engine == LEAN_ENGINE_DELAY || lean_model_table[m].engine == LEAN_ENGINE_HALL);
 }
 
-static void wet_last(void)
+/* the delay and the hall share the DSP's one feed to the control CPU (lean_rig.c rig_wet_at): the hall follows the delay */
+static int paired(void) { return wet(LEAN_DELAY) && wet(LEAN_REVERB); }
+
+static void pair(void)
 {
-    uint8_t o[LEAN_SLOTS];
-    unsigned n = 0;
-    for (int w = 0; w < 2; w++)
-        for (unsigned i = 0; i < LEAN_SLOTS; i++) if (wet(ui.patch.order[i]) == w) o[n++] = ui.patch.order[i];
-    memcpy(ui.patch.order, o, sizeof o);
+    uint8_t *o = ui.patch.order;
+    if (!paired()) return;
+    unsigned r = pos_of(LEAN_REVERB);
+    memmove(o + r, o + r + 1, LEAN_SLOTS - 1u - r);
+    unsigned d = pos_of(LEAN_DELAY);
+    memmove(o + d + 2, o + d + 1, LEAN_SLOTS - 2u - d);
+    o[d + 1] = LEAN_REVERB;
 }
 
 void lean_ui_para_move(int detents)
 {
-    if (ui.screen != S_PLAY || wet(ui.row)) return;
+    if (ui.screen != S_PLAY) return;
+    unsigned row = paired() && ui.row == LEAN_REVERB ? LEAN_DELAY : ui.row, k = 1u + (paired() && row == LEAN_DELAY);
+    uint8_t *o = ui.patch.order;
     for (int step = detents > 0 ? 1 : -1; detents; detents -= step) {
-        unsigned p = pos_of(ui.row), q = p + (unsigned)step;
-        if (q >= LEAN_SLOTS || wet(slot_at(q))) break;
-        ui.patch.order[p] = ui.patch.order[q];
-        ui.patch.order[q] = ui.row;
+        int p = (int)pos_of(row), q = step > 0 ? p + (int)k : p - 1;
+        if (q < 0 || q >= (int)LEAN_SLOTS) break;
+        int m = paired() && o[q] == (step > 0 ? LEAN_DELAY : LEAN_REVERB) ? 2 : 1;   /* the pair passes whole */
+        int lo = step > 0 ? p : q - m + 1, n = (int)k + m;
+        uint8_t seg[4];
+        for (int i = 0; i < n; i++) seg[i] = o[lo + (i + (step > 0 ? (int)k : m)) % n];
+        memcpy(o + lo, seg, (size_t)n);
     }
     lean_engine_order(ui.patch.order);
     ui.dirty = 1;
@@ -437,7 +447,7 @@ static void pick_device(void)
     unsigned was = recommended_cab(&ui.patch), rec;
     if (m == LEAN_NO_MODEL) ui.patch.slot[ui.row].model = LEAN_NO_MODEL;
     else lean_slot_set(&ui.patch.slot[ui.row], m);
-    wet_last();
+    pair();
     lean_slot *cab = &ui.patch.slot[LEAN_CAB];
     if (ui.row != LEAN_CAB && cab->model == was && (rec = recommended_cab(&ui.patch)) != LEAN_NO_MODEL && rec != was &&
         (lean_budget_try(&ui.patch, LEAN_CAB, rec, &fits), fits)) {   /* a cab not chosen over the amp's follows it */

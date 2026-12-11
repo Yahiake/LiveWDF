@@ -71,6 +71,12 @@ static void slot_knobs(rig_slot *s)
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
+/* The control CPU's delay and hall (rig/lean_wet.c) take their feed at order index rig_wet_at and their wet, mono, comes
+ * back to it LEAN_WET_LEAD samples later; LEAN_SLOTS: no device plays after them, the feed is the rig's output and the
+ * wet is added to it in stereo */
+static unsigned rig_wet_at = LEAN_SLOTS;
+static float rig_wet_send[GP5_BLOCK];
+static int32_t rig_wet_back[GP5_BLOCK];   /* this block's wet, 16-bit left | right << 16 (LEAN_WET_Q) */
 /* quiet: held, or a slot's whole knob setup (a load's) has not run yet: a setup lands on a muted block, never on top of a
  * playing rig, so a load's first live block costs what the slots cost */
 static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int cabbed, knobbed, warmed, quiet; uint32_t knob_cycles; } run;
@@ -79,6 +85,14 @@ static struct { float x[GP5_BLOCK], out_gain; uint32_t total; unsigned at; int c
 GP5_CODE_RAM static void rig_slots(uint16_t stop)
 {
     for (; run.at < LEAN_SLOTS && !(stop >> rig_order[run.at] & 1u); run.at++) {
+        if (run.at == rig_wet_at) {
+            float k = 0.5f / (LEAN_WET_Q * run.out_gain);
+            for (unsigned n = 0; n < GP5_BLOCK; n++) {
+                uint32_t w = (uint32_t)rig_wet_back[n];
+                rig_wet_send[n] = run.out_gain * run.x[n];
+                run.x[n] += k * ((float)(int16_t)w + (float)(int16_t)(w >> 16));
+            }
+        }
         rig_slot *s = &rig[rig_order[run.at]];
         uint32_t t0 = GP5_CYCLE_COUNT();
         if (s->knob_new && s->ready && !run.knobbed && !run.warmed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
@@ -158,6 +172,18 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
     hold_gain = target;
 }
 
+static void rig_wet_point(void)
+{
+    int after = 0;
+    rig_wet_at = LEAN_SLOTS;
+    for (unsigned i = LEAN_SLOTS; i-- > 0;) {
+        const rig_slot *s = &rig[rig_order[i]];
+        if (s->model == LEAN_NO_MODEL) continue;
+        if (s->engine != LEAN_ENGINE_DELAY && s->engine != LEAN_ENGINE_HALL) after = 1;
+        else if (after) rig_wet_at = i;
+    }
+}
+
 static uint32_t rig_get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
 static int blob_check(rig_slot *s, unsigned arena)
@@ -193,6 +219,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         for (unsigned s = 0; s < LEAN_SLOTS; s++)   /* off the control CPU: rig_back dropped its setup, it gets one here */
             if ((rig_ctl & ~ctl) >> s & 1u) rig[s].knob_new = 0xFFFFu, rig[s].warm = rig[s].ready;
         rig_ctl = ctl;
+        rig_wet_point();
         return 1;
     }
     if (cmd == LEAN_CMD_KNOB && n >= 7u && slot < LEAN_SLOTS) {
@@ -249,7 +276,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         memcpy(&s->gain, &g, 4);
         s->worst = 0;
         s->knob_new = 0xFFFFu;
-
+        rig_wet_point();
     }
     return 1;
 }

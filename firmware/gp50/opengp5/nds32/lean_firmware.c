@@ -543,7 +543,7 @@ static int slot_plays(unsigned s, unsigned engine)
     return m < lean_model_count && lean_model_table[m].engine == engine && rig_want.slot[s].on;
 }
 
-/* the audio link's interrupt: the DSP's post-cab block in, the delay and hall to add back out (rig/lean_wet.c); the
+/* the audio link's interrupt: the feed in, the delay and hall's wet out (rig/lean_wet.c); the
  * run of slots on this CPU on the DSP's block, answered with its tag */
 static void on_block(const int32_t *in, int32_t *out)
 {
