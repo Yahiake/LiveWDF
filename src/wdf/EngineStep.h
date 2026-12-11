@@ -509,8 +509,8 @@ protected:
     long long affineRootAttempts_ = 0, affineRootHits_ = 0;
     int affineRootCooldown_ = 0, affineRootRetry_ = 8;
     bool factorCircuitTangent(const std::vector<double>& jacobian) noexcept;
-    bool tryCompiledRoot(double tolerance) noexcept;
-    bool solveRootByRoute(bool adjustedTransfer, int maxIter, double tol) noexcept;
+    bool tryCompiledRoot(int maxIter, double tolerance) noexcept;
+    bool solveRootByRoute(int maxIter, double tol) noexcept;
     struct PackedDrive {
         long long revision = -1;
         std::vector<detail::DrivePanel> panels;
