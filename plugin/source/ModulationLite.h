@@ -45,8 +45,7 @@ private:
         double process(double x) noexcept;
     };
     struct Sweep {
-        double a, r, slope;  // slope: da/d(c + k m + q m^2), 0 where clamped
-        size_t at;
+        double a, at, slope;  // at: the place on the stage's table; slope: da/d(c + k m + q m^2), 0 where clamped
     };
     Sweep sweep(size_t stage, double c, double m) const noexcept;
 

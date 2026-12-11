@@ -5,6 +5,7 @@
 // change) into a ring buffer. The core runs `lead` samples ahead of its output so the step lands at its measured time.
 
 #include "VoiceLite.h"
+#include "dsp/UniformTable.h"
 
 #include <array>
 #include <cmath>
@@ -26,15 +27,16 @@ public:
         axPoly_ = numbers(p["ax"]);
         lcPoly_ = numbers(p["lc"]);
         events_.reserve(kEvents);
-        step_ = numbers(p["table"]);
-        ramp_ = numbers(p["ramp_table"]);
-        oversample_ = p["table_os"].asInt();
+        auto step = numbers(p["table"]), ramp = numbers(p["ramp_table"]);
+        const int oversample = p["table_os"].asInt();
         lead_ = p["lead"].asInt();
         rate_ = sampleRate;
-        if (oversample_ <= 0 || step_.size() != ramp_.size() || (step_.size() - 1) % oversample_ || volts_.size() != cents_.size()
+        if (oversample <= 0 || step.size() != ramp.size() || (step.size() - 1) % oversample || volts_.size() != cents_.size()
             || log2Hz_.size() != 2 || lead_ < 0)
             return false;
-        taps_ = static_cast<int>((step_.size() - 1) / oversample_);
+        taps_ = static_cast<int>((step.size() - 1) / oversample);
+        step_ = wdf::UniformTable<double>::over(std::move(step), -lead_, taps_ - lead_);
+        ramp_ = wdf::UniformTable<double>::over(std::move(ramp), -lead_, taps_ - lead_);
         const auto shape = numbers(p["shape"]);
         if (shape.size() < 2 || taps_ + lead_ + 2 > kRing)
             return false;
@@ -70,8 +72,8 @@ public:
             const long long first = static_cast<long long>(std::ceil(at - lead_));
             for (int j = 0; j < taps_; ++j) {
                 const double x = static_cast<double>(first + j) - at;
-                ring_[static_cast<size_t>(first + j) & kMask] += jump * (lookup(step_, x) - (x >= 0. ? 1. : 0.))
-                                                                + kink * (lookup(ramp_, x) - (x > 0. ? x : 0.));
+                ring_[static_cast<size_t>(first + j) & kMask] += jump * (step_.at(x) - (x >= 0. ? 1. : 0.))
+                                                                + kink * (ramp_.at(x) - (x > 0. ? x : 0.));
             }
             if (events_.size() < kEvents)
                 events_.push_back({frac, jump, kink});
@@ -112,22 +114,14 @@ private:
         lc_ = poly(lcPoly_, volts);
     }
     double naive(double p) const noexcept { return vb_ + dl_ * (1. - p) + ax_ * std::exp(-p / std::exp(lc_)); }
-    double lookup(const std::vector<double>& t, double x) const noexcept {
-        const double u = (x + lead_) * oversample_;
-        if (u <= 0.)
-            return t.front();
-        const auto i = static_cast<size_t>(u);
-        if (i + 1 >= t.size())
-            return t.back();
-        const double w = u - static_cast<double>(i);
-        return t[i] + (t[i + 1] - t[i]) * w;
-    }
 
-    std::vector<double> volts_, cents_, log2Hz_, vbPoly_, dlPoly_, axPoly_, lcPoly_, step_, ramp_;
+    std::vector<double> volts_, cents_, log2Hz_, vbPoly_, dlPoly_, axPoly_, lcPoly_;
+    // the band-limited reset and its integral; every tap reads inside them
+    wdf::UniformTable<double> step_, ramp_;
     std::array<double, kRing> ring_{};
     std::vector<Event> events_;
     double rate_ = 48000., phase_ = 0., inc_ = 0., lastVolts_ = NAN, vb_ = 0., dl_ = 0., ax_ = 0., lc_ = 0., resetArea_ = 0.;
-    int oversample_ = 64, lead_ = 0, taps_ = 0;
+    int lead_ = 0, taps_ = 0;
     long long at_ = 0;
 };
 
