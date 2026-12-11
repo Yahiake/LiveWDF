@@ -513,10 +513,10 @@ bool EngineStep::solveJunction(JunctionClaim& claim, const BlockView* view, int 
     p.seed = true; // A declined solve must restart from the native solution next sample.
     // A block's open-circuit voltages have the blocks solved before it folded in.
     using solver::RootClosedForms;
-    for (int i = 0; i < k; ++i)
-        p.open[i] = !view ? vOc_[p.ports[i]]
-            : relaxed ? RootClosedForms::foldPortAll(*view, (*view->blocks)[index], i, p.ports[i], index, Z_.data(), vOc_.data(), ii_.data(), K_)
-                      : RootClosedForms::foldPort(*view, (*view->blocks)[index], i, p.ports[i], s, Z_.data(), vOc_.data(), ii_.data(), K_);
+    if (!view) std::copy(vOc_.begin(), vOc_.end(), p.open.begin());
+    for (int i = 0; view && i < k; ++i)
+        p.open[i] = relaxed ? RootClosedForms::foldPortAll(*view, (*view->blocks)[index], i, p.ports[i], index, Z_.data(), vOc_.data(), ii_.data(), K_)
+                            : RootClosedForms::foldPort(*view, (*view->blocks)[index], i, p.ports[i], s, Z_.data(), vOc_.data(), ii_.data(), K_);
     // With T = (I + ZJ)^-1 Z, the identity (I + ZJ)^-1 = I - TJ
     // applies the same linear network using only its affine-current rows.
     std::fill(p.affineSources.begin(), p.affineSources.end(), 0.0);
@@ -744,11 +744,13 @@ bool EngineStep::solveJunction(JunctionClaim& claim, const BlockView* view, int 
         p.i[law.oppositePort] = reverse;
         p.i[law.sense.port] += reverse;
     }
-    for (int i = 0; i < k; ++i) {
+    for (int i = 0; view && i < k; ++i) {
         vv_[p.ports[i]] = p.v[i];
         ii_[p.ports[i]] = p.i[i];
     }
     if (!view) {
+        vv_.swap(p.v);
+        ii_.swap(p.i);
         vvPrev2_ = vvPrev_;
         vvPrev_ = vv_;
         lastConverged_ = true;
