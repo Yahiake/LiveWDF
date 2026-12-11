@@ -94,7 +94,7 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     setup.build(input, !planOnly);
     peerSetup.build(input, !planOnly);
     setup.screenCircuitPlan(peerSetup, input, output);
-    if (compiled) setup.prepareCompiledPreview(input, output, outputOnly, peak, allowPad);
+    if (compiled) setup.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), outputOnly, peak, allowPad);
     if (!engine.installLiveTransferSetup(setup)) throw std::runtime_error("Cannot install Preview preparation");
     using Mode = wdf::route::Mode;
     engine.useRoutes(compiled ? Mode::previewLive : Mode::accurate,

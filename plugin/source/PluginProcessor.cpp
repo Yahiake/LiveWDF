@@ -87,8 +87,8 @@ void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, b
     if (work.compilePreview)
         work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
     else if (const auto routes = wdf::route::forMode(fastLive ? wdf::route::Mode::fast : wdf::route::Mode::accurate)) {
-        work.left.prepareExactRoutes(input, output, routes);
-        work.right.prepareExactRoutes(input, output, routes);
+        work.left.prepareRoutes(input, output, routes & ~wdf::route::lag);
+        work.right.prepareRoutes(input, output, routes & ~wdf::route::lag);
     }
 }
 
@@ -987,8 +987,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
                 previewControlRevision_ != leftEngine_->liveControlRevision())) {
             const double peak = previewPeakVolts_.load(std::memory_order_relaxed);
             for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
-                engine->prepareCompiledPreview(static_cast<size_t>(inSourceIndex_), outNodeIndex_,
-                                               outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad);
+                engine->prepareRoutes(static_cast<size_t>(inSourceIndex_), outNodeIndex_, wdf::route::forMode(wdf::route::Mode::previewLive),
+                                      outputOnlyPreviewAllowed_, peak, currentDoc_.allowPreviewInputPad);
             previewPrepared_ = true;
             previewLinearRevision_ = leftEngine_->linearRebuilds();
             previewControlRevision_ = leftEngine_->liveControlRevision();

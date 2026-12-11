@@ -553,7 +553,7 @@ TEST_CASE("Settled bipolar preview continues a moving control through a live tra
                 REQUIRE(e->setLiveControls({{0, .65}}, {}));
             REQUIRE(updated.captureLiveTransferSetup(settled));
             settled.build(0, false);
-            settled.prepareCompiledPreview(0, out, true, 1.2, false);
+            settled.prepareRoutes(0, out, wdf::route::forMode(wdf::route::Mode::previewLive), true, 1.2, false);
         }
         if (n == 192) {
             REQUIRE(updated.bipolarPreviewActive());

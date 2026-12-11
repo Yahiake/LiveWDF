@@ -367,8 +367,8 @@ TEST_CASE("Preview Newton recovers through repeated compressor overloads", "[new
     const auto port = static_cast<size_t>(input - circuit.src.begin());
 
     wdf::Engine preview(circuit, kFs);
-    preview.prepareCompiledPreview(port, preview.nodeIndex(document.outputNet()), false,
-                                   2.0 * document.inputVoltsPerFullScale(), false);
+    preview.prepareRoutes(port, preview.nodeIndex(document.outputNet()), wdf::route::forMode(wdf::route::Mode::previewLive), false,
+                          2.0 * document.inputVoltsPerFullScale(), false);
     preview.useRoutes(wdf::route::Mode::preview);
     auto sources = preview.dcValues();
     // Repeated overloads drive the gain-control diodes and op-amps through a switching boundary.
@@ -411,7 +411,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     REQUIRE(output >= 0);
     preview.prepareLiveControls();
     preview.prepareMixedAffineReduction(input);
-    preview.prepareCompiledPreview(input, output, false);
+    preview.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false);
     REQUIRE(preview.lampDevicesCoverBlocks());
     // A reset while the lamp records would loop a cycle of the restart transient, off the oscillator's rate.
     CHECK(preview.recoveryCount() == 0);
@@ -434,7 +434,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     wdf::Engine::LiveTransferSetup quick(circuit);
     REQUIRE(preview.captureLiveTransferSetup(quick));
     quick.build(input, false);
-    quick.prepareCompiledPreview(input, output, false);
+    quick.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false);
     REQUIRE(quick.needsLampRefinement());
     REQUIRE(preview.installLiveTransferSetup(quick));
 #if !defined(__arm__)
@@ -445,7 +445,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     wdf::Engine::LiveTransferSetup settled(circuit);
     REQUIRE(preview.captureLiveTransferSetup(settled, true));
     settled.build(input, false);
-    settled.prepareCompiledPreview(input, output, false);
+    settled.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false);
     CHECK_FALSE(settled.needsLampRefinement());
 }
 

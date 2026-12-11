@@ -64,28 +64,29 @@ void Engine::LiveTransferSetup::build(size_t inputSource, bool prepareAffine, bo
         prepared_->compileMixedAffinePlans(std::span(affineMasks_).first(maskCount_));
 }
 
-void Engine::LiveTransferSetup::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                                       double requestedPeak, bool allowPad,
-                                                       const Engine* lampSource, const Engine* junctionSource) {
+void Engine::LiveTransferSetup::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
+                                              double requestedPeak, bool allowPad, const Engine* lampSource,
+                                              const Engine* junctionSource) {
     if (!prepared_)
         return;
-    compiledPreview_ = true;
+    routes_ = routes;
     // Performance screening may leave the worker at the end of its test signal.
     // Compile each channel at its physical DC point. Live histories stay on the recipient.
     prepared_->reset();
-    if (!lampSource && refreshLamp_) {
+    if (routes & route::lamp && !lampSource && refreshLamp_) {
         prepared_->capState_ = capState_;
         prepared_->indState_ = indState_;
     }
-    prepared_->prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
-                                      refreshLamp_, lampSource, junctionSource);
+    prepared_->prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, refreshLamp_,
+                             lampSource, junctionSource);
 }
 
 bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource,
                                                            int outputNode, bool allowOutputOnly,
                                                            double requestedPeak, bool allowPad) {
-    const bool fresh = !compiledPreview_ && !peer.compiledPreview_;
-    prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad);
+    const bool fresh = !routes_ && !peer.routes_;
+    const unsigned routes = route::forMode(route::Mode::previewLive);
+    prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad);
     const auto sameValues = [](const auto& a, const auto& b, auto field) {
         return std::ranges::equal(a, b, {}, field, field);
     };
@@ -100,29 +101,20 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
     const Engine* junction = sameSnapshot && !prepared_->loadedJunction_.laws.empty() ? prepared_.get() : nullptr;
     if (sameSnapshot && prepared_->lamp_.period) {
-        peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
-                                    prepared_.get(), junction);
+        peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, prepared_.get(),
+                           junction);
         return false;
     }
     if (sameSnapshot && prepared_->bipolarPreview_) {
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
-        peer.prepared_->preparePackedDrive();
-        peer.compiledPreview_ = true;
+        if (routes & route::packed)
+            peer.prepared_->preparePackedDrive();
+        peer.routes_ = routes;
         return true;
     }
-    peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
+    peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
     return false;
-}
-
-void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outputNode, unsigned routes) {
-    if (!prepared_ || compiledPreview_)
-        return;
-    exactRoutes_ = true;
-    if (routes & route::packed)
-        prepared_->preparePackedDrive();
-    if (routes & (route::affine | route::motion))
-        prepared_->prepareAffineNodePreview(inputSource, outputNode);
 }
 
 unsigned route::forMode(Mode mode) {
@@ -138,24 +130,27 @@ bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
     return prepared_ && prepared_->lamp_.period && prepared_->lamp_.quick;
 }
 
-void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                    double requestedPeak, bool allowPad, bool quickLamp,
-                                    const Engine* lampSource, const Engine* junctionSource) {
-    preparePackedDrive();
+void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
+                           double requestedPeak, bool allowPad, bool quickLamp, const Engine* lampSource,
+                           const Engine* junctionSource) {
+    if (routes & route::packed)
+        preparePackedDrive();
     preparePlainBjts();
-    if (prepareAffineNodePreview(inputSource, outputNode))
+    if (routes & (route::affine | route::motion) && prepareAffineNodePreview(inputSource, outputNode))
         return;
-    if (allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
+    if (routes & route::bipolar && allowOutputOnly &&
+        prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
-    if (junctionSource) {
+    if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
-    } else
+    } else if (routes & route::junction)
         prepareLoadedJunctionPreview(inputSource);
-    prepareSlowLag();
-    if (lampSource && lampSource->lamp_.period)
+    if (routes & route::lag)
+        prepareSlowLag();
+    if (routes & route::lamp && lampSource && lampSource->lamp_.period)
         lamp_ = lampSource->lamp_;
-    else
+    else if (routes & route::lamp)
         prepareLampReplay(quickLamp);
 }
 
@@ -546,14 +541,14 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         std::swap(plainBjts_, preparedEngine.plainBjts_);
         plainBjtsRevision_ = plainBjts_.empty() ? -1 : linearRebuilds();
         const bool lagPrepared = preparedEngine.lagRevision_ == preparedEngine.linearRebuilds();
-        if (setup.compiledPreview_ || lagPrepared) {
+        if (setup.routes_ & route::lag || lagPrepared) {
             std::swap(lagBlocks_, preparedEngine.lagBlocks_);
             std::swap(lagOrder_, preparedEngine.lagOrder_);
             std::swap(lagHeld_, preparedEngine.lagHeld_);
             lagCount_ = preparedEngine.lagCount_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
-        if (setup.compiledPreview_ || setup.exactRoutes_) {
+        if (setup.routes_) {
             std::swap(packedDrive_, preparedEngine.packedDrive_);
             if (!packedDrive_.panels.empty())
                 packedDrive_.revision = linearRebuilds();
@@ -561,9 +556,8 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             swapAffineNodePreview(preparedEngine);
             adoptBipolarPreview(preparedEngine);
         }
-        if (setup.compiledPreview_) {
+        if (setup.routes_ & route::junction)
             swapLoadedJunctionPreview(preparedEngine);
-        }
     };
     if (setup.planOnly_) {
         circuitPlanRevision_ = linearRebuilds();
