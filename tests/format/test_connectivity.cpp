@@ -197,17 +197,13 @@ TEST_CASE("An op-amp on a 9 V single supply clips inside that supply") {
 }
 
 TEST_CASE("An op-amp's saved swing keeps its rails off the supply in either spelling") {
-    LiveWDFDocument drawn;
-    drawn.components.push_back(part("U1", "opamp", {{"out", "out"}, {"neg", "out"}, {"pos", "in"},
-                                                    {"vcc", "v9"}, {"vee", "0"}}));
-    drawn.components.push_back(part("IN1", "in", {{"sig", "in"}}));
-    drawn.components.push_back(part("V9", "rail", {{"pos", "v9"}}, {{"dc", 9.0}}));
     for (const auto& values : {std::map<std::string, double>{{"vRailPos", 6.0}, {"vRailNeg", 4.0}},
                                std::map<std::string, double>{{"vRailMin", -4.0}, {"vRailMax", 6.0}}}) {
-        drawn.components[0].values = values;
-        auto doc = loaded(drawn);
-        for (size_t i = 0; i < doc.components.size(); ++i)
-            doc.components[i].pins = drawn.components[i].pins;
+        LiveWDFDocument doc;
+        doc.components.push_back(part("U1", "opamp", {{"out", "out"}, {"neg", "out"}, {"pos", "in"},
+                                                      {"vcc", "v9"}, {"vee", "0"}}, values));
+        doc.components.push_back(part("IN1", "in", {{"sig", "in"}}));
+        doc.components.push_back(part("V9", "rail", {{"pos", "v9"}}, {{"dc", 9.0}}));
         const auto amp = doc.toCircuit().opamp.at(0).model;
         CHECK(amp.railLow() == -4.0);
         CHECK(amp.railHigh() == 6.0);
