@@ -123,9 +123,9 @@ void sectionCoefficients(int s, bool shelf, double fr, double gr, double qr, dou
     const D5 g = dclamp(D5(-18.0) + D5(36.0) * dsig(G) + MG * D5(6.0), -30, 30);
     const D5 q = dclamp(D5(.3) + D5(3.7) * dsig(Q), 1e-3, 1e30);
     const auto out = lite::rbj(sectionShape(s, shelf), f, g, q, sampleRate);
-    for (int i = 0; i < 5; i++) {
+    for (size_t i = 0; i < 5; i++) {
         c[i] = out[i].v;
-        for (int j = 0; j < 5; j++) dc[i][j] = out[i].d[j];
+        for (size_t j = 0; j < 5; j++) dc[i][j] = out[i].d[j];
     }
 }
 
@@ -173,7 +173,6 @@ template <typename C> void setLane(V& v, int i, C value) { v.a[i] = value; }
 // [time][lane] buffers hold `pad` zero steps before and after the model's: its FIRs and sections read back and ahead into them
 constexpr int pad = kernelSize;
 float* at(std::vector<float>& v, int t) { return v.data() + static_cast<size_t>(t + pad) * lanes; }
-const float* at(const std::vector<float>& v, int t) { return v.data() + static_cast<size_t>(t + pad) * lanes; }
 // one time step of such a buffer, as GainLite.h's block functions take it
 struct Step {
     float a[lanes];
