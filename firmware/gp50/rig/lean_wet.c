@@ -1,7 +1,7 @@
-/* The rig's delay and hall, wet only, on the control CPU (E23's split, embedded/rig_link.h): the DSP sends its signal
- * after the cab over the audio link and adds what comes back, LEAN_WET_LEAD samples after it played. The delay line is
- * read that much early and the hall runs with that much less pre-delay (its shortest line is 1,502 samples), so the wet
- * lands on time and the dry signal gets no added latency. Delay times start at 20 ms, above the lead. Mod sweeps the
+/* The rig's delay and hall, wet only, on the control CPU (E23's split, embedded/rig_link.h): the DSP sends the signal
+ * at their place in the rig over the audio link and adds what comes back there, LEAN_WET_LEAD samples after it played. The delay line is
+ * read that much early and the hall's outputs tap its lines that much before their ends (its shortest line is 1,502
+ * samples), so the wet lands on time and the dry signal gets no added latency. Delay times start at 20 ms, above the lead. Mod sweeps the
  * repeats as the desktop echo's chorus does (OutputEffects.cpp Chorus: a triangle adding up to 1.5 ms, 0.1 to 5 Hz);
  * its chorus of the dry signal stays with the DSP's Mod slot. */
 #include "lean_wet.h"
@@ -9,7 +9,8 @@
 #define WET_SWEEP 67u                              /* 1.5 ms */
 #define WET_LINE (22050u + LEAN_WET_LEAD + GP5_BLOCK + WET_SWEEP)    /* 0.5 s of delay and the sweep */
 #define HALL_RATE 4u                               /* the network at 11.025 kHz (E23: 6 lines, Householder) */
-#define HT(x) ((x) * 2u / HALL_RATE - LEAN_WET_LEAD / HALL_RATE)
+#define HT(x) ((x) * 2u / HALL_RATE)
+#define HALL_LEAD (LEAN_WET_LEAD / HALL_RATE)
 
 static float line[WET_LINE], echo_ring[LEAN_WET_LEAD], sweep_phase;
 static uint32_t at;
@@ -29,13 +30,13 @@ static uint8_t hall_decay_knob = 0xFFu;
 static void hall_decay(float seconds)
 {
     for (unsigned i = 0; i < 6u; i++)        /* the decay of the full-length line, as on the DSP before */
-        hall_gain[i] = powf(10.0f, -3.0f * (float)((hall_delay[i] + LEAN_WET_LEAD / HALL_RATE) * HALL_RATE) / (44100.0f * seconds))
+        hall_gain[i] = powf(10.0f, -3.0f * (float)(hall_delay[i] * HALL_RATE) / (44100.0f * seconds))
                        * (1.0f - hall_pole[i]) * 0.40824829f;
 }
 
 static void hall_step(float input, float *left, float *right)
 {
-    float *l = hall_diffusers, mix[6], total = 0.0f;
+    float *l = hall_diffusers, mix[6], tap[6], total = 0.0f;
     for (unsigned i = 0; i < 4u; i++) {
         uint32_t pos = hall_diffuser_next[i];
         float stored = hall_age >= hall_diffuser[i] ? l[pos] : 0.0f, sum = input + 0.6f * stored;
@@ -46,12 +47,14 @@ static void hall_step(float input, float *left, float *right)
     }
     l = hall_lines;
     for (unsigned i = 0; i < 6u; i++) {
+        uint32_t t = hall_line_next[i] + HALL_LEAD;
         mix[i] = hall_age >= hall_delay[i] ? l[hall_line_next[i]] : 0.0f;
+        tap[i] = hall_age + HALL_LEAD >= hall_delay[i] ? l[t < hall_delay[i] ? t : t - hall_delay[i]] : 0.0f;
         total += mix[i];
         l += hall_delay[i];
     }
-    *left = 0.404f * (mix[0] + mix[2] + mix[4]);
-    *right = 0.404f * (mix[1] + mix[3] + mix[5]);
+    *left = 0.404f * (tap[0] + tap[2] + tap[4]);
+    *right = 0.404f * (tap[1] + tap[3] + tap[5]);
     total *= 2.0f / 6.0f;
     l = hall_lines;
     for (unsigned i = 0; i < 6u; i++) {
