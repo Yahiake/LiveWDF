@@ -446,6 +446,8 @@ public:
         DcStart start = shared ? DcStart{} : eng.ownDcStart_;
         const bool found = shared ? findDcStart(key, static_cast<size_t>(eng.K_), start)
                                   : start.rootV.size() == static_cast<size_t>(eng.K_);
+        if (!found && !shared)
+            return false;  // a recovery reuses the load's answer, so a load that found none does not search again
         const auto fromStart = [&](std::vector<double>& n, std::vector<double>& r) {
             return solveDcAt(eng, n, r, 1.0, start.gmin, start.tol, &start.rootV, currentOverrides, 0.0,
                              nullptr, &direct);

@@ -752,6 +752,12 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
             stateOk = false;
     }
     if (!stateOk) {
+        // Without a range violation, name the node the failed solve moved furthest.
+        if (lastRejectNodeIndex_ < 0)
+            for (int n = 0; n < N_; ++n)
+                if (lastRejectNodeIndex_ < 0 || std::abs(node_[n] - nodeSafe_[n]) >
+                                                    std::abs(node_[lastRejectNodeIndex_] - nodeSafe_[lastRejectNodeIndex_]))
+                    lastRejectNodeIndex_ = n;
         if (K_ > 0) {
             std::memcpy(vv_.data(), vvSafe_.data(), static_cast<size_t>(K_) * sizeof(double));
             std::memcpy(ii_.data(), iiSafe_.data(), static_cast<size_t>(K_) * sizeof(double));
