@@ -454,6 +454,37 @@ TEST_CASE("Physical stepping and reset resume the reactive state of bipolar Prev
     REQUIRE(candidate.stepBipolarPreview(0., voltage));
 }
 
+TEST_CASE("Optical feedback keeps every loaded junction exact at extreme controls",
+          "[engine][circuit-plan][live-junction][photores]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/studio/dynamics/UREI-LA-3A.livewdf", error));
+    for (auto& component : document.components) {
+        if (component.id == "GAIN") component.values["pos"] = 1.;
+        if (component.id == "SENS") component.values["pos"] = 0.;
+    }
+    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const auto input = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
+    REQUIRE(input != circuit.src.end());
+    const auto inputIndex = static_cast<size_t>(input - circuit.src.begin());
+    wdf::Engine preview(circuit, 48000.), physical(circuit, 48000.);
+    physical.useRoutes(wdf::route::Mode::fast, physical.routes());
+    REQUIRE(preview.prepareLoadedJunctionPreview(inputIndex));
+    preview.useRoutes(wdf::route::Mode::preview);
+    auto sources = preview.dcValues();
+    const int output = preview.nodeIndex(document.outputNet());
+    double maxError = 0.;
+    for (int frame = 0; frame < 2048; ++frame) {
+        sources[inputIndex] = document.inputVoltsPerFullScale() *
+            (.8 * std::sin(.031 * frame) + .2 * std::sin(.137 * frame));
+        const double expected = physical.step(sources)[output];
+        const double actual = preview.step(sources)[output];
+        maxError = std::max(maxError, std::abs(actual - expected));
+    }
+    CHECK(preview.loadedJunctionHits() > 1900);
+    CHECK(maxError < .003);
+}
+
 TEST_CASE("A resonant EQ control keeps its physical response over a wide live sweep", "[engine][circuit-plan]") {
     wdf::LiveWDFDocument doc;
     std::string error;
@@ -751,9 +782,21 @@ struct ReversePlanProbe : wdf::Engine {
         }
         return worst;
     }
+    std::vector<std::uint8_t> crossReverseCutoffs(size_t input) {
+        std::vector<std::uint8_t> crossed(nBjt_);
+        screenJunctionBenefit(input, crossed);
+        return crossed;
+    }
+    bool retryWithFullReverse(size_t input, std::span<const std::uint8_t> crossed) {
+        std::vector<bool> linearAmps(nOpAmp_), buffers(nBjt_);
+        screenJunctionDevices(input, linearAmps, buffers);
+        bool negativeReverse = false;
+        return buildLoadedJunctionPlan(linearAmps, buffers, true, negativeReverse, crossed);
+    }
     bool prepareGuardedVariant() {
         bool negativeReverse = false;
-        return buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), true, negativeReverse);
+        return buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false),
+                                       std::vector<bool>(nBjt_, false), true, negativeReverse);
     }
 };
 }
@@ -832,17 +875,19 @@ TEST_CASE("High leakage and resistance narrow the permissible reverse-junction r
     REQUIRE(preview.omittedVoltageResidual() <= wdf::Engine::kFastLiveTolerance + 1e-18);
 }
 
-TEST_CASE("The loaded solver retries a negative reverse-branch resistance on a gate",
+TEST_CASE("The loaded solver retries a negative reverse-branch resistance on a compressor",
           "[engine][circuit-plan][reverse-cutoff]") {
     wdf::LiveWDFDocument doc;
     std::string err;
-    REQUIRE(doc.loadFromFile("schematics/studio/dynamics/Drawmer-DS201.livewdf", err));
+    REQUIRE(doc.loadFromFile("schematics/studio/dynamics/UREI-LA-3A.livewdf", err));
     const auto circuit = doc.toCircuit();
     ReversePlanProbe preview(circuit, 48000.);
     wdf::Engine physical(circuit, 48000.);
     REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
-    REQUIRE(preview.cutoffCount() == 3);
+    REQUIRE(preview.cutoffCount() == 5);
     for (auto* engine : std::array<wdf::Engine*, 2>{&preview, &physical}) {
+        REQUIRE(engine->setPotPosition("GAIN", .45));
+        REQUIRE(engine->setPotPosition("SENS", .90));
         engine->reset();
         engine->preparePlainBjts();
     }
@@ -867,6 +912,88 @@ TEST_CASE("The loaded solver retries a negative reverse-branch resistance on a g
     }
     REQUIRE(preview.loadedJunctionHits() > 1900);
     REQUIRE(errorEnergy < 1e-6 * signalEnergy);
+}
+
+TEST_CASE("A contracting BJT root stays on Preview across a fresh compressor transient",
+          "[engine][circuit-plan][live-junction]") {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    REQUIRE(doc.loadFromFile("schematics/studio/dynamics/UREI-LA-3A.livewdf", error));
+    auto circuit = doc.toCircuit();
+    for (auto& pot : circuit.pots) {
+        if (pot.name == "GAIN") pot.position = .45;
+        if (pot.name == "SENS") pot.position = .85;
+    }
+    wdf::Engine preview(circuit, 48000.), accurate(circuit, 48000.);
+    accurate.useRoutes(wdf::route::Mode::fast, accurate.routes());
+    const auto source = std::ranges::find(circuit.src, doc.inputId(), &wdf::Src::name);
+    REQUIRE(source != circuit.src.end());
+    const int input = static_cast<int>(source - circuit.src.begin());
+    const int output = preview.nodeIndex(doc.outputNet());
+    REQUIRE(output >= 0);
+    REQUIRE(preview.prepareLoadedJunctionPreview(input, false));
+    preview.useRoutes(wdf::route::Mode::preview);
+
+    auto sources = accurate.dcValues();
+    auto previousHits = preview.loadedJunctionHits();
+    double energy = 0., errorEnergy = 0.;
+    for (int i = 0; i < 1280; ++i) {
+        if (i == 1024) previousHits = preview.loadedJunctionHits();
+        const double envelope = std::exp(-double(i % 1024) / 192.);
+        sources[input] = envelope * (std::sin(.158*i) + .35*std::sin(.47*i));
+        const double actual = preview.step(sources, wdf::Engine::kDefaultMaxIterations,
+                                           wdf::Engine::kFastLiveTolerance)[output];
+        const double expected = accurate.step(sources)[output];
+        energy += expected * expected;
+        errorEnergy += (actual - expected) * (actual - expected);
+    }
+    CHECK(preview.loadedJunctionHits() - previousHits == 255);
+    CHECK(errorEnergy < 1.e-5 * energy);
+}
+
+TEST_CASE("A compressor sidechain retains the full reverse laws that cross cutoff on transients",
+          "[engine][circuit-plan][reverse-cutoff]") {
+    wdf::LiveWDFDocument doc;
+    std::string reason;
+    REQUIRE(doc.loadFromFile("schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf", reason));
+    // With the drawn two-deck ratio switch only all buttons in drives the line amp out of reverse cutoff.
+    for (auto& component : doc.components) {
+        if (component.id == "R1") component.values["pos"] = .65;
+        if (component.type == "switch_res" && component.id.starts_with("RATIO")) component.properties["select"] = "4";
+    }
+    const auto circuit = doc.toCircuit();
+    const auto input = std::find_if(circuit.src.begin(), circuit.src.end(),
+                                    [&](const auto& source) { return source.name == doc.inputId(); });
+    REQUIRE(input != circuit.src.end());
+    const auto source = size_t(input - circuit.src.begin());
+    ReversePlanProbe preview(circuit, 48000.);
+    wdf::Engine reference(circuit, 48000.);
+    reference.useRoutes(wdf::route::Mode::fast, reference.routes());
+    REQUIRE(preview.prepareLoadedJunctionPreview(source, false));
+    const auto before = preview.cutoffCount();
+    const auto crossed = preview.crossReverseCutoffs(source);
+    const auto count = std::count(crossed.begin(), crossed.end(), std::uint8_t{1});
+    REQUIRE(count > 0);
+    REQUIRE(size_t(count) < before);
+    REQUIRE(preview.retryWithFullReverse(source, crossed));
+    REQUIRE(preview.cutoffCount() == before - size_t(count));
+    preview.useRoutes(wdf::route::Mode::preview);
+    auto values = reference.dcValues();
+    const int output = reference.nodeIndex(doc.outputNet());
+    double refEnergy = 0., errEnergy = 0.;
+    for (int i = 0; i < 3072; ++i) {
+        const double time = double(i) / 48000.;
+        const double envelope = std::exp(-double(i % 512) / 115.);
+        values[source] = 1.3 * envelope * (.7 * std::sin(5100.*time) + .3 * std::sin(45800.*time));
+        const double actual = preview.step(values, 60, wdf::Engine::kFastLiveTolerance)[output];
+        const double expected = reference.step(values)[output];
+        REQUIRE_FALSE(preview.lastStateRejected());
+        REQUIRE(std::abs(actual - expected) < .002);
+        refEnergy += expected * expected;
+        errEnergy += (actual - expected) * (actual - expected);
+    }
+    REQUIRE(errEnergy < 1e-6 * refEnergy);
+    REQUIRE(preview.loadedJunctionHits() > 3000);
 }
 
 namespace {
