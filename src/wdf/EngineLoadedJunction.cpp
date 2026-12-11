@@ -307,7 +307,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             return false;
         for (int i = 0; i < k; ++i) p.affineMap[i * affineRows + j] = x[i];
     }
-    double reachable = 32.0;
+    double reachable = 2.0;
     for (const double dc : dcValues_) reachable = std::max(reachable, 2.0 * std::abs(dc) + 2.0);
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
@@ -351,15 +351,25 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         const double R = law.resistance;
         double unused, vLast = 0.0, uLast = 0.0;
+        // Junction currents up to an ampere: none here carries more, and past it the device laws are overflow guards.
+        const auto ampere = [&](double v) {
+            if (!(std::abs(current(v, unused).first) > 1000.0)) return v;
+            double inside = 0.0;
+            for (int n = 0; n < 100; ++n) {
+                const double middle = .5 * (inside + v);
+                (std::abs(current(middle, unused).first) > 1000.0 ? v : inside) = middle;
+            }
+            return inside;
+        };
+        const double vLow = ampere(string ? -1.5 : -0x1p20), vHigh = ampere(1.5);
         // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
         const auto loaded = [&](double u, double& slope) {
-            double g, a = string ? std::max(-1.5, std::min(u, 0.0)) : std::min(u, 0.0),
-                      b = string ? std::min(1.5, std::max(u, 0.0)) : std::max(u, 0.0);
+            double g, a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
             const auto h = [&](double v) { return v + R * current(v, g).first - u; };
-            const double near = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
-                         far = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
+            const double from = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
+                         to = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
             double fa, fb;
-            if (near < far && (fa = h(near)) <= 0.0 && (fb = h(far)) >= 0.0) a = near, b = far;
+            if (from < to && (fa = h(from)) <= 0.0 && (fb = h(to)) >= 0.0) a = from, b = to;
             else fa = h(a), fb = h(b);
             double v = fa == 0.0 ? a : b;
             for (int n = 0, side = 0; n < 200 && fa < 0.0 && fb > 0.0; ++n) {
@@ -377,21 +387,18 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
-        // Drives reach about the supplies either side of the operating point.
-        const double v0 = std::clamp(sense(law.sense, vv_.data()), -1.5, 1.5), x0 = v0 + R * current(v0, unused).first;
-        const double lo = std::max(std::min(-reachable, x0 - reachable), string ? -1.5 + R * current(-1.5, unused).first : -HUGE_VAL),
-                     hi = std::min(std::max(reachable, x0 + reachable), 1.5 + R * current(1.5, unused).first);
-        if (!(lo < hi)) return false;
+        // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
         const double tolerance = tableVolts / std::max(reach, 1e-9);
-        law.table.fill(loaded, lo, hi, tolerance, true);
-        // Past an end the table continues on its tangent, as far as that stays within the tolerance; a transistor
-        // past its exponent cap or a diode deep in breakdown behind a large load is straight there.
-        law.lowest = lo;
-        law.highest = law.table.hi();
-        for (double span = hi - lo; !string && span < 1e9 && std::abs(law.table.at(lo - span) - loaded(lo - span, unused)) <= tolerance; span *= 2)
-            law.lowest = lo - span;
-        for (double span = hi - lo; !string && span < 1e9 && std::abs(law.table.at(hi + span) - loaded(hi + span, unused)) <= tolerance; span *= 2)
-            law.highest = hi + span;
+        law.lowest = vLow + R * current(vLow, unused).first;
+        law.highest = vHigh + R * current(vHigh, unused).first;
+        law.window = reachable;
+        law.table.fill(loaded, std::max(-reachable, law.lowest), std::min(reachable, law.highest), tolerance, true);
+        law.below.clear();
+        law.above.clear();
+        for (double from = reachable; from < -law.lowest; from *= 2)
+            law.below.emplace_back().fill(loaded, std::max(-2 * from, law.lowest), -from, tolerance, true);
+        for (double from = reachable; from < law.highest; from *= 2)
+            law.above.emplace_back().fill(loaded, from, std::min(2 * from, law.highest), tolerance, true);
         if (string)
             for (int s = -1500; s <= 1500; ++s) {
                 double drop;
@@ -527,7 +534,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 y = std::clamp(x * gain, p.low[i], p.high[i]);
                 slope = (y > p.low[i] && y < p.high[i]) ? gain : 0.0;
             } else {
-                y = law.table.at(x, slope);
+                y = law.at(x, slope);
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, std::abs(p.correction[i]));
