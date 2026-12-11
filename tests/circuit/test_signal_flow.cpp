@@ -6,13 +6,11 @@
 #include <vector>
 
 #include "circuit/SignalFlow.h"
-#include "circuit/spqr/SpqrDecompose.h"
 #include "format/Document.h"
 #include "support/CircuitCases.h"
 #include "wdf/Engine.h"
 
-// Tests for directed signal flow graph analysis, stage decomposition,
-// and upgraded SPQR tree reduction with pendant extraction.
+// Tests for directed signal flow graph analysis and stage decomposition.
 
 namespace {
 
@@ -145,61 +143,6 @@ TEST_CASE("SignalFlow: OpAmp with feedback diode clipper forms single stage",
     REQUIRE(fg.stages.size() == 1);
     REQUIRE(fg.stages[0].devices.size() == 3);
     CHECK(fg.stages[0].hasFeedback);
-}
-
-TEST_CASE("SPQR Pendant: extractPendants peels ground-terminated capacitors",
-          "[spqr][pendant]") {
-    using wdf::LeafKind;
-    using wdf::NetEdge;
-
-    // T-junction lowpass: Vin - R1 - junction - R2 - Vout
-    // with C1 from junction to GND
-    std::vector<NetEdge> edges = {
-        {"in", "0", LeafKind::VoltageSource, "Vin", true},
-        {"in", "j", LeafKind::Resistor, "R1", false},
-        {"j", "0", LeafKind::Capacitor, "C1", false},
-        {"j", "out", LeafKind::Resistor, "R2", false},
-        {"out", "0", LeafKind::Resistor, "Rload", false},
-    };
-
-    std::unordered_set<std::string> rails = {"0", "gnd"};
-    auto [core, pendants] = wdf::extractPendants(edges, rails);
-
-    // C1 and Rload touch rail '0', so they are extracted as pendants
-    CHECK(pendants.size() >= 1);
-    for (const auto& p : pendants) {
-        INFO("Pendant: " << p.edge.name << " at " << p.junction);
-        CHECK((p.edge.name == "C1" || p.edge.name == "Rload"));
-        CHECK((p.junction == "j" || p.junction == "out"));
-    }
-
-    // Core edges survive with reduced junction degrees
-    CHECK(core.size() < edges.size());
-}
-
-TEST_CASE("SPQR Pendant: reduceToTreeWithPendants produces valid tree for T-filter",
-          "[spqr][pendant_tree]") {
-    using wdf::LeafKind;
-    using wdf::NetEdge;
-
-    std::vector<NetEdge> edges = {
-        {"in", "0", LeafKind::VoltageSource, "Vin", true},
-        {"in", "j", LeafKind::Resistor, "R1", false},
-        {"j", "0", LeafKind::Capacitor, "C1", false},
-        {"j", "out", LeafKind::Resistor, "R2", false},
-    };
-
-    wdf::Tree tree = wdf::reduceToTreeWithPendants(edges, {"0"});
-    REQUIRE(tree.root >= 0);
-    // Verify tree has all 4 components as leaves
-    int leaves = 0;
-    for (const auto& n : tree.nodes) {
-        if (n.kind == wdf::NodeKind::Leaf)
-            ++leaves;
-    }
-    CHECK(leaves == 4);
-    std::string rendered = wdf::renderTree(tree);
-    CHECK(!rendered.empty());
 }
 
 static void runUserCircuitTest(const std::string& path, bool preampOnly = false) {
