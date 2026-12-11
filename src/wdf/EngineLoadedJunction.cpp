@@ -110,10 +110,8 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
         if (!negativeReverse || !buildLoadedJunctionPlan(linearAmps, true, negativeReverse))
             return false;
     }
-    if (!screenBenefit || fullJunctions) {
-        loadedJunction_.fullJunctions = fullJunctions;
+    if (!screenBenefit || fullJunctions)
         return finish({});
-    }
     std::vector<std::uint8_t> crossed(loadedJunction_.reverseCutoffs.empty() ? 0 : nBjt_);
     if (screenJunctionBenefit(inputSource, crossed))
         return finish({});
@@ -388,7 +386,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         p.seed = true;
         p.cooldown = p.misses = 0;
     }
-    if (p.cooldown > 0 && (!p.fullJunctions || p.parked)) { --p.cooldown; return false; }
+    if (p.cooldown > 0) { --p.cooldown; return false; }
     ++loadedJunctionAttempts_;
     p.misses = std::min(6, p.misses + 1);
     p.cooldown = (1 << (p.misses - 1)) - 1;
@@ -407,7 +405,6 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         for (int i = 0; i < k; ++i) out[i] -= column[i] * current;
         column += k;
     }
-    if (seed) p.parked = false;
     for (int i = 0; i < m; ++i) {
         const auto& law = p.laws[i];
         p.drive[i] = sense(law.sense, p.open.data());
@@ -420,8 +417,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const auto& b = bjts_[law.bjt];
                 const double vt = law.forward ? b.nfVt : b.nrVt;
                 const double arg = sense(law.sense, vv_.data()) / vt;
-                // Past the exponential cap the native law has no slope to pin the junction, so start from the last root and back off.
-                p.parked |= arg >= kBJtMaxExpArg;
+                // Past the exponential cap the native law has no slope to pin the junction, so start from the last root.
                 p.q[i] = arg < kBJtMaxExpArg ? 1000.0 * b.Is * std::expm1(arg) : p.accepted[i];
             } else {
                 double reverse = law.oppositePort >= 0 ? ii_[law.oppositePort] : 0.0;
