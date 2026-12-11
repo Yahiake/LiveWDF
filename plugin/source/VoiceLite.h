@@ -52,6 +52,7 @@ class Voice {
 public:
     static constexpr std::array<const char*, 6> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend"};
     bool load(const std::string& json, double sampleRate);
+    bool load(const wdf::json::Value& root, double sampleRate);
     /// Knobs by the document's control label, 0..1; read per sample from the bound atomics (ramped by the host side).
     void setKnob(const std::string& label, double position) noexcept;
     void reset() noexcept;

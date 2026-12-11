@@ -98,6 +98,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/LitePool.cpp
         source/LiteFitDynamics.cpp
         source/LiteFitModulation.cpp
+        source/LiteFitVoice.cpp
         source/LitePool.h
         source/SectionModel.h
         source/FittedRate.h

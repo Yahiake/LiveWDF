@@ -114,8 +114,9 @@ struct PoolWorker {
         return settle(processor);
     }
     // the bench's waitForBenchmarkPlan: pump the capture and the worker until the plan is installed
+    // an instrument has no input for Preview to compile against, so it plays the solver at once as the bench's instrument audit does
     bool settle(LiveWDFPluginProcessor& p) {
-        if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none)
+        if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none || doc.instrument)
             return true;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (std::chrono::steady_clock::now() < deadline) {
@@ -132,7 +133,8 @@ struct PoolWorker {
         }
         return false;
     }
-    bool render(const std::vector<std::string>& ids, const std::vector<double>& row, const float* in, float* out, int samples, const std::atomic<bool>& cancel) {
+    bool render(const std::vector<std::string>& ids, const std::vector<double>& row, const float* in, float* out, int samples, const std::atomic<bool>& cancel,
+                const juce::MidiBuffer* notes = nullptr) {
         for (size_t k = 0; k < ids.size(); ++k)
             std::ranges::find(doc.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
         if (!processor.loadCircuitDocument(doc) || !settle(processor))
@@ -142,6 +144,9 @@ struct PoolWorker {
             wet.setSize(2, frames, false, false, true);
             for (int c = 0; c < 2; ++c)
                 wet.copyFrom(c, 0, in + at, frames);
+            midi.clear();
+            if (notes)
+                midi.addEvents(*notes, at, frames, -at);
             processor.processBlock(wet, midi);
             std::copy_n(wet.getReadPointer(0), frames, out + at);
         }
@@ -159,7 +164,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
         }
-        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel);
+        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel, jobs[i].midi);
     });
 }
 
@@ -396,7 +401,7 @@ static std::string resource(std::string_view name) {
 }
 
 std::vector<ListPiece> bestPieces(Kind kind, int count) {
-    static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation"};
+    static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation", "voice"};
     const char* file = std::getenv("LIVEWDF_LITE_LIST");
     std::string text = file ? juce::File(file).loadFileAsString().toStdString() : resource(std::string("lite-order-") + name[static_cast<int>(kind)] + ".txt");
     if (text.empty())  // a kind without its own order yet trains on the amp preamps' order
@@ -450,6 +455,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         {"delay", "digital and tape delays have no Lite"},
         {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
+    if (type == "voice")
+        return prepareVoiceLite(document, section, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
     if (type == "bucket-brigade" || (type == "modulation" && std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; })))
         return prepareModulationLite(document, {}, threads, callTimers, cancel, {}, log);
     const auto kind = covered.find(type);
