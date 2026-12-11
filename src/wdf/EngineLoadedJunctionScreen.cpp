@@ -62,6 +62,14 @@ bool EngineStep::screenJunctionBenefit(LoadedJunctionPlan& plan, size_t inputSou
     // solve alone sits near −87 dB of Fast on the MT-2.
     Engine reference(circuit_, fs_), preview(circuit_, fs_), fast(circuit_, fs_);
     if (reference.Z_ != Z_ || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
+    for (Engine* engine : {&reference, &preview})
+        if (lagRevision_ == linearRebuilds()) {
+            engine->lagBlocks_ = lagBlocks_;
+            engine->lagOrder_ = lagOrder_;
+            engine->lagHeld_ = lagHeld_;
+            engine->lagCount_ = lagCount_;
+            engine->lagRevision_ = engine->linearRebuilds();
+        }
     reference.prepareCircuitPlan();
     reference.useRoutes(route::Mode::preview);
     fast.prepareCircuitPlan();

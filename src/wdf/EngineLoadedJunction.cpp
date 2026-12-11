@@ -88,11 +88,16 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!screenBenefit || photoresistors_.empty())
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    for (int b = 0; b < groupCount_; ++b) {
-        const bool taken = claimJunctionBlock(newtonBlocks_[size_t(b)].devices, inputSource, screenBenefit, linearAmps,
-                                              bufferTransistors);
+    // Claims are keyed by their devices, so a block of the Preview partition with late couplings is a candidate too.
+    std::vector<std::vector<int>> candidates;
+    for (int b = 0; b < groupCount_; ++b) candidates.push_back(newtonBlocks_[size_t(b)].devices);
+    for (int b = 0; lagRevision_ == linearRebuilds() && b < lagCount_; ++b)
+        if (std::ranges::find(candidates, lagBlocks_[size_t(b)].devices) == candidates.end())
+            candidates.push_back(lagBlocks_[size_t(b)].devices);
+    for (const auto& devices : candidates) {
+        const bool taken = claimJunctionBlock(devices, inputSource, screenBenefit, linearAmps, bufferTransistors);
         if (std::getenv("LIVEWDF_ROUTE_WHY"))
-            std::fprintf(stderr, "junction block %d of %d: %s%s\n", b + 1, groupCount_, taken ? "taken" : "declined: ",
+            std::fprintf(stderr, "junction block of %zu devices: %s%s\n", devices.size(), taken ? "taken" : "declined: ",
                          taken ? "" : declineReason_);
     }
     return !junctionClaims_.empty() || decline("no block claimed");
@@ -478,7 +483,7 @@ bool EngineStep::buildLoadedJunctionPlan(Plan& out, std::span<const int> devices
 
 bool EngineStep::solveClaimed(const BlockView& view, int index, int s, bool relaxed) noexcept {
     const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(index)];
-    const auto claim = std::ranges::find(junctionClaims_, block.devices, [](const auto& c) { return c.plan.devices; });
+    const auto claim = std::ranges::find(junctionClaims_, block.devices, [](const auto& c) -> const auto& { return c.plan.devices; });
     if (claim == junctionClaims_.end() || claim->plan.revision != linearRebuilds() || powerSagEnabled_ || staticMode_)
         return false;
     auto& p = claim->plan;

@@ -155,16 +155,17 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & route::bipolar && allowOutputOnly &&
         prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
+    if (routes & route::lag && lagRevision_ != linearRebuilds())
+        prepareSlowLag();
     if (routes & route::junction && junctionSource) {
         junctionClaims_ = junctionSource->junctionClaims_;
     } else if (routes & route::junction) {
         const bool taken = prepareLoadedJunctionPreview(inputSource);
         if (std::getenv("LIVEWDF_ROUTE_WHY"))
-            std::fprintf(stderr, "junction: %s%s, %zu of %d blocks\n", taken ? "taken" : "declined: ", taken ? "" : declineReason_,
-                         junctionClaims_.size(), groupCount_);
+            std::fprintf(stderr, "junction: %s%s, %zu claimed of %d blocks\n", taken ? "taken" : "declined: ",
+                         taken ? "" : declineReason_, junctionClaims_.size(),
+                         lagRevision_ == linearRebuilds() && lagCount_ > 1 ? lagCount_ : groupCount_);
     }
-    if (routes & route::lag && lagRevision_ != linearRebuilds())
-        prepareSlowLag();
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)
         lamp_ = lampSource->lamp_;
     else if (routes & route::lamp)
