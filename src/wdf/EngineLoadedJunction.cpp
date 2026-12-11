@@ -359,6 +359,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         const double R = law.resistance;
         double unused, vLast = 0.0, uLast = 0.0;
         // Junction currents up to an ampere: none here carries more, and past it the device laws are overflow guards.
+        // A diode (an LED) may need more than 1.5 V for that; strings and transistor exponents stop at 1.5 V.
         const auto ampere = [&](double v) {
             if (!(std::abs(current(v, unused).first) > 1000.0)) return v;
             double inside = 0.0;
@@ -368,7 +369,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
             return inside;
         };
-        const double vLow = ampere(string ? -1.5 : -0x1p20), vHigh = ampere(1.5);
+        const double vLow = ampere(string ? -1.5 : -0x1p20), vHigh = ampere(string || law.bjt >= 0 ? 1.5 : 0x1p20);
         // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
         const auto loaded = [&](double u, double& slope) {
             double g, a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
