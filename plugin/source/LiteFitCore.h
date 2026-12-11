@@ -11,6 +11,7 @@
 // prepareLite (LitePool.cpp) picks the kind; a new kind brings only its model.
 #include "LiteFit.h"
 
+#include <array>
 #include <cstdint>
 
 namespace livewdf::litefit {
@@ -27,6 +28,18 @@ bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const 
 Vec lbfgs(const Objective& objective, Vec x, int iterations, const std::function<void(int iteration, double loss, int evaluations)>& progress);
 // torch's Adam with a cosine rate down to 5 %; gradientOf(step, g) evaluates that step's batch
 void adam(Vec& x, int steps, double rate, const std::function<void(int step, Vec& gradient)>& gradientOf);
+
+// dB of |X|^2 + floor per frame and bin at STFT sizes 2048, 512 and 128 (hop n/4, Hann), one after the other: the multi-resolution
+// spectral loss of kinds whose phase never matches Full's; `measure` sets each floor 60 dB under its loudest bin
+using Floors = std::array<double, 3>;
+std::vector<float> spectra(const float* x, int length, Floors& floor, bool measure);
+// the mean squared dB between x's spectra and a target's, at the target's floors
+double spectralLoss(const std::vector<float>& target, const float* x, int length, Floors& floor);
+
+// a kind without a backward pass: the loss summed over cases [first, end) at each of `points`, job(point, case) on idle threads
+Vec casesLoss(int threads, const std::atomic<bool>& cancel, size_t points, size_t first, size_t end, const std::function<double(size_t point, size_t i)>& job);
+// its objective: the gradient by forward differences of `step`, every point's loss from one call; a loss of 1e30 moves nothing
+Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>& points)>& losses, double step);
 
 // torch's randperm on its CPU generator
 std::vector<int> randperm(int n, std::uint32_t seed);

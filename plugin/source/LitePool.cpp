@@ -185,6 +185,13 @@ wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::stri
     return reload(doc);
 }
 
+wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin) {
+    const auto colon = partPin.find(':');
+    const auto& part = *std::ranges::find(doc.components, partPin.substr(0, colon), &wdf::SchematicComponent::id);
+    const auto& names = editor::partPins(part);
+    return probeAt(doc, std::pair{part.id, static_cast<int>(std::ranges::find(names, partPin.substr(colon + 1)) - names.begin())});
+}
+
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
                 const std::vector<float>& take) {
@@ -401,7 +408,7 @@ static std::string resource(std::string_view name) {
 }
 
 std::vector<ListPiece> bestPieces(Kind kind, int count) {
-    static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation", "voice"};
+    static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation", "voice", "delay"};
     const char* file = std::getenv("LIVEWDF_LITE_LIST");
     std::string text = file ? juce::File(file).loadFileAsString().toStdString() : resource(std::string("lite-order-") + name[static_cast<int>(kind)] + ".txt");
     if (text.empty())  // a kind without its own order yet trains on the amp preamps' order
@@ -429,7 +436,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     Result result;
     result.outcome = Result::Outcome::notCovered;
     // autolite.parts and device_type: a declared section's type; a whole device by its parts, else by its chain slot
-    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}, {"modulation", Kind::modulation}};
+    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}, {"modulation", Kind::modulation}, {"bucket-brigade", Kind::delay}};
     std::string type = section.type;
     if (type.empty()) {
         std::map<std::string, int> parts;
@@ -457,8 +464,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     if (type == "voice")
         return prepareVoiceLite(document, section, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
-    if (type == "bucket-brigade" || (type == "modulation" && std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; })))
-        return prepareModulationLite(document, {}, threads, callTimers, cancel, {}, log);
+    if (type == "modulation" && std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; }))
+        type = "bucket-brigade";
     const auto kind = covered.find(type);
     if (kind == covered.end()) {
         result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
@@ -482,6 +489,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         }
         return samples;
     };
+    if (kind->second == Kind::delay)
+        return prepareDelayLite(doc, section, flac("livewdf-take-143950-di.flac"), threads, callTimers, cancel, report, log);
     std::vector<float> signal = flac("nam-v3-training-signal.flac"), take;
     if (signal.empty()) {
         result.message = "the training signal is missing";

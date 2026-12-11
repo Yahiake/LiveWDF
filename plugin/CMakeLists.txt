@@ -95,6 +95,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/LiteFit.h
         source/LiteFitCore.cpp
         source/LiteFitCore.h
+        source/LiteFitDelay.cpp
         source/LitePool.cpp
         source/LiteFitDynamics.cpp
         source/LiteFitModulation.cpp
