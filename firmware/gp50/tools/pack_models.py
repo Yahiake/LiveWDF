@@ -228,7 +228,7 @@ def fit_cab(path):
     if rate != FS:
         x = resample_poly(x, FS, rate)
     nf = 1 << 16
-    w = 2 * np.pi * np.geomspace(20, 20000, 2000) / FS
+    w = 2 * np.pi * np.geomspace(20, FS / 2, 2000) / FS
     z = np.exp(-1j * w)
     response = np.fft.rfft(x, nf)
     magnitude = np.abs(response)
@@ -257,7 +257,9 @@ def fit_cab(path):
         shaped += 0.5 * np.log(np.sum(band * magnitude ** 2) / np.sum(band * np.exp(2 * shaped)))
         spectrum = minimum_phase_spectrum(shaped, nf)
         target = spectrum[np.round(w / (2 * np.pi) * nf).astype(int)] / peak
-        coef, *_ = np.linalg.lstsq(m, np.concatenate([target.real, target.imag]), rcond=None)
+        # relative error where the cab is 40 dB down: a plain fit leaves a -20 dB floor up to Nyquist that lets the Lites' aliasing through
+        weight = np.tile(np.maximum(1, 0.01 * np.abs(target).max() / np.abs(target)), 2)
+        coef, *_ = np.linalg.lstsq(m * weight[:, None], np.concatenate([target.real, target.imag]) * weight, rcond=None)
         direct, mix = coef[0], b''
         for i, (g, d0, k) in enumerate(svf):
             b0, b1 = coef[1 + 2 * i], coef[2 + 2 * i]
