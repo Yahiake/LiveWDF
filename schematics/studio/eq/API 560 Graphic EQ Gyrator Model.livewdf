@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "api-560-graphic-eq-gyrator-model.json"
+      }
     }
   ],
   "author": "LiveWDF",

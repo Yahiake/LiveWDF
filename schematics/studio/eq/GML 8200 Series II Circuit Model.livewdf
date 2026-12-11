@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "gml-8200-series-ii-circuit-model.json"
+      }
     }
   ],
   "author": "LiveWDF",

@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "sontec-mes-432c-9-circuit-model.json"
+      }
     }
   ],
   "author": "LiveWDF",

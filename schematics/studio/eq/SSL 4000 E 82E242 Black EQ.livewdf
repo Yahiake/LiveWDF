@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "ssl-4000-e-82e242-black-eq.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Studio EQ",
   "components": [
