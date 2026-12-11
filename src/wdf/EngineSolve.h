@@ -193,7 +193,7 @@ protected:
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
-            plays(route::pentode), plays(route::zerorows), evalCap_
+            plays(route::zerorows), evalCap_
         };
     }
 
