@@ -102,7 +102,8 @@ private:
     std::array<Start, ring / block> starts_{}, jobStarts_{};
     Start begin_{};
     std::array<std::array<float, pad + span>, Model::maxLayers + 1> waves_{};
-    std::array<std::array<float, span>, sections + 1> sectionWaves_{};
+    // Each section's input, after two zeros its adjoint reads as the samples before the window.
+    std::array<std::array<float, 2 + span>, sections + 1> sectionWaves_{};
     std::array<std::array<double, span>, 3> signals_{}, signalGrad_{};
     std::array<std::array<double, 5>, span> controls_{};
     std::array<double, span> driven_{}, restore_{}, gate_{}, gradOut_{}, gradIn_{}, scratch_{};

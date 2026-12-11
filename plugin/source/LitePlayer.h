@@ -52,7 +52,8 @@ struct LiteBiquad {
         b0 = static_cast<Real>(b0In), b1 = static_cast<Real>(b1In), b2 = static_cast<Real>(b2In);
         a1 = static_cast<Real>(a1In), a2 = static_cast<Real>(a2In);
     }
-    void process(float* samples, int frames) noexcept { lite::section(lite::Coefficients<Real>{b0, b1, b2, a1, a2}, z1, z2, samples, samples, frames); }
+    lite::Coefficients<Real> coefficients() const noexcept { return {b0, b1, b2, a1, a2}; }
+    void process(float* samples, int frames) noexcept { lite::section(coefficients(), z1, z2, samples, samples, frames); }
     void reset() noexcept { z1 = z2 = 0.; }
 };
 

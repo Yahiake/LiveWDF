@@ -9,7 +9,7 @@
 // The player (LitePlayer.h) and the fit (LiteFit.cpp) call these; the fit keeps its parametrisation, loss and optimiser. The
 // player's older clips (rational, knee, gate, rect, sag) stay there for the shipped Lites. The online adapter (LiteAdapt)
 // should end as a caller of these forwards and adjoints on its own short window, not of the fit's loss (8192-sample chunks,
-// raw parameters); it still adapts the shipped Lites' rational clip, so only its sections call here so far.
+// raw parameters); it still adapts the shipped Lites' rational clip, so only its sections and FIR forward call here so far.
 
 #include <algorithm>
 #include <array>
@@ -80,13 +80,13 @@ template <class T, class S> void section(const Coefficients<T>& c, T& z1, T& z2,
     z1 = s1, z2 = s2;
 }
 /// section()'s adjoint from zero state over [from, n): g holds dL/dy, and dL/dx after when `input`; gc gains dL/dc.
-template <class T, class S> void sectionBackward(const Coefficients<T>& c, const S* x, const S* y, S* g, int from, int n, bool input,
-                                                 Coefficients<T>& gc) {
+template <class T, class S, class G> void sectionBackward(const Coefficients<T>& c, const S* x, const S* y, G* g, int from, int n, bool input,
+                                                          Coefficients<T>& gc) {
     T u1{}, u2{};
     for (int t = n - 1; t >= from; --t) {
         const T u = static_cast<T>(g[t]) - c[3] * u1 - c[4] * u2;
         if (input)
-            g[t] = static_cast<S>(c[0] * u + c[1] * u1 + c[2] * u2);
+            g[t] = static_cast<G>(c[0] * u + c[1] * u1 + c[2] * u2);
         gc[0] += u * static_cast<T>(x[t]), gc[1] += u * static_cast<T>(x[t - 1]), gc[2] += u * static_cast<T>(x[t - 2]);
         gc[3] -= u * static_cast<T>(y[t - 1]), gc[4] -= u * static_cast<T>(y[t - 2]);
         u2 = u1, u1 = u;
