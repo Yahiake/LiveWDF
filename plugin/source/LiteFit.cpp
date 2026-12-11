@@ -229,12 +229,12 @@ Shared derive(const Model& m, const Recipe& r) {
 
 struct Lane {
     double k[maxKnobs], outScale;  // polarity times the fade of the LEVEL_ZERO knobs
-    lite::Knot<double> knot[maxKnobs], rest[maxKnobs];  // on the knob curves at the position and at the default
+    double knot[maxKnobs], rest[maxKnobs];  // on the knob curves at the position and at the default
     double coef[maxLayers][sections][5], dcoef[maxLayers][sections][5][5], lev[maxLayers];
     double w[maxCorners], taps[kernelSize];
     double gcoef[maxLayers][sections][5], glev[maxLayers], gog[maxLayers], gbr[maxLayers], gtaps[kernelSize], gk[maxKnobs], gp[maxLayers][clipValues];
     double kc[maxLayers][3], gkc[maxLayers][3];  // the K rows at the clip knob: log drive, bias, log output; their gradient
-    lite::Knot<double> clipKnot;
+    double clipKnot;
 };
 
 void deriveLane(Lane& ln, const Shared& s, const float* pos) {
@@ -242,12 +242,13 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     const int points = m.curvePoints;
     const double* curve = m.theta.data() + m.curve;
     for (int j = 0; j < s.nk; j++) {
-        ln.knot[j] = lite::knobKnot(points, m.knobWarp, static_cast<double>(pos[j]));
-        ln.rest[j] = lite::knobKnot(points, m.knobWarp, m.knobs[static_cast<size_t>(j)].defaultValue);
-        ln.k[j] = lite::lerp(curve + j * points, ln.knot[j]) - lite::lerp(curve + j * points, ln.rest[j]);
+        const auto knob = lite::curve(curve + j * points, points);
+        ln.knot[j] = lite::onCurve(static_cast<double>(pos[j]), m.knobWarp);
+        ln.rest[j] = lite::onCurve(m.knobs[static_cast<size_t>(j)].defaultValue, m.knobWarp);
+        ln.k[j] = knob.at(ln.knot[j]) - knob.at(ln.rest[j]);
     }
     ln.outScale = m.polarity;
-    ln.clipKnot = m.clipKnob < 0 ? lite::Knot<double>{0, 0} : lite::knotAt(maxCurve, static_cast<double>(pos[m.clipKnob]));
+    ln.clipKnot = m.clipKnob < 0 ? 0 : lite::onCurve(static_cast<double>(pos[m.clipKnob]));
     for (const int z : m.zeroKnobs)
         ln.outScale *= std::clamp(static_cast<double>(pos[z]) * (points - 1), 0.0, 1.0);
     for (int l = 0; l < s.L; l++) {
@@ -282,7 +283,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
             std::copy_n(th + at.taps, kernelSize, ln.taps);
         } else {
             for (int c = 0; c < 3; c++)  // fastfit.gain_curve
-                ln.kc[l][c] = at.kclip < 0 ? 0 : lite::lerp(th + at.kclip + c * maxCurve, ln.clipKnot);
+                ln.kc[l][c] = at.kclip < 0 ? 0 : lite::curve(th + at.kclip + c * maxCurve, maxCurve).at(ln.clipKnot);
         }
     }
     std::memset(ln.gcoef, 0, sizeof ln.gcoef); std::memset(ln.glev, 0, sizeof ln.glev); std::memset(ln.gog, 0, sizeof ln.gog);
@@ -765,7 +766,7 @@ struct Pack {
     LITEFIT_HOT V drive(int l) const { return gather([&](int i) { return s.p[l][0] * std::exp(ln[i].kc[l][0]); }); }
     LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
-    lite::Table<double> table(int l) const { return {s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange}; }
+    lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange); }
     LITEFIT_HOT void tableForward(int l, std::vector<float>& out) { lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N); }
     LITEFIT_HOT void tableBackward(int l) {
         V gDrive, gBias, gLevel;
@@ -1016,16 +1017,15 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
         } else {
             for (int i = 0; i < 12 + m.tableN; i++)
                 acc.gp[l][i] += a.gp[l][i];
-            for (int c = 0; at.kclip >= 0 && c < 3; c++) {
-                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.clipKnot.at)] += a.gkc[l][c] * (1 - a.clipKnot.frac);
-                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.clipKnot.at + 1)] += a.gkc[l][c] * a.clipKnot.frac;
-            }
+            for (int c = 0; at.kclip >= 0 && c < 3; c++)
+                lite::curve(m.theta.data() + at.kclip + c * maxCurve, maxCurve).spread(a.clipKnot, a.gkc[l][c], acc.g.data() + at.kclip + c * maxCurve);
         }
     }
     for (int j = 0; j < s.nk; j++) {
+        const auto knob = lite::curve(m.theta.data() + m.curve + j * m.curvePoints, m.curvePoints);
         double* c = acc.g.data() + m.curve + j * m.curvePoints;
-        c[a.knot[j].at] += gk[j] * (1 - a.knot[j].frac); c[a.knot[j].at + 1] += gk[j] * a.knot[j].frac;
-        c[a.rest[j].at] -= gk[j] * (1 - a.rest[j].frac); c[a.rest[j].at + 1] -= gk[j] * a.rest[j].frac;
+        knob.spread(a.knot[j], gk[j], c);
+        knob.spread(a.rest[j], -gk[j], c);
     }
 }
 

@@ -2,16 +2,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace wdf {
 
 /// A function sampled at lo + k / scale: straight lines between the knots, or a cubic Hermite
-/// when `slope` holds the change per knot spacing at every knot, continued on the end tangents.
-template <class T = double>
+/// when `slope` holds the change per knot spacing at every knot, continued on the end tangents. `Values` owns the knots
+/// (std::vector) or reads them where they live (std::span: a player's fixed array, a fitter's parameters).
+template <class T = double, class Values = std::vector<T>>
 struct UniformTable {
     T lo = 0, scale = 1;
-    std::vector<T> value, slope;
+    Values value, slope;
+
+    /// Straight lines through `value` spread evenly over [from, to].
+    static UniformTable over(Values value, T from, T to) { return {from, static_cast<T>(value.size() - 1) / (to - from), std::move(value), {}}; }
 
     T hi() const noexcept { return lo + static_cast<T>(value.size() - 1) / scale; }
 
@@ -60,6 +66,16 @@ struct UniformTable {
         derivative = (m0 + t * (2 * c + 3 * t * d)) * scale;
         return p0 + t * (m0 + t * (c + t * d));
     }
+
+    /// Straight lines only: adds w times at(x)'s derivatives by the knots, 1 - t and t on the two around x, into g.
+    template <class G> void spread(T x, T w, G* g) const noexcept {
+        const T q = (x - lo) * scale;
+        const int last = static_cast<int>(value.size()) - 1, k = q > 0 ? (q < last ? static_cast<int>(q) : last - 1) : 0;
+        const T t = q - static_cast<T>(k);
+        g[k] += w * (1 - t), g[k + 1] += w * t;
+    }
 };
+
+template <class T> using UniformTableView = UniformTable<T, std::span<const T>>;
 
 } // namespace wdf
