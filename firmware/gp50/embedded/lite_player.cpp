@@ -1,11 +1,11 @@
 #include "lite_player.h"
 
-#include "LitePlayer.h"
+#include "device_lite_player.h"
 
 #include <cstring>
 #include <type_traits>
 
-struct lite_player : livewdf::LitePlayer<float, livewdf::deviceLiteLimits> {};
+struct lite_player : livewdf::gp50::LitePlayer<float, livewdf::gp50::deviceLiteLimits> {};
 static_assert(std::is_trivially_copyable_v<lite_player>);
 
 size_t lite_player_size(const void* blob, size_t bytes) {

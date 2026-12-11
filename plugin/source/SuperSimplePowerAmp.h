@@ -42,8 +42,4 @@ private:
     std::array<PotChange, maxKnobs> potChanges_{};
 };
 
-/// Fills a default-constructed player from a profile at `rate`; the GP-50 exporter loads the device's player with it.
-template <class Player>
-bool loadLite(Player& next, const wdf::json::Value& root, double rate);
-
 } // namespace livewdf

@@ -1,4 +1,3 @@
-#include "LitePlayer.h"
 #include "lite_export.h"
 
 #include <cmath>
@@ -11,7 +10,7 @@
 // The control CPU's C player (embedded/lite_player.c) plays a device blob as lite_host's C++ player does: a drive,
 // a preamp, a power amp, an EQ and a knob-FIR Lite, knobs moved while playing, within -100 dB.
 int main() {
-    using Device = livewdf::LitePlayer<float, livewdf::deviceLiteLimits>;
+    using Device = livewdf::gp50::LitePlayer<float, livewdf::gp50::deviceLiteLimits>;
     int failures = 0;
     for (const char* name : {"klon-centaur", "engl-e530-lead-hi-gain-preamp", "marshall-jcm800-2203",
                              "soundcraft-series-600-mono-input", "dallas-rangemaster-treble-booster"}) {

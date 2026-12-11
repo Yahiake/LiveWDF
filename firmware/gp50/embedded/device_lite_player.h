@@ -1,0 +1,730 @@
+#pragma once
+
+// The GP-50's Lite player: plugin/source/LitePlayer.h as it was before main moved the desktop's to one model definition
+// (GainLite.h), kept with its sized float layout that lite_player.c mirrors until both play from one player again.
+
+#include "FittedRate.h"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cstddef>
+#include <cstdint>
+#include <new>
+#include <cmath>
+#include <span>
+#include <type_traits>
+#include <utility>
+
+namespace livewdf::gp50 {
+
+/// How much a Lite holds; a profile that needs more does not load. A `sized` player holds its tables in the bytes after
+/// it, each as large as the profile needs, instead of at these sizes.
+struct LiteLimits {
+    int branches, kernel, layers, biquads, knobs, knobControls;
+    bool sized = false;
+};
+// Every shipped profile at 44.1 kHz; knob pairs up to six knobs.
+inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 21, true};
+
+/// Up to N values at an offset from itself, so the player and its tables stay valid as one block of bytes wherever it
+/// is copied (TensorFlow Lite Micro's flat buffer plays its model the same way).
+template <class T, size_t N>
+struct LiteSpan {
+    int32_t offset = 0;
+    uint32_t count = 0;
+    T* data() noexcept { return reinterpret_cast<T*>(reinterpret_cast<std::byte*>(this) + offset); }
+    const T* data() const noexcept { return reinterpret_cast<const T*>(reinterpret_cast<const std::byte*>(this) + offset); }
+    size_t size() const noexcept { return count; }
+    T* begin() noexcept { return data(); }
+    T* end() noexcept { return data() + count; }
+    const T* begin() const noexcept { return data(); }
+    const T* end() const noexcept { return data() + count; }
+    T& operator[](size_t index) noexcept { return data()[index]; }
+    const T& operator[](size_t index) const noexcept { return data()[index]; }
+    void fill(const T& value) noexcept { std::fill(begin(), end(), value); }
+};
+
+template <class T, size_t N, bool sized>
+using LiteTable = std::conditional_t<sized, LiteSpan<T, N>, std::array<T, N>>;
+
+namespace lite {
+
+// alpha clamped to [0, maxAlpha] by the caller, once per block.
+inline float onePole(float input, float alpha, float& state) noexcept {
+    state = alpha * state + (1.f - alpha) * input;
+    return state;
+}
+
+inline float smoothAbs(float value) noexcept {
+    return std::sqrt(value * value + 1.e-6f);
+}
+
+// 2^t for |t| < 126 within 3e-7 relative: an integer power of two times a degree-5 fit of 2^f on [-1/2, 1/2], as Cephes
+// expf splits it; newlib's expf and exp2f cost six to twenty times as much on the M4.
+inline float exp2Approx(float t) noexcept {
+    const float nearest = (t + 12582912.f) - 12582912.f;
+    const int whole = static_cast<int>(nearest);
+    const float f = t - nearest;
+    const float power = 1.00000012f + f * (.693146944f + f * (.240221217f + f * (.0555074252f + f * (.00967546925f + f * .00132669800f))));
+    return power * std::bit_cast<float>((whole + 127) << 23);
+}
+
+// The sigmoid as 1/2 + tanh(x/2)/2 with JUCE's [7/6] Pade tanh (dsp::FastMathApproximations), clamped where it reaches 1:
+// within 4.8e-5 everywhere (|tanh| stays below 1 up to the clamp), one division and no exp.
+inline float sigmoidPade(float value) noexcept {
+    const float z = std::clamp(value * .5f, -4.97f, 4.97f), z2 = z * z;
+    const float t = z * (135135.f + z2 * (17325.f + z2 * (378.f + z2))) / (135135.f + z2 * (62370.f + z2 * (3150.f + z2 * 28.f)));
+    return .5f + .5f * t;
+}
+
+inline float sigmoid(float value) noexcept {
+    if (value >= 0.f) {
+        const float term = std::exp(-value);
+        return 1.f / (1.f + term);
+    }
+    const float term = std::exp(value);
+    return term / (1.f + term);
+}
+
+inline float curveAt(std::span<const float> curve, float position) noexcept {
+    const float scaled = std::clamp(position, 0.f, 1.f) * static_cast<float>(curve.size() - 1);
+    const size_t point = std::min(static_cast<size_t>(scaled), curve.size() - 2);
+    const float frac = scaled - static_cast<float>(point);
+    return curve[point] + (curve[point + 1] - curve[point]) * frac;
+}
+
+} // namespace lite
+
+/// A b/a section, transposed direct form II.
+template <class Real>
+struct LiteBiquad {
+    Real b0 = 1., b1 = 0., b2 = 0., a1 = 0., a2 = 0.;
+    Real z1 = 0., z2 = 0.;
+    void set(double b0In, double b1In, double b2In, double a1In, double a2In) noexcept {
+        b0 = static_cast<Real>(b0In), b1 = static_cast<Real>(b1In), b2 = static_cast<Real>(b2In);
+        a1 = static_cast<Real>(a1In), a2 = static_cast<Real>(a2In);
+    }
+    void process(float* samples, int frames) noexcept {
+        const Real c0 = b0, c1 = b1, c2 = b2, d1 = a1, d2 = a2;
+        Real s1 = z1, s2 = z2;
+        for (int frame = 0; frame < frames; ++frame) {
+            const float input = samples[frame];
+            const Real output = c0 * input + s1;
+            s1 = c1 * input - d1 * output + s2;
+            s2 = c2 * input - d2 * output;
+            samples[frame] = static_cast<float>(output);
+        }
+        z1 = s1, z2 = s2;
+    }
+    void reset() noexcept { z1 = z2 = 0.; }
+};
+
+/// In float a b/a recursion cannot place a low EQ band's poles within -84 dB, so a float section runs the same response
+/// as a trapezoidal state-variable filter (Simper, "Solving the continuous SVF equations using trapezoidal integration",
+/// Cytomic 2013), mapped from b/a in double through the bilinear transform: s = (1 - 1/z) / (g (1 + 1/z)) gives
+/// (m0 s^2 + (m0 k + m1) s + m0 + m2) / (s^2 + k s + 1).
+template <>
+struct LiteBiquad<float> {
+    float a1 = 1.f, a2 = 0.f, a3 = 0.f, m0 = 1.f, m1 = 0.f, m2 = 0.f;
+    float ic1 = 0.f, ic2 = 0.f;
+    void set(double b0, double b1, double b2, double a1In, double a2In) noexcept {
+        const double g = std::sqrt((1. + a1In + a2In) / (1. - a1In + a2In)), d0 = 4. / (1. - a1In + a2In);
+        const double k = (d0 - 1. - g * g) / g;
+        const double c0 = (b0 + b1 + b2) * d0 / (4. * g * g), c1 = (b0 - b2) * d0 / (2. * g), c2 = (b0 - b1 + b2) * d0 / 4.;
+        const double first = 1. / (1. + g * (g + k));
+        a1 = static_cast<float>(first), a2 = static_cast<float>(g * first), a3 = static_cast<float>(g * g * first);
+        m0 = static_cast<float>(c2), m1 = static_cast<float>(c1 - c2 * k), m2 = static_cast<float>(c0 - c2);
+    }
+    // With a2 = g a1 and a3 = g a2 taken out, v2 = s2 + g v1: the output is m0 x + (m1 + m2 g) v1 + m2 s2 and s2 moves
+    // by 2 g v1, eight operations a sample.
+    struct Step {
+        float g1, g2, g, n0, n1, n2;
+        float operator()(float input, float& s1, float& s2) const noexcept {
+            const float v1 = g1 * s1 + g2 * (input - s2), output = n0 * input + n1 * v1 + n2 * s2;
+            s1 = 2.f * v1 - s1;
+            s2 += g * v1;
+            return output;
+        }
+    };
+    Step step(float gain) const noexcept {
+        const float g = a3 / a2;
+        return {a1, a2, 2.f * g, m0 * gain, (m1 + m2 * g) * gain, m2 * gain};
+    }
+    // Sections in pairs, so a sample is loaded and stored once per two; `gain` scales the last section's output.
+    static void process(std::span<LiteBiquad> sections, float* samples, int frames, float gain) noexcept {
+        size_t at = 0;
+        for (; at + 1 < sections.size(); at += 2) {
+            auto &first = sections[at], &second = sections[at + 1];
+            const Step one = first.step(1.f), two = second.step(at + 2 == sections.size() ? gain : 1.f);
+            float s1 = first.ic1, s2 = first.ic2, t1 = second.ic1, t2 = second.ic2;
+            for (int frame = 0; frame < frames; ++frame)
+                samples[frame] = two(one(samples[frame], s1, s2), t1, t2);
+            first.ic1 = s1, first.ic2 = s2, second.ic1 = t1, second.ic2 = t2;
+        }
+        if (at < sections.size()) {
+            auto& last = sections[at];
+            const Step one = last.step(gain);
+            float s1 = last.ic1, s2 = last.ic2;
+            for (int frame = 0; frame < frames; ++frame)
+                samples[frame] = one(samples[frame], s1, s2);
+            last.ic1 = s1, last.ic2 = s2;
+        }
+    }
+    // Simper's coefficients from the prototype's g, k and mix, never through a b/a that float cannot hold.
+    void setSvf(float g, float k, float m0In, float m1In, float m2In) noexcept {
+        a1 = 1.f / (1.f + g * (g + k)), a2 = g * a1, a3 = g * a2;
+        m0 = m0In, m1 = m1In, m2 = m2In;
+    }
+    void reset() noexcept { ic1 = ic2 = 0.f; }
+};
+
+/// `Real` is the biquads' arithmetic: double on desktop, float on the GP-50.
+template <class Real, LiteLimits limits>
+struct LitePlayer {
+    static constexpr int maxBranches = limits.branches;
+    static constexpr int maxKernel = limits.kernel;
+    static constexpr int maxLayers = limits.layers;
+    static constexpr int maxBiquads = limits.biquads;
+    static constexpr int maxKnobs = limits.knobs;
+    static constexpr int maxCurvePoints = 33;
+    // A profile with knob_pairs plays every pair's product as one more knob control, after the knobs.
+    static constexpr int knobControls = limits.knobControls;
+    static constexpr int sharedControls = 3 + knobControls;
+    static constexpr int layerControls = 6;
+    static constexpr int maxKfirKnobs = 3;
+    // Samples played stage by stage: each stage runs a chunk before the next, the same arithmetic per sample.
+    static constexpr int chunk = 64;
+    // The GP-50's float build may reorder sums, fold constants and approximate exp; desktop's double build keeps the
+    // fitted arithmetic exactly.
+    static constexpr bool device = std::is_same_v<Real, float>;
+
+    using Biquad = LiteBiquad<Real>;
+    template <class T, size_t N>
+    using Table = LiteTable<T, N, limits.sized>;
+    // The control signals (low, fast and slow envelope) of each sample of a chunk.
+    using Signals = std::array<std::array<float, chunk>, 3>;
+
+    // A preamp's biquad section that its knobs move: dB added and frequency scaled by octaves, per knob control.
+    struct Band {
+        enum class Type { peak, lowCut, lowShelf } type = Type::peak;
+        Real hz = 1000., db = 0., q = .707, lowest = 20., highest = 20000.;
+        Table<float, knobControls> knobDb{}, knobOctaves{};
+        bool moves = false;
+    };
+
+    struct Layer {
+        int branches = 0, kernelSize = 0, biquadCount = 0;
+        bool fir = true, clip = true, biquad = false, rail = false;
+        std::array<float, maxBranches> branchGain{}, branchBias{};
+        Table<std::array<float, maxKernel>, maxBranches> taps{};
+        // The last kernelSize - 1 inputs, oldest first.
+        Table<float, maxKernel - 1> history{};
+        Table<Biquad, maxBiquads> biquads{};
+        Table<Table<float, sharedControls>, layerControls> controlMix{};
+        // Device: per control row the three signal columns of controlMix and the knob columns' sum at the knobs.
+        std::array<std::array<float, 4>, layerControls> folded{};
+        float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
+        float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
+        float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
+        float previous = 0.f, lowState = 0.f, clipBias = 0.f;
+        // The profile's features: sag (own envelope moves the bias), biasEnv (control row 4 does), memory
+        // (slow envelope plus row 5 hardens the clip), edge (gated slope texture).
+        bool sag = false, biasEnv = false, memory = false, edge = false;
+        float sagAmount = 0.f, sagDecay = .988f, sagState = 0.f, hysteresis = 0.f, edgeAmount = 0.f, edgeGain = 4.f;
+        int rows = 4, columns = sharedControls;
+        bool knobbed = false;
+        Real rate = fittedRate;
+        Table<Band, maxBiquads> bands{};
+        Table<float, knobControls> knobLevelDb{};
+        float knobLevel = 1.f;
+        // A kfir layer's FIR taps mix one set per corner of its knobs, multilinearly by their positions.
+        int kfirKnobCount = 0;
+        std::array<int, maxKfirKnobs> kfirKnobs{};
+        Table<std::array<float, maxKernel>, 1 << maxKfirKnobs> kfirTaps{};
+        // knob_clip: one knob's curves move the clip's drive (log), bias (added) and output (log).
+        int clipKnob = -1;
+        std::array<int, 3> clipPoints{};
+        Table<Table<float, maxCurvePoints>, 3> clipCurves{};
+        float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
+        // `exact` designs every section in double; the device's float design moves only the sections its knobs reach.
+        template <bool exact = !device>
+        void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
+        void foldKnobs(const std::array<float, knobControls>& knobs) noexcept {
+            for (size_t output = 0; clip && output < static_cast<size_t>(rows); ++output) {
+                float sum = 0.f;
+                for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
+                    sum += controlMix[output][source] * knobs[source - 3];
+                folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
+            }
+        }
+        void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
+                     float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
+        void reset() noexcept;
+    };
+
+    struct Control {
+        float lowInputGain = .3f, lowAlpha = .97f, maxAlpha = .99995f;
+        float fastAlpha = .65f, slowAlpha = .985f;
+        float lowState = 0.f, fastState = 0.f, slowState = 0.f;
+        std::array<float, knobControls> knobs{};
+        void process(const float* input, int frames, Signals& signals) noexcept {
+            float low = lowState, fast = fastState, slow = slowState;
+            const float lowA = std::clamp(lowAlpha, 0.f, maxAlpha), fastA = std::clamp(fastAlpha, 0.f, maxAlpha), slowA = std::clamp(slowAlpha, 0.f, maxAlpha);
+            for (int frame = 0; frame < frames; ++frame) {
+                const float magnitude = lite::smoothAbs(input[frame]);
+                signals[0][static_cast<size_t>(frame)] = lite::onePole(input[frame] * lowInputGain, lowA, low);
+                signals[1][static_cast<size_t>(frame)] = lite::onePole(magnitude, fastA, fast);
+                signals[2][static_cast<size_t>(frame)] = lite::onePole(magnitude, slowA, slow);
+            }
+            lowState = low, fastState = fast, slowState = slow;
+        }
+        void reset() noexcept { lowState = fastState = slowState = 0.f; }
+    };
+
+    void reset() noexcept;
+    void process(float* samples, int frames, std::array<float, 4>* history = nullptr, int historyLayer = 0) noexcept;
+    bool loaded() const noexcept { return loaded_; }
+    /// `position` is on the pot the profile was fitted with.
+    void setKnob(int index, float position) noexcept;
+    // A knob move spread over blocks, as a control ramps (the GP-50 rig): followRest() first, then one layer a block.
+    bool followLayer(int layer) noexcept {
+        if (layer < layerCount_ && layers_[static_cast<size_t>(layer)].knobbed)
+            layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
+        return layer < layerCount_;
+    }
+    void followRest() noexcept;
+    // Rigs saved before a full-scale change keep their old value, so the Lite follows the document.
+    void followFullScale(double volts) noexcept { gainScale_ *= fitFullScaleVolts_ > 0.f ? static_cast<float>(fitFullScaleVolts_ / volts) : 1.f; }
+
+    Table<Layer, maxLayers> layers_{};
+    Control control_{};
+    Biquad bandLimit_{};
+    std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
+    Table<Table<float, maxCurvePoints>, maxKnobs> knobCurves_{};
+    std::array<int, maxKnobs> knobCurveSizes_{};
+    // A knob's level_db: output gain (dB) over its position, folded into zeroFade_ on a knob move.
+    Table<Table<float, maxCurvePoints>, maxKnobs> knobLevelCurves_{};
+    std::array<int, maxKnobs> knobLevelSizes_{};
+    // A knob whose pot changed after the fit, on the device: the fitted pot's position over the panel's (setKnob maps).
+    Table<Table<float, maxCurvePoints>, maxKnobs> knobPotCurves_{};
+    std::array<int, maxKnobs> knobPotSizes_{};
+    float knobCurve(int index, float position) const noexcept;
+    int layerCount_ = 0, knobCount_ = 0;
+    bool knobPairs_ = false, knobWarp_ = false;
+    std::array<bool, maxKnobs> zeroKnobs_{};
+    float zeroFade_ = 1.f;
+    float gainScale_ = 1.f, fitFullScaleVolts_ = 0.f;
+    // skip: an FIR of the input, newest sample first, added after the layers, its gain a curve over one knob.
+    int skipKnob_ = -1, skipSize_ = 0, skipPoints_ = 0;
+    float skipGain_ = 0.f;
+    std::array<float, maxKernel> skipTaps_{};
+    std::array<float, maxKernel - 1> skipHistory_{};
+    bool bandLimited_ = false;
+    std::array<float, maxCurvePoints> skipCurve_{};
+    // level_curve: an output gain (dB) over the input's smoothed power (dB), set per block and ramped across it. A GP-50
+    // power Lite only hears its preamp's master as input level, so its level follows the master through this curve.
+    std::array<float, maxCurvePoints> levelCurve_{};
+    int levelPoints_ = 0;
+    float levelLowDb_ = 0.f, levelSpanDb_ = 1.f, levelPower_ = 0.f, levelGain_ = 1.f;
+    bool loaded_ = false, knobsMoved_ = false;
+    // A sized player's tables take `arenaBytes_` of the `arenaCapacity_` bytes after it.
+    uint32_t arenaBytes_ = 0, arenaCapacity_ = 0;
+    template <class T, size_t N>
+    bool size(std::array<T, N>&, size_t count) noexcept { return count <= N; }
+    template <class T, size_t N>
+    bool size(LiteSpan<T, N>& table, size_t count) noexcept {
+        const size_t at = (arenaBytes_ + alignof(T) - 1) / alignof(T) * alignof(T);
+        if (count > N || at + count * sizeof(T) > arenaCapacity_)
+            return false;
+        std::byte* const first = reinterpret_cast<std::byte*>(this) + sizeof(*this) + at;
+        for (size_t index = 0; index < count; ++index)
+            new (first + index * sizeof(T)) T{};
+        table.offset = static_cast<int32_t>(first - reinterpret_cast<std::byte*>(&table));
+        table.count = static_cast<uint32_t>(count);
+        arenaBytes_ = static_cast<uint32_t>(at + count * sizeof(T));
+        return true;
+    }
+    // Sizes and offsets of the image, so a blob from another layout cannot load.
+    static constexpr uint32_t layout() noexcept {
+        uint32_t hash = 2166136261u;
+        for (const size_t value : {sizeof(LitePlayer), sizeof(Layer), sizeof(Band), sizeof(Biquad), offsetof(LitePlayer, layers_),
+                                   offsetof(LitePlayer, control_), offsetof(LitePlayer, knobCurves_), offsetof(LitePlayer, arenaBytes_),
+                                   offsetof(Layer, taps), offsetof(Layer, biquads), offsetof(Layer, controlMix), offsetof(Layer, folded),
+                                   offsetof(Layer, bands), offsetof(Layer, kfirTaps), offsetof(Layer, clipCurves), offsetof(Band, knobDb)})
+            hash = (hash ^ static_cast<uint32_t>(value)) * 16777619u;
+        return hash;
+    }
+};
+
+// The fit's RBJ sections at the playing rate.
+template <class Real, LiteLimits limits>
+template <bool exact>
+void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControls>& knobs,
+                                             const std::array<float, maxKnobs>& positions) noexcept {
+    if (kfirKnobCount > 0) {
+        auto& mixed = taps[0];
+        mixed.fill(0.f);
+        for (int corner = 0; corner < 1 << kfirKnobCount; ++corner) {
+            float weight = 1.f;
+            for (int k = 0; k < kfirKnobCount; ++k) {
+                const float position = positions[static_cast<size_t>(kfirKnobs[static_cast<size_t>(k)])];
+                weight *= (corner >> k & 1) != 0 ? position : 1.f - position;
+            }
+            for (int tap = 0; tap < kernelSize; ++tap)
+                mixed[static_cast<size_t>(tap)] += weight * kfirTaps[static_cast<size_t>(corner)][static_cast<size_t>(tap)];
+        }
+    }
+    if (clipKnob >= 0) {
+        const auto at = [&](size_t curve) {
+            return lite::curveAt(std::span(clipCurves[curve]).first(static_cast<size_t>(clipPoints[curve])),
+                                 positions[static_cast<size_t>(clipKnob)]);
+        };
+        clipDrive = std::exp(at(0));
+        clipShift = at(1);
+        clipLevel = std::exp(at(2));
+    }
+    if constexpr (!exact) {
+        float levelDb = 0.f;
+        for (size_t k = 0; k < knobLevelDb.size(); ++k)
+            levelDb += knobLevelDb[k] * knobs[k];
+        knobLevel = lite::exp2Approx(levelDb * (3.32192809f / 20.f));
+        for (int index = 0; index < biquadCount; ++index)
+            if (const auto& band = bands[static_cast<size_t>(index)]; band.moves) {
+                float db = band.db, octaves = 0.f;
+                for (size_t k = 0; k < band.knobDb.size(); ++k) {
+                    db += band.knobDb[k] * knobs[k];
+                    octaves += band.knobOctaves[k] * knobs[k];
+                }
+                const float hz = std::min(std::clamp(band.hz * lite::exp2Approx(octaves), band.lowest, band.highest), .45f * rate);
+                const float a = lite::exp2Approx(std::clamp(db, -30.f, 30.f) * (3.32192809f / 40.f)), k = 1.f / std::max(band.q, 1e-3f);
+                const float g = std::tan(3.14159265f * hz / rate);
+                auto& section = biquads[static_cast<size_t>(index)];
+                if (band.type == Band::Type::lowCut)
+                    section.setSvf(g, k, 1.f, -k, -1.f);
+                else if (band.type == Band::Type::lowShelf)
+                    section.setSvf(g / std::sqrt(a), k, 1.f, k * (a - 1.f), a * a - 1.f);
+                else
+                    section.setSvf(g, k / a, 1.f, k / a * (a * a - 1.f), 0.f);
+            }
+        return;
+    }
+    double levelDb = 0.;
+    for (size_t k = 0; k < knobLevelDb.size(); ++k)
+        levelDb += knobLevelDb[k] * knobs[k];
+    knobLevel = static_cast<float>(std::pow(10., levelDb / 20.));
+    for (int index = 0; index < biquadCount; ++index) {
+        const auto& band = bands[static_cast<size_t>(index)];
+        double db = static_cast<double>(band.db), octaves = 0.;
+        for (size_t k = 0; k < band.knobDb.size(); ++k) {
+            db += band.knobDb[k] * knobs[k];
+            octaves += band.knobOctaves[k] * knobs[k];
+        }
+        const double hz = std::min(std::clamp(static_cast<double>(band.hz) * std::exp2(octaves), static_cast<double>(band.lowest),
+                                              static_cast<double>(band.highest)), .45 * static_cast<double>(rate));
+        const double w = 2. * 3.141592653589793 * hz / static_cast<double>(rate), cw = std::cos(w);
+        const double alpha = std::sin(w) / (2. * std::max(static_cast<double>(band.q), 1e-3));
+        const double a = std::pow(10., std::clamp(db, -30., 30.) / 40.);
+        std::array<double, 6> k{1. + alpha * a, -2. * cw, 1. - alpha * a, 1. + alpha / a, -2. * cw, 1. - alpha / a};
+        if (band.type == Band::Type::lowCut) {
+            k = {(1. + cw) * .5, -(1. + cw), (1. + cw) * .5, 1. + alpha, -2. * cw, 1. - alpha};
+        } else if (band.type == Band::Type::lowShelf) {
+            const double s = 2. * std::sqrt(a) * alpha;
+            k = {a * ((a + 1.) - (a - 1.) * cw + s), 2. * a * ((a - 1.) - (a + 1.) * cw), a * ((a + 1.) - (a - 1.) * cw - s),
+                 (a + 1.) + (a - 1.) * cw + s, -2. * ((a - 1.) + (a + 1.) * cw), (a + 1.) + (a - 1.) * cw - s};
+        }
+        biquads[static_cast<size_t>(index)].set(k[0] / k[3], k[1] / k[3], k[2] / k[3], k[4] / k[3], k[5] / k[3]);
+    }
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::reset() noexcept {
+    history.fill(0.f);
+    for (auto& section : biquads) section.reset();
+    previous = lowState = sagState = 0.f;
+}
+
+// The inputs before `samples` (the last kernelSize - 1, oldest first) and `samples` in one line, as CMSIS-DSP's FIR state.
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::process(
+    float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
+    float lowInputGain, float lowAlpha, float maxAlpha) noexcept {
+    if (fir) {
+        // line[0] only feeds the slide after the last tap.
+        const size_t kept = static_cast<size_t>(kernelSize - 1);
+        std::array<float, maxKernel + chunk> line;
+        line[0] = 0.f;
+        std::copy_n(history.begin(), kept, line.begin() + 1);
+        std::copy_n(samples, frames, line.begin() + 1 + static_cast<std::ptrdiff_t>(kept));
+        auto gains = branchGain;
+        if (device && !clip && !rail)
+            for (auto& gain : gains)
+                gain *= outputGain * knobLevel;
+        int frame = 0;
+        // Four outputs per pass over the taps, each summed in tap order as one output at a time would be.
+        for (; frame + 4 <= frames; frame += 4) {
+            const float* newest = line.data() + 1 + kept + static_cast<size_t>(frame);
+            std::array<float, 4> fast{};
+            for (int branch = 0; branch < branches; ++branch) {
+                const auto& kernel = taps[static_cast<size_t>(branch)];
+                const float bias = branchBias[static_cast<size_t>(branch)], gain = gains[static_cast<size_t>(branch)];
+                float s0 = bias, s1 = bias, s2 = bias, s3 = bias;
+                float x0 = newest[0], x1 = newest[1], x2 = newest[2], x3 = newest[3];
+                int tap = 0;
+                // Four taps a pass with the window's registers renamed instead of moved.
+                for (; tap + 4 <= kernelSize; tap += 4) {
+                    const float* c = kernel.data() + tap;
+                    s0 += c[0] * x0, s1 += c[0] * x1, s2 += c[0] * x2, s3 += c[0] * x3, x3 = newest[-tap - 1];
+                    s0 += c[1] * x3, s1 += c[1] * x0, s2 += c[1] * x1, s3 += c[1] * x2, x2 = newest[-tap - 2];
+                    s0 += c[2] * x2, s1 += c[2] * x3, s2 += c[2] * x0, s3 += c[2] * x1, x1 = newest[-tap - 3];
+                    s0 += c[3] * x1, s1 += c[3] * x2, s2 += c[3] * x3, s3 += c[3] * x0, x0 = newest[-tap - 4];
+                }
+                for (; tap < kernelSize; ++tap) {
+                    const float c = kernel[static_cast<size_t>(tap)];
+                    s0 += c * x0, s1 += c * x1, s2 += c * x2, s3 += c * x3;
+                    x3 = x2, x2 = x1, x1 = x0, x0 = newest[-tap - 1];
+                }
+                fast[0] += s0 * gain, fast[1] += s1 * gain, fast[2] += s2 * gain, fast[3] += s3 * gain;
+            }
+            std::copy(fast.begin(), fast.end(), samples + frame);
+        }
+        for (; frame < frames; ++frame) {
+            const float* newest = line.data() + 1 + kept + static_cast<size_t>(frame);
+            float fast = 0.f;
+            for (int branch = 0; branch < branches; ++branch) {
+                const auto& kernel = taps[static_cast<size_t>(branch)];
+                float sum = branchBias[static_cast<size_t>(branch)];
+                for (int tap = 0; tap < kernelSize; ++tap)
+                    sum += kernel[static_cast<size_t>(tap)] * newest[-tap];
+                fast += sum * gains[static_cast<size_t>(branch)];
+            }
+            samples[frame] = fast;
+        }
+        std::copy_n(line.begin() + 1 + frames, kept, history.begin());
+    }
+    // The device scales a linear layer's output in its last stage.
+    const bool foldTail = device && !clip && !rail;
+    if (biquad) {
+        if constexpr (device)
+            Biquad::process(std::span(biquads).first(static_cast<size_t>(biquadCount)), samples, frames,
+                            foldTail ? outputGain * knobLevel : 1.f);
+        else
+            for (int section = 0; section < biquadCount; ++section)
+                biquads[static_cast<size_t>(section)].process(samples, frames);
+    }
+    if (rail) {
+        for (int frame = 0; frame < frames; ++frame)
+            samples[frame] = std::clamp(samples[frame] * outputGain, railLow, railHigh);
+        return;
+    }
+    if (!clip) {
+        for (int frame = 0; frame < frames && !foldTail; ++frame)
+            samples[frame] = samples[frame] * outputGain * knobLevel;
+        return;
+    }
+
+    const float shape = std::clamp(clipShape, .25f, 8.f), gateThreshold = std::clamp(clipGateThreshold, .1f, 1.5f);
+    const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f), texture = std::clamp(textureAmount, 0.f, 2.f);
+    const float rest = clipBias + clipShift, restAbs = lite::smoothAbs(rest), leak = std::clamp(postClipLowLeak, 0.f, 1.f);
+    const float drive = inputGain * clipDrive, level = outputGain * clipLevel;
+    const float lowA = std::clamp(lowAlpha, 0.f, maxAlpha), sagA = std::clamp(sagDecay, 0.f, maxAlpha);
+    float last = previous, low = lowState, sagged = sagState;
+    const auto mix = folded;
+    // Device: no gate where the texture is below 1e-3 (it moves the hardness by less).
+    const bool gated = !device || texture > 1e-3f || memory || edge;
+    if constexpr (device) {
+        // A layer whose envelopes move only the drive and bias rows (ungated, it never reads rows 1 and 5): every other
+        // control is a per-block constant, so the sample loop is the drive, the bias, the overshoot, the rational clip and the restore.
+        bool still = !gated && !sag;
+        for (size_t output : {2, 3})
+            still = still && mix[output][0] == 0.f && mix[output][1] == 0.f && mix[output][2] == 0.f;
+        if (still) {
+            const float spike = overshootBeta * std::max(0.f, 1.f + mix[3][3]), bias = rest + (biasEnv ? mix[4][3] : 0.f);
+            const float hard = shape * std::max(.25f, 1.f + mix[2][3]), b = 1.f + hard * restAbs, restTerm = rest / b;
+            const auto play = [&](auto movingBias) {
+                for (int frame = 0; frame < frames; ++frame) {
+                    const auto at = static_cast<size_t>(frame);
+                    const float c = mix[0][3] + mix[0][0] * signals[0][at] + mix[0][1] * signals[1][at] + mix[0][2] * signals[2][at];
+                    const float driven = samples[frame] * drive * std::max(.25f, 1.f + c);
+                    const float spiked = driven + spike * (driven - last);
+                    last = driven;
+                    float biased = spiked + bias;
+                    if constexpr (decltype(movingBias)::value)
+                        biased += mix[4][0] * signals[0][at] + mix[4][1] * signals[1][at] + mix[4][2] * signals[2][at];
+                    const float clipped = biased / (1.f + hard * lite::smoothAbs(biased)) - restTerm;
+                    samples[frame] = (clipped + leak * lite::onePole((spiked - clipped) * lowInputGain, lowA, low)) * level;
+                }
+            };
+            if (biasEnv && (mix[4][0] != 0.f || mix[4][1] != 0.f || mix[4][2] != 0.f))
+                play(std::true_type{});
+            else
+                play(std::false_type{});
+            previous = last, lowState = low;
+            return;
+        }
+    }
+    for (int frame = 0; frame < frames; ++frame) {
+        const auto at = static_cast<size_t>(frame);
+        std::array<float, layerControls> controls{};
+        if constexpr (device) {
+            const float low = signals[0][at], fast = signals[1][at], slow = signals[2][at];
+            for (size_t output = 0; output < layerControls; ++output)
+                controls[output] = mix[output][3] + mix[output][0] * low + mix[output][1] * fast + mix[output][2] * slow;
+        }
+        for (size_t output = 0; output < static_cast<size_t>(device ? 0 : rows); ++output) {
+            const auto& mix = controlMix[output];
+            float sum = 0.f;
+            sum += mix[0] * signals[0][at];
+            sum += mix[1] * signals[1][at];
+            sum += mix[2] * signals[2][at];
+            for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
+                sum += mix[source] * knobs[source - 3];
+            controls[output] = sum;
+        }
+        const float driveScale = std::max(.25f, 1.f + controls[0]);
+        const float driven = device ? samples[frame] * drive * driveScale : samples[frame] * inputGain * clipDrive * driveScale;
+        const float slope = driven - last;
+        const float spiked = driven + overshootBeta * std::max(0.f, 1.f + controls[3]) * slope;
+        last = driven;
+        const float threshold = gateThreshold * std::max(.25f, 1.f + controls[1]);
+        float bias = rest;
+        if (biasEnv)
+            bias += controls[4];
+        if (sag)
+            bias -= sagAmount * lite::onePole(std::max(0.f, spiked), sagA, sagged);
+        float biased = spiked + bias;
+        const float gateIn = (lite::smoothAbs(biased) - threshold) * sharpness;
+        const float gate = !gated ? 0.f : device ? lite::sigmoidPade(gateIn) : lite::sigmoid(gateIn);
+        float hardness = 1.f + controls[2] + texture * gate;
+        if (memory)
+            hardness += hysteresis * lite::sigmoid((lite::smoothAbs(signals[2][at] + controls[5]) - threshold) * sharpness);
+        const float dynamicShape = shape * std::max(.25f, hardness);
+        if (edge)
+            biased += edgeAmount * gate * std::tanh(edgeGain * slope);
+        float clipped;
+        if constexpr (device) {  // one division for both terms
+            const float a = 1.f + dynamicShape * lite::smoothAbs(biased), b = 1.f + dynamicShape * restAbs;
+            clipped = (biased * b - rest * a) / (a * b);
+        } else {
+            clipped = biased / (1.f + dynamicShape * lite::smoothAbs(biased)) - rest / (1.f + dynamicShape * restAbs);
+        }
+        const float restored = lite::onePole((spiked - clipped) * lowInputGain, lowA, low);
+        samples[frame] = device ? (clipped + leak * restored) * level : (clipped + leak * restored) * outputGain * clipLevel;
+    }
+    previous = last, lowState = low, sagState = sagged;
+}
+
+// A knob drives its control through a fitted taper, sampled at evenly spaced positions. A warped fit samples it at
+// (i / (points - 1))^2 instead: a log pot does most of its work near 0, more than one even segment can hold.
+template <class Real, LiteLimits limits>
+float LitePlayer<Real, limits>::knobCurve(int index, float position) const noexcept {
+    const auto points = static_cast<size_t>(knobCurveSizes_[static_cast<size_t>(index)]);
+    return lite::curveAt(std::span(knobCurves_[static_cast<size_t>(index)]).first(points),
+                         knobWarp_ ? std::sqrt(std::clamp(position, 0.f, 1.f)) : position);
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::setKnob(int index, float position) noexcept {
+    if (const auto points = static_cast<size_t>(knobPotSizes_[static_cast<size_t>(index)]); points > 0)
+        position = lite::curveAt(std::span(knobPotCurves_[static_cast<size_t>(index)]).first(points), position);
+    const float value = knobCurve(index, position) - knobCurve(index, knobDefaults_[static_cast<size_t>(index)]);
+    knobsMoved_ |= position != std::exchange(knobPositions_[static_cast<size_t>(index)], position);
+    knobsMoved_ |= value != std::exchange(control_.knobs[static_cast<size_t>(index)], value);
+    // Pairs in the fit's order (0,1), (0,2) ... (1,2) ...
+    for (size_t i = 0, pair = static_cast<size_t>(knobCount_); knobPairs_ && i < static_cast<size_t>(knobCount_); ++i)
+        for (size_t j = i + 1; j < static_cast<size_t>(knobCount_); ++j)
+            control_.knobs[pair++] = control_.knobs[i] * control_.knobs[j];
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::reset() noexcept {
+    control_.reset();
+    bandLimit_.reset();
+    skipHistory_.fill(0.f);
+    levelPower_ = 0.f;
+    for (int index = 0; index < layerCount_; ++index)
+        layers_[static_cast<size_t>(index)].reset();
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::followRest() noexcept {
+    knobsMoved_ = false;
+    if constexpr (device)
+        for (int layer = 0; layer < layerCount_; ++layer)
+            layers_[static_cast<size_t>(layer)].foldKnobs(control_.knobs);
+    if (skipKnob_ >= 0)
+        skipGain_ = lite::curveAt(std::span(skipCurve_).first(static_cast<size_t>(skipPoints_)),
+                                  knobPositions_[static_cast<size_t>(skipKnob_)]);
+    zeroFade_ = 1.f;
+    for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
+        if (zeroKnobs_[knob])
+            zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
+    float levelDb = 0.f;
+    for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
+        if (knobLevelSizes_[knob] > 0)
+            levelDb += lite::curveAt(std::span(knobLevelCurves_[knob]).first(static_cast<size_t>(knobLevelSizes_[knob])), knobPositions_[knob]);
+    zeroFade_ *= std::exp(.115129255f * levelDb);
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<float, 4>* history, int historyLayer) noexcept {
+    if (!loaded_ || samples == nullptr)
+        return;
+    if (knobsMoved_) {
+        for (int layer = 0; followLayer(layer); ++layer) {}
+        followRest();
+    }
+    for (int at = 0; at < frames; at += chunk) {
+        float* const block = samples + at;
+        const int n = std::min(chunk, frames - at);
+        if (bandLimited_) {
+            if constexpr (device)
+                Biquad::process(std::span(&bandLimit_, 1), block, n, 1.f);
+            else
+                bandLimit_.process(block, n);
+        }
+        std::array<float, chunk> input;
+        std::copy_n(block, n, input.begin());
+        Signals signals;
+        control_.process(block, n, signals);
+        for (int layer = 0; layer < layerCount_; ++layer) {
+            if (history != nullptr && layer == historyLayer)
+                for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
+                    history[static_cast<size_t>(at) + frame] = {block[frame], signals[0][frame], signals[1][frame], signals[2][frame]};
+            layers_[static_cast<size_t>(layer)].process(
+                block, n, signals, control_.knobs, control_.lowInputGain, control_.lowAlpha, control_.maxAlpha);
+        }
+        if (skipKnob_ >= 0) {
+            const size_t kept = static_cast<size_t>(skipSize_ - 1);
+            std::array<float, maxKernel - 1 + chunk> line;
+            std::copy_n(skipHistory_.begin(), kept, line.begin());
+            std::copy_n(input.begin(), n, line.begin() + static_cast<std::ptrdiff_t>(kept));
+            for (int frame = 0; frame < n; ++frame) {
+                const float* newest = line.data() + kept + static_cast<size_t>(frame);
+                float sum = 0.f;
+                for (int tap = 0; tap < skipSize_; ++tap)
+                    sum = sum + skipTaps_[static_cast<size_t>(tap)] * newest[-tap];
+                block[frame] += skipGain_ * sum;
+            }
+            std::copy_n(line.begin() + n, kept, skipHistory_.begin());
+        }
+        if (levelPoints_ == 0) {
+            for (int frame = 0; frame < n; ++frame)
+                block[frame] = block[frame] * gainScale_ * zeroFade_;
+            continue;
+        }
+        float power = 0.f;
+        for (int frame = 0; frame < n; ++frame)
+            power += input[static_cast<size_t>(frame)] * input[static_cast<size_t>(frame)];
+        power /= static_cast<float>(n);
+        levelPower_ += (power > levelPower_ ? .05f : .01f) * (power - levelPower_);
+        const float db = lite::curveAt(std::span(levelCurve_).first(static_cast<size_t>(levelPoints_)),
+                                       (10.f * std::log10(levelPower_ + 1e-20f) - levelLowDb_) / levelSpanDb_);
+        const float target = std::exp(.115129255f * db), step = (target - levelGain_) / static_cast<float>(n);
+        for (int frame = 0; frame < n; ++frame)
+            block[frame] = block[frame] * gainScale_ * zeroFade_ * (levelGain_ + step * static_cast<float>(frame + 1));
+        levelGain_ = target;
+    }
+}
+
+} // namespace livewdf::gp50

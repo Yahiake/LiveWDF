@@ -1,4 +1,4 @@
-/* The device Lite player (plugin/source/LitePlayer.h at deviceLiteLimits, float) in C99 for the GP-50's control CPU,
+/* The device Lite player (device_lite_player.h at deviceLiteLimits, float) in C99 for the GP-50's control CPU,
  * whose gcc 4.9 has no C++20. Same blob, same arithmetic in the same order: on the host it matches lite_host sample for
  * sample. Structs mirror the C++ image field by field; lite_player_size checks them against the blob's layout hash. */
 #include "lite_player.h"

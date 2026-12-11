@@ -3,7 +3,7 @@
 #include "lite_player.h"
 
 #include "SuperSimplePowerAmp.h"
-#include "format/Json.h"
+#include "device_lite_load.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -17,7 +17,7 @@ namespace livewdf {
 /// A Lite profile as the device's player at `rate`, or empty when it needs more than the device holds. A knob whose pot
 /// changed after the fit takes the panel's position and maps it to the fitted pot's through a table.
 inline std::vector<unsigned char> exportLite(const std::string& json, double rate) {
-    using Device = LitePlayer<float, deviceLiteLimits>;
+    using Device = gp50::LitePlayer<float, gp50::deviceLiteLimits>;
     wdf::json::Value root;
     std::string error;
     // The player, then its tables as large as the profile needs: built in place and sent as one block.
@@ -25,7 +25,7 @@ inline std::vector<unsigned char> exportLite(const std::string& json, double rat
     std::vector<std::max_align_t> memory((sizeof(Device) + capacity) / sizeof(std::max_align_t) + 1);
     auto& player = *new (memory.data()) Device;
     player.arenaCapacity_ = capacity;
-    if (!wdf::json::Value::parse(json, root, error) || !root.isObject() || !loadLite(player, root, rate))
+    if (!wdf::json::Value::parse(json, root, error) || !root.isObject() || !gp50::loadLite(player, root, rate))
         return {};
     for (size_t index = 0; index < root["knobs"].arrVal.size(); ++index) {
         if (!root["knobs"][index]["pot_change"].isObject())
