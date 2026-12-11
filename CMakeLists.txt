@@ -174,10 +174,6 @@ if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
     add_dependencies(LiveWDF_FactorySchematics LiveWDF_FactorySchematicsZip)
 endif()
 
-if(LIVEWDF_BUILD_GP50)
-    add_subdirectory(firmware/gp50/link)
-endif()
-
 # --- Tests --------------------------------------------------------------------
 add_executable(livewdf_codegen tools/codegen/main.cpp)
 target_link_libraries(livewdf_codegen PRIVATE livewdf livewdf_options)
@@ -226,3 +222,6 @@ if(LIVEWDF_BUILD_RENDER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/modules/JUCE/CMa
     add_subdirectory(tools/render)
 endif()
 
+if(LIVEWDF_BUILD_GP50)
+    add_subdirectory(firmware/gp50)
+endif()

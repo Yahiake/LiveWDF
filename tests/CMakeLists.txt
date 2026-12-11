@@ -103,10 +103,6 @@ add_executable(livewdf_tests
     integration/test_oracle_ngspice_transistors.cpp
     integration/test_oracle_wdf_compiler.cpp)
 target_link_libraries(livewdf_tests PRIVATE livewdf_test_support)
-if(LIVEWDF_BUILD_GP50)
-    target_sources(livewdf_tests PRIVATE ${PROJECT_SOURCE_DIR}/firmware/gp50/test/test_gp50_link.cpp)
-    target_link_libraries(livewdf_tests PRIVATE livewdf_gp50_sim)
-endif()
 if(livewdf_avx2_kernels)
     target_compile_definitions(livewdf_tests PRIVATE LIVEWDF_BUILD_AVX2)
 endif()
@@ -117,18 +113,6 @@ add_test(NAME livewdf_tests COMMAND livewdf_tests
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 add_test(NAME livewdf_deadline_abort COMMAND livewdf_tests "[deadline]"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
-
-if(LIVEWDF_BUILD_GP50)
-    set(gp50_lean "${PROJECT_SOURCE_DIR}/firmware/gp50")
-    add_executable(livewdf_gp50_lean_tests ${gp50_lean}/test/test_gp50_lean.c ${gp50_lean}/audio/lean_looper.c
-        ${gp50_lean}/audio/lean_tuner.c ${gp50_lean}/ui/lean_footswitch.c ${gp50_lean}/ui/lean_models.c
-        ${gp50_lean}/opengp5/nds32/lean_pack.c)
-    if(NOT MSVC)
-        target_link_libraries(livewdf_gp50_lean_tests PRIVATE m)
-    endif()
-    add_test(NAME livewdf_gp50_lean COMMAND livewdf_gp50_lean_tests
-        "${PROJECT_SOURCE_DIR}/tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-endif()
 
 if(NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.8 COMPONENTS Interpreter REQUIRED)
@@ -195,17 +179,4 @@ if(NOT CMAKE_CROSSCOMPILING)
     target_include_directories(livewdf_test_delayed_codegen PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(livewdf_test_delayed_codegen PRIVATE livewdf_test_support)
     add_test(NAME livewdf_test_delayed_codegen COMMAND livewdf_test_delayed_codegen "${delayed_fixture}")
-endif()
-
-if(LIVEWDF_BUILD_GP50)
-    add_executable(livewdf_rig_budget_test ${PROJECT_SOURCE_DIR}/firmware/gp50/test/test_rig_budget.c)
-    target_include_directories(livewdf_rig_budget_test PRIVATE "${PROJECT_SOURCE_DIR}/firmware/gp50/embedded")
-    set_target_properties(livewdf_rig_budget_test PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
-    add_test(NAME livewdf_rig_budget COMMAND livewdf_rig_budget_test)
-
-    add_executable(livewdf_rig_link_test ${PROJECT_SOURCE_DIR}/firmware/gp50/test/test_rig_link.c)
-    target_include_directories(livewdf_rig_link_test PRIVATE "${PROJECT_SOURCE_DIR}/firmware/gp50/embedded")
-    target_link_libraries(livewdf_rig_link_test PRIVATE $<$<NOT:$<C_COMPILER_ID:MSVC>>:m>)
-    set_target_properties(livewdf_rig_link_test PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
-    add_test(NAME livewdf_rig_link COMMAND livewdf_rig_link_test)
 endif()
