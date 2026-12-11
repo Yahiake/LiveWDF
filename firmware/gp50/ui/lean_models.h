@@ -19,7 +19,10 @@
  * main loop runs from code RAM, session 25). */
 #define LEAN_FIXED_CYCLES 100340u
 #define LEAN_LOOP_CYCLES 10087u
-#define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES - LEAN_LOOP_CYCLES)
+/* A playing Lite follows a turned knob one piece a block (rig/lean_rig.c): the largest piece of the pack's Lites, Bassman
+ * 5F6-A's five moving bands, 1,866 emulated slots per 32 (12-11), x 2 per 64; the cost table holds the steady block. */
+#define LEAN_KNOB_CYCLES (2u * 1866u * LEAN_CYCLES_PER_KSLOT / 1000u)
+#define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES - LEAN_LOOP_CYCLES - LEAN_KNOB_CYCLES)
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif

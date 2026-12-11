@@ -289,6 +289,13 @@ struct LitePlayer {
     bool loaded() const noexcept { return loaded_; }
     /// `position` is on the pot the profile was fitted with.
     void setKnob(int index, float position) noexcept;
+    // A knob move spread over blocks, as a control ramps (the GP-50 rig): followRest() first, then one layer a block.
+    bool followLayer(int layer) noexcept {
+        if (layer < layerCount_ && layers_[static_cast<size_t>(layer)].knobbed)
+            layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
+        return layer < layerCount_;
+    }
+    void followRest() noexcept;
     // Rigs saved before a full-scale change keep their old value, so the Lite follows the document.
     void followFullScale(double volts) noexcept { gainScale_ *= fitFullScaleVolts_ > 0.f ? static_cast<float>(fitFullScaleVolts_ / volts) : 1.f; }
 
@@ -642,28 +649,32 @@ void LitePlayer<Real, limits>::reset() noexcept {
 }
 
 template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::followRest() noexcept {
+    knobsMoved_ = false;
+    if constexpr (device)
+        for (int layer = 0; layer < layerCount_; ++layer)
+            layers_[static_cast<size_t>(layer)].foldKnobs(control_.knobs);
+    if (skipKnob_ >= 0)
+        skipGain_ = lite::curveAt(std::span(skipCurve_).first(static_cast<size_t>(skipPoints_)),
+                                  knobPositions_[static_cast<size_t>(skipKnob_)]);
+    zeroFade_ = 1.f;
+    for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
+        if (zeroKnobs_[knob])
+            zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
+    float levelDb = 0.f;
+    for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
+        if (knobLevelSizes_[knob] > 0)
+            levelDb += lite::curveAt(std::span(knobLevelCurves_[knob]).first(static_cast<size_t>(knobLevelSizes_[knob])), knobPositions_[knob]);
+    zeroFade_ *= std::exp(.115129255f * levelDb);
+}
+
+template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<float, 4>* history, int historyLayer) noexcept {
     if (!loaded_ || samples == nullptr)
         return;
-    if (std::exchange(knobsMoved_, false)) {
-        for (int layer = 0; layer < layerCount_; ++layer)
-            if (layers_[static_cast<size_t>(layer)].knobbed)
-                layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
-        if constexpr (device)
-            for (int layer = 0; layer < layerCount_; ++layer)
-                layers_[static_cast<size_t>(layer)].foldKnobs(control_.knobs);
-        if (skipKnob_ >= 0)
-            skipGain_ = lite::curveAt(std::span(skipCurve_).first(static_cast<size_t>(skipPoints_)),
-                                      knobPositions_[static_cast<size_t>(skipKnob_)]);
-        zeroFade_ = 1.f;
-        for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
-            if (zeroKnobs_[knob])
-                zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
-        float levelDb = 0.f;
-        for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
-            if (knobLevelSizes_[knob] > 0)
-                levelDb += lite::curveAt(std::span(knobLevelCurves_[knob]).first(static_cast<size_t>(knobLevelSizes_[knob])), knobPositions_[knob]);
-        zeroFade_ *= std::exp(.115129255f * levelDb);
+    if (knobsMoved_) {
+        for (int layer = 0; followLayer(layer); ++layer) {}
+        followRest();
     }
     for (int at = 0; at < frames; at += chunk) {
         float* const block = samples + at;

@@ -28,6 +28,9 @@ void lite_player_reset(lite_player* player);
 /* position 0..1 on the pot the profile was fitted with */
 void lite_player_set_knob(lite_player* player, int knob, float position);
 void lite_player_process(lite_player* player, float* samples, int frames);
+/* a knob move spread over blocks: the rest first, then one layer a call; 0 past the last layer (lite_player.cpp only) */
+void lite_player_follow_rest(lite_player* player);
+int lite_player_follow_layer(lite_player* player, int layer);
 
 #ifdef __cplusplus
 }

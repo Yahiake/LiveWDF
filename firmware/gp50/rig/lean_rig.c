@@ -35,6 +35,7 @@ float lite_expf(float x);               /* the maths' copy in code RAM (build.py
 typedef struct {
     uint8_t model, on, engine, ready, warm, knob[LEAN_KNOBS];   /* warm: new data, one silent block still to run */
     uint16_t knob_new;                    /* bit k: knob k changed */
+    uint8_t follow;                       /* a playing Lite's next layer to follow its knobs, + 1 (0: none) */
     float gain;
     uint32_t bytes, received, last, worst;
     lite_player *lite;
@@ -49,6 +50,7 @@ static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 0
 static lean_cab cab;
 static lean_gate gate;
 static uint8_t rig_hold = 1;                      /* silent until the first patch is in: the ADC start-up passes no full-scale samples */
+static uint8_t rig_stale;                         /* blocks after a hold still playing a run answer made under it: dry (lean_firmware.c on_block) */
 static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 static float rig_level = 1.0f, pedal_gain = 1.0f, hold_gain;
 static uint32_t rig_total_worst;
@@ -95,10 +97,19 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
         }
         rig_slot *s = &rig[rig_order[run.at]];
         uint32_t t0 = GP5_CYCLE_COUNT();
-        if (s->knob_new && s->ready && !run.knobbed && !run.warmed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
+        if (s->follow && s->ready && !run.quiet && !run.knobbed && !run.warmed) {
+            /* a playing Lite follows a knob over blocks, as a ramped control: one knob and the player's rest in a block,
+             * then a layer a block; other knobs wait for the last layer, so a block holds one piece (LEAN_KNOB_CYCLES) */
+            s->follow = lite_player_follow_layer(s->lite, s->follow - 1) ? s->follow + 1u : 0u;
+            run.knobbed = 1 + rig_order[run.at];
+        } else if (s->knob_new && s->ready && !run.knobbed && !run.warmed) {   /* one slot's knobs a block, held ones too: a patch's land before the hold drops */
+            s->follow = s->engine == LEAN_ENGINE_LITE && !run.quiet;
+            uint16_t later = s->follow ? s->knob_new & (s->knob_new - 1u) : 0u;
+            s->knob_new ^= later;
             slot_knobs(s);
-            if (s->engine == LEAN_ENGINE_LITE) lite_player_process(s->lite, run.x, 0);   /* its layers follow the knobs now */
-            s->knob_new = 0, run.knobbed = 1 + rig_order[run.at];
+            if (s->follow) lite_player_follow_rest(s->lite);
+            else if (s->engine == LEAN_ENGINE_LITE) lite_player_process(s->lite, run.x, 0);   /* a load's: every layer now, muted */
+            s->knob_new = later, run.knobbed = 1 + rig_order[run.at];
 #ifdef GP5_LATE_LATCH
             run.knob_cycles = GP5_CYCLE_COUNT() - t0;
             GP5_LAT_EXTRA[46u + run.quiet]++;
@@ -138,7 +149,8 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
 static int rig_front(const float *in)
 {
     for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
-    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.warmed = 0, run.quiet = rig_hold;
+    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.warmed = 0, run.quiet = rig_hold || rig_stale;
+    rig_stale -= rig_stale != 0;
     for (unsigned s = 0; s < LEAN_SLOTS; s++) run.quiet |= rig[s].ready && (rig[s].knob_new == 0xFFFFu || rig[s].warm);
     rig_slots(rig_ctl);
     return run.at < LEAN_SLOTS;
@@ -210,7 +222,11 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
 {
     unsigned slot = n > 4u ? p[4] : LEAN_SLOTS;
     if (cmd == LEAN_CMD_STATUS) return 0;
-    if (cmd == LEAN_CMD_HOLD && n >= 5u) { rig_hold = p[4]; return 1; }
+    if (cmd == LEAN_CMD_HOLD && n >= 5u) {
+        if (rig_hold && !p[4] && rig_ctl) rig_stale = LEAN_OVF_LAG;
+        rig_hold = p[4];
+        return 1;
+    }
     if (cmd == LEAN_CMD_ORDER && n >= 6u + LEAN_SLOTS) {
         unsigned seen = 0;
         for (unsigned i = 0; i < LEAN_SLOTS; i++) seen |= 1u << (p[4 + i] & 31u);
