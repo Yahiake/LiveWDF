@@ -43,8 +43,7 @@ constexpr double tableVolts = 1e-6;
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
-    return plays(route::junction) && !powerSagEnabled_ && !staticMode_ &&
-           std::ranges::any_of(junctionClaims_, [&](const auto& c) { return c.plan.revision == linearRebuilds(); });
+    return !powerSagEnabled_ && !staticMode_ && std::ranges::any_of(junctionClaims_, [&](const auto& c) { return c.plan.revision == linearRebuilds(); });
 }
 
 bool EngineStep::gatherLoading(Plan& plan) const noexcept {

@@ -730,9 +730,10 @@ TEST_CASE("Loaded junction updates accept four independent resistor changes and 
     c.addSrc("in", "0", 0.);
     for (auto n : {"a", "b", "c", "d", "e"}) {
         c.addVarRes("in", n, 10000, .5, wdf::PotTaper::Linear, n);
-        c.addRes(n, "0", 2200);
+        c.addRes(n, "hub", 2200);
         c.addDiode(n, "0", wdf::DiodeModel(2e-12, 1.1, 4.0), n);
     }
+    c.addRes("hub", "0", 1000);
     for (int rank : {3, 4, 5}) {
         CAPTURE(rank);
         wdf::Engine preview(c, 48000), accurate(c, 48000);

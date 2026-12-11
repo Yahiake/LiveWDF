@@ -615,12 +615,13 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
+    const bool claimed = plays(route::junction) && hasLoadedJunctionPreview();
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
-        else if (explicitRootsActive_ && !adjustedTransfer && !hasLoadedJunctionPreview())
+        else if (explicitRootsActive_ && !adjustedTransfer && !claimed)
             solveRootGroups(maxIter, tol);
-        else if ((explicitRootsActive_ || blockRoots() || hasLoadedJunctionPreview() || !lamp_.alone.empty()) &&
+        else if ((explicitRootsActive_ || blockRoots() || claimed || !lamp_.alone.empty()) &&
                  blockFallbackCooldown_ == 0)
             solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer);
         else
