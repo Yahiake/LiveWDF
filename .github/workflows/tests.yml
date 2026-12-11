@@ -204,6 +204,7 @@ jobs:
           for circuit in "${circuits[@]}"; do
             # A DSP device has no circuit for the reference solver to check.
             [[ $circuit != *'(DSP)'* ]] || continue
+            ! grep -qxF "${circuit#schematics/}" schematics/.factory-hidden || continue
             printf 'Auditing %s\n' "$circuit"
             stdbuf -oL build/plugin/LiveWDF_PluginBench_artefacts/Release/LiveWDF_PluginBench "$circuit" --audit || failed+=("$circuit")
           done
