@@ -3,6 +3,7 @@
 <Parameters artist="Slayer (Kerry King / Jeff Hanneman)" gate_file="pedals_fx/Boss NS-2 Noise Suppressor.livewdf" amp_file="amps/Marshall JCM800 2203.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="-1.8"/>
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="gate" name="Threshold" value="5"/>
   <KNOB slot="gate" name="Decay" value="2"/>

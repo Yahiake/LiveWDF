@@ -3,6 +3,7 @@
 <Parameters artist="The Who (Pete Townshend)" amp_file="amps/Hiwatt DR103.livewdf" cabinet_ir_factory="air-hiwatt-fane-f25-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="5"/>
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="amp" name="Normal Volume" value="7.65"/>
   <KNOB slot="amp" name="TREBLE" value="7"/>
