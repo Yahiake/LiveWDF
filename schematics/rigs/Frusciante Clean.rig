@@ -3,10 +3,11 @@
 <Parameters artist="Red Hot Chili Peppers (John Frusciante)" amp_file="amps/Marshall Major 1967.livewdf" modulation_file="pedals_fx/Boss CE-2 Chorus.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" reverb_ir_factory="plate-studio">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="18"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="10"/>
   <PARAM id="modulation_bypass" value="1"/>
-  <KNOB slot="amp" name="Loudness I" value="5.19"/>
+  <KNOB slot="amp" name="Loudness I" value="6.41"/>
   <KNOB slot="amp" name="Loudness II" value="0"/>
   <KNOB slot="amp" name="Treble" value="6"/>
   <KNOB slot="amp" name="Middle" value="5"/>
