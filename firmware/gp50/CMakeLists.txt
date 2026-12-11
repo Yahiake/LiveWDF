@@ -1,5 +1,15 @@
-# GP-50 support on the host, only with LIVEWDF_BUILD_GP50: the link core and simulated pedal, and host tests of the firmware's C and C++ parts. The image itself is build.py's, with the fork's toolchain.
+# GP-50 support on the host, only with LIVEWDF_BUILD_GP50: the link core and simulated pedal, the plugin's Link device
+# sheet, and host tests of the firmware's C and C++ parts. The image itself is build.py's, with the fork's toolchain.
 add_subdirectory(link)
+
+foreach(plugin LiveWDF_Plugin LiveWDF_Rig LiveWDF_Synth)
+    if(TARGET ${plugin})
+        target_sources(${plugin} PRIVATE link/LinkDevice.cpp link/LinkDevice.h)
+        target_include_directories(${plugin} PRIVATE embedded)
+        target_link_libraries(${plugin} PRIVATE livewdf_link)
+        target_compile_definitions(${plugin} PRIVATE LIVEWDF_GP50=1)
+    endif()
+endforeach()
 
 if(NOT LIVEWDF_BUILD_TESTS)
     return()
