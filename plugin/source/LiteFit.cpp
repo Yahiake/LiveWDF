@@ -3,9 +3,18 @@
 // curves, knob warp, level knobs fading out), power from fit-records-2026-12-03/autofit/iir finetune.py (band loss,
 // FIR late-tap penalty). fastfit.py's model and objective, poolfit.py's stages: pool view, polarity, prune masks, then
 // L-BFGS and Adam as the setting says.
-// The gradient is hand-written: pieces sit in the lanes of a 4-wide vector, one thread runs a pack of four through the
-// forward pass (every intermediate kept, float like the fitter), the loss and its gradient, then the reverse-time adjoints.
+// The gradient is hand-written: pieces sit in the lanes of a vector, one thread runs a pack through the model's forward pass
+// (GainLite.h's, every intermediate kept, float like the fitter), the loss and its gradient, then the model's adjoints.
 // Random draws use torch's CPU generator (mt19937), so a fit picks the pieces and batches the reference picks.
+#if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
+// AVX2 on the lane kernels only: library code they instantiate and implicit members stay baseline, so the copies the linker
+// shares between this object and LiteFit.cpp's never need AVX2 (a file-wide -mavx2 or target pragma leaked into them)
+#define LITEFIT_HOT __attribute__((target("avx2,fma")))
+#else
+#define LITEFIT_HOT
+#endif
+#define LITE_LANE_TARGET LITEFIT_HOT
+#include "GainLite.h"
 #include "LiteFitCore.h"
 #if defined(LIVEWDF_BUILD_AVX2)
 #include "wdf/RuntimeKernelsX86.h"
@@ -28,13 +37,6 @@
 #include <random>
 #include <regex>
 #include <span>
-#if defined(LITEFIT_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
-// AVX2 on the lane kernels only: library code they instantiate and implicit members stay baseline, so the copies the linker
-// shares between this object and LiteFit.cpp's never need AVX2 (a file-wide -mavx2 or target pragma leaked into them)
-#define LITEFIT_HOT __attribute__((target("avx2,fma")))
-#else
-#define LITEFIT_HOT
-#endif
 
 namespace livewdf::litefit {
 namespace {
@@ -55,9 +57,9 @@ enum Mode { biquad, clip, kfir, fir };
 constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
 constexpr double sectionLo[] = {20, 40, 150, 150, 150}, sectionHi[] = {120, 1200, 6000, 20000, 20000};
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
-constexpr int sectionKind[] = {0, 1, 2, 2, 2};
-constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak"};
+constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak"};  // by lite::Shape
 double sectionTop(int s, bool shelf) { return s == 0 && shelf ? sectionHi[1] : sectionHi[s]; }
+lite::Shape sectionShape(int s, bool shelf) { return s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf : lite::Shape::peak; }
 constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
 
 // autolite RECIPE per kind with the fitter defaults it leaves in place
@@ -105,11 +107,11 @@ LITEFIT_DUAL(-, a.d[i] - b.d[i])
 LITEFIT_DUAL(*, a.d[i] * b.v + a.v * b.d[i])
 LITEFIT_DUAL(/, (a.d[i] * b.v - a.v * b.d[i]) / (b.v * b.v))
 D5 chain(const D5& a, double v, double dv) { D5 r(v); for (int i = 0; i < 5; i++) r.d[i] = a.d[i] * dv; return r; }
-D5 dexp(const D5& a) { const double e = std::exp(a.v); return chain(a, e, e); }
+D5 exp(const D5& a) { const double e = std::exp(a.v); return chain(a, e, e); }
 D5 dsig(const D5& a) { const double s = sigmoid(a.v); return chain(a, s, s * (1 - s)); }
-D5 dcos(const D5& a) { return chain(a, std::cos(a.v), -std::sin(a.v)); }
-D5 dsin(const D5& a) { return chain(a, std::sin(a.v), std::cos(a.v)); }
-D5 dsqrt(const D5& a) { const double s = std::sqrt(a.v); return chain(a, s, .5 / s); }
+D5 cos(const D5& a) { return chain(a, std::cos(a.v), -std::sin(a.v)); }
+D5 sin(const D5& a) { return chain(a, std::sin(a.v), std::cos(a.v)); }
+D5 sqrt(const D5& a) { const double s = std::sqrt(a.v); return chain(a, s, .5 / s); }
 D5 dclamp(const D5& a, double lo, double hi) { return a.v < lo ? D5(lo) : a.v > hi ? D5(hi) : a; }
 
 // fastfit.group_coefficients for one section: (b0, b1, b2, a1, a2) and their derivatives by (freq, gain, q raw, knob
@@ -117,27 +119,14 @@ D5 dclamp(const D5& a, double lo, double hi) { return a.v < lo ? D5(lo) : a.v > 
 void sectionCoefficients(int s, bool shelf, double fr, double gr, double qr, double mf, double mg, double c[5], double dc[5][5]) {
     const D5 F = var(fr, 0), G = var(gr, 1), Q = var(qr, 2), MF = var(mf, 3), MG = var(mg, 4);
     const double lo = sectionLo[s], hi = sectionTop(s, shelf);
-    const int kind = s == 0 && shelf ? 1 : sectionKind[s];
-    D5 f = dexp(D5(std::log(lo)) + D5(std::log(hi) - std::log(lo)) * dsig(F));
-    f = dclamp(f * dexp(MF * D5(std::log(2.0))), lo, hi);
+    D5 f = exp(D5(std::log(lo)) + D5(std::log(hi) - std::log(lo)) * dsig(F));
+    f = dclamp(f * exp(MF * D5(std::log(2.0))), lo, hi);
     const D5 g = dclamp(D5(-18.0) + D5(36.0) * dsig(G) + MG * D5(6.0), -30, 30);
     const D5 q = dclamp(D5(.3) + D5(3.7) * dsig(Q), 1e-3, 1e30);
-    const D5 w0 = D5(2 * pi / sampleRate) * f, cw = dcos(w0), sw = dsin(w0), alpha = sw / (D5(2.0) * q);
-    const D5 A = dexp(g * D5(ln10 / 40.0)), one(1.0), two(2.0);
-    D5 b0, b1, b2, a0, a1, a2;
-    if (kind == 0) {
-        b0 = (one + cw) * D5(.5); b1 = D5(0) - (one + cw); b2 = b0; a0 = one + alpha; a1 = D5(-2.0) * cw; a2 = one - alpha;
-    } else if (kind == 1) {
-        const D5 sq = two * dsqrt(A) * alpha;
-        b0 = A * ((A + one) - (A - one) * cw + sq); b1 = two * A * ((A - one) - (A + one) * cw); b2 = A * ((A + one) - (A - one) * cw - sq);
-        a0 = (A + one) + (A - one) * cw + sq; a1 = D5(-2.0) * ((A - one) + (A + one) * cw); a2 = (A + one) + (A - one) * cw - sq;
-    } else {
-        b0 = one + alpha * A; b1 = D5(-2.0) * cw; b2 = one - alpha * A; a0 = one + alpha / A; a1 = D5(-2.0) * cw; a2 = one - alpha / A;
-    }
-    const D5 out[5] = {b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0};
-    for (int i = 0; i < 5; i++) {
+    const auto out = lite::rbj(sectionShape(s, shelf), f, g, q, sampleRate);
+    for (size_t i = 0; i < 5; i++) {
         c[i] = out[i].v;
-        for (int j = 0; j < 5; j++) dc[i][j] = out[i].d[j];
+        for (size_t j = 0; j < 5; j++) dc[i][j] = out[i].d[j];
     }
 }
 
@@ -178,6 +167,20 @@ inline V load(const float* p) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = p[
 inline void store(float* p, V v) { for (int i = 0; i < lanes; ++i) p[i] = static_cast<float>(v.a[i]); }
 #endif
 template <typename F> LITEFIT_HOT V gather(F f) { V r; for (int i = 0; i < lanes; ++i) r.a[i] = f(i); return r; }
+LITEFIT_HOT inline int laneCount(V) { return lanes; }
+LITEFIT_HOT inline auto laneOf(V v, int i) { return v.a[i]; }
+template <typename C> LITEFIT_HOT void setLane(V& v, int i, C value) { v.a[i] = value; }
+
+// [time][lane] buffers hold `pad` zero steps before and after the model's: its FIRs and sections read back and ahead into them
+constexpr int pad = kernelSize;
+float* at(std::vector<float>& v, int t) { return v.data() + static_cast<size_t>(t + pad) * lanes; }
+// one time step of such a buffer, as GainLite.h's block functions take it
+struct Step {
+    float a[lanes];
+    LITEFIT_HOT explicit Step(V v) { store(a, v); }
+    LITEFIT_HOT explicit operator V() const { return load(a); }
+};
+Step* steps(std::vector<float>& v) { return reinterpret_cast<Step*>(at(v, 0)); }
 
 // ---------------------------------------------------------------- per evaluation and per piece derived values
 struct Shared {
@@ -226,13 +229,12 @@ Shared derive(const Model& m, const Recipe& r) {
 
 struct Lane {
     double k[maxKnobs], outScale;  // polarity times the fade of the LEVEL_ZERO knobs
-    int ki[maxKnobs], kd[maxKnobs];
-    double kf[maxKnobs], kdf[maxKnobs];  // knob curve index and fraction at the position and at the default
+    lite::Knot<double> knot[maxKnobs], rest[maxKnobs];  // on the knob curves at the position and at the default
     double coef[maxLayers][sections][5], dcoef[maxLayers][sections][5][5], lev[maxLayers];
     double w[maxCorners], taps[kernelSize];
     double gcoef[maxLayers][sections][5], glev[maxLayers], gog[maxLayers], gbr[maxLayers], gtaps[kernelSize], gk[maxKnobs], gp[maxLayers][clipValues];
-    double kc[maxLayers][3], gkc[maxLayers][3], kcf;  // the K rows at the clip knob: log drive, bias, log output; their gradient
-    int kci;
+    double kc[maxLayers][3], gkc[maxLayers][3];  // the K rows at the clip knob: log drive, bias, log output; their gradient
+    lite::Knot<double> clipKnot;
 };
 
 void deriveLane(Lane& ln, const Shared& s, const float* pos) {
@@ -240,19 +242,12 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     const int points = m.curvePoints;
     const double* curve = m.theta.data() + m.curve;
     for (int j = 0; j < s.nk; j++) {
-        const auto at = [&](double p, int& i, double& f) {
-            const double c = std::clamp(p, 0.0, 1.0), x = (m.knobWarp ? std::sqrt(c) : c) * (points - 1);
-            i = std::min(static_cast<int>(std::floor(x)), points - 2);
-            f = x - i;
-            const double* v = curve + j * points;
-            return v[i] + (v[i + 1] - v[i]) * f;
-        };
-        ln.k[j] = at(pos[j], ln.ki[j], ln.kf[j]) - at(m.knobs[static_cast<size_t>(j)].defaultValue, ln.kd[j], ln.kdf[j]);
+        ln.knot[j] = lite::knobKnot(points, m.knobWarp, static_cast<double>(pos[j]));
+        ln.rest[j] = lite::knobKnot(points, m.knobWarp, m.knobs[static_cast<size_t>(j)].defaultValue);
+        ln.k[j] = lite::lerp(curve + j * points, ln.knot[j]) - lite::lerp(curve + j * points, ln.rest[j]);
     }
     ln.outScale = m.polarity;
-    const double kx = m.clipKnob < 0 ? 0 : std::clamp(static_cast<double>(pos[m.clipKnob]), 0.0, 1.0) * (maxCurve - 1);
-    ln.kci = std::min(static_cast<int>(kx), maxCurve - 2);
-    ln.kcf = kx - ln.kci;
+    ln.clipKnot = m.clipKnob < 0 ? lite::Knot<double>{0, 0} : lite::knotAt(maxCurve, static_cast<double>(pos[m.clipKnob]));
     for (const int z : m.zeroKnobs)
         ln.outScale *= std::clamp(static_cast<double>(pos[z]) * (points - 1), 0.0, 1.0);
     for (int l = 0; l < s.L; l++) {
@@ -275,14 +270,8 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
             ln.lev[l] = std::pow(10.0, e);  // LEVEL_DB / 20 = 1
         } else if (mode == kfir) {
             const int nc = 1 << s.nkf;
-            for (int c = 0; c < nc; c++) {
-                double w = 1;
-                for (int i = 0; i < s.nkf; i++) {
-                    const double p = pos[m.kfirKnobs[static_cast<size_t>(i)]];
-                    w *= (c >> i & 1) ? p : 1 - p;
-                }
-                ln.w[c] = w;
-            }
+            for (int c = 0; c < nc; c++)
+                ln.w[c] = lite::cornerWeight(c, s.nkf, [&](int i) { return pos[m.kfirKnobs[static_cast<size_t>(i)]]; });
             for (int j = 0; j < kernelSize; j++) {
                 double sum = 0;
                 for (int c = 0; c < nc; c++)
@@ -293,7 +282,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
             std::copy_n(th + at.taps, kernelSize, ln.taps);
         } else {
             for (int c = 0; c < 3; c++)  // fastfit.gain_curve
-                ln.kc[l][c] = at.kclip < 0 ? 0 : th[at.kclip + c * maxCurve + ln.kci] * (1 - ln.kcf) + th[at.kclip + c * maxCurve + ln.kci + 1] * ln.kcf;
+                ln.kc[l][c] = at.kclip < 0 ? 0 : lite::lerp(th + at.kclip + c * maxCurve, ln.clipKnot);
         }
     }
     std::memset(ln.gcoef, 0, sizeof ln.gcoef); std::memset(ln.glev, 0, sizeof ln.glev); std::memset(ln.gog, 0, sizeof ln.gog);
@@ -534,7 +523,7 @@ struct Amount {
 struct Work {
     int n = 0;
     std::vector<int> pattern;
-    std::vector<float> x, out, g, y, gate, s[maxLayers][sections + 1], d[maxLayers];
+    std::vector<float> x, out, g, y, gate, s[maxLayers][sections + 1];
     Stft mel{13, 2048, chunk}, bands{10, 512, chunk}, spectra{10, 512, chunk};
     std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), melPower = std::vector<double>(static_cast<size_t>(mel.frames * mel.bins)),
                         bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames)), lanePower, laneGradient,
@@ -544,14 +533,12 @@ struct Work {
             return;
         n = samples;
         pattern = shape;
-        const size_t size = static_cast<size_t>(samples) * lanes;
+        const size_t size = static_cast<size_t>(samples + 2 * pad) * lanes;
         for (auto* v : {&x, &out, &g, &y, &gate})
             v->assign(size, 0);
         for (size_t l = 0; l < shape.size(); l++) {
             for (int j = 0; j < (shape[l] == biquad ? sections + 1 : 1); j++)
                 s[l][j].assign(size, 0);
-            if (shape[l] == kfir || shape[l] == fir)
-                d[l].assign(size, 0);
         }
     }
     // log-mel of one chunk into `into` [mels][frames]
@@ -749,88 +736,46 @@ struct Pack {
     Lane* ln;
     const int N, from;  // backward runs over [from, N)
 
-    float* at(std::vector<float>& v, int t) const { return v.data() + static_cast<size_t>(t) * lanes; }
-    const float* at(const std::vector<float>& v, int t) const { return v.data() + static_cast<size_t>(t) * lanes; }
-
     LITEFIT_HOT V scale(int l) const { return gather([&](int i) { return ln[i].lev[l] * s.og[l]; }); }
-    LITEFIT_HOT V coef(int l, int sec, int c) const { return gather([&](int i) { return ln[i].coef[l][sec][c]; }); }
+    LITEFIT_HOT lite::Coefficients<V> coefficients(int l, int sec) const {
+        lite::Coefficients<V> c;
+        for (int k = 0; k < 5; k++)
+            c[static_cast<size_t>(k)] = gather([&](int i) { return ln[i].coef[l][sec][k]; });
+        return c;
+    }
     LITEFIT_HOT void biquadForward(int l, std::vector<float>& out) {
         for (int sec = 0; sec < sections; sec++) {
-            const V b0 = coef(l, sec, 0), b1 = coef(l, sec, 1), b2 = coef(l, sec, 2), a1 = coef(l, sec, 3), a2 = coef(l, sec, 4);
-            V x1, x2, y1, y2;
-            for (int t = 0; t < N; t++) {
-                const V x = load(at(w.s[l][sec], t)), y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
-                x2 = x1; x1 = x; y2 = y1; y1 = y;
-                store(at(w.s[l][sec + 1], t), y);
-            }
+            V z1, z2;
+            lite::section(coefficients(l, sec), z1, z2, steps(w.s[l][sec]), steps(w.s[l][sec + 1]), N);
         }
         const V sc = scale(l);
         for (int t = 0; t < N; t++)
             store(at(out, t), load(at(w.s[l][sections], t)) * sc);
     }
-    // kfir and fir: the causal 32-tap convolution (into w.d), times the branch and output gains
+    LITEFIT_HOT void newestFirst(V* taps) const {
+        for (int j = 0; j < kernelSize; j++)
+            taps[j] = gather([&](int i) { return ln[i].taps[kernelSize - 1 - j]; });
+    }
+    // kfir and fir: the causal 32-tap convolution times the branch and output gains
     LITEFIT_HOT void convForward(int l, std::vector<float>& out) {
         V tp[kernelSize];
-        for (int j = 0; j < kernelSize; j++)
-            tp[j] = gather([&](int i) { return ln[i].taps[j]; });
-        const double gain = s.og[l] * s.bg[l];
-        for (int t = 0; t < N; t++) {
-            V a;
-            for (int j = std::max(0, kernelSize - 1 - t); j < kernelSize; j++)
-                a += tp[j] * load(at(w.s[l][0], t - (kernelSize - 1) + j));
-            store(at(w.d[l], t), a);
-            store(at(out, t), a * gain);
-        }
+        newestFirst(tp);
+        lite::fir(tp, kernelSize, V{} + s.og[l] * s.bg[l], steps(w.s[l][0]), steps(out), N);
     }
     LITEFIT_HOT V drive(int l) const { return gather([&](int i) { return s.p[l][0] * std::exp(ln[i].kc[l][0]); }); }
     LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
-    // the table clip at u, per lane: the knots' value, slope over u, segment and place in it
-    LITEFIT_HOT V tableAt(int l, V u, V* slope = nullptr, int* seg = nullptr, double* frac = nullptr) const {
-        const int n = s.m->tableN;
-        const double h = n / (2 * tableRange), *v = s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table;
-        V y;
-        for (int i = 0; i < lanes; i++) {
-            const double q = (u.a[i] + tableRange) * h;
-            const int k = std::clamp(static_cast<int>(std::floor(q)), 0, n - 1);
-            y.a[i] = v[k] + (v[k + 1] - v[k]) * (q - k);
-            if (slope)
-                slope->a[i] = (v[k + 1] - v[k]) * h, seg[i] = k, frac[i] = q - k;
-        }
-        return y;
-    }
-    LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
-        const V p0 = drive(l), p9 = level(l), p10 = bias(l), zero = tableAt(l, p10);
-        for (int t = 0; t < N; t++)
-            store(at(out, t), (tableAt(l, load(at(w.s[l][0], t)) * p0 + p10) - zero) * p9);
-    }
+    lite::Table<double> table(int l) const { return {s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange}; }
+    LITEFIT_HOT void tableForward(int l, std::vector<float>& out) { lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N); }
     LITEFIT_HOT void tableBackward(int l) {
-        const V p0 = drive(l), p9 = level(l), p10 = bias(l), zero = tableAt(l, p10);
-        V acc0, acc9, acc10, rest, slope;
-        int seg[lanes];
-        double frac[lanes];
-        for (int t = from; t < N; t++) {
-            const V x = load(at(w.s[l][0], t)), go = load(at(w.g, t)), gy = go * p9;
-            const V y = tableAt(l, x * p0 + p10, &slope, seg, frac);
-            acc9 += go * (y - zero);
-            rest += gy;
-            for (int i = 0; i < lanes; i++) {
-                ln[i].gp[l][11 + seg[i]] += gy.a[i] * (1 - frac[i]);
-                ln[i].gp[l][12 + seg[i]] += gy.a[i] * frac[i];
-            }
-            acc0 += gy * slope * x;
-            acc10 += gy * slope;
-            store(at(w.g, t), gy * slope * p0);
-        }
-        tableAt(l, p10, &slope, seg, frac);
-        acc10 -= rest * slope;
+        V gDrive, gBias, gLevel;
+        // every lane shares the knots, so the pack's knot gradient all goes into lane 0's
+        lite::clipBackward(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(w.g), from, N, ln[0].gp[l] + 11, gDrive, gBias, gLevel);
         for (int i = 0; i < lanes; i++) {
             Lane& a = ln[i];
-            a.gp[l][11 + seg[i]] -= rest.a[i] * (1 - frac[i]);
-            a.gp[l][12 + seg[i]] -= rest.a[i] * frac[i];
             const double e0 = std::exp(a.kc[l][0]), e2 = std::exp(a.kc[l][2]);
-            a.gkc[l][0] += acc0.a[i] * s.p[l][0] * e0; a.gkc[l][1] += acc10.a[i]; a.gkc[l][2] += acc9.a[i] * s.p[l][9] * e2;
-            a.gp[l][0] += acc0.a[i] * e0; a.gp[l][9] += acc9.a[i] * e2; a.gp[l][10] += acc10.a[i];
+            a.gkc[l][0] += gDrive.a[i] * s.p[l][0] * e0; a.gkc[l][1] += gBias.a[i]; a.gkc[l][2] += gLevel.a[i] * s.p[l][9] * e2;
+            a.gp[l][0] += gDrive.a[i] * e0; a.gp[l][9] += gLevel.a[i] * e2; a.gp[l][10] += gBias.a[i];
         }
     }
     LITEFIT_HOT void biquadBackward(int l, bool needInputGradient) {
@@ -848,62 +793,28 @@ struct Pack {
             }
         }
         for (int sec = sections - 1; sec >= 0; sec--) {
-            const V b0 = coef(l, sec, 0), b1 = coef(l, sec, 1), b2 = coef(l, sec, 2), a1 = coef(l, sec, 3), a2 = coef(l, sec, 4);
-            V u1, u2, s0, s1, s2, t1, t2;
-            const auto& x = w.s[l][sec];
-            const auto& y = w.s[l][sec + 1];
-            const bool gx = needInputGradient || sec > 0;
-            for (int t = N - 1; t >= from; t--) {
-                const V ui = load(at(w.g, t)) - a1 * u1 - a2 * u2;
-                if (gx)
-                    store(at(w.g, t), b0 * ui + b1 * u1 + b2 * u2);
-                s0 += ui * load(at(x, t));
-                if (t >= 1) {
-                    s1 += ui * load(at(x, t - 1));
-                    t1 += ui * load(at(y, t - 1));
-                }
-                if (t >= 2) {
-                    s2 += ui * load(at(x, t - 2));
-                    t2 += ui * load(at(y, t - 2));
-                }
-                u2 = u1;
-                u1 = ui;
-            }
-            for (int i = 0; i < lanes; i++) {
-                double* gc = ln[i].gcoef[l][sec];
-                gc[0] += s0.a[i]; gc[1] += s1.a[i]; gc[2] += s2.a[i]; gc[3] -= t1.a[i]; gc[4] -= t2.a[i];
-            }
+            lite::Coefficients<V> gc{};
+            lite::sectionBackward(coefficients(l, sec), steps(w.s[l][sec]), steps(w.s[l][sec + 1]), steps(w.g), from, N, needInputGradient || sec > 0, gc);
+            for (int i = 0; i < lanes; i++)
+                for (int k = 0; k < 5; k++)
+                    ln[i].gcoef[l][sec][k] += gc[static_cast<size_t>(k)].a[i];
         }
     }
     LITEFIT_HOT void convBackward(int l) {
         V tp[kernelSize], gt[kernelSize], ga;
-        for (int j = 0; j < kernelSize; j++)
-            tp[j] = gather([&](int i) { return ln[i].taps[j]; });
-        const double gain = s.og[l] * s.bg[l];
-        for (int t = from; t < N; t++) {
-            const V gv = load(at(w.g, t));
-            ga += gv * load(at(w.d[l], t));
-            const V gf = gv * gain;
-            for (int j = std::max(0, kernelSize - 1 - t); j < kernelSize; j++)
-                gt[j] += gf * load(at(w.s[l][0], t - (kernelSize - 1) + j));
-        }
-        for (int t = from; t < N; t++) {  // ascending in place: the gradient at t only reads t and later
-            V a;
-            for (int j = std::max(0, t + (kernelSize - 1) - (N - 1)); j < kernelSize; j++)
-                a += tp[j] * load(at(w.g, t + (kernelSize - 1) - j));
-            store(at(w.g, t), a * gain);
-        }
+        newestFirst(tp);
+        lite::firBackward(tp, kernelSize, V{} + s.og[l] * s.bg[l], steps(w.s[l][0]), steps(w.g), from, N, gt, ga);
         for (int i = 0; i < lanes; i++) {
             ln[i].gog[l] += ga.a[i] * s.bg[l];
             ln[i].gbr[l] += ga.a[i] * s.og[l];
             for (int j = 0; j < kernelSize; j++)
-                ln[i].gtaps[j] += gt[j].a[i];
+                ln[i].gtaps[kernelSize - 1 - j] += gt[j].a[i];
         }
     }
     // the objective on the scored part, its gradient into w.g (zero over the lead-in); the pack's share of the loss
     LITEFIT_HOT double loss(const Batch& b, const Row* rows, const Target* tg, int R) {
         const int nch = b.chunks, lead = N - nch * chunk;
-        std::fill(w.g.begin(), w.g.begin() + static_cast<std::ptrdiff_t>(lead) * lanes, 0.0f);
+        std::fill_n(at(w.g, 0), static_cast<size_t>(lead) * lanes, 0.0f);
         double total = 0;
         const MelBank& mb = melBank();
         const int frames = w.mel.frames, bandFrames = w.bands.frames;
@@ -962,7 +873,7 @@ struct Pack {
             }
             for (int lane = 0; lane < lanes; lane++) {
                 for (int t = 0; t < chunk; t++)
-                    w.frame[static_cast<size_t>(t)] = w.out[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)];
+                    w.frame[static_cast<size_t>(t)] = at(w.out, o + t)[lane];
                 std::fill(w.gframe.begin(), w.gframe.end(), 0.0);
                 if (wide)
                     w.logMelOf(w.lanePower.data() + perLane * static_cast<size_t>(lane), w.lm.data());
@@ -1007,7 +918,7 @@ struct Pack {
                     w.bands.adjoint(w.bandPower.data(), w.gframe.data());
                 }
                 for (int t = 0; t < chunk; t++)
-                    w.g[static_cast<size_t>(o + t) * lanes + static_cast<size_t>(lane)] += static_cast<float>(w.gframe[static_cast<size_t>(t)]);
+                    at(w.g, o + t)[lane] += static_cast<float>(w.gframe[static_cast<size_t>(t)]);
             }
             if (wide)
                 w.mel.adjointLanes(w.laneGradient.data(), at(w.g, o));
@@ -1023,7 +934,7 @@ struct Pack {
             deriveLane(ln[i], s, pool.positions.data() + static_cast<size_t>(pieces[i]) * static_cast<size_t>(s.nk));
             const float* src = pool.input.data() + static_cast<size_t>(pieces[i]) * L + (L - static_cast<size_t>(N));
             for (int t = 0; t < N; t++)
-                w.x[static_cast<size_t>(t) * lanes + static_cast<size_t>(i)] = src[t];
+                at(w.x, t)[i] = src[t];
         }
         w.s[0][0] = w.x;
         addPhase(0, since);
@@ -1042,8 +953,8 @@ struct Pack {
         for (int i = 0; i < lanes; i++) {
             const float* y = scored(pool, *b, static_cast<size_t>(slot0 + i));
             for (int t = 0; t < b->chunks * chunk; t++) {
-                w.y[static_cast<size_t>(t) * lanes + static_cast<size_t>(i)] = y[t];
-                w.gate[static_cast<size_t>(t) * lanes + static_cast<size_t>(i)] = tg[i].gate[static_cast<size_t>(t)];
+                at(w.y, t)[i] = y[t];
+                at(w.gate, t)[i] = tg[i].gate[static_cast<size_t>(t)];
             }
         }
         addPhase(0, since);
@@ -1106,15 +1017,15 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
             for (int i = 0; i < 12 + m.tableN; i++)
                 acc.gp[l][i] += a.gp[l][i];
             for (int c = 0; at.kclip >= 0 && c < 3; c++) {
-                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.kci)] += a.gkc[l][c] * (1 - a.kcf);
-                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.kci + 1)] += a.gkc[l][c] * a.kcf;
+                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.clipKnot.at)] += a.gkc[l][c] * (1 - a.clipKnot.frac);
+                acc.g[static_cast<size_t>(at.kclip + c * maxCurve + a.clipKnot.at + 1)] += a.gkc[l][c] * a.clipKnot.frac;
             }
         }
     }
     for (int j = 0; j < s.nk; j++) {
         double* c = acc.g.data() + m.curve + j * m.curvePoints;
-        c[a.ki[j]] += gk[j] * (1 - a.kf[j]); c[a.ki[j] + 1] += gk[j] * a.kf[j];
-        c[a.kd[j]] -= gk[j] * (1 - a.kdf[j]); c[a.kd[j] + 1] -= gk[j] * a.kdf[j];
+        c[a.knot[j].at] += gk[j] * (1 - a.knot[j].frac); c[a.knot[j].at + 1] += gk[j] * a.knot[j].frac;
+        c[a.rest[j].at] -= gk[j] * (1 - a.rest[j].frac); c[a.rest[j].at + 1] -= gk[j] * a.rest[j].frac;
     }
 }
 
@@ -1419,7 +1330,7 @@ public:
             pack.run(pool, pieces.data() + first, nullptr, first, 0);
             for (int i = 0; i < lanes && first + i < P; i++)
                 for (int t = 0; t < samples; t++)
-                    out[static_cast<size_t>(first + i) * static_cast<size_t>(samples) + static_cast<size_t>(t)] = w.out[static_cast<size_t>(t) * lanes + static_cast<size_t>(i)];
+                    out[static_cast<size_t>(first + i) * static_cast<size_t>(samples) + static_cast<size_t>(t)] = at(w.out, t)[i];
         });
         return out;
     }
@@ -1670,7 +1581,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
         for (int sec = 0; mode == biquad && sec < sectionCount[static_cast<size_t>(l)]; sec++) {
             double c[5], unused[5][5];
             sectionCoefficients(sec, shelf, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
-            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[sec == 0 && shelf ? 1 : sectionKind[sec]] + "\", \"freq_hz\": " +
+            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[static_cast<int>(sectionShape(sec, shelf))] + "\", \"freq_hz\": " +
                 number(std::exp(std::log(sectionLo[sec]) + std::log(sectionTop(sec, shelf) / sectionLo[sec]) * sigmoid(th(at.freq + sec)))) +
                 ", \"gain_db\": " + number(bounded(th(at.gain + sec), -18, 18)) + ", \"q\": " + number(bounded(th(at.q + sec), .3, 4)) +
                 ", \"b0\": " + number(c[0]) + ", \"b1\": " + number(c[1]) + ", \"b2\": " + number(c[2]) + ", \"a1\": " + number(c[3]) +

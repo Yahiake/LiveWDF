@@ -127,19 +127,16 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
         if (!layer.fir && !layer.clip && !layer.biquad && !layer.rect)
             return false;
         const auto& gains = value["branch_gain"];
-        const auto& biases = value["branch_bias"];
         const auto& taps = value["fir_taps"];
-        if (!gains.isArray() || !biases.isArray() || !taps.isArray())
+        if (!gains.isArray() || !taps.isArray())
             return false;
         for (int branch = 0; branch < branches; ++branch) {
             if (static_cast<int>(gains.arrVal.size()) <= branch
-                || static_cast<int>(biases.arrVal.size()) <= branch
                 || static_cast<int>(taps.arrVal.size()) <= branch
                 || !taps[static_cast<size_t>(branch)].isArray()
                 || static_cast<int>(taps[static_cast<size_t>(branch)].arrVal.size()) < kernel)
                 return false;
             layer.branchGain[static_cast<size_t>(branch)] = number(gains[static_cast<size_t>(branch)], 0.f);
-            layer.branchBias[static_cast<size_t>(branch)] = number(biases[static_cast<size_t>(branch)], 0.f);
             // The fit's taps run oldest sample first (a causal conv1d), the history here newest first.
             for (int tap = 0; tap < kernel; ++tap)
                 layer.taps[static_cast<size_t>(branch)][static_cast<size_t>(tap)] =
@@ -191,7 +188,7 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
                 target.a2 = source["a2"].asDouble(0.);
                 auto& band = layer.bands[static_cast<size_t>(section)];
                 const auto type = source["type"].asString("");
-                band.type = type == "low_cut" ? Band::Type::lowCut : type == "low_shelf" ? Band::Type::lowShelf : Band::Type::peak;
+                band.type = type == "low_cut" ? lite::Shape::lowCut : type == "low_shelf" ? lite::Shape::lowShelf : lite::Shape::peak;
                 band.hz = source["freq_hz"].asDouble(1000.);
                 band.db = source["gain_db"].asDouble(0.);
                 band.q = source["q"].asDouble(.707);
