@@ -81,7 +81,7 @@ inline long long workCapPerStep() {
 namespace route {
 enum Route : unsigned {
     closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,
-    optical = 256, mixed = 512, lag = 1024, pentode = 2048, lamp = 4096, bipolar = 8192
+    optical = 256, mixed = 512, lag = 1024, lamp = 4096, bipolar = 8192
 };
 enum class Mode { accurate, fast, preview, previewLive };
 unsigned forMode(Mode mode);
