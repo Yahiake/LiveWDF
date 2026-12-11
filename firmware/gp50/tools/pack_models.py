@@ -381,7 +381,14 @@ def collapse_switch_lites(models, collection):
             rows.setdefault((c['doc'], c['section']), []).append(m)
     leads = []
     for (doc, _), rr in rows.items():
-        x = json.loads((TREE / doc).read_text())
+        path = TREE / doc
+        if not path.exists():
+            stem = Path(doc).stem.split(' - ', 1)[0]
+            matches = sorted(path.parent.glob(stem + '.livewdf'))
+            if len(matches) != 1:
+                raise FileNotFoundError(path)
+            path = matches[0]
+        x = json.loads(path.read_text())
         props = {}
         for c in x.get('components', []):
             if c.get('type') == 'switch_res':
