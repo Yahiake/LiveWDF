@@ -38,3 +38,11 @@ void lite_player_set_knob(lite_player* player, int knob, float position) {
 void lite_player_process(lite_player* player, float* samples, int frames) {
     player->process(samples, frames);
 }
+
+void lite_player_follow_rest(lite_player* player) {
+    player->followRest();
+}
+
+int lite_player_follow_layer(lite_player* player, int layer) {
+    return player->followLayer(layer);
+}
