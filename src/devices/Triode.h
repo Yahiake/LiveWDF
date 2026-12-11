@@ -202,6 +202,8 @@ struct TriodeDevice {
         {"kpg", "kPg", "A/V^2", 0.0, true, &Values::kPg, true},
         {"kp", "kP", "A/V", 0.0, true, &Values::kP, true},
     };
+    static inline const auto& cards = kQuadricTriodeTable;
+    static constexpr bool customCard = true;  // the picker offers Custom, whose part carries kp2/kpg/kp
     static std::optional<Model> card(std::string_view name) {
         const QuadricTriodeParams* p = quadricTriodeByName(std::string(name).c_str());
         return p ? std::optional<Model>(quadricTriode(*p)) : std::nullopt;

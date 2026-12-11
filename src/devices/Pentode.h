@@ -819,6 +819,7 @@ struct PentodeDevice {
     // A pentode is its card; it has no values a part overrides.
     using Values = Pentode;
     static constexpr std::array<Param<Values>, 0> params{};
+    static inline const auto& cards = kPentodeTable;
     static std::optional<Model> card(std::string_view name) {
         const Pentode* p = findPentodeByName(std::string(name));
         return p ? std::optional<Model>(*p) : std::nullopt;

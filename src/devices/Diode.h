@@ -733,6 +733,7 @@ struct DiodeDevice {
         static Model model(const Card& c, bool) { return c.model(); }
     };
 
+    static inline const auto& cards = kDiodeTable;
     static std::optional<Model> card(std::string_view name) noexcept {
         const DiodeEntry* e = findDiodeByName(name);
         return e ? std::optional<Model>(e->model()) : std::nullopt;

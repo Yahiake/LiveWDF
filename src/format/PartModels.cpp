@@ -1,10 +1,7 @@
 #include "format/PartModels.h"
 
-#include "devices/Bjt.h"
 #include "devices/Diode.h"
 #include "devices/OpAmp.h"
-#include "devices/Pentode.h"
-#include "devices/QuadricTriode.h"
 #include "format/DeviceParts.h"
 #include "format/Document.h"
 #include "format/ValueFormat.h"
@@ -42,38 +39,6 @@ std::vector<std::string> modelChoices(ChoiceKind kind) {
     std::vector<std::string> out;
 
     switch (kind) {
-        case ChoiceKind::DiodeModel:
-            for (int i = 0; i < wdf::kNumDiodes; ++i)
-                out.emplace_back(wdf::kDiodeTable[i].name);
-            break;
-
-        case ChoiceKind::TriodeModel:
-            for (int i = 0; i < wdf::kNumQuadricTriodes; ++i)
-                out.emplace_back(wdf::kQuadricTriodeTable[i].name);
-            out.emplace_back("Custom");
-            break;
-
-        case ChoiceKind::PentodeModel:
-            for (const auto& entry : wdf::kPentodeTable)
-                out.emplace_back(entry.name);
-            out.emplace_back("Custom");
-            break;
-
-        case ChoiceKind::JfetModel:
-            for (int i = 0; i < wdf::kNumJfets; ++i)
-                out.emplace_back(wdf::kJfetTable[i].name);
-            break;
-
-        case ChoiceKind::MosfetPreset:
-            for (const auto& preset : wdf::kMosfetPresets)
-                out.emplace_back(preset.name);
-            break;
-
-        case ChoiceKind::BjtModel:
-            for (int i = 0; i < wdf::kNumBjts; ++i)
-                out.emplace_back(wdf::kBjtTable[i].name);
-            break;
-
         case ChoiceKind::OpAmpModel:
             for (int i = 0; i < wdf::kNumOpAmpTypes; ++i)
                 out.emplace_back(wdf::kOpAmpTypeNames[i]);
@@ -100,6 +65,7 @@ std::vector<std::string> modelChoices(ChoiceKind kind) {
             out.emplace_back(sourceModeName(wdf::SourceMode::AC));
             break;
 
+        case ChoiceKind::Card:
         case ChoiceKind::None:
             break;
     }
@@ -124,32 +90,34 @@ ChoiceKind choiceKindFor(const std::string& type, const std::string& key) {
         return choice ? ChoiceKind::Polarity : ChoiceKind::None;
     }
 
-    if (key != "model" && key != "preset")
+    bool card = false;
+    wdf::Devices::visit(type, [&](auto d) { card = key == decltype(d)::cardKey; });
+    if (card)
+        return ChoiceKind::Card;
+
+    if (key != "model")
         return ChoiceKind::None;
-
-    if (key == "model" && (type == "transformer" || type == "transformer_ct"))
+    if (type == "transformer" || type == "transformer_ct")
         return ChoiceKind::TransformerModel;
-
-    if (type == "diode")
-        return ChoiceKind::DiodeModel;
-    if (type == "triode")
-        return ChoiceKind::TriodeModel;
-    if (type == "pentode")
-        return ChoiceKind::PentodeModel;
-    if (type == "jfet" && key == "model")
-        return ChoiceKind::JfetModel;
-    if (type == "mosfet" && key == "preset")
-        return ChoiceKind::MosfetPreset;
-    if (type == "bjt" && key == "model")
-        return ChoiceKind::BjtModel;
-    if (type == "opamp" && key == "model")
+    if (type == "opamp")
         return ChoiceKind::OpAmpModel;
 
     return ChoiceKind::None;
 }
 
 std::vector<std::string> propertyChoices(const std::string& type, const std::string& key) {
-    return modelChoices(choiceKindFor(type, key));
+    const ChoiceKind kind = choiceKindFor(type, key);
+    if (kind != ChoiceKind::Card)
+        return modelChoices(kind);
+    std::vector<std::string> out;
+    wdf::Devices::visit(type, [&](auto d) {
+        using D = decltype(d);
+        for (const auto& e : D::cards)
+            out.emplace_back(e.name);
+        if constexpr (requires { D::customCard; })
+            out.emplace_back("Custom");
+    });
+    return out;
 }
 
 // A zener card's IBV is its datasheet IZT and its BV sits IZT * RS below Vz, so

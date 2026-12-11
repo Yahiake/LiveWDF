@@ -538,6 +538,7 @@ struct BjtDevice {
         }
     };
 
+    static inline const auto& cards = kBjtTable;
     static std::optional<Model> card(std::string_view name) {
         const BjtEntry* e = findBjtByName(name);
         return e ? std::optional<Model>(e->model) : std::nullopt;

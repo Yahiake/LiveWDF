@@ -50,6 +50,7 @@ concept DeviceDefinition = requires(const typename D::Model& m, const typename D
     { D::defaultCard } -> std::convertible_to<std::string_view>;
     D::pins;
     D::params;
+    std::begin(D::cards)->name;
     { D::card(std::string_view{}) } -> std::same_as<std::optional<typename D::Model>>;
     { D::values(m) } -> std::same_as<typename D::Values>;
     { D::model(v, false) } -> std::same_as<typename D::Model>;

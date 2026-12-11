@@ -328,6 +328,7 @@ struct JfetDevice {
         }
     };
 
+    static inline const auto& cards = kJfetTable;
     static std::optional<Model> card(std::string_view name) noexcept {
         const JfetEntry* e = findJfetByName(name);
         return e ? std::optional<Model>(e->model) : std::nullopt;
