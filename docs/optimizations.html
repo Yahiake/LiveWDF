@@ -259,7 +259,7 @@
       </table></div>
 
       <h3>Loaded junctions</h3>
-      <p>Transistor and diode junctions, and op-amps that hit a hard rail, are each turned into one scalar law with the impedance they see folded in, and only the remaining coupling between them is solved jointly. A probe at load picks the op-amps that stay linear and the transistors whose base-emitter voltage barely moves; a second, hotter pass finds the op-amps that will rail and starts them clamped. An op-amp that rails during play swaps in a clamped plan built off the audio thread. A junction far into cutoff (below −12 thermal voltages, where the dropped term is under 6.2 ppm of its saturation current) has an exact identity row, so it is skipped in the factorisation and the matrix shrinks to the conducting junctions. Up to 128 ports are supported.</p>
+      <p>Transistor and diode junctions, and op-amps that hit a hard rail, are each turned into one scalar law with the impedance they see folded in, and only the remaining coupling between them is solved jointly. A probe at load picks the op-amps that stay linear; a second, hotter pass finds the op-amps that will rail and starts them clamped. An op-amp that rails during play swaps in a clamped plan built off the audio thread. A junction far into cutoff (below −12 thermal voltages, where the dropped term is under 6.2 ppm of its saturation current) has an exact identity row, so it is skipped in the factorisation and the matrix shrinks to the conducting junctions. Each junction law is read from a table and finished with one Newton step on the device law, and a sample is kept only when the device laws at its voltages agree within the 20 µV stop; otherwise the normal solver takes it. Up to 128 ports are supported.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Transistor and op-amp pedals. The cutoff-row skip helps circuits with many junctions sitting in cutoff, such as the Uni-Vibe.</td></tr>
         <tr><th scope="row">Time</th><td>Cutoff-row skip: Uni-Vibe p50 about 25 to 35% faster. The route itself is not measured on its own.</td></tr>
@@ -512,9 +512,6 @@
       <p>Some Preview routes still differ from Accurate more than they should. These are being fixed. Figures are differences against Accurate at the 20 µV stop on one take, past the first two seconds. The amp renders of that day still let the timed profile fallback run, so their figures mix in Lite and are left out until they are rendered again.</p>
       <div class="facts-wrap"><table class="facts">
         <thead><tr><th scope="col">Circuit</th><th scope="col">Against Accurate</th><th scope="col">Cause</th></tr></thead>
-        <tr><td>BD-2</td><td class="num">−42 dB peak, −51 dB RMS, bands within 0.02 dB</td><td>Loaded-junction laws</td></tr>
-        <tr><td>MT-2</td><td class="num">−35 dB peak, −44 dB RMS, bands within 0.03 dB</td><td>Loaded-junction laws</td></tr>
-        <tr><td>Guv'nor</td><td class="num">−27 dB peak, −38 dB RMS, bands within 0.1 dB</td><td>Loaded-junction laws</td></tr>
         <tr><td>Dyna Comp</td><td class="num">peak 21 dB over the signal, band difference up to 13 dB</td><td>A spike in Preview</td></tr>
         <tr><td>Peavey 5150, Twin Reverb</td><td>not yet measured cleanly</td><td>The Preview pentode law</td></tr>
         <tr><td>Silver Jubilee, Orange, LA-2A</td><td>not yet measured cleanly</td><td>Where the two-core cut falls</td></tr>
@@ -540,6 +537,7 @@
         <li><strong>A bracketed FET fallback</strong> behind the JFET and MOSFET closed forms. The 2026-12-10 path audit found it never fired on the 141 factory devices in Preview or Fast; a closed form that fails now hands the sample to the joint solve.</li>
         <li><strong>The compiled drive matrix</strong>, capacitor states and sources composed into one prepared matrix per node. Off, its 14 users nulled at −132 to −175 dB with no more CPU in the 2026-12-10 path audit; the packed rows do the same work.</li>
         <li><strong>Shared columns and the triode domain transfer</strong>: parallel parts solved as one summed current, and packed plate and grid rows for the triode domain choice. With either off all 10 renders of the 2026-12-10 path audit were bit-identical and CPU did not rise.</li>
+        <li><strong>Linearised buffer transistors</strong> in the loaded-junction route. A transistor whose base-emitter voltage barely moved played its tangent, and that left the Big Muff and DS-1A far off the exact solve, so every transistor keeps its junction law.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>
     </section>
