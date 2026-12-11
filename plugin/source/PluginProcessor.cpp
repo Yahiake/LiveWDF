@@ -80,15 +80,16 @@ struct AffineWorkerSlot {
 };
 
 void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, bool lag, bool allowOutputOnly, double peak, bool allowPad) {
-    work.left.build(input, work.affine, lag);
-    work.right.build(input, work.affine, lag);
+    const auto routes = wdf::route::forMode(fastLive ? wdf::route::Mode::fast : wdf::route::Mode::accurate) & (lag ? ~0u : ~unsigned{wdf::route::lag});
+    work.left.build(input, routes);
+    work.right.build(input, routes);
     if (fastLive)
         work.left.screenCircuitPlan(work.right, input, output);
     if (work.compilePreview)
         work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
-    else if (const auto routes = wdf::route::forMode(fastLive ? wdf::route::Mode::fast : wdf::route::Mode::accurate)) {
-        work.left.prepareRoutes(input, output, routes & ~wdf::route::lag);
-        work.right.prepareRoutes(input, output, routes & ~wdf::route::lag);
+    else {
+        work.left.prepareRoutes(input, output, routes);
+        work.right.prepareRoutes(input, output, routes);
     }
 }
 

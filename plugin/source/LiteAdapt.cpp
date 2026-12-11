@@ -2,11 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <span>
-#include <string_view>
 #include <utility>
 
 namespace livewdf {
@@ -33,17 +31,6 @@ double power(std::span<const float> spectrum, int bin) noexcept {
 }
 
 } // namespace
-
-LiteAdapt::Layers LiteAdapt::fromEnvironment() noexcept {
-    const char* value = std::getenv("LIVEWDF_ADAPT");
-    const std::string_view chosen = value != nullptr ? value : "";
-    return chosen == "off" ? Layers::none : chosen == "last" ? Layers::last : Layers::all;
-}
-
-int LiteAdapt::everyFromEnvironment() noexcept {
-    const char* value = std::getenv("LIVEWDF_ADAPT_EVERY");
-    return value != nullptr && std::atoi(value) > 0 ? std::atoi(value) : every;
-}
 
 LiteAdapt::LiteAdapt() {
     for (size_t n = 0; n < window; ++n)
@@ -251,7 +238,7 @@ void LiteAdapt::learn(const float* exact, int frames, bool alone) noexcept {
         exact_[static_cast<size_t>((first + i) & (ring - 1))] = exact[i];
     exactRun_ = alone ? std::min(exactRun_ + frames, ring) : 0;
     for (long long end = (first / block + 1) * block; first_ >= 0 && alone && end <= written_; end += block)
-        if (end / block % every_ == 0 && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= span) {
+        if (end / block % every == 0 && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= span) {
             pendingFrom_ = std::min(pendingFrom_, end);
             pendingTo_ = end;
         }
@@ -302,7 +289,7 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
 
 void LiteAdapt::run() noexcept {
     for (long long end = jobFrom_; end <= jobTo_; end += block)
-        if (end / block % every_ == 0)
+        if (end / block % every == 0)
             step(end);
 }
 
@@ -396,7 +383,7 @@ void LiteAdapt::step(long long end) noexcept {
     // Back towards the loaded profile too, so a move no window keeps up halves in about 30 s and a long session cannot wander off.
     constexpr double pull = 1.2e-4;
     for (size_t k = 0; k < static_cast<size_t>(count_); ++k) {
-        grad_[k] = raw_[k] - 1e-2 * grad_[k] / norm - every_ * pull * (raw_[k] - baseRaw_[k]);
+        grad_[k] = raw_[k] - 1e-2 * grad_[k] / norm - every * pull * (raw_[k] - baseRaw_[k]);
         if (!std::isfinite(valueAndSlope(params_[k], grad_[k]).first))
             return;
     }

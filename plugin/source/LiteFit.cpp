@@ -1679,7 +1679,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     const auto began = Clock::now();
     auto stageBegan = began;
     Setting plan = setting(kind);
-    r.curvePoints = plan.points ? plan.points : r.curvePoints;
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
     const auto report = [&](const char* stage, double units) {

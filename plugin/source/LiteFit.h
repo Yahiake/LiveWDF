@@ -56,14 +56,14 @@ struct Pool {
 // The direct fit's setting for a kind, LIVEWDF_LITE_DIRECT="pieces,iterations,adam[,pool,length,batch]" over it: L-BFGS pieces
 // and iterations, Adam steps, then the list both train on (the first of the kind's best pieces), the samples of each piece
 // used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage; a voice its iterations. Named items after the list
-// set the Lite's size: layers=biquad.clip.kfir and points= knob-curve points, sections=2.1 the first sections each biquad layer
+// set the Lite's size: layers=biquad.clip.kfir, sections=2.1 the first sections each biquad layer
 // plays (in order, the last count for the rest), taps= the newest FIR taps kept, table= segments of every clip's table,
 // curvature= its smoothness weight; named items alone keep the kind's list. Without layers= a kind's pool category (clean, crunch, ...) picks the fixed shape.
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
     std::vector<int> sections;
-    int points = 0, taps = 0, table = 8;
+    int taps = 0, table = 8;
     double curvature = 1e-2;
 };
 Setting setting(Kind kind);

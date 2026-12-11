@@ -90,9 +90,9 @@ public:
         return capped;
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
-    /// Where the amp's last block spent its time past the cutoff, ns; offCpu only with LIVEWDF_DIAG_CUTOFF. Read between callbacks.
+    /// Where the amp's last block spent its time past the cutoff, ns. Read between callbacks.
     struct PastCutoff {
-        long long solve = 0, standby = 0, handoff = 0, lite = 0, offCpu = 0, replay = 0, wake = 0;
+        long long solve = 0, standby = 0, handoff = 0, lite = 0, replay = 0, wake = 0;
         int handoffs = 0, backlog = 0, replayed = 0;
         std::chrono::steady_clock::time_point ampDone{};
     };
@@ -399,7 +399,7 @@ public:
     bool waitsForTails() const noexcept { return isNonRealtime() || !(host_ ? host_ : this)->timedFallback_; }
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
-    LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
+    LiteAdapt::Layers adaptLayers_ = LiteAdapt::Layers::all; // a test sets it before loading
     /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
     void setUnits(const wdf::Unit& left, const wdf::Unit& right);
     std::array<wdf::Unit, 2> units() const;
@@ -891,7 +891,7 @@ private:
         double volts;
         const std::vector<double>* nodes;
     };
-    struct StepSettings { int in, out; bool bipolar; double tolerance; };
+    struct StepSettings { int in, out; double tolerance; };
     OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
     void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                     const ControlStep& step, const decltype(potLog_)& log) noexcept;
@@ -921,6 +921,23 @@ private:
             secondEngine;
     };
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
+    // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
+    struct BlockSetup {
+        bool fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
+        float outputGain, wetMix, outputScale, dryMix;
+        double presetInput, inputScale, inputPower, solveTolerance;
+        int inIdx;
+        size_t cabledCount = 0;
+        std::array<std::pair<size_t, const float*>, kJacks> cabled{};
+        std::span<const wdf::MidiCv::Port> cvPorts;
+        std::unique_lock<std::mutex> lock;
+        juce::dsp::Oversampling<float>* activeOversampler;
+        juce::dsp::AudioBlock<float> block;
+        std::chrono::steady_clock::time_point solveStart;
+        BlockRoute route;
+    };
+    bool prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples, BlockSetup& setup);
+    double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
     void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
