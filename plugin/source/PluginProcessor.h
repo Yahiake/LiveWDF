@@ -18,6 +18,7 @@
 #include "ModulationLite.h"
 #include "SectionModel.h"
 #include "TremoloLite.h"
+#include "VoiceLite.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
@@ -869,6 +870,11 @@ private:
     std::vector<SwitchTarget> lfoSwitches_;
     std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
+    // A synth's voice Lite takes the modulation Lite's place: it plays the same MIDI CV as Full every block.
+    livewdf::voicelite::Voice voiceLite_;
+    bool voiceLoaded_ = false;
+    std::vector<double> voiceVolts_;
+    std::vector<float> voiceVelocity_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
     bool fullPaused_ = false, shadowStarted_ = false;

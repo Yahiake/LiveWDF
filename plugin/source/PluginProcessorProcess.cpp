@@ -716,9 +716,9 @@ LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juc
     // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
     r.profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
     r.lightOnly = r.profileOnly || preampLight_;
-    r.modulationLite = lfoEngine_ && liteRequested(liteSwitch_);
+    r.modulationLite = (lfoEngine_ || voiceLoaded_) && liteRequested(liteSwitch_);
     // While the Lite plays or fades, the one-core path plays both channels: one LFO drives each channel's own Lite and Full.
-    r.modulationPlays = lfoEngine_ && (r.modulationLite || modulationMix_ > 0.);
+    r.modulationPlays = (lfoEngine_ || voiceLoaded_) && (r.modulationLite || modulationMix_ > 0.);
     // A stage 1 still finishing from an earlier block keeps the right engine, so this block plays on one core.
     r.rightBusy = rightBusy_ && !rightWorker_.finished();
     // A linked stereo unit is one engine with both lanes in it: the one-engine path plays the right channel beside the left.
@@ -1079,6 +1079,20 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (playsCv || !takesMidi)
         heldMidiCount_ = 0;
     const auto cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
+    // The voice Lite plays every block from the CV Full reads, so a switch or a late block finds the same note.
+    const bool voicePlays = voiceLoaded_ && playsCv;
+    if (voicePlays) {
+        std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
+        for (const auto& port : cvPorts)
+            cv[static_cast<size_t>(port.kind)] = port.buffer.data();
+        const auto velocity = std::ranges::find(cvPorts, wdf::MidiCv::Kind::velocity, &wdf::MidiCv::Port::kind);
+        for (int i = 0; i < numSamples; ++i) // the Lite takes velocity as 0..1
+            voiceVelocity_[static_cast<size_t>(i)] = velocity == cvPorts.end() ? 1.f : velocity->buffer[static_cast<size_t>(i)] / static_cast<float>(velocity->volts);
+        cv[static_cast<size_t>(wdf::MidiCv::Kind::velocity)] = voiceVelocity_.data();
+        for (size_t g = 0; g < std::min(potGroupsInCircuit_.size(), static_cast<size_t>(potControlCount_)); ++g)
+            voiceLite_.setKnob(potGroupsInCircuit_[g].name, potControls_[g].position.getCurrentValue());
+        voiceLite_.process(cv.data(), voiceVolts_.data(), numSamples);
+    }
     const double presetInput = inputVoltsPerFullScale_.load(std::memory_order_relaxed);
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     const double inputScale = afterAmp_ ? afterAmpVolts_ : chainInput ? chainVolts : presetInput;
@@ -1309,6 +1323,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Set by the one-core path when stereo plays the modulation Lite: the right channel's samples, played in place.
     float* rightLite = nullptr;
     int rightAt = 0;
+    size_t voiceAt = 0;
     const auto solve = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) -> OutputSample {
         if (!route.modulationPlays || &engine != leftEngine_.get())
             return exact(engine, sources, sample, scale);
@@ -1332,8 +1347,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             for (auto* full : {&engine, right})
                 if (full != nullptr)
                     handBack(*full);
-        const double control = stepLfo();
-        const double lite = modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / presetInput, control);
+        const double control = lfoEngine_ ? stepLfo() : 0.;
+        const double lite = voiceLoaded_ ? (voicePlays ? voiceVolts_[voiceAt++] : 0.)
+            : modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / presetInput, control);
         if (right != nullptr) {
             float& out = rightLite[rightAt++];
             const double in = out;
@@ -1359,7 +1375,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Any live solve hands a late span to the profile, so no mode plays a late block; exports stay exact.
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
-    const bool modulationStandIn = lfoEngine_ && !route.modulationLite && modulationMix_ == 0.;
+    const bool modulationStandIn = (lfoEngine_ || voiceLoaded_) && !route.modulationLite && modulationMix_ == 0.;
     const bool standIn = preampStandIn_ || modulationStandIn;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
     const bool timed = (host_ ? host_ : this)->timedFallback_;
@@ -1419,7 +1435,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (!standIn)
             fallbackTap[s] = static_cast<float>((volts - fallbackTapDc_) * gainMakeup * tapScale);
         else if (modulationStandIn)
-            fallbackTap[s] = static_cast<float>(compensate(shadowVolts, gainMakeup)) * outputScale;
+            fallbackTap[s] = static_cast<float>(compensate(voicePlays ? voiceVolts_[static_cast<size_t>(s)] : shadowVolts, gainMakeup)) * outputScale;
         fallbackFlag[s] = rejected || missed ? 1.f : 0.f;
         if (tremolo_ && lastLeft.nodes)
             tremolo_->follow(s, *lastLeft.nodes);
@@ -1692,7 +1708,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (!route.processStereo && !pipelined && !route.lightOnly) {
         // The Lite stands in for the rest of a late block, so the exact circuit holds its state until the next one.
         const auto solveInTime = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
-            const bool shadow = fallback && modulationStandIn;
+            const bool shadow = fallback && modulationStandIn && lfoEngine_;
             if (shadow) {
                 // One LFO and one delay line: the shadow takes Full's line when it starts, reads Full's LFO while Full is in
                 // time, steps its own LFO from Full's state through a miss and hands both back, so neither the sweep nor the
@@ -1728,7 +1744,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 cutStep = unitSteps - 1;
             return result;
         };
-        rightLite = route.modulationPlays && wantStereo && rightEngine_ ? rightData : nullptr;
+        rightLite = route.modulationPlays && lfoEngine_ && wantStereo && rightEngine_ ? rightData : nullptr;
         maxAbsOut = runChannel(*leftEngine_, svLeft_, halfBandOversamplerL_, leftData, 0, numSamples, acSampleCounter_,
                                &lastLeft, [&](int, double& scale, double& gainMakeup) {
             advanceControls(true);

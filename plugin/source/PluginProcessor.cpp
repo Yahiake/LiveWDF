@@ -552,13 +552,13 @@ void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool lit
 // A Full slot's stand-in during a fallback is not its Lite, and an amp costs its Lite only with both sections on Lite.
 void LiveWDFPluginProcessor::storeLitePlaying() {
     costLite_.store(litePlaying(), std::memory_order_relaxed);
-    const bool amp = liteSwitch_ == liteSwitches[1];
+    const bool amp = liteSwitch_ == liteSwitches[1] && !voiceLoaded_;
     playingLite_.store(!amp ? int(litePlaying()) : int(powerAmpProfileActive_) | (preampLight_ ? 2 : 0), std::memory_order_relaxed);
 }
 
 bool LiveWDFPluginProcessor::litePlaying() const {
     return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || dynamicsWhole_ || dynamicsControl_ >= 0
-        || (eqLight_ && eqDerived_) || (lfoEngine_ && playsLite());
+        || (eqLight_ && eqDerived_) || ((lfoEngine_ || voiceLoaded_) && playsLite());
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
@@ -949,7 +949,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_)
+    const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_ && !voiceLoaded_)
         || attemptedPreampLite_ != preampLiteChoice();
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
@@ -1689,6 +1689,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     newDynamics->setKnob(knob, static_cast<float>(wdf::switchResPosition(*part)) / static_cast<float>(std::max(1, wdf::switchResThrowCount(*part) - 1)));
         newDynamics->prepare(dynamicsWhole ? sampleRate_ : effectiveFs);
     }
+    livewdf::voicelite::Voice newVoice;
+    const bool voice = fitted && lightSection->type == "voice" && factor == 1 && newVoice.load(lightJson, sampleRate_);
+    std::vector<double> voiceVolts(voice ? wdf::MidiCv::kMaxBlock : 0);
+    std::vector<float> voiceVelocity(voiceVolts.size());
     ModulationLite newModulation;
     BbdLite newBbd;
     const bool bbd = fitted && lightSection->type == "modulation" && factor == 1 && newBbd.load(lightJson, playbackDoc.toCircuit(), sampleRate_);
@@ -1930,6 +1934,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);
         std::swap(bbdRight_, bbdRight);
+        std::swap(voiceLite_, newVoice);
+        voiceLoaded_ = voice;
+        voiceVolts_.swap(voiceVolts);
+        voiceVelocity_.swap(voiceVelocity);
         tremolo_.swap(newTremolo);
         lfoEngine_.swap(newLfo);
         lfoSources_ = std::move(lfoSources);
@@ -1939,7 +1947,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoFullOut_ = lfoFullOut;
         lfoCaps_ = std::move(lfoCaps);
         lfoOpAmps_ = std::move(lfoOpAmps);
-        modulationMix_ = lfoEngine_ && attemptedPowerAmpProfile_ ? 1. : 0.;
+        modulationMix_ = (lfoEngine_ || voice) && attemptedPowerAmpProfile_ ? 1. : 0.;
         fullPaused_ = modulationMix_ > 0.;
         fullWarm_ = 0;
         const auto* tap = doc.preampTap();
