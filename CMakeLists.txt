@@ -175,7 +175,7 @@ if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
 endif()
 
 if(LIVEWDF_BUILD_GP50)
-    add_subdirectory(link)
+    add_subdirectory(firmware/gp50/link)
 endif()
 
 # --- Tests --------------------------------------------------------------------

@@ -485,8 +485,8 @@ def main():
     per64 = lambda name, d: measured['slots'][name] * 64 // SAMPLES if name in measured.get('slots', {}) else d
     host = out / 'lite_host'
     if not host.exists():
-        run('g++', '-std=c++20', '-O1', f'-I{TREE}/plugin/source', f'-I{TREE}/src', f'-I{TREE}/embedded',
-            TREE / 'firmware/gp50/tools/lite_host.cpp', TREE / 'embedded/lite_player.cpp', '-o', host)
+        run('g++', '-std=c++20', '-O1', f'-I{TREE}/plugin/source', f'-I{TREE}/src', f'-I{TREE}/firmware/gp50/embedded',
+            TREE / 'firmware/gp50/tools/lite_host.cpp', TREE / 'firmware/gp50/embedded/lite_player.cpp', '-o', host)
     table = {r.split(',')[0]: r.split(',') for r in COST_TABLE.read_text().splitlines()[1:]}
     profiles = TREE / 'schematics/power-profiles'
     refused = run(host, 'export', FS, out / 'blobs', *[profiles / f'{p}.json' for _, _, p in LITES])

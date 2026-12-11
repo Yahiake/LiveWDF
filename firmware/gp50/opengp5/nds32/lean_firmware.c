@@ -14,8 +14,8 @@
 #include "../../rig/lean_wet.c"
 #pragma GCC push_options
 #pragma GCC optimize ("O2")                /* the overflow Lites: -Os costs the player about a third more */
-#include "../../../embedded/lite_player.c"
-#include "../../../embedded/mod_player.h"
+#include "../../embedded/lite_player.c"
+#include "../../embedded/mod_player.h"
 #include "../../rig/lean_cab.h"
 #pragma GCC pop_options
 

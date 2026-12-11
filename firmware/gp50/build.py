@@ -30,7 +30,7 @@ def player_object(work, opengp5):
     tanf and expf: 1.5x the block from flash on the pedal), all of it GP5_CODE_RAM (the bench's image B)"""
     work.mkdir(parents=True, exist_ok=True)
     lib = Path(run('arm-none-eabi-gcc', *ARM, '-print-file-name=libc.a').strip())
-    run('arm-none-eabi-g++', *ARM, *PLAYER, '-c', TREE / 'embedded/lite_player.cpp', '-o', work / 'lp.o')
+    run('arm-none-eabi-g++', *ARM, *PLAYER, '-c', HERE / 'embedded/lite_player.cpp', '-o', work / 'lp.o')
     cflags = [f for f in __import__('runpy').run_path(str(opengp5 / 'platform/dsp/build.py'), run_name='lib')['CFLAGS']]
     run('arm-none-eabi-gcc', *cflags, '-c', opengp5 / 'platform/dsp/gp5_math.c', '-o', work / 'gm.o')
     run('arm-none-eabi-ar', 'x', lib, 'libc_a-memcpy.o', cwd=work)
@@ -75,7 +75,7 @@ def main():
         hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'
         sim.mkdir(exist_ok=True)
-        run('c++', *PLAYER, '-fPIC', '-O2', '-c', TREE / 'embedded/lite_player.cpp', '-o', sim / 'lite_player_host.o')
+        run('c++', *PLAYER, '-fPIC', '-O2', '-c', HERE / 'embedded/lite_player.cpp', '-o', sim / 'lite_player_host.o')
         env = dict(os.environ, GP5_DSP_OBJECTS=str(hot), GP50_USB_AUDIO='1',
                    SOURCE_DATE_EPOCH=os.environ.get('SOURCE_DATE_EPOCH', '1796770000'))
         if a.keep_elf:

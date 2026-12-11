@@ -203,7 +203,7 @@ def ctl_costs(opengp5, pack, models, block, measured, only=None):
     cc = [bin_ / 'nds32le-elf-gcc', '-std=gnu99', '-mcpu=d1088-spu', '-mext-dsp', '-mext-zol', '-mcmodel=medium', '-O2',
           '-fsingle-precision-constant', '-DCTL_BENCH_MAIN', f'-DGP5_BLOCK={block}u', f'-I{opengp5 / "platform/dsp"}',
           f'-I{opengp5 / "platform/nds32"}', '-include', 'gp5_math.h']
-    for src in (HERE / 'ctl_bench.c', TREE / 'embedded/lite_player.c', opengp5 / 'platform/dsp/gp5_math.c'):
+    for src in (HERE / 'ctl_bench.c', FW / 'embedded/lite_player.c', opengp5 / 'platform/dsp/gp5_math.c'):
         run(*cc, '-c', src, '-o', work / f'{src.stem}.o')
 
     def linked(path, name):                               # a file as an object: name .. name_end
@@ -280,7 +280,7 @@ def main():
         '-ffunction-sections', '-fdata-sections', *inc, f'-Wl,-T,{HERE / "rig_probe.ld"}', '-Wl,--gc-sections',
         '-Wl,-u,probe_init,-u,probe_command,-u,probe_block', HERE / 'rig_probe.c', plat / 'gp5_math.c', hot, '-lgcc', '-o', elf)
     so = out / 'rig_probe_host.so'
-    run('c++', *build.PLAYER, '-fPIC', '-O2', '-c', TREE / 'embedded/lite_player.cpp', '-o', out / 'lite_player_host.o')
+    run('c++', *build.PLAYER, '-fPIC', '-O2', '-c', FW / 'embedded/lite_player.cpp', '-o', out / 'lite_player_host.o')
     run('cc', '-std=gnu99', '-O2', '-fPIC', '-shared', '-DGP5_HOST', *inc, HERE / 'rig_probe.c', plat / 'gp5_math.c',
         out / 'lite_player_host.o', '-o', so)
     sizes = dict((n, int(s, 16)) for n, s in __import__('re').findall(r'^\s*\d+\s+(\.\S+)\s+([0-9a-f]+)', run('arm-none-eabi-objdump', '-h', elf), __import__('re').M))

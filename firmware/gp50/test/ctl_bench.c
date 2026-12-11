@@ -6,7 +6,7 @@
 #include <string.h>
 #include <nds32_intrinsic.h>
 #include <nds32_transform_math.h>
-#include "../../../embedded/lite_player.h"
+#include "../embedded/lite_player.h"
 
 #define CB_TAPS 1024
 #define CB_PART 64u                     /* cab: 4096 taps, uniform partitions of a 64-sample block (Wefers 2015) */

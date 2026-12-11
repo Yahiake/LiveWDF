@@ -1,5 +1,5 @@
 #include "lean_models.h"
-#include "../../../embedded/rig_budget.h"
+#include "../embedded/rig_budget.h"
 #include "../opengp5/lean_link.h"
 #include <math.h>
 #include <string.h>

@@ -6,13 +6,13 @@
  * work is bounded by the slots alone. Each slot's cycles are counted per block for the budget bars. */
 #include "../opengp5/lean_link.h"
 #include "../ui/lean_models.h"
-#include "../../../embedded/lite_player.h"
+#include "../embedded/lite_player.h"
 #ifndef GP5_HOST
 float lite_expf(float x);               /* the maths' copy in code RAM (build.py player_object): from flash a knob's powf took
                                            26k cycles of a block; the modulations' LFOs take it too (the DSP's flash is full) */
 #define expf lite_expf
 #endif
-#include "../../../embedded/mod_player.h"
+#include "../embedded/mod_player.h"
 #define LEAN_CAB_CODE GP5_CODE_RAM
 #define LEAN_CAB_FAST GP5_FAST
 #include "lean_cab.h"
