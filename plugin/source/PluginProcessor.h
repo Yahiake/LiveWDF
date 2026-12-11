@@ -970,7 +970,7 @@ private:
     // Solves the standby preamp from the block's input beside the main solve.
     BlockWorker standbyWorker_;
     static constexpr int PIPELINE_CHUNK = 16;
-    static constexpr bool kAmpTwoCores = true;
+    static constexpr bool kAmpTwoCores = false;
     std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail
     std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
