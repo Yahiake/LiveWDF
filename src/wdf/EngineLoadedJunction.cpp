@@ -382,7 +382,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             for (int n = 0, side = 0; n < 200 && fa < 0.0 && fb > 0.0; ++n) {
                 v = (a * fb - b * fa) / (fb - fa);
                 const double fv = h(v);
-                if (std::abs(fv) <= 1e-12 * (1.0 + std::abs(u)) || b - a <= 1e-15 * (1.0 + std::abs(v))) break;
+                if (std::abs(fv) <= 1e-15 * (1.0 + std::abs(u)) || b - a <= 1e-15 * (1.0 + std::abs(v))) break;
                 if (fv < 0.0) { a = v; fa = fv; if (side < 0) fb *= .5; side = -1; }
                 else { b = v; fb = fv; if (side > 0) fa *= .5; side = 1; }
             }
