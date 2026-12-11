@@ -102,7 +102,7 @@ static void ovf_knob(unsigned i, unsigned k, uint8_t v)
     if (ovf[i].mod) mod_player_set_knob(ovf[i].mod, (int)k, (float)v / 255.0f);
     else if (ovf[i].lite) lite_player_set_knob(ovf[i].lite, (int)k, (float)v / 255.0f);
     else if (ovf[i].engine == LEAN_ENGINE_CAB) ovf_cab_level = cab_level(ovf[i].knob[0]), cab_mix(&ovf_cab, ovf[i].knob);
-    else if (ovf[i].engine == LEAN_ENGINE_GATE) ovf_gate.at = gate_threshold(ovf[i].knob[0]);
+    else if (ovf[i].engine == LEAN_ENGINE_GATE) gate_knobs(&ovf_gate, ovf[i].knob[0], ovf[i].knob[1]);
 }
 
 /* the level the DSP's rig hands the cab: the last playing Lite's before it, as lean_rig.c's run.out_gain */
@@ -443,6 +443,14 @@ static void slot_of(lean_slot *d, unsigned m, unsigned on)  /* the model at its 
     d->on = (uint8_t)(m != LEAN_NO_MODEL && on);
 }
 
+/* a gate saved with one knob had the old law, -124..-64 dB of the plugin's scale: its threshold at about the same
+ * level on the NS-2's -72.5..-25 (within 2 dB), all but the top 36 steps on the lowest */
+static void old_gate(lean_slot *d)
+{
+    if (d->model < lean_model_count && lean_model_table[d->model].engine == LEAN_ENGINE_GATE)
+        d->knob[0] = d->knob[0] > 218u ? (uint8_t)((d->knob[0] - 218u) * 104u / 37u) : 0u;
+}
+
 static int load_v1(const stored_v1 *s, lean_patch *p)
 {
     const lean_old_pack *o = 0;
@@ -456,6 +464,7 @@ static int load_v1(const stored_v1 *s, lean_patch *p)
         slot_of(&p->slot[i], r ? r[0] : LEAN_NO_MODEL, s->slot[i].on);
         for (unsigned k = 0; r && r[0] != LEAN_NO_MODEL && k < LEAN_KNOBS; k++)
             if (r[1u + k] < LEAN_KNOBS) p->slot[i].knob[r[1u + k]] = s->slot[i].knob[k];
+        old_gate(&p->slot[i]);
     }
     for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
         lean_assign a = s->assign[w];
@@ -484,12 +493,13 @@ int lean_store_load(unsigned n, lean_patch *p)
     memcpy(p->order, b + 22, LEAN_SLOTS);
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         if (at + 6u > got) return 0;
-        unsigned m = model_of_id(b[at] | b[at + 1] << 8 | b[at + 2] << 16 | (uint32_t)b[at + 3] << 24), k = b[at + 5];
+        unsigned m = model_of_id(b[at] | b[at + 1] << 8 | b[at + 2] << 16 | (uint32_t)b[at + 3] << 24), k = b[at + 5], one = k == 1u;
         slot_of(&p->slot[i], m, b[at + 4]);
         for (at += 6u; k-- && at + 3u <= got; at += 3u) {
             unsigned q = knob_of(m, b[at] | b[at + 1] << 8);
             if (q < LEAN_KNOBS) p->slot[i].knob[q] = b[at + 2];
         }
+        if (one) old_gate(&p->slot[i]);
     }
     for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
         const uint8_t *a = b + 34 + 5u * w;
