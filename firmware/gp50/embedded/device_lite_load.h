@@ -186,6 +186,21 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                     band.knobOctaves[knob] = number(source["knob_octaves"][knob], 0.f);
                 }
                 layer.knobbed |= knobs > 0;
+                if (const auto& points = source["table"]; points.isArray()) {
+                    if constexpr (!Player::device)
+                        return false;
+                    auto& table = reinterpret_cast<LiteSpan<float, 5 * Player::maxCurvePoints>&>(band.knobOctaves);
+                    band.type = Band::Type::table;
+                    band.q = static_cast<float>(source["table_knob"].asInt(-1));
+                    if (band.q < 0.f || band.q >= static_cast<float>(next.knobCount_) || points.arrVal.size() < 2 || !next.size(table, 5 * points.arrVal.size()))
+                        return false;
+                    for (size_t point = 0; point < points.arrVal.size(); ++point) {
+                        for (size_t value = 0; value < 5; ++value)
+                            table[5 * point + value] = number(points[point][value], 0.f);
+                        table[5 * point] = static_cast<float>(std::tan(std::numbers::pi * std::min(static_cast<double>(table[5 * point]), .45 * rate) / rate));
+                    }
+                    layer.knobbed = true;
+                }
             }
         }
         layer.postClipLowLeak = number(value["post_clip_low_leak"], 0.f);

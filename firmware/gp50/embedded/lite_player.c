@@ -11,12 +11,13 @@ enum { KERNEL = 32, KNOBS = 12, KNOB_CONTROLS = 21, CONTROLS = 6, KFIR_KNOBS = 3
 
 typedef struct { int32_t offset; uint32_t count; } span;
 typedef float kernel_taps[KERNEL];
+typedef float table_point[5];
 #define AT(table, type) ((type*)((unsigned char*)&(table) + (table).offset))
 
 typedef struct { float a1, a2, a3, m0, m1, m2, ic1, ic2; } biquad;
 
 typedef struct {
-    int32_t type; /* peak, low cut, low shelf */
+    int32_t type; /* peak, low cut, low shelf, table */
     float hz, db, q, lowest, highest;
     span knobDb, knobOctaves;
     bool moves;
@@ -171,6 +172,21 @@ static void svf_process(biquad* sections, int count, float* restrict samples, in
 
 static void layer_follow(layer* l, const float* knobs, const float* positions)
 {
+    for (int index = 0; index < l->biquadCount; ++index) {
+        const band* b = AT(l->bands, band) + index;
+        if (b->type != 3)
+            continue;
+        const table_point* table = AT(b->knobOctaves, table_point);
+        const uint32_t points = b->knobOctaves.count / 5;
+        const float at = clampf(positions[(int)b->q], 0.f, 1.f) * (float)(points - 1);
+        uint32_t low = (uint32_t)at;
+        if (low > points - 2)
+            low = points - 2;
+        float v[5];
+        for (int i = 0; i < 5; ++i)
+            v[i] = table[low][i] + (table[low + 1][i] - table[low][i]) * (at - (float)low);
+        svf_set(AT(l->biquads, biquad) + index, v[0], v[1], v[3], v[3] * (v[2] - v[1]), v[4]);
+    }
     if (l->kfirKnobCount > 0) {
         float* mixed = AT(l->taps, float);
         memset(mixed, 0, KERNEL * sizeof *mixed);

@@ -12,11 +12,14 @@ slots per model, pack_models.py --costs). Needs unicorn (a venv), numpy, arm-non
 Lite on the control CPU in the Andes simulator (test/ctl_bench.c, the fork's fw-build toolchain): its worst instructions
 per block and the block of a knob move, into measured.json's "ctl"."""
 import argparse, ctypes, json, math, struct, subprocess, sys, zlib
-import capstone
 from pathlib import Path
 import numpy as np
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_BLOCK, UC_HOOK_MEM_READ
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
+try:                                                        # pack_models.py takes the host probe alone, without them
+    import capstone
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_BLOCK, UC_HOOK_MEM_READ
+    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
+except ImportError:
+    pass
 
 HERE = Path(__file__).resolve().parent
 FW = HERE.parent
@@ -162,6 +165,21 @@ class Host:
         return 0, [np.frombuffer(bytes(self.io[s]), np.int32).copy() for s in ('left', 'right')]
 
 
+def includes(opengp5):
+    plat = opengp5 / 'platform/dsp'
+    return [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE', '-DAUDIO_SPI1',
+            f'-DGP5_BLOCK={BLOCK}u', f'-DGP5_LINK_WORDS={(2 * BLOCK + 9) // 8 * 8}u']
+
+
+def host_probe(opengp5, out):
+    """rig_probe.c built for the computer at BLOCK: the DSP's rig and output stage, no control CPU (its delay and hall)"""
+    so = out / 'rig_probe_host.so'
+    run('c++', *build.PLAYER, '-fPIC', '-O2', '-c', FW / 'embedded/lite_player.cpp', '-o', out / 'lite_player_host.o')
+    run('cc', '-std=gnu99', '-O2', '-fPIC', '-shared', '-DGP5_HOST', *includes(opengp5), HERE / 'rig_probe.c',
+        opengp5 / 'platform/dsp/gp5_math.c', out / 'lite_player_host.o', '-o', so)
+    return Host(so)
+
+
 def play(target, frames, models, slots, knobs, signal, test=False, move=True, on=None):
     target.call('probe_init')
     target.worst_regions, target.slot_regions, target.cold = [0] * (len(REGIONS) + len(CLASSES)), [0] * (len(REGIONS) + len(CLASSES)), 0
@@ -259,7 +277,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     pack = out / 'pack'
     costs = out / 'measured.json'
-    run(sys.executable, FW / 'tools/pack_models.py', pack, '--block', a.block, '--costs', costs if costs.exists() else FW / 'tools/measured.json',
+    run(sys.executable, FW / 'tools/pack_models.py', pack, '--opengp5', a.opengp5, '--block', a.block, '--costs', costs if costs.exists() else FW / 'tools/measured.json',
         *[v for d in a.lites or [] for v in ('--lites', d)], *(['--all'] if a.all else []), *[v for d in a.mods or [] for v in ('--mods', d)])
     manifest = json.loads((pack / 'manifest.json').read_text())
     models = manifest['models']
@@ -273,18 +291,13 @@ def main():
     plat = a.opengp5 / 'platform/dsp'
     global BLOCK
     BLOCK = a.block
-    inc = [f'-I{plat}', f'-I{FW / "opengp5/dsp"}', f'-I{FW / "opengp5"}', '-DGP50_BOARD', '-DGP5_FIRMWARE', '-DAUDIO_SPI1',
-           f'-DGP5_BLOCK={BLOCK}u', f'-DGP5_LINK_WORDS={(2 * BLOCK + 9) // 8 * 8}u']
+    inc = includes(a.opengp5)
     elf = out / 'rig_probe.elf'
     run('arm-none-eabi-gcc', *build.ARM, '-O2', '-ffreestanding', '-fno-math-errno', '-nostdlib', '-nostartfiles',
         '-ffunction-sections', '-fdata-sections', *inc, f'-Wl,-T,{HERE / "rig_probe.ld"}', '-Wl,--gc-sections',
         '-Wl,-u,probe_init,-u,probe_command,-u,probe_block', HERE / 'rig_probe.c', plat / 'gp5_math.c', hot, '-lgcc', '-o', elf)
-    so = out / 'rig_probe_host.so'
-    run('c++', *build.PLAYER, '-fPIC', '-O2', '-c', FW / 'embedded/lite_player.cpp', '-o', out / 'lite_player_host.o')
-    run('cc', '-std=gnu99', '-O2', '-fPIC', '-shared', '-DGP5_HOST', *inc, HERE / 'rig_probe.c', plat / 'gp5_math.c',
-        out / 'lite_player_host.o', '-o', so)
     sizes = dict((n, int(s, 16)) for n, s in __import__('re').findall(r'^\s*\d+\s+(\.\S+)\s+([0-9a-f]+)', run('arm-none-eabi-objdump', '-h', elf), __import__('re').M))
-    m4, host = M4(elf), Host(so)
+    m4, host = M4(elf), host_probe(a.opengp5, out)
     x = np.fromfile(pack / 'di-44k1.f32', np.float32)[:int(a.seconds * 44100) // BLOCK * BLOCK]
     signal = np.clip(np.round(x.astype(np.float64) / (1.26 / 0.8706) * 2 ** 31), -2 ** 31, 2 ** 31 - 1).astype(np.int32)
     defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (11 - len(models[i]['knobs'])) if i is not None else [0] * 11
@@ -328,8 +341,6 @@ def main():
             result['models'].append(row)
         else:
             result['patches'].append(row)
-            if not a.test_signal:
-                measured.setdefault('patch_rms', {})[name] = row['rms_dbfs']
         print(json.dumps(row), flush=True)
     (out / ('rig_emu_test.json' if a.test_signal else 'rig_emu.json')).write_text(json.dumps(result, indent=1))
     if measured:

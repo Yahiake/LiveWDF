@@ -13,7 +13,8 @@
  *   Pick     PARA turn / push: choose, each priced by what it adds to the one bar of both processors; one that
  *            does not fit is refused with a message
  *   anywhere FS A / B: patch down / up, A + B short: tuner, A + B held 1 s: looper, DRUM: tap tempo (but above),
- *            SAVE: store the patch, EXIT: back to play
+ *            DRUM held: metronome, SAVE: store the patch, EXIT: back to play
+ *   Metro    L: tempo (the patch's), M: beats per bar, R: level; PARA push: start / stop, DRUM: tap tempo
  *   Looper   see lean_looper.h; PARA turn: patch down / up, L: record level, R: play level, A + B held: leave
  *   Tuner    any footswitch: leave, PARA push: mute / bypass */
 #ifndef LEAN_UI_H
@@ -35,6 +36,7 @@ void lean_ui_para_move(int detents);      /* turned while pushed: the device alo
 void lean_ui_para_click(void);
 void lean_ui_para_hold(void);
 void lean_ui_button(unsigned button, uint32_t ms);       /* pressed */
+void lean_ui_drum(int down, uint32_t ms);                /* the Drum button: a click as DRUM above, a hold the metronome */
 void lean_ui_global(int down, uint32_t ms);              /* the Global button: a click opens the global page, a hold the factory rigs */
 void lean_ui_expression(uint8_t value);
 void lean_ui_jack(unsigned line, int down);              /* a switch on the EXP/FS jack: 0 tip, 1 ring */
