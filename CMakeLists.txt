@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(LIVEWDF_BUILD_TESTS "Build LiveWDF tests" ON)
+option(LIVEWDF_BUILD_GP50 "Build GP-50 support and tests" OFF)
 
 # Shared warning options for LiveWDF targets (third_party is included as SYSTEM).
 add_library(livewdf_options INTERFACE)
@@ -221,3 +222,6 @@ if(LIVEWDF_BUILD_RENDER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/modules/JUCE/CMa
     add_subdirectory(tools/render)
 endif()
 
+if(LIVEWDF_BUILD_GP50)
+    add_subdirectory(firmware/gp50)
+endif()

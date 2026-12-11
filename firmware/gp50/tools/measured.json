@@ -1,0 +1,1571 @@
+{
+ "slots": {
+  "NS-2 (DSP)": 2948,
+  "Cry Baby GCB-95": 5690,
+  "Fuzz Face": 4446,
+  "Jordan Boss Tone V 3": 4441,
+  "MCI JH-400B Mic Pre": 3965,
+  "Mike Morin Pre Pre Pull 1": 7554,
+  "Orange Thunderverb 50w Ch 1": 6308,
+  "Sola Sound Tone Bender Pro Mk II": 4407,
+  "5150 Lead": 7456,
+  "DC30 Ch1": 3731,
+  "Dual Showman Brt 0": 4868,
+  "Laney GH100L Drive": 16074,
+  "Matchless DC30 Ch 1 Tone 3": 11002,
+  "Orange OR120 Graphic MkII Fac 2": 6208,
+  "Princeton": 6621,
+  "Super Reverb": 6590,
+  "Valvestate 8100 Boost Ch": 8136,
+  "Neve 1073": 4414,
+  "Neve 1073 Line Pre Line Sens 6": 3496,
+  "B-15N Portaflex PA": 6164,
+  "Dual Showman PA": 8075,
+  "Laney GH100L Drive PA": 8421,
+  "Orange OR120 Graphic MkII PA": 8781,
+  "SLO PA": 9351,
+  "Twin PA": 7392,
+  "1x12 AlnGold": 3250,
+  "1x12 Nighthk": 3250,
+  "2x12 1936": 3250,
+  "2x12 G12M": 3250,
+  "2x12 V30": 3511,
+  "4x12 1960A": 3250,
+  "4x12 DV-77": 3250,
+  "4x12 Green": 3511,
+  "8x10 SVT-E": 3250,
+  "Hiwatt Fane F25": 3509,
+  "Vox Blue": 3508,
+  "Aphex Aural Exciter Type B": 11111,
+  "Distortion+": 4409,
+  "Guv'nor": 7279,
+  "K-AD1 Azusa Driver": 4329,
+  "Micro Amp": 3813,
+  "Mosrite Fuzzrite Silicon": 5888,
+  "Peavey Decade": 4777,
+  "Thermionic-Culture-Vulture": 4670,
+  "AC15": 4415,
+  "Deluxe Reverb": 6170,
+  "ENGL E530 Lead Hi Gain": 16074,
+  "Major 1967 Jumped": 5271,
+  "Matchless DC30 Ch 1 Tone 4": 2682,
+  "Orange OR120 Graphic MkII Fac 3": 5440,
+  "Roland JC-120": 5540,
+  "Triple Rectifier": 7453,
+  "VT-40": 7011,
+  "Neve 1073 Line Pre Line Sens 0": 3517,
+  "Series 600": 10225,
+  "Bassman 5F6-A PA": 9643,
+  "ENGL E530 Lead Hi Gain PA": 7393,
+  "Major 1967 Jumped PA": 8420,
+  "Orange Rockerverb 50W Clean Ch PA": 11067,
+  "Sunn Model T PA": 7979,
+  "Valvestate 8100 Boost Ch PA": 6332,
+  "1x12 C12N": 3252,
+  "1x12 PRS V30": 3252,
+  "2x12 AC30 64": 3252,
+  "2x12 HB V30": 3252,
+  "4x10 JTM45": 3252,
+  "4x12 1960BV": 3252,
+  "4x12 DV77 2": 3252,
+  "4x12 JCM900": 3252,
+  "Bassman C12NA": 3513,
+  "Mesa Recto V30": 3513,
+  "Delay": 28,
+  "BD-2 Blues Driver": 4104,
+  "DOD 250": 4413,
+  "HM-2 Heavy Metal": 4773,
+  "K-MD1 Mio Driver": 4870,
+  "Mike Morin Pre": 6375,
+  "MSA Pedal Steel Fuzz": 4399,
+  "Rangemaster": 5801,
+  "UMI Buzz Tone & Vol Expander": 4971,
+  "AC30 Top Boost": 6858,
+  "Diezel VH4 Ch 3": 6694,
+  "EVH 5150 III 100S Stealth Ch 3": 10880,
+  "Mark IIC+ Lead": 7014,
+  "Matchless DC30 Ch 1 Tone 5": 3343,
+  "Orange OR120 Graphic MkII Fac 4": 5655,
+  "SLO-100": 8290,
+  "Triple Rectifier Red 1": 8051,
+  "VT-40 Sens 0": 7133,
+  "Neve 1073 Line Pre Line Sens 1": 3496,
+  "2555 Silver Jubilee Lead PA": 9486,
+  "Champ PA": 6962,
+  "EVH 5150 III 100S Stealth Ch 3 PA": 9348,
+  "Mark IIC+ Lead PA": 7686,
+  "Orange Rockerverb 50w PA": 7455,
+  "Super Reverb PA": 7873,
+  "VT-40 PA": 8436,
+  "1x12 Deluxe": 3497,
+  "1x12 Sev80": 3250,
+  "2x12 AC30S1": 3250,
+  "2x12 JetCity": 3250,
+  "4x10 PowerHs": 3250,
+  "4x12 1960BV3": 3250,
+  "4x12 ENGL": 3250,
+  "4x12 MesaTrd": 3250,
+  "Champ G8C": 3507,
+  "Orange PPC412": 3497,
+  "Hall": 30,
+  "Big Muff": 6518,
+  "DS-1": 5844,
+  "Ibanez TS_808": 7060,
+  "K-YD1 Yui Driver": 6183,
+  "Mike Morin Pre Brt 1": 7038,
+  "MT-2 Metal Zone": 7383,
+  "RAT": 6438,
+  "UMI Buzz Tone & Vol Expander Buzz 1": 3976,
+  "B-15N Portaflex": 6226,
+  "Dual Rectifier": 6442,
+  "Hiwatt DR103": 6468,
+  "Matchless DC30": 6559,
+  "Orange OR100": 6807,
+  "Orange OR120 Graphic MkII Fac 5": 7318,
+  "Sunn Model T": 13912,
+  "Tweed Deluxe": 6616,
+  "VT-40 Sens 2": 6684,
+  "Neve 1073 Line Pre Line Sens 3": 3517,
+  "5150 PA": 8440,
+  "Deluxe Reverb PA": 8808,
+  "Hiwatt DR103 PA": 7204,
+  "Matchless DC30 Mstr Bypass 1 PA": 6553,
+  "Plexi PA": 8883,
+  "Triple Rectifier PA": 12203,
+  "1x10 Princet": 3252,
+  "1x12 E112": 3252,
+  "1x12 SilvBell": 3252,
+  "2x12 Creambk": 3252,
+  "2x12 Orange": 3252,
+  "4x10 Super": 3252,
+  "4x12 1960TV": 3252,
+  "4x12 ENGL Ann": 3252,
+  "4x12 Redback": 3252,
+  "Engl V30": 3511,
+  "Princeton P10R": 3496,
+  "Bluesbreaker": 4605,
+  "DS-2 Turbo Dist": 7706,
+  "Jordan Boss Tone V 1": 4209,
+  "Klon": 4413,
+  "Mike Morin Pre Gain Pull 1": 5793,
+  "Nobels ODR-1 Natural Drive": 4104,
+  "Roger Mayer Octavia Transistor": 6357,
+  "ZVEX Fuzz Factory": 4446,
+  "Bassman 5F6-A": 6842,
+  "Dual Rectifier Red 1": 7804,
+  "JCM800": 6638,
+  "Matchless DC30 Ch 1 Tone 1": 3359,
+  "Orange OR120 Graphic MkII": 5385,
+  "Orange Rockerverb 50w": 7379,
+  "Sunn Model T Input 0": 4691,
+  "Twin Reverb": 7657,
+  "VT-40 Ultra High 1": 7133,
+  "Neve 1073 Line Pre Line Sens 4": 3496,
+  "AC15 PA": 9705,
+  "Diezel VH4 Ch 3 PA": 11205,
+  "JCM800 PA": 8329,
+  "Matchless DC30 PA": 6663,
+  "Princeton PA": 7870,
+  "Triple Rectifier Red 1 PA": 13747,
+  "1x12 A12Q": 3250,
+  "1x12 G12Q": 3250,
+  "1x12 Swamp": 3250,
+  "2x12 ENGL V30": 3250,
+  "2x12 Souza": 3250,
+  "4x10 SVT": 3250,
+  "4x12 Blackbk": 3250,
+  "4x12 G12H55": 3250,
+  "4x12 Spider": 3250,
+  "Evh G12": 3508,
+  "Roland JC77": 3496,
+  "Colorsound Power Boost 18V": 4413,
+  "DS-2 Turbo Dist Turbo I II 1": 4447,
+  "Jordan Boss Tone V 2": 5369,
+  "Maestro FZ-1 Fuzz-Tone 1962": 6356,
+  "Mike Morin Pre Low 1": 6397,
+  "Orange Thunderverb 50w": 6415,
+  "SD-1": 4626,
+  "2555 Silver Jubilee Lead": 6971,
+  "Champ 5F1": 3713,
+  "Dual Showman": 6841,
+  "JTM45": 6842,
+  "Matchless DC30 Ch 1 Tone 2": 3302,
+  "Orange OR120 Graphic MkII Fac 1": 4222,
+  "Plexi 1959": 6636,
+  "Sunn Model T Input 2": 3474,
+  "Twin Reverb Brt 0": 7338,
+  "API 312": 3775,
+  "Neve 1073 Line Pre Line Sens 5": 3517,
+  "AC30 Top Boost PA": 8473,
+  "Dual Rectifier PA": 10128,
+  "JTM45 PA": 8932,
+  "Orange OR100 PA": 8812,
+  "Roland JC-120 PA": 10908,
+  "Tweed Dlx PA": 8810,
+  "1x12 AlnCrm": 3252,
+  "1x12 HT60": 3252,
+  "1x12 V-Type": 3252,
+  "2x12 EVM12L": 3252,
+  "2x12 Twin": 3252,
+  "4x12 1960 73": 3252,
+  "4x12 Diezel": 3252,
+  "4x12 G12T75": 3252,
+  "8x10 Bass": 3495,
+  "G12T75 212": 3252,
+  "Twin Oxford": 3512,
+  "Decimator": 6613,
+  "NS-2": 7475,
+  "1176LN": 12885,
+  "Cali76": 12054,
+  "CS-3": 12991,
+  "Dyna Comp": 7917,
+  "O Squeezer": 7349,
+  "BF-2": 13824,
+  "E Mistress": 16336,
+  "M234 Chorus": 21321,
+  "Small Clone": 11668,
+  "TR-2": 4410,
+  "Memory Man": 20653,
+  "API 2500": 11843,
+  "Compex": 11351,
+  "dbx 160": 12128,
+  "LA-2A": 17507,
+  "SSL Bus": 11693,
+  "CE-2": 17150,
+  "Leslie": 3537,
+  "Phase 90": 7804,
+  "Small Stone": 15923,
+  "Uni-Vibe": 25283,
+  "Carbon Copy": 23245,
+  "DM-2": 15563,
+  "API 550A Proportional-Q Circuit Model": 8512,
+  "API 560 Graphic EQ Gyrator Model": 6006,
+  "GE-7 Equalizer": 4836,
+  "GML 8200 Series II Circuit Model": 14008,
+  "Harrison 32-Series 3232 Ch EQ": 4836,
+  "Helios Type 69 Musicland EQ": 2298,
+  "Maag EQ4-500 Parallel Circuit Model": 9882,
+  "Manley Massive Passive Standard Circuit Model": 3948,
+  "Neve 1081 Gold Label Equalizer": 2714,
+  "PQ-4 Parametric EQ": 10613,
+  "Pultec EQP-1A Program Equalizer": 10468,
+  "Pultec MEQ-5 Mid-Range Equalizer": 3060,
+  "Sontec MES-432C-9 Circuit Model": 6006,
+  "SSL 4000 E Black EQ": 6006,
+  "Trident A-Range 1038 Four-Band EQ ED3001": 10105,
+  "Trident Series 80B Four-Band EQ S800": 4440
+ },
+ "ctl": {
+  "Cry Baby GCB-95": [
+   9183,
+   9523
+  ],
+  "API 312": [
+   6393,
+   6733
+  ],
+  "BD-2 Blues Driver": [
+   6673,
+   7255
+  ],
+  "Bluesbreaker": [
+   7834,
+   8416
+  ],
+  "Colorsound Power Boost 18V": [
+   6639,
+   7223
+  ],
+  "DOD 250": [
+   6505,
+   6966
+  ],
+  "Ibanez TS_808": [
+   12629,
+   13248
+  ],
+  "K-AD1 Azusa Driver": [
+   7066,
+   7769
+  ],
+  "K-MD1 Mio Driver": [
+   8285,
+   8985
+  ],
+  "K-YD1 Yui Driver": [
+   11273,
+   11978
+  ],
+  "Klon": [
+   6673,
+   7255
+  ],
+  "MCI JH-400B Mic Pre": [
+   6595,
+   7056
+  ],
+  "Micro Amp": [
+   6427,
+   6769
+  ],
+  "Neve 1073": [
+   5797,
+   6137
+  ],
+  "Neve 1073 Line Pre Line Sens 0": [
+   5797,
+   6137
+  ],
+  "Neve 1073 Line Pre Line Sens 1": [
+   5797,
+   6137
+  ],
+  "Neve 1073 Line Pre Line Sens 3": [
+   5797,
+   6137
+  ],
+  "Neve 1073 Line Pre Line Sens 4": [
+   5797,
+   6137
+  ],
+  "Neve 1073 Line Pre Line Sens 5": [
+   5797,
+   6137
+  ],
+  "Neve 1073 Line Pre Line Sens 6": [
+   5797,
+   6137
+  ],
+  "Nobels ODR-1 Natural Drive": [
+   6673,
+   7255
+  ],
+  "Rangemaster": [
+   8943,
+   9285
+  ],
+  "SD-1": [
+   7834,
+   8416
+  ],
+  "Big Muff": [
+   11210,
+   11792
+  ],
+  "Distortion+": [
+   6507,
+   6970
+  ],
+  "DS-1": [
+   10083,
+   10665
+  ],
+  "DS-2 Turbo Dist": [
+   13776,
+   14481
+  ],
+  "DS-2 Turbo Dist Turbo I II 1": [
+   7346,
+   8049
+  ],
+  "Fuzz Face": [
+   6507,
+   6968
+  ],
+  "Guv'nor": [
+   13671,
+   14495
+  ],
+  "HM-2 Heavy Metal": [
+   7933,
+   8633
+  ],
+  "Jordan Boss Tone V 1": [
+   7202,
+   7663
+  ],
+  "Jordan Boss Tone V 2": [
+   9956,
+   10417
+  ],
+  "Jordan Boss Tone V 3": [
+   7794,
+   8255
+  ],
+  "Maestro FZ-1 Fuzz-Tone 1962": [
+   24730,
+   25185
+  ],
+  "Mosrite Fuzzrite Silicon": [
+   9540,
+   10001
+  ],
+  "MSA Pedal Steel Fuzz": [
+   7620,
+   8081
+  ],
+  "MT-2 Metal Zone": [
+   13713,
+   14655
+  ],
+  "RAT": [
+   11366,
+   11950
+  ],
+  "Roger Mayer Octavia Transistor": [
+   24724,
+   25185
+  ],
+  "Sola Sound Tone Bender Pro Mk II": [
+   6505,
+   6966
+  ],
+  "Thermionic-Culture-Vulture": [
+   6937,
+   8245
+  ],
+  "UMI Buzz Tone & Vol Expander": [
+   8707,
+   9289
+  ],
+  "UMI Buzz Tone & Vol Expander Buzz 1": [
+   6515,
+   7099
+  ],
+  "ZVEX Fuzz Factory": [
+   7045,
+   7869
+  ],
+  "2555 Silver Jubilee Lead": [
+   12182,
+   13127
+  ],
+  "5150 Lead": [
+   13064,
+   13885
+  ],
+  "AC15": [
+   8671,
+   9011
+  ],
+  "AC30 Top Boost": [
+   12985,
+   13727
+  ],
+  "B-15N Portaflex": [
+   11203,
+   11787
+  ],
+  "Bassman 5F6-A": [
+   13784,
+   15173
+  ],
+  "Champ 5F1": [
+   6163,
+   6503
+  ],
+  "DC30 Ch1": [
+   9976,
+   10318
+  ],
+  "Deluxe Reverb": [
+   12872,
+   13456
+  ],
+  "Diezel VH4 Ch 3": [
+   11936,
+   13029
+  ],
+  "Dual Rectifier": [
+   13314,
+   14617
+  ],
+  "Dual Rectifier Red 1": [
+   13166,
+   14597
+  ],
+  "Dual Showman": [
+   12490,
+   13074
+  ],
+  "Dual Showman Brt 0": [
+   11865,
+   12444
+  ],
+  "ENGL E530 Lead Hi Gain": [
+   25599,
+   26679
+  ],
+  "EVH 5150 III 100S Stealth Ch 3": [
+   23079,
+   23905
+  ],
+  "Hiwatt DR103": [
+   13748,
+   15599
+  ],
+  "JCM800": [
+   12008,
+   12832
+  ],
+  "JTM45": [
+   13064,
+   13888
+  ],
+  "Laney GH100L Drive": [
+   25610,
+   26555
+  ],
+  "Major 1967 Jumped": [
+   6996,
+   9449
+  ],
+  "Mark IIC+ Lead": [
+   13290,
+   14356
+  ],
+  "Matchless DC30": [
+   11898,
+   12482
+  ],
+  "Matchless DC30 Ch 1 Tone 1": [
+   10936,
+   11276
+  ],
+  "Matchless DC30 Ch 1 Tone 2": [
+   10936,
+   11276
+  ],
+  "Matchless DC30 Ch 1 Tone 3": [
+   20925,
+   21265
+  ],
+  "Matchless DC30 Ch 1 Tone 4": [
+   10938,
+   11278
+  ],
+  "Matchless DC30 Ch 1 Tone 5": [
+   9280,
+   9620
+  ],
+  "Mike Morin Pre": [
+   9890,
+   11316
+  ],
+  "Mike Morin Pre Brt 1": [
+   11116,
+   12545
+  ],
+  "Mike Morin Pre Gain Pull 1": [
+   8522,
+   9951
+  ],
+  "Mike Morin Pre Low 1": [
+   9893,
+   11319
+  ],
+  "Mike Morin Pre Pre Pull 1": [
+   12413,
+   13839
+  ],
+  "Orange OR100": [
+   12490,
+   13072
+  ],
+  "Orange OR120 Graphic MkII": [
+   13432,
+   14012
+  ],
+  "Orange OR120 Graphic MkII Fac 1": [
+   11169,
+   11751
+  ],
+  "Orange OR120 Graphic MkII Fac 2": [
+   11169,
+   11749
+  ],
+  "Orange OR120 Graphic MkII Fac 3": [
+   12838,
+   13422
+  ],
+  "Orange OR120 Graphic MkII Fac 4": [
+   13537,
+   14119
+  ],
+  "Orange OR120 Graphic MkII Fac 5": [
+   13537,
+   14117
+  ],
+  "Orange Rockerverb 50w": [
+   13656,
+   14480
+  ],
+  "Orange Thunderverb 50w": [
+   10658,
+   11605
+  ],
+  "Orange Thunderverb 50w Ch 1": [
+   11080,
+   11783
+  ],
+  "Peavey Decade": [
+   9119,
+   10101
+  ],
+  "Plexi 1959": [
+   12007,
+   12831
+  ],
+  "Princeton": [
+   11863,
+   12445
+  ],
+  "Roland JC-120": [
+   8724,
+   9427
+  ],
+  "SLO-100": [
+   15448,
+   16681
+  ],
+  "Sunn Model T": [
+   25542,
+   26481
+  ],
+  "Sunn Model T Input 0": [
+   12749,
+   13694
+  ],
+  "Sunn Model T Input 2": [
+   12451,
+   13396
+  ],
+  "Super Reverb": [
+   12299,
+   13125
+  ],
+  "Triple Rectifier": [
+   13761,
+   14698
+  ],
+  "Triple Rectifier Red 1": [
+   14434,
+   15487
+  ],
+  "Tweed Deluxe": [
+   11677,
+   12256
+  ],
+  "Twin Reverb": [
+   14208,
+   14911
+  ],
+  "Twin Reverb Brt 0": [
+   13509,
+   14211
+  ],
+  "Valvestate 8100 Boost Ch": [
+   14545,
+   15611
+  ],
+  "VT-40": [
+   12951,
+   13656
+  ],
+  "VT-40 Sens 0": [
+   12951,
+   13656
+  ],
+  "VT-40 Sens 2": [
+   11972,
+   12675
+  ],
+  "VT-40 Ultra High 1": [
+   12951,
+   13656
+  ],
+  "Aphex Aural Exciter Type B": [
+   14944,
+   15647
+  ],
+  "Series 600": [
+   12488,
+   14038
+  ],
+  "2555 Silver Jubilee Lead PA": [
+   10510,
+   12232
+  ],
+  "5150 PA": [
+   9730,
+   11639
+  ],
+  "AC15 PA": [
+   11762,
+   14145
+  ],
+  "AC30 Top Boost PA": [
+   9851,
+   11569
+  ],
+  "B-15N Portaflex PA": [
+   8573,
+   8792
+  ],
+  "Bassman 5F6-A PA": [
+   11709,
+   14084
+  ],
+  "Champ PA": [
+   9757,
+   9976
+  ],
+  "Deluxe Reverb PA": [
+   10322,
+   10536
+  ],
+  "Diezel VH4 Ch 3 PA": [
+   14069,
+   18408
+  ],
+  "Dual Rectifier PA": [
+   12329,
+   13725
+  ],
+  "Dual Showman PA": [
+   9138,
+   9352
+  ],
+  "ENGL E530 Lead Hi Gain PA": [
+   9880,
+   10223
+  ],
+  "EVH 5150 III 100S Stealth Ch 3 PA": [
+   11102,
+   13369
+  ],
+  "Hiwatt DR103 PA": [
+   11129,
+   12890
+  ],
+  "JCM800 PA": [
+   9826,
+   10888
+  ],
+  "JTM45 PA": [
+   10537,
+   11938
+  ],
+  "Laney GH100L Drive PA": [
+   9824,
+   10886
+  ],
+  "Major 1967 Jumped PA": [
+   9798,
+   12828
+  ],
+  "Mark IIC+ Lead PA": [
+   8576,
+   9704
+  ],
+  "Matchless DC30 Mstr Bypass 1 PA": [
+   9141,
+   10264
+  ],
+  "Matchless DC30 PA": [
+   10378,
+   10842
+  ],
+  "Orange OR100 PA": [
+   11536,
+   11881
+  ],
+  "Orange OR120 Graphic MkII PA": [
+   10944,
+   11287
+  ],
+  "Orange Rockerverb 50W Clean Ch PA": [
+   15069,
+   15288
+  ],
+  "Orange Rockerverb 50w PA": [
+   8573,
+   8792
+  ],
+  "Plexi PA": [
+   10484,
+   12856
+  ],
+  "Princeton PA": [
+   9138,
+   9352
+  ],
+  "Roland JC-120 PA": [
+   13431,
+   13645
+  ],
+  "SLO PA": [
+   11104,
+   12500
+  ],
+  "Sunn Model T PA": [
+   10443,
+   12164
+  ],
+  "Super Reverb PA": [
+   9138,
+   9352
+  ],
+  "Triple Rectifier PA": [
+   15397,
+   18762
+  ],
+  "Triple Rectifier Red 1 PA": [
+   15333,
+   19339
+  ],
+  "Tweed Dlx PA": [
+   10324,
+   10538
+  ],
+  "Twin PA": [
+   9138,
+   9352
+  ],
+  "Valvestate 8100 Boost Ch PA": [
+   9138,
+   9352
+  ],
+  "VT-40 PA": [
+   9730,
+   9944
+  ],
+  "Decimator": [
+   6383,
+   6359
+  ],
+  "NS-2": [
+   7007,
+   6697
+  ],
+  "1176LN": [
+   7989,
+   8003
+  ],
+  "API 2500": [
+   7094,
+   7079
+  ],
+  "Cali76": [
+   7196,
+   7024
+  ],
+  "Compex": [
+   6739,
+   6869
+  ],
+  "CS-3": [
+   8487,
+   8310
+  ],
+  "dbx 160": [
+   7702,
+   7826
+  ],
+  "Dyna Comp": [
+   8381,
+   8239
+  ],
+  "LA-2A": [
+   8907,
+   8982
+  ],
+  "O Squeezer": [
+   7955,
+   7917
+  ],
+  "SSL Bus": [
+   7066,
+   7164
+  ],
+  "BF-2": [
+   10708,
+   10769
+  ],
+  "CE-2": [
+   8242,
+   8341
+  ],
+  "E Mistress": [
+   11887,
+   12044
+  ],
+  "Leslie": [
+   4378,
+   4498
+  ],
+  "M234 Chorus": [
+   14534,
+   14666
+  ],
+  "Phase 90": [
+   10594,
+   10718
+  ],
+  "Small Clone": [
+   9153,
+   9201
+  ],
+  "Small Stone": [
+   10927,
+   11032
+  ],
+  "TR-2": [
+   4065,
+   4118
+  ],
+  "Uni-Vibe": [
+   8920,
+   9012
+  ],
+  "Carbon Copy": [
+   24050,
+   24815
+  ],
+  "DM-2": [
+   16675,
+   16858
+  ],
+  "Memory Man": [
+   22070,
+   22535
+  ],
+  "NS-2 (DSP)": [
+   943,
+   1040
+  ],
+  "4x12 Green": [
+   4257,
+   4594
+  ],
+  "Roland JC77": [
+   4257,
+   4594
+  ],
+  "1x10 Princet": [
+   4257,
+   4594
+  ],
+  "1x12 A12Q": [
+   4257,
+   4594
+  ],
+  "1x12 AlnCrm": [
+   4257,
+   4594
+  ],
+  "1x12 AlnGold": [
+   4257,
+   4594
+  ],
+  "1x12 C12N": [
+   4257,
+   4594
+  ],
+  "1x12 Deluxe": [
+   4257,
+   4594
+  ],
+  "1x12 E112": [
+   4257,
+   4594
+  ],
+  "1x12 G12Q": [
+   4257,
+   4594
+  ],
+  "1x12 HT60": [
+   4257,
+   4594
+  ],
+  "1x12 Nighthk": [
+   4257,
+   4594
+  ],
+  "1x12 PRS V30": [
+   4257,
+   4594
+  ],
+  "1x12 Sev80": [
+   4257,
+   4594
+  ],
+  "1x12 SilvBell": [
+   4257,
+   4594
+  ],
+  "1x12 Swamp": [
+   4257,
+   4594
+  ],
+  "1x12 V-Type": [
+   4257,
+   4594
+  ],
+  "2x12 1936": [
+   4257,
+   4594
+  ],
+  "2x12 AC30 64": [
+   4257,
+   4594
+  ],
+  "2x12 AC30S1": [
+   4257,
+   4594
+  ],
+  "2x12 Creambk": [
+   4257,
+   4594
+  ],
+  "2x12 ENGL V30": [
+   4257,
+   4594
+  ],
+  "2x12 EVM12L": [
+   4257,
+   4594
+  ],
+  "2x12 G12M": [
+   4257,
+   4594
+  ],
+  "2x12 HB V30": [
+   4257,
+   4594
+  ],
+  "2x12 JetCity": [
+   4257,
+   4594
+  ],
+  "2x12 Orange": [
+   4257,
+   4594
+  ],
+  "2x12 Souza": [
+   4257,
+   4594
+  ],
+  "2x12 Twin": [
+   4257,
+   4594
+  ],
+  "2x12 V30": [
+   4257,
+   4594
+  ],
+  "4x10 JTM45": [
+   4257,
+   4594
+  ],
+  "4x10 PowerHs": [
+   4257,
+   4594
+  ],
+  "4x10 Super": [
+   4257,
+   4594
+  ],
+  "4x10 SVT": [
+   4257,
+   4594
+  ],
+  "4x12 1960 73": [
+   4257,
+   4594
+  ],
+  "4x12 1960A": [
+   4257,
+   4594
+  ],
+  "4x12 1960BV": [
+   4257,
+   4594
+  ],
+  "4x12 1960BV3": [
+   4257,
+   4594
+  ],
+  "4x12 1960TV": [
+   4257,
+   4594
+  ],
+  "4x12 Blackbk": [
+   4257,
+   4594
+  ],
+  "4x12 Diezel": [
+   4257,
+   4594
+  ],
+  "4x12 DV-77": [
+   4257,
+   4594
+  ],
+  "4x12 DV77 2": [
+   4257,
+   4594
+  ],
+  "4x12 ENGL": [
+   4257,
+   4594
+  ],
+  "4x12 ENGL Ann": [
+   4257,
+   4594
+  ],
+  "4x12 G12H55": [
+   4257,
+   4594
+  ],
+  "4x12 G12T75": [
+   4257,
+   4594
+  ],
+  "4x12 JCM900": [
+   4257,
+   4594
+  ],
+  "4x12 MesaTrd": [
+   4257,
+   4594
+  ],
+  "4x12 Redback": [
+   4257,
+   4594
+  ],
+  "4x12 Spider": [
+   4257,
+   4594
+  ],
+  "8x10 Bass": [
+   4257,
+   4594
+  ],
+  "8x10 SVT-E": [
+   4257,
+   4594
+  ],
+  "Bassman C12NA": [
+   4257,
+   4594
+  ],
+  "Champ G8C": [
+   4257,
+   4594
+  ],
+  "Engl V30": [
+   4257,
+   4594
+  ],
+  "Evh G12": [
+   4257,
+   4594
+  ],
+  "G12T75 212": [
+   4257,
+   4594
+  ],
+  "Hiwatt Fane F25": [
+   4257,
+   4594
+  ],
+  "Mesa Recto V30": [
+   4257,
+   4594
+  ],
+  "Orange PPC412": [
+   4257,
+   4594
+  ],
+  "Princeton P10R": [
+   4257,
+   4594
+  ],
+  "Twin Oxford": [
+   4257,
+   4594
+  ],
+  "Vox Blue": [
+   4257,
+   4594
+  ]
+ },
+ "ctl_block": 32,
+ "blobs": {
+  "Cry Baby GCB-95": 1108422468,
+  "Fuzz Face": 1014563971,
+  "Jordan Boss Tone V 3": 3426103139,
+  "MCI JH-400B Mic Pre": 1391117544,
+  "Mike Morin Pre Pre Pull 1": 1308148580,
+  "Orange Thunderverb 50w Ch 1": 4150546843,
+  "Sola Sound Tone Bender Pro Mk II": 4277625832,
+  "5150 Lead": 1932243607,
+  "DC30 Ch1": 1980123837,
+  "Dual Showman Brt 0": 658577961,
+  "Laney GH100L Drive": 431711028,
+  "Matchless DC30 Ch 1 Tone 3": 2531945895,
+  "Orange OR120 Graphic MkII Fac 2": 2744182203,
+  "Princeton": 3284312919,
+  "Super Reverb": 2757585623,
+  "Valvestate 8100 Boost Ch": 3949329743,
+  "Neve 1073": 1659249565,
+  "Neve 1073 Line Pre Line Sens 6": 1691859205,
+  "B-15N Portaflex PA": 3834872948,
+  "Dual Showman PA": 1152868653,
+  "Laney GH100L Drive PA": 2277762074,
+  "Orange OR120 Graphic MkII PA": 189531975,
+  "SLO PA": 3674126265,
+  "Twin PA": 4084609863,
+  "1x12 AlnGold": 4052915008,
+  "1x12 Nighthk": 1476337871,
+  "2x12 1936": 3822598521,
+  "2x12 G12M": 545572837,
+  "2x12 V30": 1069125644,
+  "4x12 1960A": 810546943,
+  "4x12 DV-77": 3410327683,
+  "4x12 Green": 3105617433,
+  "8x10 SVT-E": 2728717477,
+  "Hiwatt Fane F25": 341124298,
+  "Vox Blue": 2113849920,
+  "Aphex Aural Exciter Type B": 1336354306,
+  "Distortion+": 276790846,
+  "Guv'nor": 1180949048,
+  "K-AD1 Azusa Driver": 994084531,
+  "Micro Amp": 3381334283,
+  "Mosrite Fuzzrite Silicon": 3953097239,
+  "Peavey Decade": 3277312415,
+  "Thermionic-Culture-Vulture": 3653671509,
+  "AC15": 3629676745,
+  "Deluxe Reverb": 929380775,
+  "ENGL E530 Lead Hi Gain": 2846692144,
+  "Major 1967 Jumped": 1940091925,
+  "Matchless DC30 Ch 1 Tone 4": 3735114829,
+  "Orange OR120 Graphic MkII Fac 3": 156662643,
+  "Roland JC-120": 4229898286,
+  "Triple Rectifier": 3253646119,
+  "VT-40": 107333761,
+  "Neve 1073 Line Pre Line Sens 0": 4059836992,
+  "Series 600": 4273470757,
+  "Bassman 5F6-A PA": 571194274,
+  "ENGL E530 Lead Hi Gain PA": 4053282385,
+  "Major 1967 Jumped PA": 3832611375,
+  "Orange Rockerverb 50W Clean Ch PA": 146593313,
+  "Sunn Model T PA": 1049547605,
+  "Valvestate 8100 Boost Ch PA": 2415608123,
+  "1x12 C12N": 2001776830,
+  "1x12 PRS V30": 857551173,
+  "2x12 AC30 64": 1028738712,
+  "2x12 HB V30": 2669784209,
+  "4x10 JTM45": 2410023086,
+  "4x12 1960BV": 2943502023,
+  "4x12 DV77 2": 2841330800,
+  "4x12 JCM900": 2166066040,
+  "Bassman C12NA": 865632594,
+  "Mesa Recto V30": 1161831807,
+  "BD-2 Blues Driver": 3537128238,
+  "DOD 250": 2409613467,
+  "HM-2 Heavy Metal": 4184732167,
+  "K-MD1 Mio Driver": 1758850539,
+  "Mike Morin Pre": 2546660900,
+  "MSA Pedal Steel Fuzz": 546855530,
+  "Rangemaster": 2015347443,
+  "UMI Buzz Tone & Vol Expander": 2226357636,
+  "AC30 Top Boost": 1320967321,
+  "Diezel VH4 Ch 3": 1931423361,
+  "EVH 5150 III 100S Stealth Ch 3": 2277644018,
+  "Mark IIC+ Lead": 683010886,
+  "Matchless DC30 Ch 1 Tone 5": 592442141,
+  "Orange OR120 Graphic MkII Fac 4": 255822058,
+  "SLO-100": 4291661002,
+  "Triple Rectifier Red 1": 3795063482,
+  "VT-40 Sens 0": 217325840,
+  "Neve 1073 Line Pre Line Sens 1": 3159736171,
+  "2555 Silver Jubilee Lead PA": 210750556,
+  "Champ PA": 3729251187,
+  "EVH 5150 III 100S Stealth Ch 3 PA": 1248549756,
+  "Mark IIC+ Lead PA": 3732914159,
+  "Orange Rockerverb 50w PA": 1236180839,
+  "Super Reverb PA": 2900432825,
+  "VT-40 PA": 1283528187,
+  "1x12 Deluxe": 2152359533,
+  "1x12 Sev80": 1731251960,
+  "2x12 AC30S1": 3392940098,
+  "2x12 JetCity": 4127013709,
+  "4x10 PowerHs": 2069222245,
+  "4x12 1960BV3": 3374606986,
+  "4x12 ENGL": 1485426776,
+  "4x12 MesaTrd": 2816702480,
+  "Champ G8C": 1946396588,
+  "Orange PPC412": 3440635269,
+  "Big Muff": 1078486189,
+  "DS-1": 2985351895,
+  "Ibanez TS_808": 3308867987,
+  "K-YD1 Yui Driver": 2891408402,
+  "Mike Morin Pre Brt 1": 3530100355,
+  "MT-2 Metal Zone": 1802131030,
+  "RAT": 4032876314,
+  "UMI Buzz Tone & Vol Expander Buzz 1": 1384908994,
+  "B-15N Portaflex": 1367593775,
+  "Dual Rectifier": 1030748289,
+  "Hiwatt DR103": 2497423196,
+  "Matchless DC30": 2330696121,
+  "Orange OR100": 1639490545,
+  "Orange OR120 Graphic MkII Fac 5": 1912909419,
+  "Sunn Model T": 2576101810,
+  "Tweed Deluxe": 3348012707,
+  "VT-40 Sens 2": 1882855040,
+  "Neve 1073 Line Pre Line Sens 3": 2763705771,
+  "5150 PA": 936859626,
+  "Deluxe Reverb PA": 2455042008,
+  "Hiwatt DR103 PA": 2570055183,
+  "Matchless DC30 Mstr Bypass 1 PA": 844900649,
+  "Plexi PA": 308514131,
+  "Triple Rectifier PA": 4171291542,
+  "1x10 Princet": 3268433831,
+  "1x12 E112": 720463360,
+  "1x12 SilvBell": 4034682436,
+  "2x12 Creambk": 3306224131,
+  "2x12 Orange": 758035305,
+  "4x10 Super": 166798163,
+  "4x12 1960TV": 139125015,
+  "4x12 ENGL Ann": 3467326585,
+  "4x12 Redback": 4120447201,
+  "Engl V30": 224768141,
+  "Princeton P10R": 2955707992,
+  "Bluesbreaker": 2487339212,
+  "DS-2 Turbo Dist": 3527740339,
+  "Jordan Boss Tone V 1": 3734202632,
+  "Klon": 1416444334,
+  "Mike Morin Pre Gain Pull 1": 2590395366,
+  "Nobels ODR-1 Natural Drive": 2626800753,
+  "Roger Mayer Octavia Transistor": 66166212,
+  "ZVEX Fuzz Factory": 979469386,
+  "Bassman 5F6-A": 981415132,
+  "Dual Rectifier Red 1": 4043972198,
+  "JCM800": 3263764093,
+  "Matchless DC30 Ch 1 Tone 1": 2674713767,
+  "Orange OR120 Graphic MkII": 4282654898,
+  "Orange Rockerverb 50w": 296675926,
+  "Sunn Model T Input 0": 3875534390,
+  "Twin Reverb": 2985738402,
+  "VT-40 Ultra High 1": 2633071501,
+  "Neve 1073 Line Pre Line Sens 4": 3701568077,
+  "AC15 PA": 4149916414,
+  "Diezel VH4 Ch 3 PA": 485449883,
+  "JCM800 PA": 3026779768,
+  "Matchless DC30 PA": 1754534851,
+  "Princeton PA": 1300617573,
+  "Triple Rectifier Red 1 PA": 4229470013,
+  "1x12 A12Q": 2931181298,
+  "1x12 G12Q": 3868910585,
+  "1x12 Swamp": 4208346541,
+  "2x12 ENGL V30": 2245748199,
+  "2x12 Souza": 1133319927,
+  "4x10 SVT": 4091300765,
+  "4x12 Blackbk": 3586835943,
+  "4x12 G12H55": 2895028080,
+  "4x12 Spider": 2291991605,
+  "Evh G12": 1885037364,
+  "Roland JC77": 1384763109,
+  "Colorsound Power Boost 18V": 2338419472,
+  "DS-2 Turbo Dist Turbo I II 1": 2543890628,
+  "Jordan Boss Tone V 2": 4233979473,
+  "Maestro FZ-1 Fuzz-Tone 1962": 110063325,
+  "Mike Morin Pre Low 1": 2334388308,
+  "Orange Thunderverb 50w": 257053018,
+  "SD-1": 1929106152,
+  "2555 Silver Jubilee Lead": 2015879341,
+  "Champ 5F1": 2881869501,
+  "Dual Showman": 3815565204,
+  "JTM45": 935622153,
+  "Matchless DC30 Ch 1 Tone 2": 655565876,
+  "Orange OR120 Graphic MkII Fac 1": 2038036349,
+  "Plexi 1959": 2560230835,
+  "Sunn Model T Input 2": 1627905446,
+  "Twin Reverb Brt 0": 1108892688,
+  "API 312": 3904107501,
+  "Neve 1073 Line Pre Line Sens 5": 3535203193,
+  "AC30 Top Boost PA": 1837676889,
+  "Dual Rectifier PA": 3329168346,
+  "JTM45 PA": 1718448059,
+  "Orange OR100 PA": 3575928198,
+  "Roland JC-120 PA": 1606368342,
+  "Tweed Dlx PA": 12502840,
+  "1x12 AlnCrm": 1471607098,
+  "1x12 HT60": 689003686,
+  "1x12 V-Type": 2934633687,
+  "2x12 EVM12L": 917443883,
+  "2x12 Twin": 1851626400,
+  "4x12 1960 73": 4027915259,
+  "4x12 Diezel": 2158849534,
+  "4x12 G12T75": 863836024,
+  "8x10 Bass": 2035515834,
+  "G12T75 212": 736747730,
+  "Twin Oxford": 311339352,
+  "Decimator": 430764111,
+  "NS-2": 1504869113,
+  "1176LN": 1631878913,
+  "Cali76": 1873751471,
+  "CS-3": 2116276061,
+  "Dyna Comp": 1649701527,
+  "O Squeezer": 257872811,
+  "BF-2": 2776762271,
+  "E Mistress": 812465012,
+  "M234 Chorus": 935292144,
+  "Small Clone": 2262558628,
+  "TR-2": 614579377,
+  "Memory Man": 693226111,
+  "API 2500": 59475562,
+  "Compex": 4033652278,
+  "dbx 160": 3871574434,
+  "LA-2A": 4065158897,
+  "SSL Bus": 2485167482,
+  "CE-2": 3234314848,
+  "Leslie": 3708130080,
+  "Phase 90": 1740895559,
+  "Small Stone": 2582073910,
+  "Uni-Vibe": 838011573,
+  "Carbon Copy": 1964315754,
+  "DM-2": 575167312,
+  "API 550A Proportional-Q Circuit Model": 759137631,
+  "API 560 Graphic EQ Gyrator Model": 2203020342,
+  "GE-7 Equalizer": 3606551034,
+  "GML 8200 Series II Circuit Model": 2297102214,
+  "Harrison 32-Series 3232 Ch EQ": 392494855,
+  "Helios Type 69 Musicland EQ": 1439761076,
+  "Maag EQ4-500 Parallel Circuit Model": 667721526,
+  "Manley Massive Passive Standard Circuit Model": 1834098422,
+  "Neve 1081 Gold Label Equalizer": 3430184240,
+  "PQ-4 Parametric EQ": 949304500,
+  "Pultec EQP-1A Program Equalizer": 459039405,
+  "Pultec MEQ-5 Mid-Range Equalizer": 777175727,
+  "Sontec MES-432C-9 Circuit Model": 4032070509,
+  "SSL 4000 E Black EQ": 3010371780,
+  "Trident A-Range 1038 Four-Band EQ ED3001": 1636336181,
+  "Trident Series 80B Four-Band EQ S800": 2534821825
+ },
+ "block": 32,
+ "pedal": [
+  "1x12 Deluxe",
+  "2x12 V30",
+  "4x12 Green",
+  "5150 Lead",
+  "5150 PA",
+  "8x10 Bass",
+  "AC15",
+  "AC15 PA",
+  "AC30 Top Boost",
+  "AC30 Top Boost PA",
+  "BF-2",
+  "Bassman 5F6-A",
+  "Bassman 5F6-A PA",
+  "Bassman C12NA",
+  "Big Muff",
+  "CE-2",
+  "Champ 5F1",
+  "Champ G8C",
+  "Champ PA",
+  "Colorsound Power Boost 18V",
+  "Cry Baby GCB-95",
+  "DOD 250",
+  "DS-1",
+  "DS-2 Turbo Dist",
+  "Delay",
+  "Deluxe Reverb",
+  "Deluxe Reverb PA",
+  "Diezel VH4 Ch 3",
+  "Diezel VH4 Ch 3 PA",
+  "Distortion+",
+  "Dual Rectifier",
+  "Dual Rectifier PA",
+  "Dual Showman",
+  "Dual Showman PA",
+  "Dyna Comp",
+  "E Mistress",
+  "ENGL E530 Lead Hi Gain",
+  "ENGL E530 Lead Hi Gain PA",
+  "EVH 5150 III 100S Stealth Ch 3",
+  "EVH 5150 III 100S Stealth Ch 3 PA",
+  "Engl V30",
+  "Evh G12",
+  "Fuzz Face",
+  "Guv'nor",
+  "HM-2 Heavy Metal",
+  "Hall",
+  "Hiwatt DR103",
+  "Hiwatt DR103 PA",
+  "Hiwatt Fane F25",
+  "Ibanez TS_808",
+  "JCM800",
+  "JCM800 PA",
+  "JTM45",
+  "JTM45 PA",
+  "Klon",
+  "Laney GH100L Drive",
+  "Laney GH100L Drive PA",
+  "Leslie",
+  "Maestro FZ-1 Fuzz-Tone 1962",
+  "Major 1967 Jumped",
+  "Major 1967 Jumped PA",
+  "Mark IIC+ Lead",
+  "Mark IIC+ Lead PA",
+  "Mesa Recto V30",
+  "Mosrite Fuzzrite Silicon",
+  "Neve 1073",
+  "NS-2 (DSP)",
+  "O Squeezer",
+  "Orange OR100",
+  "Orange OR100 PA",
+  "Orange PPC412",
+  "Orange Rockerverb 50w",
+  "Orange Rockerverb 50w PA",
+  "Peavey Decade",
+  "Phase 90",
+  "Plexi 1959",
+  "Plexi PA",
+  "Princeton",
+  "Princeton P10R",
+  "Princeton PA",
+  "RAT",
+  "Rangemaster",
+  "Roger Mayer Octavia Transistor",
+  "Roland JC-120",
+  "Roland JC-120 PA",
+  "Roland JC77",
+  "SLO PA",
+  "SLO-100",
+  "Small Clone",
+  "Small Stone",
+  "Sola Sound Tone Bender Pro Mk II",
+  "Super Reverb",
+  "Super Reverb PA",
+  "Triple Rectifier",
+  "Triple Rectifier PA",
+  "Tweed Deluxe",
+  "Tweed Dlx PA",
+  "Twin Oxford",
+  "Twin PA",
+  "Twin Reverb",
+  "Uni-Vibe",
+  "VT-40",
+  "VT-40 PA",
+  "Vox Blue",
+  "ZVEX Fuzz Factory"
+ ],
+ "ctl_wet": [
+  7104,
+  2435,
+  1141
+ ]
+}

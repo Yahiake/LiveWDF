@@ -2,6 +2,9 @@
 #include "Calibration.h"
 #include "FactorySchematics.h"
 #include "Fonts.h"
+#if LIVEWDF_GP50
+#include "LinkDevice.h"
+#endif
 #include "RigPresets.h"
 #include "format/Calibrate.h"
 #include "format/PortImpedance.h"
@@ -762,6 +765,28 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         settingsBtn_.triggerClick();
         juce::Timer::callAfterDelay(5000, [] { juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); });
     }
+#if LIVEWDF_GP50
+    // Tests open the link sheet in a given state: "<target>;<seconds> pick <slot> <model>;<seconds> send;<seconds> turn <unit> <knob> <0..1>".
+    if (const char* link = std::getenv("LIVEWDF_OPEN_LINK"); link != nullptr && chain::rig) {
+        const auto steps = juce::StringArray::fromTokens(link, ";", "");
+        juce::Timer::callAfterDelay(1500, [this, target = steps[0]] {
+            showLinkDevice();
+            if (target.isNotEmpty())
+                link_->connect(target);
+        });
+        for (int i = 1; i < steps.size(); ++i)
+            juce::Timer::callAfterDelay(1500 + juce::roundToInt(steps[i].upToFirstOccurrenceOf(" ", false, false).getFloatValue() * 1000),
+                                        [this, words = juce::StringArray::fromTokens(steps[i], false)] {
+                if (words[1] == "pick")
+                    link_->pick(words[2].getIntValue(), words[3].getIntValue());
+                if (words[1] == "send")
+                    link_->sendRig();
+                if (words[1] == "turn")
+                    if (auto* knob = processor_.slot(words[2].getIntValue()).knobParameters().getParameter(processor_.slot(words[2].getIntValue()).potParameterId(words[3].getIntValue())))
+                        knob->setValueNotifyingHost(words[4].getFloatValue());
+            });
+    }
+#endif
     if (!circuit().hasCircuit())
         showFactoryBrowser();
 }
@@ -1190,11 +1215,21 @@ void LiveWDFPluginEditor::showSettings() {
                 if (safe != nullptr)
                     editor::AboutDialog::show(safe, editor::AboutDialog::Mode::Plugin);
             };
+#if LIVEWDF_GP50
+            linkDevice.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
+                if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+                    box->dismiss();
+                if (safe != nullptr)
+                    safe->showLinkDevice();
+            };
+            if (chain::rig)
+                addAndMakeVisible(linkDevice);
+#endif
             for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 4 + audio.isVisible() + static_cast<int>(lite.size())
+            const int rows = 4 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
                            + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
@@ -1223,6 +1258,8 @@ void LiveWDFPluginEditor::showSettings() {
             recalibrate.setBounds(area.removeFromTop(Ui::globalButton));
             if (audio.isVisible())
                 audio.setBounds(next());
+            if (linkDevice.isVisible())
+                linkDevice.setBounds(next());
             noiseHum.setBounds(next());
             liteTitle.setBounds(next());
             about.setBounds(area.removeFromBottom(Ui::globalButton));
@@ -1244,7 +1281,7 @@ void LiveWDFPluginEditor::showSettings() {
                 row.choice.setBounds(line);
             }
         }
-        juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, about{"About"};
+        juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, linkDevice{"Link device..."}, about{"About"};
         juce::ToggleButton noiseHum{"Noise and hum"};
         std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
@@ -1265,6 +1302,14 @@ void LiveWDFPluginEditor::showSettings() {
     };
     juce::CallOutBox::launchAsynchronously(std::make_unique<Sheet>(*this), settingsBtn_.getBounds(), this);
 }
+
+#if LIVEWDF_GP50
+void LiveWDFPluginEditor::showLinkDevice() {
+    if (link_ == nullptr)
+        link_ = std::make_unique<LinkDevice>(processor_, [this](int unit) { return blockName(unit); });
+    juce::CallOutBox::launchAsynchronously(std::make_unique<LinkDevicePanel>(*link_), settingsBtn_.getBounds(), this);
+}
+#endif
 
 void LiveWDFPluginEditor::saveRigPreset(int block) {
     auto* window = new juce::AlertWindow("Save rig preset", "Name", juce::MessageBoxIconType::NoIcon, this);
