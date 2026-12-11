@@ -307,7 +307,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             return false;
         for (int i = 0; i < k; ++i) p.affineMap[i * affineRows + j] = x[i];
     }
-    double reachable = 2.0;
+    double reachable = 32.0;
     for (const double dc : dcValues_) reachable = std::max(reachable, 2.0 * std::abs(dc) + 2.0);
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
