@@ -517,6 +517,19 @@ TEST_CASE("An oscillator without a DC operating point starts near its running st
     REQUIRE(std::abs(engine.step(sources)[static_cast<size_t>(out)]) < 0.01);
 }
 
+TEST_CASE("A circuit with no start state fails to load instead of searching again every sample", "[newton][robustness]") {
+    // Minimoog oscillator 1 alone: no DC point is found and the solver cannot step its comparator's reset flip.
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/synths/Minimoog Model D.livewdf", error));
+    const std::string shared = " TUNE R22P BEND R25 R26 R27 R28 R29 RLT OSCMOD ";
+    std::erase_if(document.components, [&](const auto& part) {
+        return part.type != "rail" && part.type != "gnd" && part.type != "net_label" && !part.id.ends_with("_1") &&
+               shared.find(" " + part.id + " ") == std::string::npos;
+    });
+    REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
+}
+
 TEST_CASE("A deadline abort restores the last accepted state and never counts toward recovery", "[deadline]") {
     const auto circuit = lwdf_test::diodeClipper();
     wdf::Engine aborted(circuit, kFs), reference(circuit, kFs);
