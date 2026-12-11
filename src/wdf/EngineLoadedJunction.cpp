@@ -498,15 +498,12 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 y = law.current[n - 1] + slope * (x - law.drive[n - 1]);
             }
             if (law.bjt >= 0 || (law.diode >= 0 && law.string < 0)) {
-                // The table only seeds the junction voltage; Newton on the device law itself lands on the loaded root.
-                double v = x - law.resistance * y;
-                for (int n = 0; n < 2; ++n) {
-                    junctionLaw(law, comp_, bjts_, v, y, slope);
-                    const double dv = (x - v - law.resistance * y) / (1.0 + law.resistance * slope);
-                    v += dv;
-                    y += slope * dv;
-                }
-                slope /= 1.0 + law.resistance * slope;
+                // The table only seeds the junction voltage; one Newton step on the device law lands on the loaded root.
+                const double v = x - law.resistance * y;
+                double g;
+                junctionLaw(law, comp_, bjts_, v, y, g);
+                slope = g / (1.0 + law.resistance * g);
+                y += slope * (x - v - law.resistance * y);
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, std::abs(p.correction[i]));
