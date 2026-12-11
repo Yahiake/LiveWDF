@@ -25,13 +25,22 @@ struct Param {
     bool keep = false;  // a part without it keeps its card's value instead
 };
 
+/// Whether the kind comes in two polarities: its SPICE card has an N and a P type.
+template <class D>
+constexpr bool polar() {
+    if constexpr (requires { D::Spice::modelTypes; })
+        return D::Spice::modelTypes.size() == 2;
+    else
+        return false;
+}
+
 /// Whether a part picks its polarity; otherwise its card decides it.
 template <class D>
 constexpr bool polarityChoice() {
     if constexpr (requires { D::polarityChoice; })
         return D::polarityChoice;
     else
-        return true;
+        return polar<D>();
 }
 
 template <class D>

@@ -391,14 +391,9 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
         return std::make_tuple(dc, ac, sin);
     };
 
-    // Diode models live in top-level `.model NAME D (...)` lines. They are
-    // collected before the element pass so that a `D` line can resolve its name,
-    // but they are *not* removed: the dispatch already reads past every `.` line,
-    // and resolution stays lazy. That distinction matters -- a `.model` line
-    // nothing references is still read past exactly as it was before this
-    // element existed, while a diode that actually depends on an unsupported
-    // parameter fails loudly instead of being simulated without it.
-    // `.model` cards by (type, name), as `key` -> value text.
+    // `.model` cards by (type, name), as `key` -> value text. Resolution stays
+    // lazy: a card nothing references is read past, while an element whose card
+    // sets an unsupported parameter fails loudly.
     std::map<std::pair<std::string, std::string>, std::map<std::string, std::string>> cards;
     static const std::regex reModel(R"(^\.model\s+(\S+)\s+(\w+)\s*(?:\((.*)\))?\s*$)",
                                     std::regex::icase);
@@ -412,65 +407,6 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
         for (auto it = std::sregex_iterator(body.begin(), body.end(), reKv); it != std::sregex_iterator(); ++it)
             kv[lower((*it)[1].str())] = (*it)[2].str();
     }
-
-    /// The `D` element's model, built from its own `.model` line. SPICE's defaults
-    /// apply when a parameter is absent (`IS=1e-14`, `N=1`, `RS=0`), but a
-    /// parameter the engine does not model is an error, not something to drop:
-    ///
-    ///   * `IS`, `N`, `RS`, `RP` give the extended junction law. `RP` is the
-    ///     Bernardini et al parallel resistor and defaults to 1e6. `RP=0`
-    ///     asks for the plain SPICE junction law;
-    ///   * `BV` and `IBV` opt into reverse breakdown. `BV` is measured at
-    ///     the junction, excluding the drop across `RS`. `NBV`, the
-    ///     breakdown emission coefficient, gives that branch its own
-    ///     exponential; without it the branch mirrors the forward law;
-    ///   * everything else (`CJO`, `TT`, `VJ`, `M`, ...) changes the circuit in
-    ///     ways this engine cannot reproduce, so honouring the line by silently
-    ///     ignoring them would be the increment-8 bug wearing a nicer name.
-    ///
-    /// `RS=0` is the common case (`diode_clipper`'s `D1N914` is `IS=1n N=1`) and
-    /// is supported: with no series drop the law is explicit in the junction
-    /// voltage, and `DiodeModel` evaluates it directly.
-    const auto diodeModel = [&](const std::string& name) -> DiodeModel {
-        const auto found = cards.find({"d", lower(name)});
-        if (found == cards.end()) {
-            if (const auto* entry = findDiodeByName(name))
-                return entry->model();
-            throw std::runtime_error("unknown diode model '" + name + "' in " + sourceName);
-        }
-        const auto& kv = found->second;
-        for (const auto& entry : kv)
-            if (entry.first != "is" && entry.first != "n" && entry.first != "rs" &&
-                entry.first != "rp" && entry.first != "bv" && entry.first != "ibv" &&
-                entry.first != "nbv")
-                throw std::runtime_error("diode model '" + name + "' sets '" + entry.first +
-                                         "', which this engine does not model; refusing rather "
-                                         "than simulating without it");
-        const auto num = [&](const char* key, double dflt) {
-            const auto it = kv.find(key);
-            return it == kv.end() ? dflt : parseExpr(it->second);
-        };
-        const double isat = num("is", 1e-14);
-        const double emission = num("n", 1.0);
-        const double series = num("rs", 0.0);
-        const double parallel = num("rp", 1e6);  // Bernardini et al extension, carried
-        const double breakdown = num("bv", 0.0);
-        const double avalancheCurrent = num("ibv", 1e-3);
-        const double breakdownEmission = num("nbv", 0.0);
-        if (!(isat > 0.0) || !(emission > 0.0) || !(series >= 0.0) || !(parallel >= 0.0))
-            throw std::runtime_error("diode model '" + name + "' in " + sourceName +
-                                     " has a non-physical parameter (need IS>0, N>0, RS>=0, RP>=0)");
-        if (!std::isfinite(breakdown) || !(breakdown >= 0.0) ||
-            !std::isfinite(avalancheCurrent) || !(avalancheCurrent > 0.0) ||
-            !std::isfinite(breakdownEmission) || !(breakdownEmission >= 0.0) ||
-            (breakdown > 0.0 && breakdownEmission == 0.0 &&
-             breakdown <= emission * kThermalVoltage * std::log1p(avalancheCurrent / isat)))
-            throw std::runtime_error("diode model '" + name + "' in " + sourceName +
-                                     " has a non-physical reverse breakdown knee");
-        return DiodeModel(isat, emission, series, parallel, breakdown, avalancheCurrent,
-                          breakdownEmission);
-    };
-
 
     Circuit c;
     /// One element of a defined kind: nodes in pin order, then any tied pins,
@@ -494,7 +430,7 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
             }
         const std::string& name = toks[nodes + 1];
         const auto model = [&]() -> typename D::Model {
-            const bool pType = cards.contains({std::string(S::modelTypes[1]), lower(name)});
+            const bool pType = polar<D>() && cards.contains({std::string(S::modelTypes.back()), lower(name)});
             const auto found = cards.find({std::string(S::modelTypes[pType]), lower(name)});
             if (found == cards.end()) {
                 const auto card = D::card(name);
@@ -627,8 +563,6 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
         } else if (kind == 'I' && toks.size() > 2) {
             auto [dc, ac, sin] = parseSource(std::vector<std::string>(toks.begin() + 3, toks.end()));
             c.addIsrc(toks[1], toks[2], dc, ac, std::move(sin), toks[0]);
-        } else if (kind == 'D' && toks.size() > 3) {
-            c.addDiode(toks[1], toks[2], diodeModel(toks[3]), toks[0]);
         } else if (kind == 'E' && toks.size() >= 6) {
             // Linear gain block / VCVS: E<name> <out+> <out-> <in+> <in-> <gain> [ro]
             const double gain = componentValue(toks[5]);

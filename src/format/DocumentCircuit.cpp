@@ -149,19 +149,6 @@ Circuit LiveWDFDocument::toCircuit() const {
             } else if (comp.type == "ca3080") {
                 c.addCa3080(getPin("out"), getPin("neg"), getPin("pos"), getPin("vcc"),
                            getPin("vee"), getPin("bias"), comp.id);
-            } else if (comp.type == "diode") {
-                const std::string modelName = getProp("model", "1N4148");
-                const auto* entry = findDiodeByName(modelName);
-                DiodeModel dm = entry ? entry->model()
-                                      : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
-                                                   getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
-                                                   getVal("ibv", 1e-3), getVal("nbv", 0.0));
-                if (entry && comp.values.contains("isat"))
-                    dm = DiodeModel(comp.values.at("isat"), entry->n, entry->rs, entry->rp, entry->bv, entry->ibv, entry->nbv);
-                // A part whose reverse leakage carries a timing current (a VCO's reset diode) names its own floor.
-                if (const double rp = getVal("rp", dm.rp); rp != dm.rp)
-                    dm = DiodeModel(dm.isat, dm.n, dm.rs, rp, dm.bv, dm.ibv, dm.nbv);
-                c.addDiode(getPin("anode"), getPin("cathode"), dm, comp.id);
             } else if (comp.type == "triode") {
                 const std::string modelName = getProp("model", "12AX7");
                 const bool isCustom = modelName == "Custom";

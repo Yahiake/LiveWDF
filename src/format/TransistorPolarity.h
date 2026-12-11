@@ -54,6 +54,8 @@ inline TransistorPolarity transistorPolarity(const SchematicComponent& part) {
     TransistorPolarity polarity = TransistorPolarity::Unknown;
     Devices::visit(part.type, [&](auto d) {
         using D = decltype(d);
+        if (!polar<D>())
+            return;
         if (const auto card = D::card(componentProperty(part, D::cardKey.data(), D::defaultCard.data())))
             polarity = D::pType(*card) ? TransistorPolarity::PType : TransistorPolarity::NType;
         else if (polarityChoice<D>() && (polarity = polarityFromProperty(part)) == TransistorPolarity::Unknown)

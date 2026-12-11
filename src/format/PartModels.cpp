@@ -233,7 +233,9 @@ void applyTransformerCard(wdf::SchematicComponent& part) {
 TransistorFacts transistorFacts(const wdf::SchematicComponent& part) {
     TransistorFacts facts;
 
-    if (!wdf::Devices::visit(part.type, [](auto) {}))
+    bool transistor = false;
+    wdf::Devices::visit(part.type, [&](auto d) { transistor = wdf::polar<decltype(d)>(); });
+    if (!transistor)
         return facts;
 
     const wdf::TransistorPolarity polarity = wdf::transistorPolarity(part);
