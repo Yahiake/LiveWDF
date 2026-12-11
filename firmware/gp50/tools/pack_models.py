@@ -72,7 +72,7 @@ CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-
         ('2x12 V30', 'air-v30-212-sm57.wav'), ('8x10 Bass', 'air-ampeg-810-md421.wav')]
 # engine, kind, knobs (name, default 0..255), slots until measured (E23: gate, delay; cab 24 sections; hall 6 lines /4)
 # delay and hall run on the control CPU (rig/lean_wet.c): no DSP cost
-RIG = [('Noise Gate', 'Gate', GATE, [('Thresh', 0), ('Decay', 197)], 1875),   # the old gate's level and close, near as the NS-2 goes
+RIG = [('NS-2 (DSP)', 'Gate', GATE, [('Thresh', 0), ('Decay', 197)], 1875),   # the old gate's level and close, near as the NS-2 goes
        ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150), ('Mod', 0), ('Rate', 36)], 0),
        ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 0)]
 MOD_SLOTS = 30000                               # until rig_emu.py has measured a modulation model
@@ -89,7 +89,7 @@ FACTORY = [
     ('Twin Clean', ['Twin Reverb', 'Twin PA', '1x12 Deluxe', 'Delay', 'Hall']),
     ('Plexi', ['Plexi 1959', 'Plexi PA', '4x12 Green', 'Hall']),
     ('JCM800', ['JCM800', 'JCM800 PA', '4x12 Green', 'Delay', 'Hall']),
-    ('5150 Lead', ['Noise Gate', '5150 Lead', '5150 PA', '4x12 Green', 'Delay']),
+    ('5150 Lead', ['NS-2 (DSP)', '5150 Lead', '5150 PA', '4x12 Green', 'Delay']),
     ('SLO Lead', ['SLO-100', 'SLO PA', '2x12 V30', 'Delay', 'Hall']),
     ('RAT Champ', ['RAT', 'Champ 5F1', 'Champ PA', '2x12 V30', 'Delay', 'Hall']),
     ('DOD Champ', ['DOD 250', 'Champ 5F1', 'Champ PA', '1x12 Deluxe', 'Delay', 'Hall']),
@@ -158,7 +158,7 @@ def artist_rigs(models, collection):
             place(i, knobs(s), not param.get(f'{s}_bypass'), kind)
         if x.get('gate_file'):
             place(pedal('gate'), knobs('gate')) if pedal('gate') is not None else \
-                place(named['Noise Gate'], {k.replace('threshold', 'thresh'): v for k, v in knobs('gate').items()})
+                place(named['NS-2 (DSP)'], {k.replace('threshold', 'thresh'): v for k, v in knobs('gate').items()})
         if x.get('eq_file'):
             place(lite[doc('eq'), 'eq'], knobs('eq')) if (doc('eq'), 'eq') in lite else left.append(Path(doc('eq')).stem)
         if param.get('cab_enabled') and x.get('cabinet_ir_factory') in cab:

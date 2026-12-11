@@ -432,6 +432,7 @@ static unsigned knob_of(unsigned m, unsigned id)     /* the model's knob with th
 }
 static unsigned model_of_id(uint32_t id)
 {
+    if (id == name_id("Noise Gate")) id = name_id("NS-2 (DSP)");   /* saves from before the gate's rename */
     for (unsigned m = 0; id && m < lean_model_count; m++)
         if (name_id(lean_model_table[m].name) == id) return m;
     return LEAN_NO_MODEL;

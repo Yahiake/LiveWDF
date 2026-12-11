@@ -99,7 +99,7 @@
   "Josh Homme": -15.7
  },
  "slots": {
-  "Noise Gate": 2948,
+  "NS-2 (DSP)": 2948,
   "Cry Baby GCB-95": 5690,
   "Fuzz Face": 4446,
   "Jordan Boss Tone V 3": 4441,
@@ -1039,7 +1039,7 @@
    22070,
    22535
   ],
-  "Noise Gate": [
+  "NS-2 (DSP)": [
    943,
    1040
   ],
@@ -1622,7 +1622,7 @@
   "Mesa Recto V30",
   "Mosrite Fuzzrite Silicon",
   "Neve 1073",
-  "Noise Gate",
+  "NS-2 (DSP)",
   "O Squeezer",
   "Orange OR100",
   "Orange OR100 PA",
