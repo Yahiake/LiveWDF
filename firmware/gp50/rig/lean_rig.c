@@ -67,7 +67,7 @@ static void slot_knobs(rig_slot *s)
         for (unsigned k = 0; k < LEAN_KNOBS; k++)
             if (s->knob_new >> k & 1u) mod_player_set_knob(s->mod, (int)k, (float)s->knob[k] / 255.0f);
     if (s->engine == LEAN_ENGINE_CAB) s->gain = cab_level(s->knob[0]), cab_mix(&cab, s->knob);
-    if (s->engine == LEAN_ENGINE_GATE) gate.at = gate_threshold(s->knob[0]);
+    if (s->engine == LEAN_ENGINE_GATE) gate_knobs(&gate, s->knob[0], s->knob[1]);
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
