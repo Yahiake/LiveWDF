@@ -66,10 +66,10 @@ static void test_looper_transitions(void)
     lean_looper_command(&L, LEAN_LOOP_CANCEL);
     CHECK(L.state == LEAN_LOOP_OVERDUB);
     lean_looper_command(&L, LEAN_LOOP_B_PRESS);
-    CHECK(L.state == LEAN_LOOP_STOPPED);
+    CHECK(L.state == LEAN_LOOP_PLAYING);
     lean_looper_command(&L, LEAN_LOOP_CANCEL);
     CHECK(L.state == LEAN_LOOP_OVERDUB);
-    press(LEAN_LOOP_B_PRESS);
+    lean_looper_command(&L, LEAN_LOOP_A_HOLD);
     CHECK(L.state == LEAN_LOOP_STOPPED);
     run(10, 0, 0, 0);
     lean_looper_command(&L, LEAN_LOOP_A_PRESS);
@@ -82,17 +82,13 @@ static void test_looper_transitions(void)
 
     press(LEAN_LOOP_A_PRESS);
     run(48, 220.0f, 0.5f, 0);
-    lean_looper_command(&L, LEAN_LOOP_B_PRESS);                  /* stop while recording keeps the loop */
-    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 12);
-    lean_looper_command(&L, LEAN_LOOP_CANCEL);
-    CHECK(L.state == LEAN_LOOP_RECORDING && L.len == 0);
-    press(LEAN_LOOP_B_PRESS);
-    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 12);
+    lean_looper_command(&L, LEAN_LOOP_A_HOLD);                   /* stop while recording keeps the loop */
+    CHECK(L.state == LEAN_LOOP_STOPPED && L.len == 12 && L.seam_due);
 }
 
 static void test_looper_audio(void)
 {
-    enum { LEN = 344 };                                         /* 0.5 s */
+    enum { LEN = 3448 };                                        /* 5 s */
     static float base[64 * LEN], both[64 * LEN], undone[64 * LEN], redone[64 * LEN], clip[64 * LEN];
     lean_looper_init(&L, loop_mem, sizeof loop_words);
     press(LEAN_LOOP_A_PRESS);
@@ -118,20 +114,24 @@ static void test_looper_audio(void)
     CHECK(L.state == LEAN_LOOP_PLAYING && lean_looper_can_undo(&L));
     run(LEN, 0, 0, both);
     CHECK(rms_diff(both, base, 64u * LEN) > -3.0);
-    lean_looper_command(&L, LEAN_LOOP_A_HOLD);                   /* undo */
+    press(LEAN_LOOP_B_PRESS);                                    /* undo */
     run(LEN, 0, 0, undone);
-    CHECK(rms_diff(undone + 128, base + 128, 64u * (LEN - 2u)) < -40.0);
-    lean_looper_command(&L, LEAN_LOOP_A_HOLD);                   /* redo */
+    CHECK(!memcmp(undone + 1280, base + 1280, sizeof(float) * (64u * LEN - 1280u)));
+    press(LEAN_LOOP_B_PRESS);                                    /* redo */
     run(LEN, 0, 0, redone);
-    CHECK(rms_diff(redone + 128, both + 128, 64u * (LEN - 2u)) < -40.0);
+    CHECK(!memcmp(redone + 1280, both + 1280, sizeof(float) * (64u * LEN - 1280u)));
 
-    lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* held: the new overdub is dropped, undo runs */
-    run(LEN, 440.0f, 0.4f, 0);
+    lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* held: the new overdub is dropped, the loop stops */
+    lean_looper_command(&L, LEAN_LOOP_COMMIT);
+    run(690, 440.0f, 0.4f, 0);
     lean_looper_command(&L, LEAN_LOOP_A_HOLD);
     lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
-    CHECK(L.state == LEAN_LOOP_PLAYING && L.undone);
+    CHECK(L.state == LEAN_LOOP_STOPPED && L.ring_head == L.ring_tail && !L.dub_open);
+    press(LEAN_LOOP_A_PRESS);
+    run(LEN - 1, 0, 0, 0);
     run(LEN, 0, 0, clip);
-    CHECK(rms_diff(clip + 128, base + 128, 64u * (LEN - 2u)) < -40.0);
+    CHECK(!memcmp(clip + 1280, both + 1280, sizeof(float) * (64u * LEN - 1280u)));
+    press(LEAN_LOOP_B_PRESS);
 
     lean_looper_command(&L, LEAN_LOOP_A_PRESS);                  /* overdub after undo: the undone layer is gone */
     lean_looper_command(&L, LEAN_LOOP_COMMIT);
@@ -139,15 +139,17 @@ static void test_looper_audio(void)
     run(LEN, 0, 0, 0);
     press(LEAN_LOOP_A_PRESS);
     run(LEN, 0, 0, 0);
-    lean_looper_command(&L, LEAN_LOOP_A_HOLD);
+    press(LEAN_LOOP_B_PRESS);
     run(LEN, 0, 0, clip);
     CHECK(rms_diff(clip + 128, base + 128, 64u * (LEN - 2u)) < -40.0);
 
-    lean_looper_command(&L, LEAN_LOOP_B_HOLD);                   /* clear while playing */
+    lean_looper_command(&L, LEAN_LOOP_B_PRESS);                  /* a press that becomes the clear hold */
+    lean_looper_command(&L, LEAN_LOOP_COMMIT);
+    lean_looper_command(&L, LEAN_LOOP_B_HOLD);
     run(LEN, 0, 0, clip);
     float peak = 0.0f;
     for (unsigned i = 64u * 10u; i < 64u * LEN; i++) peak = fmaxf(peak, fabsf(clip[i]));
-    CHECK(L.state == LEAN_LOOP_EMPTY && peak == 0.0f);
+    CHECK(L.state == LEAN_LOOP_EMPTY && !L.undone && peak == 0.0f);
 }
 
 static double best_null(const float *loop, const float *in, unsigned n)   /* over the looper's delay */
@@ -191,7 +193,7 @@ static void test_looper_long_loop_has_no_undo(void)
     lean_looper_command(&L, LEAN_LOOP_A_RELEASE);
     run(100, 330.0f, 0.3f, 0);
     press(LEAN_LOOP_A_PRESS);
-    lean_looper_command(&L, LEAN_LOOP_A_HOLD);
+    press(LEAN_LOOP_B_PRESS);
     CHECK(!L.undone && !lean_looper_can_undo(&L));
 }
 

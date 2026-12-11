@@ -35,19 +35,19 @@
 10.0 foot
 10.8 shot gp50ui-looper-overdub
 11.5 foot
-11.6 foot down
-12.7 foot up
+11.6 fs2 click
 12.8 shot gp50ui-looper-undone
-13.0 fs2 click
-13.3 shot gp50ui-looper-stopped
-13.4 foot
-13.6 foot down
-13.62 fs2 down
-14.8 foot up
-14.8 fs2 up
-15.0 shot gp50ui-play-loop
-15.3 foot down
-15.32 fs2 down
-15.5 foot up
-15.5 fs2 up
-15.9 shot gp50ui-tuner-di
+13.0 foot down
+14.1 foot up
+14.3 shot gp50ui-looper-stopped
+14.4 foot
+14.6 foot down
+14.62 fs2 down
+15.8 foot up
+15.8 fs2 up
+16.0 shot gp50ui-play-loop
+16.3 foot down
+16.32 fs2 down
+16.5 foot up
+16.5 fs2 up
+16.9 shot gp50ui-tuner-di

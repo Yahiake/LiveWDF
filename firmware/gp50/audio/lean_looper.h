@@ -9,8 +9,8 @@
  *
  * Switches (Ditto-style, with B taking the double-tap and hold-when-stopped jobs, since there are two switches):
  *   A press: Empty -> Recording -> Playing -> Overdub -> Playing; Stopped -> Playing from the start.
- *   A hold (1 s): undo / redo the last overdub (a press that started an overdub is dropped first).
- *   B press: Recording / Playing / Overdub -> Stopped.     B hold (1.5 s): clear.
+ *   A hold (1 s): stop (a press that started an overdub is dropped first; while recording the loop closes there).
+ *   B press: undo / redo the last overdub (an overdub ends first).     B hold (1.5 s): clear.
  * Every press acts at once; CANCEL (the other switch joined inside the chord window) takes it back, COMMIT makes it
  * final. An overdub started from Playing stays tentative while A is held, in a ring of what was played, so a hold can
  * drop it without touching the loop. */
@@ -50,7 +50,7 @@ typedef struct {
     uint32_t cap, half;                 /* chunks of audio; a chunk's second copy is at half */
     uint32_t len, pos, rec;
     uint32_t ring_head, ring_tail, ring_pending;
-    uint8_t rd, state, prev, tent, closing, seam_due, pending, layered, has_layer, undone, phase, rphase;
+    uint8_t rd, state, tent, closing, seam_due, pending, layered, has_layer, undone, phase, rphase;
     uint8_t clk, mode, live, dub_open, dub_g0, commit_g, seam, wipe, copy;
     float gain, rec_level, play_level;
     float dec[6], up[6];                /* the halfbands' allpass states */

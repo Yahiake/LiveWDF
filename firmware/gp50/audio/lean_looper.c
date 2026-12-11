@@ -157,7 +157,7 @@ int lean_looper_can_undo(const lean_looper *l)
     return l->layered && l->has_layer;
 }
 
-enum { T_NONE, T_REC, T_CLOSE, T_OVERDUB, T_PUNCH_OUT, T_PLAY, T_STOP };
+enum { T_NONE, T_REC, T_CLOSE, T_OVERDUB, T_PUNCH_OUT, T_PLAY, T_UNDO = 8 };
 
 static void clear(lean_looper *l)
 {
@@ -194,9 +194,11 @@ static void drop_pending(lean_looper *l)
     l->pending = l->dub_open = 0;
 }
 
-static void toggle_undo(lean_looper *l)
+/* the newest overdub has not reached the loop yet: the ring holds all of it */
+static int dub_in_ring(const lean_looper *l)
 {
-    if (lean_looper_can_undo(l)) l->undone ^= 1u;
+    return (l->dub_open || l->ring_head != l->ring_pending)
+           && (l->ring_tail == l->ring_pending ? !l->commit_g && !l->wipe : (int32_t)(l->ring_pending - l->ring_tail) > 0);
 }
 
 LEAN_LOOP_CMD void lean_looper_command(lean_looper *l, int cmd)
@@ -219,23 +221,24 @@ LEAN_LOOP_CMD void lean_looper_command(lean_looper *l, int cmd)
         }
         break;
     case LEAN_LOOP_B_PRESS:
-        if (l->state == LEAN_LOOP_EMPTY || l->state == LEAN_LOOP_STOPPED) break;
-        l->prev = l->state;
-        if (l->state == LEAN_LOOP_RECORDING) close_loop(l);
-        l->state = LEAN_LOOP_STOPPED;
-        l->tent = T_STOP;
+        l->tent = T_NONE;
+        if (l->state == LEAN_LOOP_OVERDUB) { l->state = LEAN_LOOP_PLAYING; l->tent = T_PUNCH_OUT; }
+        if (dub_in_ring(l)) {       /* undone by dropping it: an undo now would act on the layer before it */
+            drop_pending(l);
+            l->tent = T_NONE;
+        } else if ((l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_STOPPED) && lean_looper_can_undo(l)) {
+            l->undone ^= 1u;
+            l->tent |= T_UNDO;
+        }
         break;
     case LEAN_LOOP_CANCEL:
-        switch (l->tent) {
+        l->undone ^= (uint8_t)(l->tent >> 3);
+        switch (l->tent & 7u) {
         case T_REC: clear(l); break;
         case T_CLOSE: l->state = LEAN_LOOP_RECORDING; l->len = 0; l->closing = 0; break;
         case T_OVERDUB: drop_pending(l); l->state = LEAN_LOOP_PLAYING; break;
         case T_PUNCH_OUT: l->state = LEAN_LOOP_OVERDUB; break;
         case T_PLAY: l->state = LEAN_LOOP_STOPPED; break;
-        case T_STOP:
-            l->state = l->prev;
-            if (l->prev == LEAN_LOOP_RECORDING) { l->len = 0; l->closing = 0; }
-            break;
         }
         l->tent = T_NONE;
         break;
@@ -247,8 +250,9 @@ LEAN_LOOP_CMD void lean_looper_command(lean_looper *l, int cmd)
         l->pending = 0;
         break;
     case LEAN_LOOP_A_HOLD:
-        if (l->pending) { drop_pending(l); l->state = LEAN_LOOP_PLAYING; }
-        if (l->state == LEAN_LOOP_PLAYING || l->state == LEAN_LOOP_STOPPED) toggle_undo(l);
+        if (l->pending) drop_pending(l);
+        if (l->state == LEAN_LOOP_RECORDING) { close_loop(l); l->seam_due = 1; }
+        if (l->state != LEAN_LOOP_EMPTY) l->state = LEAN_LOOP_STOPPED;
         break;
     case LEAN_LOOP_B_HOLD:
         clear(l);

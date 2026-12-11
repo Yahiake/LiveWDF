@@ -1025,9 +1025,9 @@ static void draw_looper(void)
     put_u(e, ui.play_level);
     text_right(157, 92, &gp5_font_sans_12, s, DIM);
     fill(0, 109, LEAN_W, 1, FAINT);
-    text_center(80, 111, &gp5_font_sans_12, empty ? "A: record   hold A+B: exit" : rec ? "A: play   B: stop"
-                : stopped ? "A: play   hold B: clear" : !st->loop_can_undo ? "B: stop   hold B: clear" : st->loop_undone ? "hold A: redo   B: stop"
-                : "hold A: undo   B: stop", st->loop_undone && !empty && !rec && !stopped ? AMBER : DIM);
+    text_center(80, 111, &gp5_font_sans_12, empty ? "A: record   hold A+B: exit" : rec ? "A: play   hold A: stop"
+                : stopped ? "A: play   hold B: clear" : !st->loop_can_undo ? "hold A: stop  hold B: clear" : st->loop_undone ? "B: redo   hold A: stop"
+                : "B: undo   hold A: stop", st->loop_undone && !empty && !rec && !stopped ? AMBER : DIM);
 }
 
 static void draw_tuner(void)
