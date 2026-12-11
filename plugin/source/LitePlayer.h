@@ -207,9 +207,11 @@ struct LitePlayer {
     // The control signals (low, fast and slow envelope) of each sample of a chunk.
     using Signals = std::array<std::array<float, chunk>, 3>;
 
-    // A preamp's biquad section that its knobs move: dB added and frequency scaled by octaves, per knob control.
+    // A preamp's biquad section that its knobs move: dB added and frequency scaled by octaves, per knob control. A table
+    // band (a graphic EQ's) follows knob q through sections (g, k, zero k, m0, m2) at evenly spread positions, held in
+    // knobOctaves so a device blob keeps its layout.
     struct Band {
-        enum class Type { peak, lowCut, lowShelf } type = Type::peak;
+        enum class Type { peak, lowCut, lowShelf, table } type = Type::peak;
         Real hz = 1000., db = 0., q = .707, lowest = 20., highest = 20000.;
         Table<float, knobControls> knobDb{}, knobOctaves{};
         bool moves = false;
@@ -364,6 +366,17 @@ template <class Real, LiteLimits limits>
 template <bool exact>
 void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControls>& knobs,
                                              const std::array<float, maxKnobs>& positions) noexcept {
+    if constexpr (device)
+        for (int index = 0; index < biquadCount; ++index)
+            if (const auto& band = bands[static_cast<size_t>(index)]; band.type == Band::Type::table) {
+                const size_t points = band.knobOctaves.size() / 5;
+                const float at = std::clamp(positions[static_cast<size_t>(band.q)], 0.f, 1.f) * static_cast<float>(points - 1);
+                const size_t low = std::min(static_cast<size_t>(at), points - 2);
+                std::array<float, 5> v;
+                for (size_t i = 0; i < v.size(); ++i)
+                    v[i] = band.knobOctaves[5 * low + i] + (band.knobOctaves[5 * low + 5 + i] - band.knobOctaves[5 * low + i]) * (at - static_cast<float>(low));
+                biquads[static_cast<size_t>(index)].setSvf(v[0], v[1], v[3], v[3] * (v[2] - v[1]), v[4]);
+            }
     if (kfirKnobCount > 0) {
         auto& mixed = taps[0];
         mixed.fill(0.f);
@@ -417,6 +430,8 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
     knobLevel = static_cast<float>(std::pow(10., levelDb / 20.));
     for (int index = 0; index < biquadCount; ++index) {
         const auto& band = bands[static_cast<size_t>(index)];
+        if (band.type == Band::Type::table)
+            continue;
         double db = static_cast<double>(band.db), octaves = 0.;
         for (size_t k = 0; k < band.knobDb.size(); ++k) {
             db += band.knobDb[k] * knobs[k];
