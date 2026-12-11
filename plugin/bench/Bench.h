@@ -162,6 +162,7 @@ struct WavOptions {
     std::vector<std::pair<juce::String, float>> settings;
     juce::String seriesPath, expectPath;
     juce::MidiBuffer notes;
+    int forceFallbackEvery = 0;
 };
 
 int runWav(const juce::File& file, const WavOptions& options);

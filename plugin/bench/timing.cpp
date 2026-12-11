@@ -202,7 +202,10 @@ int runWav(const juce::File& file, const WavOptions& options) {
     if (options.slotCosts)
         costs.emplace();
     const auto began = std::chrono::steady_clock::now();
-    for (int start = 0; start <= frames - options.blockSize; start += options.blockSize) {
+    int start = 0;
+    if (options.forceFallbackEvery > 0)
+        processor.forcedFallback_ = [&](int s) { return (start + s) % options.forceFallbackEvery == 0; };
+    for (; start <= frames - options.blockSize; start += options.blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
         if (options.paced)
             std::this_thread::sleep_until(began + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
