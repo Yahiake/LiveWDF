@@ -161,7 +161,7 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             if (const auto form = layer["biquad"].isArray() ? unmixed(layer["biquad"]) : std::nullopt; form && std::exp2((*form)[3]) >= 100 && std::exp2((*form)[3]) < 20000)
                 forms[{s, l}] = *form, free.push_back({s, l, "biquad", 3, false});
             for (size_t i = 0; layer["knob"].isString() && i < layer["curve"].arrVal.size(); ++i)
-                free.push_back({s, l, "curve", i, false});
+                free.push_back({s, l, "curve", i, true});
             if (layer["compander"].isObject())
                 free.insert(free.end(), {{s, l, "k", 0, true}, {s, l, "e0", 0, true}, {s, l, "gamma", 0, false}});
             if (layer["clip"].isArray())
