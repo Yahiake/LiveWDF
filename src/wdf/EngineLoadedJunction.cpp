@@ -468,7 +468,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                     p.matrix[i*m+j] = (i == j ? 1.0 : 0.0) - dds*ds - dgs*gate[j];
                 }
                 p.correction[i] = y - p.q[i];
-                error = std::max(error, std::abs(p.correction[i]));
+                error = std::max(error, std::abs(p.correction[i]) * std::max(1.0, law.resistance));
                 continue;
             }
             if (law.photo >= 0) {
@@ -502,11 +502,11 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 y += slope * (x - v - law.resistance * y);
             }
             p.correction[i] = y - p.q[i];
-            error = std::max(error, std::abs(p.correction[i]));
+            error = std::max(error, std::abs(p.correction[i]) * std::max(1.0, law.resistance));
             p.slope[i] = slope;
         }
-        // In mA, so that high-impedance ports still land inside the 20 uV acceptance below.
-        if (error <= 1e-9) break;
+        // Corrections in mA, scaled by kilohms past one: a megohm-loaded junction must land within the stop in volts too.
+        if (error <= 1e-7) break;
         if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraBjtCorrections || error >= 0.8 * previousError)
                 return false;
