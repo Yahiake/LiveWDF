@@ -31,6 +31,13 @@ double sense(const Plan::Term& term, const double* v) {
 }
 
 using detail::dot;
+// JFETs and MOSFETs share the square-law FET evaluation; only the card type differs.
+struct FetPoint { double id, did_ds, did_gs; bool valid; };
+template <class Model>
+FetPoint fetPoint(const Model& model, double vgs, double vds) {
+    const auto e = model.evaluate(vgs, vds);
+    return {e.id, e.did_ds, e.did_gs, e.valid};
+}
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
 
@@ -233,21 +240,23 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             law.inversePole = 1.0 / (1.0 + a);
             p.linear.push_back({r, r, g * amp.outputVoltageWeight()});
             p.injection.push_back({r, j, -g});
-        } else if (d.kind == RootKind::Jfet) {
-            const auto e = comp_.of<JfetDevice>()[ci].model.evaluate(vv_[r + 1], vv_[r]);
-            if (!e.valid) return decline("JFET model invalid at operating point");
+        } else if (d.kind == RootKind::Jfet || d.kind == RootKind::Mosfet) {
+            const bool mosfet = d.kind == RootKind::Mosfet;
+            const auto e = mosfet ? fetPoint(comp_.of<MosfetDevice>()[ci].model, vv_[r + 1], vv_[r])
+                                  : fetPoint(comp_.of<JfetDevice>()[ci].model, vv_[r + 1], vv_[r]);
+            if (!e.valid) return decline("FET model invalid at operating point");
             const double c = e.id - e.did_ds * vv_[r] - e.did_gs * vv_[r + 1];
             p.laws.emplace_back();
             p.laws.back().sense = {r, -1, 1.0};
             p.laws.back().fet = static_cast<int>(p.fets.size());
             p.injection.push_back({r, j, .001});
-            p.fets.push_back({ci, r, e.did_ds, e.did_gs, c});
+            p.fets.push_back({ci, r, e.did_ds, e.did_gs, c, mosfet});
             p.linear.push_back({r, r, e.did_ds});
             p.linear.push_back({r, r + 1, e.did_gs});
             p.constant[r] = c;
         } else {
             return decline(d.kind == RootKind::Triode ? "triode present" : d.kind == RootKind::Pentode ? "pentode present" :
-                           d.kind == RootKind::Mosfet ? "MOSFET present" : "non-photo controlled resistor present");
+                           "non-photo controlled resistor present");
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
@@ -322,7 +331,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                               std::isfinite(law.resistance);
             return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
                            law.photo >= 0 ? "negative loaded resistance at photo resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
-                           "negative loaded resistance at JFET");
+                           "negative loaded resistance at FET");
         }
         p.mutual[j * m + j] = 0.0;
         if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0) continue;
@@ -503,8 +512,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
     }
     double error = 0.0;
-    constexpr int usualCorrections = 8, extraBjtCorrections = 4;
-    for (int iteration = 0; iteration <= usualCorrections + extraBjtCorrections; ++iteration) {
+    constexpr int usualCorrections = 8, extraCorrections = 4;
+    for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
         const double previousError = error;
         error = 0.0;
         for (int i = 0; i < m; ++i) {
@@ -519,7 +528,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const double* gate = &p.voltageMap[(f.port + 1) * m];
                 const double vds = x - law.resistance * p.q[i];
                 const double vgs = p.open[f.port + 1] + dot(gate, p.q.data(), m);
-                const auto e = comp_.of<JfetDevice>()[f.device].model.evaluate(vgs, vds);
+                const auto e = f.mosfet ? fetPoint(comp_.of<MosfetDevice>()[f.device].model, vgs, vds)
+                                        : fetPoint(comp_.of<JfetDevice>()[f.device].model, vgs, vds);
                 if (!e.valid) return false;
                 y = 1000.0 * (e.id - f.offset - f.conductance*vds - f.transconductance*vgs);
                 const double dds = 1000.0 * (e.did_ds - f.conductance);
@@ -550,13 +560,14 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
         if (error <= 1e-7) break;
         if (iteration >= usualCorrections) {
-            if (iteration == usualCorrections + extraBjtCorrections || error >= 0.8 * previousError)
+            if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
             if (iteration == usualCorrections) {
-                // A contracting BJT junction can finish here more cheaply than restarting the full solve.
+                // A contracting transistor junction can finish here more cheaply than restarting the full solve.
                 const auto worst = std::max_element(p.correction.begin(), p.correction.end(),
                     [](double a, double b) { return std::abs(a) < std::abs(b); });
-                if (p.laws[worst - p.correction.begin()].bjt < 0) return false;
+                const auto& law = p.laws[worst - p.correction.begin()];
+                if (law.bjt < 0 && law.fet < 0) return false;
             }
         }
         // A junction deep in cutoff has no slope, so its row is the identity: its correction is its residual,
