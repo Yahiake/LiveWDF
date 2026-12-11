@@ -149,35 +149,6 @@ Circuit LiveWDFDocument::toCircuit() const {
             } else if (comp.type == "ca3080") {
                 c.addCa3080(getPin("out"), getPin("neg"), getPin("pos"), getPin("vcc"),
                            getPin("vee"), getPin("bias"), comp.id);
-            } else if (comp.type == "triode") {
-                const std::string modelName = getProp("model", "12AX7");
-                const bool isCustom = modelName == "Custom";
-                const auto hasQuadric = [&comp](const char* key) {
-                    return comp.values.find(key) != comp.values.end();
-                };
-                const bool hasQuadricValues = hasQuadric("kp2") && hasQuadric("kpg") && hasQuadric("kp");
-                const auto* qp = quadricTriodeByName(modelName.c_str());
-                if (qp && hasQuadricValues) {
-                    // Recognized card with edited values -- build model from them.
-                    TriodeModel tm = quadricTriode(wdf::QuadricTriodeParams{
-                        comp.values.at("kp2"), comp.values.at("kpg"), comp.values.at("kp")});
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), tm);
-                } else if (qp) {
-                    // Recognized card, no edited values -- use card defaults.
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), quadricTriode(*qp));
-                } else if (isCustom && hasQuadricValues) {
-                    // Custom model with its three quadric values provided.
-                    TriodeModel tm = quadricTriode(wdf::QuadricTriodeParams{
-                        comp.values.at("kp2"), comp.values.at("kpg"), comp.values.at("kp")});
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), tm);
-                } else {
-                    // Fallback to 12AX7 paper fit.
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), k12ax7Quadric());
-                }
             } else if (comp.type == "pentode") {
                 const std::string modelName = getProp("model", "EL34");
                 const bool isCustom = modelName == "Custom";

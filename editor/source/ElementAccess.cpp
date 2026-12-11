@@ -155,11 +155,6 @@ std::string valueKeyLabel(const std::string& key) {
     if (const auto label = wdf::paramLabel(key); !label.empty())
         return std::string(label);
 
-    // Quadric triode coefficients (kP2, kPg, kP).
-    if (key == "kp2")            return "kP2";
-    if (key == "kpg")            return "kPg";
-    if (key == "kp")             return "kP";
-
     // Pentode Koren parameters.
     if (key == "mu")             return "Mu";
     if (key == "ex")             return "Ex";

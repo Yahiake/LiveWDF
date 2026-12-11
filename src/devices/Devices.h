@@ -5,10 +5,11 @@
 #include "devices/Diode.h"
 #include "devices/Jfet.h"
 #include "devices/Mosfet.h"
+#include "devices/Triode.h"
 
 namespace wdf {
 
 /// Every kind on the definition path; a new kind is one line here.
-using Devices = DeviceList<JfetDevice, MosfetDevice, BjtDevice, DiodeDevice>;
+using Devices = DeviceList<JfetDevice, MosfetDevice, BjtDevice, DiodeDevice, TriodeDevice>;
 
 }  // namespace wdf

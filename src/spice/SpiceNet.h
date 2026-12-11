@@ -488,10 +488,11 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
             continue;
         bool defined = false;
         Devices::forEach([&](auto d) {
-            if (!defined && kind == decltype(d)::Spice::letter) {
-                addDevice(d, toks);
-                defined = true;
-            }
+            if constexpr (requires { decltype(d)::Spice::letter; })
+                if (!defined && kind == decltype(d)::Spice::letter) {
+                    addDevice(d, toks);
+                    defined = true;
+                }
         });
         if (defined)
             continue;
