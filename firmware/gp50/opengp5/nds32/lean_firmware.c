@@ -650,7 +650,8 @@ void fw_init(void)
  * 0x204 the tuner on | mute << 1 as its screen would, 0x205 switches slot << 8 | on as its footswitch would,
  * 0x202 sets slot << 16 | knob << 8 | value; 0x300 + 2i and + 1 read the low and high half of the DSP's status word i
  * (lean_link.h), 0x380 + 2i the SPI-1 sweep's (bench), 0x3A0 + 4k the control-CPU bench's cycles and instructions of kernel k (bench),
- * 0x3FC this CPU's FPU configuration (FPCFG, low half), 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays */
+ * 0x3FC this CPU's FPU configuration (FPCFG, low half), 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays;
+ * right after the status words, as four more: charging, raw ADC10 (battery voltage), raw ADC11 (current), bars */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
     if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) {
@@ -658,6 +659,14 @@ int fw_param_get(uint32_t id, uint32_t *value)
         held_reset |= id == 0x301u + 2u * LEAN_ST_CLIPS;
         return 1;
     }
+#ifndef GP5_HOST
+    if (id >= 0x300u + 2u * LEAN_STATUS_WORDS && id < 0x308u + 2u * LEAN_STATUS_WORDS) {
+        gp50_status_t p = gp50_status();
+        uint32_t w[4] = { (uint32_t)p.charging, p.voltage_raw, p.current_raw, (uint32_t)p.battery };
+        *value = w[(id - 0x300u) / 2u - LEAN_STATUS_WORDS] >> (16u * (id & 1u)) & 0xFFFFu;
+        return 1;
+    }
+#endif
 #ifdef GP5_SPI_SWEEP
     if (id >= 0x380u && id < 0x3A0u) { *value = spi_sweep[(id - 0x380u) / 2u] >> (16u * (id & 1u)) & 0xFFFFu; return 1; }
 #endif

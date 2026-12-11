@@ -24,6 +24,7 @@ NAMES = ['loop', 'pos', 'len', 'rec', 'cap', 'tuner', 'in_peak', 'out_peak', 'ri
          'looper_last', 'looper_worst', 'fw_worst', 'link_lag', 'mix_peak', 'clips', 'ovf_miss',
          'busy_worst', 'ovf_wait_worst', 'gap_worst', 'late_armed']
 WORDS = len(NAMES) + 2 * len(KINDS)
+POWER = ['charging', 'adc10', 'adc11', 'bars']   # read after the status words; -1 (0xFFFFFFFF) before the first sample
 LATCH = 20 + 1024 + 48 + 17 + 10            # header, the first and last 16 late blocks with the one before, the firmware's,
                                             # the longest poll gap's command, the last block (0x7F0B [FFFFFFFE]), the
                                             # audio interrupt's (OpenGP5 audio.h IRQ_ST)
@@ -46,9 +47,10 @@ def words(g, l, at, n):
 
 
 def status(g, l):
-    w = words(g, l, 0x300, WORDS)
+    w = words(g, l, 0x300, WORDS + len(POWER))
     pl = g.ask(l, [0x7E, 0x11, 0xFE, 0x03, 2])
     st = dict(zip(NAMES, w))
+    st.update(zip(POWER, w[WORDS:]))
     st['usb_errors'], st['patch'] = struct.unpack_from('<2H', bytes(pl), 3)
     st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
     return st
