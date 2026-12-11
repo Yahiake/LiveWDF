@@ -506,7 +506,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             p.slope[i] = slope;
         }
         // Corrections in mA, scaled by kilohms past one: a megohm-loaded junction must land within the stop in volts too.
-        if (error <= 1e-7) break;
+        if (error <= 1e-9) break;
         if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraBjtCorrections || error >= 0.8 * previousError)
                 return false;
