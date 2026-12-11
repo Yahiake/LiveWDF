@@ -254,7 +254,7 @@ std::string bucketBrigade(const View& v) {
             Array chainLayers{Object{{"gain", numbers({1., 0.})}}};
             for (auto& l : layers(path.layers))
                 chainLayers.push_back(std::move(l));
-            chainLayers.push_back(path.knob.empty() ? J(Object{{"gain", numbers({1., 0.})}}) : J(Object{{"knob", path.knob}, {"curve", numbers({1., 1., 1., 1., 1.})}}));
+            chainLayers.push_back(path.knob.empty() ? J(Object{{"gain", numbers({1., 0.})}}) : J(Object{{"knob", path.knob}, {"curve", numbers({0., .25, .5, .75, 1.})}}));
             steps.push_back(Object{{"in", signal(path.from)}, {"out", scratch}, {"add", k > 0}, {"layers", chainLayers}});
         }
         auto post = layers(section.post);
