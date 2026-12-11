@@ -145,6 +145,18 @@ TEST_CASE("SignalFlow: OpAmp with feedback diode clipper forms single stage",
     CHECK(fg.stages[0].hasFeedback);
 }
 
+TEST_CASE("SignalFlow: a clipper loading a drain shares its stage", "[signal_flow]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.0);
+    c.addSrc("supply", "0", 9.0);
+    c.addRes("supply", "drain", 10e3);
+    c.addMosfet("drain", "in", "0", wdf::MosfetModel::fromK(20e-3, 2.1, .01), "M1");
+    c.addCap("drain", "coupled", 1e-6);
+    c.addRes("coupled", "clip", 4.7e3);
+    c.addDiode("clip", "0", wdf::DiodeModel(2.5e-9, 1.75, .57), "D1");
+    CHECK(wdf::analyzeSignalFlow(c).stages.size() == 1);
+}
+
 static void runUserCircuitTest(const std::string& path, bool preampOnly = false) {
     if (!std::filesystem::exists(path)) {
         WARN("user circuit not found, skipping: " << path);

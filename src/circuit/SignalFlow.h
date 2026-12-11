@@ -326,6 +326,10 @@ inline FlowGraph analyzeSignalFlow(const Circuit& c) {
                 }
                 if (sharedTerminal) break;
             }
+            // A diode or controlled resistor reaching an output through parts loads it the same way (a clipper on a drain).
+            if ((elemI.kind == RootKind::Diode || elemI.kind == RootKind::ControlledRes) &&
+                std::ranges::any_of(elemJ.outPins, [&](const std::string& p) { return !isRail(p) && visited.count(p); }))
+                sharedTerminal = true;
 
             if (sharedTerminal) {
                 fg.flowAdj[static_cast<size_t>(i)].push_back(j);
