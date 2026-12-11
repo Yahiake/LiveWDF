@@ -349,13 +349,11 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
             return std::pair{1000.0 * i, 1000.0 * g};
         };
-        const double R = law.resistance, vMin = string ? -1.5 : -reachable;
-        double unused;
-        const double iMin = current(vMin, unused).first;
-        double vLast = 0.0, uLast = 0.0;
+        const double R = law.resistance;
+        double unused, vLast = 0.0, uLast = 0.0;
         // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
         const auto loaded = [&](double u, double& slope) {
-            double g, a = string ? std::max(vMin, std::min(u, 0.0)) : std::min(u, 0.0), b = std::min(1.5, std::max(u, 0.0));
+            double g, a = string ? std::max(-1.5, std::min(u, 0.0)) : std::min(u, 0.0), b = std::min(1.5, std::max(u, 0.0));
             const auto h = [&](double v) { return v + R * current(v, g).first - u; };
             const double near = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
                          far = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
@@ -378,19 +376,14 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
-        // Drives reach about the supplies either side of the operating point.
-        const double v0 = std::clamp(sense(law.sense, vv_.data()), vMin, 1.5), x0 = v0 + R * current(v0, unused).first;
-        const double lo = std::max(std::min(-reachable, x0 - reachable), vMin + R * iMin),
-                     hi = std::min(std::max(reachable, x0 + reachable), 1.5 + R * current(1.5, unused).first);
+        // Drives reach about the supplies either side of the operating point, and a little more where
+        // a large load holds the drive far from zero (the LA-3A sidechain diode sits near -100 kV).
+        const double v0 = std::clamp(sense(law.sense, vv_.data()), -1.5, 1.5), x0 = v0 + R * current(v0, unused).first;
+        const double swing = reachable + .01 * std::abs(x0);
+        const double lo = std::max(std::min(-reachable, x0 - swing), string ? -1.5 + R * current(-1.5, unused).first : -HUGE_VAL),
+                     hi = std::min(std::max(reachable, x0 + swing), 1.5 + R * current(1.5, unused).first);
         if (!(lo < hi)) return false;
-        vLast = string ? -1.5 : std::max(vMin, std::min(lo, 0.0));
-        uLast = vLast + R * current(vLast, unused).first;
-        const double tolerance = tableVolts / std::max(reach, 1e-9);
-        law.table.fill(loaded, lo, hi, tolerance, true);
-        // The table continues on its end tangents; a root past an end is only kept where the law is straight beyond it.
-        const auto straight = [&](double far) { return std::abs(law.table.at(far) - loaded(far, unused)) <= tolerance; };
-        law.lowest = !string && straight(lo - (hi - lo)) ? -HUGE_VAL : lo;
-        law.highest = straight(std::min(hi + (hi - lo), 1.5 + R * current(1.5, unused).first)) ? HUGE_VAL : hi;
+        law.table.fill(loaded, lo, hi, tableVolts / std::max(reach, 1e-9), true);
         if (string)
             for (int s = -1500; s <= 1500; ++s) {
                 double drop;
@@ -590,7 +583,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     }
 
     for (int i = 0; i < m; ++i)
-        if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
+        if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].table.lo && p.raw[i] <= p.laws[i].table.hi())) return false;
     for (int i = 0; i < k; ++i) {
         vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
         if (!std::isfinite(vt_[i])) return false;
