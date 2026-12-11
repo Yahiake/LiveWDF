@@ -457,17 +457,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
         return result;
     }
-    std::string start;
     FactorySchematics::ensureInstalled();
-    if (kind->second == Kind::power) {
-        start = !section.modelInline.empty() ? section.modelInline
-            : section.modelFile.empty() ? std::string()
-            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
-        if (start.empty()) {
-            result.message = "a power amp Lite starts from its shipped profile, and this amp has none";
-            return result;
-        }
-    }
     result.outcome = Result::Outcome::failed;
     wdf::LiveWDFDocument doc = document;
     for (auto& part : doc.components)  // the switch throws the section is fitted at
@@ -549,7 +539,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
             std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
             pool.priors.push_back(file.loadFileAsString().toStdString());
     rendered.pool.category = category(document, kind->second);
-    return fit(kind->second, std::move(rendered.pool), start, threads, cancel,
+    return fit(kind->second, std::move(rendered.pool), threads, cancel,
                [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
 }
 

@@ -189,7 +189,7 @@ if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp source/LiteFitCore.cpp)
     target_compile_definitions(livewdf_lite_fit_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_lite_fit_test PRIVATE livewdf_options juce::juce_dsp)
-    add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lite_fit_gradient.txt")
+    add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test)
 
     # A manual check, not a test: most iconic rigs do not fit the low-end budget it prints against.
     add_executable(livewdf_rig_presets_check tests/check_rig_presets.cpp)

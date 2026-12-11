@@ -33,17 +33,13 @@ std::pair<double, Model> measuredStart(const Pool& pool, const std::vector<int>&
         m.theta[static_cast<size_t>(m.layer.back().out)] += std::log(pp <= 1e-12 ? 1.0 : std::clamp(std::fabs(pt) / pp, 1e-3, 1e3));
         return kernel.evaluate(m, pool, first, nullptr);
     };
-    const std::vector<std::vector<std::string>> families{shape};
     std::pair<double, Model> best{INFINITY, fresh(shape)};
-    Model seeded = best.second;
-    for (const auto& layers : families) {
-        Model m = seed(fresh(layers), pool, quarter), unaligned = m;
-        const double loss = align(m);
-        log("start " + std::string(layers.size() > shape.size() ? "rect" : "clip") + ": list loss " + number(loss));
-        if (loss < best.first) {
-            best = {loss, std::move(m)};
-            seeded = std::move(unaligned);
-        }
+    Model seeded = best.second, m = seed(fresh(shape), pool, quarter), unaligned = m;
+    const double listLoss = align(m);
+    log("start clip: list loss " + number(listLoss));
+    if (listLoss < best.first) {
+        best = {listLoss, std::move(m)};
+        seeded = std::move(unaligned);
     }
     std::vector<Model> shipped;
     for (const auto& text : pool.priors)
@@ -59,14 +55,14 @@ std::pair<double, Model> measuredStart(const Pool& pool, const std::vector<int>&
         const auto& at = seeded.layer[l];
         const double gain = at.in >= 0 ? seeded.theta[static_cast<size_t>(at.in)] + seeded.theta[static_cast<size_t>(at.out)] : 0;
         for (const Field f : {&Model::Layer::in, &Model::Layer::over, &Model::Layer::threshold, &Model::Layer::sharpness, &Model::Layer::shape,
-                              &Model::Layer::texture, &Model::Layer::leak, &Model::Layer::knee, &Model::Layer::bias, &Model::Layer::rect})
-            for (int k = 0; at.*f >= 0 && k < (f == &Model::Layer::rect ? 6 : 1); k++) {
+                              &Model::Layer::texture, &Model::Layer::leak, &Model::Layer::knee, &Model::Layer::bias})
+            if (at.*f >= 0) {
                 std::vector<double> v;
                 for (const auto& q : shipped)
-                    if (const double x = q.theta[static_cast<size_t>(q.layer[l].*f + k)]; std::isfinite(x))
+                    if (const double x = q.theta[static_cast<size_t>(q.layer[l].*f)]; std::isfinite(x))
                         v.push_back(x);
                 if (!v.empty())
-                    seeded.theta[static_cast<size_t>(at.*f + k)] = median(v);
+                    seeded.theta[static_cast<size_t>(at.*f)] = median(v);
             }
         if (at.in >= 0)
             seeded.theta[static_cast<size_t>(at.out)] = gain - seeded.theta[static_cast<size_t>(at.in)];
