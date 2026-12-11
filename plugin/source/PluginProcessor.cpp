@@ -357,12 +357,8 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     profileFallback_.setSize(6, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
-    earlyJob_.in.setSize(1 + kJacks, 2 * kControlChunk, false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     cutFor_ = ~0ull;
-    deferred_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
-    replay_.reserve(static_cast<size_t>(dryBuffer_.getNumSamples()));
-    earlyJob_.replay.reserve(replay_.capacity());
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
@@ -880,7 +876,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
-    if (*apvts_.getRawParameterValue("stereo") > 0.5f || kAmpTwoCores)
+    if (*apvts_.getRawParameterValue("stereo") > 0.5f)
         rightWorker_.start();
     if (standbyEngine_)
         standbyWorker_.start();
@@ -1092,7 +1088,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
 }
 
 void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
-    if (captureState_.load(std::memory_order_acquire) != CaptureState::requested || rightBusy_)
+    if (captureState_.load(std::memory_order_acquire) != CaptureState::requested)
         return;
 
     if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0) {
@@ -1132,7 +1128,7 @@ void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
 void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
     // Hold the result through a knob move: a knob outside the solved circuit changes no revision, so a
     // result dropped here would never be rebuilt.
-    if (potsMoving_ || rightBusy_ || !pendingSettledTransfer_.load(std::memory_order_relaxed))
+    if (potsMoving_ || !pendingSettledTransfer_.load(std::memory_order_relaxed))
         return;
     auto* ready = pendingSettledTransfer_.exchange(nullptr, std::memory_order_acquire);
     if (!ready)
@@ -1177,7 +1173,7 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     AffineKey key;
     {
         std::unique_lock<std::mutex> lock(engineMutex_, std::try_to_lock);
-        if (!lock.owns_lock() || !leftEngine_ || !rightEngine_ || rightBusy_ || inSourceIndex_ < 0)
+        if (!lock.owns_lock() || !leftEngine_ || !rightEngine_ || inSourceIndex_ < 0)
             return;
         if (potsMoving_ || leftEngine_->hasAdjustedLiveTransfer() ||
             (stereo && rightEngine_->hasAdjustedLiveTransfer())) {
@@ -1502,7 +1498,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         playingUnits_ = units_;
         unitsChanged_ = false;
     }
-    // Mono hears the left lane only: both engines play its unit, so an amp keeps its two-core split.
+    // Mono hears the left lane only, so both engines play its unit.
     unitsFolded_ = *apvts_.getRawParameterValue("stereo") <= 0.5f && unitsDiffer(playingUnits_);
     if (unitsFolded_)
         playingUnits_[1] = playingUnits_[0];
@@ -1887,7 +1883,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             newTremolo->bindFull(*newLeft);
         leftEngine_.swap(newLeft);
         rightEngine_.swap(newRight);
-        rightOwnUnit_ = unitsDiffer(playingUnits_);
         const std::lock_guard tailLock(tailMutex_);
         lightLeft_.swap(light);
         lightRight_.swap(lightRight);
@@ -1954,7 +1949,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         standbyDc_ = std::numeric_limits<double>::quiet_NaN();
         railFollow_ = std::move(railFollow);
         standbyJob_.rails.resize(railFollow_.size());
-        earlyJob_.railEnds.resize(railFollow_.size());
         railSum_ = 0.;
         railCount_ = 0;
         if (cutReady) {
@@ -1966,7 +1960,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
         fallbackPhase_ = 0.f;
-        deferred_.clear();
         fallbackHold_ = 0;
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         previewPrepared_ = previewReady;
@@ -2700,7 +2693,7 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
     };
     apply(*leftEngine_, potMoves_, varResMoves_, resistorMoves_);
     // An idle right engine skips a moving knob's updates and catches up once with the values it then needs.
-    if (rightEngine_ && (rightBusy_ || (rightIdle_ && potsMoving_ && !switches))) {
+    if (rightEngine_ && rightIdle_ && potsMoving_ && !switches) {
         rightStale_ = true;
     } else if (rightEngine_) {
         apply(*rightEngine_, potMoves_, varResMoves_, resistorMoves_);

@@ -582,7 +582,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
 
-    if (exact_ && !pipelineReady() && stepExactSection()) {
+    if (exact_ && stepExactSection()) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
@@ -614,14 +614,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
 
     const long long fallbacksBefore = blockFallbacks_;
-    const bool pipeline = pipelineReady();
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
-    const bool routed = !pipeline && !folded && solveRootByRoute(maxIter, tol);
+    const bool routed = !folded && solveRootByRoute(maxIter, tol);
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
-        else if (pipeline && blockFallbackCooldown_ == 0)
-            solvePipelineStage(maxIter, tol, adjustedTransfer);
         else if (explicitRootsActive_ && !adjustedTransfer)
             solveRootGroups(maxIter, tol);
         else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0)
@@ -637,7 +634,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
-    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && !latches_.empty() && seedOtherRails()) {
+    if (K_ > 0 && !lastConverged_ && !folded && !latches_.empty() && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;
@@ -646,7 +643,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // from the one the last accepted root solves to this sample's, each step seeding the next. It
     // runs where its cost is bounded, before a deadline or offline.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && !pipeline && (bounded || unboundedRetry_) && deviceEvals_ < evalCap_) {
+    if (K_ > 0 && !lastConverged_ && !folded && (bounded || unboundedRetry_) && deviceEvals_ < evalCap_) {
         constexpr int steps = 4;
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
@@ -704,7 +701,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
     reconstructNodes(adjustedTransfer);
-    if (!latches_.empty() && lastConverged_ && !folded && !pipeline)
+    if (!latches_.empty() && lastConverged_ && !folded)
         splitAtSwitchEvents(adjustedTransfer, maxIter, tol);
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
 }
