@@ -1,11 +1,11 @@
 /* GP-50 one-button looper (gp50-looper-tuner.md, row E29). Runs on the DSP after the rig ("Post"): it records the
  * rig's output, so a loop keeps its sound when the patch changes, and its playback is summed before the master level.
  *
- * Storage: 22.05 kHz mono (2:1 allpass halfband), each sample a 10-bit code of its own (sign, 3-bit segment, 6-bit mantissa:
- * G.711's segment companding with two more mantissa bits), 16 samples in 5 words. Every sample costs the same, so no
- * DSP block carries more of the codec than another. In stock's 882,048 B at 0x29000000 that is 30 s, 15 s with undo
- * (stock: 20 s of int16). While the loop is at most half the memory long each chunk has a second copy: an overdub
- * writes the copy that is not playing, and undo/redo switches between the two; longer loops overdub in place.
+ * Storage: 22.05 kHz mono (2:1 allpass halfband), 4-bit block-scaled DPCM (lean_looper.c), 16 samples in 2 words. Every
+ * group costs the same, so no DSP block carries more of the codec than another. In stock's 882,048 B at 0x29000000 that
+ * is 67 s, 33 s with undo (stock: 20 s of int16). While the loop is at most half the memory long each chunk has a second
+ * copy: an overdub writes the copy that is not playing, and undo/redo switches between the two; longer loops overdub in
+ * place.
  *
  * Switches (Ditto-style, with B taking the double-tap and hold-when-stopped jobs, since there are two switches):
  *   A press: Empty -> Recording -> Playing -> Overdub -> Playing; Stopped -> Playing from the start.
@@ -25,12 +25,12 @@
 #define LEAN_LOOP_IO 64u
 #endif
 #define LEAN_LOOP_HOP (LEAN_LOOP_IO / 2u)  /* samples per call at LEAN_LOOP_RATE */
-#define LEAN_LOOP_G 16u                 /* samples a group: 5 words of codes */
+#define LEAN_LOOP_G 16u                 /* samples a group: 2 words of steps */
 #define LEAN_LOOP_N 128u                /* samples a chunk, the unit of position and undo: 8 groups */
-#define LEAN_LOOP_CHUNK 160u            /* bytes a chunk */
+#define LEAN_LOOP_CHUNK 72u             /* bytes a chunk: 8 B of first sample, filters and shifts, then its groups */
 #define LEAN_LOOP_RING 180u             /* chunks of int16: longer than the A hold (1 s = 173 chunks) */
 #define LEAN_LOOP_SEAM 1u               /* chunks recorded past the loop end, crossfaded into its start */
-#define LEAN_LOOP_WORDS 81u             /* bitmap words: the chunks of half of stock's memory */
+#define LEAN_LOOP_WORDS 181u            /* bitmap words: the chunks of half of stock's memory */
 #ifndef LEAN_LOOP_HOT
 #define LEAN_LOOP_HOT
 #endif
@@ -51,9 +51,10 @@ typedef struct {
     uint32_t len, pos, rec;
     uint32_t ring_head, ring_tail, ring_pending;
     uint8_t rd, state, prev, tent, closing, seam_due, pending, layered, has_layer, undone, phase, rphase;
-    uint8_t clk, mode, live, dub_open, dub_g0, commit_g, seam;
+    uint8_t clk, mode, live, dub_open, dub_g0, commit_g, seam, wipe, copy;
     float gain, rec_level, play_level;
     float dec[6], up[6];                /* the halfbands' allpass states */
+    uint32_t coder[7][4];               /* DPCM states: play, record, commit read and write, seam head, tail, fade */
     int32_t play[LEAN_LOOP_G], take[LEAN_LOOP_G];   /* the playing group; the group being recorded or overdubbed */
 } lean_looper;
 
