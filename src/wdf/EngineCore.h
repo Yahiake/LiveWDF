@@ -75,7 +75,8 @@ inline long long workCapPerStep() {
 /// Routes: recognised circuit shapes, each with its own evaluator, over one generic solve (the joint Newton). A route
 /// is one bit and `forMode` is the table of the routes each mode plays. A route's prepare step recognises its shape at
 /// load; step() runs it only when its bit is set and its shape is prepared, else the generic solve. The mode also sets
-/// the solve policy (stops, near misses, BJT cards), which no route changes. LIVEWDF_ROUTES=off plays no route.
+/// the solve policy (stops, near misses, BJT cards), which no route changes. LIVEWDF_ROUTES=<mask> keeps only those
+/// routes; LIVEWDF_ROUTES=off keeps none, so every mode plays the generic solve alone.
 namespace route {
 enum Route : unsigned {
     closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,

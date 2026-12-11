@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <limits>
 #include <numeric>
-#include <string_view>
 #include <tuple>
 
 namespace wdf {
@@ -127,12 +126,12 @@ void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outpu
 }
 
 unsigned route::forMode(Mode mode) {
-    static const bool off = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r && std::string_view(r) == "off"; }();
+    static const unsigned kept = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r ? unsigned(std::strtoul(r, nullptr, 0)) : ~0u; }();
     constexpr unsigned every = closed | packed | optical | plan;
     constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar;
     constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
                                   preview | triode | pentode | zerorows};
-    return off ? 0 : table[static_cast<int>(mode)];
+    return table[static_cast<int>(mode)] & kept;
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
