@@ -10,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(LIVEWDF_BUILD_TESTS "Build LiveWDF tests" ON)
+option(LIVEWDF_BUILD_GP50 "Build GP-50 support and tests" OFF)
 
 # Shared warning options for LiveWDF targets (third_party is included as SYSTEM).
 add_library(livewdf_options INTERFACE)
@@ -173,7 +174,9 @@ if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
     add_dependencies(LiveWDF_FactorySchematics LiveWDF_FactorySchematicsZip)
 endif()
 
-add_subdirectory(link)
+if(LIVEWDF_BUILD_GP50)
+    add_subdirectory(link)
+endif()
 
 # --- Tests --------------------------------------------------------------------
 add_executable(livewdf_codegen tools/codegen/main.cpp)

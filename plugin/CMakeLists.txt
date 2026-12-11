@@ -172,6 +172,21 @@ if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
 
+    if(LIVEWDF_BUILD_GP50)
+        add_executable(livewdf_lite_player_test ${CMAKE_SOURCE_DIR}/firmware/gp50/test/test_lite_player.cpp source/SuperSimplePowerAmp.cpp ../embedded/lite_player.cpp)
+        target_include_directories(livewdf_lite_player_test PRIVATE source ../src ../embedded)
+        target_compile_definitions(livewdf_lite_player_test PRIVATE
+            LITE_PROFILE="${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/fender-bassman-5f6-a-preamp.json")
+        target_link_libraries(livewdf_lite_player_test PRIVATE livewdf_options)
+        add_test(NAME livewdf_lite_player COMMAND livewdf_lite_player_test)
+
+        add_executable(livewdf_lite_player_c_test ${CMAKE_SOURCE_DIR}/firmware/gp50/test/test_lite_player_c.cpp source/SuperSimplePowerAmp.cpp ../embedded/lite_player.c)
+        target_include_directories(livewdf_lite_player_c_test PRIVATE source ../src ../embedded)
+        target_compile_definitions(livewdf_lite_player_c_test PRIVATE LITE_PROFILES="${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles")
+        target_link_libraries(livewdf_lite_player_c_test PRIVATE livewdf_options)
+        add_test(NAME livewdf_lite_player_c COMMAND livewdf_lite_player_c_test)
+    endif()
+
     add_executable(livewdf_lite_files_test tests/test_lite_files.cpp)
     target_compile_definitions(livewdf_lite_files_test PRIVATE JUCE_USE_CURL=0 SCHEMATICS="${CMAKE_CURRENT_SOURCE_DIR}/../schematics")
     target_link_libraries(livewdf_lite_files_test PRIVATE livewdf_options juce::juce_core)
