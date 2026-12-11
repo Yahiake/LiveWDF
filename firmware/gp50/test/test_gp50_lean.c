@@ -2,6 +2,7 @@
 #include "../audio/lean_tuner.h"
 #include "../ui/lean_footswitch.h"
 #include "../ui/lean_models.h"
+#include "../audio/lean_metronome.c"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -350,6 +351,24 @@ static void test_tuner_di(const char *path)
     free(x);
 }
 
+static void test_metronome_onsets_exact(void)
+{
+    static float l[32], r[32];
+    lean_metro m = { .bpm10 = 1333u };
+    unsigned k = 0, quiet = 1;
+    lean_metro_set(&m, 1u | 3u << 1 | 100u << 8);
+    for (uint64_t at = 0; k < 200u; at += 32u) {
+        memset(l, 0, sizeof l);
+        lean_metro_process(&m, l, r, 32u);
+        for (unsigned n = 0; n < 32u; n++, quiet = l[n - 1u] == 0.0f)
+            if (l[n] != 0.0f && quiet) {
+                CHECK(at + n == ((uint64_t)k * METRO_BEAT + 1332u) / 1333u);
+                CHECK(fabsf(l[n]) > (k % 3u ? 0.04f : 0.14f) && fabsf(l[n]) < (k % 3u ? 0.05f : 0.15f));
+                k++;
+            }
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_looper_transitions();
@@ -360,6 +379,7 @@ int main(int argc, char **argv)
     test_switch_throws_are_one_model();
     test_footswitch_chords();
     test_tuner_synthetic();
+    test_metronome_onsets_exact();
     if (argc > 1) test_tuner_di(argv[1]);
     printf(failures ? "%d failures\n" : "all passed\n", failures);
     return failures != 0;
