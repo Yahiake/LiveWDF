@@ -322,6 +322,35 @@ TEST_CASE("Loaded junction preview declines a transistor with extra transport te
     REQUIRE_FALSE(preview.hasLoadedJunctionPreview());
 }
 
+TEST_CASE("A MOSFET into a diode clipper solves on the loaded junction route", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    const auto mosfet = wdf::MosfetModel::fromK(20.e-3, 2.1, .01);
+    const wdf::DiodeModel diode(2.5e-9, 1.75, 0.);
+    c.addSrc("gate", "0", 2.4);
+    c.addSrc("supply", "0", 9.);
+    c.addRes("supply", "drain", 10.e3);
+    c.addMosfet("drain", "gate", "0", mosfet, "M1");
+    c.addRes("drain", "clip", 4.7e3);
+    c.addDiode("clip", "0", diode, "D1");
+    c.addDiode("0", "clip", diode, "D2");
+    wdf::Engine preview(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
+    preview.useRoutes(wdf::route::Mode::preview);
+    const int drain = preview.nodeIndex("drain"), clip = preview.nodeIndex("clip");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[0] = 2.4 + .6 * std::sin(.03 * i) + .2 * std::sin(.41 * i);
+        const auto& v = preview.step(sources);
+        double forward, backward, forwardSlope, backwardSlope;
+        diode.eval(v[clip], forward, forwardSlope);
+        diode.eval(-v[clip], backward, backwardSlope);
+        const double clipped = (v[drain] - v[clip]) / 4.7e3;
+        CHECK(std::abs((9. - v[drain]) / 10.e3 - mosfet.evaluate(sources[0], v[drain]).id - clipped) < 1e-9);
+        CHECK(std::abs(clipped - forward + backward) / (forwardSlope + backwardSlope + 1. / 4.7e3) < 20e-6);
+    }
+    CHECK(preview.loadedJunctionHits() == 2048);
+}
+
 TEST_CASE("Loaded junction Preview follows a transistor-only fuzz through a depth sweep",
           "[engine][circuit-plan][live-junction]") {
     wdf::LiveWDFDocument doc;
