@@ -9,7 +9,6 @@
 #include <tuple>
 
 #include "devices/Diode.h"
-#include "devices/OpAmp.h"
 #include "devices/Pentode.h"
 #include "devices/QuadricTriode.h"
 #include "devices/Triode.h"
@@ -41,7 +40,6 @@ Circuit LiveWDFDocument::toCircuit() const {
     // compares source symbols, not their values -- so collapse the repeats here
     // and let only a genuine value conflict reach the user.
     std::map<std::string, std::tuple<double, double, std::string>> railSupplies;
-    std::vector<size_t> opAmpsOnSupplyPins;
 
         // **A part joined to nothing is not in the circuit.**
         //
@@ -139,11 +137,9 @@ Circuit LiveWDFDocument::toCircuit() const {
                 c.addPhotoresistor(getPin("a"), getPin("b"), getVal("darkOhms", 1e6),
                                    photo, comp.id);
             } else if (comp.type == "lm386") {
-                opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addLm386(getPin("neg"), getPin("pos"), getPin("gain1"), getPin("gain8"), getPin("bypass"),
                            getPin("out"), getPin("vs"), getPin("gnd"), comp.id);
             } else if (comp.type == "ne570") {
-                opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addNe570(getPin("rectIn"), getPin("rectCap"), getPin("cellIn"), getPin("invIn"),
                            getPin("r3"), getPin("out"), getPin("vcc"), getPin("gnd"), comp.id);
             } else if (comp.type == "ca3080") {
@@ -193,23 +189,6 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // block looks like, and the two references are ground.
                 c.addVCVS(getPin("out"), "0", getPin("in"), "0",
                           getVal("gain", 1.0), getVal("ro", 1e-4), comp.id);
-            } else if (comp.type == "opamp") {
-                const std::string modelName = getProp("model", "TL072");
-                const OpAmpType type = opAmpTypeFromString(modelName);
-                OpAmpModel model = OpAmpModel::fromType(type);
-                if (comp.values.count("vRailMin") || comp.values.count("vRailMax")) {
-                    const double low = getVal("vRailMin", model.railLow());
-                    const double high = getVal("vRailMax", model.railHigh());
-                    if (!std::isfinite(low) || !std::isfinite(high) || low > high)
-                        throw std::runtime_error("Op-amp '" + comp.id + "' has invalid rail bounds");
-                    model.setVRailBounds(low, high);
-                } else if (comp.values.count("vRailPos") && comp.values.count("vRailNeg")) {
-                    model.setVRails(comp.values.at("vRailPos"), comp.values.at("vRailNeg"));
-                } else {
-                    opAmpsOnSupplyPins.push_back(c.opamp.size());
-                }
-                c.addOpAmp(getPin("out"), getPin("neg"), getPin("pos"),
-                           getPin("vcc", "0"), getPin("vee", "0"), model, comp.id);
             } else if (comp.type == "idealopamp") {
                 // The ideal op-amp is the limit of the op-amp model with no
                 // supply pins to read and no headroom to clip against. The VCVS
@@ -378,10 +357,10 @@ Circuit LiveWDFDocument::toCircuit() const {
             }
             return std::nullopt;
         };
-        for (const size_t i : opAmpsOnSupplyPins) {
-            auto& model = c.opamp[i].model;
-            const auto vcc = supplyDc(c.opamp[i].vcc), vee = supplyDc(c.opamp[i].vee);
-            if (vcc && vee && *vcc > *vee)
+        for (auto& amp : c.opamp) {
+            auto& model = amp.model;
+            const auto vcc = supplyDc(amp.vcc), vee = supplyDc(amp.vee);
+            if (model.followsSupply && vcc && vee && *vcc > *vee)
                 model.setVRailBounds(model.railLow() + (*vee + model.supplyVolts),
                                      model.railHigh() + (*vcc - model.supplyVolts));
         }

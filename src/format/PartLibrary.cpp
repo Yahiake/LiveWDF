@@ -217,10 +217,9 @@ const std::vector<PartSpec>& basePaletteStorage() {
 }
 
 // The model a plain `makeComponent(type, ...)` starts with, and the one the
-// family's keyboard shortcut arms. The op-amp registry begins with `generic`,
-// but a fresh op-amp has always been a TL072.
+// family's keyboard shortcut arms.
 std::string defaultModelForType(const std::string& type) {
-    std::string card = type == "opamp" ? "TL072" : "";
+    std::string card;
     wdf::Devices::visit(type, [&](auto d) { card = decltype(d)::defaultCard; });
     return card;
 }
@@ -240,7 +239,7 @@ const std::vector<PartSpec>& paletteStorage() {
             const std::string property(wdf::cardKey(base.type));
             const ChoiceKind kind = choiceKindFor(base.type, property);
             std::vector<std::string> models;
-            if (kind == ChoiceKind::Card || kind == ChoiceKind::OpAmpModel)
+            if (kind == ChoiceKind::Card)
                 models = propertyChoices(base.type, property);
             if (models.empty()) {
                 out.push_back(base);

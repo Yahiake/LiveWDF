@@ -32,7 +32,6 @@ namespace livewdf::editor {
 enum class ChoiceKind {
     None,        ///< no fixed list: the property is free text
     Card,        ///< a defined device's cards, from its definition
-    OpAmpModel,
     Taper,
     SourceMode,  ///< DC or AC -- a source is one or the other, not both
     Polarity,    ///< N-channel or P-channel for a JFET/MOSFET
