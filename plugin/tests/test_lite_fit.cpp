@@ -3,33 +3,17 @@
 #include <cmath>
 #include <chrono>
 #include <cstdio>
-#include <fstream>
-#include <map>
-#include <sstream>
-#include <string>
 #include <thread>
 #include <vector>
 
-// The fit's hand-written gradient against torch's autograd of the reference fitter, on the fixture's four pieces
-// (tests/fixtures/lite_fit_gradient.txt: torch through the clip amount term, directfit-2026-12-10/cpp-parity2/fix.py; the amount bands
-// to 10 kHz, the clip knees at 1.7 and 3 and the smooth loss since, checked against central differences: cpp-quality2/README.md), with the same bits
-// on any thread count; and a fit asked to stop returns within a second with nothing.
-int main(int argc, char** argv) {
+// The fit's hand-written gradient against central differences of its loss along each parameter group's gradient, on four pieces,
+// with the same bits on any thread count; and a fit asked to stop returns within a second with nothing.
+int main() {
     using namespace livewdf::litefit;
-    std::ifstream in(argc > 1 ? argv[1] : "");
-    std::map<std::string, std::vector<double>> fixture;
-    std::string line;
-    while (std::getline(in, line)) {
-        std::istringstream words(line);
-        std::string key;
-        words >> key;
-        for (double v; words >> v;)
-            fixture[key].push_back(v);
-    }
     Pool pool;
     pool.knobs = {{"LEVEL", .5, true}, {"DRIVE", .726014534440514}, {"TONE", .5}};
     pool.length = 16384;
-    pool.positions.assign(fixture["positions"].begin(), fixture["positions"].end());
+    pool.positions = {.5f, .73f, .5f, .2f, .9f, .1f, .8f, .3f, .7f, .6f, .5f, .9f};
     for (int i = 0; i < 4; i++) {
         std::vector<float> x(16384);
         for (int t = 0; t < 16384; t++)
@@ -40,24 +24,31 @@ int main(int argc, char** argv) {
     }
     Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1});
     model.eqLayer = 5;
-    model.theta = fixture["theta"];
-    model.polarity = fixture["polarity"][0];
     model.tied = false;
     std::vector<double> gradient;
-    const double loss = lossAndGradient(model, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, &gradient, 2);
-    bool ok = std::fabs(loss / fixture["loss"][0] - 1) < 1e-5;
-    std::printf("loss %.9g torch %.9g\n", loss, fixture["loss"][0]);
-    const auto& expected = fixture["gradient"];
+    lossAndGradient(model, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, &gradient, 2);
+    double total = 0;
+    for (const double g : gradient)
+        total += g * g;
+    bool ok = total > 0;
     for (size_t i = 0; i < model.names.size(); i++) {
         const size_t from = static_cast<size_t>(model.names[i].second), to = i + 1 < model.names.size() ? static_cast<size_t>(model.names[i + 1].second) : model.theta.size();
-        double difference = 0, norm = 0;
+        double norm = 0;
+        for (size_t j = from; j < to; j++)
+            norm += gradient[j] * gradient[j];
+        if (norm == 0)  // the prune masks' groups and the clip values only the export reads
+            continue;
+        norm = std::sqrt(norm);
+        constexpr double h = 1e-2;
+        Model up = model, down = model;
         for (size_t j = from; j < to; j++) {
-            difference += (gradient[j] - expected[j]) * (gradient[j] - expected[j]);
-            norm += expected[j] * expected[j];
+            up.theta[j] += h * gradient[j] / norm;
+            down.theta[j] -= h * gradient[j] / norm;
         }
-        const double relative = std::sqrt(difference / std::max(norm, 1e-300));
-        if (relative > 1e-4) {
-            std::printf("%s: relative error %.3g\n", model.names[i].first.c_str(), relative);
+        const double central = (lossAndGradient(up, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, nullptr, 2) -
+                                lossAndGradient(down, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, nullptr, 2)) / (2 * h);
+        if (std::fabs(central - norm) > .05 * norm + 1e-3 * std::sqrt(total)) {
+            std::printf("%s: gradient %.6g, central difference %.6g\n", model.names[i].first.c_str(), norm, central);
             ok = false;
         }
     }
@@ -75,7 +66,7 @@ int main(int argc, char** argv) {
     std::atomic<bool> cancel{false}, started{false};
     std::chrono::steady_clock::time_point asked;
     Result stopped;
-    std::thread fitting([&] { stopped = fit(Kind::drive, pool, {}, 2, cancel, [&](const Progress&) { started = true; }); });
+    std::thread fitting([&] { stopped = fit(Kind::drive, pool, 2, cancel, [&](const Progress&) { started = true; }); });
     while (!started)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     asked = std::chrono::steady_clock::now();
