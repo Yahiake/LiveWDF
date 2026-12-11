@@ -553,6 +553,48 @@ bool checkHeldMidi(const juce::File& voice) {
     return released < .1 * held;
 }
 
+// A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
+// window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
+bool checkVoiceLiteSwitch(const juce::File& voice) {
+    const auto play = [&](bool switched) {
+        LiveWDFPluginProcessor processor(false);
+        processor.timedFallback_ = false;
+        processor.prepareToPlay(kSampleRate, 128);
+        processor.setBlockLite(false, 0);
+        std::vector<float> out;
+        if (!processor.loadCircuitFromFile(voice))
+            return out;
+        juce::AudioBuffer<float> block(2, 128);
+        for (int b = 0; b < 1500; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            if (switched && (b == 375 || b == 750))
+                processor.setBlockLite(false, b == 375 ? 2 : 0);
+            block.clear();
+            processor.processBlock(block, midi);
+            if (b == 600 && processor.litePlaying() != switched)
+                return std::vector<float>{};
+            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        return out;
+    };
+    const auto full = play(false), switched = play(true);
+    if (full.empty() || switched.size() != full.size())
+        return false;
+    std::vector<double> levels;
+    double difference = 0., power = 0.;
+    for (size_t at = 5120; at + 256 <= switched.size(); at += 256)
+        levels.push_back(std::sqrt(std::inner_product(&switched[at], &switched[at] + 256, &switched[at], 0.) / 256));
+    for (size_t i = 62400; i < 91200; ++i)
+        difference += (switched[i] - full[i]) * (switched[i] - full[i]), power += full[i] * full[i];
+    auto sorted = levels;
+    std::ranges::sort(sorted);
+    const double lowest = sorted.front() / sorted[sorted.size() / 2], inLite = 10. * std::log10(difference / power + 1e-30);
+    std::printf("held note through Full, Lite, Full: lowest window %.2f of the median, Lite vs Full %.1f dB\n", lowest, inLite);
+    return lowest > .3 && inLite > -40.;
+}
+
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
 // trim leaves too quiet to open it: the Decimator's Guitar In, while the chain plays its Device In, or the DS201's Key.
 bool checkKeyedGate(const juce::File& file) {
@@ -1977,6 +2019,7 @@ const BenchCommand commands[] = {
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
+    {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},

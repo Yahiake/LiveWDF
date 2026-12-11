@@ -27,6 +27,7 @@ const WavFlag wavFlags[] = {
     {"--note-at", 3, [](WavOptions& o, char** v) {
          o.notes.addEvent(juce::MidiMessage::noteOn(1, std::stoi(v[1]), static_cast<juce::uint8>(std::stoi(v[2]))), std::stoi(v[0])); }},
     {"--note-off-at", 2, [](WavOptions& o, char** v) { o.notes.addEvent(juce::MidiMessage::noteOff(1, std::stoi(v[1])), std::stoi(v[0])); }},
+    {"--force-fallback", 1, [](WavOptions& o, char** v) { o.forceFallbackEvery = std::stoi(v[0]); }},
 };
 
 std::optional<WavOptions> parseWav(int argc, char** argv) {
@@ -55,7 +56,7 @@ const BenchCommand* findCommand(bool circuit, int argc, char** argv) {
 int usage() {
     std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> --wav <file> [--block <n>] [--accurate | --fast-live | --live-preview] "
                 "[--no-power-profile] [--no-fallback] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... "
-                "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--series <csv> [--expect <f32>]]\n"
+                "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--force-fallback <period>] [--series <csv> [--expect <f32>]]\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--paced] [--set <parameter> <value>]...\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --probe | --plugin-probe <csv> [--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>]\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --prepare-lite | --prepare-pool <out> [--threads <n>] [--pieces <n>] [--signal <wav>] [--section <id>]\n"
