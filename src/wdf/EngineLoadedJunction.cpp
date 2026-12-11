@@ -79,7 +79,6 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
     if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
     if (powerSagEnabled_) return decline("power sag enabled");
-    if (!vcas_.empty() || !otas_.empty()) return decline("VCA/OTA present");
     if (!dbx200Biases_.empty()) return decline("dbx200 bias present");
 
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
@@ -168,10 +167,12 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 }
             }
             p.injection.push_back({r, j, .001});
-        } else if (d.kind == RootKind::ControlledRes && circuit_.ctrlRes[ci].photo) {
+        } else if (d.kind == RootKind::ControlledRes && comp_.dbx200Crossover[ci] == 0.0) {
+            // Photo, VCA and OTA controls are held from the previous accepted sample in every mode.
             p.laws.emplace_back();
             p.laws.back().sense = {r, -1, 1.0};
-            p.laws.back().photo = ci;
+            p.laws.back().resistor = ci;
+            p.laws.back().ota = comp_.otaCurrentLaw[ci];
             p.injection.push_back({r, j, .001}); // q in mA, i in A
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
@@ -256,7 +257,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.constant[r] = c;
         } else {
             return decline(d.kind == RootKind::Triode ? "triode present" : d.kind == RootKind::Pentode ? "pentode present" :
-                           "non-photo controlled resistor present");
+                           "dbx200 crossover present");
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
@@ -330,11 +331,11 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
             return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
-                           law.photo >= 0 ? "negative loaded resistance at photo resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
+                           law.resistor >= 0 ? "negative loaded resistance at controlled resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
                            "negative loaded resistance at FET");
         }
         p.mutual[j * m + j] = 0.0;
-        if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0) continue;
+        if (law.pole >= 0 || law.resistor >= 0 || law.fet >= 0) continue;
         // The law in mA at junction voltage v; strings are only proven invertible within ±1.5 V.
         const bool string = law.string >= 0;
         const auto current = [&](double v, double& g) {
@@ -523,17 +524,24 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             if (!std::isfinite(x)) return false;
             p.raw[i] = x;
             double y, slope;
-            if (law.fet >= 0) {
-                const auto& f = p.fets[law.fet];
-                const double* gate = &p.voltageMap[(f.port + 1) * m];
+            if (law.fet >= 0 || law.ota) {
                 const double vds = x - law.resistance * p.q[i];
-                const double vgs = p.open[f.port + 1] + dot(gate, p.q.data(), m);
-                const auto e = f.mosfet ? fetPoint(comp_.of<MosfetDevice>()[f.device].model, vgs, vds)
-                                        : fetPoint(comp_.of<JfetDevice>()[f.device].model, vgs, vds);
-                if (!e.valid) return false;
-                y = 1000.0 * (e.id - f.offset - f.conductance*vds - f.transconductance*vgs);
-                const double dds = 1000.0 * (e.did_ds - f.conductance);
-                const double dgs = 1000.0 * (e.did_gs - f.transconductance);
+                double dds, dgs = 0.0;
+                const double* gate = p.voltageMap.data();
+                if (law.ota) {
+                    y = 1000.0 * OtaControl::current(vds, 1.0 / ctrlResValues_[law.resistor], dds);
+                    dds *= 1000.0;
+                } else {
+                    const auto& f = p.fets[law.fet];
+                    gate = &p.voltageMap[(f.port + 1) * m];
+                    const double vgs = p.open[f.port + 1] + dot(gate, p.q.data(), m);
+                    const auto e = f.mosfet ? fetPoint(comp_.of<MosfetDevice>()[f.device].model, vgs, vds)
+                                            : fetPoint(comp_.of<JfetDevice>()[f.device].model, vgs, vds);
+                    if (!e.valid) return false;
+                    y = 1000.0 * (e.id - f.offset - f.conductance*vds - f.transconductance*vgs);
+                    dds = 1000.0 * (e.did_ds - f.conductance);
+                    dgs = 1000.0 * (e.did_gs - f.transconductance);
+                }
                 for (int j = 0; j < m; ++j) {
                     const double ds = j == i ? -law.resistance : row[j];
                     p.matrix[i*m+j] = (i == j ? 1.0 : 0.0) - dds*ds - dgs*gate[j];
@@ -542,10 +550,10 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 error = std::max(error, std::abs(p.correction[i]));
                 continue;
             }
-            if (law.photo >= 0) {
-                // The lamp's conductance comes from the preceding accepted electrical frame.
+            if (law.resistor >= 0) {
+                // The held resistance comes from the preceding accepted electrical frame.
                 // Solve its loaded branch exactly within the simultaneous junction system.
-                slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.photo]);
+                slope = 1.0 / (law.resistance + .001 * ctrlResValues_[law.resistor]);
                 y = slope * x;
             } else if (law.pole >= 0) {
                 const double gain = 1.0 / (1.0 + law.resistance);
@@ -567,14 +575,14 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const auto worst = std::max_element(p.correction.begin(), p.correction.end(),
                     [](double a, double b) { return std::abs(a) < std::abs(b); });
                 const auto& law = p.laws[worst - p.correction.begin()];
-                if (law.bjt < 0 && law.fet < 0) return false;
+                if (law.bjt < 0 && law.fet < 0 && !law.ota) return false;
             }
         }
         // A junction deep in cutoff has no slope, so its row is the identity: its correction is its residual,
         // and only the other rows need elimination for what the step adds on top.
         int n = 0;
         for (int i = 0; i < m; ++i) {
-            const bool fet = p.laws[i].fet >= 0;
+            const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;
             if (!fet && p.slope[i] == 0.0) continue;
             p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
                             : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
@@ -582,7 +590,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
         for (int a = 0; a < n; ++a) {
             const int i = p.active[a];
-            const bool fet = p.laws[i].fet >= 0;
+            const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;
             const double slope = p.slope[i];
             const double* LIVEWDF_RESTRICT row = &p.mutual[i * m];
             double* LIVEWDF_RESTRICT packed = &p.matrix[a * n];
