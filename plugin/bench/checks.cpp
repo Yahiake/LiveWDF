@@ -560,6 +560,7 @@ bool checkVoiceLiteSwitch(const juce::File& voice) {
         LiveWDFPluginProcessor processor(false);
         processor.timedFallback_ = false;
         processor.prepareToPlay(kSampleRate, 128);
+        processor.setBlockLite(false, 0);
         std::vector<float> out;
         if (!processor.loadCircuitFromFile(voice))
             return out;
