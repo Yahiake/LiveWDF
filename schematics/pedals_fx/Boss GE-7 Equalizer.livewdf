@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "boss-ge-7-equalizer.json"
+      }
     }
   ],
   "author": "LiveWDF",

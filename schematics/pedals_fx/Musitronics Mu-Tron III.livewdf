@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "musitronics-mu-tron-iii.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "name": "Musitronics Mu-Tron III",
   "category": "Pedals / Envelope Filter",

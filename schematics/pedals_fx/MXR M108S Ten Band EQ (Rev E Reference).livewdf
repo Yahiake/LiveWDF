@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "mxr-m108s-ten-band-eq-rev-e-reference.json"
+      }
     }
   ],
   "author": "LiveWDF",

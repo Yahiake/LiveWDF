@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "neve-1081-gold-label-equalizer.json"
+      }
     }
   ],
   "author": "LiveWDF",

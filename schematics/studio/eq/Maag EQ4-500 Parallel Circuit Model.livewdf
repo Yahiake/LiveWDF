@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "maag-eq4-500-parallel-circuit-model.json"
+      }
     }
   ],
   "author": "LiveWDF",

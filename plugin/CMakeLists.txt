@@ -172,6 +172,11 @@ if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
 
+    add_executable(livewdf_lite_files_test tests/test_lite_files.cpp)
+    target_compile_definitions(livewdf_lite_files_test PRIVATE JUCE_USE_CURL=0 SCHEMATICS="${CMAKE_CURRENT_SOURCE_DIR}/../schematics")
+    target_link_libraries(livewdf_lite_files_test PRIVATE livewdf_options juce::juce_core)
+    add_test(NAME livewdf_lite_files COMMAND livewdf_lite_files_test)
+
     add_executable(livewdf_voice_lite_test tests/test_voice_lite.cpp source/VoiceLite.cpp)
     target_include_directories(livewdf_voice_lite_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(livewdf_voice_lite_test PRIVATE livewdf_options)

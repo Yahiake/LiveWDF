@@ -1,4 +1,16 @@
 {
+  "profileSections": [
+    {
+      "id": "amp",
+      "type": "drive",
+      "model": {
+        "file": "ampeg-vh140c.json"
+      },
+      "when": {
+        "Channel": 0
+      }
+    }
+  ],
   "author": "LiveWDF User",
   "category": "Amps / High gain",
   "components": [

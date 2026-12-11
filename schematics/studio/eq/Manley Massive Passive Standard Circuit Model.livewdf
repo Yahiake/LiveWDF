@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "manley-massive-passive-standard-circuit-model.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Studio EQ",
   "components": [
