@@ -17,10 +17,11 @@ struct ExactSection;
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
-    /// Play `routes` (the plugin passes `route::forMode(mode)`) under the solve policy of `mode`.
+    /// Play `routes` (the plugin passes `route::forMode(mode)`) under `route::policy(mode)`.
     void useRoutes(route::Mode mode, unsigned routes) {
         const unsigned changed = routes ^ routes_;
         mode_ = mode;
+        policy_ = route::policy(mode);
         routes_ = routes;
         if (changed & route::junction) loadedJunction_.seed = true;
         if (changed & route::closed) refreshRootGroups();
@@ -379,7 +380,7 @@ protected:
     }
 
     void recoverOperatingPoint() {
-        if (!previewPolicy() || !hasRecoveryState()) {
+        if (!policy_.storedRecovery || !hasRecoveryState()) {
             ownDcStartOnly_ = true;
             reset();
             ownDcStartOnly_ = false;

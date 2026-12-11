@@ -85,6 +85,7 @@ enum Route : unsigned {
 };
 enum class Mode { accurate, fast, preview, previewLive };
 unsigned forMode(Mode mode);
+const SolvePolicy& policy(Mode mode);
 }
 
 /// Level 1 of the engine: topology and state.
@@ -1122,8 +1123,8 @@ protected:
     route::Mode mode_ = route::Mode::accurate;
     unsigned routes_ = route::closed | route::packed | route::mixed;
     bool plays(unsigned route) const noexcept { return routes_ & route; }
-    bool previewPolicy() const noexcept { return mode_ >= route::Mode::preview; }
-    bool pentodePreview() const noexcept { return mode_ == route::Mode::previewLive && nPent_ > 0; }
+    SolvePolicy policy_{};
+    bool landsPowerTubes() const noexcept { return policy_.powerTubeStop > 0.0 && nPent_ > 0; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
     std::vector<unsigned char> blockReach_, blockAdj_;

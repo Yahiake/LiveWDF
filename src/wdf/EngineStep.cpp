@@ -449,8 +449,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         sourceValues = heldSources_.data();
     }
     // Limit the error in the port voltages while evaluating all tube currents.
-    if (pentodePreview())
-        tol = std::max(tol, 3e-3);
+    if (landsPowerTubes())
+        tol = std::max(tol, policy_.powerTubeStop);
 
     newtonIters_ = 0;
     deviceEvals_ = 0;
@@ -615,7 +615,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     const bool pipeline = pipelineReady();
-    plainBjtsActive_ = mode_ != route::Mode::accurate && plainBjtsRevision_ == linearRebuilds();
+    plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !pipeline && !folded && solveRootByRoute(maxIter, tol);
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
@@ -691,7 +691,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // samples on the joint Newton reference before trying the partition
     // again; this is bounded and cannot disable the block path forever.
     if (blockFallbacks_ > fallbacksBefore &&
-        (lastBlockSolveFailed_ || mode_ != route::Mode::previewLive || nTri_ == 0 || !allClosedFormBlocks_))
+        (lastBlockSolveFailed_ || !policy_.retryClosedTriodes || nTri_ == 0 || !allClosedFormBlocks_))
         blockFallbackCooldown_ = blockFallbackCooldownLimit_;
     else if (blockFallbackCooldown_ > 0)
         --blockFallbackCooldown_;

@@ -79,8 +79,8 @@ struct NewtonContext {
     bool& keptBest;
     bool& lastConverged;
     double& lastResidual;
-    bool skipIdenticalRetry = false;
-    bool pentodePreview = false;
+    const SolvePolicy& policy;
+    bool powerTubes = false;
     double modeTol = 0.0;
     bool acceptFirstStep = false;
     const unsigned char* frozen = nullptr;  ///< Replayed ports, or those a lamp recorded alone skips: their residual is not the solve's
@@ -344,7 +344,7 @@ public:
         const RootDevice* platePair = coupledPentodes(ctx);
         bool curValid = false;
         bool reached = false;
-        const bool poweredPreview = ctx.pentodePreview && !ctx.staticMode;
+        const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
@@ -431,7 +431,7 @@ public:
             // full residual. A few more backtracks avoid a discarded sample in
             // Preview. Fast and Accurate always retry a failed pass, which gets
             // past the rail in a few steps; there they only creep along it.
-            const int maxTrials = allowExtraBacktracking && ctx.skipIdenticalRetry && !ctx.opAmps.empty() ? 10 : 4;
+            const int maxTrials = allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
@@ -500,7 +500,7 @@ public:
                 // tol must not decide a reject, it differs between compilers. A backtracked
                 // trial kept the last iterate's Jacobian, the floor needs this one's; Preview
                 // keeps its own retry rule.
-                if (!curValid && !ctx.skipIdenticalRetry) {
+                if (!curValid && !ctx.policy.skipIdenticalRetry) {
                     currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
                     curValid = true;
                 }
@@ -564,7 +564,7 @@ public:
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
-        if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.skipIdenticalRetry || predictionChangesSeed(ctx)))
+        if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);
         resolveTriodeDomains(ctx, maxIter, tol, view);
         vvPrev2 = vvPrev;

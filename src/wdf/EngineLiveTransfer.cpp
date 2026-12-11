@@ -126,6 +126,19 @@ unsigned route::forMode(Mode mode) {
     return table[static_cast<int>(mode)] & kept;
 }
 
+const SolvePolicy& route::policy(Mode mode) {
+    static constexpr SolvePolicy table[] = {
+        {},  // accurate
+        {.plainBjts = true},  // fast
+        {.blockNearMiss = 1e-4, .blockLanding = 1e-5, .rootNearMiss = 3e-5, .railBacktracks = 10, .firstStep = true,
+         .skipIdenticalRetry = true, .mixedEveryBlock = true, .plainBjts = true, .storedRecovery = true},  // preview
+        {.powerTubeStop = 3e-3, .blockNearMiss = 1e-4, .blockLanding = 1e-5, .rootNearMiss = 3e-5,
+         .repairedNearMiss = 3e-2, .repairSweeps = 2, .pushPullSteps = 48, .pushPullStall = 40, .railBacktracks = 10,
+         .firstStep = true, .skipIdenticalRetry = true, .mixedEveryBlock = true, .plainBjts = true,
+         .storedRecovery = true, .retryClosedTriodes = true}};  // previewLive
+    return table[static_cast<int>(mode)];
+}
+
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
     return prepared_ && prepared_->lamp_.period && prepared_->lamp_.quick;
 }

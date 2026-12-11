@@ -191,7 +191,7 @@ protected:
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
             newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
             bestFn_, keptBest_, lastConverged_, lastResidual_,
-            previewPolicy(), pentodePreview(), modeTol_, previewPolicy() && blockCount_ == 0,
+            policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
             plays(route::pentode), plays(route::zerorows), evalCap_
         };
@@ -212,9 +212,9 @@ protected:
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
             lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_, gridLag_,
-            plays(route::mixed) && (blockCount_ == 1 || previewPolicy() || mixedAffineHolds_),
+            plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            pentodePreview(), true, dearJointFallback_, previewPolicy(), false, deadline_, evalCap_
+            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_
         };
     }
 
