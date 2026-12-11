@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "motown-graphic-eq.json"
+      }
+    }
+  ],
  "version": 3,
  "name": "Motown Graphic EQ",
  "category": "Studio EQ",

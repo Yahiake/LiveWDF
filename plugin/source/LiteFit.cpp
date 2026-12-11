@@ -1769,12 +1769,14 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             kfirKnobs.assign(tone.begin(), tone.begin() + std::min<std::ptrdiff_t>(3, std::ssize(tone)));
             if (tone.size() < 2 && gain >= 0)
                 kfirKnobs.push_back(gain);
-            if (kfirKnobs.empty())
+            if (kfirKnobs.empty() && nk > 0)
                 kfirKnobs.push_back(0);
         }
         if (const auto fixed = std::ranges::find(shapes, pool.category, &Shape::category); plan.layers.empty() && fixed != std::end(shapes))
             plan.layers = fixed->layers, plan.sections = fixed->sections, plan.taps = fixed->taps;
         shape = plan.layers.empty() ? shape : plan.layers;
+        if (kfirKnobs.empty())  // no knob for it to follow (the player needs one): a plain FIR
+            std::ranges::replace(shape, std::string("kfir"), std::string("fir"));
         if (shape.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
             || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })
             || std::ranges::any_of(plan.sections, [](int n) { return n < 1 || n > sections; }) || plan.taps < 0 || plan.taps > kernelSize
