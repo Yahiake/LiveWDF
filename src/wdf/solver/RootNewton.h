@@ -135,15 +135,8 @@ public:
     static inline void residualInto(const NewtonContext& ctx, const std::vector<double>& v,
                                     const std::vector<double>& vOc, const std::vector<double>& Z,
                                     const std::vector<double>& i, std::vector<double>& F) noexcept {
-        if (!ctx.Zred.empty()) {
-            RootResidual::residualIntoFast(
-                v.data(), vOc.data(), ctx.Zred.data(), i.data(), F.data(),
-                ctx.redCol.data(), ctx.nRed, ctx.K);
-        } else {
-            RootResidual::residualInto(
-                v.data(), vOc.data(), Z.data(), i.data(), F.data(),
-                ctx.redCol.data(), ctx.nRed, ctx.K);
-        }
+        RootResidual::residualInto(v.data(), vOc.data(), ctx.Zred.empty() ? Z.data() : ctx.Zred.data(),
+            i.data(), F.data(), ctx.redCol.data(), ctx.nRed, ctx.K, !ctx.Zred.empty());
         for (int r = 0; ctx.frozen && r < ctx.K; ++r)
             F[static_cast<size_t>(r)] *= !ctx.frozen[r];
     }
@@ -382,15 +375,10 @@ public:
 
             const double firstBase = base;
             tPhase = tick();
-            if (!ctx.Zred.empty()) {
-                RootJacobian::reducedAssembleFast(
-                    ctx.Zred.data(), ctx.J.data(), ctx.F.data(), ctx.nRed, ctx.K,
-                    ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-            } else {
-                RootJacobian::reducedAssemble(
-                    ctx.Z.data(), ctx.J.data(), ctx.F.data(), ctx.redCol.data(), ctx.nRed, ctx.K,
-                    ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-            }
+            const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
+            const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
+            RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
+                ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
             if (ctx.prof)
                 tock(ctx.prof->jacobian);
 
@@ -399,14 +387,11 @@ public:
             if (ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty()) {
                 solved = detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
                 if (solved)
-                    RootJacobian::backsubFast(ctx.rN.data(), ctx.Zred.data(), ctx.F.data(),
-                                               ctx.nRed, ctx.K, ctx.dv.data());
+                    RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K,
+                                             ctx.dv.data());
             } else {
-                solved = !ctx.Zred.empty()
-                    ? RootJacobian::reducedFinishFast(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
-                          ctx.Zred.data(), ctx.F.data(), ctx.K, ctx.dv.data())
-                    : RootJacobian::reducedFinish(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
-                          ctx.Z.data(), ctx.F.data(), ctx.redCol.data(), ctx.K, ctx.dv.data());
+                solved = RootJacobian::reducedFinish(ctx.Mr.data(), ctx.rN.data(), ctx.nRed, z,
+                                                     ctx.F.data(), colOf, ctx.K, ctx.dv.data());
             }
             if (ctx.prof)
                 tock(ctx.prof->lu);
