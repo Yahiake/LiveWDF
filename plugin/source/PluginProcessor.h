@@ -891,7 +891,7 @@ private:
         double volts;
         const std::vector<double>* nodes;
     };
-    struct StepSettings { int in, out; bool bipolar; double tolerance; };
+    struct StepSettings { int in, out; double tolerance; };
     OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
     void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                     const ControlStep& step, const decltype(potLog_)& log) noexcept;
@@ -923,7 +923,7 @@ private:
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo, bool compiledPreview, bool oversampled) const noexcept;
     // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
     struct BlockSetup {
-        bool fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction, tryBipolar;
+        bool fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
         float outputGain, wetMix, outputScale, dryMix;
         double presetInput, inputScale, inputPower, solveTolerance;
         int inIdx;

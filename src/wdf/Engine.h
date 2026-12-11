@@ -57,6 +57,14 @@ public:
         EngineStep::reset();
     }
 
+    /// A bipolar Preview that stops playing hands its state back at once; while it plays, `stepOutputOnly` solves the output alone.
+    void useRoutes(route::Mode mode, unsigned routes) {
+        EngineStep::useRoutes(mode, routes);
+        if (!plays(route::bipolar)) releaseBipolarPreview();
+    }
+    void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    bool stepOutputOnly(double in, double& out) noexcept { return plays(route::bipolar) && stepBipolarPreview(in, out); }
+
     const std::vector<double>& step(const std::vector<double>& sources,
                                     int maxIter = kDefaultMaxIterations, double tol = kDefaultTolerance) {
         return step(sources.data(), sources.size(), maxIter, tol);

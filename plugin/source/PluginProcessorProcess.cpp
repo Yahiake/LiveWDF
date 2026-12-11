@@ -994,7 +994,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     BlockSetup setup;
     auto& [fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction,
-        tryBipolar, outputGain, wetMix, outputScale, dryMix, presetInput, inputScale, inputPower, solveTolerance, inIdx,
+        outputGain, wetMix, outputScale, dryMix, presetInput, inputScale, inputPower, solveTolerance, inIdx,
         cabledCount, cabled, cvPorts, lock, activeOversampler, block, solveStart, route] = setup;
     if (!prepareBlock(buffer, midiMessages, numChannels, numSamples, setup))
         return;
@@ -1036,7 +1036,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return gainMakeup == 1. ? volts : previewPadOutputBias_ + (volts - previewPadOutputBias_) * gainMakeup;
     };
     const int outIdx = outNodeIndex_;
-    const StepSettings stepSettings{inIdx, outIdx, tryBipolar, solveTolerance};
+    const StepSettings stepSettings{inIdx, outIdx, solveTolerance};
     const auto exact = [&](wdf::Engine& engine, std::vector<double>& sources, double sample, double scale) {
         return exactStep(engine, sources, sample * scale, stepSettings);
     };
@@ -1556,7 +1556,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         auto& early = earlyJob_;
         long long lateStep = pipeStep_;
         if (pipelined && !rightBusy_) {
-            early.settings = {inIdx, outIdx, false, solveTolerance};
+            early.settings = {inIdx, outIdx, solveTolerance};
             early.step = pipeStep_;
         }
         // The audio thread waits a few sample periods at most, then solves the rest of the block alone.
@@ -1846,7 +1846,7 @@ double LiveWDFPluginProcessor::meanSquare(const juce::AudioBuffer<float>& buffer
 bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples,
                                           BlockSetup& setup) {
     auto& [fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction,
-        tryBipolar, outputGain, wetMix, outputScale, dryMix, presetInput, inputScale, inputPower, solveTolerance, inIdx,
+        outputGain, wetMix, outputScale, dryMix, presetInput, inputScale, inputPower, solveTolerance, inIdx,
         cabledCount, cabled, cvPorts, lock, activeOversampler, block, solveStart, route] = setup;
     const int hostSamples = hostBlock_ > 0 ? hostBlock_ : numSamples;
     for (int ch = getMainBusNumInputChannels(); ch < numChannels; ++ch)
@@ -2052,21 +2052,17 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // Bipolar Preview is a function of the main input alone.
     using Mode = wdf::route::Mode;
     const Mode mode = !fastLive ? Mode::accurate : !compiledPreview ? Mode::fast : isNonRealtime() ? Mode::preview : Mode::previewLive;
-    tryBipolar = (wdf::route::forMode(mode) & wdf::route::bipolar) && previewPrepared_ && outputOnlyPreviewAllowed_ && !route.twoCores && dynamicsControl_ < 0
-        && cabledCount == 0 && !route.linked && inIdx == inSourceIndex_;
+    const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && !route.twoCores && dynamicsControl_ < 0 && cabledCount == 0
+        && !route.linked && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
             lightLeft_->setKnob(knob, position->load(std::memory_order_relaxed));
             if (!route.rightBusy)
                 lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
         }
-    if (!tryBipolar) {
-        leftEngine_->releaseBipolarPreview();
-        if (rightEngine_ && !route.rightBusy) rightEngine_->releaseBipolarPreview();
-    }
     for (auto* engine : {leftEngine_.get(), route.secondEngine ? rightEngine_.get() : nullptr})
         if (engine)
-            engine->useRoutes(mode);
+            engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}));
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
     if (route.secondEngine)
         std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svRight_.begin());
@@ -2125,7 +2121,7 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
             ? light->follow(std::max(light->rectify(light->sense), linkedRight->rectify(linkedRight->sense)))
             : light->process(light->sense);
     double volts;
-    if (settings.bipolar && engine.stepBipolarPreview(input, volts))
+    if (engine.stepOutputOnly(input, volts))
         return {handOver(volts), nullptr};
     const auto& nodes = engine.step(sources, wdf::Engine::kDefaultMaxIterations, settings.tolerance);
     if (dynamicsControl_ >= 0)
