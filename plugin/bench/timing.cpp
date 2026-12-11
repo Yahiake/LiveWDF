@@ -195,7 +195,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
     std::vector<double> afterCutoff;
     // Late cut blocks split by where the time past the amp's cutoff went, us: total, the amp's own part, after the amp,
     // and of the amp's part solving, standby inline, hand-offs, Lite work, off its core; then replay, wake-up, hand-off count.
-    std::vector<std::array<double, 11>> lateSplit;
+    std::vector<std::array<double, 10>> lateSplit;
     long long backlogBlocks = 0;
     double replayUs = 0.;
     std::optional<livewdf::SlotCosts> costs;
@@ -234,7 +234,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
             const auto cut = processor.lastCutoff();
             const auto us = [](auto d) { return std::max(0., std::chrono::duration<double, std::micro>(d).count()); };
             lateSplit.push_back({us(returned - cut), us(split.ampDone - cut), us(returned - std::max(split.ampDone, cut)), split.solve / 1e3,
-                                 split.standby / 1e3, split.handoff / 1e3, split.lite / 1e3, split.offCpu / 1e3, split.replay / 1e3, split.wake / 1e3,
+                                 split.standby / 1e3, split.handoff / 1e3, split.lite / 1e3, split.replay / 1e3, split.wake / 1e3,
                                  static_cast<double>(split.handoffs)});
         }
         // A late block without a cut: the audio thread computed past the period, or it waited on a helper that was off its core.
@@ -301,11 +301,11 @@ int runWav(const juce::File& file, const WavOptions& options) {
                     afterCutoff.size(), at(0.5), at(0.999), afterCutoff.back(), budgetNs / 1e3);
     }
     if (!lateSplit.empty()) {
-        std::array<double, 11> sum{}, top{};
+        std::array<double, 10> sum{}, top{};
         for (const auto& row : lateSplit)
             for (size_t k = 0; k < row.size(); ++k)
                 sum[k] += row[k], top[k] = std::max(top[k], row[k]);
-        const char* names[] = {"past cutoff", "amp", "after amp", "solve", "standby", "hand-offs", "Lite", "off cpu", "replay", "wake", "hand-off count"};
+        const char* names[] = {"past cutoff", "amp", "after amp", "solve", "standby", "hand-offs", "Lite", "replay", "wake", "hand-off count"};
         std::printf("late cut blocks %zu, mean / max us:", lateSplit.size());
         for (size_t k = 0; k < sum.size(); ++k)
             std::printf(" %s %.0f / %.0f%s", names[k], sum[k] / static_cast<double>(lateSplit.size()), top[k], k + 1 < sum.size() ? "," : "\n");

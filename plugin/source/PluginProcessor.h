@@ -90,9 +90,9 @@ public:
         return capped;
     }
     std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
-    /// Where the amp's last block spent its time past the cutoff, ns; offCpu only with LIVEWDF_DIAG_CUTOFF. Read between callbacks.
+    /// Where the amp's last block spent its time past the cutoff, ns. Read between callbacks.
     struct PastCutoff {
-        long long solve = 0, standby = 0, handoff = 0, lite = 0, offCpu = 0, replay = 0, wake = 0;
+        long long solve = 0, standby = 0, handoff = 0, lite = 0, replay = 0, wake = 0;
         int handoffs = 0, backlog = 0, replayed = 0;
         std::chrono::steady_clock::time_point ampDone{};
     };
@@ -399,7 +399,7 @@ public:
     bool waitsForTails() const noexcept { return isNonRealtime() || !(host_ ? host_ : this)->timedFallback_; }
     std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
     std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
-    LiteAdapt::Layers adaptLayers_ = LiteAdapt::fromEnvironment(); // a test sets it before loading
+    LiteAdapt::Layers adaptLayers_ = LiteAdapt::Layers::all; // a test sets it before loading
     /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
     void setUnits(const wdf::Unit& left, const wdf::Unit& right);
     std::array<wdf::Unit, 2> units() const;

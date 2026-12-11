@@ -30,22 +30,6 @@ double deadlineShare(double standard) {
     return share;
 }
 
-// LIVEWDF_DIAG_CUTOFF: the bench's split of a cut block also times the amp's thread off its core.
-bool cutoffDiag() {
-    static const bool on = std::getenv("LIVEWDF_DIAG_CUTOFF") != nullptr;
-    return on;
-}
-
-long long threadCpuNs() noexcept {
-#if !JUCE_WINDOWS
-    timespec t{};
-    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
-    return t.tv_sec * 1'000'000'000LL + t.tv_nsec;
-#else
-    return 0;
-#endif
-}
-
 // Joins `worker`; never waiting, only until `cutoff`: false when its job is still running then and finishes on its own.
 bool joinBy(BlockWorker& worker, std::chrono::steady_clock::time_point cutoff) noexcept {
     while (cutoff != std::chrono::steady_clock::time_point::max() && worker.busy())
@@ -1252,15 +1236,12 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     }
     struct PastCutoffEnd {
         LiveWDFPluginProcessor& p;
-        clk::time_point cutoff, start = clk::now(), lite = clk::time_point::max();
-        long long cpu = cutoffDiag() ? threadCpuNs() : 0, wake = p.rightWorker_.wakeNs() + p.standbyWorker_.wakeNs();
+        clk::time_point cutoff, lite = clk::time_point::max();
+        long long wake = p.rightWorker_.wakeNs() + p.standbyWorker_.wakeNs();
         ~PastCutoffEnd() {
             const auto end = clk::now();
-            const auto pastNs = [&](clk::time_point from) { return std::max(0LL, static_cast<long long>((end - std::max(from, cutoff)).count())); };
-            p.pastCutoff_.lite += pastNs(lite);
+            p.pastCutoff_.lite += std::max(0LL, static_cast<long long>((end - std::max(lite, cutoff)).count()));
             p.pastCutoff_.wake += p.rightWorker_.wakeNs() + p.standbyWorker_.wakeNs() - wake;
-            if (cutoffDiag())
-                p.pastCutoff_.offCpu += std::clamp((end - start).count() - (threadCpuNs() - cpu), 0LL, pastNs(start));
             p.pastCutoff_.ampDone = end;
         }
     } pastCutoffEnd{*this, cutoff};

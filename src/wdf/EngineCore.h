@@ -66,11 +66,8 @@ inline bool blockBound() {
 }
 
 /// Newton iterations per step a played block may spend on average, one iteration being one evaluation of every root
-/// device, before its remaining samples keep their last iterate; LIVEWDF_WORK_CAP sets it for tests.
-inline long long workCapPerStep() {
-    static const long long cap = [] { const char* cap = std::getenv("LIVEWDF_WORK_CAP"); return cap ? std::atoll(cap) : 64; }();
-    return cap;
-}
+/// device, before its remaining samples keep their last iterate.
+constexpr long long kWorkCapPerStep = 64;
 
 /// Routes: recognised circuit shapes, each with its own evaluator, over one generic solve (the joint Newton). A route
 /// is one bit and `forMode` is the table of the routes each mode plays. Adding one: a prepare step that recognises the
@@ -318,7 +315,7 @@ public:
     void setUnboundedRetry(bool on) { unboundedRetry_ = on; }
     /// Starts a played block of `steps` steps under one work cap shared by all its solves; 0 means none (offline).
     void capBlockWork(int steps) {
-        blockCap_ = steps > 0 ? workCapPerStep() * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
+        blockCap_ = steps > 0 ? kWorkCapPerStep * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
         blockEvals_ = 0;
     }
     /// Samples that ran past their block's work cap and kept their last iterate.

@@ -293,8 +293,6 @@ Setting setting(Kind kind) {
                 std::stringstream names(item.substr(eq + 1));
                 for (std::string name; std::getline(names, name, '.');)
                     s.layers.push_back(name);
-            } else if (item.compare(0, eq, "points") == 0) {
-                s.points = std::atoi(item.c_str() + eq + 1);
             } else if (item.compare(0, eq, "sections") == 0) {
                 std::stringstream counts(item.substr(eq + 1));
                 for (std::string n; std::getline(counts, n, '.');)
