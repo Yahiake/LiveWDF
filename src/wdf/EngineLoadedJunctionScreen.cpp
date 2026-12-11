@@ -52,7 +52,7 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         }
     }
 }
-bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
+bool EngineStep::screenJunctionBenefit(LoadedJunctionPlan& plan, size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return decline("no probe source");
@@ -67,9 +67,10 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     fast.prepareCircuitPlan();
     fast.useRoutes(route::Mode::fast);
     preview.prepareCircuitPlan();
-    preview.loadedJunction_ = std::move(loadedJunction_);
-    preview.loadedJunction_.revision = preview.linearRebuilds();
-    preview.loadedJunction_.controlRevision = preview.liveControlRevision();
+    auto& tried = preview.junctionClaims_.emplace_back().plan;
+    tried = std::move(plan);
+    tried.revision = preview.linearRebuilds();
+    tried.controlRevision = preview.liveControlRevision();
     preview.useRoutes(route::Mode::preview);
 
     constexpr int blocks = 24, frames = 32;
@@ -115,8 +116,8 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             };
             for (int i = 0; i < frames; ++i) {
                 source[inputSource] = dcValues_[inputSource] + input[i];
-                for (const auto& guard : preview.loadedJunction_.reverseCutoffs) {
-                    const double vbc = voltage(guard.port + 1, i) - voltage(guard.port, i);
+                for (const auto& guard : tried.reverseCutoffs) {
+                    const double vbc = voltage(tried.ports[guard.port + 1], i) - voltage(tried.ports[guard.port], i);
                     if ((bjts_[guard.device].pnp ? -vbc : vbc) > guard.maxVbc)
                         crossedCutoffs[guard.device] = 1;
                 }
@@ -136,11 +137,11 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         if (!(difference[j] <= std::max(kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j])))
             valid = false;
     std::sort(ratios.begin(), ratios.end());
-    loadedJunction_ = std::move(preview.loadedJunction_);
-    loadedJunction_.seed = true;
-    loadedJunction_.cooldown = loadedJunction_.misses = 0;
-    loadedJunction_.revision = linearRebuilds();
-    loadedJunction_.controlRevision = liveControlRevision();
+    plan = std::move(tried);
+    plan.seed = true;
+    plan.cooldown = plan.misses = 0;
+    plan.revision = linearRebuilds();
+    plan.controlRevision = liveControlRevision();
     if (!valid) return decline("screen: replay differs from generic");
     if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
     if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not faster");

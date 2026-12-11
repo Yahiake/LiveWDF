@@ -29,7 +29,7 @@
 
 namespace wdf {
 
-class EngineSolve : public EngineCore {
+class EngineSolve : public EngineCore, public solver::BlockClaims {
     friend class engine::DenseDc;
 public:
     /// Root currents and their Jacobian at root-port voltages `v`. Allocates, so
@@ -201,7 +201,8 @@ protected:
             lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_, gridLag_,
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_
+            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_,
+            plays(route::junction) ? this : nullptr
         };
     }
 

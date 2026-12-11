@@ -23,7 +23,8 @@ public:
         mode_ = mode;
         policy_ = route::policy(mode);
         routes_ = routes;
-        if (changed & route::junction) loadedJunction_.seed = true;
+        if (changed & route::junction)
+            for (auto& claim : junctionClaims_) claim.plan.seed = true;
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
@@ -302,8 +303,10 @@ protected:
 
     void resetPreviewState() {
         resetAffineMotion();
-        loadedJunction_.seed = true;
-        loadedJunction_.cooldown = loadedJunction_.misses = 0;
+        for (auto& claim : junctionClaims_) {
+            claim.plan.seed = true;
+            claim.plan.cooldown = claim.plan.misses = 0;
+        }
         circuitPlanCooldown_ = 0;
         affineRootCooldown_ = 0;
         affineRootRetry_ = 8;
@@ -457,12 +460,18 @@ protected:
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
-    LoadedJunctionPlan loadedJunction_, railedJunction_;
+    /// A root block the junction route solves, and the plan it swaps to when a linear op-amp rails.
+    struct JunctionClaim { LoadedJunctionPlan plan, railed; };
+    std::vector<JunctionClaim> junctionClaims_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
-    bool tryLoadedJunctionRoot() noexcept;
-    bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
-                                 bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});
-    bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});
+    bool solveClaimed(const BlockView& view, int index, int s, bool relaxed) noexcept override;
+    bool claimJunctionBlock(std::span<const int> devices, size_t inputSource, bool screenBenefit,
+                            const std::vector<bool>& linearAmps, std::vector<bool> bufferTransistors);
+    bool gatherLoading(LoadedJunctionPlan& plan) const noexcept;
+    bool buildLoadedJunctionPlan(LoadedJunctionPlan& out, std::span<const int> devices, const std::vector<bool>& linearAmps,
+                                 const std::vector<bool>& buffers, bool omitReverse, bool& negativeReverse,
+                                 std::span<const std::uint8_t> retained = {});
+    bool screenJunctionBenefit(LoadedJunctionPlan& plan, size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});
     void screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
                                std::vector<bool>& bufferTransistors) const;
 

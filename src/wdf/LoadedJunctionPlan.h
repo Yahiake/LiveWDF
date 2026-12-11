@@ -9,6 +9,7 @@ namespace wdf {
 // One scalar law describes a junction's current in milliamps or a hard-rail
 // op-amp's internal source in volts. The same-sample driving-point impedance
 // is absorbed into this law before solving the remaining mutual coupling.
+// A plan solves one root block it claimed; its indices are local to the block's ports.
 struct LoadedJunctionPlan {
     static constexpr int maxPorts = 128;
     struct Term {
@@ -67,9 +68,10 @@ struct LoadedJunctionPlan {
     std::vector<double> affineSources, affineMap, affineColumns;
     std::vector<Entry> linear, injection;
     std::vector<double> constant, offset, openMap, voltageMap, mutual;
-    std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
+    std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, v, i;
     std::vector<int> pivots, active;
-    std::vector<double> impedance;
+    std::vector<int> devices, ports, independentRows;  // the block's root devices (its key), their root ports, redRow
+    std::vector<double> impedance, gathered;          // the block's Z when loaded, and as last read
     int misses = 0, cooldown = 0;
     bool seed = true, fullJunctions = false, parked = false;
     long long revision = -1, controlRevision = -1;

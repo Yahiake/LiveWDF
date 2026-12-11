@@ -549,7 +549,7 @@ TEST_CASE("A resonant EQ control keeps its physical response over a wide live sw
 TEST_CASE("An isolated series diode path retains its bleed resistor and midpoint voltage", "[engine][circuit-plan]") {
     struct InspectPlan : wdf::Engine {
         using Engine::Engine;
-        size_t seriesPaths() const { return loadedJunction_.strings.size(); }
+        size_t seriesPaths() const { return junctionClaims_.at(0).plan.strings.size(); }
     };
     wdf::Circuit c;
     c.addSrc("audio", "0", 0.0);
@@ -797,10 +797,10 @@ TEST_CASE("The Klon dual-gang gain control preserves the coupled junction solve"
 namespace {
 struct ReversePlanProbe : wdf::Engine {
     using Engine::Engine;
-    size_t cutoffCount() const { return loadedJunction_.reverseCutoffs.size(); }
-    double cutoffVoltage() const { return loadedJunction_.reverseCutoffs.at(0).maxVbc; }
+    size_t cutoffCount() const { return junctionClaims_.at(0).plan.reverseCutoffs.size(); }
+    double cutoffVoltage() const { return junctionClaims_.at(0).plan.reverseCutoffs.at(0).maxVbc; }
     double omittedVoltageResidual() const {
-        const auto& guard = loadedJunction_.reverseCutoffs.at(0);
+        const auto& guard = junctionClaims_.at(0).plan.reverseCutoffs.at(0);
         const auto& bjt = bjts_[guard.device];
         const double reverse = bjt.Is * std::exp(guard.maxVbc / bjt.nrVt);
         double worst = 0.;
@@ -813,18 +813,20 @@ struct ReversePlanProbe : wdf::Engine {
     }
     std::vector<std::uint8_t> crossReverseCutoffs(size_t input) {
         std::vector<std::uint8_t> crossed(nBjt_);
-        screenJunctionBenefit(input, crossed);
+        screenJunctionBenefit(junctionClaims_.at(0).plan, input, crossed);
         return crossed;
     }
     bool retryWithFullReverse(size_t input, std::span<const std::uint8_t> crossed) {
         std::vector<bool> linearAmps(nOpAmp_), buffers(nBjt_);
         screenJunctionDevices(input, linearAmps, buffers);
         bool negativeReverse = false;
-        return buildLoadedJunctionPlan(linearAmps, buffers, true, negativeReverse, crossed);
+        return buildLoadedJunctionPlan(junctionClaims_.at(0).plan, newtonBlocks_.at(0).devices, linearAmps, buffers, true,
+                                       negativeReverse, crossed);
     }
     bool prepareGuardedVariant() {
         bool negativeReverse = false;
-        return buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false),
+        junctionClaims_.resize(1);
+        return buildLoadedJunctionPlan(junctionClaims_[0].plan, newtonBlocks_.at(0).devices, std::vector<bool>(nOpAmp_, false),
                                        std::vector<bool>(nBjt_, false), true, negativeReverse);
     }
 };
