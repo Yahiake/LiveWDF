@@ -76,7 +76,7 @@ TEST_CASE("Co-illuminated optical cells preserve independent attack and release 
         int output = exact.nodeIndex("out");
         double maxAudioError = 0.0, maxOhmsError = 0.0;
         for (int i = 0; i < 2048; ++i) {
-            preview.useCompiledOptical((i / 353) % 2 == 0);
+            preview.useRoutes(preview.mode(), (i / 353) % 2 == 0 ? preview.routes() | wdf::route::optical : preview.routes() & ~wdf::route::optical);
             drive[1] = i < 1200 ? 0.8 + 0.7 * std::sin(i * 0.07) : -0.25;
             maxAudioError = std::max(maxAudioError, std::abs(exact.step(drive)[output] -
                                                              preview.step(drive)[output]));
@@ -107,7 +107,7 @@ TEST_CASE("The loaded junction solve follows a feedback-driven optical resistanc
     for (double fs : {48000.0, 96000.0}) {
         wdf::Engine native(c, fs), preview(c, fs);
         REQUIRE(preview.prepareLoadedJunctionPreview());
-        preview.useLoadedJunctionPreview(true);
+        preview.useRoutes(wdf::route::Mode::preview);
         auto source = native.dcValues();
         const int out = native.nodeIndex("out");
         double maxVoltageError = 0.0, maxResistanceError = 0.0, minResistance = 1e6;
@@ -282,7 +282,7 @@ TEST_CASE("settled control transfer keeps running state and rejects stale work",
     REQUIRE(live.setLiveControls({{0, .42}}, {}));
     wdf::Engine::LiveTransferSetup stale(circuit);
     REQUIRE(live.captureLiveTransferSetup(stale));
-    stale.build(0, false);
+    stale.build(0);
 
     REQUIRE(live.setLiveControls({{0, .61}}, {}));
     REQUIRE_FALSE(live.installLiveTransferSetup(stale));
@@ -290,7 +290,7 @@ TEST_CASE("settled control transfer keeps running state and rejects stale work",
     REQUIRE(reference.setLiveControls({{0, .61}}, {}));
     wdf::Engine::LiveTransferSetup settled(circuit);
     REQUIRE(live.captureLiveTransferSetup(settled));
-    settled.build(0, false);
+    settled.build(0);
     REQUIRE_FALSE(reference.installLiveTransferSetup(settled));
     REQUIRE(reference.rebuild());
     const int output = live.nodeIndex("out");
@@ -335,7 +335,7 @@ TEST_CASE("ControlledRes dynamic audio-rate modulation solved in closed form", "
     // Step in closed-form root mode vs forced Newton mode
     engine.reset();
     wdf::Engine engineNewton(c, 48000.0);
-    engineNewton.setExplicitRoots(false);
+    engineNewton.useRoutes(engineNewton.mode(), engineNewton.routes() & ~wdf::route::closed);
     engineNewton.reset();
 
     constexpr int kSamples = 4800; // 100 ms at 48 kHz
@@ -552,8 +552,8 @@ TEST_CASE("Settled bipolar preview continues a moving control through a live tra
             for (auto* e : {&updated, &uninterrupted, &physical})
                 REQUIRE(e->setLiveControls({{0, .65}}, {}));
             REQUIRE(updated.captureLiveTransferSetup(settled));
-            settled.build(0, false);
-            settled.prepareCompiledPreview(0, out, true, 1.2, false);
+            settled.build(0);
+            settled.prepareRoutes(0, out, wdf::route::forMode(wdf::route::Mode::previewLive), true, 1.2, false);
         }
         if (n == 192) {
             REQUIRE(updated.bipolarPreviewActive());

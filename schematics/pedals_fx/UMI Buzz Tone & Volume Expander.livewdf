@@ -36,7 +36,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol": "-50%/+83% unif"
       },
       "type": "bjt",
       "values": {
@@ -131,7 +132,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol": "-50%/+83% unif"
       },
       "type": "bjt",
       "values": {
@@ -152,7 +154,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {
@@ -401,6 +404,9 @@
   },
   "name": "UMI Buzz Tone & Volume Expander",
   "version": 3,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

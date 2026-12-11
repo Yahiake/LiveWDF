@@ -130,6 +130,27 @@ TEST_CASE("Rejected-state recovery leaves the stored DC starts alone", "[engine]
     CHECK_FALSE(stored);
 }
 
+TEST_CASE("A unit keeps no DC start, so rerolling one never grows the stored starts", "[engine][unit]") {
+    const auto folder = std::filesystem::temp_directory_path() / "livewdf-dc-unit-test";
+    std::filesystem::remove_all(folder);
+    wdf::engine::keepDcStartsIn(folder.string());
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.25);
+    c.addRes("in", "plus", 2200.);
+    c.addOpAmp("out", "out", "plus", "0", "0", wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072), "U1");
+    c.addRes("out", "0", 1000.);
+    c.unit = 4711;
+    wdf::Engine unit(c, 48000.);
+    const bool unitStored = std::filesystem::exists(folder);
+    c.unit = 0;
+    wdf::Engine drawn(c, 48000.);
+    const bool drawnStored = std::filesystem::exists(folder);
+    wdf::engine::keepDcStartsIn("");
+    std::filesystem::remove_all(folder);
+    CHECK_FALSE(unitStored);
+    CHECK(drawnStored);
+}
+
 TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes", "[engine][dc-recovery]") {
     class Probe : public wdf::Engine {
     public:
@@ -151,8 +172,8 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
     c.addInd("load", "return", 1e-3);
     c.addRes("return", "0", 330.);
     Probe live(c, 48000.), reference(c, 48000.);
-    live.useLoadedJunctionPreview(true);
-    reference.useLoadedJunctionPreview(true);
+    live.useRoutes(wdf::route::Mode::preview);
+    reference.useRoutes(wdf::route::Mode::preview);
     live.prepareLiveControls();
     reference.prepareLiveControls();
 
@@ -182,7 +203,7 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
         REQUIRE(engine->setLiveControls({{0, 0.15}}, {}));
         wdf::Engine::LiveTransferSetup setup(c);
         REQUIRE(engine->captureLiveTransferSetup(setup));
-        setup.build(0, false);
+        setup.build(0);
         REQUIRE_FALSE(engine->prepared());
         REQUIRE(engine->installLiveTransferSetup(setup));
     }

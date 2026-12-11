@@ -307,6 +307,11 @@ TEST_CASE("ngspice DC oracle: representative built-in JFET presets",
          ".model J202 NJF(Beta=0.88m Betatce=-0.5 Vto=-1.81 Vtotc=-2.5m Lambda=8.47m "
          "Is=2.56f Xti=0 Rd=11 Rs=13 Cgd=1p Cgs=1p Fc=0.5 M=500m Pb=0.8 Kf=0 Af=1)\n",
          -1.81},
+        {"J109",
+         ".MODEL J109 NJF(VTO=-5.5556 BETA=7.61416m BETATCE=-0.5 LAMBDA=1.41466E-1 "
+         "RD=7.11991E-1 RS=7.11991E-1 CGS=2.70000E-11 CGD=4.60000E-11 PB=5.77536E-1 "
+         "IS=1.77087f XTI=3 AF=1 FC=0.5 N=1 NR=2)\n",
+         -5.5556},
     };
 
     struct BiasPoint {
@@ -925,7 +930,8 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
     std::vector<fs::path> docs;
     std::error_code ec;
     for (fs::recursive_directory_iterator it("schematics", ec), end; it != end; ++it)
-        if (it->is_regular_file() && it->path().extension() == ".livewdf" && !it->path().stem().string().ends_with("(DSP)"))
+        if (it->is_regular_file() && it->path().extension() == ".livewdf" && !it->path().stem().string().ends_with("(DSP)")
+            && it->path().parent_path().filename() != "synths") // a free-running oscillator drifts in phase from any reference
             docs.push_back(it->path());
     std::sort(docs.begin(), docs.end());
     REQUIRE(docs.size() >= 9);

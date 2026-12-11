@@ -33,6 +33,8 @@
 // `.model` / `.tran` / `.end` are statements a `Circuit` does not need -- directives,
 // not elements.
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstring>
 #include <fstream>
@@ -45,6 +47,8 @@
 #include <tuple>
 #include <vector>
 
+#include "devices/Devices.h"
+#include "format/ValueFormat.h"
 #include "spice/Circuit.h"
 
 namespace wdf {
@@ -52,14 +56,6 @@ namespace wdf {
 // --------------------------------------------------------------------------- //
 // Values
 // --------------------------------------------------------------------------- //
-
-/// SPICE multipliers. Order matters: MEG and MIL must be tested before M.
-inline const std::vector<std::pair<const char*, double>>& spiceSuffixes() {
-    static const std::vector<std::pair<const char*, double>> k = {
-        {"MEG", 1e6}, {"MIL", 25.4e-6}, {"T", 1e12}, {"G", 1e9}, {"K", 1e3},
-        {"M", 1e-3},  {"U", 1e-6},      {"N", 1e-9}, {"P", 1e-12}, {"F", 1e-15}};
-    return k;
-}
 
 /// Recursive-descent evaluator for a SPICE scalar or a Qucs-S pot expression
 /// (`(250K)*(1.0-(80)/(100.0))`). Handles unary +/-, the four operators, parens,
@@ -152,13 +148,10 @@ private:
         // suffix: letters after the number, first match wins (MEG before M)
         std::string suf;
         while (i_ < static_cast<int>(s_.size()) && std::isalpha(static_cast<unsigned char>(s_[i_])))
-            suf += static_cast<char>(std::toupper(static_cast<unsigned char>(s_[i_++])));
-        if (!suf.empty())
-            for (const auto& [name, mul] : spiceSuffixes())
-                if (suf.compare(0, std::strlen(name), name) == 0) {
-                    v *= mul;
-                    break;
-                }
+            suf += static_cast<char>(std::tolower(static_cast<unsigned char>(s_[i_++])));
+        for (const auto& [name, mul] : kScaleSuffixes)
+            if (suf.starts_with(name))
+                return v * mul;
         return v;
     }
 
@@ -221,8 +214,12 @@ inline void parseLinesFromStream(std::istream& in, std::map<std::string, Subckt>
     bool inControl = false;
     std::string raw;
     while (std::getline(in, raw)) {
-        // `$` starts a comment; `;` and `*` start a whole-line comment
-        std::string line = raw.substr(0, raw.find('$'));
+        // `$` after whitespace starts a comment, as in ngspice, so `J1$d` stays a
+        // node name; `;` and `*` start a whole-line comment
+        size_t comment = raw.find('$');
+        while (comment != std::string::npos && comment > 0 && !std::isspace(static_cast<unsigned char>(raw[comment - 1])))
+            comment = raw.find('$', comment + 1);
+        std::string line = raw.substr(0, comment);
         const size_t b = line.find_first_not_of(" \t\r\n");
         if (b == std::string::npos)
             continue;
@@ -394,222 +391,89 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
         return std::make_tuple(dc, ac, sin);
     };
 
-    // Diode models live in top-level `.model NAME D (...)` lines. They are
-    // collected before the element pass so that a `D` line can resolve its name,
-    // but they are *not* removed: the dispatch already reads past every `.` line,
-    // and resolution stays lazy. That distinction matters -- a `.model` line
-    // nothing references is still read past exactly as it was before this
-    // element existed, while a diode that actually depends on an unsupported
-    // parameter fails loudly instead of being simulated without it.
-    std::map<std::string, std::string> diodeModelLines;
-    static const std::regex reDiodeModel(R"(^\.model\s+(\S+)\s+d\s*(?:\((.*)\))?\s*$)",
-                                         std::regex::icase);
+    // `.model` cards by (type, name), as `key` -> value text. Resolution stays
+    // lazy: a card nothing references is read past, while an element whose card
+    // sets an unsupported parameter fails loudly.
+    std::map<std::pair<std::string, std::string>, std::map<std::string, std::string>> cards;
+    static const std::regex reModel(R"(^\.model\s+(\S+)\s+(\w+)\s*(?:\((.*)\))?\s*$)",
+                                    std::regex::icase);
+    static const std::regex reKv(R"((\w+)\s*=\s*([^\s,]+))");
     for (const auto& line : top) {
         std::smatch m;
-        if (std::regex_match(line, m, reDiodeModel))
-            diodeModelLines[lower(m[1].str())] = m[2].matched ? m[2].str() : std::string{};
-    }
-
-    // N-channel JFET cards. The subset is exactly the part of an LTspice
-    // `standard.jft` card this model reads. Junction, temperature, noise and
-    // gate-current parameters are rejected rather than silently dropped: they
-    // change the device in ways this simplified law does not reproduce.
-    std::map<std::string, std::string> jfetModelLines;
-    static const std::regex reJfetModel(R"(^\.model\s+(\S+)\s+njf\s*(?:\((.*)\))?\s*$)",
-                                        std::regex::icase);
-    for (const auto& line : top) {
-        std::smatch m;
-        if (std::regex_match(line, m, reJfetModel))
-            jfetModelLines[lower(m[1].str())] = m[2].matched ? m[2].str() : std::string{};
-    }
-
-    // N-channel MOSFET cards. This is a deliberately small Level-1 subset:
-    // KP, VTO, LAMBDA, W and L. There are no built-in MOSFET presets, so an
-    // unresolved model name is an error rather than a fallback device.
-    std::map<std::string, std::string> mosfetModelLines;
-    static const std::regex reMosfetModel(R"(^\.model\s+(\S+)\s+nmos\s*(?:\((.*)\))?\s*$)",
-                                          std::regex::icase);
-    for (const auto& line : top) {
-        std::smatch m;
-        if (std::regex_match(line, m, reMosfetModel))
-            mosfetModelLines[lower(m[1].str())] = m[2].matched ? m[2].str() : std::string{};
-    }
-
-    /// The `D` element's model, built from its own `.model` line. SPICE's defaults
-    /// apply when a parameter is absent (`IS=1e-14`, `N=1`, `RS=0`), but a
-    /// parameter the engine does not model is an error, not something to drop:
-    ///
-    ///   * `IS`, `N`, `RS`, `RP` give the extended junction law. `RP` is the
-    ///     Bernardini et al parallel resistor and defaults to 1e6. `RP=0`
-    ///     asks for the plain SPICE junction law;
-    ///   * `BV` and `IBV` opt into reverse breakdown. `BV` is measured at
-    ///     the junction, excluding the drop across `RS`. `NBV`, the
-    ///     breakdown emission coefficient, gives that branch its own
-    ///     exponential; without it the branch mirrors the forward law;
-    ///   * everything else (`CJO`, `TT`, `VJ`, `M`, ...) changes the circuit in
-    ///     ways this engine cannot reproduce, so honouring the line by silently
-    ///     ignoring them would be the increment-8 bug wearing a nicer name.
-    ///
-    /// `RS=0` is the common case (`diode_clipper`'s `D1N914` is `IS=1n N=1`) and
-    /// is supported: with no series drop the law is explicit in the junction
-    /// voltage, and `DiodeModel` evaluates it directly.
-    const auto diodeModel = [&](const std::string& name) -> DiodeModel {
-        const auto found = diodeModelLines.find(lower(name));
-        if (found == diodeModelLines.end()) {
-            if (const auto* entry = findDiodeByName(name))
-                return entry->model();
-            throw std::runtime_error("unknown diode model '" + name + "' in " + sourceName);
-        }
-        static const std::regex reKv(R"((\w+)\s*=\s*([^\s,]+))");
-        std::map<std::string, std::string> kv;
-        for (auto it = std::sregex_iterator(found->second.begin(), found->second.end(), reKv);
-             it != std::sregex_iterator(); ++it)
+        if (!std::regex_match(line, m, reModel))
+            continue;
+        auto& kv = cards[{lower(m[2].str()), lower(m[1].str())}];
+        const std::string body = m[3].str();
+        for (auto it = std::sregex_iterator(body.begin(), body.end(), reKv); it != std::sregex_iterator(); ++it)
             kv[lower((*it)[1].str())] = (*it)[2].str();
-        for (const auto& entry : kv)
-            if (entry.first != "is" && entry.first != "n" && entry.first != "rs" &&
-                entry.first != "rp" && entry.first != "bv" && entry.first != "ibv" &&
-                entry.first != "nbv")
-                throw std::runtime_error("diode model '" + name + "' sets '" + entry.first +
-                                         "', which this engine does not model; refusing rather "
-                                         "than simulating without it");
-        const auto num = [&](const char* key, double dflt) {
-            const auto it = kv.find(key);
-            return it == kv.end() ? dflt : parseExpr(it->second);
-        };
-        const double isat = num("is", 1e-14);
-        const double emission = num("n", 1.0);
-        const double series = num("rs", 0.0);
-        const double parallel = num("rp", 1e6);  // Bernardini et al extension, carried
-        const double breakdown = num("bv", 0.0);
-        const double avalancheCurrent = num("ibv", 1e-3);
-        const double breakdownEmission = num("nbv", 0.0);
-        if (!(isat > 0.0) || !(emission > 0.0) || !(series >= 0.0) || !(parallel >= 0.0))
-            throw std::runtime_error("diode model '" + name + "' in " + sourceName +
-                                     " has a non-physical parameter (need IS>0, N>0, RS>=0, RP>=0)");
-        if (!std::isfinite(breakdown) || !(breakdown >= 0.0) ||
-            !std::isfinite(avalancheCurrent) || !(avalancheCurrent > 0.0) ||
-            !std::isfinite(breakdownEmission) || !(breakdownEmission >= 0.0) ||
-            (breakdown > 0.0 && breakdownEmission == 0.0 &&
-             breakdown <= emission * kThermalVoltage * std::log1p(avalancheCurrent / isat)))
-            throw std::runtime_error("diode model '" + name + "' in " + sourceName +
-                                     " has a non-physical reverse breakdown knee");
-        return DiodeModel(isat, emission, series, parallel, breakdown, avalancheCurrent,
-                          breakdownEmission);
-    };
-
-    /// The `J` element's model. A `.model NAME NJF(...)` card overrides the
-    /// built-in preset of the same name. Supported keys are the ones this
-    /// implementation actually reads:
-    ///
-    ///   Beta, Vto, Lambda, Rd, Rs, Cgs, Cgd, Cds
-    ///
-    /// `Beta` and `Vto` are required in a card; `Lambda` and the linear
-    /// parasitics default to zero. `Is0 = Beta*Vto^2` is derived here, not
-    /// accepted as a card parameter. `Rgate` is an engine-level convenience and
-    /// is not a SPICE JFET parameter, so it is not accepted from a card.
-    const auto jfetModel = [&](const std::string& name) -> JfetModel {
-        const auto found = jfetModelLines.find(lower(name));
-        if (found == jfetModelLines.end()) {
-            if (const auto* entry = findJfetByName(name))
-                return entry->model;
-            throw std::runtime_error("unknown JFET model '" + name + "' in " + sourceName);
-        }
-        static const std::regex reKv(R"((\w+)\s*=\s*([^\s,]+))");
-        std::map<std::string, std::string> kv;
-        for (auto it = std::sregex_iterator(found->second.begin(), found->second.end(), reKv);
-             it != std::sregex_iterator(); ++it)
-            kv[lower((*it)[1].str())] = (*it)[2].str();
-        for (const auto& entry : kv)
-            if (entry.first != "beta" && entry.first != "vto" && entry.first != "lambda" &&
-                entry.first != "rd" && entry.first != "rs" && entry.first != "cgs" &&
-                entry.first != "cgd" && entry.first != "cds")
-                throw std::runtime_error("JFET model '" + name + "' sets '" + entry.first +
-                                         "', which this engine does not model; refusing rather "
-                                         "than simulating without it");
-        const auto num = [&](const char* key, bool required, double dflt) {
-            const auto it = kv.find(key);
-            if (it == kv.end()) {
-                if (required)
-                    throw std::runtime_error("JFET model '" + name + "' in " + sourceName +
-                                             " is missing required parameter '" + key + "'");
-                return dflt;
-            }
-            return parseExpr(it->second);
-        };
-        const double beta = num("beta", true, 0.0);
-        const double vto = num("vto", true, 0.0);
-        const double lambda = num("lambda", false, 0.0);
-        const double rd = num("rd", false, 0.0);
-        const double rs = num("rs", false, 0.0);
-        const double cgs = num("cgs", false, 0.0);
-        const double cgd = num("cgd", false, 0.0);
-        const double cds = num("cds", false, 0.0);
-        if (!(beta > 0.0) || !(vto < 0.0) || !(lambda >= 0.0) || !(rd >= 0.0) ||
-            !(rs >= 0.0) || !(cgs >= 0.0) || !(cgd >= 0.0) || !(cds >= 0.0))
-            throw std::runtime_error("JFET model '" + name + "' in " + sourceName +
-                                     " has a non-physical parameter (need Beta>0, Vto<0, "
-                                     "Lambda>=0, Rd/Rs/Cgs/Cgd/Cds>=0)");
-        return JfetModel::fromSpice(beta, vto, lambda, rd, rs, cgs, cgd, cds);
-    };
-
-    /// The `M` element's Level-1 model. A `.model NAME NMOS(...)` card is the
-    /// only source of MOSFET parameters; there are no built-in presets.
-    ///
-    /// Supported keys are `LEVEL` (must be 1 when present), `KP`, `VTO`,
-    /// `LAMBDA`, `W` and `L`. `KP` and `VTO` are required. W and L default to
-    /// 1 metre only when neither the card nor the instance supplies them; this
-    /// avoids silently adopting an unstated SPICE default and keeps the
-    /// paper's `K = KP*W/L` mapping explicit. `W=`/`L=` on the `M` line
-    /// override the card values. The body terminal must be tied to the source
-    /// because the paper's law has no body effect.
-    const auto mosfetModel = [&](const std::string& name, bool hasW, double w,
-                                 bool hasL, double l) -> MosfetModel {
-        const auto found = mosfetModelLines.find(lower(name));
-        if (found == mosfetModelLines.end())
-            throw std::runtime_error("unknown NMOS model '" + name + "' in " + sourceName);
-        static const std::regex reKv(R"((\w+)\s*=\s*([^\s,]+))");
-        std::map<std::string, std::string> kv;
-        for (auto it = std::sregex_iterator(found->second.begin(), found->second.end(), reKv);
-             it != std::sregex_iterator(); ++it)
-            kv[lower((*it)[1].str())] = (*it)[2].str();
-        for (const auto& entry : kv)
-            if (entry.first != "level" && entry.first != "kp" && entry.first != "vto" &&
-                entry.first != "lambda" && entry.first != "w" && entry.first != "l")
-                throw std::runtime_error("NMOS model '" + name + "' sets '" + entry.first +
-                                         "', which this engine does not model; refusing rather "
-                                         "than simulating without it");
-        const auto num = [&](const char* key, bool required, double dflt) {
-            const auto it = kv.find(key);
-            if (it == kv.end()) {
-                if (required)
-                    throw std::runtime_error("NMOS model '" + name + "' in " + sourceName +
-                                             " is missing required parameter '" + key + "'");
-                return dflt;
-            }
-            return parseExpr(it->second);
-        };
-        const double level = num("level", false, 1.0);
-        if (level != 1.0)
-            throw std::runtime_error("NMOS model '" + name + "' in " + sourceName +
-                                     " uses LEVEL=" + std::to_string(level) +
-                                     "; this engine implements Level 1 only");
-        const double kp = num("kp", true, 0.0);
-        const double vto = num("vto", true, 0.0);
-        const double lambda = num("lambda", false, 0.0);
-        const double cardW = num("w", false, 1.0);
-        const double cardL = num("l", false, 1.0);
-        const double totalW = hasW ? w : cardW;
-        const double totalL = hasL ? l : cardL;
-        if (!(kp > 0.0) || !(lambda >= 0.0) || !(totalW > 0.0) || !(totalL > 0.0) ||
-            !std::isfinite(kp) || !std::isfinite(vto) || !std::isfinite(lambda) ||
-            !std::isfinite(totalW) || !std::isfinite(totalL))
-            throw std::runtime_error("NMOS model '" + name + "' in " + sourceName +
-                                     " has a non-physical parameter (need KP>0, W>0, L>0, "
-                                     "Lambda>=0)");
-        return MosfetModel::fromSpice(kp, vto, lambda, totalW, totalL);
-    };
+    }
 
     Circuit c;
+    /// One element of a defined kind: nodes in pin order, then any tied pins,
+    /// then the card name and `key=value` instance overrides.
+    const auto addDevice = [&](auto d, const std::vector<std::string>& toks) {
+        using D = decltype(d);
+        using S = typename D::Spice;
+        constexpr size_t nPins = D::pins.size();
+        size_t nodes = nPins;
+        if constexpr (requires { D::tiedPins; })
+            nodes += D::tiedPins.size();
+        if (toks.size() < nodes + 2)
+            throw std::runtime_error("malformed '" + toks[0] + "' in " + sourceName);
+        if constexpr (requires { D::tiedPins; })
+            for (size_t k = 0; k < D::tiedPins.size(); ++k) {
+                const auto& [pinName, to] = D::tiedPins[k];
+                if (lower(toks[1 + nPins + k]) != lower(toks[1 + to]))
+                    throw std::runtime_error("'" + toks[0] + "' in " + sourceName + " has its " +
+                                             std::string(pinName) + " node off its " +
+                                             std::string(D::pins[to]) + ", which this model cannot simulate");
+            }
+        const std::string& name = toks[nodes + 1];
+        const auto model = [&]() -> typename D::Model {
+            const bool pType = polar<D>() && cards.contains({std::string(S::modelTypes.back()), lower(name)});
+            const auto found = cards.find({std::string(S::modelTypes[pType]), lower(name)});
+            if (found == cards.end()) {
+                const auto card = D::card(name);
+                if (!card || toks.size() > nodes + 2)
+                    throw std::runtime_error("unknown " + std::string(D::type) + " model '" + name +
+                                             "' in " + sourceName);
+                return *card;
+            }
+            auto kv = found->second;
+            for (size_t t = nodes + 2; t < toks.size(); ++t) {
+                const auto eq = toks[t].find('=');
+                const std::string key = lower(toks[t].substr(0, eq));
+                if (eq == std::string::npos ||
+                    std::ranges::find(S::instanceParams, key) == S::instanceParams.end())
+                    throw std::runtime_error("'" + toks[0] + "' in " + sourceName +
+                                             " has unsupported instance parameter '" + toks[t] + "'");
+                kv[key] = toks[t].substr(eq + 1);
+            }
+            typename S::Card card{};
+            for (const auto& p : S::params) {
+                const auto it = kv.find(std::string(p.key));
+                if (it == kv.end() && p.required)
+                    throw std::runtime_error("model '" + name + "' in " + sourceName +
+                                             " is missing required parameter '" + std::string(p.key) + "'");
+                card.*p.member = it == kv.end() ? p.fallback : parseExpr(it->second);
+                if (it != kv.end())
+                    kv.erase(it);
+            }
+            if (!kv.empty())
+                throw std::runtime_error("model '" + name + "' sets '" + kv.begin()->first +
+                                         "', which this engine does not model; refusing rather "
+                                         "than simulating without it");
+            const typename D::Model m = S::model(card, pType);
+            if (!m.valid())
+                throw std::runtime_error("model '" + name + "' in " + sourceName +
+                                         " has a non-physical parameter");
+            return m;
+        }();
+        std::array<std::string, nPins> pin;
+        for (size_t k = 0; k < nPins; ++k)
+            pin[k] = toks[1 + k];
+        D::add(c, pin, model, toks[0]);
+    };
     for (const auto& line : top) {
         const auto toks = splitWs(line);
         if (toks.empty())
@@ -621,6 +485,16 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
         // happens before the token-count check because directives carry their own
         // syntax (`.end` is a single token).
         if (kind == '.')
+            continue;
+        bool defined = false;
+        Devices::forEach([&](auto d) {
+            if constexpr (requires { decltype(d)::Spice::letter; })
+                if (!defined && kind == decltype(d)::Spice::letter) {
+                    addDevice(d, toks);
+                    defined = true;
+                }
+        });
+        if (defined)
             continue;
         if (toks.size() < 2)  // an element line with no second terminal
             throw std::runtime_error(std::string("malformed '") + kind + "' element in " +
@@ -690,39 +564,6 @@ inline Circuit buildFromParsed(const std::map<std::string, Subckt>& subckts,
         } else if (kind == 'I' && toks.size() > 2) {
             auto [dc, ac, sin] = parseSource(std::vector<std::string>(toks.begin() + 3, toks.end()));
             c.addIsrc(toks[1], toks[2], dc, ac, std::move(sin), toks[0]);
-        } else if (kind == 'D' && toks.size() > 3) {
-            c.addDiode(toks[1], toks[2], diodeModel(toks[3]), toks[0]);
-        } else if (kind == 'J' && toks.size() > 4) {
-            // J<name> <drain> <gate> <source> <model>
-            c.addJfet(toks[1], toks[2], toks[3], jfetModel(toks[4]), toks[0]);
-        } else if (kind == 'M' && toks.size() >= 6) {
-            // M<name> <drain> <gate> <source> <bulk> <model> [W=...] [L=...].
-            // The bulk terminal is accepted only when it is the source; the
-            // paper's model has no body effect and silently ignoring a
-            // different bulk node would simulate a different device.
-            if (lower(toks[4]) != lower(toks[3]))
-                throw std::runtime_error("MOSFET '" + toks[0] + "' in " + sourceName +
-                                         " has bulk node '" + toks[4] +
-                                         "' different from its source; this model has no "
-                                         "body effect, so tie bulk to source");
-            bool hasW = false, hasL = false;
-            double w = 1.0, l = 1.0;
-            for (size_t t = 6; t < toks.size(); ++t) {
-                const std::string lowTok = lower(toks[t]);
-                if (lowTok.rfind("w=", 0) == 0) {
-                    w = parseExpr(toks[t].substr(2));
-                    hasW = true;
-                } else if (lowTok.rfind("l=", 0) == 0) {
-                    l = parseExpr(toks[t].substr(2));
-                    hasL = true;
-                } else {
-                    throw std::runtime_error("MOSFET '" + toks[0] + "' in " + sourceName +
-                                             " has unsupported instance parameter '" + toks[t] +
-                                             "'");
-                }
-            }
-            c.addMosfet(toks[1], toks[2], toks[3], mosfetModel(toks[5], hasW, w, hasL, l),
-                        toks[0]);
         } else if (kind == 'E' && toks.size() >= 6) {
             // Linear gain block / VCVS: E<name> <out+> <out-> <in+> <in-> <gain> [ro]
             const double gain = componentValue(toks[5]);

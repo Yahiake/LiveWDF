@@ -55,9 +55,12 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "devices/Device.h"
 #include "devices/WrightOmega.h"
 
 namespace wdf {
@@ -192,6 +195,16 @@ struct DiodeModel {
             breakdownI = isat * std::expm1(junctionV * inv_nvt) + junctionV * inv_rp;
             breakdownV = junctionV + rs * breakdownI;
         }
+    }
+
+    /// A physical junction (IS, N > 0, RS, RP >= 0) whose breakdown knee, if
+    /// mirrored, sits past the forward law's own reverse current at IBV.
+    bool valid() const noexcept {
+        if (perveance > 0.0 || stack)
+            return true;
+        return isat > 0.0 && n > 0.0 && rs >= 0.0 && rp >= 0.0 && std::isfinite(bv) && bv >= 0.0 &&
+               std::isfinite(ibv) && ibv > 0.0 && std::isfinite(nbv) && nbv >= 0.0 &&
+               !(bv > 0.0 && nbv == 0.0 && bv <= nvt * std::log1p(ibv / isat));
     }
 
     /// Same junction law after absorbing an external series resistance.
@@ -576,9 +589,14 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // https://assets.nexperia.com/documents/spice-model/1N4148.txt
     {"1N914",  4.352e-9, 1.906, 0.6458, 5.827e9, 110.0, 1e-4},
     {"1N4007", 1.0e-6, 1.0, 0.04, 1e6},
+    // 1N458A low-leakage diode: the 1N4148's emission and series resistance,
+    // saturation current from its 1.0 V at 7 mA limit, shunt from 25 nA at 125 V.
+    {"1N458A", 1.06e-11, 1.905, 0.56, 5e9},
     // Diodes Inc. 1N4003 static SPICE parameters. CJO and TT are not used here.
     // https://www.diodes.com/spice/download/337/1N4003.spice.txt
     {"1N4003", 76.9e-12, 1.45, 0.042, 0.0, 200.0, 5.0e-6},
+    // 1N4004: the 1N4003 die in its 400 V grade.
+    {"1N4004", 76.9e-12, 1.45, 0.042, 0.0, 400.0, 5.0e-6},
     // MiSTer-Discrete circuits/parts/d1n34a.lib: typical germanium VF, no vendor card.
     {"1N34A",  2.6e-6, 1.6, 4.0, 1e6},
     {"1N5819", 1.0e-6, 1.0, 0.05, 1e6},
@@ -589,10 +607,9 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // https://www.eevblog.com/forum/projects/led-spice-model-in-eagle/
     {"Red-LED-1V8", 93.2e-12, 3.73, 0.042, 1e6, 4.0, 10e-6},
     // From jopdorp/MiSTer-Discrete circuit-compiler@692e777, circuits/parts/.
-    // The MA150 and 1S1588 cards there both use the Nexperia 1N4148 fit as a
-    // proxy. Name the substitution explicitly in the picker too. The 1S2075
-    // and 1N4002 source cards have no parallel resistor.
-    {"1S1588-Proxy",   4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
+    // The MA150 card there uses the Nexperia 1N4148 fit as a proxy. Name the
+    // substitution explicitly in the picker too. The 1S2075 and 1N4002 source
+    // cards have no parallel resistor.
     {"MA150-Proxy",    4.352e-9, 1.906, 0.6458, 1e6, 110.0, 1e-4},
     {"1S2075",        1.387e-9, 1.702, 1.53,   0.0, 75.0, 100e-15},
     {"1N4002",        14.11e-9, 1.984, 0.03389, 0.0},
@@ -613,6 +630,10 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // The Randall RG100's unnumbered "4V Z": no 4.0 V zener exists, 3.9 V is
     // the nearest. Vishay BZX55 IZT of 5 mA, same typical shape as the 1N748.
     {"BZX55C3V9", 1e-14, 1.0, 3.6, 1e8, 3.9 - 0.005 * 3.6, 0.005, 0.0, 12.51},
+    // Fit to Toshiba's typical 25 °C IF-VF curve, 0.15-100 mA, within 3 mV:
+    // ~/Documents/livewdf-datasheets/diodes/1S1588/. The LTspice card reads 60-90 mV low
+    // where the DS-1A clips and 0.5 V high at 100 mA.
+    {"1S1588", 1.188e-11, 1.505, 2.804, 0.0},
     // RCA 5U4-GB (1954), p. 2, one plate, filament at 5 V. Fit to the 20–110 V curve.
     // https://frank.pocnet.net/sheets/049/5/5U4GB.pdf
     {"5U4GB", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.00079},
@@ -652,5 +673,80 @@ inline const DiodeEntry* findDiodeByName(std::string_view name) noexcept {
     }
     return nullptr;
 }
+
+/// A diode, as an element (`D1 anode cathode <model>`). LiveWDF step G.
+///
+/// Unlike `Res`/`Cap`/`Ind` this is **not** an element port: it is nonlinear, so
+/// it does not reduce to a conductance. It becomes a *root port* instead --
+/// exactly like each of a tube's three -- and the Newton solve finds its
+/// current. That is the whole point of the element: it is the test of whether
+/// the root abstraction is genuinely device-independent, or whether it only ever
+/// worked because every root happened to be a triode.
+///
+/// `model` is SPICE's junction law with its own `RS` inside it; the rest of the
+/// series resistance a diode sees is the network's, and stays in `Z`.
+struct Diode {
+    std::string a, b;  // anode, cathode
+    DiodeModel model;
+    std::string name;
+};
+
+struct DiodeDevice {
+    static constexpr std::string_view type = "diode", cardKey = "model", defaultCard = "1N4148";
+    static constexpr std::array<std::string_view, 2> pins{"anode", "cathode"};
+    using Model = DiodeModel;
+    using Element = Diode;
+    static std::array<PortPins, 1> rootPorts(const Diode& e) { return {{{e.a, e.b}}}; }
+    static std::array<Swing, 1> swing(const DiodeModel& m) { return {m.perveance > 0.0 ? Swing::Plate : Swing::Diode}; }
+    static constexpr std::string_view prefix = "D";
+    static FlowPins flow(const Diode& e, const auto&) { return {{e.a, e.b}, {e.a, e.b}}; }
+    static std::array<std::string_view, 2> nodes(const Diode& e) { return {e.a, e.b}; }
+    static constexpr std::array active{0};
+    // A part's values override its card one by one, so placing a card writes none of them.
+    using Values = DiodeEntry;
+    static constexpr Param<Values> params[] = {
+        {"isat", "Is", "A", 1e-14, true, &Values::isat, true},
+        {"n", "N", "", 1.0, false, &Values::n, true},
+        {"rs", "Rs", "Ohm", 0.0, false, &Values::rs, true},
+        {"rp", "Rp", "Ohm", 1e6, false, &Values::rp, true},
+        {"bv", "BV", "V", 0.0, false, &Values::bv, true},
+        {"ibv", "IBV", "A", 1e-3, false, &Values::ibv, true},
+        {"nbv", "NBV", "", 0.0, false, &Values::nbv, true},
+    };
+
+    // `D<name> anode cathode <model>`, `.model <name> D(...)`. RP is the
+    // extended law's shunt (Bernardini et al), which SPICE's own D lacks.
+    struct Spice {
+        static constexpr char letter = 'D';
+        static constexpr std::array<std::string_view, 1> modelTypes{"d"};
+        using Card = Values;
+        static constexpr Param<Card> params[] = {
+            {"is", "Is", "A", 1e-14, false, &Card::isat},
+            {"n", "N", "", 1.0, false, &Card::n},
+            {"rs", "Rs", "Ohm", 0.0, false, &Card::rs},
+            {"rp", "Rp", "Ohm", 1e6, false, &Card::rp},
+            {"bv", "BV", "V", 0.0, false, &Card::bv},
+            {"ibv", "IBV", "A", 1e-3, false, &Card::ibv},
+            {"nbv", "NBV", "", 0.0, false, &Card::nbv},
+        };
+        static constexpr std::array<std::string_view, 0> instanceParams{};
+        static Model model(const Card& c, bool) { return c.model(); }
+    };
+
+    static inline const auto& cards = kDiodeTable;
+    static std::optional<Model> card(std::string_view name) noexcept {
+        const DiodeEntry* e = findDiodeByName(name);
+        return e ? std::optional<Model>(e->model()) : std::nullopt;
+    }
+    static Values values(const Model& m) noexcept {
+        return {nullptr, m.isat, m.n, m.rs, m.rp, m.bv, m.ibv, m.perveance, m.nbv};
+    }
+    static Model model(const Values& v, bool) noexcept { return v.model(); }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addDiode(pin[0], pin[1], m, name);
+    }
+};
 
 }  // namespace wdf

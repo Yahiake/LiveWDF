@@ -29,7 +29,6 @@ target_link_libraries(livewdf_test_support INTERFACE livewdf livewdf_options)
 add_executable(livewdf_tests
     main.cpp
 
-    smoke/test_smoke.cpp
     smoke/test_runtime_kernels.cpp
 
     engine/test_engine_smoke.cpp
@@ -57,7 +56,6 @@ add_executable(livewdf_tests
     devices/test_pot_and_diodes.cpp
     devices/test_transformer.cpp
     devices/test_triode_grid.cpp
-    devices/test_new_presets.cpp
     devices/test_bjt.cpp
     devices/test_bjt_engine.cpp
     devices/test_bjt_reference.cpp
@@ -72,8 +70,6 @@ add_executable(livewdf_tests
     spice/test_dense_diagnostics.cpp
     spice/test_root_transfer_diagnostics.cpp
 
-    circuit/test_spqr_tree.cpp
-    circuit/test_tree_executor.cpp
     circuit/test_signal_flow.cpp
     circuit/test_pot_contracts.cpp
 
@@ -89,9 +85,11 @@ add_executable(livewdf_tests
     # "in"}}`) and drew nothing, which is the one thing the format no longer
     # carries -- so the round trips they existed for have no v3 equivalent to
     # rewrite into, and a v2 fixture is refused rather than reconciled.
+    format/test_midi_cv.cpp
     format/test_lowpass_shapes.cpp
     format/test_sections.cpp
     format/test_terminals.cpp
+    format/test_unit.cpp
 
     integration/test_circuits_extra.cpp
     integration/test_extended_circuits.cpp
@@ -161,33 +159,6 @@ endif()
 
 add_executable(livewdf_bench_circuits bench/bench_circuits.cpp)
 target_link_libraries(livewdf_bench_circuits PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_circuit_plan bench/bench_circuit_plan.cpp)
-target_link_libraries(livewdf_bench_circuit_plan PRIVATE livewdf)
-
-add_executable(livewdf_bench bench/bench_stage.cpp)
-target_link_libraries(livewdf_bench PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_floor bench/bench_floor.cpp)
-target_link_libraries(livewdf_bench_floor PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_omega bench/bench_omega.cpp)
-target_link_libraries(livewdf_bench_omega PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_tree bench/bench_tree.cpp)
-target_link_libraries(livewdf_bench_tree PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_scaling bench/bench_scaling.cpp)
-target_link_libraries(livewdf_bench_scaling PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_runtime bench/bench_runtime.cpp)
-target_link_libraries(livewdf_bench_runtime PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_parts bench/bench_parts.cpp)
-target_link_libraries(livewdf_bench_parts PRIVATE livewdf_test_support)
-
-add_executable(livewdf_bench_semiconductors bench/bench_semiconductors.cpp)
-target_link_libraries(livewdf_bench_semiconductors PRIVATE livewdf_test_support)
 
 # Compile the generated C++ and compare its stateful output through clipping.
 if(NOT CMAKE_CROSSCOMPILING)

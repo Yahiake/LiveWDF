@@ -129,43 +129,14 @@ void EngineStep::prepareCircuitPlan() {
     certifiedResistance_.clear();
     affineRootCooldown_ = 0;
     affineRootRetry_ = 8;
-    driveCoefficients_.clear();
     rootFactors_.clear();
     circuitResidualColumns_.clear();
     if (hasAdjustedLiveTransfer())
         return;
 
-    // Compose Xe * (reactive wave - source offset) once. The final input
-    // column carries the constant offset. Current sources are added by step().
-    const size_t width = size_t(nCaps_) + nInds_ + nsrc_ + 1;
-    const size_t entries = size_t(N_) * width;
-    if (!networkFactors_.active && nLive_ > 0 && entries <= xeVals_.size() + size_t(nLive_) + size_t(N_) * 2
-        && nsrc_ <= 127) {
-        driveInputs_.resize(width);
-        driveCoefficients_.assign(entries, 0.0);
-        for (int n = 0; n < N_; ++n) {
-            double* row = driveCoefficients_.data() + size_t(n) * width;
-            for (int j = xeRowOffsets_[n]; j < xeRowOffsets_[n + 1]; ++j) {
-                const int port = net_.liveCols[xeCols_[j]];
-                const double gain = xeVals_[j];
-                if (net_.capOf[port] >= 0)
-                    row[net_.capOf[port]] += gain;
-                if (net_.indOf[port] >= 0)
-                    row[nCaps_ + net_.indOf[port]] -= gain;
-                const auto& offset = net_.eoffAff[port];
-                for (auto [source, factor] : offset.coef)
-                    row[nCaps_ + nInds_ + source] -= gain * factor;
-                row[width - 1] -= gain * offset.c0;
-            }
-        }
-        if (!std::all_of(driveCoefficients_.begin(), driveCoefficients_.end(),
-                         [](double x) { return std::isfinite(x); }))
-            driveCoefficients_.clear();
-    }
-
     // Prepare the tangent of the *loaded* network. Triode domain pins require
     // the existing branch-selection solver. Keep existing exact scalar paths.
-    if (K_ < 2 || K_ > maxPlanPorts || nTri_ || explicitRootsActive_ || !explicitRootsAllowed_)
+    if (K_ < 2 || K_ > maxPlanPorts || nTri_ || explicitRootsActive_ || !plays(route::closed))
         return;
     std::vector<double> currentsAtBias, jacobian;
     const auto evals = deviceEvals_;
@@ -287,9 +258,10 @@ void EngineStep::resetAffineMotion() noexcept {
 }
 
 bool EngineStep::tryAffineMotion(double tolerance) noexcept {
-    auto& motion = *affineNodes_.motion;
-    if (staticMode_ || !explicitRootsAllowed_ || powerSagEnabled_)
+    if (!affineNodes_.motion || affineNodes_.revision != linearRebuilds() || !hasAdjustedLiveTransfer() ||
+        staticMode_ || !plays(route::closed) || powerSagEnabled_)
         return false;
+    auto& motion = *affineNodes_.motion;
     if (motion.cooldown > 0) {
         --motion.cooldown;
         return false;
@@ -402,28 +374,6 @@ bool EngineStep::factorCircuitTangent(const std::vector<double>& jacobian) noexc
     return true;
 }
 
-bool EngineStep::applyCompiledDrive(const double* sources, size_t count) noexcept {
-    auto input = std::copy(capState_.begin(), capState_.end(), driveInputs_.begin());
-    input = std::copy(indState_.begin(), indState_.end(), input);
-    const size_t supplied = std::min(count, size_t(nsrc_));
-    if (supplied)
-        std::copy_n(sources, supplied, input);
-    std::fill(input + supplied, input + nsrc_, 0.0);
-    driveInputs_.back() = 1.0;
-    const size_t width = driveInputs_.size();
-    const double* row = driveCoefficients_.data();
-    for (int n = 0; n < N_; ++n, row += width) {
-        double v = row[width - 1];
-        for (size_t j = 0; j + 1 < width; ++j)
-            v += row[j] * driveInputs_[j];
-        if (!std::isfinite(v))
-            return false;
-        u_[n] = v;
-    }
-    u_[N_] = 0.0;
-    return true;
-}
-
 // A Schmitt trigger can have both a valid saturated root and a valid interior
 // root at the same input. A small KCL residual cannot choose between them.
 // Follow the native solver whenever the old or proposed state leaves the same
@@ -448,7 +398,10 @@ bool EngineStep::opAmpsOnLinearBranch(const std::vector<double>& voltage) const 
     return true;
 }
 
-bool EngineStep::tryCompiledRoot(double tolerance) noexcept {
+bool EngineStep::tryCompiledRoot(int maxIter, double tolerance) noexcept {
+    if ((rootFactors_.empty() && affineRoot_.rows.empty()) || !circuitPlanPrepared() || hasAdjustedLiveTransfer() ||
+        maxIter < 4 || !plays(route::closed) || explicitRootsActive_)
+        return false;
     if (nOpAmp_ && (certifiedResistance_ != ctrlResValues_ || !opAmpsOnLinearBranch(vv_)))
         return false;
     if (!affineRoot_.rows.empty() && !powerSagEnabled_) {
@@ -572,7 +525,6 @@ void EngineStep::commitCompiledRoot(double error) noexcept {
     vvPrev_ = vt_;
     vv_.swap(vt_);
     ii_.swap(iv_);
-    jointLastIters_ = jointLastTrials_ = 0;
     lastConverged_ = true;
     lastResidual_ = error;
 }

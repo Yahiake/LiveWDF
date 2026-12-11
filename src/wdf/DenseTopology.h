@@ -11,16 +11,7 @@
 
 namespace wdf {
 
-enum class DeviceKind {
-    Triode,
-    Diode,
-    ControlledRes,
-    Pentode,
-    Jfet,
-    Mosfet,
-    Bjt,
-    OpAmp
-};
+using DeviceKind = RootKind;
 
 struct RootDevice {
     DeviceKind kind = DeviceKind::Triode;
@@ -30,20 +21,6 @@ struct RootDevice {
     int numActiveRows = 0;
     size_t compIndex = 0;
 };
-
-inline DeviceKind deviceKind(RootKind kind) noexcept {
-    switch (kind) {
-    case RootKind::Triode: return DeviceKind::Triode;
-    case RootKind::Diode: return DeviceKind::Diode;
-    case RootKind::ControlledRes: return DeviceKind::ControlledRes;
-    case RootKind::Pentode: return DeviceKind::Pentode;
-    case RootKind::Jfet: return DeviceKind::Jfet;
-    case RootKind::Mosfet: return DeviceKind::Mosfet;
-    case RootKind::Bjt: return DeviceKind::Bjt;
-    case RootKind::OpAmp: return DeviceKind::OpAmp;
-    }
-    return DeviceKind::Triode;
-}
 
 inline int activePortCount(const RootDevice& dev) noexcept {
     switch (dev.kind) {
@@ -181,15 +158,6 @@ inline bool isScalarBlock(const NewtonBlock& block, const RootDevice* devices) n
     return static_cast<int>(block.ports.size()) == (dev.kind == DeviceKind::Triode ? activePortCount(dev) : 1);
 }
 
-/// One precomputed runtime partition. The vector-of-blocks is built at
-/// topology time, so selecting a partition in the audio loop is a pointer
-/// assignment, not a graph traversal.
-struct RuntimePartition {
-    std::vector<NewtonBlock> blocks;
-    std::vector<int> order;
-    int count = 0;
-};
-
 /// A block list plus the order it is solved in.
 struct BlockView {
     const std::vector<NewtonBlock>* blocks = nullptr;
@@ -197,7 +165,24 @@ struct BlockView {
     int count = 0;
     double* held = nullptr;  ///< Previous-sample currents of the `lagged` columns
     const unsigned char* frozen = nullptr;  ///< Root ports replayed instead of solved
-    const std::vector<int>* replayed = nullptr;  ///< Frozen ports solved before this view's blocks, folded like a predecessor
+};
+
+/// The rules a mode's generic solve accepts by, as data; `route::policy` has one row per mode. Zero is off.
+struct SolvePolicy {
+    double powerTubeStop = 0.0;     ///< a pentode root may stop here, then lands at the step's stop (`landsPowerTubes`)
+    double blockNearMiss = 0.0;     ///< a block stalled just above its stop keeps that answer, not the joint fallback
+    double blockLanding = 0.0;      ///< blocks land here: fewer steps on hard picks, still 100 dB off Accurate
+    double rootNearMiss = 0.0;      ///< the whole root once every block converged; tighter, high gain amplifies it
+    double repairedNearMiss = 0.0;  ///< a power tube root on a dear joint fallback, after its repair sweeps
+    int repairSweeps = 0;           ///< resweeps of the missed blocks of a big or push-pull power tube root
+    int pushPullSteps = 24, pushPullStall = 24;  ///< Newton steps of a push-pull pentode block; a stall ends it here
+    int railBacktracks = 4;         ///< line-search trials of a joint step near an op-amp rail
+    bool firstStep = false;         ///< with no partition, keep a full first step that cut the residual a hundredfold
+    bool skipIdenticalRetry = false;  ///< a failed joint pass is not retried from the seed it already tried
+    bool mixedEveryBlock = false;   ///< affine slope plans in a partition of several blocks, not only a lone block
+    bool plainBjts = false;         ///< plain Ebers-Moll cards scaled at the bias point
+    bool storedRecovery = false;    ///< a stalled solve restarts from the stored DC point instead of a reset
+    bool retryClosedTriodes = false;  ///< a closed-form triode partition that missed is tried again next sample
 };
 
 /// High-resolution diagnostic timestamps for the nonlinear solve.

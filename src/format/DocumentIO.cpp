@@ -8,10 +8,12 @@
 #include <iomanip>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <queue>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The pin frame and the drawing's own nets: a `.livewdf` file stores geometry,
@@ -73,10 +75,18 @@ std::string LiveWDFDocument::toJson() const {
             }
             root["profileSections"] = std::move(sectionsJson);
         }
+        if (instrument) {
+            root["instrument"]["priority"] = instrument->priority;
+            root["instrument"]["retrigger"] = instrument->retrigger;
+        }
         if (allowPreviewInputPad)
             root["allowPreviewInputPad"] = true;
         if (previewPadDb > 0. && validPreviewPadDb(previewPadDb))
             root["previewPadDb"] = previewPadDb;
+        if (oversampling > 1)
+            root["oversampling"] = oversampling;
+        for (const auto& [key, spec] : tolerances)
+            root["tolerances"][key] = spec;
 
         json::Value io(json::Type::Object);
         io["inputNode"] = inputNode;
@@ -187,7 +197,10 @@ static std::string renamedModel(const std::string& name) {
         {"1N914-Nexperia", "1N914"}, {"1N914-Nexperia-LowLeakage", "1N914"},
         {"1S2075-LowLeakage", "1S2075"}, {"1N4002-LowLeakage", "1N4002"},
         {"RC4558-Class-AB", "RC4558"}, {"NJM4558-Class-AB", "JRC4558"},
-        {"TL082-Class-AB", "TL082"}, {"LM741-Class-AB", "LM741"}};
+        {"TL082-Class-AB", "TL082"}, {"LM741-Class-AB", "LM741"},
+        {"12AX7A", "12AX7"}, {"12AX7ASYL", "12AX7"}, {"7025", "12AX7"}, {"ECC83", "12AX7"}, {"ECC81", "12AT7"},
+        {"KOREN-EL34", "EL34"}, {"KOREN-EL34PAIR", "EL34PAIR"}, {"KOREN-6L6GC", "6L6GC"},
+        {"KOREN-6L6GCPAIR", "6L6GCPAIR"}, {"KOREN-EL84", "EL84"}, {"KOREN-6V6S", "6V6S"}, {"Koren-6V6S", "6V6S"}};
     const auto it = renamed.find(name);
     return it == renamed.end() ? name : it->second;
 }
@@ -204,8 +217,15 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.description = root["description"].asString("");
         doc.powerAmpProfile = root["powerAmpProfile"].asString("");
         doc.allowPreviewInputPad = root["allowPreviewInputPad"].asBool(false);
+        doc.instrument.reset();
+        if (const auto& instrument = std::as_const(root)["instrument"]; instrument.isObject())
+            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true)};
         const double padDb = root["previewPadDb"].asDouble();
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
+        const int oversampling = root["oversampling"].asInt(1);
+        doc.oversampling = oversampling == 2 || oversampling == 4 ? oversampling : 1;
+        for (const auto& [key, spec] : root["tolerances"].objVal)
+            doc.tolerances[key] = spec.asString();
 
         // ==========================================================================
         // **A version-3 document is a drawing, and a file that *names*
@@ -370,8 +390,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.tremolo = {trem["switch"].asString(), trem["gain"].asString(), trem["bias"].asString(), {}};
             for (const auto& part : trem["parts"].arrVal)
                 section.tremolo.parts.push_back(part.asString());
-            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation")) {
-                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive or modulation";
+            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation" && section.type != "voice")) {
+                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive, modulation or voice";
                 return false;
             }
             if (section.modelInline.size() > 16384) {
@@ -439,20 +459,12 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             if (nets.netOfWire[w] >= 0)
                 doc.wires[w].net = nets.netNames[static_cast<std::size_t>(nets.netOfWire[w])];
 
-        // The one case where a name from the file is still the only answer: a
-        // sheet whose audio has no drawn entry or exit. Then `inputNet()`/
-        // `outputNet()` fall back to the names the file carries -- and under a
-        // geometry-only format those are names the *drawing* does not make, so
-        // using them silently is a circuit that runs somewhere the user cannot
-        // point at. Saying so is the whole point of putting the fallback here
-        // rather than in every caller.
-        if (doc.terminal("in") == nullptr)
-            doc.loadWarnings.push_back("This sheet has no `in` terminal: the audio enters at the name the file carries ('" +
-                doc.inputNode + "'), which is a name the drawing never made. Draw an `in` part where the signal enters.");
-        if (doc.terminal("out") == nullptr)
-            doc.loadWarnings.push_back("This sheet has no `out` terminal: the audio leaves at the name the file carries ('" +
-                doc.outputNode + "'), which is a name the drawing never made. Draw an `out` part where the signal leaves.");
-
+        for (const char* terminal : {"in", "out"})
+            if (!doc.components.empty() && doc.terminal(terminal) == nullptr && !(doc.instrument && terminal[0] == 'i')) {
+                error = std::string("This sheet has no `") + terminal + "` terminal: draw an `" + terminal + "` part where the signal "
+                        + (terminal[0] == 'i' ? "enters." : "leaves.");
+                return false;
+            }
         return true;
 }
 
@@ -563,6 +575,8 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
         return true;
     const bool whileOff = gate->second.starts_with('!');
     const auto sw = std::ranges::find(components, whileOff ? gate->second.substr(1) : gate->second, &SchematicComponent::id);
+    if (const auto at = part.properties.find("enabledAt"); at != part.properties.end() && sw != components.end())
+        return ('|' + at->second + '|').find('|' + std::to_string(switchResPosition(*sw)) + '|') != std::string::npos;
     return sw != components.end() && switchResSelectsB(*sw) != whileOff;
 }
 
@@ -632,12 +646,45 @@ std::string LiveWDFDocument::sectionFingerprint(const ProfileSection& section) c
 
 void LiveWDFDocument::followFactory(const LiveWDFDocument& drawn) {
     auto played = drawn;
-    for (auto& part : played.components)
-        if (const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
-            saved != components.end() && saved->properties.contains("select")) {
-            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
-            part.properties["select"] = saved->properties.at("select");
+    const auto label = [](const SchematicComponent& part) {
+        const auto it = part.properties.find("label");
+        return it != part.properties.end() ? it->second : part.id;
+    };
+    for (auto& part : played.components) {
+        std::optional<int> position;
+        const auto saved = std::ranges::find(components, part.id, &SchematicComponent::id);
+        const auto toggles = part.properties.find("toggles");
+        if (saved != components.end() && saved->properties.contains("select") && (toggles == part.properties.end()
+                || (switchResThrowCount(*saved) == switchResThrowCount(part) && label(*saved) == label(part))))
+            position = switchResPosition(*saved);
+        else if (toggles != part.properties.end()) {
+            // A selector once drawn as toggles: the last position whose toggles ("+" joins them) were all on, else
+            // the empty entry's.
+            std::istringstream entries(toggles->second);
+            int index = 0;
+            std::optional<int> off;
+            bool seen = false;
+            for (std::string entry; std::getline(entries, entry, '|'); ++index) {
+                bool on = !entry.empty();
+                std::istringstream ids(entry);
+                for (std::string id; std::getline(ids, id, '+');) {
+                    const auto toggle = std::ranges::find(components, id, &SchematicComponent::id);
+                    seen = seen || toggle != components.end();
+                    on = on && toggle != components.end() && switchResPosition(*toggle) == 1;
+                }
+                if (on)
+                    position = index;
+                else if (entry.empty())
+                    off = index;
+            }
+            if (seen && !position)
+                position = off;
         }
+        if (position) {
+            part.properties.try_emplace("drawnSelect", std::to_string(switchResPosition(part)));
+            part.properties["select"] = std::to_string(*position);
+        }
+    }
     std::ranges::copy_if(profileSections, std::back_inserter(played.profileSections),
                          [](const ProfileSection& section) { return !section.modelInline.empty(); });
     *this = std::move(played);

@@ -24,7 +24,7 @@
 
 namespace {
 using wdf::json::Value;
-constexpr double sampleRate = 48000.0;
+double sampleRate = 48000.0;
 constexpr size_t blockSize = 128;
 
 Value readJson(const std::filesystem::path& path) {
@@ -91,17 +91,14 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     const bool planOnly = !engine.hasAdjustedLiveTransfer();
     if (!engine.captureLiveTransferSetup(setup, planOnly) || !peer.captureLiveTransferSetup(peerSetup, planOnly))
         throw std::runtime_error("Cannot capture Preview preparation");
-    setup.build(input, !planOnly);
-    peerSetup.build(input, !planOnly);
+    setup.build(input, wdf::route::mixed);
+    peerSetup.build(input, wdf::route::mixed);
     setup.screenCircuitPlan(peerSetup, input, output);
-    if (compiled) setup.prepareCompiledPreview(input, output, outputOnly, peak, allowPad);
+    if (compiled) setup.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), outputOnly, peak, allowPad);
     if (!engine.installLiveTransferSetup(setup)) throw std::runtime_error("Cannot install Preview preparation");
-    engine.useCircuitPlan(true);
-    engine.useCompiledOptical(compiled);
-    engine.useLoadedJunctionPreview(compiled);
-    engine.useTriodePreview(compiled);
-    engine.useSlowLag(compiled);
-    engine.usePlainBjts(compiled);
+    using Mode = wdf::route::Mode;
+    engine.useRoutes(compiled ? Mode::previewLive : Mode::accurate,
+                     compiled ? wdf::route::forMode(Mode::previewLive) : engine.routes() | wdf::route::plan | wdf::route::optical);
 }
 
 void swapWaveBytes(std::vector<double>& wave) {
@@ -127,17 +124,19 @@ std::vector<double> readWave(const std::filesystem::path& path) {
 
 void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& document,
                 const Value& configuration, const std::filesystem::path& prefix) {
-    circuit.src[input].sin.clear();
-    circuit.src[input].ac = 1.0;
     const bool transient = configuration["analysis"].asString() == "transient";
     const double frequency = configuration["frequency"].asDouble(1000.0);
-    if (transient) {
+    if (input < circuit.src.size()) {
+        circuit.src[input].sin.clear();
+        circuit.src[input].ac = 1.0;
+    }
+    if (transient && input < circuit.src.size()) {
         circuit.src[input].ac = 0.0;
         circuit.src[input].sin = {circuit.src[input].dc, configuration["amplitude"].asDouble(), frequency};
     }
     const auto exported = wdf::spiceExport(circuit, sampleRate, 0.0);
     if (!exported.ok) throw std::runtime_error(exported.diagnostics);
-    if (!circuit.bucketBrigades.empty() || !circuit.ctrlRes.empty() || !circuit.rmsDetectors.empty())
+    if (!circuit.bucketBrigades.empty() || std::ranges::any_of(circuit.ctrlRes, [](const auto& r) { return !r.ota; }) || !circuit.rmsDetectors.empty())
         throw std::runtime_error("A saved SPICE reference requires supported time-domain devices");
     const auto control = exported.netlist.find(".control");
     if (control == std::string::npos) throw std::runtime_error("Export has no analysis block");
@@ -159,6 +158,7 @@ void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& 
 int main(int argc, char** argv) try {
     if (argc != 5) throw std::runtime_error("render_circuit configuration.json accurate|fast|preview output-prefix render|export");
     const Value configuration = readJson(argv[1]);
+    sampleRate = configuration["sample_rate"].asDouble(48000.0);
     const std::string mode = argv[2];
     const bool accurate = mode == "accurate", preview = mode == "preview";
     if (!accurate && !preview && mode != "fast") throw std::runtime_error("Unknown mode");
@@ -180,8 +180,9 @@ int main(int argc, char** argv) try {
         wdf::replaceMainsSupplies(circuit, defaults, sampleRate, preview);
         circuit.useLinearOutputs();
     }
+    // An instrument has no audio input; its sources are played through "drive".
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
-    if (source == circuit.src.end()) throw std::runtime_error("Circuit has no audio input");
+    if (source == circuit.src.end() && !(accurate && document.instrument)) throw std::runtime_error("Circuit has no audio input");
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     if (std::string(argv[4]) == "export") {
         exportDeck(circuit, input, document, configuration, prefix);
@@ -226,7 +227,7 @@ int main(int argc, char** argv) try {
         engine.prepareMixedAffineReduction(input);
         prepareFast(engine, circuit, input, output, preview, outputOnly,
                     document.previewPeakVolts(), document.allowPreviewInputPad);
-        engine.useMixedAffineReduction(true);
+        engine.useRoutes(engine.mode(), engine.routes() | wdf::route::mixed);
     }
     auto initial = engine.dcValues();
     for (const auto& source : circuit.isrc)
@@ -242,7 +243,7 @@ int main(int argc, char** argv) try {
             values[i] = wdf::sourceValueAt(initial[i], settings[i].ac, settings[i].freq, sampleRate, sample);
         for (const auto& [i, wave] : driven)
             values[i] = wave[std::min<size_t>(std::max<long long>(sample - warmup, 0), wave.size() - 1)];
-        values[input] = value;
+        if (input < circuit.src.size()) values[input] = value;
         double result;
         if (bipolarAllowed && engine.stepBipolarPreview(value, result)) {
             if (count) ++bipolar;

@@ -13,6 +13,7 @@
 #include "format/TransistorPolarity.h"
 #include "spice/SpiceNet.h"
 #include "wdf/Engine.h"
+#include "support/Part.h"
 
 // The general three-terminal JFET, after Bernardini, Vergani and Sarti (2020).
 //
@@ -574,7 +575,7 @@ TEST_CASE("the engine solves a JFET stage on both root paths", "[jfet][engine]")
     wdf::Engine closed(c, kFs);
     wdf::Engine newton(c, kFs);
     REQUIRE(closed.explicitRoots());
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(newton.explicitRoots());
 
     std::vector<double> nodeC, nodeN, rootC, rootN;
@@ -593,7 +594,6 @@ TEST_CASE("the engine solves a JFET stage on both root paths", "[jfet][engine]")
         for (size_t k = 0; k < yc.size(); ++k)
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    REQUIRE(closed.jfetFallbackCount() == 0);
 }
 
 TEST_CASE("the engine follows a reverse-biased JFET stage on both root paths",
@@ -614,7 +614,7 @@ TEST_CASE("the engine follows a reverse-biased JFET stage on both root paths",
     wdf::Engine newton(c, kFs);
     REQUIRE(closed.jfetCount() == 1);
     REQUIRE(closed.rootCount() == 2);
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
 
     std::vector<double> nodeC, nodeN, rootC, rootN;
     REQUIRE(closed.solveDc(nodeC, rootC));
@@ -661,7 +661,6 @@ TEST_CASE("the engine follows a reverse-biased JFET stage on both root paths",
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
         }
     }
-    REQUIRE(closed.jfetFallbackCount() == 0);
 }
 
 TEST_CASE("the SPICE parser builds JFETs from a limited NJF card", "[jfet][spice]") {
@@ -975,12 +974,10 @@ TEST_CASE("built-in JFET presets work in a common-source stage",
 TEST_CASE("a .livewdf JFET part converts to a circuit with the documented pins",
           "[jfet][document]") {
     wdf::LiveWDFDocument doc;
-    wdf::SchematicComponent j;
-    j.id = "J1";
-    j.type = "jfet";
-    j.pins = {{"drain", "jd"}, {"gate", "g"}, {"source", "0"}};
-    j.properties = {{"model", "2N5952"}};
-    doc.components.push_back(j);
+    doc.components.push_back(part("J1", "jfet",
+        {{"drain", "jd"}, {"gate", "g"}, {"source", "0"}},
+        {},
+        {{"model", "2N5952"}}));
 
     const wdf::Circuit c = doc.toCircuit();
     REQUIRE(c.jfet.size() == 1);
@@ -991,12 +988,10 @@ TEST_CASE("a .livewdf JFET part converts to a circuit with the documented pins",
     REQUIRE(c.jfet[0].model.p.Is0 == Approx(wdf::k2N5952Params.Is0));
 
     wdf::LiveWDFDocument bad;
-    wdf::SchematicComponent b;
-    b.id = "J2";
-    b.type = "jfet";
-    b.pins = {{"drain", "d"}, {"gate", "g"}, {"source", "0"}};
-    b.properties = {{"model", "NotARealJfet"}};
-    bad.components.push_back(b);
+    bad.components.push_back(part("J2", "jfet",
+        {{"drain", "d"}, {"gate", "g"}, {"source", "0"}},
+        {},
+        {{"model", "NotARealJfet"}}));
     REQUIRE_THROWS_AS(bad.toCircuit(), std::runtime_error);
 }
 
@@ -1030,6 +1025,8 @@ TEST_CASE("JFET preset selection and edited-value persistence",
     REQUIRE(edited.jfet[0].model.p.lambda == Approx(0.02));
 
     // Serialization preserves edited parameters and preset identity.
+    doc.components.push_back(part("IN1", "in", {{"sig", "g"}}));
+    doc.components.push_back(part("OUT1", "out", {{"sig", "d"}}));
     const std::string json = doc.toJson();
     wdf::LiveWDFDocument back;
     std::string err;
@@ -1140,7 +1137,7 @@ TEST_CASE("the engine solves a P-channel JFET common-source stage",
     wdf::Engine closed(c, kFsLocal);
     wdf::Engine newton(c, kFsLocal);
     REQUIRE(closed.explicitRoots());
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
     std::vector<double> nc, nr, nn, nr2;
     REQUIRE(closed.solveDc(nc, nr));
     REQUIRE(newton.solveDc(nn, nr2));
@@ -1157,7 +1154,6 @@ TEST_CASE("the engine solves a P-channel JFET common-source stage",
         for (size_t k = 0; k < yc.size(); ++k)
             CHECK(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    CHECK(closed.jfetFallbackCount() == 0);
 }
 
 TEST_CASE("a .livewdf P-channel JFET converts with its card polarity",

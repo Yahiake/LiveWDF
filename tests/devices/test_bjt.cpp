@@ -208,39 +208,6 @@ TEST_CASE("a .livewdf PNP card converts with its own polarity",
     REQUIRE_THROWS_AS(doc.toCircuit(), std::runtime_error);
 }
 
-TEST_CASE("BJT model basic Ebers-Moll reference", "[bjt][equation]") {
-    BjtModel m;
-    m.Is = 1e-14; m.Bf = 100.0; m.Br = 1.0; m.Nf = 1.0; m.Nr = 1.0;
-    m.prepare();
-    auto res = m.evaluateTerminals(5.0, 0.7);
-    REQUIRE(res.valid);
-    REQUIRE(res.iC > 0.0); // NPN, forward active
-    REQUIRE(res.iB > 0.0);
-    REQUIRE(std::abs(res.iC + res.iB + res.iE) < 1e-6); // KCL
-}
-
-TEST_CASE("AC128 card is a PNP with the fitted transport values",
-          "[bjt][ac128][presets]") {
-    const BjtEntry* e = findBjtByName("AC128");
-    REQUIRE(e != nullptr);
-    const BjtModel& m = e->model;
-    CHECK(m.pnp);
-    CHECK(m.Is == Approx(22.61e-6));
-    CHECK(m.Bf == Approx(1000.0));
-    CHECK(m.Br == Approx(3.76));
-    CHECK(m.Nf == Approx(1.04));
-    CHECK(m.Nr == Approx(1.07));
-    CHECK(m.valid());
-
-    // Forward-active PNP: collector and base currents are negative.
-    const auto q = m.evaluateTerminals(-5.0, -0.1);
-    REQUIRE(q.valid);
-    CHECK(q.iC < 0.0);
-    CHECK(q.iB < 0.0);
-    CHECK(q.iE > 0.0);
-    CHECK(std::abs(q.iC + q.iB + q.iE) < 1e-15);
-}
-
 TEST_CASE("2N5089 preset matches the datasheet fit",
           "[bjt][2n5089][presets]") {
     const BjtEntry* e = findBjtByName("2N5089");

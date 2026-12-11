@@ -107,7 +107,7 @@
       <p>Every nonlinear part sits behind root ports: three per triode, one per diode. Each sample the engine solves for those few currents and nothing else, then reconstructs every node voltage from them. A preamp has about 18 such unknowns.</p>
 
       <h3>Blocks in signal order</h3>
-      <p>The root is split into blocks: groups of parts that really pull on each other within a sample. They are solved in signal order, so each block sees the currents of the blocks before it. False loops through the power rails are pruned by a directed signal-flow check. A triode's grid current is predicted from the last two samples instead of merging the stage with the one driving it, and a stage whose prediction missed is solved again. A single tightly coupled group can be split further into fine blocks with extra relaxation sweeps, which converge to the same answer as solving it whole.</p>
+      <p>The root is split into blocks: groups of parts that really pull on each other within a sample. They are solved in signal order, so each block sees the currents of the blocks before it. False loops through the power rails are pruned by a directed signal-flow check. A triode's grid current is predicted from the last two samples instead of merging the stage with the one driving it, and a stage whose prediction missed is solved again.</p>
       <p>Whatever path a sample took, the full circuit residual is checked before anything is committed. If it fails, the whole circuit is solved together (the joint solve).</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Amps and pedals with several separate stages. A circuit that is one big loop, such as a phaser, gains nothing.</td></tr>
@@ -131,6 +131,7 @@
         <li>In coupled stages the first guess comes from the last two accepted samples.</li>
         <li>A block keeps its factorised matrix for its following steps instead of factorising every step.</li>
         <li>When a block has already computed the currents it accepted, they are not computed again. All 90 catalogue renders stayed bit-identical, and the BD-2 used 15.4% fewer device evaluations.</li>
+        <li>A transistor's model is checked once when the circuit compiles and the residual only reads that flag. Checking it on every evaluation (12-10 refactor) made Preview 6.6% slower on the Fuzz Face and 5% on the Neve 1073 on the Batocera; the flag took them to 0.98 and 0.85 of the old cost, renders bit-identical.</li>
         <li>A step that stalls at the rounding floor of the arithmetic counts as converged, so a solve does not grind on noise.</li>
       </ul>
       <p>Accurate stops at 1 nV with up to 60 iterations. Fast stops at 100 nV, Preview at 20 µV (see <a href="#newton">Newton stops</a>).</p>
@@ -152,9 +153,6 @@
         <tr><th scope="row">Falls back to</th><td>The full set of tubes when the guards do not hold.</td></tr>
       </table></div>
 
-      <h3>Shared columns</h3>
-      <p>Parts wired in parallel inject the same column into the network. The solver then solves for their summed current once and splits it, instead of carrying each as a separate unknown. Not measured on its own; exact.</p>
-
       <h3>Knob moves without rebuilding</h3>
       <p>A knob ramps over 15 ms, updated every eight samples, and lands exactly on its end value. A pot move only changes a few conductances, so instead of rebuilding the network the engine applies a small prepared correction from storage made at load. The capacitor and delay states carry straight through, and the circuit's blocks follow the moving pot instead of falling back to the joint solve.</p>
       <div class="facts-wrap"><table class="facts">
@@ -166,9 +164,17 @@
       <h3>Safety that also saves time</h3>
       <p>A sample only commits its state after a verified solve. A result that is not a voltage the circuit can hold (over 500 V on a rail, over 2 kV on a plate) is rejected and the last good state restored. Before this, one bad sample poisoned every later one and kept the CPU at its iteration limit. After eight rejected samples in a row the engine re-anchors at the resting point instead of repeating the same failing search.</p>
 
+      <h3>A work cap per buffer</h3>
+      <p>While playing, every solve in a buffer, retries and second methods included, draws on one allowance of Newton work, the way SPICE caps the iterations of a transient step (ngspice ITL4). It is counted in device evaluations as the solver goes: 64 iterations per sample on average in Preview, four times that in Fast and Accurate, which stop far tighter. Once it is spent, each remaining sample takes one iteration and keeps its last iterate if it passes the voltage checks, and a re-anchor waits for the next buffer. Exports have no cap, and the wall-clock cutoff with its Lite stand-in is unchanged. Two earlier budgets sized the allowance from a circuit's typical cost and then rejected, or loosely kept, the cut samples: they cut normal playing, caused re-anchors and clicked.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Spikes with no time limit: a long run of failing samples, retries and re-anchors in one buffer.</td></tr>
+        <tr><th scope="row">Time</th><td>Bounds the worst buffer; not yet measured in real time.</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>None below the cap: bit-identical renders on the JCM800 with a TS808 (Full, power Lite, forced fallback), Deluxe Reverb and Dual Rectifier. A hot 20 s take never reached it on nine amps across buffers of 16 and 128; the closest, the Deluxe at 16, first reaches it at half the Preview cap and half the Fast and Accurate cap.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The last iterate, one iteration per sample.</td></tr>
+      </table></div>
+
       <h3>Fallback cooldowns</h3>
       <p>A block solve that had to fall back is not paying for itself, so the engine runs the joint solve for 16 samples before trying blocks again. That sounds wasteful, but removing it in Preview was much worse: the SLO-100 went from 6,216 to 64,593 fallbacks on the recorded take and the JCM800 from 6,462 to 75,986 on the hot take.</p>
-      <p>A second, runtime partition is only tried when the previous joint sample needed eight or more iterations and line-search trials, and then in short bursts, so a cheap low-frequency passage never pays its setup cost.</p>
 
       <h3>Real-time plumbing</h3>
       <ul>
@@ -182,6 +188,11 @@
       <p>Oversampling is offered as 1× (off), 2×, 4× or 8× polyphase IIR, or 2× and 4× halfband Butterworth IIR. The halfband filters use sixth order at 2× and eighth order at 4×, about 80 dB of alias rejection with unity gain at DC and minimum latency. Offline exports default to Accurate at 4×. Live playing runs at the host rate: a half-rate Preview was tried and removed, see <a href="#dropped">Tried and dropped</a>.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Time</th><td>Not measured here; the solve runs once per oversampled sample.</td></tr>
+      </table></div>
+      <p>A studio card whose drawing asks for 2× or 4× gets it in Accurate only. In Preview and Fast it plays at the host rate, and a 128-tap filter after it takes the top end to the same circuit stepped near 192 kHz, which undoes the bend of the trapezoidal step. Both responses come from the engine's own linearisation, worked out again on the timer when a knob moves. The filter is minimum phase so it adds no latency, and its gain is capped at 12 dB.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Time</th><td>About 2.6 points of a 128-sample block p50 on the Batocera, Full or Lite; the Pultec EQP-1A at 2× costs about 19 points more than at 1×.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Within 0.02 dB of 4× at 10, 15 and 20 kHz on the boosted Harrison 3232, Neve 1073, Pultec EQP-1A, Boss PQ-4, Sontec and API 312 settings at 48 kHz, also at 0.4 V. At a 44.1 kHz host the Harrison's 20 kHz stays 2.2 dB short at the cap.</td></tr>
       </table></div>
     </section>
 
@@ -239,8 +250,8 @@
       </ol>
       <p>A circuit only gets a route after it passes a test with tones and transients when it loads. Most of these routes are prepared on a background thread; until they are ready, Preview plays through the normal solver.</p>
 
-      <h3>Compiled drive</h3>
-      <p>The step from capacitor states to network voltages is composed into one prepared matrix with the source offsets folded in, and nodes that share inputs are packed so the multiply streams. It stays active while knobs turn, with the live correction applied on top.</p>
+      <h3>Packed drive</h3>
+      <p>Network rows that read the same inputs are packed side by side so the step from capacitor states to network voltages streams. It stays active while knobs turn, with the live correction applied on top.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Large passive networks such as EQs and tone stacks.</td></tr>
         <tr><th scope="row">Time</th><td>Not measured on its own.</td></tr>
@@ -248,9 +259,9 @@
       </table></div>
 
       <h3>Loaded junctions</h3>
-      <p>Transistor and diode junctions, and op-amps that hit a hard rail, are each turned into one scalar law with the impedance they see folded in, and only the remaining coupling between them is solved jointly. A probe at load picks the op-amps that stay linear and the transistors whose base-emitter voltage barely moves; a second, hotter pass finds the op-amps that will rail and starts them clamped. An op-amp that rails during play swaps in a clamped plan built off the audio thread. A junction far into cutoff (below −12 thermal voltages, where the dropped term is under 6.2 ppm of its saturation current) has an exact identity row, so it is skipped in the factorisation and the matrix shrinks to the conducting junctions. Up to 128 ports are supported.</p>
+      <p>Transistor and diode junctions, and op-amps that hit a hard rail, are each turned into one scalar law with the impedance they see folded in, and only the remaining coupling between them is solved jointly. A probe at load picks the op-amps that stay linear and the transistors whose base-emitter voltage barely moves; a second, hotter pass finds the op-amps that will rail and starts them clamped. An op-amp that rails during play swaps in a clamped plan built off the audio thread. A junction far into cutoff (below −12 thermal voltages, where the dropped term is under 6.2 ppm of its saturation current) has an exact identity row, so it is skipped in the factorisation and the matrix shrinks to the conducting junctions. Each junction's loaded law, current against the drive it sees, is a cubic table filled at load until its worst error is under 1 µV at the port its current moves most: one table across the supplies around zero, where the knees are, and one per octave of drive past it, out to an ampere of junction current, so compressor sidechains driven to twice their operating current stay on the tables. A sample costs one table read per junction and no exponential. A JFET or MOSFET keeps its square law instead of a table: its gate-source voltage is a second input, the gate's open voltage plus what the other junction currents move it by, so its row is re-evaluated each correction with the transconductance in the Jacobian. An OTA (CA3080) takes the same slot: its tanh law is evaluated each correction, times its bias current, which every mode holds from the previous sample; VCAs and photo cells are straight lines at their held resistance. The plan is only taken when a replay at load stays within −90 dB of Fast on every node (the normal Preview solve alone is only −87 dB on the MT-2), and the speed gate times it against the normal Preview solve; transistors held linear that miss it get their junction laws and the replay runs again. Up to 128 ports are supported.</p>
       <div class="facts-wrap"><table class="facts">
-        <tr><th scope="row">Gains most</th><td>Transistor and op-amp pedals. The cutoff-row skip helps circuits with many junctions sitting in cutoff, such as the Uni-Vibe.</td></tr>
+        <tr><th scope="row">Gains most</th><td>Transistor and op-amp pedals, and OTA and VCA compressors (Dyna Comp and CS-3 about a third and a half fewer instructions). The cutoff-row skip helps circuits with many junctions sitting in cutoff, such as the Uni-Vibe.</td></tr>
         <tr><th scope="row">Time</th><td>Cutoff-row skip: Uni-Vibe p50 about 25 to 35% faster. The route itself is not measured on its own.</td></tr>
         <tr><th scope="row">Accuracy</th><td>Checked against the full residual every sample. See <a href="#gaps">Known gaps</a> for the BD-2, Guv'nor and MT-2, where this route is being reworked.</td></tr>
         <tr><th scope="row">Falls back to</th><td>The block solve, for that sample.</td></tr>
@@ -303,7 +314,7 @@
       </table></div>
 
       <h3>Push-pull power tube pairs</h3>
-      <p>Near plate cutoff the two power tubes of a push-pull pair pull hard on each other. Preview solves the two loaded plates together as one trial and checks the result against the full circuit. When a pair's block nearly converges but the joint fallback would be much dearer (30 or more root ports), it gets a longer solve and repair sweeps first, gated by the circuit's cost, and a near miss is kept instead of paying for the joint solve.</p>
+      <p>Near plate cutoff the two power tubes of a push-pull pair pull hard on each other. The joint solve, in every mode, tries the two loaded plates together as one step and checks the result against the full circuit. In Preview, when a pair's block nearly converges but the joint fallback would be much dearer (30 or more root ports), it gets a longer solve and repair sweeps first, gated by the circuit's cost, and a near miss is kept instead of paying for the joint solve.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Big push-pull amps: the Laney, Dual Rectifier and Deluxe Reverb, where it was built.</td></tr>
         <tr><th scope="row">Time</th><td>Not measured as a percentage.</td></tr>
@@ -449,6 +460,14 @@
       </table></div>
       <p>When an amp is picked, Full or Lite is chosen once from the CPU budget. After that it is your setting: it never switches by itself, and Full over budget only shows a warning. A power amp played alone on Lite solves nothing at all, since its input is already the signal at the cut.</p>
 
+      <h3>Lite played stage by stage</h3>
+      <p>Every Lite, power section, preamp, drive, compressor or EQ, plays each stage over 64 samples before the next instead of the whole chain one sample at a time. The filters keep their input in one line instead of shifting a history every sample, four outputs share each pass over the taps, and a band limit that does nothing is skipped. The sums run in the same order, so the output stays the same to the bit.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Power section Lites; preamps with many knob controls gain least.</td></tr>
+        <tr><th scope="row">Time</th><td>The Lite alone, 64-sample buffers, all 146 shipped Lites: 1.8 times faster in total. Power sections 2.6 to 3 times (Super Lead, Twin Reverb, JC-120, SLO-100), preamps with many knobs 1.1 to 1.2 times (5150 III, OR100).</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Exact, bit-identical to the sample-by-sample player.</td></tr>
+      </table></div>
+
       <h3>Full, with the profile as a safety net</h3>
       <p>On two cores the amp plays its host buffer in 16-sample chunks. Before each chunk the engine predicts whether the exact power section would finish past 75% of the buffer's time. If so, that chunk plays through the Lite profile, with a short crossfade, while the exact power section holds its last good step, and the profile keeps playing for 256 samples until it has settled. This only happens while playing: every export stays exact, and offline renders never let the clock decide.</p>
       <div class="facts-wrap"><table class="facts">
@@ -493,9 +512,6 @@
       <p>Some Preview routes still differ from Accurate more than they should. These are being fixed. Figures are differences against Accurate at the 20 µV stop on one take, past the first two seconds. The amp renders of that day still let the timed profile fallback run, so their figures mix in Lite and are left out until they are rendered again.</p>
       <div class="facts-wrap"><table class="facts">
         <thead><tr><th scope="col">Circuit</th><th scope="col">Against Accurate</th><th scope="col">Cause</th></tr></thead>
-        <tr><td>BD-2</td><td class="num">−42 dB peak, −51 dB RMS, bands within 0.02 dB</td><td>Loaded-junction laws</td></tr>
-        <tr><td>MT-2</td><td class="num">−35 dB peak, −44 dB RMS, bands within 0.03 dB</td><td>Loaded-junction laws</td></tr>
-        <tr><td>Guv'nor</td><td class="num">−27 dB peak, −38 dB RMS, bands within 0.1 dB</td><td>Loaded-junction laws</td></tr>
         <tr><td>Dyna Comp</td><td class="num">peak 21 dB over the signal, band difference up to 13 dB</td><td>A spike in Preview</td></tr>
         <tr><td>Peavey 5150, Twin Reverb</td><td>not yet measured cleanly</td><td>The Preview pentode law</td></tr>
         <tr><td>Silver Jubilee, Orange, LA-2A</td><td>not yet measured cleanly</td><td>Where the two-core cut falls</td></tr>
@@ -516,6 +532,12 @@
         <li><strong>A stall break</strong> in powered Preview solves. On the SLO-100 lead it handed back a bad answer, samples got rejected and the amp restarted from its resting point with a thump.</li>
         <li><strong>Keeping a block's answer on a near miss, per circuit.</strong> It gave the EVH and ENGL a lot of headroom but was a per-circuit switch. Removed, brought back when the ENGL dimed at +12 dB overran (2.75 against 62.97 M instructions), and removed for good once repairs bounded the exact route: 5.28 M on the ENGL and 19.66 M on the EVH, against 2.33 and 18.81 with the shortcut. A more exact, simpler path was worth that headroom.</li>
         <li><strong>One 6L6GC table everywhere.</strong> Merged, then reverted the same day for the deadline misses shown above.</li>
+        <li><strong>A runtime partition</strong>, tried in short bursts after a costly joint sample. Only benches and tests switched it on; the 2026-12-10 path audit found it never ran on the 141 factory devices, so it went.</li>
+        <li><strong>Fine blocks with relaxation sweeps</strong> inside one tightly coupled group. Nothing but a bench flag switched them on, and the 2026-12-10 path audit found they never ran on the factory devices.</li>
+        <li><strong>A bracketed FET fallback</strong> behind the JFET and MOSFET closed forms. The 2026-12-10 path audit found it never fired on the 141 factory devices in Preview or Fast; a closed form that fails now hands the sample to the joint solve.</li>
+        <li><strong>The compiled drive matrix</strong>, capacitor states and sources composed into one prepared matrix per node. Off, its 14 users nulled at −132 to −175 dB with no more CPU in the 2026-12-10 path audit; the packed rows do the same work.</li>
+        <li><strong>Shared columns and the triode domain transfer</strong>: parallel parts solved as one summed current, and packed plate and grid rows for the triode domain choice. With either off all 10 renders of the 2026-12-10 path audit were bit-identical and CPU did not rise.</li>
+        <li><strong>A straight-line junction table</strong> sized to the same 1 µV. It is a little cheaper per sample, but needs 30k to 500k knots per junction and makes loading the LA-3A three times slower; the cubic needs 2k to 16k.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
       </ul>
     </section>
@@ -547,6 +569,7 @@
         <div><dt>2026-11-28</dt><dd>A block that misses the deadline is broken, so Preview prefers in time with a small error. A shortcut that is less exact and more complex goes when the exact route fits: the per-circuit block-answer shortcut is removed.</dd></div>
         <div><dt>2026-11-29</dt><dd>One 6L6GC table reverted for deadline misses. Two-core amp split off by default. Power profiles in the plexi three-layer shape. The Rig chain is pipelined with a profile safety net.</dd></div>
         <div><dt>2026-11-30</dt><dd>Near-miss accepts at 0.1 mV and 30 µV. Preview stop at 10 µV, then 20 µV after a listening test. The 75% fallback bar stays. Full or Lite is picked once and your choice wins. Calibration per core with performance cores first. Offline calibration renders exclude the timed fallback.</dd></div>
+        <div><dt>2026-12-11</dt><dd>OTA and VCA cells join the loaded-junction route: the OTA's tanh evaluated per correction with its held bias, no two-dimensional table. Tubes get no answer table: the quadric triode is already a closed form, and a table read costs the same.</dd></div>
       </dl>
     </section>
   </main>

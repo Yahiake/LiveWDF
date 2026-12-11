@@ -1,6 +1,6 @@
 {
   "author": "LiveWDF",
-  "category": "Amps",
+  "category": "Amps / Clean",
   "powerAmpProfile": "fender-dual-showman-ab763.json",
   "profileSections": [
     {
@@ -92,7 +92,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -148,7 +149,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -318,7 +320,8 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Log",
-        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -351,7 +354,8 @@
       "id": "BRIGHT",
       "properties": {
         "label": "Bright",
-        "select": "1"
+        "select": "1",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -366,7 +370,8 @@
       "id": "VIdle",
       "properties": {
         "label": "Vibrato channel, idle",
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1248,6 +1253,9 @@
     ]
   },
   "name": "Fender Dual Showman AB763",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

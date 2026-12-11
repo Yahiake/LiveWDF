@@ -8,13 +8,27 @@
 #include "wdf/EngineCompile.h"
 
 #include <optional>
+#include <span>
 
 namespace wdf {
+
+struct ExactSection;
 
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
-    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = (enabled || exactRoute(exact::optical)) && sharedLamps_; }
+    /// Play `routes` (the plugin passes `route::forMode(mode)`) under `route::policy(mode)`.
+    void useRoutes(route::Mode mode, unsigned routes) {
+        const unsigned changed = routes ^ routes_;
+        mode_ = mode;
+        policy_ = route::policy(mode);
+        routes_ = routes;
+        if (changed & route::junction) loadedJunction_.seed = true;
+        if (changed & route::closed) refreshRootGroups();
+    }
+    void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    route::Mode mode() const noexcept { return mode_; }
+    unsigned routes() const noexcept { return routes_; }
 
     /// Seed the reactive states so sample 1 reproduces the DC operating point.
     void reset() {
@@ -143,6 +157,7 @@ public:
                 indState_[static_cast<size_t>(grp.indIndices[r])] = a;
             }
         }
+        resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
         if (!haveDc) {
@@ -165,59 +180,20 @@ public:
 
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
-    void useLoadedJunctionPreview(bool enabled) noexcept {
-        if (loadedJunctionEnabled_ != enabled) loadedJunction_.seed = true;
-        loadedJunctionEnabled_ = enabled;
-    }
+    const char* declineReason_ = "";
+    bool decline(const char* reason) noexcept { declineReason_ = reason; return false; }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
 
     void prepareCircuitPlan();
-    void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
-    void useExactRoutes(bool fast) noexcept { exactRoutes_ = exact::routes(fast); }
-    /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
-    void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
+    /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();
-    void useTriodePreview(bool enabled) noexcept { triodePreviewEnabled_ = enabled; }
-    void useSlowLag(bool enabled) noexcept { slowLagEnabled_ = enabled; }
     void prepareSlowLag();
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
     void foldLamp();
-    /// Make this clone stage 1 (the blocks before the first power-tube block) or
-    /// stage 2 (the rest) of a two-core Preview. False when the partition has no such cut.
-    bool preparePipelineStage(int stage);
-    bool pipelinePrepared() const noexcept {
-        return pipe_.stage && pipe_.revision == linearRebuilds() && pipe_.lagView == slowLagActive() && !lamp_.period;
-    }
-    bool pipelineReady() const noexcept { return pipelinePrepared() && !pipe_.paused; }
-    bool pipelinePaused() const noexcept { return pipe_.paused; }
-    /// Solve the whole circuit again; `resumePipeline` restarts from this clone's own state.
-    void pausePipeline() noexcept { pipe_.paused = true; }
-    void resumePipeline() noexcept {
-        const size_t n = pipe_.inPorts.size();
-        for (size_t k = 0; k < n; ++k) {
-            pipe_.input[k] = ii_[static_cast<size_t>(pipe_.inPorts[k])];
-            pipe_.input[n + k] = vv_[static_cast<size_t>(pipe_.inPorts[k])];
-        }
-        for (size_t g = 0; g < pipe_.gridInputs.size(); ++g)
-            pipe_.lastGrid[g] = pipe_.input[static_cast<size_t>(pipe_.gridInputs[g])];
-        pipe_.paused = false;
-    }
-    void stopPipeline() noexcept { pipe_.stage = 0; }
-    /// The other stage's port currents, then its port voltages.
-    double* pipelineInput() noexcept { return pipe_.input.data(); }
-    size_t pipelineInputSize() const noexcept { return pipe_.input.size(); }
-    size_t pipelineOutputSize() const noexcept { return 2 * pipe_.ownPorts.size(); }
-    void pipelineOutput(double* out) const noexcept {
-        const size_t n = pipe_.ownPorts.size();
-        for (size_t k = 0; k < n; ++k) {
-            out[k] = ii_[static_cast<size_t>(pipe_.ownPorts[k])];
-            out[n + k] = vv_[static_cast<size_t>(pipe_.ownPorts[k])];
-        }
-    }
     void copyStateFrom(const EngineStep& other) {
         capState_ = other.capState_;
         indState_ = other.indState_;
@@ -240,14 +216,10 @@ public:
         }
     }
     bool slowLagActive() const noexcept {
-        return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1 &&
-               !fineBlockSolver_;
+        return plays(route::lag) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
     }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
-    bool hasLinearDrivePlan() const noexcept {
-        return circuitPlanRevision_ == linearRebuilds() && !driveCoefficients_.empty();
-    }
     bool hasPackedDrivePlan() const noexcept {
         return packedDrive_.revision == linearRebuilds();
     }
@@ -340,16 +312,8 @@ protected:
     }
 
     void resetSolverHistory() {
-        // A reset starts a new solve history: the runtime gate's evidence from
-        // the old history would describe a different operating point.
-        runtimeGateCooldown_ = runtimeBlockEnabled_ ? 1 : 0;
         blockFallbackCooldown_ = 0;
         triodePreviewCooldown_ = 0;
-        jointLastIters_ = 0;
-        jointLastTrials_ = 0;
-        runtimeBlockUsed_ = false;
-        runtimeBlockCount_ = 0;
-        runtimePartition_ = nullptr;
     }
 
     // For a fixed netlist and sample rate these DC states depend only on
@@ -388,7 +352,7 @@ protected:
     }
 
     void recoverOperatingPoint() {
-        if (!loadedJunctionEnabled_ || !hasRecoveryState()) {
+        if (!policy_.storedRecovery || !hasRecoveryState()) {
             ownDcStartOnly_ = true;
             reset();
             ownDcStartOnly_ = false;
@@ -438,6 +402,52 @@ protected:
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
+    bool seedOtherRails() noexcept;
+
+    // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located
+    // inside the sample, and the sample split there; between flip and rail it follows its own law (EngineStep.cpp).
+    struct SwitchLatch {
+        size_t amp, port;
+        int dir, dirFrom;
+        bool moving, movingFrom;
+        double g;
+    };
+    std::vector<SwitchLatch> latches_;
+    std::vector<int> capPorts_;
+    std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
+    double spanTau_ = 0.0, transferTau_ = 0.0;
+    bool split_ = false;
+    void detectSwitchLatches();
+    void resetSwitchLatches() noexcept;
+    // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).
+    friend struct ExactSection;
+    // Owns the section and copies it with the engine.
+    struct ExactSectionPtr {
+        ExactSection* section = nullptr;
+        ExactSectionPtr() = default;
+        ExactSectionPtr(const ExactSectionPtr& other);
+        ExactSectionPtr& operator=(const ExactSectionPtr& other);
+        ~ExactSectionPtr();
+        ExactSection* operator->() const noexcept { return section; }
+        explicit operator bool() const noexcept { return section != nullptr; }
+    };
+    ExactSectionPtr exact_;
+    void detectExactSection();
+    void resetExactSection() noexcept;
+    bool stepExactSection();
+    bool atRail(const SwitchLatch& latch, double vp) const noexcept;
+    double latchDrive(const SwitchLatch& latch) const noexcept {
+        return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
+    }
+    void setStepLength(double tau);
+    bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
+    void commitSpan();
+    void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);
+    const std::vector<double>& finishLatchedStep(const double* sourceValues, size_t sourceCount,
+                                                 std::chrono::steady_clock::time_point phaseTime);
+    void assembleDrive() noexcept;
+    void openCircuitVoltages(bool adjustedTransfer) noexcept;
+    void reconstructNodes(bool adjustedTransfer) noexcept;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
 
@@ -472,8 +482,8 @@ protected:
     long long affineRootAttempts_ = 0, affineRootHits_ = 0;
     int affineRootCooldown_ = 0, affineRootRetry_ = 8;
     bool factorCircuitTangent(const std::vector<double>& jacobian) noexcept;
-    bool tryCompiledRoot(double tolerance) noexcept;
-    bool applyCompiledDrive(const double* sources, size_t count) noexcept;
+    bool tryCompiledRoot(int maxIter, double tolerance) noexcept;
+    bool solveRootByRoute(int maxIter, double tol) noexcept;
     struct PackedDrive {
         long long revision = -1;
         std::vector<detail::DrivePanel> panels;
@@ -483,11 +493,10 @@ protected:
     };
     PackedDrive packedDrive_;
     void preparePackedDrive();
-    std::vector<double> driveCoefficients_, driveInputs_, rootFactors_, circuitResidualColumns_;
+    std::vector<double> rootFactors_, circuitResidualColumns_;
     std::vector<int> rootPivots_;
     long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;
     int circuitPlanCooldown_ = 0, circuitPlanRetry_ = 8;
-    bool circuitPlanEnabled_ = false;
     void resetControlledDevices() {
         for (const auto& photo : photoresistors_)
             ctrlResValues_[photo.index] = circuit_.ctrlRes[photo.index].initialOhms;

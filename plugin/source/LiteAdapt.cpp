@@ -2,11 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <limits>
 #include <numbers>
 #include <span>
-#include <string_view>
 #include <utility>
 
 namespace livewdf {
@@ -33,17 +31,6 @@ double power(std::span<const float> spectrum, int bin) noexcept {
 }
 
 } // namespace
-
-LiteAdapt::Layers LiteAdapt::fromEnvironment() noexcept {
-    const char* value = std::getenv("LIVEWDF_ADAPT");
-    const std::string_view chosen = value != nullptr ? value : "";
-    return chosen == "off" ? Layers::none : chosen == "last" ? Layers::last : Layers::all;
-}
-
-int LiteAdapt::everyFromEnvironment() noexcept {
-    const char* value = std::getenv("LIVEWDF_ADAPT_EVERY");
-    return value != nullptr && std::atoi(value) > 0 ? std::atoi(value) : every;
-}
 
 LiteAdapt::LiteAdapt() {
     for (size_t n = 0; n < window; ++n)
@@ -80,7 +67,7 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
         const auto& layer = lite_.layers_[static_cast<size_t>(index)];
         if (layer.biquad && !layer.fir && !layer.clip && !layer.rail && layer.biquadCount == sections)
             return 'b';
-        if (layer.clip && !layer.fir && !layer.biquad && !layer.sag && !layer.memory && !layer.edge)
+        if (layer.clip && !layer.fir && !layer.biquad && !layer.sag && !layer.memory && !layer.edge && layer.clipKnee == 1.f)
             return 'c';
         // A knob FIR's taps are rebuilt from its corner sets at every knob move, so a profile that would adapt one plays as loaded.
         return layer.fir && !layer.clip && !layer.biquad && layer.kfirKnobCount == 0 ? 'f' : '\0';
@@ -251,7 +238,7 @@ void LiteAdapt::learn(const float* exact, int frames, bool alone) noexcept {
         exact_[static_cast<size_t>((first + i) & (ring - 1))] = exact[i];
     exactRun_ = alone ? std::min(exactRun_ + frames, ring) : 0;
     for (long long end = (first / block + 1) * block; first_ >= 0 && alone && end <= written_; end += block)
-        if (end / block % every_ == 0 && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= span) {
+        if (end / block % every == 0 && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= span) {
             pendingFrom_ = std::min(pendingFrom_, end);
             pendingTo_ = end;
         }
@@ -302,7 +289,7 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
 
 void LiteAdapt::run() noexcept {
     for (long long end = jobFrom_; end <= jobTo_; end += block)
-        if (end / block % every_ == 0)
+        if (end / block % every == 0)
             step(end);
 }
 
@@ -396,7 +383,7 @@ void LiteAdapt::step(long long end) noexcept {
     // Back towards the loaded profile too, so a move no window keeps up halves in about 30 s and a long session cannot wander off.
     constexpr double pull = 1.2e-4;
     for (size_t k = 0; k < static_cast<size_t>(count_); ++k) {
-        grad_[k] = raw_[k] - 1e-2 * grad_[k] / norm - every_ * pull * (raw_[k] - baseRaw_[k]);
+        grad_[k] = raw_[k] - 1e-2 * grad_[k] / norm - every * pull * (raw_[k] - baseRaw_[k]);
         if (!std::isfinite(valueAndSlope(params_[k], grad_[k]).first))
             return;
     }
@@ -478,33 +465,17 @@ void LiteAdapt::forward(int index) noexcept {
     const float* in = wave(index);
     float* out = wave(index + 1);
     if (layer.fir) {
-        const float level = layer.outputGain * layer.knobLevel;
-        float offset = 0.f;
-        for (size_t b = 0; b < static_cast<size_t>(layer.branches); ++b)
-            offset += layer.branchBias[b] * layer.branchGain[b] * level;
-        std::fill_n(out, span, offset);
-        for (size_t b = 0; b < static_cast<size_t>(layer.branches); ++b)
-            for (int k = 0; k < layer.kernelSize; ++k) {
-                const float weight = layer.taps[b][static_cast<size_t>(k)] * layer.branchGain[b] * level;
-                for (int t = 0; t < span; ++t)
-                    out[t] += weight * in[t - k];
-            }
+        lite::fir(layer.taps[0].data(), layer.kernelSize, layer.branchGain[0] * layer.outputGain * layer.knobLevel, in, out, span);
         return;
     }
     if (layer.biquad) {
-        std::copy_n(in, span, sectionWaves_[0].begin());
+        std::copy_n(in, span, sectionWaves_[0].begin() + 2);
         for (size_t s = 0; s < sections; ++s) {
-            const auto& c = layer.biquads[s];
-            double x1 = 0., x2 = 0., y1 = 0., y2 = 0.;
-            for (size_t t = 0; t < span; ++t) {
-                const double x = sectionWaves_[s][t], y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
-                x2 = std::exchange(x1, x);
-                y2 = std::exchange(y1, y);
-                sectionWaves_[s + 1][t] = static_cast<float>(y);
-            }
+            double z1 = 0., z2 = 0.;
+            lite::section(layer.biquads[s].coefficients(), z1, z2, sectionWaves_[s].data() + 2, sectionWaves_[s + 1].data() + 2, span);
         }
         for (size_t t = 0; t < span; ++t)
-            out[t] = sectionWaves_[sections][t] * layer.outputGain * layer.knobLevel;
+            out[t] = sectionWaves_[sections][t + 2] * layer.outputGain * layer.knobLevel;
         return;
     }
     const auto& control = lite_.control_;
@@ -549,18 +520,17 @@ void LiteAdapt::backward(int index, bool input) noexcept {
         const int kernel = layer.kernelSize, taps = layer.branches * kernel;
         const double level = layer.outputGain * layer.knobLevel;
         std::array<double, Model::maxKernel> delayed{};
-        double sum = 0., levelGrad = 0.;
+        double levelGrad = 0.;
         for (int t = 0; t < span; ++t) {
             const double grad = gradOut_[static_cast<size_t>(t)];
             levelGrad += grad * out[t];
-            sum += grad * level;
             for (int k = 0; k < kernel; ++k)
                 delayed[static_cast<size_t>(k)] += grad * level * in[t - k];
         }
         g(taps + layer.branches) = levelGrad / layer.outputGain;
         for (int b = 0; b < layer.branches; ++b) {
             const auto branch = static_cast<size_t>(b);
-            g(taps + b) = layer.branchBias[branch] * sum;
+            g(taps + b) = 0.;
             for (int k = 0; k < kernel; ++k) {
                 g(taps + b) += layer.taps[branch][static_cast<size_t>(k)] * delayed[static_cast<size_t>(k)];
                 g(b * kernel + k) = layer.branchGain[branch] * delayed[static_cast<size_t>(k)];
@@ -578,8 +548,8 @@ void LiteAdapt::backward(int index, bool input) noexcept {
     if (index != last_)
         forward(index);
     if (layer.biquad) {
-        // The fit's iir2 adjoint per section, last first; the coefficients' slopes by central differences of the
-        // runtime's own section formula, so knob moves and range clamps count as they play.
+        // The adjoint per section, last first; the coefficients' slopes by central differences of the runtime's own
+        // section formula, so knob moves and range clamps count as they play.
         const double level = layer.outputGain * layer.knobLevel;
         double levelGrad = 0.;
         for (size_t t = 0; t < span; ++t) {
@@ -590,27 +560,9 @@ void LiteAdapt::backward(int index, bool input) noexcept {
         const auto played = layer.biquads;
         const float knobLevel = layer.knobLevel;
         for (int s = sections - 1; s >= 0; --s) {
-            const auto& c = layer.biquads[static_cast<size_t>(s)];
-            const auto& x = sectionWaves_[static_cast<size_t>(s)];
-            const auto& y = sectionWaves_[static_cast<size_t>(s + 1)];
-            double u1 = 0., u2 = 0.;
-            std::array<double, 5> slope{};
-            for (int t = span - 1; t >= 0; --t) {
-                const auto i = static_cast<size_t>(t);
-                const double u = scratch_[i] - c.a1 * u1 - c.a2 * u2;
-                gradIn_[i] = c.b0 * u + c.b1 * u1 + c.b2 * u2;
-                slope[0] += u * x[i];
-                if (t >= 1) {
-                    slope[1] += u * x[i - 1];
-                    slope[3] -= u * y[i - 1];
-                }
-                if (t >= 2) {
-                    slope[2] += u * x[i - 2];
-                    slope[4] -= u * y[i - 2];
-                }
-                u2 = std::exchange(u1, u);
-            }
-            std::copy(gradIn_.begin(), gradIn_.end(), scratch_.begin());
+            lite::Coefficients<double> slope{};
+            lite::sectionBackward(layer.biquads[static_cast<size_t>(s)].coefficients(), sectionWaves_[static_cast<size_t>(s)].data() + 2,
+                                  sectionWaves_[static_cast<size_t>(s + 1)].data() + 2, scratch_.data(), 0, span, true, slope);
             for (int p = 0; p < 3; ++p) {
                 double& value = *params_[static_cast<size_t>(at + 3 * s + p)].wide;
                 const double held = value, h = 1e-6 * std::max(std::abs(held), 1.);
@@ -628,8 +580,8 @@ void LiteAdapt::backward(int index, bool input) noexcept {
             layer.biquads = played;
             layer.knobLevel = knobLevel;
         }
-        if (!input)
-            gradIn_.fill(0.);
+        if (input)
+            std::copy(scratch_.begin(), scratch_.end(), gradIn_.begin());
         return;
     }
 

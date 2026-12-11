@@ -3,6 +3,7 @@
 <Parameters artist="Stray Cats (Brian Setzer)" amp_file="amps/Fender Bassman 5F6-A.livewdf" delay_file="pedals_fx/Tape Echo (DSP).livewdf" cabinet_ir_factory="air-bassman-c12na-sm57" reverb_ir_factory="spring-combo">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="8.6"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="15"/>
   <KNOB slot="amp" name="Normal Volume" value="6.98"/>

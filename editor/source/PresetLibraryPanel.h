@@ -60,7 +60,7 @@ class PresetLibraryPanel : public juce::Component,
                            private juce::ListBoxModel {
 public:
     enum class Mode { Editor, Factory };
-    enum class Scope { All, Featured, User, Pedals, Studio, Amps, Other };
+    enum class Scope { All, Featured, User, Pedals, Studio, Amps, Synths, Other };
 
     struct View {
         Scope scope = Scope::All;
@@ -115,6 +115,8 @@ public:
     std::function<void()> onChooseFolder;
     std::function<void()> onSaveCurrent;
     std::function<void()> onDismiss;
+    /// Factory mode: the first row opens a file chooser, as the host's own load button does.
+    std::function<void()> onLoadFile;
     /// Limits the list to the files this accepts; set before the folder.
     std::function<bool(const juce::File&)> accepts;
     /// Factory cards' weight bars: a circuit's share of its core's budget on Lite, then on Full; a Lite section only with `hasLite`.
@@ -136,6 +138,8 @@ public:
     std::function<juce::String(const juce::File&)> note;
     /// Cards get a star, and starred ones list first; the user's stars are kept per key (the rig's slot). Set before the folder.
     juce::String favouritesKey;
+    /// The name a star saved under a card's old name now belongs to.
+    std::function<juce::String(const juce::String&)> renamed;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -143,7 +147,7 @@ public:
 
 private:
     static constexpr std::array kScopes{
-        Scope::All, Scope::Amps, Scope::Pedals, Scope::Studio, Scope::Featured, Scope::User
+        Scope::All, Scope::Amps, Scope::Pedals, Scope::Studio, Scope::Synths, Scope::Featured, Scope::User
     };
 
     enum class Kind {
@@ -155,6 +159,7 @@ private:
         ChooseFolder,
         SaveCurrent,
         OpenFactoryFolder,
+        LoadFile,
     };
 
     struct Entry {

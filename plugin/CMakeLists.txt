@@ -51,13 +51,19 @@ else()
     juce_add_plugin(LiveWDF_Rig ${plugin_options}
         BUNDLE_ID "com.yahia.livewdf.rig" PLUGIN_CODE "LWDR" PRODUCT_NAME "LiveWDF Rig")
     target_compile_definitions(LiveWDF_Rig PRIVATE LIVEWDF_RIG=1)
-    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig)
+    # LiveWDF Synth plays instruments from MIDI, as Surge XT and Surge XT Effects ship two entries from one codebase.
+    juce_add_plugin(LiveWDF_Synth ${plugin_options} IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE
+        BUNDLE_ID "com.yahia.livewdf.synth" PLUGIN_CODE "LWDS" PRODUCT_NAME "LiveWDF Synth")
+    target_compile_definitions(LiveWDF_Synth PRIVATE LIVEWDF_SYNTH=1)
+    set(livewdf_plugins LiveWDF_Plugin LiveWDF_Rig LiveWDF_Synth)
 endif()
 
 file(GLOB factory_impulse_files CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/cabinet/*.wav"
     "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.flac"
-    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md")
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ir/reverb/*.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.flac"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/training/*.txt")
 juce_add_binary_data(LiveWDF_FactoryImpulseData
     HEADER_NAME FactoryImpulseData.h
     NAMESPACE FactoryImpulseData
@@ -82,8 +88,19 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/SuperSimplePowerAmp.h
         source/TremoloLite.cpp
         source/TremoloLite.h
+        source/VoiceLite.cpp
         source/LiteAdapt.cpp
         source/LiteAdapt.h
+        source/LiteFit.cpp
+        source/LiteFit.h
+        source/LiteFitCore.cpp
+        source/LiteFitCore.h
+        source/LiteFitDelay.cpp
+        source/LitePool.cpp
+        source/LiteFitDynamics.cpp
+        source/LiteFitModulation.cpp
+        source/LiteFitVoice.cpp
+        source/LitePool.h
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp
@@ -98,8 +115,6 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/RealtimeHint.h
         source/RigPresets.cpp
         source/RigPresets.h
-        source/LinkDevice.cpp
-        source/LinkDevice.h
         source/PluginEditor.cpp
         source/PluginEditor.h
         gui/VintageKnob.cpp
@@ -109,6 +124,10 @@ foreach(plugin IN LISTS livewdf_plugins)
         gui/Tuner.cpp
         gui/Tuner.h
     )
+    if(NOT MSVC)
+        target_sources(${plugin} PRIVATE source/LiteFitLanes.cpp)
+        target_compile_definitions(${plugin} PRIVATE LIVEWDF_LITE_LANES $<$<BOOL:${livewdf_avx2_kernels}>:LIVEWDF_BUILD_AVX2>)
+    endif()
 
     target_compile_definitions(${plugin} PRIVATE
         JUCE_WEB_BROWSER=0
@@ -122,7 +141,6 @@ foreach(plugin IN LISTS livewdf_plugins)
         "${CMAKE_CURRENT_SOURCE_DIR}/source"
         "${CMAKE_CURRENT_SOURCE_DIR}/gui"
         "${CMAKE_CURRENT_SOURCE_DIR}/../src"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../embedded"
     )
 
     # The schematic is not a plugin-specific drawing: it is the editor's canvas,
@@ -132,7 +150,6 @@ foreach(plugin IN LISTS livewdf_plugins)
         LiveWDF_EditorCore
         LiveWDF_FactoryImpulseData
         livewdf
-        livewdf_link
         livewdf_options
         juce::juce_audio_processors
         juce::juce_audio_utils
@@ -155,18 +172,15 @@ if(LIVEWDF_BUILD_TESTS)
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
 
-    add_executable(livewdf_lite_player_test tests/test_lite_player.cpp source/SuperSimplePowerAmp.cpp ../embedded/lite_player.cpp)
-    target_include_directories(livewdf_lite_player_test PRIVATE source ../src ../embedded)
-    target_compile_definitions(livewdf_lite_player_test PRIVATE
-        LITE_PROFILE="${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles/fender-bassman-5f6-a-preamp.json")
-    target_link_libraries(livewdf_lite_player_test PRIVATE livewdf_options)
-    add_test(NAME livewdf_lite_player COMMAND livewdf_lite_player_test)
+    add_executable(livewdf_lite_files_test tests/test_lite_files.cpp)
+    target_compile_definitions(livewdf_lite_files_test PRIVATE JUCE_USE_CURL=0 SCHEMATICS="${CMAKE_CURRENT_SOURCE_DIR}/../schematics")
+    target_link_libraries(livewdf_lite_files_test PRIVATE livewdf_options juce::juce_core)
+    add_test(NAME livewdf_lite_files COMMAND livewdf_lite_files_test)
 
-    add_executable(livewdf_lite_player_c_test tests/test_lite_player_c.cpp source/SuperSimplePowerAmp.cpp ../embedded/lite_player.c)
-    target_include_directories(livewdf_lite_player_c_test PRIVATE source ../src ../embedded)
-    target_compile_definitions(livewdf_lite_player_c_test PRIVATE LITE_PROFILES="${CMAKE_CURRENT_SOURCE_DIR}/../schematics/power-profiles")
-    target_link_libraries(livewdf_lite_player_c_test PRIVATE livewdf_options)
-    add_test(NAME livewdf_lite_player_c COMMAND livewdf_lite_player_c_test)
+    add_executable(livewdf_voice_lite_test tests/test_voice_lite.cpp source/VoiceLite.cpp)
+    target_include_directories(livewdf_voice_lite_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(livewdf_voice_lite_test PRIVATE livewdf_options)
+    add_test(NAME livewdf_voice_lite COMMAND livewdf_voice_lite_test)
 
     add_executable(livewdf_split_reverb_test tests/test_split_reverb.cpp source/SplitReverb.cpp)
     target_compile_definitions(livewdf_split_reverb_test PRIVATE JUCE_USE_CURL=0)
@@ -179,6 +193,12 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_cab_shape_test PRIVATE livewdf_options juce::juce_dsp juce::juce_audio_formats)
     add_test(NAME livewdf_cab_shape COMMAND livewdf_cab_shape_test)
 
+    add_executable(livewdf_lite_fit_test tests/test_lite_fit.cpp source/LiteFit.cpp source/LiteFitCore.cpp)
+    target_compile_definitions(livewdf_lite_fit_test PRIVATE JUCE_USE_CURL=0)
+    target_include_directories(livewdf_lite_fit_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(livewdf_lite_fit_test PRIVATE livewdf_options juce::juce_dsp)
+    add_test(NAME livewdf_lite_fit COMMAND livewdf_lite_fit_test)
+
     # A manual check, not a test: most iconic rigs do not fit the low-end budget it prints against.
     add_executable(livewdf_rig_presets_check tests/check_rig_presets.cpp)
     target_include_directories(livewdf_rig_presets_check PRIVATE source)
@@ -186,11 +206,11 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_rig_presets_check PRIVATE livewdf_options juce::juce_core)
 endif()
 
-# Manual instrument, not a test and not part of the default build: times the
-# real processor's processBlock() path at several block sizes and oversampling
-# factors. Build target `LiveWDF_PluginBench`, run it from the repository root.
+# Manual instrument and ctest host, not part of the default build: times the
+# real processor's processBlock() over a WAV, renders and fits Lites, and runs
+# the plugin checks. Build target `LiveWDF_PluginBench`, run it from the repository root.
 juce_add_console_app(LiveWDF_PluginBench PRODUCT_NAME "LiveWDF Plugin Bench")
-target_sources(LiveWDF_PluginBench PRIVATE bench_plugin.cpp)
+target_sources(LiveWDF_PluginBench PRIVATE bench/main.cpp bench/Bench.cpp bench/timing.cpp bench/fit.cpp bench/engine.cpp bench/checks.cpp bench/ui.cpp)
 target_include_directories(LiveWDF_PluginBench PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/source"
@@ -221,19 +241,21 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_factory_output_irs COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Orange Rockerverb 50w.livewdf"
         --check-factory-output-irs)
+    add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1.livewdf"
         --check-power-amp)
     add_test(NAME livewdf_amp_cuts COMMAND LiveWDF_PluginBench --check-amp-cuts "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps"
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_power_amp_profile COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
         --check-power-amp)
     add_test(NAME livewdf_preamp_profile_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-power-amp)
-    add_test(NAME livewdf_lite_replan COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+    add_test(NAME livewdf_lite_replan COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
         --check-lite-replan "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
-    add_test(NAME livewdf_lite_chain_cut COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+    add_test(NAME livewdf_lite_chain_cut COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
         --check-lite-chain-cut "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Teletronix-LA-2A.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf")
     set_tests_properties(livewdf_lite_chain_cut PROPERTIES ENVIRONMENT "LIVEWDF_BLOCK_DEADLINE=off;LIVEWDF_PLAN_SCREEN=first")
@@ -247,6 +269,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_device_fallback_accurate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss BD-2 Blues Driver.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --accurate)
+    add_test(NAME livewdf_card_oversampling COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/API 312 Preamp VP312 Rev A.livewdf" --check-card-oversampling
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_lite_latency COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-lite-latency
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
@@ -259,19 +284,15 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_unsplit_amp_fallback COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf" --check-device-fallback
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    add_test(NAME livewdf_held_helper COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-held-helper
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
-    set_tests_properties(livewdf_held_helper PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
     add_test(NAME livewdf_held_lite_stage COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-held-lite-stage
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-held-lite-stage
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     set_tests_properties(livewdf_held_lite_stage PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME livewdf_preview_after_inactive_knob COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530 - Lead Hi Gain.livewdf" --live-preview --no-power-profile --set pot_1 0
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530.livewdf" --live-preview --no-power-profile --set pot_1 0
         --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_lite_no_adapt COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-lite-no-adapt
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-lite-no-adapt
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_factory_rigs_load COMMAND LiveWDF_PluginBench
         --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")
@@ -290,18 +311,33 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_bbd_lite_handover COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Carbon Copy Analog Delay.livewdf" --check-bbd-handover)
     add_test(NAME livewdf_knob_curve_length COMMAND LiveWDF_PluginBench --check-knob-curve-length)
+    add_test(NAME livewdf_lite_rectifier COMMAND LiveWDF_PluginBench --check-lite-rectifier)
+    add_test(NAME livewdf_merged_version_session COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Jordan Boss Tone.livewdf" --check-merged-session
+        "pedals_fx/Jordan Boss Tone - Version 2.livewdf" Version 1)
+    add_test(NAME livewdf_renamed_plexi_session COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall 1959 Super Lead.livewdf" --check-merged-session
+        "amps/Marshall 1959 Super Lead - Jumped.livewdf" Channel 2 "NORMAL ONLY")
     add_test(NAME livewdf_amp_only_session COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf"
         --check-amp-only-session "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_solid_state_power_amp COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530 - Lead Hi Gain.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530.livewdf"
         --check-power-amp)
     add_test(NAME livewdf_gain_reduction COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-gain-reduction)
+    add_test(NAME livewdf_dynamics_lite_gain_reduction COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-dynamics-lite -6)
+    add_test(NAME livewdf_dynamics_lite_ratio_switch COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf" --check-dynamics-lite -12 "Ratio=4,Input=0.6")
     add_test(NAME livewdf_stereo_link COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-stereo-link)
+    add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
+    add_test(NAME livewdf_voice_lite_switch COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-lite-switch)
     add_test(NAME livewdf_keyed_gate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
         --check-keyed-gate)
@@ -312,11 +348,11 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss NS-2 Noise Suppressor.livewdf"
         --check-keyed-gate)
     add_test(NAME livewdf_power_amp_in COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-power-amp-in
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-power-amp-in
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/DOD 250 Overdrive Preamp Gray.livewdf")
     add_test(NAME livewdf_loop_cables COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf" --check-loop-cables
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-loop-cables
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss CE-2 Chorus.livewdf")
     add_test(NAME livewdf_preview_pad COMMAND LiveWDF_PluginBench
@@ -329,7 +365,7 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Boss HM-2 Heavy Metal.livewdf"
         --check-live-preview-capture)
     add_test(NAME livewdf_gated_switch_swap COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
         --check-live-preview-capture)
     add_test(NAME livewdf_live_preview_pot_motion COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Neve 1081 Gold Label Equalizer.livewdf"
@@ -339,16 +375,19 @@ if(LIVEWDF_BUILD_TESTS)
         --live-preview --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     # An unpaced all-Lite render with the bound and its deadlines on cuts nothing and matches the bound-off render.
     foreach(bound off on)
-        add_test(NAME livewdf_unpaced_uncut_${bound} COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203 - High Input.livewdf"
+        set(expect)
+        if(bound STREQUAL "on")
+            set(expect --expect "${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-off.csv.f32")
+        endif()
+        add_test(NAME livewdf_unpaced_uncut_${bound} COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf"
             --slot 1 "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --live-preview --slot-costs
-            --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --series "${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-${bound}.csv"
-            $<$<STREQUAL:${bound},on>:--expect> $<$<STREQUAL:${bound},on>:${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-off.csv.f32>)
+            --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" --series "${CMAKE_CURRENT_BINARY_DIR}/unpaced-uncut-${bound}.csv" ${expect})
         set_tests_properties(livewdf_unpaced_uncut_${bound} PROPERTIES ENVIRONMENT LIVEWDF_BLOCK_BOUND=${bound} FAIL_REGULAR_EXPRESSION "cut [1-9]")
     endforeach()
     set_tests_properties(livewdf_unpaced_uncut_off PROPERTIES FIXTURES_SETUP unpaced_uncut)
     set_tests_properties(livewdf_unpaced_uncut_on PROPERTIES FIXTURES_REQUIRED unpaced_uncut)
     add_test(NAME livewdf_audit COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf" --audit)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1.livewdf" --audit)
     # Each test installs the factory schematics in its own documents folder, never the user's, and none races another.
     get_property(pluginTests DIRECTORY PROPERTY TESTS)
     foreach(test IN LISTS pluginTests)

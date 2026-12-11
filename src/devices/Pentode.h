@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-
+#include <optional>
 #include <string>
 
 #include "devices/Triode.h"
@@ -536,42 +536,6 @@ struct KorenPentode {
         return k;
     }
 
-    static KorenPentode sixL6GC(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 8.7;
-        k.ex = 1.35;
-        k.kg1 = 1460.0;
-        k.kg2 = 4500.0;
-        k.kp = 48.0;
-        k.kvb = 12.0;
-        k.count = count;
-        return k;
-    }
-
-    static KorenPentode el84(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 19.0;
-        k.ex = 1.35;
-        k.kg1 = 500.0;
-        k.kg2 = 4200.0;
-        k.kp = 60.0;
-        k.kvb = 24.0;
-        k.count = count;
-        return k;
-    }
-
-    static KorenPentode sixV6S(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 12.0;
-        k.ex = 1.30;
-        k.kg1 = 800.0;
-        k.kg2 = 4500.0;
-        k.kp = 50.0;
-        k.kvb = 25.0;
-        k.count = count;
-        return k;
-    }
-
     static KorenPentode six550(double count = 1.0) noexcept {
         KorenPentode k;
         k.mu = 7.9;
@@ -708,15 +672,6 @@ struct Pentode {
     KorenPentode koren = KorenPentode::el34();
     double count = 1.0;
 
-    // Metadata fields for document round-trip
-    double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
-    double kvb2 = 18.0;
-    double vg2 = 470.0;
-    double rp = 15000.0;
-    double v_max = 500.0;
-    double grid_is = 1e-9;
-    double grid_vt = 0.025;
-
     bool operator==(const Pentode&) const = default;
 
     static Pentode makeReefman(const ReefmanPentode& r) {
@@ -734,17 +689,6 @@ struct Pentode {
         p.useReefman = false;
         p.koren = k;
         p.count = k.count;
-        p.mu = k.mu; p.ex = k.ex; p.kg1 = k.kg1; p.kg2 = k.kg2; p.kp = k.kp; p.kvb = k.kvb;
-        return p;
-    }
-
-    static Pentode makeKorenFromParams(double mu, double ex, double kg1, double kg2, double kp,
-                              double kvb, double kvb2 = 18.0, double vg2 = 470.0, double rp = 15000.0,
-                              double v_max = 500.0, double count = 1.0) {
-        KorenPentode k;
-        k.mu = mu; k.ex = ex; k.kg1 = kg1; k.kg2 = kg2; k.kp = kp; k.kvb = kvb; k.count = count;
-        Pentode p = makeKoren(k);
-        p.kvb2 = kvb2; p.vg2 = vg2; p.rp = rp; p.v_max = v_max;
         return p;
     }
 
@@ -791,13 +735,7 @@ inline const Pentode kKT66 = Pentode::makeReefman(ReefmanPentode::kt66(1.0));
 /// KT77: Reefman DerkD power pentode model (EL34 parameters).
 inline const Pentode kKT77 = Pentode::makeReefman(ReefmanPentode::kt77(1.0));
 
-/// Koren power pentodes (authentic 3-port model with active screen conduction)
-inline const Pentode kKorenEL34 = Pentode::makeKoren(KorenPentode::el34(1.0));
-inline const Pentode kKorenEL34Pair = Pentode::makeKoren(KorenPentode::el34(2.0));
-inline const Pentode kKoren6L6GC = Pentode::makeKoren(KorenPentode::sixL6GC(1.0));
-inline const Pentode kKoren6L6GCPair = Pentode::makeKoren(KorenPentode::sixL6GC(2.0));
-inline const Pentode kKorenEL84 = Pentode::makeKoren(KorenPentode::el84(1.0));
-inline const Pentode kKoren6V6S = Pentode::makeKoren(KorenPentode::sixV6S(1.0));
+/// Koren power pentode (authentic 3-port model with active screen conduction)
 inline const Pentode kKoren6550 = Pentode::makeKoren(KorenPentode::six550(1.0));
 
 /// Philips EF86 transfer fit at its 250 V plate and 140 V screen reference.
@@ -830,12 +768,6 @@ inline const NamedPentode kPentodeTable[] = {
     {"6V6SPAIR", &k6V6SPair},
     {"KT66", &kKT66},
     {"KT77", &kKT77},
-    {"KOREN-EL34", &kKorenEL34},
-    {"KOREN-EL34PAIR", &kKorenEL34Pair},
-    {"KOREN-6L6GC", &kKoren6L6GC},
-    {"KOREN-6L6GCPAIR", &kKoren6L6GCPair},
-    {"KOREN-EL84", &kKorenEL84},
-    {"KOREN-6V6S", &kKoren6V6S},
     {"KOREN-6550", &kKoren6550},
     {"EF86", &kEF86},
     {"6AS6", &k6AS6},
@@ -863,5 +795,42 @@ inline const Pentode* findPentodeByName(const std::string& name) {
     }
     return nullptr;
 }
+
+/// One power pentode tube (e.g. EL34, 6L6GC, EL84, 6V6S, KT66, KT77).
+/// Terminals: plate p, screen grid s, control grid g, cathode k.
+struct Pent {
+    std::string p, s, g, k;
+    Pentode model;
+    std::string name;
+};
+
+struct PentodeDevice {
+    static constexpr std::string_view type = "pentode", cardKey = "model", defaultCard = "EL34";
+    static constexpr std::array<std::string_view, 4> pins{"plate", "screen", "grid", "cathode"};
+    using Model = Pentode;
+    using Element = Pent;
+    static std::array<PortPins, 3> rootPorts(const Pent& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.s, e.k}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid, Swing::Plate};
+    static constexpr std::string_view prefix = "P";
+    static FlowPins flow(const Pent& e, const auto& isRail) { return commonFlow(e.g, {e.p, e.s}, e.k, isRail); }
+    static std::array<std::string_view, 4> nodes(const Pent& e) { return {e.p, e.s, e.g, e.k}; }
+    static constexpr std::array active{0, 1, 2};
+    static constexpr bool scalarClosedForm = false;
+    // A pentode is its card; it has no values a part overrides.
+    using Values = Pentode;
+    static constexpr std::array<Param<Values>, 0> params{};
+    static inline const auto& cards = kPentodeTable;
+    static std::optional<Model> card(std::string_view name) {
+        const Pentode* p = findPentodeByName(std::string(name));
+        return p ? std::optional<Model>(*p) : std::nullopt;
+    }
+    static Values values(const Model& m) { return m; }
+    static Model model(const Values& v, bool) { return v; }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addPentode(pin[0], pin[1], pin[2], pin[3], m, name);
+    }
+};
 
 }  // namespace wdf

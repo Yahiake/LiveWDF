@@ -82,40 +82,29 @@ struct BlockSolveContext {
     bool& lastBlockSolveFailed;
     double& lastBlockResidual;
     long long& blockFallbacks;
-    long long& runtimeBlockFallbacks;
-    bool& runtimeBlockUsed;
     bool& lastConverged;
     double& lastResidual;
     bool& keptBest;
     bool& jfetSolveFailed;
     bool& mosfetSolveFailed;
-    long long& jfetFallbacks;
-    long long& mosfetFallbacks;
     std::vector<double>& gridLag;
     bool mixedEnabled;
     long long& mixedAttempts;
     long long& mixedAccepted;
     double modeTol;
-    bool previewMode;
+    const SolvePolicy& policy;
+    bool powerTubes;
     bool reductions = true;
     bool dearJointFallback = false;
-    // Preview takes a block that missed the tolerance but got within kPreviewAccept.
-    bool looseAccept = false;
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
-    bool exactRepair = false;
-    bool spent() const noexcept { return deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline; }
+    long long evalCap = std::numeric_limits<long long>::max();
+    bool spent() const noexcept {
+        return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+    }
 };
 
 class RootBlockSolve {
-    // A diode on a loud pick stalls or runs out of steps just above the strict
-    // tolerance; Preview keeps that answer instead of the joint Newton fallback.
-    static constexpr double kPreviewAccept = 1e-4;
-    // Preview lands a block at 10 µV: a third fewer Newton steps on hard picks, still over 100 dB from Accurate.
-    static constexpr double kPreviewLand = 1e-5;
-    // The whole root after every block converged; tighter, since a high-gain stage amplifies what is left.
-    static constexpr double kPreviewVerifyAccept = 3e-5;
-
 public:
     static constexpr int kCostlyJointRootPorts = 30;
     static bool isPushPullPentodeBlock(const NewtonBlock& block,
@@ -244,7 +233,8 @@ public:
 
         const double effTol = std::max(tol, Reduced ? 1e-12 : 1e-9);
         // Under the loose Preview tolerance only a Newton step lands the block, like the joint solve.
-        const double landTol = Reduced ? effTol : ctx.looseAccept ? kPreviewLand : std::max(std::min(tol, ctx.modeTol), 1e-9);
+        const double landTol = Reduced ? effTol : ctx.policy.blockLanding > 0.0 ? ctx.policy.blockLanding :
+                               std::max(std::min(tol, ctx.modeTol), 1e-9);
         bool landing = false;
         // An op-amp carries a one-sample internal state (`opAmpVp`), so the
         // currents committed for the previous sample are not necessarily the
@@ -254,14 +244,14 @@ public:
         // sample's state converged and never advance a slewing or railed
         // stage.
         bool hasOpAmp = Reduced;
-        const bool capCandidate = (ctx.previewMode || ctx.exactRepair) && view.count > 1;
+        const bool capCandidate = ctx.powerTubes && view.count > 1;
         for (int di : devices) {
             if (ctx.rootDevices[di].kind == DeviceKind::OpAmp) {
                 hasOpAmp = true;
                 break;
             }
         }
-        const bool pushPullPreview = capCandidate && isPushPullPentodeBlock(block, ctx);
+        const bool pushPull = capCandidate && isPushPullPentodeBlock(block, ctx);
         if (hasOpAmp && n >= 4 && !relaxed) {
             // In coupled stages the preceding two samples give a useful
             // first iterate. Keep the guess local to the last accepted
@@ -304,10 +294,10 @@ public:
         alignas(16) int piv[64];
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
-            std::min(maxIter, pushPullPreview ? 48 : 24);
+            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : 24);
         for (int it = 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
-                if (it >= (pushPullPreview ? 40 : 24) && fullDescent < 2)
+                if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)
                     break;
             }
             ++ctx.newtonIters;
@@ -701,7 +691,7 @@ public:
         if constexpr (Reduced) {
             return converged || landing; // Caller reconstructs and certifies the original block.
         } else if (!converged && !landing) {
-            if (!ctx.looseAccept || !(maxF < kPreviewAccept))
+            if (!(maxF < ctx.policy.blockNearMiss))
                 return false;
             ctx.looseAccepted = true;
         }
@@ -717,42 +707,6 @@ public:
 
         if (acceptedDeviceCurrents)
             *acceptedDeviceCurrents = true;
-        return true;
-    }
-
-    /// Whether every affine device in the block is still on the piece the
-    /// elimination plan was built for.  Op-amps are only reduced in their
-    /// linear region; a rail, a slew limit, or soft clipping sends the block
-    /// back to the full block Newton, which has the exact device law.
-    static inline bool canUseLinearReduction(
-        const NewtonBlock& block,
-        const BlockSolveContext& ctx) noexcept
-    {
-        for (int d = 0; d < static_cast<int>(block.linearDevices.size()); ++d) {
-            const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(block.linearDevices[static_cast<size_t>(d)])];
-            if (dev.kind != DeviceKind::OpAmp)
-                continue;
-            if (dev.compIndex >= ctx.opAmps.size() ||
-                dev.compIndex >= ctx.opAmpVp.size() ||
-                dev.compIndex >= ctx.opAmpAlpha.size() ||
-                dev.compIndex >= ctx.opAmpMaxDv.size())
-                return false;
-            const OpAmpModel& oa = ctx.opAmps[dev.compIndex];
-            double vDiff = ctx.vv[static_cast<size_t>(dev.portBase + 1)] -
-                           ctx.vv[static_cast<size_t>(dev.portBase + 2)];
-            if (!std::isfinite(vDiff))
-                vDiff = 0.0;
-            double derivative = 0.0;
-            const double vSource = OpAmpEngineLaw::sourceVoltage(
-                oa, vDiff, ctx.opAmpVp[dev.compIndex], ctx.opAmpAlpha[dev.compIndex],
-                ctx.opAmpMaxDv[dev.compIndex], ctx.staticMode, &derivative);
-            if (!std::isfinite(vSource) || !std::isfinite(derivative))
-                return false;
-            const double g = block.linearG[static_cast<size_t>(d)];
-            const double scale = std::max(1.0, std::abs(g));
-            if (std::abs(derivative - g) > 1e-9 * scale)
-                return false;
-        }
         return true;
     }
 
@@ -1167,16 +1121,14 @@ public:
                 ctx.ctrlResValues.data(), ctx.rootDevices.data(), ctx.K);
             break;
         case DeviceKind::Jfet:
-            RootClosedForms::solveJfetGroup(
+            RootClosedForms::solveFetGroup<JfetDevice>(
                 g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetFallbacks,
-                ctx.jfetSolveFailed);
+                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetSolveFailed);
             break;
         case DeviceKind::Mosfet:
-            RootClosedForms::solveMosfetGroup(
+            RootClosedForms::solveFetGroup<MosfetDevice>(
                 g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetFallbacks,
-                ctx.mosfetSolveFailed);
+                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetSolveFailed);
             break;
         case DeviceKind::OpAmp:
             RootClosedForms::solveOpAmpGroup(
@@ -1235,8 +1187,7 @@ public:
         NewtonContext& newtonCtx,
         const BlockView& view,
         int maxIter,
-        double tol,
-        int relaxSweeps = 0) noexcept
+        double tol) noexcept
     {
         if (!ctx.gridLag.empty())
             predictLaterGrids(ctx, view.frozen);
@@ -1264,7 +1215,7 @@ public:
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
         // must ALWAYS be evaluated to verify convergence.
-        if (!failed && relaxSweeps == 0 && !ctx.gridLag.empty() && !ctx.spent())
+        if (!failed && !ctx.gridLag.empty() && !ctx.spent())
             resolveMissedGrids(ctx, view, maxIter, tol, failed);
 
         if (!failed && !std::isfinite(ctx.lastBlockResidual)) {
@@ -1291,65 +1242,18 @@ public:
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
-        const double effTol = ctx.looseAccepted ? kPreviewAccept : std::max(tol, 1e-9);
+        const double effTol = ctx.looseAccepted ? ctx.policy.blockNearMiss : std::max(tol, 1e-9);
         const bool dearPushPull = ctx.dearJointFallback &&
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
                 return isPushPullPentodeBlock(block, ctx);
             });
-        const bool resweepWorthwhile = (ctx.previewMode || ctx.exactRepair) && view.count > 1 &&
+        const bool resweepWorthwhile = ctx.powerTubes && view.count > 1 &&
             (ctx.K >= kCostlyJointRootPorts || dearPushPull);
-
-        // Generalized fine blocks are a Gauss-Seidel splitting of a single
-        // strongly-coupled SCC. The first pass is the usual forward sweep with
-        // predecessor currents; each extra sweep refolds every block against
-        // the latest currents, so a per-device split converges to the same
-        // fixed point as the joint Newton when the coupling is linear.
-        for (int sweep = 0; sweep < relaxSweeps && !resweepWorthwhile && !failed; ++sweep) {
-            if (ctx.lastBlockResidual <= effTol || ctx.spent())
-                break;
-            for (int s = 0; s < view.count && !failed; ++s)
-                failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, true, ctx);
-            if (failed)
-                break;
-
-            const int nR = ctx.nRed;
-            const int* LIVEWDF_RESTRICT rCols = ctx.redCol.data();
-            const double* LIVEWDF_RESTRICT iiData = ctx.ii.data();
-            if (!ctx.Zred.empty()) {
-                alignas(32) double iRed[64];
-                const int nCap = std::min(nR, 64);
-                for (int j = 0; j < nCap; ++j)
-                    iRed[j] = iiData[rCols[j]];
-                const double* LIVEWDF_RESTRICT zRedData = ctx.Zred.data();
-                for (int r = 0; r < ctx.K; ++r) {
-                    double v = ctx.vOc[static_cast<size_t>(r)];
-                    const double* LIVEWDF_RESTRICT zr = zRedData + static_cast<size_t>(r) * nR;
-                    for (int j = 0; j < nCap; ++j)
-                        v -= zr[j] * iRed[j];
-                    for (int j = nCap; j < nR; ++j)
-                        v -= zr[j] * iiData[rCols[j]];
-                    ctx.vv[static_cast<size_t>(r)] = v;
-                }
-            } else {
-                for (int r = 0; r < ctx.K; ++r) {
-                    double v = ctx.vOc[static_cast<size_t>(r)];
-                    const double* LIVEWDF_RESTRICT zr = ctx.Z.data() + static_cast<size_t>(r) * ctx.K;
-                    for (int j = 0; j < nR; ++j)
-                        v -= zr[rCols[j]] * iiData[rCols[j]];
-                    ctx.vv[static_cast<size_t>(r)] = v;
-                }
-            }
-            // Re-evaluate into the live current vector: the accepted sample
-            // reconstructs node voltages and updates reactive state from
-            // `ii`, not from the scratch `iv` buffer.
-            RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
-            RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-            ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
-        }
 
         int repairSweeps = 0;
         if (resweepWorthwhile && !failed && ctx.lastBlockResidual > effTol) {
-            for (int sweep = 0; sweep < 2 && ctx.lastBlockResidual > effTol && !failed && !ctx.spent(); ++sweep) {
+            for (int sweep = 0; sweep < ctx.policy.repairSweeps && ctx.lastBlockResidual > effTol && !failed &&
+                 !ctx.spent(); ++sweep) {
                 bool tried = false;
                 for (int s = 0; s < view.count && !failed; ++s) {
                     const int b = (*view.order)[static_cast<size_t>(s)];
@@ -1396,9 +1300,8 @@ public:
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        const bool acceptNearMiss = (repairSweeps > 0 && ctx.previewMode && ctx.dearJointFallback &&
-            ctx.lastBlockResidual <= 3e-2) ||
-            (ctx.looseAccept && ctx.lastBlockResidual <= kPreviewVerifyAccept);
+        const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
+            ctx.lastBlockResidual <= ctx.policy.repairedNearMiss) || ctx.lastBlockResidual <= ctx.policy.rootNearMiss;
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
@@ -1431,138 +1334,6 @@ public:
                     view.held[d.col] = ctx.ii[static_cast<size_t>(d.col)];
                 ctx.vOc[static_cast<size_t>(r)] += sign * d.z * view.held[d.col];
             }
-    }
-
-    /// Runtime active-set variant of `solveRootBlocks`.
-    static inline void solveRootBlocksRuntime(
-        BlockSolveContext& ctx,
-        NewtonContext& newtonCtx,
-        const BlockView& view,
-        int maxIter,
-        double tol) noexcept
-    {
-        RootClosedForms::pinTriodeDomains(
-            view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        ctx.lastBlockFallback = false;
-        ctx.lastBlockSolveFailed = false;
-        ctx.lastBlockResidual = std::numeric_limits<double>::infinity();
-        ctx.jfetSolveFailed = false;
-        ctx.mosfetSolveFailed = false;
-        ctx.newtonIters = 0;
-        ctx.deviceEvals = 0;
-        ctx.keptBest = false;
-        ctx.runtimeBlockUsed = true;
-
-        bool failed = false;
-        for (int s = 0; s < view.count; ++s) {
-            const int b = (*view.order)[static_cast<size_t>(s)];
-            const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
-            if (block.linearReduction) {
-                if (!solveReducedBlock(view, b, s, tol, false, ctx) &&
-                    !solveBlockNewton(view, b, s, maxIter, tol, false, ctx)) {
-                    failed = true;
-                    break;
-                }
-            } else if (block.isAntiParallelDiodePair) {
-                RootClosedForms::solveAntiParallelDiodeGroup(
-                    view, b, s, false, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                    ctx.vv.data(), ctx.rootDevices.data(), ctx.K);
-            } else if (!solveBlockNewton(view, b, s, maxIter, tol, false, ctx)) {
-                failed = true;
-                break;
-            }
-        }
-
-        if (!failed) {
-            // The forward sweep may leave earlier blocks solved against a
-            // predecessor current that a later block has since changed.
-            // Re-evaluate the complete root-current vector at the final
-            // voltages before certifying the residual.
-            RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
-            RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-            ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
-        }
-
-        // Pass 2: Gauss-Seidel relaxation sweep if inter-stage coupling left residual
-        const double effTol = ctx.looseAccepted ? kPreviewAccept : std::max(tol, 1e-9);
-        if (!failed && ctx.lastBlockResidual > effTol) {
-            for (int s = 0; s < view.count; ++s) {
-                const int b = (*view.order)[static_cast<size_t>(s)];
-                const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
-                if (block.linearReduction) {
-                    if (!solveReducedBlock(view, b, s, tol, true, ctx) &&
-                        !solveBlockNewton(view, b, s, maxIter, tol, true, ctx)) {
-                        failed = true;
-                        break;
-                    }
-                } else if (block.isAntiParallelDiodePair) {
-                    RootClosedForms::solveAntiParallelDiodeGroup(
-                        view, b, s, true, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                        ctx.vv.data(), ctx.rootDevices.data(), ctx.K);
-                } else if (!solveBlockNewton(view, b, s, maxIter, tol, true, ctx)) {
-                    failed = true;
-                    break;
-                }
-            }
-            if (!failed) {
-                const int nR = ctx.nRed;
-                const int* LIVEWDF_RESTRICT rCols = ctx.redCol.data();
-                const double* LIVEWDF_RESTRICT iiData = ctx.ii.data();
-                if (!ctx.Zred.empty()) {
-                    alignas(32) double iRed[64];
-                    const int nCap = std::min(nR, 64);
-                    for (int j = 0; j < nCap; ++j)
-                        iRed[j] = iiData[rCols[j]];
-                    const double* LIVEWDF_RESTRICT zRedData = ctx.Zred.data();
-                    for (int r = 0; r < ctx.K; ++r) {
-                        double v = ctx.vOc[static_cast<size_t>(r)];
-                        const double* LIVEWDF_RESTRICT zr = zRedData + static_cast<size_t>(r) * nR;
-                        for (int j = 0; j < nCap; ++j)
-                            v -= zr[j] * iRed[j];
-                        for (int j = nCap; j < nR; ++j)
-                            v -= zr[j] * iiData[rCols[j]];
-                        ctx.vv[static_cast<size_t>(r)] = v;
-                    }
-                } else {
-                    for (int r = 0; r < ctx.K; ++r) {
-                        double v = ctx.vOc[static_cast<size_t>(r)];
-                        const double* zr = ctx.Z.data() + static_cast<size_t>(r) * ctx.K;
-                        for (int j = 0; j < nR; ++j)
-                            v -= zr[rCols[j]] * iiData[rCols[j]];
-                        ctx.vv[static_cast<size_t>(r)] = v;
-                    }
-                }
-                // Keep the live current vector consistent with the final
-                // voltages; `iv` is scratch and is not what `step()` commits.
-                RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
-                RootNewton::residualInto(newtonCtx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-                ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
-            }
-        }
-
-        // The pin above is the previous sample's, so a block Newton may have
-        // solved a triode in the wrong domain; the joint Newton re-decides it.
-        if (!failed && ctx.lastBlockResidual <= effTol &&
-            !RootClosedForms::pinTriodeDomains(
-                view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K)) {
-            ctx.lastConverged = true;
-            ctx.lastResidual = ctx.lastBlockResidual;
-            ctx.vvPrev2 = ctx.vvPrev;
-            ctx.vvPrev = ctx.vv;
-            return;
-        }
-
-        ctx.lastBlockFallback = true;
-        ctx.lastBlockSolveFailed = failed;
-        ++ctx.blockFallbacks;
-        ++ctx.runtimeBlockFallbacks;
-        ctx.lastConverged = false;
-        if (failed)
-            RootNewton::solveRootsNewton(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
-        else
-            RootNewton::solveRootsNewtonSeeded(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
     }
 
     /// A later block's grid current is folded in before that block is solved,
@@ -1653,14 +1424,14 @@ public:
                     ctx.ctrlResValues.data(), ctx.rootDevices.data(), ctx.K);
                 break;
             case DeviceKind::Jfet:
-                RootClosedForms::solveJfetGroup(
+                RootClosedForms::solveFetGroup<JfetDevice>(
                     g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetFallbacks, ctx.jfetSolveFailed);
+                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetSolveFailed);
                 break;
             case DeviceKind::Mosfet:
-                RootClosedForms::solveMosfetGroup(
+                RootClosedForms::solveFetGroup<MosfetDevice>(
                     g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetFallbacks, ctx.mosfetSolveFailed);
+                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetSolveFailed);
                 break;
             case DeviceKind::OpAmp:
                 RootClosedForms::solveOpAmpGroup(

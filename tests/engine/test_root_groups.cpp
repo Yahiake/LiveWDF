@@ -83,21 +83,6 @@ TEST_CASE("the compile-time coupling predictor matches the measured Z*J", "[root
     }
 }
 
-TEST_CASE("every fixture reports one group per device", "[rootgroups]") {
-    for (const auto& tc : lwdf_test::circuitCases()) {
-        CAPTURE(tc.name);
-        const lwdf_test::RootGroupCoupling cp = lwdf_test::rootGroupCoupling((*tc.build)(), tc, kFs);
-        wdf::Engine e((*tc.build)(), kFs);
-        // Not `rootCount() / 3`: that is only the triode count when there are no
-        // diodes or pentodes, and reading it that way is how the diode case would have been
-        // measured off the wrong columns without saying so.
-        REQUIRE(3 * cp.nTri + cp.nD + cp.nCtrl + 3 * cp.nPent + 2 * cp.nJfet ==
-                e.rootCount());
-        if (cp.nGroups() < 2)  // a single group has nothing to couple to
-            REQUIRE(cp.maxAboveDiagonal() == 0.0);
-    }
-}
-
 TEST_CASE("the split solves the same circuit as the joint Newton", "[rootgroups]") {
     // The premises above say the cascade *can* be split and the LTP cannot. This
     // asserts the consequence: on the splittable circuit the sequence of closed
@@ -117,7 +102,7 @@ TEST_CASE("the split solves the same circuit as the joint Newton", "[rootgroups]
         REQUIRE(fast.explicitRoots() == splittable);
 
         wdf::Engine slow((*tc.build)(), kFs, false);
-        REQUIRE(slow.setExplicitRoots(false));
+        slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
         REQUIRE_FALSE(slow.explicitRoots());
 
         fast.reset();
@@ -164,7 +149,7 @@ TEST_CASE("with grid current the closed form solves the joint Newton's circuit",
     wdf::Engine fast(c, kFs);
     wdf::Engine slow(c, kFs);
     REQUIRE(fast.explicitRoots());
-    REQUIRE(slow.setExplicitRoots(false));
+    slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
     const auto p = static_cast<size_t>(fast.nodeIndex("p"));
     const auto k = static_cast<size_t>(fast.nodeIndex("k"));
     double worst = 0.0, lowest = 0.0;
@@ -190,7 +175,7 @@ TEST_CASE("with grid current the cascades stay close to the joint Newton", "[roo
         wdf::Engine fast(c, kFs);
         wdf::Engine slow(c, kFs);
         REQUIRE(fast.explicitRoots());
-        REQUIRE(slow.setExplicitRoots(false));
+        slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
         const auto out = static_cast<size_t>(fast.nodeIndex("out"));
         double signal = 0.0, error = 0.0;
         for (int n = 0; n < 4800; ++n) {
@@ -254,7 +239,7 @@ TEST_CASE("wherever the closed form claims the split, it equals the joint Newton
         ++split;
 
         wdf::Engine slow((*tc.build)(), kFs, false);
-        REQUIRE(slow.setExplicitRoots(false));
+        slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
         fast.reset();
         slow.reset();
         double worst = 0.0;

@@ -1,10 +1,7 @@
 #include "format/PartLibrary.h"
 
 #include "format/PartModels.h"
-#include "devices/Bjt.h"
-#include "devices/Jfet.h"
-#include "devices/MosfetPresets.h"
-#include "format/TransistorPolarity.h"
+#include "format/DeviceParts.h"
 #include "spice/Circuit.h"
 
 #include <algorithm>
@@ -219,33 +216,12 @@ const std::vector<PartSpec>& basePaletteStorage() {
     return kPalette;
 }
 
-// Which registry a model-bearing part draws its palette rows from. The mapping
-// is by `type`, because the type is the electrical contract (a triode is a
-// triode whatever bottle it names); the model is what the row chooses.
-ChoiceKind paletteModelKind(const std::string& type) {
-    if (type == "diode") return ChoiceKind::DiodeModel;
-    if (type == "triode") return ChoiceKind::TriodeModel;
-    if (type == "pentode") return ChoiceKind::PentodeModel;
-    if (type == "jfet") return ChoiceKind::JfetModel;
-    if (type == "mosfet") return ChoiceKind::MosfetPreset;
-    if (type == "bjt") return ChoiceKind::BjtModel;
-    if (type == "opamp") return ChoiceKind::OpAmpModel;
-    return ChoiceKind::None;
-}
-
 // The model a plain `makeComponent(type, ...)` starts with, and the one the
-// family's keyboard shortcut arms. Kept explicit because the registry order is
-// not always the "obvious" one: the op-amp registry begins with `generic`, but
-// a fresh op-amp has always been a TL072.
+// family's keyboard shortcut arms.
 std::string defaultModelForType(const std::string& type) {
-    if (type == "diode") return "1N4148";
-    if (type == "triode") return "12AX7";
-    if (type == "pentode") return "EL34";
-    if (type == "jfet") return "2N5952";
-    if (type == "mosfet") return "2N7000";
-    if (type == "bjt") return "2N3904";
-    if (type == "opamp") return "TL072";
-    return {};
+    std::string card;
+    wdf::Devices::visit(type, [&](auto d) { card = decltype(d)::defaultCard; });
+    return card;
 }
 
 // The full palette: base rows, with every model-bearing row expanded into one
@@ -260,7 +236,11 @@ const std::vector<PartSpec>& paletteStorage() {
     static const std::vector<PartSpec> kPalette = [] {
         std::vector<PartSpec> out;
         for (const auto& base : basePaletteStorage()) {
-            std::vector<std::string> models = modelChoices(paletteModelKind(base.type));
+            const std::string property(wdf::cardKey(base.type));
+            const ChoiceKind kind = choiceKindFor(base.type, property);
+            std::vector<std::string> models;
+            if (kind == ChoiceKind::Card)
+                models = propertyChoices(base.type, property);
             if (models.empty()) {
                 out.push_back(base);
                 continue;
@@ -273,7 +253,6 @@ const std::vector<PartSpec>& paletteStorage() {
                 it != models.end())
                 std::rotate(models.begin(), it, it + 1);
 
-            const std::string property = base.type == "mosfet" ? "preset" : "model";
             bool first = true;
             for (auto& model : models) {
                 PartSpec spec = base;
@@ -413,44 +392,7 @@ void applyModelDefault(wdf::SchematicComponent& comp, const std::string& propert
 
     comp.properties[property] = model;
 
-    if (comp.type == "jfet") {
-        const auto* entry = wdf::findJfetByName(model.c_str());
-        if (!entry)
-            return;
-        const auto& p = entry->model.p;
-        comp.properties[wdf::kPolarityProperty] =
-            p.pChannel ? wdf::kPChannel : wdf::kNChannel;
-        comp.values["beta"] = p.Is0 / (p.Vp * p.Vp);
-        comp.values["vto"] = p.Vp;
-        comp.values["lambda"] = p.lambda;
-        comp.values["rd"] = p.rd;
-        comp.values["rs"] = p.rs;
-        comp.values["cgs"] = p.cgs;
-        comp.values["cgd"] = p.cgd;
-        comp.values["cds"] = p.cds;
-    } else if (comp.type == "mosfet") {
-        const auto* preset = wdf::findMosfetPreset(model);
-        if (!preset)
-            return;
-        comp.properties[wdf::kPolarityProperty] =
-            preset->pChannel ? wdf::kPChannel : wdf::kNChannel;
-        comp.values["k"] = preset->K;
-        comp.values["vth"] = preset->Vth;
-        comp.values["lambda"] = preset->lambda;
-    } else if (comp.type == "bjt") {
-        const auto* entry = wdf::findBjtByName(model.c_str());
-        if (!entry)
-            return;
-        const auto& m = entry->model;
-        // The five the reduced Ebers-Moll law actually reads. The Gummel-Poon
-        // fields exist on the card as reference material, but a part placed
-        // here carries only what the engine and the inspector both use.
-        comp.values["is"] = m.Is;
-        comp.values["bf"] = m.Bf;
-        comp.values["br"] = m.Br;
-        comp.values["nf"] = m.Nf;
-        comp.values["nr"] = m.Nr;
-    }
+    wdf::applyCard(comp, model);
 }
 
 }  // namespace

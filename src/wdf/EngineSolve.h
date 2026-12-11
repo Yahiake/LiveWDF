@@ -117,7 +117,7 @@ public:
     /// devices that can be eliminated: the reduced nonlinear core can be a
     /// scalar closed form even though the full joint system is not.
     bool blockRoots() const {
-        if (!explicitRootsAllowed_ || groupCount_ <= 0 || explicitRootsActive_)
+        if (!plays(route::closed) || groupCount_ <= 0 || explicitRootsActive_)
             return false;
         // Two blocks with only one scalar block is neutral on joint 3x3; stand down,
         // unless the other block is an exact closed-form anti-parallel diode pair
@@ -139,61 +139,10 @@ public:
         return blockCount_ >= 2;
     }
 
-    /// Enable or disable the experimental runtime active-set partition.
-    /// Enabling precomputes the mask table here, off the audio path; disabling
-    /// drops it again. Never call this from the audio callback.
-    bool setRuntimeBlockSolver(bool on) {
-        runtimeBlockEnabled_ = on;
-        runtimeBlockCount_ = 0;
-        runtimeBlockUsed_ = false;
-        runtimeGateCooldown_ = on ? 1 : 0;
-        jointLastIters_ = 0;
-        jointLastTrials_ = 0;
-        runtimePartition_ = nullptr;
-        if (on) {
-            prepareRuntimePartitions();
-        } else {
-            runtimePartitions_.clear();
-        }
-        return runtimeBlockEnabled_;
-    }
-
-    /// Whether the experimental runtime partition is eligible to drive this
-    /// sample. `step()` selects the partition immediately before this test; a
-    /// single runtime block is not worth the block overhead.
-    bool runtimeBlockRoots() const {
-        return runtimeBlockEnabled_ && groupCount_ > 0 &&
-               runtimeBlockCount_ > 1;
-    }
-
-    /// Enable or disable the experimental relaxed stage partition. When on,
-    /// non-scalar root blocks may be split along directed signal-flow stages
-    /// and solved with residual-verified block Gauss-Seidel sweeps. This is an
-    /// experiment: the joint Newton remains the fallback and the reference.
-    bool setFineBlockSolver(bool on) {
-        if (fineBlockSolver_ == on)
-            return fineBlockSolver_;
-        fineBlockSolver_ = on;
-        refreshRootGroups();
-        return fineBlockSolver_;
-    }
-
-    /// Turn the exact closed-form root on/off. Returns whether the engine now
-    /// matches the request: disabling always succeeds, enabling only does for the
-    /// circuits `allowsExplicitRoot()` selects. `rebuild()` -- and so any pot move
-    /// -- re-derives the partition from the current `Z_`. Disabling also turns
-    /// off `blockRoots()`: the joint Newton is the reference path.
-    bool setExplicitRoots(bool on) {
-        explicitRootsAllowed_ = on;
-        refreshRootGroups();
-        return explicitRootsActive_ == on;
-    }
-
 protected:
     /// Each level only forwards construction down the chain; the work happens in
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
-    bool triodePreviewEnabled_ = false, slowLagEnabled_ = false;
     bool dearJointFallback_ = false;
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
@@ -216,40 +165,22 @@ protected:
         double last = 0.0, lo = HUGE_VAL, hi = -HUGE_VAL, mid = NAN, deviation = 0.0, span = 0.0, held = 0.0, drive = 0.0;
         bool quick = false;
     } lamp_;
-    /// Two-core Preview: this clone solves one side of the first power-tube block; the
-    /// other side's port currents come in from the other clone. Stage 1 reads them as
-    /// lagged couplings, stage 2 folds them in as solved predecessors.
-    struct PipelineStage {
-        int stage = 0;
-        bool lagView = false, paused = true;
-        long long revision = -1;
-        std::vector<NewtonBlock> blocks;
-        std::vector<int> order, ownPorts, inPorts, gridInputs;
-        std::vector<unsigned char> frozen;
-        std::vector<double> held, input, lastGrid;
-    } pipe_;
-
-    bool lampEnabled() const noexcept { return loadedJunctionEnabled_ || exactRoute(exact::lamp); }
-    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && lampEnabled(); }
+    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && plays(route::lamp); }
 
     solver::NewtonContext makeNewtonContext() {
         return solver::NewtonContext{
             vv_, ii_, J_, F_, vOc_, lampFolded() ? lamp_.Z : Z_, lampFolded() ? lamp_.Zred : Zred_,
-            (loadedJunctionEnabled_ || exactRoute(exact::shared)) && sharedNewtonColumns_.hasPackedResidual() ? &sharedNewtonColumns_ : nullptr,
-            loadedJunctionEnabled_ || exactRoute(exact::triode) ? &triodeDomainTransfer_ : nullptr,
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
-            redToActive_, activeRedCol_, Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
+            Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
             bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
             solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
             newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
-            jointLastIters_, jointLastTrials_, bestFn_, keptBest_, lastConverged_, lastResidual_,
-            loadedJunctionEnabled_, triodePreviewEnabled_ && nPent_ > 0, modeTol_,
-            loadedJunctionEnabled_ && blockCount_ == 0,
+            bestFn_, keptBest_, lastConverged_, lastResidual_,
+            policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
-            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::pentode),
-            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows)
+            plays(route::zerorows), evalCap_
         };
     }
 
@@ -266,14 +197,11 @@ protected:
             staticMode_, &prof_, profileOn_,
             newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
-            runtimeBlockFallbacks_, runtimeBlockUsed_, lastConverged_,
-            lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_,
-            jfetFallbacks_, mosfetFallbacks_, gridLag_,
-            (mixedAffineEnabled_ || exactRoute(exact::mixed)) &&
-                (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_ || exactRoute(exact::mixed)),
+            lastConverged_,
+            lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_, gridLag_,
+            plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_,
-            exactRoute(exact::repair)
+            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_
         };
     }
 
@@ -288,13 +216,11 @@ protected:
         return solver::RootGroupsContext{
             rootDevices_, circuit_, comp_, ctrlResValues_, Z_,
             K_, nTri_, nD_, nCtrl_, nPent_, nJfet_, nMosfet_, nBjt_, nOpAmp_,
-            explicitRootsAllowed_, runtimeBlockEnabled_, fineBlockSolver_,
+            plays(route::closed),
             explicitRootsActive_, closed, antiParallel,
             count, scalars, groupCount_,
-            runtimeBlockCount_, runtimeBlockUsed_,
             order, grpIndeg_, grpQueue_, grpDiode_,
-            blocks, owner, blockReach_, blockAdj_,
-            runtimeBlocks_, runtimeOrder_, runtimePartitions_, runtimePartition_
+            blocks, owner, blockReach_, blockAdj_
         };
     }
 
@@ -347,45 +273,6 @@ protected:
         return A;
     }
 
-    /// Assemble the reduced Newton system. See `reducedFinish` for the algebra:
-    /// with u = J*dv the K x K step (I + Z J) dv = -F is *equivalent* to the
-    /// system (I + J Z) u = -J F (Sylvester) on the active rows: a passive
-    /// port's row of J is zero, so its u is zero identically. This writes
-    /// M = I + (J Z) restricted to the active rows into `Mr_` and -J F into
-    /// `rN_`, indexed by `redCol_`.
-    void reducedAssemble(const std::vector<double>& Z, const std::vector<double>& J,
-                         const std::vector<double>& F) {
-        solver::RootJacobian::reducedAssemble(
-            Z.data(), J.data(), F.data(), redCol_.data(), nRed_, K_,
-            rootDevices_.data(), rootDevices_.size(), Mr_.data(), rN_.data());
-    }
-
-    /// Overload with active-set reduction: `nAct` active ports (<= nRed_).
-    /// Uses `activeRedCol_` and `redToActive_` mapping built by the caller.
-    void reducedAssemble(const std::vector<double>& Z, const std::vector<double>& J,
-                         const std::vector<double>& F, int nAct) {
-        const int* colOf = (nAct == nRed_) ? redCol_.data() : activeRedCol_.data();
-        solver::RootJacobian::reducedAssembleActive(
-            Z.data(), J.data(), F.data(), colOf, redToActive_.data(), nAct, K_,
-            rootDevices_.data(), rootDevices_.size(), Mr_.data(), rN_.data());
-    }
-
-    /// Solve the system assembled by `reducedAssemble` and expand u = J*dv back
-    /// to the Newton step dv = -F - Z u.
-    bool reducedFinish(const std::vector<double>& Z, const std::vector<double>& F,
-                       std::vector<double>& dv) {
-        return solver::RootJacobian::reducedFinish(
-            Mr_.data(), rN_.data(), nRed_, Z.data(), F.data(), redCol_.data(), K_, dv.data());
-    }
-
-    /// Overload with active-set reduction: `nAct` active ports.
-    bool reducedFinish(const std::vector<double>& Z, const std::vector<double>& F,
-                       std::vector<double>& dv, int nAct) {
-        const int* colOf = (nAct == nRed_) ? redCol_.data() : activeRedCol_.data();
-        return solver::RootJacobian::reducedFinish(
-            Mr_.data(), rN_.data(), nAct, Z.data(), F.data(), colOf, K_, dv.data());
-    }
-
     /// The exact closed form, applied to every group in dependency order. A group
     /// is one device, and each kind has a scalar closed form: a quadric
     /// triode's plate current is the relevant root of a scalar quadratic, a
@@ -409,13 +296,6 @@ protected:
 
     BlockView staticBlockView() const noexcept {
         return {&newtonBlocks_, &groupOrder_, blockCount_};
-    }
-
-    BlockView runtimeBlockView() const noexcept {
-        if (runtimePartition_)
-            return {&runtimePartition_->blocks, &runtimePartition_->order,
-                    runtimePartition_->count};
-        return {&runtimeBlocks_, &runtimeOrder_, runtimeBlockCount_};
     }
 
     /// The block's final port voltages after a scalar closed form. A block
@@ -526,7 +406,7 @@ protected:
         ctx.reductions = !adjusted;
         auto newtonCtx = makeNewtonContext();
         BlockView view = slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
-        if ((lamp_.period && lampEnabled()) || !lamp_.alone.empty()) {
+        if ((lamp_.period && plays(route::lamp)) || !lamp_.alone.empty()) {
             const auto& skip = lamp_.alone.empty() ? lamp_.frozen : lamp_.alone;
             lamp_.order.clear();
             for (int s = 0; s < view.count; ++s)
@@ -534,39 +414,7 @@ protected:
                     lamp_.order.push_back(b);
             view = {view.blocks, &lamp_.order, static_cast<int>(lamp_.order.size()), view.held, skip.data()};
         }
-        solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol, fineBlockSolver_ ? 6 : 0);
-    }
-
-    void solvePipelineStage(int maxIter, double tol, bool adjusted) {
-        const size_t n = pipe_.inPorts.size();
-        for (size_t k = 0; k < n; ++k) {
-            ii_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[k];
-            vv_[static_cast<size_t>(pipe_.inPorts[k])] = pipe_.input[n + k];
-        }
-        // Stage 1 reads the power side's grid currents two steps late; carry them forward along their slope.
-        static const bool extrapolateGrids = std::getenv("LIVEWDF_CUT_GRID_EXTRAPOLATE");
-        for (size_t g = 0; extrapolateGrids && g < pipe_.gridInputs.size(); ++g) {
-            const auto k = static_cast<size_t>(pipe_.gridInputs[g]);
-            ii_[static_cast<size_t>(pipe_.inPorts[k])] = std::max(0.0, 3.0 * pipe_.input[k] - 2.0 * pipe_.lastGrid[g]);
-            pipe_.lastGrid[g] = pipe_.input[k];
-        }
-        auto ctx = makeBlockSolveContext();
-        ctx.mixedEnabled &= !adjusted;
-        ctx.reductions = !adjusted;
-        auto newtonCtx = makeNewtonContext();
-        const bool first = pipe_.stage == 1;
-        const BlockView view{first ? &pipe_.blocks : pipe_.lagView ? &lagBlocks_ : &newtonBlocks_, &pipe_.order,
-                             static_cast<int>(pipe_.order.size()),
-                             first ? pipe_.held.data() : pipe_.lagView ? lagHeld_.data() : nullptr, pipe_.frozen.data(),
-                             first ? nullptr : &pipe_.inPorts};
-        solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol, fineBlockSolver_ ? 6 : 0);
-    }
-
-    /// Runtime active-set variant of `solveRootBlocks`.
-    void solveRootBlocksRuntime(int maxIter, double tol) {
-        auto ctx = makeBlockSolveContext();
-        auto newtonCtx = makeNewtonContext();
-        solver::RootBlockSolve::solveRootBlocksRuntime(ctx, newtonCtx, runtimeBlockView(), maxIter, tol);
+        solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
     }
 
     /// Port `r`'s open-circuit voltage with every live column of the `s` blocks
@@ -621,20 +469,6 @@ protected:
             ctrlResValues_.data(), rootDevices_.data(), K_);
     }
 
-    /// One general JFET in scalar closed form / bracketed reference.
-    void solveJfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveJfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, jfetFallbacks_, jfetSolveFailed_);
-    }
-
-    /// One general n-channel MOSFET in scalar closed form / bracketed reference.
-    void solveMosfetGroup(int g, int s, bool relaxed = false, int b = 0) {
-        solver::RootClosedForms::solveMosfetGroup(
-            g, s, relaxed, b, staticBlockView(), Z_.data(), vOc_.data(), ii_.data(),
-            comp_, rootDevices_.data(), K_, mosfetFallbacks_, mosfetSolveFailed_);
-    }
-
     /// One operational amplifier stage in Harold Black negative feedback closed form.
     void solveOpAmpGroup(int g, int s, bool relaxed = false, int b = 0) {
         solver::RootClosedForms::solveOpAmpGroup(
@@ -667,7 +501,7 @@ protected:
 
     /// Re-derive the root partition and whether the closed form is active. Called
     /// from `EngineCompile::rebuildLinear` -- the single choke point where `Z_`
-    /// (and so the coupling) can move -- and from `setExplicitRoots`, so a pot
+    /// (and so the coupling) can move -- and from `useRoutes` when route::closed flips, so a pot
     /// move cannot leave the solve against a stale partition.
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();
@@ -681,108 +515,6 @@ protected:
         dearJointFallback_ = blockCount_ > 1 && ports * ports * ports > 8.0 * blockWork;
         prepareLinearReductions();
         compileZred();
-    }
-
-    /// Break a large coupled Newton block into one block per nonlinear device.
-    ///
-    /// This is not called by the stage experiment: per-device splitting was
-    /// measured at ~92 iterations/sample on the Mark IIC+ poweramp (the four
-    /// output pentodes are one strongly coupled SCC), so the stage partition
-    /// stays at the SCC level. Kept as the reference implementation for a
-    /// future partitioner that can prove a weaker coupling graph.
-    ///
-    /// The original SCC is usually the whole output stage; the per-device
-    /// blocks are then coupled only through the (linear) network, so repeated
-    /// block Gauss-Seidel sweeps can reach the same fixed point as the joint
-    /// Newton.
-    ///
-    /// Blocks with affine devices are left alone: the linear elimination is a
-    /// stronger reduction than splitting, and mixing the two would rebuild the
-    /// op-amp coupling as a relaxation. Anti-parallel pairs keep their closed
-    /// form for the same reason.
-    ///
-    /// Intentional: this reallocates and recompiles `blockZ`/`predFold`. It
-    /// runs at topology or switch time, never per sample.
-    void splitLargeBlocks() {
-        const int nGroups = static_cast<int>(rootDevices_.size());
-        if (!fineBlockSolver_ || nGroups <= 0)
-            return;
-        if (static_cast<int>(newtonBlocks_.size()) != nGroups)
-            return;
-
-        std::vector<NewtonBlock> old;
-        old.swap(newtonBlocks_);
-        newtonBlocks_.resize(static_cast<size_t>(nGroups));
-        for (auto& b : newtonBlocks_) {
-            b.devices.clear();
-            b.ports.clear();
-            b.portDevice.clear();
-            b.clearLinearReduction();
-        }
-        std::fill(blockOf_.begin(), blockOf_.end(), -1);
-
-        int nb = 0;
-        // `newtonBlocks_` is sized to the device count, but only the first
-        // `blockCount_` entries are live. Trailing entries are empty scratch;
-        // iterating them would append empty blocks past the end of the vector
-        // when the live block is split one-device-per-block.
-        for (int bi = 0; bi < blockCount_; ++bi) {
-            auto& ob = old[static_cast<size_t>(bi)];
-            bool hasAffine = false;
-            for (int di : ob.devices) {
-                const DeviceKind kind = rootDevices_[static_cast<size_t>(di)].kind;
-                if (kind == DeviceKind::OpAmp || kind == DeviceKind::ControlledRes) {
-                    hasAffine = true;
-                    break;
-                }
-            }
-
-            const bool split = !hasAffine && !ob.isAntiParallelDiodePair &&
-                               ob.devices.size() > 1 && ob.ports.size() > 8;
-            if (!split) {
-                newtonBlocks_[static_cast<size_t>(nb)] = std::move(ob);
-                for (int di : newtonBlocks_[static_cast<size_t>(nb)].devices)
-                    blockOf_[static_cast<size_t>(di)] = nb;
-                ++nb;
-                continue;
-            }
-
-            for (int di : ob.devices) {
-                NewtonBlock& block = newtonBlocks_[static_cast<size_t>(nb)];
-                const RootDevice& dev = rootDevices_[static_cast<size_t>(di)];
-                block.devices.push_back(di);
-                for (int rr = 0; rr < activePortCount(dev); ++rr) {
-                    block.ports.push_back(activePort(dev, rr));
-                    block.portDevice.push_back(di);
-                }
-                blockOf_[static_cast<size_t>(di)] = nb;
-                ++nb;
-            }
-        }
-
-        blockCount_ = nb;
-        groupCount_ = nb;
-        for (int s = 0; s < nb; ++s)
-            groupOrder_[static_cast<size_t>(s)] = s;
-
-        scalarBlockCount_ = 0;
-        int closedBlockCount = 0;
-        hasAntiParallelBlock_ = false;
-        for (int b = 0; b < nb; ++b) {
-            const NewtonBlock& block = newtonBlocks_[static_cast<size_t>(b)];
-            const bool scalar = isScalarBlock(block, rootDevices_.data());
-            if (scalar)
-                ++scalarBlockCount_;
-            if (scalar || block.isAntiParallelDiodePair)
-                ++closedBlockCount;
-            if (block.isAntiParallelDiodePair)
-                hasAntiParallelBlock_ = true;
-        }
-        allClosedFormBlocks_ = (closedBlockCount == nb);
-
-        solver::RootGroups::compileBlockZAndPredFold(
-            newtonBlocks_, groupOrder_.data(), blockCount_, rootDevices_.data(),
-            Z_.data(), K_);
     }
 
     /// Build the affine-device elimination for every block that admits one.
@@ -803,36 +535,9 @@ protected:
         solver::RootGroups::refreshBlockZValues(lagBlocks_, lagCount_, rootDevices_.data(), Z_.data(), K_);
         for (int q = 0; q < nD_ && static_cast<int>(grpDiode_.size()) == nD_; ++q) {
             const RootDevice& dev = rootDevices_[static_cast<size_t>(nTri_ + q)];
-            const DiodeModel& m = comp_.diode[dev.compIndex].second;
+            const DiodeModel& m = comp_.of<DiodeDevice>()[dev.compIndex].model;
             grpDiode_[static_cast<size_t>(q)] = m.withSeriesResistance(Z_[static_cast<size_t>(dev.portBase) * K_ + dev.portBase] + m.rs);
         }
-    }
-
-    /// Build the runtime partition. This changes only which devices are grouped
-    /// and in what order; device laws, `Z`, state, and the full-residual fallback
-    /// are unchanged.
-    bool buildRuntimeBlocks() {
-        auto ctx = makeRootGroupsContext();
-        return solver::RootGroups::buildRuntimeBlocks(ctx);
-    }
-
-    /// Reserve the per-partition storage once. `refreshRootGroups()` can run
-    /// from the audio thread on a pot move, so re-preparing an already built
-    /// table must reuse these vectors rather than destroy and reallocate them.
-    void ensureRuntimePartitionStorage(RuntimePartition& p, int nGroups) {
-        solver::RootGroups::ensureRuntimePartitionStorage(p, nGroups);
-    }
-
-    /// Precompute the runtime partition.
-    void prepareRuntimePartitions() {
-        auto ctx = makeRootGroupsContext();
-        solver::RootGroups::prepareRuntimePartitions(ctx);
-    }
-
-    /// Pick the precomputed runtime partition.
-    bool selectRuntimeRootOrder() {
-        auto ctx = makeRootGroupsContext();
-        return solver::RootGroups::selectRuntimeRootOrder(ctx);
     }
 
     /// A group's root ports.

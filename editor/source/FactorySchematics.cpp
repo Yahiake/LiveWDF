@@ -32,7 +32,7 @@ const char* pedalEffect(std::string_view name) {
                           "EHX Big Muff Pi Ram's Head Violet", "Fuzz Face", "Maestro FZ-1 Fuzz-Tone 1962",
                           "Mosrite Fuzzrite Silicon", "Roger Mayer Octavia Transistor",
                           "Sola Sound Tone Bender Professional Mk II", "ZVEX Fuzz Factory",
-                          "Jordan Boss Tone - Version 1", "Jordan Boss Tone - Version 2", "Jordan Boss Tone - Version 3",
+                          "Jordan Boss Tone",
                           "UMI Buzz Tone & Volume Expander", "K-AD1 Azusa Driver", "K-MD1 Mio Driver",
                           "K-YD1 Yui Driver", "MSA Pedal Steel Fuzz"}},
         {"Delay", {"Boss DM-2 Analog Delay", "EHX Deluxe Memory Man", "MXR Carbon Copy Analog Delay",
@@ -48,7 +48,7 @@ const char* pedalEffect(std::string_view name) {
                       "Diamond CPR-1 (Quartz Reference)", "MXR Dyna Comp CA3080",
                       "Origin Effects Cali76 FET Compressor (Circuit Approximation)",
                       "Boss NS-2 Noise Suppressor", "ISP Decimator II G String (Noise Terminator Reference)",
-                      "Noise Gate (DSP)"}},
+                      "NS-2 (DSP)"}},
     };
     for (const auto& category : categories)
         if (std::find(category.names.begin(), category.names.end(), name) != category.names.end())
@@ -95,6 +95,8 @@ FactorySchematics::Preset describe(const juce::File& file, const juce::String& r
     } else if (collection == "amps") {
         group = Collection::Amps;
         label = effect;
+    } else if (collection == "synths") {
+        group = Collection::Synths;
     }
 
     return {file, group, label, isFeatured(name.toRawUTF8(), group)};
@@ -150,7 +152,7 @@ std::vector<FactorySchematics::Preset> FactorySchematics::list(const juce::File&
         if (file.getFileName().startsWithChar('.') || (!listDsp && file.getFileNameWithoutExtension().endsWith("(DSP)")))
             continue;
         const auto relative = file.getRelativePathFrom(root).replaceCharacter('\\', '/');
-        if (!hiddenPaths.contains(relative))
+        if (!hiddenPaths.contains(relative) && relative.startsWith("synths/") == listSynths)
             files.push_back(describe(file, relative));
     }
 
@@ -171,6 +173,7 @@ juce::String FactorySchematics::collectionName(Collection collection) {
         case Collection::Pedals: return "Pedals";
         case Collection::Studio: return "Studio";
         case Collection::Amps: return "Amps";
+        case Collection::Synths: return "Synths";
         case Collection::Other: return "Other factory";
     }
     return {};

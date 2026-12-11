@@ -1,6 +1,6 @@
 {
   "author": "LiveWDF",
-  "category": "Amps",
+  "category": "Amps / Clean",
   "powerAmpProfile": "roland-jc-120.json",
   "profileSections": [
     {
@@ -1077,7 +1077,8 @@
     {
       "id": "PA C33",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -1276,6 +1277,11 @@
     ]
   },
   "name": "Roland JC-120",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

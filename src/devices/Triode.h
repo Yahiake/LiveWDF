@@ -1,7 +1,10 @@
 #pragma once
 
 #include <cmath>
+#include <optional>
+#include <string>
 
+#include "devices/Device.h"
 #include "devices/QuadricTriode.h"
 
 namespace wdf {
@@ -169,5 +172,49 @@ inline TriodeModel quadricTriode(const QuadricTriodeParams& params = kQuadric12A
 inline TriodeModel k12ax7Quadric() {
     return quadricTriode(kQuadric12AX7);
 }
+
+/// One tube: the nonlinear part of the Tubes.lib subckt.
+/// `g`/`k` are the external grid and cathode (the grid diode sits between them),
+/// `gi` the internal grid behind rgi + vct, `p` the plate.
+struct Tri {
+    std::string g, p, k, gi;
+    TriodeModel model;
+    std::string name;       // device name (from LiveWDFDocument component ID)
+};
+
+struct TriodeDevice {
+    static constexpr std::string_view type = "triode", cardKey = "model", defaultCard = "12AX7";
+    static constexpr std::array<std::string_view, 3> pins{"grid", "plate", "cathode"};
+    using Model = TriodeModel;
+    using Element = Tri;
+    static std::array<PortPins, 3> rootPorts(const Tri& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.gi, e.k}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid, Swing::Grid};
+    static constexpr std::string_view prefix = "V";
+    static FlowPins flow(const Tri& e, const auto& isRail) { return commonFlow(e.g, {e.p}, e.k, isRail); }
+    static std::array<std::string_view, 4> nodes(const Tri& e) { return {e.g, e.p, e.k, e.gi}; }
+    // The plate conducts, and the internal grid too when grid current is on;
+    // the external grid is passive.
+    static constexpr std::array active{0, 2};
+    static int activeRows(const TriodeModel& m) { return m.gridConducts ? 2 : 1; }
+    using Values = QuadricTriodeParams;
+    static constexpr Param<Values> params[] = {
+        {"kp2", "kP2", "A/V^2", 0.0, true, &Values::kP2, true},
+        {"kpg", "kPg", "A/V^2", 0.0, true, &Values::kPg, true},
+        {"kp", "kP", "A/V", 0.0, true, &Values::kP, true},
+    };
+    static inline const auto& cards = kQuadricTriodeTable;
+    static constexpr bool customCard = true;  // the picker offers Custom, whose part carries kp2/kpg/kp
+    static std::optional<Model> card(std::string_view name) {
+        const QuadricTriodeParams* p = quadricTriodeByName(std::string(name).c_str());
+        return p ? std::optional<Model>(quadricTriode(*p)) : std::nullopt;
+    }
+    static Values values(const Model& m) noexcept { return m.p; }
+    static Model model(const Values& v, bool) { return quadricTriode(v); }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string&) {
+        c.addTri(pin[0], pin[1], pin[2], pin[0], m);
+    }
+};
 
 }  // namespace wdf

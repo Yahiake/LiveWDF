@@ -1,5 +1,6 @@
 #include "format/Document.h"
 
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -7,21 +8,18 @@
 #include <stdexcept>
 #include <tuple>
 
-#include "devices/Bjt.h"
 #include "devices/Diode.h"
-#include "devices/Jfet.h"
-#include "devices/Mosfet.h"
-#include "devices/MosfetPresets.h"
-#include "devices/OpAmp.h"
 #include "devices/Pentode.h"
 #include "devices/QuadricTriode.h"
 #include "devices/Triode.h"
+#include "format/DeviceParts.h"
 #include "format/TransistorPolarity.h"
 
 namespace wdf {
 
 Circuit LiveWDFDocument::toCircuit() const {
     Circuit c;
+    c.timesSwitchEvents = instrument.has_value();
     struct DocumentBucketBrigade {
         std::string input, output, clock, common, name;
         BucketBrigadeModel model;
@@ -42,7 +40,6 @@ Circuit LiveWDFDocument::toCircuit() const {
     // compares source symbols, not their values -- so collapse the repeats here
     // and let only a genuine value conflict reach the user.
     std::map<std::string, std::tuple<double, double, std::string>> railSupplies;
-    std::vector<size_t> opAmpsOnSupplyPins;
 
         // **A part joined to nothing is not in the circuit.**
         //
@@ -77,6 +74,21 @@ Circuit LiveWDFDocument::toCircuit() const {
             // A part switched in by a footswitch is left out while it is off, so an idle
             // effect costs no solver work. A leading `!` keeps the part only while off.
             if (!partEnabled(comp))
+                continue;
+            const bool defined = Devices::visit(comp.type, [&](auto d) {
+                using D = decltype(d);
+                std::array<std::string, D::pins.size()> pin;
+                for (size_t i = 0; i < pin.size(); ++i)
+                    pin[i] = getPin(std::string(D::pins[i]));
+                if constexpr (requires { D::tiedPins; })
+                    for (const auto& [name, to] : D::tiedPins)
+                        if (getPin(std::string(name), pin[to]) != pin[to])
+                            throw std::runtime_error("part '" + comp.id + "' has its " + std::string(name) +
+                                                     " pin off its " + std::string(D::pins[to]) +
+                                                     ", which this model cannot simulate");
+                D::add(c, pin, partModel<D>(comp), comp.id);
+            });
+            if (defined)
                 continue;
             if (comp.type == "res") {
                 c.addRes(getPin("a"), getPin("b"), getVal("value", 1000.0), comp.id);
@@ -125,241 +137,14 @@ Circuit LiveWDFDocument::toCircuit() const {
                 c.addPhotoresistor(getPin("a"), getPin("b"), getVal("darkOhms", 1e6),
                                    photo, comp.id);
             } else if (comp.type == "lm386") {
-                opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addLm386(getPin("neg"), getPin("pos"), getPin("gain1"), getPin("gain8"), getPin("bypass"),
                            getPin("out"), getPin("vs"), getPin("gnd"), comp.id);
             } else if (comp.type == "ne570") {
-                opAmpsOnSupplyPins.push_back(c.opamp.size());
                 c.addNe570(getPin("rectIn"), getPin("rectCap"), getPin("cellIn"), getPin("invIn"),
                            getPin("r3"), getPin("out"), getPin("vcc"), getPin("gnd"), comp.id);
             } else if (comp.type == "ca3080") {
                 c.addCa3080(getPin("out"), getPin("neg"), getPin("pos"), getPin("vcc"),
                            getPin("vee"), getPin("bias"), comp.id);
-            } else if (comp.type == "diode") {
-                const std::string modelName = getProp("model", "1N4148");
-                const auto* entry = findDiodeByName(modelName);
-                DiodeModel dm = entry ? entry->model()
-                                      : DiodeModel(getVal("isat", 1e-14), getVal("n", 1.0),
-                                                   getVal("rs", 0.0), 1e6, getVal("bv", 0.0),
-                                                   getVal("ibv", 1e-3), getVal("nbv", 0.0));
-                c.addDiode(getPin("anode"), getPin("cathode"), dm, comp.id);
-            } else if (comp.type == "triode") {
-                const std::string modelName = getProp("model", "12AX7");
-                const bool isCustom = modelName == "Custom";
-                const auto hasQuadric = [&comp](const char* key) {
-                    return comp.values.find(key) != comp.values.end();
-                };
-                const bool hasQuadricValues = hasQuadric("kp2") && hasQuadric("kpg") && hasQuadric("kp");
-                const auto* qp = quadricTriodeByName(modelName.c_str());
-                if (qp && hasQuadricValues) {
-                    // Recognized card with edited values -- build model from them.
-                    TriodeModel tm = quadricTriode(wdf::QuadricTriodeParams{
-                        comp.values.at("kp2"), comp.values.at("kpg"), comp.values.at("kp")});
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), tm);
-                } else if (qp) {
-                    // Recognized card, no edited values -- use card defaults.
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), quadricTriode(*qp));
-                } else if (isCustom && hasQuadricValues) {
-                    // Custom model with its three quadric values provided.
-                    TriodeModel tm = quadricTriode(wdf::QuadricTriodeParams{
-                        comp.values.at("kp2"), comp.values.at("kpg"), comp.values.at("kp")});
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), tm);
-                } else {
-                    // Fallback to 12AX7 paper fit.
-                    c.addTri(getPin("grid"), getPin("plate"), getPin("cathode"),
-                             getPin("internalGrid", getPin("grid")), k12ax7Quadric());
-                }
-            } else if (comp.type == "pentode") {
-                const std::string modelName = getProp("model", "EL34");
-                const bool isCustom = modelName == "Custom";
-                const auto hasPentode = [&comp](const char* key) {
-                    return comp.values.find(key) != comp.values.end();
-                };
-                const bool hasPentodeValues = hasPentode("mu") && hasPentode("ex") && hasPentode("kg1")
-                    && hasPentode("kg2") && hasPentode("kp") && hasPentode("kvb")
-                    && hasPentode("vg2") && hasPentode("vmax") && hasPentode("count")
-                    && hasPentode("gridis") && hasPentode("gridvt");
-                const auto* pm = findPentodeByName(modelName);
-                if (pm && hasPentodeValues) {
-                    // Recognized card with edited values -- build model from them.
-                    wdf::Pentode pmModel;
-                    pmModel.mu = comp.values.at("mu");
-                    pmModel.ex = comp.values.at("ex");
-                    pmModel.kg1 = comp.values.at("kg1");
-                    pmModel.kg2 = comp.values.at("kg2");
-                    pmModel.kp = comp.values.at("kp");
-                    pmModel.kvb = comp.values.at("kvb");
-                    pmModel.vg2 = comp.values.at("vg2");
-                    pmModel.v_max = comp.values.at("vmax");
-                    pmModel.count = comp.values.at("count");
-                    pmModel.grid_is = comp.values.at("gridis");
-                    pmModel.grid_vt = comp.values.at("gridvt");
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), pmModel, comp.id);
-                } else if (pm) {
-                    // Recognized card, no edited values -- use card defaults.
-                    wdf::Pentode model = *pm;
-                    const std::string kneeProp = getProp("knee", "");
-                    if (kneeProp == "derke" || kneeProp == "DerkE")
-                        model.reefman.knee = wdf::PentodeKneeType::DerkE;
-                    else if (kneeProp == "derkd" || kneeProp == "DerkD")
-                        model.reefman.knee = wdf::PentodeKneeType::DerkD;
-                    else if (kneeProp == "koren" || kneeProp == "Koren") {
-                        model.modelKind = wdf::PentodeModelKind::Koren;
-                        model.useReefman = false;
-                    }
-                    const std::string modelProp = getProp("pentode_model", getProp("pentodeModel", ""));
-                    if (modelProp == "koren" || modelProp == "Koren") {
-                        model.modelKind = wdf::PentodeModelKind::Koren;
-                        model.useReefman = false;
-                    }
-                    const std::string seProp = getProp("secondary_emission", getProp("se", ""));
-                    if (seProp == "true" || seProp == "1" || seProp == "on")
-                        model.reefman.secondaryEmission = true;
-                    else if (seProp == "false" || seProp == "0" || seProp == "off")
-                        model.reefman.secondaryEmission = false;
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), model, comp.id);
-                } else if (isCustom && hasPentodeValues) {
-                    // Custom model with its parameters provided.
-                    wdf::Pentode pmModel;
-                    pmModel.mu = comp.values.at("mu");
-                    pmModel.ex = comp.values.at("ex");
-                    pmModel.kg1 = comp.values.at("kg1");
-                    pmModel.kg2 = comp.values.at("kg2");
-                    pmModel.kp = comp.values.at("kp");
-                    pmModel.kvb = comp.values.at("kvb");
-                    pmModel.vg2 = comp.values.at("vg2");
-                    pmModel.v_max = comp.values.at("vmax");
-                    pmModel.count = comp.values.at("count");
-                    pmModel.grid_is = comp.values.at("gridis");
-                    pmModel.grid_vt = comp.values.at("gridvt");
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), pmModel, comp.id);
-                } else {
-                    // Fallback to EL34.
-                    c.addPentode(getPin("plate"), getPin("screen"), getPin("grid"), getPin("cathode"), kEL34, comp.id);
-                }
-            } else if (comp.type == "jfet") {
-                const std::string modelName = getProp("model", "2N5952");
-                const TransistorPolarity polarity = transistorPolarity(comp);
-                const bool pChannel = polarity == TransistorPolarity::PType;
-                // If parameter values have been edited (present in values),
-                // build the model from them and keep the preset identity.
-                const bool hasBeta = comp.values.find("beta") != comp.values.end();
-                const bool hasVto  = comp.values.find("vto")  != comp.values.end();
-                const bool hasLambda = comp.values.find("lambda") != comp.values.end();
-                if (hasBeta && hasVto && hasLambda) {
-                    const double beta = comp.values.at("beta");
-                    const double vto  = comp.values.at("vto");
-                    const double lambda = comp.values.at("lambda");
-                    const double rd = comp.values.count("rd") ? comp.values.at("rd") : 1.0;
-                    const double rs = comp.values.count("rs") ? comp.values.at("rs") : 1.0;
-                    const double cgs = comp.values.count("cgs") ? comp.values.at("cgs") : 0.0;
-                    const double cgd = comp.values.count("cgd") ? comp.values.at("cgd") : 0.0;
-                    const double cds = comp.values.count("cds") ? comp.values.at("cds") : 0.0;
-                    const wdf::JfetModel userModel = wdf::JfetModel::fromSpice(
-                        beta, vto, lambda, rd, rs, cgs, cgd, cds, 1.0e9, pChannel);
-                    c.addJfet(getPin("drain"), getPin("gate"), getPin("source"), userModel, comp.id);
-                } else {
-                    const auto* jm = wdf::findJfetByName(modelName.c_str());
-                    if (!jm)
-                        throw std::runtime_error("unknown JFET model '" + modelName +
-                                                 "' on part '" + comp.id + "'");
-                    c.addJfet(getPin("drain"), getPin("gate"), getPin("source"), jm->model, comp.id);
-                }
-            } else if (comp.type == "mosfet") {
-                // A recognized preset supplies the nominal numbers and the
-                // polarity. Numbers stored on the part override those defaults,
-                // so editing K/Vth/lambda in the inspector actually changes the
-                // device; the preset still decides polarity, which is why an
-                // explicit polarity property cannot relabel a named card.
-                // "Custom" (or any unknown name) requires all three values and
-                // reads the explicit polarity property.
-                const std::string preset = getProp("preset", "Custom");
-                const MosfetPreset* card = findMosfetPreset(preset);
-                double kVal = 1.0e-3, vthVal = 1.0, lambdaVal = 0.01;
-                bool pChannel = false;
-                if (card) {
-                    kVal = card->K;
-                    vthVal = card->Vth;
-                    lambdaVal = card->lambda;
-                    pChannel = card->pChannel;
-                } else {
-                    const auto requireVal = [&](const std::string& valName) -> double {
-                        const auto it = comp.values.find(valName);
-                        if (it == comp.values.end())
-                            throw std::runtime_error("MOSFET '" + comp.id + "' is missing '" + valName + "'");
-                        return it->second;
-                    };
-                    kVal = requireVal("k");
-                    vthVal = requireVal("vth");
-                    lambdaVal = requireVal("lambda");
-                    pChannel = transistorPolarity(comp) == TransistorPolarity::PType;
-                }
-                if (const auto it = comp.values.find("k"); it != comp.values.end())
-                    kVal = it->second;
-                if (const auto it = comp.values.find("vth"); it != comp.values.end())
-                    vthVal = it->second;
-                if (const auto it = comp.values.find("lambda"); it != comp.values.end())
-                    lambdaVal = it->second;
-                const std::string source = getPin("source");
-                const std::string bulk = getPin("bulk", source);
-                if (bulk != source)
-                    throw std::runtime_error("MOSFET '" + comp.id +
-                                             "' has a bulk pin different from its source; "
-                                             "this model has no body effect");
-                const MosfetModel model =
-                    MosfetModel::fromK(kVal, vthVal, lambdaVal, pChannel);
-                if (!model.valid())
-                    throw std::runtime_error("MOSFET '" + comp.id +
-                                             "' has invalid K/Vth/lambda values");
-                c.addMosfet(getPin("drain"), getPin("gate"), source, model, comp.id);
-            } else if (comp.type == "bjt") {
-                // Polarity is carried by the model card. Both NPN and PNP are
-                // supported. A recognized card supplies the defaults, and
-                // edited Is/Bf/Br/Nf/Nr values override its transport values.
-                // "Custom" requires the five Ebers-Moll values explicitly.
-                // Low-current corrections come from the named opt-in cards.
-                const std::string modelName = getProp("model", "2N3904");
-                const auto* entry = wdf::findBjtByName(modelName);
-                const bool isCustom = modelName == "Custom";
-                const auto hasEm = [&comp](const char* key) {
-                    return comp.values.find(key) != comp.values.end();
-                };
-                const bool hasEmValues = hasEm("is") && hasEm("bf") && hasEm("br") &&
-                                         hasEm("nf") && hasEm("nr");
-                if (entry && hasEmValues) {
-                    // Recognized card with edited values -- build model from them.
-                    wdf::BjtModel userModel = entry->model;
-                    userModel.Is = comp.values.at("is");
-                    userModel.Bf = comp.values.at("bf");
-                    userModel.Br = comp.values.at("br");
-                    userModel.Nf = comp.values.at("nf");
-                    userModel.Nr = comp.values.at("nr");
-                    userModel.prepare();
-                    if (!userModel.valid())
-                        throw std::runtime_error("BJT '" + comp.id + "' has invalid model values");
-                    c.addBjt(getPin("collector"), getPin("base"), getPin("emitter"),
-                             userModel, comp.id);
-                } else if (entry) {
-                    // Recognized card, no edited values -- use card defaults.
-                    c.addBjt(getPin("collector"), getPin("base"), getPin("emitter"),
-                             entry->model, comp.id);
-                } else if (isCustom && hasEmValues) {
-                    // Custom model with its five EM values provided.
-                    const bool pnp = transistorPolarity(comp) == TransistorPolarity::PType;
-                    const wdf::BjtModel userModel(
-                        comp.values.at("is"), comp.values.at("bf"), comp.values.at("br"),
-                        comp.values.at("nf"), comp.values.at("nr"), pnp);
-                    if (!userModel.valid())
-                        throw std::runtime_error("BJT '" + comp.id + "' has invalid model values");
-                    c.addBjt(getPin("collector"), getPin("base"), getPin("emitter"),
-                             userModel, comp.id);
-                } else {
-                    throw std::runtime_error("unsupported BJT model '" + modelName +
-                                             "' on part '" + comp.id + "'");
-                }
             } else if (comp.type == "dbx209") {
                 const auto model = RmsDetectorModel::dbx209(getVal("referenceAmps", 23.34e-6),
                                                             getVal("timingFarads", 22e-6));
@@ -404,23 +189,6 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // block looks like, and the two references are ground.
                 c.addVCVS(getPin("out"), "0", getPin("in"), "0",
                           getVal("gain", 1.0), getVal("ro", 1e-4), comp.id);
-            } else if (comp.type == "opamp") {
-                const std::string modelName = getProp("model", "TL072");
-                const OpAmpType type = opAmpTypeFromString(modelName);
-                OpAmpModel model = OpAmpModel::fromType(type);
-                if (comp.values.count("vRailMin") || comp.values.count("vRailMax")) {
-                    const double low = getVal("vRailMin", model.railLow());
-                    const double high = getVal("vRailMax", model.railHigh());
-                    if (!std::isfinite(low) || !std::isfinite(high) || low > high)
-                        throw std::runtime_error("Op-amp '" + comp.id + "' has invalid rail bounds");
-                    model.setVRailBounds(low, high);
-                } else if (comp.values.count("vRailPos") && comp.values.count("vRailNeg")) {
-                    model.setVRails(comp.values.at("vRailPos"), comp.values.at("vRailNeg"));
-                } else {
-                    opAmpsOnSupplyPins.push_back(c.opamp.size());
-                }
-                c.addOpAmp(getPin("out"), getPin("neg"), getPin("pos"),
-                           getPin("vcc", "0"), getPin("vee", "0"), model, comp.id);
             } else if (comp.type == "idealopamp") {
                 // The ideal op-amp is the limit of the op-amp model with no
                 // supply pins to read and no headroom to clip against. The VCVS
@@ -555,13 +323,13 @@ Circuit LiveWDFDocument::toCircuit() const {
                 // These are Celine's constants: 0.01 ohm closed, 1 Gohm open.
                 const std::string common = getPin("in", "");
                 if (!common.empty()) {
-                    const int selected = switchResPosition(comp);
+                    const int closed = switchResContact(comp, switchResPosition(comp));
                     for (int i = 0; i < switchResThrowCount(comp); ++i) {
                         const auto pin = switchResThrowPin(i);
                         const auto output = getPin(pin, "");
-                        if (!output.empty())
+                        if (!output.empty() && switchResContact(comp, i) == i)
                             c.addRes(common, output,
-                                     i == selected ? kSpdtClosedOhms : kSpdtOpenOhms,
+                                     i == closed ? kSpdtClosedOhms : kSpdtOpenOhms,
                                      comp.id + "_" + pin.back());
                     }
                 }
@@ -589,13 +357,14 @@ Circuit LiveWDFDocument::toCircuit() const {
             }
             return std::nullopt;
         };
-        for (const size_t i : opAmpsOnSupplyPins) {
-            auto& model = c.opamp[i].model;
-            const auto vcc = supplyDc(c.opamp[i].vcc), vee = supplyDc(c.opamp[i].vee);
-            if (vcc && vee && *vcc > *vee)
+        for (auto& amp : c.opamp) {
+            auto& model = amp.model;
+            const auto vcc = supplyDc(amp.vcc), vee = supplyDc(amp.vee);
+            if (model.followsSupply && vcc && vee && *vcc > *vee)
                 model.setVRailBounds(model.railLow() + (*vee + model.supplyVolts),
                                      model.railHigh() + (*vcc - model.supplyVolts));
         }
+        c.unit = unit;
         return c;
     }
 

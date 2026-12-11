@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Metallica (Kirk Hammett)" wah_file="pedals_fx/Dunlop Cry Baby GCB-95.livewdf" overdrive_file="pedals_fx/Ibanez TS_808.livewdf" amp_file="amps/Mesa Boogie Mark IIC+ - Lead.livewdf" delay_file="pedals_fx/Digital Echo (DSP).livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
+<Parameters artist="Metallica (Kirk Hammett)" wah_file="pedals_fx/Dunlop Cry Baby GCB-95.livewdf" overdrive_file="pedals_fx/Ibanez TS_808.livewdf" amp_file="amps/Mesa Boogie Mark IIC+.livewdf" delay_file="pedals_fx/Digital Echo (DSP).livewdf" cabinet_ir_factory="air-marshall-greenback-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="-3.4"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="wah_bypass" value="1"/>
   <KNOB slot="wah" name="WAH WAH" value="5"/>
