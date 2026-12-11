@@ -214,7 +214,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     }
     if (chain::synth && juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
         params.push_back(std::make_unique<juce::AudioParameterBool>(
-            juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", false,
+            juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", true,
             juce::AudioParameterBoolAttributes().withAutomatable(false)));
 
     return { params.begin(), params.end() };
