@@ -172,8 +172,8 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
     c.addInd("load", "return", 1e-3);
     c.addRes("return", "0", 330.);
     Probe live(c, 48000.), reference(c, 48000.);
-    live.useLoadedJunctionPreview(true);
-    reference.useLoadedJunctionPreview(true);
+    live.useRoutes(wdf::route::Mode::preview);
+    reference.useRoutes(wdf::route::Mode::preview);
     live.prepareLiveControls();
     reference.prepareLiveControls();
 

@@ -331,7 +331,7 @@ TEST_CASE("Preview skips a failed Newton retry only for identical starting volta
     wdf::Engine reference(circuit, kFs), preview(circuit, kFs);
     reference.setExplicitRoots(false);
     preview.setExplicitRoots(false);
-    preview.useLoadedJunctionPreview(true);
+    preview.useRoutes(wdf::route::Mode::preview);
 
     auto drive = reference.dcValues();
     const bool changedHistory = GENERATE(false, true);
@@ -369,7 +369,7 @@ TEST_CASE("Preview Newton recovers through repeated compressor overloads", "[new
     wdf::Engine preview(circuit, kFs);
     preview.prepareCompiledPreview(port, preview.nodeIndex(document.outputNet()), false,
                                    2.0 * document.inputVoltsPerFullScale(), false);
-    preview.useLoadedJunctionPreview(true);
+    preview.useRoutes(wdf::route::Mode::preview);
     auto sources = preview.dcValues();
     // Repeated overloads drive the gain-control diodes and op-amps through a switching boundary.
     for (int sample = 0; sample < 7 * 40; ++sample) {
@@ -415,9 +415,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     REQUIRE(preview.lampDevicesCoverBlocks());
     // A reset while the lamp records would loop a cycle of the restart transient, off the oscillator's rate.
     CHECK(preview.recoveryCount() == 0);
-    preview.useMixedAffineReduction(true);
-    preview.useLoadedJunctionPreview(true);
-    preview.useTriodePreview(true);
+    preview.useRoutes(wdf::route::Mode::previewLive);
     auto sources = preview.dcValues();
     for (int sample = 0; sample < 64; ++sample)
         preview.step(sources, wdf::Engine::kDefaultMaxIterations, wdf::Engine::kFastLiveTolerance);
@@ -462,7 +460,7 @@ TEST_CASE("Powered amp Preview follows Fast on pickup hum", "[newton][preview][p
         const auto input = static_cast<size_t>(std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin());
         wdf::Engine fast(circuit, kFs), preview(circuit, kFs);
         const auto output = static_cast<size_t>(preview.nodeIndex(document.outputNet()));
-        preview.useTriodePreview(true);
+        preview.useRoutes(wdf::route::Mode::previewLive);
         std::vector<double> sources;
         for (const auto& src : circuit.src)
             sources.push_back(src.dc);

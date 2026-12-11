@@ -17,7 +17,17 @@ struct ExactSection;
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
-    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = (enabled || exactRoute(exact::optical)) && sharedLamps_; }
+    /// Play `routes` (the plugin passes `route::forMode(mode)`) under the solve policy of `mode`.
+    void useRoutes(route::Mode mode, unsigned routes) {
+        const unsigned changed = routes ^ routes_;
+        mode_ = mode;
+        routes_ = routes;
+        if (changed & route::junction) loadedJunction_.seed = true;
+        if (changed & route::closed) refreshRootGroups();
+    }
+    void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    route::Mode mode() const noexcept { return mode_; }
+    unsigned routes() const noexcept { return routes_; }
 
     /// Seed the reactive states so sample 1 reproduces the DC operating point.
     void reset() {
@@ -169,23 +179,14 @@ public:
 
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
-    void useLoadedJunctionPreview(bool enabled) noexcept {
-        if (loadedJunctionEnabled_ != enabled) loadedJunction_.seed = true;
-        loadedJunctionEnabled_ = enabled;
-    }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
 
     void prepareCircuitPlan();
-    void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
-    void useExactRoutes(bool fast) noexcept { exactRoutes_ = exact::routes(fast); }
-    /// Play the plain Ebers-Moll law scaled at the bias point (Fast, Preview); Accurate keeps the full cards.
-    void usePlainBjts(bool enabled) noexcept { plainBjtsEnabled_ = enabled; }
+    /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
     void preparePlainBjts();
-    void useTriodePreview(bool enabled) noexcept { triodePreviewEnabled_ = enabled; }
-    void useSlowLag(bool enabled) noexcept { slowLagEnabled_ = enabled; }
     void prepareSlowLag();
     void prepareLampReplay(bool quick = false);
     void stepLampReplay();
@@ -242,7 +243,7 @@ public:
         }
     }
     bool slowLagActive() const noexcept {
-        return (loadedJunctionEnabled_ || slowLagEnabled_) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
+        return plays(route::lag) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
     }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
@@ -378,7 +379,7 @@ protected:
     }
 
     void recoverOperatingPoint() {
-        if (!loadedJunctionEnabled_ || !hasRecoveryState()) {
+        if (!previewPolicy() || !hasRecoveryState()) {
             ownDcStartOnly_ = true;
             reset();
             ownDcStartOnly_ = false;
@@ -509,6 +510,7 @@ protected:
     int affineRootCooldown_ = 0, affineRootRetry_ = 8;
     bool factorCircuitTangent(const std::vector<double>& jacobian) noexcept;
     bool tryCompiledRoot(double tolerance) noexcept;
+    bool solveRootByRoute(bool adjustedTransfer, int maxIter, double tol) noexcept;
     struct PackedDrive {
         long long revision = -1;
         std::vector<detail::DrivePanel> panels;
@@ -522,7 +524,6 @@ protected:
     std::vector<int> rootPivots_;
     long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;
     int circuitPlanCooldown_ = 0, circuitPlanRetry_ = 8;
-    bool circuitPlanEnabled_ = false;
     void resetControlledDevices() {
         for (const auto& photo : photoresistors_)
             ctrlResValues_[photo.index] = circuit_.ctrlRes[photo.index].initialOhms;

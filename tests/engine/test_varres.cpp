@@ -76,7 +76,7 @@ TEST_CASE("Co-illuminated optical cells preserve independent attack and release 
         int output = exact.nodeIndex("out");
         double maxAudioError = 0.0, maxOhmsError = 0.0;
         for (int i = 0; i < 2048; ++i) {
-            preview.useCompiledOptical((i / 353) % 2 == 0);
+            preview.useRoutes(preview.mode(), (i / 353) % 2 == 0 ? preview.routes() | wdf::route::optical : preview.routes() & ~wdf::route::optical);
             drive[1] = i < 1200 ? 0.8 + 0.7 * std::sin(i * 0.07) : -0.25;
             maxAudioError = std::max(maxAudioError, std::abs(exact.step(drive)[output] -
                                                              preview.step(drive)[output]));
@@ -107,7 +107,7 @@ TEST_CASE("The loaded junction solve follows a feedback-driven optical resistanc
     for (double fs : {48000.0, 96000.0}) {
         wdf::Engine native(c, fs), preview(c, fs);
         REQUIRE(preview.prepareLoadedJunctionPreview());
-        preview.useLoadedJunctionPreview(true);
+        preview.useRoutes(wdf::route::Mode::preview);
         auto source = native.dcValues();
         const int out = native.nodeIndex("out");
         double maxVoltageError = 0.0, maxResistanceError = 0.0, minResistance = 1e6;

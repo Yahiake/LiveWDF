@@ -358,7 +358,7 @@ void EngineStep::assembleDrive() noexcept {
         for (const auto& e : xeRows2_) {
             uData[e.node] = e.val0 * wData[e.col0] + e.val1 * wData[e.col1];
         }
-        const bool packed = (loadedJunctionEnabled_ || exactRoute(exact::packed)) && hasPackedDrivePlan();
+        const bool packed = plays(route::packed) && hasPackedDrivePlan();
         if (packed)
             detail::assignDrivePanels(packedDrive_.panels.data(), packedDrive_.panels.size(),
                 packedDrive_.nodes.data(), packedDrive_.values.data(), xeCols_.data(), wData, uData);
@@ -423,6 +423,30 @@ void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
 }
 
+// The routes over the generic root solve, in the order they are tried: each needs its bit, its prepared shape, and a
+// solve that passes its own check, and the first that passes takes the sample.
+bool EngineStep::solveRootByRoute(bool adjustedTransfer, int maxIter, double tol) noexcept {
+    if (plays(route::junction) && hasLoadedJunctionPreview() && tryLoadedJunctionRoot())
+        return true;
+    if (adjustedTransfer && plays(route::motion) && affineNodes_.motion && affineNodes_.revision == linearRebuilds() &&
+        tryAffineMotion(tol))
+        return true;
+    if (!adjustedTransfer && plays(route::plan) && circuitPlanRevision_ == linearRebuilds() && maxIter >= 4 &&
+        (!rootFactors_.empty() || !affineRoot_.rows.empty()) && plays(route::closed) && !explicitRootsActive_ &&
+        tryCompiledRoot(tol))
+        return true;
+    if (!plays(route::triode) || explicitRootsActive_ || nTri_ <= 2 || static_cast<size_t>(nTri_) != rootDevices_.size())
+        return false;
+    if (triodePreviewCooldown_ > 0) {
+        --triodePreviewCooldown_;
+        return false;
+    }
+    if (tryTriodePreview())
+        return true;
+    triodePreviewCooldown_ = 16;
+    return false;
+}
+
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
                                             int maxIter, double tol) {
     modeTol_ = tol;
@@ -433,7 +457,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         sourceValues = heldSources_.data();
     }
     // Limit the error in the port voltages while evaluating all tube currents.
-    if (triodePreviewEnabled_ && nPent_ > 0)
+    if (pentodePreview())
         tol = std::max(tol, 3e-3);
 
     newtonIters_ = 0;
@@ -570,13 +594,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
-    if ((loadedJunctionEnabled_ || exactRoute(exact::affine)) && affineNodes_.revision == linearRebuilds() &&
+    if (plays(route::affine) && affineNodes_.revision == linearRebuilds() &&
         tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
-    const bool compiled = (circuitPlanEnabled_ || exactRoute(exact::plan)) && circuitPlanRevision_ == linearRebuilds() && !adjustedTransfer;
     assembleDrive();
     tock(prof_.offsets);
     openCircuitVoltages(adjustedTransfer);
@@ -601,24 +624,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     const bool pipeline = pipelineReady();
-    plainBjtsActive_ = (plainBjtsEnabled_ || loadedJunctionEnabled_) && plainBjtsRevision_ == linearRebuilds();
-    const bool loadedRoot = !pipeline && !folded && loadedJunctionEnabled_ && hasLoadedJunctionPreview() && tryLoadedJunctionRoot();
-    const bool movingAffine = !pipeline && !folded && !loadedRoot && adjustedTransfer && (loadedJunctionEnabled_ || exactRoute(exact::motion)) && affineNodes_.motion &&
-                              affineNodes_.revision == linearRebuilds() && tryAffineMotion(tol);
-    const bool compiledRoot = movingAffine || (!pipeline && !folded && !loadedRoot && compiled && maxIter >= 4 &&
-                              (!rootFactors_.empty() || !affineRoot_.rows.empty()) && explicitRootsAllowed_ &&
-                              !explicitRootsActive_ && tryCompiledRoot(tol));
-    bool triodePreview = false;
-    if (!pipeline && !folded && !loadedRoot && !compiledRoot && triodePreviewEnabled_ && !explicitRootsActive_ &&
-        nTri_ > 2 && static_cast<size_t>(nTri_) == rootDevices_.size()) {
-        if (triodePreviewCooldown_ == 0) {
-            triodePreview = tryTriodePreview();
-            if (!triodePreview) triodePreviewCooldown_ = 16;
-        } else {
-            --triodePreviewCooldown_;
-        }
-    }
-    if (K_ > 0 && !loadedRoot && !compiledRoot && !triodePreview) {
+    plainBjtsActive_ = mode_ != route::Mode::accurate && plainBjtsRevision_ == linearRebuilds();
+    const bool routed = !pipeline && !folded && solveRootByRoute(adjustedTransfer, maxIter, tol);
+    if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (pipeline && blockFallbackCooldown_ == 0)
@@ -692,7 +700,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // samples on the joint Newton reference before trying the partition
     // again; this is bounded and cannot disable the block path forever.
     if (blockFallbacks_ > fallbacksBefore &&
-        (lastBlockSolveFailed_ || !triodePreviewEnabled_ || nTri_ == 0 || !allClosedFormBlocks_))
+        (lastBlockSolveFailed_ || mode_ != route::Mode::previewLive || nTri_ == 0 || !allClosedFormBlocks_))
         blockFallbackCooldown_ = blockFallbackCooldownLimit_;
     else if (blockFallbackCooldown_ > 0)
         --blockFallbackCooldown_;
@@ -816,7 +824,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // electrical state, then update the LDRs for the next root solve.
     for (auto& photo : photoresistors_) {
         double target;
-        if (compiledOptical_) {
+        if (plays(route::optical) && sharedLamps_) {
             // Cells illuminated by the same lamp still have independent time constants.
             auto& lamp = photoresistors_[photo.lamp];
             if (&lamp == &photo) {

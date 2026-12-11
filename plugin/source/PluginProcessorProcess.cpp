@@ -1199,8 +1199,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
         ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
-    leftEngine_->useCompiledOptical(compiledPreview);
-    if (route.secondEngine) rightEngine_->useCompiledOptical(compiledPreview);
     if ((eqLight_ || warpCorrected_) && isNonRealtime())
         deriveEqLight(true);
     // The jack the chain feeds, and the cable audio the host set for the other jacks.
@@ -1213,7 +1211,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         if (feed_[j] && j != chainJack && jackSources_[j] >= 0)
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
     // Bipolar Preview is a function of the main input alone.
-    const bool tryBipolar = (compiledPreview ? previewPrepared_ : wdf::exact::routes(fastLive) & wdf::exact::bipolar) && outputOnlyPreviewAllowed_ && !route.twoCores && dynamicsControl_ < 0
+    using Mode = wdf::route::Mode;
+    const Mode mode = !fastLive ? Mode::accurate : !compiledPreview ? Mode::fast : isNonRealtime() ? Mode::preview : Mode::previewLive;
+    const bool tryBipolar = (wdf::route::forMode(mode) & wdf::route::bipolar) && previewPrepared_ && outputOnlyPreviewAllowed_ && !route.twoCores && dynamicsControl_ < 0
         && cabledCount == 0 && !route.linked && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)
         if (dynamicsControl_ >= 0 || dynamicsWhole_) {
@@ -1225,17 +1225,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         leftEngine_->releaseBipolarPreview();
         if (rightEngine_ && !route.rightBusy) rightEngine_->releaseBipolarPreview();
     }
-    for (auto* engine : {leftEngine_.get(), route.secondEngine ? rightEngine_.get() : nullptr}) {
-        if (!engine)
-            continue;
-        engine->useLoadedJunctionPreview(compiledPreview);
-        engine->useTriodePreview(compiledPreview && !isNonRealtime());
-        engine->useMixedAffineReduction(fastLive);
-        engine->useCircuitPlan(fastLive);
-        engine->useExactRoutes(fastLive);
-        engine->usePlainBjts(fastLive);
-        engine->useSlowLag(fastLive);
-    }
+    for (auto* engine : {leftEngine_.get(), route.secondEngine ? rightEngine_.get() : nullptr})
+        if (engine)
+            engine->useRoutes(mode);
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
     if (route.secondEngine)
         std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svRight_.begin());

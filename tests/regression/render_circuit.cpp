@@ -96,12 +96,9 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     setup.screenCircuitPlan(peerSetup, input, output);
     if (compiled) setup.prepareCompiledPreview(input, output, outputOnly, peak, allowPad);
     if (!engine.installLiveTransferSetup(setup)) throw std::runtime_error("Cannot install Preview preparation");
-    engine.useCircuitPlan(true);
-    engine.useCompiledOptical(compiled);
-    engine.useLoadedJunctionPreview(compiled);
-    engine.useTriodePreview(compiled);
-    engine.useSlowLag(compiled);
-    engine.usePlainBjts(compiled);
+    using Mode = wdf::route::Mode;
+    engine.useRoutes(compiled ? Mode::previewLive : Mode::accurate,
+                     compiled ? wdf::route::forMode(Mode::previewLive) : engine.routes() | wdf::route::plan | wdf::route::optical);
 }
 
 void swapWaveBytes(std::vector<double>& wave) {
@@ -230,7 +227,7 @@ int main(int argc, char** argv) try {
         engine.prepareMixedAffineReduction(input);
         prepareFast(engine, circuit, input, output, preview, outputOnly,
                     document.previewPeakVolts(), document.allowPreviewInputPad);
-        engine.useMixedAffineReduction(true);
+        engine.useRoutes(engine.mode(), engine.routes() | wdf::route::mixed);
     }
     auto initial = engine.dcValues();
     for (const auto& source : circuit.isrc)

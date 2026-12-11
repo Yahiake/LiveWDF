@@ -201,11 +201,11 @@ TEST_CASE("prepared affine regions preserve a coupled root through clipping and 
     REQUIRE(current);
     current->build();
     REQUIRE(reduced.installMixedAffineSetup(*current));
-    reduced.useMixedAffineReduction(false);
+    reduced.useRoutes(reduced.mode(), reduced.routes() & ~wdf::route::mixed);
     verify(3500, 3750);
     CHECK(reduced.mixedAffineAttempts() == attempts);
 
-    reduced.useMixedAffineReduction(true);
+    reduced.useRoutes(reduced.mode(), reduced.routes() | wdf::route::mixed);
     verify(3750, 4000);
     CHECK(reduced.mixedAffineAttempts() > attempts);
 }
@@ -230,7 +230,7 @@ TEST_CASE("prepared affine regions reduce one block of a two-block Preview root"
     wdf::Engine reduced(c, kFs);
     REQUIRE(reduced.rootBlockCount() == 2);
     REQUIRE(reduced.prepareMixedAffineReduction(0) > 0);
-    reduced.useLoadedJunctionPreview(true);
+    reduced.useRoutes(wdf::route::Mode::preview);
     std::vector<double> input(1);
     double peakDifference = 0.0;
     for (int n = 0; n < 3000; ++n) {
@@ -320,11 +320,11 @@ public:
         reset();
         if (mode == 1) {
             // Mode 1: Prediction-enabled block solving (gridLag active)
-            explicitRootsAllowed_ = true;
+            routes_ |= wdf::route::closed;
             explicitRootsActive_ = false;
         } else if (mode == 2) {
             // Mode 2: Prediction-disabled block solving (gridLag cleared)
-            explicitRootsAllowed_ = true;
+            routes_ |= wdf::route::closed;
             explicitRootsActive_ = false;
             gridLag_.clear();
         } else if (mode == 3) {
@@ -332,7 +332,7 @@ public:
             setExplicitRoots(false);
         } else if (mode == 4) {
             // Mode 4: The unmodified explicit closed-form path.
-            explicitRootsAllowed_ = true;
+            routes_ |= wdf::route::closed;
             explicitRootsActive_ = true;
         }
     }

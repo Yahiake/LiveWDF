@@ -72,14 +72,17 @@ inline long long workCapPerStep() {
     return cap;
 }
 
-/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed
-/// and optical; Accurate also plan, affine, motion and zerorows, unscreened: each certifies its own residual.
-namespace exact {
+/// Routes: recognised circuit shapes, each with its own evaluator, over one generic solve (the joint Newton). A route
+/// is one bit and `forMode` is the table of the routes each mode plays. A route's prepare step recognises its shape at
+/// load; step() runs it only when its bit is set and its shape is prepared, else the generic solve. The mode also sets
+/// the solve policy (stops, near misses, BJT cards), which no route changes. LIVEWDF_ROUTES=off plays no route.
+namespace route {
 enum Route : unsigned {
-    pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16,
-    zerorows = 128, optical = 256, mixed = 512, repair = 1024, bipolar = 2048, lamp = 4096, none = 1u << 31
+    closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,
+    optical = 256, mixed = 512, lag = 1024, pentode = 2048, lamp = 4096, bipolar = 8192
 };
-unsigned routes(bool fast);
+enum class Mode { accurate, fast, preview, previewLive };
+unsigned forMode(Mode mode);
 }
 
 /// Level 1 of the engine: topology and state.
@@ -1031,7 +1034,7 @@ protected:
         bool lit = false;
     };
     std::vector<PhotoresistorState> photoresistors_;
-    bool sharedLamps_ = false, compiledOptical_ = false;
+    bool sharedLamps_ = false;
     struct VcaState {
         size_t index;
         int control, reference;
@@ -1092,7 +1095,7 @@ protected:
     // Fast and Preview play plain Ebers-Moll cards, scaled to the full card at the bias point of their revision.
     std::vector<BjtModel> plainBjts_;
     long long plainBjtsRevision_ = -1;
-    bool plainBjtsEnabled_ = false, plainBjtsActive_ = false;
+    bool plainBjtsActive_ = false;
     FactoredTransfer networkFactors_;
     int nLive_ = 0;
 
@@ -1116,9 +1119,11 @@ protected:
     int nRed_ = 0;
     std::vector<int> redCol_, redRow_;
     std::vector<double> Zred_;
-    bool loadedJunctionEnabled_ = false;
-    unsigned exactRoutes_ = exact::routes(true);
-    bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }
+    route::Mode mode_ = route::Mode::accurate;
+    unsigned routes_ = route::closed | route::packed | route::mixed;
+    bool plays(unsigned route) const noexcept { return routes_ & route; }
+    bool previewPolicy() const noexcept { return mode_ >= route::Mode::preview; }
+    bool pentodePreview() const noexcept { return mode_ == route::Mode::previewLive && nPent_ > 0; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
     std::vector<unsigned char> blockReach_, blockAdj_;
@@ -1181,7 +1186,6 @@ protected:
     std::vector<int> grpQueue_;
     std::vector<DiodeModel> grpDiode_;
     int groupCount_ = 0;
-    bool explicitRootsAllowed_ = true;
     bool explicitRootsActive_ = false;
     /// True when every Newton block is solved exactly: a closed-form scalar
     /// singleton, or an anti-parallel diode pair whose two port equations
@@ -1198,7 +1202,6 @@ protected:
     /// True when at least one block has an affine-device reduction (op-amps or
     /// controlled resistors eliminated from the Newton unknowns). A single
     /// such block is worth the block path even though `blockCount_ == 1`.
-    bool mixedAffineEnabled_ = true;
     bool mixedAffineHolds_ = false;  ///< calibration never failed a reduction on this multi-block root
     long long mixedAffineAttempts_ = 0;
     long long mixedAffineAccepted_ = 0;

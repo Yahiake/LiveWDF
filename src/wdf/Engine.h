@@ -108,7 +108,6 @@ public:
 
     std::optional<MixedAffineSetup> captureMixedAffineSetup(size_t inputSource) const;
     bool installMixedAffineSetup(MixedAffineSetup& setup);
-    void useMixedAffineReduction(bool enabled) noexcept { mixedAffineEnabled_ = enabled; }
 
     long long mixedAffineRevision() const noexcept { return mixedAffineRevision_; }
     long long mixedAffineAttempts() const { return mixedAffineAttempts_; }
@@ -155,7 +154,6 @@ public:
     void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
                                 double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
                                 const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
-    void prepareExactRoutes(size_t inputSource, int outputNode);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 

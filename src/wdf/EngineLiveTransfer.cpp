@@ -13,7 +13,7 @@
 namespace wdf {
 
 bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) const noexcept {
-    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !explicitRootsAllowed_ || powerSagEnabled_ ||
+    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !plays(route::closed) || powerSagEnabled_ ||
         setup.circuit_.res.size() != circuit_.res.size() ||
         setup.circuit_.pots.size() != circuit_.pots.size() ||
         setup.circuit_.varRes.size() != circuit_.varRes.size())
@@ -120,26 +120,19 @@ void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outpu
     if (!prepared_ || compiledPreview_)
         return;
     exactRoutes_ = true;
-    prepared_->exactRoutes_ = routes;
-    // The plan screen may leave the worker at the end of its test signal; the lamp records from the DC point.
-    if (prepared_->exactRoute(exact::lamp))
-        prepared_->reset();
-    prepared_->prepareExactRoutes(inputSource, outputNode);
+    if (routes & route::packed)
+        prepared_->preparePackedDrive();
+    if (routes & (route::affine | route::motion))
+        prepared_->prepareAffineNodePreview(inputSource, outputNode);
 }
 
-void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
-    if (exactRoute(exact::packed))
-        preparePackedDrive();
-    if (exactRoute(exact::affine | exact::motion))
-        prepareAffineNodePreview(inputSource, outputNode);
-    if (exactRoute(exact::bipolar))
-        prepareBipolarPreview(inputSource, outputNode);
-    if (exactRoute(exact::lamp))
-        prepareLampReplay();
-}
-
-unsigned exact::routes(bool fast) {
-    return packed | optical | (fast ? 0 : plan | affine | motion | zerorows);
+unsigned route::forMode(Mode mode) {
+    static const bool off = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r && std::string_view(r) == "off"; }();
+    constexpr unsigned every = closed | packed | optical | plan;
+    constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar;
+    constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
+                                  preview | triode | pentode | zerorows};
+    return off ? 0 : table[static_cast<int>(mode)];
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
@@ -180,7 +173,7 @@ void EngineStep::prepareLampReplay(bool quick) {
     for (const auto& photo : photoresistors_) {
         const auto own = std::ranges::find_if(rootDevices_, [&](const RootDevice& d) {
             return d.kind == DeviceKind::ControlledRes && d.compIndex == photo.index; });
-        const auto& light = compiledOptical_ ? photoresistors_[photo.lamp] : photo;
+        const auto& light = plays(route::optical) && sharedLamps_ ? photoresistors_[photo.lamp] : photo;
         int lamp = -1;
         bool alone = own != rootDevices_.end();
         for (const int node : {light.sensePos, light.senseNeg})
@@ -261,10 +254,10 @@ void EngineStep::foldLamp() {
 void EngineStep::stepLampReplay() {
     auto& L = lamp_;
     const bool folded = !L.Z.empty();
-    if (folded && !lampEnabled())
+    if (folded && !plays(route::lamp))
         return;
     const size_t nS = L.ports.size(), w = nS + 1;
-    bool moved = L.rebuilds != linearRebuilds() || (!lampEnabled() && L.alone.empty());
+    bool moved = L.rebuilds != linearRebuilds() || (!plays(route::lamp) && L.alone.empty());
     for (size_t i = 0; i < nS * nS && !moved && L.controls != liveControlRevision(); ++i)
         moved = L.zLamp[i] != Z_[size_t(L.ports[i / nS]) * K_ + L.ports[i % nS]];
     L.controls = liveControlRevision();
@@ -283,7 +276,7 @@ void EngineStep::stepLampReplay() {
         L.rebuilds = linearRebuilds();
         for (size_t i = 0; i < nS * nS; ++i) L.zLamp[i] = Z_[size_t(L.ports[i / nS]) * K_ + L.ports[i % nS]];
     }
-    if (!lampEnabled() && L.alone.empty())
+    if (!plays(route::lamp) && L.alone.empty())
         return;
     if (L.period) {
         const double* rec = &L.ring[size_t((L.base + L.phase) % L.length) * w];
@@ -520,7 +513,7 @@ bool Engine::canInstallLiveTransferSetup(const LiveTransferSetup& setup) const n
            (!setup.planOnly_ || setup.affineRevision_ == mixedAffineRevision()) &&
            setup.linearRevision_ == linearRebuilds() &&
            setup.controlRevision_ == liveControlRevision() &&
-           explicitRootsAllowed_ &&
+           plays(route::closed) &&
            !powerSagEnabled_ &&
            std::equal(opAmps_.begin(), opAmps_.end(), prepared->opAmps_.begin(),
                       prepared->opAmps_.end(), [](const auto& a, const auto& b) {
