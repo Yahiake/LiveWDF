@@ -12,6 +12,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -30,8 +31,7 @@ struct Free {
 };
 constexpr Free freeNumbers[] = {{"adsr", "attack_s", true}, {"adsr", "release_s", true}, {"adsr", "attack_target", false},
                                 {"ladder4", "a", false},    {"ladder4", "gamma", false},    {"ladder4", "gin", true},
-                                {"ladder4", "gout", true},  {"ladder4", "fh", true},        {"ladder4", "k", true},
-                                {"vca", "gain", true}};
+                                {"ladder4", "gout", true},  {"ladder4", "fh", true},        {"ladder4", "k", true}};
 
 struct Note {
     int key;
@@ -47,10 +47,13 @@ void move(Value& v, double offset, bool log) {
         v.numVal = log ? v.numVal * std::exp(offset) : v.numVal + offset;
 }
 
-// |X|^2 per frame and bin at every resolution, one after the other
-std::vector<float> power(const float* x) {
+using Floors = std::array<double, std::size(orders)>;
+// dB of |X|^2 + floor per frame and bin at every resolution, one after the other; `measure` sets each floor under its loudest bin
+std::vector<float> spectra(const float* x, Floors& floor, bool measure) {
     std::vector<float> out;
-    for (const int order : orders) {
+    for (size_t r = 0; r < floor.size(); ++r) {
+        const int order = orders[r];
+        const auto first = out.size();
         const int n = 1 << order;
         juce::dsp::FFT fft(order);
         juce::dsp::WindowingFunction<float> hann(static_cast<size_t>(n), juce::dsp::WindowingFunction<float>::hann, false);
@@ -62,6 +65,10 @@ std::vector<float> power(const float* x) {
             for (int k = 0; k <= n / 2; ++k)
                 out.push_back(frame[static_cast<size_t>(k)] * frame[static_cast<size_t>(k)]);
         }
+        if (measure)
+            floor[r] = floorRatio * *std::max_element(out.begin() + static_cast<std::ptrdiff_t>(first), out.end()) + 1e-20;
+        for (auto v = out.begin() + static_cast<std::ptrdiff_t>(first); v != out.end(); ++v)
+            *v = static_cast<float>(10 * std::log10(*v + floor[r]));
     }
     return out;
 }
@@ -173,15 +180,10 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             std::ofstream(cached, std::ios::binary).write(reinterpret_cast<const char*>(target.data()), static_cast<std::streamsize>(target.size() * sizeof(float)));
     }
     log("voice notes: " + std::to_string(notes.size()) + " in " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
-    std::vector<double> floors(notes.size());
+    std::vector<Floors> floors(notes.size());
     std::vector<std::vector<float>> targetDb(notes.size());
-    for (size_t i = 0; i < notes.size(); ++i) {
-        auto p = power(target.data() + i * length);
-        floors[i] = floorRatio * *std::ranges::max_element(p) + 1e-20;
-        for (auto& v : p)
-            v = static_cast<float>(10 * std::log10(v + floors[i]));
-        targetDb[i] = std::move(p);
-    }
+    for (size_t i = 0; i < notes.size(); ++i)
+        targetDb[i] = spectra(target.data() + i * length, floors[i], true);
 
     const auto profile = [&](const Vec& x) {
         Value p = shipped;
@@ -206,10 +208,10 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             std::vector<float> own(length);
             float* out = job / count == 0 ? lite.data() + i * length : own.data();
             play(voice, cv, notes[i], labels, fullScale, out);
-            const auto p = power(out);
+            const auto p = spectra(out, floors[i], false);
             double sum = 0;
             for (size_t b = 0; b < p.size(); ++b) {
-                const double e = 10 * std::log10(p[b] + floors[i]) - targetDb[i][b];
+                const double e = p[b] - targetDb[i][b];
                 sum += e * e;
             }
             each[job] = std::isfinite(sum) ? sum / static_cast<double>(p.size() * count) : 1e30;
