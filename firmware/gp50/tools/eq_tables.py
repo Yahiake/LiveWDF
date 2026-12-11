@@ -7,8 +7,8 @@ EQ) with the pole and zero damping free, since a slide pot's band narrows as it 
 
 Full (PluginBench --live-preview, no power profile, 44.1 kHz) plays an impulse at 17 positions of every knob of the
 sheet's Lite file, the others at their defaults. Each position's response over the defaults' is fitted by one Simper
-SVF section (Cytomic 2013), starting from its neighbour so the table interpolates; the first knob's sections also carry
-the defaults' own response. Writes OUT_DIR/json, OUT_DIR/blobs, manifest.json and cost.jsonl for pack_models.py --lites."""
+SVF section (Cytomic 2013), starting from its neighbour so the table interpolates. Writes OUT_DIR/json, OUT_DIR/blobs,
+manifest.json and cost.jsonl for pack_models.py --lites."""
 import json, os, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
@@ -47,13 +47,13 @@ def section_db(v):
 def table(target, start):
     """One section per position, each starting from (and held near) its neighbour's, outward from `start`."""
     values = lambda x: np.r_[np.exp(x[:4]), np.exp(x[3]) * np.expm1(x[4])]  # m0 + m2 > 0: no zero in the right half
-    xs = [None] * POINTS
-    for order in (range(start, POINTS), range(start - 1, -1, -1)):
+    xs = [None] * len(target)
+    for order in (range(start, len(target)), range(start - 1, -1, -1)):
         prev = np.r_[np.log(1000.), 0., 0., 0., 0.] if xs[start] is None else xs[start]
         for i in order:
             p0 = np.clip(prev, LO + 1e-6, HI - 1e-6)
             prev = xs[i] = least_squares(lambda x: np.r_[section_db(values(x)) - target[i], .3 * (x - p0)], p0, bounds=(LO, HI)).x
-    if 0 < start < POINTS - 1 and np.abs(target[start]).max() < .01:  # plays 1 at any frequency: take its neighbours'
+    if 0 < start < len(target) - 1 and np.abs(target[start]).max() < .01:  # plays 1 at any frequency: take its neighbours'
         x = (xs[start - 1] + xs[start + 1]) / 2
         xs[start] = np.r_[x[0], x[1], x[1], 0., 0.]
     return [values(x) for x in xs]
@@ -75,11 +75,14 @@ def main():
         rows = [defaults] + [[i / (POINTS - 1) if j == k else d for j, d in enumerate(defaults)] for k in range(len(knobs)) for i in range(POINTS)]
         with tempfile.TemporaryDirectory(dir=out) as work:
             db = render(bench, sheet, [label[k['name']] for k in knobs], rows, Path(work))
-        sections = []
+        # The defaults' own response takes a section where the last layer has room, else rides on the first knob's.
+        fold = len(knobs) % SECTIONS == 0
+        sections = [] if fold else [table(db[:1], 0) * 2]
         for k, knob in enumerate(knobs):
-            target = db[1 + k * POINTS:1 + (k + 1) * POINTS] - (0 if k == 0 else db[0])
-            points = table(target, round(knob['default'] * (POINTS - 1)))
-            sections.append({'type': 'peak', 'b0': 1., 'table_knob': k, 'table': [[float(v) for v in p] for p in points]})
+            target = db[1 + k * POINTS:1 + (k + 1) * POINTS] - (0 if fold and k == 0 else db[0])
+            sections.append(table(target, round(knob['default'] * (POINTS - 1))))
+        sections = [{'type': 'peak', 'b0': 1., 'table_knob': k if fold else max(k - 1, 0), 'table': [[float(v) for v in p] for p in points]}
+                    for k, points in enumerate(sections)]
         layers = [{'layer_mode': 'biquad', 'biquad_enabled': True, 'fir_enabled': False, 'clip_enabled': False, 'branch_gain': [1.],
                    'branch_bias': [0.], 'fir_taps': [[0.]], 'output_gain': 1., 'biquad_sections': sections[at:at + SECTIONS]}
                   for at in range(0, len(sections), SECTIONS)]
