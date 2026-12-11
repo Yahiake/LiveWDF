@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <span>
 
 namespace wdf {
@@ -87,19 +88,20 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!screenBenefit || photoresistors_.empty())
         screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
-    // Claims are keyed by their devices, so a block of the Preview partition with late couplings is a candidate too.
-    std::vector<std::vector<int>> candidates;
+    // The whole circuit first: its joint solve leans on no partition, whose pruned or late couplings a block inherits.
+    // Then the blocks, keyed by their devices, so a block of the Preview partition with late couplings is one too.
+    std::vector<std::vector<int>> candidates(1, std::vector<int>(rootDevices_.size()));
+    std::iota(candidates[0].begin(), candidates[0].end(), 0);
     for (int b = 0; b < groupCount_; ++b) candidates.push_back(newtonBlocks_[size_t(b)].devices);
-    for (int b = 0; lagRevision_ == linearRebuilds() && b < lagCount_; ++b)
-        if (std::ranges::find(candidates, lagBlocks_[size_t(b)].devices) == candidates.end())
-            candidates.push_back(lagBlocks_[size_t(b)].devices);
-    for (const auto& devices : candidates) {
-        const bool taken = claimJunctionBlock(devices, inputSource, screenBenefit, linearAmps, bufferTransistors);
+    for (int b = 0; lagRevision_ == linearRebuilds() && b < lagCount_; ++b) candidates.push_back(lagBlocks_[size_t(b)].devices);
+    for (size_t c = 0; c < candidates.size() && !wholeJunction(); ++c) {
+        if (std::find(candidates.begin(), candidates.begin() + c, candidates[c]) != candidates.begin() + c) continue;
+        const bool taken = claimJunctionBlock(candidates[c], inputSource, screenBenefit, linearAmps, bufferTransistors);
         if (std::getenv("LIVEWDF_ROUTE_WHY"))
-            std::fprintf(stderr, "junction block of %zu devices: %s%s\n", devices.size(), taken ? "taken" : "declined: ",
-                         taken ? "" : declineReason_);
+            std::fprintf(stderr, "junction %s of %zu devices: %s%s\n", c ? "block" : "circuit", candidates[c].size(),
+                         taken ? "taken" : "declined: ", taken ? "" : declineReason_);
     }
-    return !junctionClaims_.empty() || decline("no block claimed");
+    return !junctionClaims_.empty() || decline("nothing claimed");
 }
 
 bool EngineStep::claimJunctionBlock(std::span<const int> devices, size_t inputSource, bool screenBenefit,
@@ -307,7 +309,6 @@ bool EngineStep::buildLoadedJunctionPlan(Plan& out, std::span<const int> devices
     }
     const int m = static_cast<int>(p.laws.size());
     if (!m) return decline("no junction laws");
-    if (m > 32) return decline("more than 32 junction laws");
     auto independent = [&](int port) { return p.independentRows[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -483,11 +484,15 @@ bool EngineStep::buildLoadedJunctionPlan(Plan& out, std::span<const int> devices
 }
 
 bool EngineStep::solveClaimed(const BlockView& view, int index, int s, bool relaxed) noexcept {
-    const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(index)];
-    const auto claim = std::ranges::find(junctionClaims_, block.devices, [](const auto& c) -> const auto& { return c.plan.devices; });
-    if (claim == junctionClaims_.end() || claim->plan.revision != linearRebuilds() || powerSagEnabled_ || staticMode_)
+    const auto& devices = (*view.blocks)[static_cast<size_t>(index)].devices;
+    const auto claim = std::ranges::find(junctionClaims_, devices, [](const auto& c) -> const auto& { return c.plan.devices; });
+    return claim != junctionClaims_.end() && solveJunction(*claim, &view, index, s, relaxed);
+}
+
+bool EngineStep::solveJunction(JunctionClaim& claim, const BlockView* view, int index, int s, bool relaxed) noexcept {
+    auto& p = claim.plan;
+    if (p.revision != linearRebuilds() || powerSagEnabled_ || staticMode_)
         return false;
-    auto& p = claim->plan;
     const int k = static_cast<int>(p.ports.size()), m = static_cast<int>(p.laws.size());
     if (p.controlRevision != liveControlRevision() && !gatherLoading(p)) {
         if (!engine::updateJunctionLoading(p, p.gathered, p.independentRows)) {
@@ -506,10 +511,12 @@ bool EngineStep::solveClaimed(const BlockView& view, int index, int s, bool rela
     p.cooldown = (1 << (p.misses - 1)) - 1;
     const bool seed = p.seed;
     p.seed = true; // A declined solve must restart from the native solution next sample.
-    // The block's open-circuit voltages with the blocks solved before it folded in.
+    // A block's open-circuit voltages have the blocks solved before it folded in.
+    using solver::RootClosedForms;
     for (int i = 0; i < k; ++i)
-        p.open[i] = relaxed ? solver::RootClosedForms::foldPortAll(view, block, i, p.ports[i], index, Z_.data(), vOc_.data(), ii_.data(), K_)
-                            : solver::RootClosedForms::foldPort(view, block, i, p.ports[i], s, Z_.data(), vOc_.data(), ii_.data(), K_);
+        p.open[i] = !view ? vOc_[p.ports[i]]
+            : relaxed ? RootClosedForms::foldPortAll(*view, (*view->blocks)[index], i, p.ports[i], index, Z_.data(), vOc_.data(), ii_.data(), K_)
+                      : RootClosedForms::foldPort(*view, (*view->blocks)[index], i, p.ports[i], s, Z_.data(), vOc_.data(), ii_.data(), K_);
     // With T = (I + ZJ)^-1 Z, the identity (I + ZJ)^-1 = I - TJ
     // applies the same linear network using only its affine-current rows.
     std::fill(p.affineSources.begin(), p.affineSources.end(), 0.0);
@@ -691,11 +698,11 @@ bool EngineStep::solveClaimed(const BlockView& view, int index, int s, bool rela
         const double demand = pole.sourceGain * (p.v[pole.port+1] - p.v[pole.port+2]) + pole.historyGain * previous;
         const double slew = opAmpMaxDv_[pole.device];
         if (demand < a.railLow() || demand > a.railHigh() || (slew > 0.0 && std::abs(demand - previous) > slew)) {
-            if (claim->railed.laws.empty()) return false;
-            std::swap(claim->plan, claim->railed);
-            claim->plan.seed = true;
-            claim->plan.cooldown = claim->plan.misses = 0;
-            return solveClaimed(view, index, s, relaxed);
+            if (claim.railed.laws.empty()) return false;
+            std::swap(claim.plan, claim.railed);
+            claim.plan.seed = true;
+            claim.plan.cooldown = claim.plan.misses = 0;
+            return solveJunction(claim, view, index, s, relaxed);
         }
         p.i[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
@@ -740,6 +747,12 @@ bool EngineStep::solveClaimed(const BlockView& view, int index, int s, bool rela
     for (int i = 0; i < k; ++i) {
         vv_[p.ports[i]] = p.v[i];
         ii_[p.ports[i]] = p.i[i];
+    }
+    if (!view) {
+        vvPrev2_ = vvPrev_;
+        vvPrev_ = vv_;
+        lastConverged_ = true;
+        lastResidual_ = .001;
     }
     p.seed = false;
     p.accepted = p.q;

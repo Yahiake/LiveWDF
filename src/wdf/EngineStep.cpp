@@ -433,6 +433,7 @@ void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
 
 // The routes over the generic root solve, in the order they are tried; the first that solves takes the sample.
 bool EngineStep::solveRootByRoute(int maxIter, double tol) noexcept {
+    if (plays(route::junction) && wholeJunction() && solveJunction(junctionClaims_[0], nullptr, 0, 0, false)) return true;
     if (plays(route::motion) && tryAffineMotion(tol)) return true;
     if (plays(route::plan) && tryCompiledRoot(maxIter, tol)) return true;
     return plays(route::triode) && tryTriodePreview();
@@ -615,7 +616,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
-    const bool claimed = plays(route::junction) && hasLoadedJunctionPreview();
+    const bool claimed = plays(route::junction) && !wholeJunction() && hasLoadedJunctionPreview();
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);

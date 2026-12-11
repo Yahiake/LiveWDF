@@ -465,6 +465,11 @@ protected:
     std::vector<JunctionClaim> junctionClaims_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool solveClaimed(const BlockView& view, int index, int s, bool relaxed) noexcept override;
+    /// Solve a claim, the whole circuit when `view` is null, else block `index` at position `s` of `view`.
+    bool solveJunction(JunctionClaim& claim, const BlockView* view, int index, int s, bool relaxed) noexcept;
+    bool wholeJunction() const noexcept {
+        return junctionClaims_.size() == 1 && junctionClaims_[0].plan.devices.size() == rootDevices_.size();
+    }
     bool claimJunctionBlock(std::span<const int> devices, size_t inputSource, bool screenBenefit,
                             const std::vector<bool>& linearAmps, std::vector<bool> bufferTransistors);
     bool gatherLoading(LoadedJunctionPlan& plan) const noexcept;
