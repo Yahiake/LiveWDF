@@ -38,6 +38,9 @@
  * A run's instructions times 2.4 (1.8-2.3 measured) plus the delay's, the hall's and the fixed part stay within nine
  * tenths of the 130k. Measured at 32 only. A run holds at most LEAN_OVF_MAX devices of at most LEAN_CTL_ARENA bytes. */
 #define LEAN_CTL_CPI_X10 24u
+/* A mod pedal runs far slower per instruction there: the pedal's handler marks (e9i, e14c) put Small Clone and CE-2 at
+ * 4.5-5.5 cycles an instruction, so a run with one was admitted at about half its cost. */
+#define LEAN_CTL_MOD_CPI_X10 55u
 #define LEAN_CTL_WET_CPI_X100 193u
 #define LEAN_CTL_WINDOW ((130000u * 9u / 10u - 1141u * LEAN_CTL_WET_CPI_X100 / 100u) * GP5_BLOCK / 32u)
 #define LEAN_OVF_MAX 4u

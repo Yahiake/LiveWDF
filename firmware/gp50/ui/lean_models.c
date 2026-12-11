@@ -19,7 +19,7 @@ uint32_t lean_model_ctl_cycles(unsigned model)
     if (model >= lean_model_count) return 0u;
     const lean_model *m = &lean_model_table[model];
     return m->engine == LEAN_ENGINE_DELAY || m->engine == LEAN_ENGINE_HALL ? m->ctl * LEAN_CTL_WET_CPI_X100 / 100u
-                                                                           : m->ctl * LEAN_CTL_CPI_X10 / 10u;
+         : m->ctl * (m->engine == LEAN_ENGINE_MOD ? LEAN_CTL_MOD_CPI_X10 : LEAN_CTL_CPI_X10) / 10u;
 }
 
 /* p with `model` in `slot`: the run (ctl), each slot's share of the bar and the bar */
