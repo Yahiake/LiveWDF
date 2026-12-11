@@ -311,14 +311,6 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
                     for (const auto& [k, v] : vals.objVal)
                         c.values[k] = v.asDouble();
                 }
-                // Released files spell an op-amp's swing as two magnitudes; bounds win when both are set.
-                if (c.values.contains("vRailPos") && c.values.contains("vRailNeg") &&
-                    !c.values.contains("vRailMin") && !c.values.contains("vRailMax")) {
-                    c.values["vRailMax"] = std::max(0.0, c.values["vRailPos"]);
-                    c.values["vRailMin"] = -std::max(0.0, c.values["vRailNeg"]);
-                }
-                c.values.erase("vRailPos");
-                c.values.erase("vRailNeg");
 
                 const auto& props = jc["properties"];
                 if (props.isObject()) {

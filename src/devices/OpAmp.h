@@ -853,28 +853,35 @@ struct OpAmpDevice {
     static constexpr std::array active{0, 1, 2};
     static constexpr bool scalarClosedForm = false;
 
-    // An unset (NaN) rail is the card's; with both unset the swing follows the supply.
+    // NaN is unset. A part gives its rails as signed bounds, or as the two swing
+    // magnitudes older files write; with neither, the swing follows the supply.
     static constexpr double kUnset = std::numeric_limits<double>::quiet_NaN();
     struct Values {
         OpAmpType type = OpAmpType::Generic;
-        double railLow = kUnset, railHigh = kUnset;
+        double railLow = kUnset, railHigh = kUnset, swingPos = kUnset, swingNeg = kUnset;
     };
     static constexpr Param<Values> params[] = {
         {"vRailMin", "Rail low", "V", kUnset, false, &Values::railLow, true},
         {"vRailMax", "Rail high", "V", kUnset, false, &Values::railHigh, true},
+        {"vRailPos", "Swing +", "V", kUnset, false, &Values::swingPos, true},
+        {"vRailNeg", "Swing -", "V", kUnset, false, &Values::swingNeg, true},
     };
     static constexpr const auto& cards = kOpAmpCards;
     static std::optional<Model> card(std::string_view name) { return Model::fromType(opAmpTypeFromString(name)); }
     static Values values(const Model& m) noexcept { return {m.type}; }
     static Model model(const Values& v, bool) {
         auto m = Model::fromType(v.type);
-        if (std::isnan(v.railLow) && std::isnan(v.railHigh))
+        if (!std::isnan(v.railLow) || !std::isnan(v.railHigh)) {
+            const double low = std::isnan(v.railLow) ? m.railLow() : v.railLow;
+            const double high = std::isnan(v.railHigh) ? m.railHigh() : v.railHigh;
+            if (!std::isfinite(low) || !std::isfinite(high) || low > high)
+                throw std::runtime_error("op-amp rail bounds are invalid");
+            m.setVRailBounds(low, high);
+        } else if (!std::isnan(v.swingPos) && !std::isnan(v.swingNeg)) {
+            m.setVRails(v.swingPos, v.swingNeg);
+        } else {
             return m;
-        const double low = std::isnan(v.railLow) ? m.railLow() : v.railLow;
-        const double high = std::isnan(v.railHigh) ? m.railHigh() : v.railHigh;
-        if (!std::isfinite(low) || !std::isfinite(high) || low > high)
-            throw std::runtime_error("op-amp rail bounds are invalid");
-        m.setVRailBounds(low, high);
+        }
         m.followsSupply = false;
         return m;
     }
