@@ -436,7 +436,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     Result result;
     result.outcome = Result::Outcome::notCovered;
     // autolite.parts and device_type: a declared section's type; a whole device by its parts, else by its chain slot
-    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}, {"modulation", Kind::modulation}, {"bucket-brigade", Kind::delay}};
+    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}, {"modulation", Kind::modulation}, {"bucket-brigade", Kind::delay}, {"eq", Kind::eq}};
     std::string type = section.type;
     if (type.empty()) {
         std::map<std::string, int> parts;
@@ -460,7 +460,6 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     }
     static const std::map<std::string, std::string> notAutomatic{
         {"delay", "digital and tape delays have no Lite"},
-        {"eq", "an eq plays a Lite derived from its circuit, there is nothing to prepare"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     if (type == "voice")
         return prepareVoiceLite(document, section, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
