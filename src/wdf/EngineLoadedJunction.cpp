@@ -31,6 +31,8 @@ double sense(const Plan::Term& term, const double* v) {
 }
 
 using detail::dot;
+// A table error a twentieth of the Preview stop, in volts at the port its current moves most.
+constexpr double tableVolts = 1e-6;
 
 } // namespace
 
@@ -66,9 +68,12 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     railedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
-    if ((!nD_ && !onlyBjtRoots) || K_ > LoadedJunctionPlan::maxPorts || hasAdjustedLiveTransfer() || powerSagEnabled_ ||
-        !vcas_.empty() || !otas_.empty() || !dbx200Biases_.empty())
-        return false;
+    if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
+    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
+    if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
+    if (powerSagEnabled_) return decline("power sag enabled");
+    if (!vcas_.empty() || !otas_.empty()) return decline("VCA/OTA present");
+    if (!dbx200Biases_.empty()) return decline("dbx200 bias present");
 
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
@@ -96,6 +101,13 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     std::vector<std::uint8_t> crossed(loadedJunction_.reverseCutoffs.empty() ? 0 : nBjt_);
     if (screenJunctionBenefit(inputSource, crossed))
         return finish({});
+    // Linear buffers that leave the replay off the full solve get their junction laws instead.
+    if (std::ranges::any_of(bufferTransistors, [](bool b) { return b; })) {
+        std::fill(bufferTransistors.begin(), bufferTransistors.end(), false);
+        if (buildLoadedJunctionPlan(linearAmps, bufferTransistors, omitReverse, negativeReverse) &&
+            screenJunctionBenefit(inputSource, crossed))
+            return finish({});
+    }
     // A transistor that comes out of reverse cutoff during the physical
     // sweep needs its full junction law. Retry once, keeping every other guard.
     if (std::ranges::any_of(crossed, [](auto v) { return v != 0; }) &&
@@ -202,7 +214,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
         } else if (d.kind == RootKind::OpAmp) {
             const auto& amp = opAmps_[ci];
-            if (amp.softRails || amp.hasClassABOutput()) return false;
+            if (amp.softRails || amp.hasClassABOutput()) return decline("op-amp with soft rails or class-AB output");
             const double a = std::clamp(opAmpAlpha_[ci], 0.0, 1.0);
             const double g = 1.0 / amp.outputImpedance;
             if (linearAmps[ci]) {
@@ -223,7 +235,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.injection.push_back({r, j, -g});
         } else if (d.kind == RootKind::Jfet) {
             const auto e = comp_.of<JfetDevice>()[ci].model.evaluate(vv_[r + 1], vv_[r]);
-            if (!e.valid) return false;
+            if (!e.valid) return decline("JFET model invalid at operating point");
             const double c = e.id - e.did_ds * vv_[r] - e.did_gs * vv_[r + 1];
             p.laws.emplace_back();
             p.laws.back().sense = {r, -1, 1.0};
@@ -234,11 +246,13 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r + 1, e.did_gs});
             p.constant[r] = c;
         } else {
-            return false;
+            return decline(d.kind == RootKind::Triode ? "triode present" : d.kind == RootKind::Pentode ? "pentode present" :
+                           d.kind == RootKind::Mosfet ? "MOSFET present" : "non-photo controlled resistor present");
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
-    if (!m || m > 32) return false;
+    if (!m) return decline("no junction laws");
+    if (m > 32) return decline("more than 32 junction laws");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -248,7 +262,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         for (const auto& e : p.linear)
             if (independent(e.row)) lu[i * k + e.col] += Z_[i * k + e.row] * e.value;
     }
-    if (!detail::factorLUData(lu.data(), pivot.data(), k)) return false;
+    if (!detail::factorLUData(lu.data(), pivot.data(), k)) return decline("singular network");
     p.openMap.resize(k * k);
     p.voltageMap.resize(k * m);
     p.mutual.resize(m * m);
@@ -268,7 +282,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         }
         detail::solveLUData(lu.data(), pivot.data(), x.data(), k);
         if (!std::all_of(x.begin(), x.end(), [](double v) { return std::isfinite(v); }))
-            return false;
+            return decline("non-finite network response");
         for (int i = 0; i < k; ++i) {
             if (col < k) p.openMap[i * k + col] = x[i];
             else p.voltageMap[i * m + col - k] = x[i];
@@ -295,60 +309,110 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         for (int i = 0; i < k; ++i) x[i] = Z_[i * k + p.affineRows[j]];
         detail::solveLUData(lu.data(), pivot.data(), x.data(), k);
         if (!std::all_of(x.begin(), x.end(), [](double v) { return std::isfinite(v); }))
-            return false;
+            return decline("non-finite network response");
         for (int i = 0; i < k; ++i) p.affineMap[i * affineRows + j] = x[i];
     }
+    double reachable = 2.0;
+    for (const double dc : dcValues_) reachable = std::max(reachable, 2.0 * std::abs(dc) + 2.0);
     for (int j = 0; j < m; ++j) {
         auto& law = p.laws[j];
         law.resistance = -p.mutual[j * m + j];
         if (!(law.resistance >= 0.0)) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
-            return false;
+            return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
+                           law.photo >= 0 ? "negative loaded resistance at photo resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
+                           "negative loaded resistance at JFET");
         }
         p.mutual[j * m + j] = 0.0;
         if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0) continue;
-        // Tabulate in terminal voltage to resolve the knee at every impedance.
-        // Samples outside the proven monotonically invertible interval use
-        // the full root, never a guessed extrapolation of the exponential.
-        for (int s = law.string < 0 ? -1520 : -1500; s <= 1500; ++s) {
-            const double v = s < -1500 ? -std::ldexp(1.0, -s - 1500) : .001 * s;
-            double i = 0.0, g = 0.0;
-            if (law.diode >= 0) {
-                comp_.of<DiodeDevice>()[law.diode].model.eval(v, i, g);
-                if (law.string >= 0) {
-                    double drop;
-                    auto& pair = p.strings[law.string];
-                    i -= pair.tabulate(comp_, -v, drop);
-                    if (s >= -1500) pair.firstDrop.push_back(drop);
-                } else if (law.opposite >= 0) {
-                    double reverse;
-                    comp_.of<DiodeDevice>()[law.opposite].model.eval(-v, reverse, g);
-                    i -= reverse;
-                }
-            } else {
+        // The law in mA at junction voltage v; strings are only proven invertible within ±1.5 V.
+        const bool string = law.string >= 0;
+        const auto current = [&](double v, double& g) {
+            double i = 0.0;
+            g = 0.0;
+            if (law.bjt >= 0) {
                 const auto& b = bjts_[law.bjt];
-                const double vt = law.forward ? b.nfVt : b.nrVt;
-                i = b.Is * std::expm1(std::min(kBJtMaxExpArg, v / vt));
+                const double vt = law.forward ? b.nfVt : b.nrVt, arg = std::min(kBJtMaxExpArg, v / vt);
+                i = b.Is * std::expm1(arg);
+                g = arg < kBJtMaxExpArg ? (i + b.Is) / vt : 0.0;
+            } else if (string) {
+                // The pair has no slope of its own; a 0.1 µV difference stands in for it.
+                const auto pairCurrent = [&](double at) {
+                    double forward, slope, drop;
+                    comp_.of<DiodeDevice>()[law.diode].model.eval(at, forward, slope);
+                    return forward - p.strings[law.string].tabulate(comp_, -at, drop);
+                };
+                i = pairCurrent(v);
+                g = (i - pairCurrent(v - 1e-7)) / 1e-7;
+            } else {
+                comp_.of<DiodeDevice>()[law.diode].model.eval(v, i, g);
+                if (law.opposite >= 0) {
+                    double reverse, slope;
+                    comp_.of<DiodeDevice>()[law.opposite].model.eval(-v, reverse, slope);
+                    i -= reverse;
+                    g += slope;
+                }
             }
-            i *= 1000.0;
-            const double u = v + law.resistance * i;
-            if (!std::isfinite(u) || (!law.drive.empty() && u <= law.drive.back())) return false;
-            law.drive.push_back(u);
-            law.current.push_back(i);
-        }
-    }
-    for (auto& law : p.laws) {
-        if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0) continue;
-        size_t n = 1;
-        constexpr int count = 32769;
-        law.lookup.reserve(count);
-        for (int a = 0; a < count; ++a) {
-            const double x = (a - count / 2) / 512.0;
-            while (n < law.drive.size() - 1 && x > law.drive[n]) ++n;
-            const double f = (x - law.drive[n - 1]) / (law.drive[n] - law.drive[n - 1]);
-            law.lookup.push_back(law.current[n - 1] + f * (law.current[n] - law.current[n - 1]));
-        }
+            return std::pair{1000.0 * i, 1000.0 * g};
+        };
+        const double R = law.resistance;
+        double unused, vLast = 0.0, uLast = 0.0;
+        // Junction currents up to an ampere: none here carries more, and past it the device laws are overflow guards.
+        // A diode (an LED) may need more than 1.5 V for that; strings and transistor exponents stop at 1.5 V.
+        const auto ampere = [&](double v) {
+            if (!(std::abs(current(v, unused).first) > 1000.0)) return v;
+            double inside = 0.0;
+            for (int n = 0; n < 100; ++n) {
+                const double middle = .5 * (inside + v);
+                (std::abs(current(middle, unused).first) > 1000.0 ? v : inside) = middle;
+            }
+            return inside;
+        };
+        const double vLow = ampere(string ? -1.5 : -0x1p20), vHigh = ampere(string || law.bjt >= 0 ? 1.5 : 0x1p20);
+        // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
+        const auto loaded = [&](double u, double& slope) {
+            double g, a = std::max(vLow, std::min(u, 0.0)), b = std::min(vHigh, std::max(u, 0.0));
+            const auto h = [&](double v) { return v + R * current(v, g).first - u; };
+            const double from = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
+                         to = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
+            double fa, fb;
+            if (from < to && (fa = h(from)) <= 0.0 && (fb = h(to)) >= 0.0) a = from, b = to;
+            else fa = h(a), fb = h(b);
+            double v = fa == 0.0 ? a : b;
+            for (int n = 0, side = 0; n < 200 && fa < 0.0 && fb > 0.0; ++n) {
+                v = (a * fb - b * fa) / (fb - fa);
+                const double fv = h(v);
+                if (std::abs(fv) <= 1e-15 * (1.0 + std::abs(u)) || b - a <= 1e-15 * (1.0 + std::abs(v))) break;
+                if (fv < 0.0) { a = v; fa = fv; if (side < 0) fb *= .5; side = -1; }
+                else { b = v; fb = fv; if (side > 0) fa *= .5; side = 1; }
+            }
+            vLast = v;
+            uLast = u;
+            const auto [i, gv] = current(v, g);
+            slope = gv / (1.0 + R * gv);
+            return i;
+        };
+        double reach = 0.0;
+        for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
+        // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
+        const double tolerance = tableVolts / std::max(reach, 1e-9);
+        law.lowest = vLow + R * current(vLow, unused).first;
+        law.highest = vHigh + R * current(vHigh, unused).first;
+        law.window = reachable;
+        law.table.fill(loaded, std::max(-reachable, law.lowest), std::min(reachable, law.highest), tolerance, true);
+        law.below.clear();
+        law.above.clear();
+        for (double from = reachable; from < -law.lowest; from *= 2)
+            law.below.emplace_back().fill(loaded, std::max(-2 * from, law.lowest), -from, tolerance, true);
+        for (double from = reachable; from < law.highest; from *= 2)
+            law.above.emplace_back().fill(loaded, from, std::min(2 * from, law.highest), tolerance, true);
+        if (string)
+            for (int s = -1500; s <= 1500; ++s) {
+                double drop;
+                p.strings[law.string].tabulate(comp_, -.001 * s, drop);
+                p.strings[law.string].firstDrop.push_back(drop);
+            }
     }
     p.open.resize(k);
     p.affineSources.resize(affineRows);
@@ -477,18 +541,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 const double gain = 1.0 / (1.0 + law.resistance);
                 y = std::clamp(x * gain, p.low[i], p.high[i]);
                 slope = (y > p.low[i] && y < p.high[i]) ? gain : 0.0;
-            } else if (x >= -32.0 && x < 32.0 && x >= law.drive.front() && x <= law.drive.back()) {
-                const double index = (x + 32.0) * 512.0;
-                const auto bin = std::min(static_cast<size_t>(index), law.lookup.size() - 2);
-                const double delta = law.lookup[bin + 1] - law.lookup[bin];
-                slope = delta * 512.0;
-                y = law.lookup[bin] + (index - static_cast<double>(bin)) * delta;
             } else {
-                if (x < law.drive.front() || x > law.drive.back()) return false;
-                auto upper = std::lower_bound(law.drive.begin() + 1, law.drive.end(), x);
-                const auto n = static_cast<size_t>(upper - law.drive.begin());
-                slope = (law.current[n] - law.current[n - 1]) / (law.drive[n] - law.drive[n - 1]);
-                y = law.current[n - 1] + slope * (x - law.drive[n - 1]);
+                y = law.at(x, slope);
             }
             p.correction[i] = y - p.q[i];
             error = std::max(error, std::abs(p.correction[i]));
@@ -551,6 +605,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
     }
 
+    for (int i = 0; i < m; ++i)
+        if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
     for (int i = 0; i < k; ++i) {
         vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
         if (!std::isfinite(vt_[i])) return false;

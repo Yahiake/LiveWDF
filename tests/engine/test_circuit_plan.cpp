@@ -1224,11 +1224,12 @@ TEST_CASE("Preview with every route off plays a random catalogue pick like Previ
     const unsigned seed = replay ? unsigned(std::stoul(replay)) : std::random_device{}();
     std::printf("routes seed %u (LIVEWDF_ROUTES_SEED replays it)\n", seed);
     std::mt19937 pick(seed);
-    // Circuits where all-off agrees; the other amps, Big Muff, Guv'nor, TS-808 and DS-1A differ (route-mask-2026-12-11 README).
+    // Circuits where all-off agrees; the other amps, TS-808 and DS-1A differ (route-mask-2026-12-11 README).
     const std::vector<std::vector<const char*>> pools{
         {"amps/Peavey 5150", "amps/Fender Super Reverb AB763", "amps/Hiwatt DR103", "amps/Mesa Boogie Mark IIC+",
          "amps/Fender Deluxe Reverb AB763"},
-        {"pedals_fx/Fuzz Face", "pedals_fx/EHX Small Clone MN3007", "pedals_fx/Dan Armstrong Orange Squeezer"},
+        {"pedals_fx/Fuzz Face", "pedals_fx/EHX Small Clone MN3007", "pedals_fx/Dan Armstrong Orange Squeezer",
+         "pedals_fx/Marshall Guv'nor", "pedals_fx/EHX Big Muff Pi Ram's Head Violet"},
         {"studio/preamps/Neve 1073 Line Preamp EH10023", "studio/eq/Pultec MEQ-5 Mid-Range Equalizer"}};
     for (const auto& pool : pools) {
         const std::string file = std::string("schematics/") + pool[pick() % pool.size()] + ".livewdf";
