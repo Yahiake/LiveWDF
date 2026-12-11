@@ -223,137 +223,19 @@ public:
         }
     }
 
-    /// Residual: F = v - vOc + Z*i
-    static inline void residualInto(
-        const double* LIVEWDF_RESTRICT vData,
-        const double* LIVEWDF_RESTRICT vocData,
-        const double* LIVEWDF_RESTRICT zData,
-        const double* LIVEWDF_RESTRICT iData,
-        double* LIVEWDF_RESTRICT fData,
-        const int* LIVEWDF_RESTRICT cols,
-        int nRed,
-        int K) noexcept
+    /// Residual: F = v - vOc + Z*i over the reduced columns `cols`. `zData` is the full K x K Z,
+    /// or the K x nRed Zred when `reducedZ`.
+    static inline void residualInto(const double* vData, const double* vocData, const double* zData,
+        const double* iData, double* fData, const int* cols, int nRed, int K,
+        bool reducedZ = false) noexcept
     {
-        for (int r = 0; r < K; ++r) {
-            double s = vData[r] - vocData[r];
-            const double* LIVEWDF_RESTRICT zr = zData + r * K;
-            for (int j = 0; j < nRed; ++j) {
-                const int c = cols[j];
-                s += zr[c] * iData[c];
-            }
-            fData[r] = s;
-        }
+        if (reducedZ)
+            residual<true>(vData, vocData, zData, iData, fData, cols, nRed, K);
+        else
+            residual<false>(vData, vocData, zData, iData, fData, cols, nRed, K);
     }
 
-    /// Fixed-size unrolled residual computation using contiguous submatrix Zred of shape (K x N).
-    /// Keeps gathered iRed in vector registers across all K rows.
-    template <int N>
-    static inline void residualIntoFixed(
-        const double* LIVEWDF_RESTRICT vData,
-        const double* LIVEWDF_RESTRICT vocData,
-        const double* LIVEWDF_RESTRICT zRed,
-        const double* LIVEWDF_RESTRICT iData,
-        double* LIVEWDF_RESTRICT fData,
-        const int* LIVEWDF_RESTRICT cols,
-        int K) noexcept
-    {
-        if constexpr (N == 1) {
-            const double i0 = iData[cols[0]];
-            for (int r = 0; r < K; ++r) {
-                fData[r] = (vData[r] - vocData[r]) + zRed[r] * i0;
-            }
-        } else if constexpr (N == 2) {
-            const double i0 = iData[cols[0]];
-            const double i1 = iData[cols[1]];
-            for (int r = 0; r < K; ++r) {
-                const double* LIVEWDF_RESTRICT zr = zRed + r * 2;
-                fData[r] = (vData[r] - vocData[r]) + (zr[0] * i0 + zr[1] * i1);
-            }
-        } else if constexpr (N == 3) {
-            const double i0 = iData[cols[0]];
-            const double i1 = iData[cols[1]];
-            const double i2 = iData[cols[2]];
-            for (int r = 0; r < K; ++r) {
-                const double* LIVEWDF_RESTRICT zr = zRed + r * 3;
-                fData[r] = (vData[r] - vocData[r]) + (zr[0] * i0 + zr[1] * i1 + zr[2] * i2);
-            }
-        } else if constexpr (N == 4) {
-            const double i0 = iData[cols[0]];
-            const double i1 = iData[cols[1]];
-            const double i2 = iData[cols[2]];
-            const double i3 = iData[cols[3]];
-            for (int r = 0; r < K; ++r) {
-                const double* LIVEWDF_RESTRICT zr = zRed + r * 4;
-                fData[r] = (vData[r] - vocData[r]) + (zr[0] * i0 + zr[1] * i1 + zr[2] * i2 + zr[3] * i3);
-            }
-        } else {
-            alignas(32) double iRed[N];
-            for (int j = 0; j < N; ++j)
-                iRed[j] = iData[cols[j]];
-
-            for (int r = 0; r < K; ++r) {
-                double s = vData[r] - vocData[r];
-                const double* LIVEWDF_RESTRICT zr = zRed + r * N;
-                for (int j = 0; j < N; ++j) {
-                    s += zr[j] * iRed[j];
-                }
-                fData[r] = s;
-            }
-        }
-    }
-
-    /// Fast residual using contiguous submatrix Zred of shape (K x nRed).
-    static inline void residualIntoFast(
-        const double* LIVEWDF_RESTRICT vData,
-        const double* LIVEWDF_RESTRICT vocData,
-        const double* LIVEWDF_RESTRICT zRed,
-        const double* LIVEWDF_RESTRICT iData,
-        double* LIVEWDF_RESTRICT fData,
-        const int* LIVEWDF_RESTRICT cols,
-        int nRed,
-        int K) noexcept
-    {
-        switch (nRed) {
-        case 1: return residualIntoFixed<1>(vData, vocData, zRed, iData, fData, cols, K);
-        case 2: return residualIntoFixed<2>(vData, vocData, zRed, iData, fData, cols, K);
-        case 3: return residualIntoFixed<3>(vData, vocData, zRed, iData, fData, cols, K);
-        case 4: return residualIntoFixed<4>(vData, vocData, zRed, iData, fData, cols, K);
-        case 5: return residualIntoFixed<5>(vData, vocData, zRed, iData, fData, cols, K);
-        case 6: return residualIntoFixed<6>(vData, vocData, zRed, iData, fData, cols, K);
-        case 7: return residualIntoFixed<7>(vData, vocData, zRed, iData, fData, cols, K);
-        case 8: return residualIntoFixed<8>(vData, vocData, zRed, iData, fData, cols, K);
-        case 9: return residualIntoFixed<9>(vData, vocData, zRed, iData, fData, cols, K);
-        case 10: return residualIntoFixed<10>(vData, vocData, zRed, iData, fData, cols, K);
-        case 11: return residualIntoFixed<11>(vData, vocData, zRed, iData, fData, cols, K);
-        case 12: return residualIntoFixed<12>(vData, vocData, zRed, iData, fData, cols, K);
-        case 13: return residualIntoFixed<13>(vData, vocData, zRed, iData, fData, cols, K);
-        case 14: return residualIntoFixed<14>(vData, vocData, zRed, iData, fData, cols, K);
-        case 15: return residualIntoFixed<15>(vData, vocData, zRed, iData, fData, cols, K);
-        case 16: return residualIntoFixed<16>(vData, vocData, zRed, iData, fData, cols, K);
-        case 17: return residualIntoFixed<17>(vData, vocData, zRed, iData, fData, cols, K);
-        case 18: return residualIntoFixed<18>(vData, vocData, zRed, iData, fData, cols, K);
-        default:
-            alignas(32) double iRed[32];
-            const int nGather = std::min(nRed, 32);
-            for (int j = 0; j < nGather; ++j)
-                iRed[j] = iData[cols[j]];
-
-            for (int r = 0; r < K; ++r) {
-                double s = vData[r] - vocData[r];
-                const double* LIVEWDF_RESTRICT zr = zRed + r * nRed;
-                for (int j = 0; j < nGather; ++j) {
-                    s += zr[j] * iRed[j];
-                }
-                for (int j = nGather; j < nRed; ++j) {
-                    s += zr[j] * iData[cols[j]];
-                }
-                fData[r] = s;
-            }
-            return;
-        }
-    }
-
-    /// Jacobian: A = I + Z*J
+    /// Jacobian: A = I + Z*J, through the same device blocks of J as RootJacobian::reducedAssemble.
     static inline void jacobianInto(
         const double* zData,
         const double* jData,
@@ -369,51 +251,10 @@ public:
                 ar[c] = (r == c) ? 1.0 : 0.0;
             for (size_t di = 0; di < devCount; ++di) {
                 const auto& dev = devices[di];
-                switch (dev.kind) {
-                case DeviceKind::Triode: {
-                    const int o = dev.portBase;
-                    ar[o] += zr[o] * jData[o * K + o];
-                    ar[o + 2] += zr[o] * jData[o * K + o + 2];
-                    if (dev.numActiveRows == 2)
-                        ar[o + 2] += zr[o + 2] * jData[(o + 2) * K + o + 2];
-                    ar[o + 1] += zr[o + 1] * jData[(o + 1) * K + o + 1];
-                    break;
-                }
-                case DeviceKind::Diode:
-                case DeviceKind::ControlledRes: {
-                    const int e = dev.portBase;
-                    ar[e] += zr[e] * jData[e * K + e];
-                    break;
-                }
-                case DeviceKind::Pentode: {
-                    const int o = dev.portBase;
-                    ar[o]     += zr[o] * jData[o * K + o]     + zr[o + 1] * jData[(o + 1) * K + o]     + zr[o + 2] * jData[(o + 2) * K + o];
-                    ar[o + 1] += zr[o] * jData[o * K + o + 1] + zr[o + 1] * jData[(o + 1) * K + o + 1] + zr[o + 2] * jData[(o + 2) * K + o + 1];
-                    ar[o + 2] += zr[o] * jData[o * K + o + 2] + zr[o + 1] * jData[(o + 1) * K + o + 2] + zr[o + 2] * jData[(o + 2) * K + o + 2];
-                    break;
-                }
-                case DeviceKind::Jfet:
-                case DeviceKind::Mosfet: {
-                    const int o = dev.portBase;
-                    ar[o] += zr[o] * jData[o * K + o];
-                    ar[o + 1] += zr[o] * jData[o * K + o + 1];
-                    break;
-                }
-                case DeviceKind::Bjt: {
-                    // CE and BE both return through the emitter. The residual
-                    // only multiplies these two independent current columns.
-                    const int o = dev.portBase;
-                    for (int c = o; c < o + 2; ++c)
-                        ar[c] += zr[o] * jData[o * K + c] + zr[o + 1] * jData[(o + 1) * K + c];
-                    break;
-                }
-                case DeviceKind::OpAmp: {
-                    const int o = dev.portBase;
-                    for (int q = 0; q < 3; ++q)
-                        for (int c = 0; c < 3; ++c)
-                            ar[o + c] += zr[o + q] * jData[(o + q) * K + (o + c)];
-                    break;
-                }
+                for (int k = 0; k < dev.numActiveRows; ++k) {
+                    const int p = activePort(dev, k);
+                    for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
+                        ar[q] += zr[p] * jData[p * K + q];
                 }
             }
         }
@@ -494,6 +335,22 @@ public:
             }
         }
         return hits;
+    }
+
+private:
+    template <bool ReducedZ>
+    static inline void residual(const double* LIVEWDF_RESTRICT vData,
+        const double* LIVEWDF_RESTRICT vocData, const double* LIVEWDF_RESTRICT zData,
+        const double* LIVEWDF_RESTRICT iData, double* LIVEWDF_RESTRICT fData,
+        const int* LIVEWDF_RESTRICT cols, int nRed, int K) noexcept
+    {
+        for (int r = 0; r < K; ++r) {
+            const double* LIVEWDF_RESTRICT zr = zData + r * (ReducedZ ? nRed : K);
+            double s = vData[r] - vocData[r];
+            for (int j = 0; j < nRed; ++j)
+                s += zr[ReducedZ ? j : cols[j]] * iData[cols[j]];
+            fData[r] = s;
+        }
     }
 };
 
