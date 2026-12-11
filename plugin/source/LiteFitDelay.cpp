@@ -110,7 +110,7 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     }
     const size_t n = knobs.size(), trained = bursts + 1;
     const auto input = [&](size_t i) { return i < bursts ? noise.data() : take.data() + static_cast<size_t>(static_cast<double>(i - bursts + 2) / 10 * static_cast<double>(take.size() - length)); };
-    const auto from = [&](size_t i) { return static_cast<size_t>(i < bursts ? burstAt + burst + 600 : leadIn); };
+    const auto from = [&](size_t i) { return i < bursts ? 0 : static_cast<size_t>(leadIn); };
 
     // Full at every case and the cut's clock with it; on silence Full's clock net at the three Delay settings and each chip's input
     auto cut = full;
@@ -181,18 +181,15 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
         return p.serialize();
     };
 
-    // the loss per case: mean squared dB of the spectra after the lead-in or the dry burst, so their floors sit under the repeats, plus
-    // of each repeat's level on a delay's bursts, down to 60 dB under the first repeat (Full plays a 10 ms burst's first repeat
-    // some 45 dB under the burst)
+    // the loss per case: mean squared dB of the spectra after the lead-in, plus of each repeat's level on a delay's bursts
     std::vector<Floors> floors(n);
     std::vector<std::vector<float>> targetDb(n);
     std::vector<std::vector<double>> fullRepeats(n);
     std::vector<int> lags(n);
     for (size_t i = 0; i < n; ++i) {
         targetDb[i] = spectra(target.data() + i * length + from(i), static_cast<int>(length - from(i)), floors[i], true);
-        if (!loopKnob.empty() && i < bursts && (lags[i] = echo(noise.data(), target.data() + i * length)))
-            if (const auto e = repeats(target.data() + i * length, lags[i]); e.size() > 1)
-                fullRepeats[i] = e;
+        if (!loopKnob.empty() && i < bursts)
+            lags[i] = echo(noise.data(), target.data() + i * length), fullRepeats[i] = repeats(target.data() + i * length, lags[i]);
     }
     const wdf::Circuit circuit = full.toCircuit();
     const double fullScale = document.outputFullScaleVolts();
@@ -213,7 +210,7 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             double loss = spectralLoss(targetDb[i], y.data() + from(i), static_cast<int>(length - from(i)), floors[i]);
             const auto e = fullRepeats[i].empty() ? std::vector<double>() : repeats(y.data(), lags[i]);
             for (size_t k = 0; k < e.size(); ++k)
-                loss += std::pow(10 * std::log10((e[k] + 1e-6 * fullRepeats[i][1]) / (fullRepeats[i][k] + 1e-6 * fullRepeats[i][1])), 2) / static_cast<double>(e.size());
+                loss += std::pow(10 * std::log10((e[k] + 1e-6 * fullRepeats[i][0]) / (fullRepeats[i][k] + 1e-6 * fullRepeats[i][0])), 2) / static_cast<double>(e.size());
             return std::isfinite(loss) ? loss / static_cast<double>(end - first) : 1e30;
         });
     };
