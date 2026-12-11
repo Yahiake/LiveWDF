@@ -488,11 +488,10 @@ protected:
     LoadedJunctionPlan loadedJunction_, railedJunction_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
-    bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
-                                 bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});
+    bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, bool omitReverse, bool& negativeReverse,
+                                 std::span<const std::uint8_t> retained = {});
     bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});
-    void screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
-                               std::vector<bool>& bufferTransistors) const;
+    void screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps) const;
 
     bool factorAffineRoot(AffineRootPlan&, AffineRootScratch&) const noexcept;
     bool buildAffineRoot(AffineRootPlan& result) const;

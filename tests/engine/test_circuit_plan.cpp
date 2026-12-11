@@ -788,15 +788,14 @@ struct ReversePlanProbe : wdf::Engine {
         return crossed;
     }
     bool retryWithFullReverse(size_t input, std::span<const std::uint8_t> crossed) {
-        std::vector<bool> linearAmps(nOpAmp_), buffers(nBjt_);
-        screenJunctionDevices(input, linearAmps, buffers);
+        std::vector<bool> linearAmps(nOpAmp_);
+        screenJunctionDevices(input, linearAmps);
         bool negativeReverse = false;
-        return buildLoadedJunctionPlan(linearAmps, buffers, true, negativeReverse, crossed);
+        return buildLoadedJunctionPlan(linearAmps, true, negativeReverse, crossed);
     }
     bool prepareGuardedVariant() {
         bool negativeReverse = false;
-        return buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false),
-                                       std::vector<bool>(nBjt_, false), true, negativeReverse);
+        return buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), true, negativeReverse);
     }
 };
 }

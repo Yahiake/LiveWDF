@@ -32,6 +32,27 @@ double sense(const Plan::Term& term, const double* v) {
 
 using detail::dot;
 
+// The law a diode or BJT junction table was sampled from, in mA: current and slope at junction voltage v.
+void junctionLaw(const Plan::Law& law, const Compiled& circuit, const std::vector<BjtModel>& bjts,
+                 double v, double& i, double& g) {
+    if (law.bjt >= 0) {
+        const auto& b = bjts[law.bjt];
+        const double vt = law.forward ? b.nfVt : b.nrVt, arg = std::min(kBJtMaxExpArg, v / vt);
+        i = b.Is * std::expm1(arg);
+        g = arg < kBJtMaxExpArg ? (i + b.Is) / vt : 0.0;
+    } else {
+        circuit.of<DiodeDevice>()[law.diode].model.eval(v, i, g);
+        if (law.opposite >= 0) {
+            double reverse, slope;
+            circuit.of<DiodeDevice>()[law.opposite].model.eval(-v, reverse, slope);
+            i -= reverse;
+            g += slope;
+        }
+    }
+    i *= 1000.0;
+    g *= 1000.0;
+}
+
 } // namespace
 
 bool EngineStep::hasLoadedJunctionPreview() const noexcept {
@@ -70,23 +91,23 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
         !vcas_.empty() || !otas_.empty() || !dbx200Biases_.empty())
         return false;
 
-    std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
+    std::vector<bool> linearAmps(nOpAmp_);
     if (!fullJunctions)
-        screenJunctionDevices(inputSource, linearAmps, bufferTransistors);
+        screenJunctionDevices(inputSource, linearAmps);
     bool negativeReverse = false, omitReverse = false;
     // A linear-pole op-amp that rails during play swaps to a plan that clamps it, built here off the audio thread.
     const auto finish = [&](std::span<const std::uint8_t> retained) {
         if (loadedJunction_.linearPoles.empty()) return true;
         auto primary = std::move(loadedJunction_);
         bool unused = false;
-        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), bufferTransistors, omitReverse, unused, retained))
+        if (buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false), omitReverse, unused, retained))
             railedJunction_ = std::move(loadedJunction_);
         loadedJunction_ = std::move(primary);
         return true;
     };
-    if (!buildLoadedJunctionPlan(linearAmps, bufferTransistors, false, negativeReverse)) {
+    if (!buildLoadedJunctionPlan(linearAmps, false, negativeReverse)) {
         omitReverse = true;
-        if (!negativeReverse || !buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse))
+        if (!negativeReverse || !buildLoadedJunctionPlan(linearAmps, true, negativeReverse))
             return false;
     }
     if (!screenBenefit || fullJunctions) {
@@ -99,7 +120,7 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     // A transistor that comes out of reverse cutoff during the physical
     // sweep needs its full junction law. Retry once, keeping every other guard.
     if (std::ranges::any_of(crossed, [](auto v) { return v != 0; }) &&
-        buildLoadedJunctionPlan(linearAmps, bufferTransistors, true, negativeReverse, crossed) &&
+        buildLoadedJunctionPlan(linearAmps, true, negativeReverse, crossed) &&
         screenJunctionBenefit(inputSource)) {
         omitReverse = true;
         return finish(crossed);
@@ -108,9 +129,8 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     return false;
 }
 
-bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
-                                         const std::vector<bool>& bufferTransistors,
-                                         bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained) {
+bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, bool omitReverse, bool& negativeReverse,
+                                         std::span<const std::uint8_t> retained) {
     Plan p;
     p.impedance = Z_;
     p.constant.assign(K_, 0.0);
@@ -157,19 +177,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
-            if (bufferTransistors[ci]) {
-                const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
-                p.buffers.push_back({ci, r, sign * vv_[r + 1]});
-                const double gds[] = {a.diC_dVce, a.diB_dVce, -a.diC_dVce - a.diB_dVce};
-                const double gm[] = {a.diC_dVbe, a.diB_dVbe, -a.diC_dVbe - a.diB_dVbe};
-                const double currents[] = {a.iC, a.iB, a.iE};
-                for (int v = 0; v < 3; ++v) {
-                    p.linear.push_back({r + v, r, gds[v]});
-                    p.linear.push_back({r + v, r + 1, gm[v]});
-                    p.constant[r + v] = currents[v] - gds[v] * vv_[r] - gm[v] * vv_[r+1];
-                }
-                continue;
-            }
             // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
             // card's ratios at the operating point: the bias is the card's, only signal can differ.
             const auto [transport, leak] = b.plainRatios(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r]));
@@ -356,7 +363,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     p.packAffineColumns(k);
     p.drive.resize(m); p.q.resize(m); p.accepted.resize(m); p.raw.resize(m); p.correction.resize(m);
     p.matrix.resize(m * m); p.pivots.resize(m); p.low.resize(m); p.high.resize(m); p.step.resize(m); p.active.resize(m);
-    p.slope.resize(m); p.reducedCurrent.resize(K_);
+    p.slope.resize(m);
     p.revision = linearRebuilds();
     p.controlRevision = liveControlRevision();
     loadedJunction_ = std::move(p);
@@ -490,11 +497,23 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 slope = (law.current[n] - law.current[n - 1]) / (law.drive[n] - law.drive[n - 1]);
                 y = law.current[n - 1] + slope * (x - law.drive[n - 1]);
             }
+            if (law.bjt >= 0 || (law.diode >= 0 && law.string < 0)) {
+                // The table only seeds the junction voltage; Newton on the device law itself lands on the loaded root.
+                double v = x - law.resistance * y;
+                for (int n = 0; n < 2; ++n) {
+                    junctionLaw(law, comp_, bjts_, v, y, slope);
+                    const double dv = (x - v - law.resistance * y) / (1.0 + law.resistance * slope);
+                    v += dv;
+                    y += slope * dv;
+                }
+                slope /= 1.0 + law.resistance * slope;
+            }
             p.correction[i] = y - p.q[i];
             error = std::max(error, std::abs(p.correction[i]));
             p.slope[i] = slope;
         }
-        if (error <= 1e-7) break;
+        // In mA, so that high-impedance ports still land inside the 20 uV acceptance below.
+        if (error <= 1e-9) break;
         if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraBjtCorrections || error >= 0.8 * previousError)
                 return false;
@@ -555,8 +574,6 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
         if (!std::isfinite(vt_[i])) return false;
     }
-    iv_ = p.constant;
-    for (const auto& e : p.linear) iv_[e.row] += e.value * vt_[e.col];
     for (const auto& pole : p.linearPoles) {
         const auto& a = opAmps_[pole.device];
         if (a.softRails) return false;
@@ -570,58 +587,28 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             loadedJunction_.cooldown = loadedJunction_.misses = 0;
             return tryLoadedJunctionRoot();
         }
-        iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }
     for (const auto& guard : p.reverseCutoffs) {
         const auto& b = bjts_[guard.device];
         const double vbc = (b.pnp ? -1.0 : 1.0) * (vt_[guard.port + 1] - vt_[guard.port]);
         if (!(vbc <= guard.maxVbc)) return false;
     }
-    for (const auto& buffer : p.buffers) {
-        const auto& b = bjts_[buffer.device];
-        const double sign = b.pnp ? -1.0 : 1.0;
-        const double vbe = sign * vt_[buffer.port + 1];
-        if (std::abs(vbe - buffer.vbe) > .012 || vbe - sign * vt_[buffer.port] > .15)
-            return false;
-    }
-    for (const auto& e : p.injection) iv_[e.row] += e.value * p.q[e.col];
     for (const auto& law : p.laws) {
-        if (law.string >= 0) {
-            const auto& pair = p.strings[law.string];
-            const double v = vt_[law.sense.port];
-            if (v < -1.5 || v > 1.5) return false;
-            const double position = (v + 1.5)*1000.0;
-            const auto j = std::min(static_cast<size_t>(position), pair.firstDrop.size()-2);
-            const double first = pair.firstDrop[j] + (position-static_cast<double>(j))*(pair.firstDrop[j+1]-pair.firstDrop[j]);
-            const double second = -v - first;
-            double current, derivative;
-            comp_.of<DiodeDevice>()[pair.first].model.eval(first, current, derivative);
-            const double total = current + pair.firstShunt*first;
-            iv_[pair.firstPort] = current;
-            iv_[pair.secondPort] = total - pair.secondShunt*second;
-            iv_[law.sense.port] += total;
-            vt_[pair.firstPort] = first;
-            vt_[pair.secondPort] = second;
-            continue;
-        }
-        if (law.opposite < 0) continue;
-        double reverse, conductance;
-        comp_.of<DiodeDevice>()[law.opposite].model.eval(-vt_[law.sense.port], reverse, conductance);
-        iv_[law.oppositePort] = reverse;
-        iv_[law.sense.port] += reverse;
+        if (law.string < 0) continue;
+        const auto& pair = p.strings[law.string];
+        const double v = vt_[law.sense.port];
+        if (v < -1.5 || v > 1.5) return false;
+        const double position = (v + 1.5)*1000.0;
+        const auto j = std::min(static_cast<size_t>(position), pair.firstDrop.size()-2);
+        vt_[pair.firstPort] = pair.firstDrop[j] + (position-static_cast<double>(j))*(pair.firstDrop[j+1]-pair.firstDrop[j]);
+        vt_[pair.secondPort] = -v - vt_[pair.firstPort];
     }
-    // The diagnostic is in port volts. The table interpolates intervals of
-    // 1 mV and the FET guard bounds its loaded tangent error at 1 mV.
-    if (p.fullJunctions || changed || hasAdjustedLiveTransfer()) {
-        std::fill(p.reducedCurrent.begin(), p.reducedCurrent.end(), 0.0);
-        for (const int col : rootLayout_.redCol) p.reducedCurrent[col] = iv_[col];
-        for (int row = 0; row < k; ++row) {
-            const double residual = vt_[row] - vOc_[row] + dot(&Z_[row * k], p.reducedCurrent.data(), k);
-            if (!std::isfinite(residual) || std::abs(residual) > .001)
-                return false;
-        }
-    }
-    commitCompiledRoot(.001);
+    // Accept only what the generic solve accepts: the device laws' own currents at these voltages, within the Preview stop.
+    for (const auto& dev : rootDevices_) currentsForDevice(dev, vt_.data(), iv_.data(), nullptr);
+    residualInto(vt_, vOc_, Z_, iv_, F_);
+    const double residual = solver::RootNewton::maxAbs(F_, k);
+    if (!(residual <= kPreviewTolerance)) return false;
+    commitCompiledRoot(residual);
     p.seed = false;
     p.accepted = p.q;
     p.misses = p.cooldown = 0;

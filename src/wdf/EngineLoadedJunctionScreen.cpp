@@ -4,12 +4,10 @@
 
 namespace wdf {
 
-// This probe nominates op-amps on their linear branch and transistors whose
-// base-emitter voltage barely moves. The same conditions are checked again
-// on each actual sample, including signals absent from the probe.
-void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
-                                       std::vector<bool>& buffers) const {
-    if (linearAmps.empty() && buffers.empty()) return;
+// This probe nominates op-amps on their linear branch. The same condition is
+// checked again on each actual sample, including signals absent from the probe.
+void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps) const {
+    if (linearAmps.empty()) return;
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
         if (candidate == dcValues_.end()) return;
@@ -18,7 +16,6 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
     Engine probe(circuit_, fs_);
     if (probe.Z_ != Z_) return;
     std::fill(linearAmps.begin(), linearAmps.end(), true);
-    std::fill(buffers.begin(), buffers.end(), true);
     auto source = dcValues_;
     // The second pass is hot enough to rail an op-amp that hard playing drives into its rails; one that rails keeps its clamped law.
     // It only demotes op-amps: a probe that fails to converge there ends the pass and keeps the plan the first pass chose.
@@ -31,24 +28,15 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
         source[inputSource] = dcValues_[inputSource] + (hot ? hotDrive : 1.0)*1.2*pulse;
         probe.step(source, 60, 1e-7);
         if (!probe.lastConverged() || probe.lastStateRejected()) {
-            if (hot) return;
-            std::fill(linearAmps.begin(), linearAmps.end(), false);
-            std::fill(buffers.begin(), buffers.end(), false);
+            if (!hot) std::fill(linearAmps.begin(), linearAmps.end(), false);
             return;
         }
         for (const auto& d : rootLayout_.devices) {
-            const int r = d.portBase, ci = d.compIndex;
-            if (d.kind == RootKind::OpAmp) {
-                const auto& a = opAmps_[ci];
-                const double v = probe.opAmpVp_[ci];
-                if (v < a.railLow() + .05 || v > a.railHigh() - .05)
-                    linearAmps[ci] = false;
-            } else if (d.kind == RootKind::Bjt && !hot) {
-                const double sign = bjts_[ci].pnp ? -1.0 : 1.0;
-                const double vbe = sign * probe.vv_[r + 1];
-                if (std::abs(vbe - sign * vv_[r + 1]) > .010 || vbe - sign * probe.vv_[r] > .10)
-                    buffers[ci] = false;
-            }
+            if (d.kind != RootKind::OpAmp) continue;
+            const auto& a = opAmps_[d.compIndex];
+            const double v = probe.opAmpVp_[d.compIndex];
+            if (v < a.railLow() + .05 || v > a.railHigh() - .05)
+                linearAmps[d.compIndex] = false;
         }
     }
 }

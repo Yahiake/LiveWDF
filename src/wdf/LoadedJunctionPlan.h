@@ -27,10 +27,6 @@ struct LoadedJunctionPlan {
         double sourceGain, historyGain, currentGain;
         int affineRow = -1;
     };
-    struct Buffer {
-        int device, port;
-        double vbe;
-    };
     struct ReverseCutoff {
         int device, port;
         double maxVbc;
@@ -47,7 +43,6 @@ struct LoadedJunctionPlan {
     std::vector<LoadedDiodeString> strings;
     std::vector<FetStamp> fets;
     std::vector<LinearPole> linearPoles;
-    std::vector<Buffer> buffers;
     std::vector<ReverseCutoff> reverseCutoffs;
     // Only affine-current source rows are needed to apply (I + ZJ)^-1.
     // Keep a row-major map for loading updates and packed columns for audio.
@@ -56,7 +51,7 @@ struct LoadedJunctionPlan {
     std::vector<double> affineSources, affineMap, affineColumns;
     std::vector<Entry> linear, injection;
     std::vector<double> constant, offset, openMap, voltageMap, mutual;
-    std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step, reducedCurrent;
+    std::vector<double> open, drive, raw, q, accepted, correction, slope, matrix, low, high, step;
     std::vector<int> pivots, active;
     std::vector<double> impedance;
     int misses = 0, cooldown = 0;
