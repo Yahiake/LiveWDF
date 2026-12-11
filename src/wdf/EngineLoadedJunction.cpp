@@ -355,7 +355,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         double vLast = 0.0, uLast = 0.0;
         // The loaded current at drive u: the root of v + R*i(v) = u, bracketed from the last root since |dv| <= |du|.
         const auto loaded = [&](double u, double& slope) {
-            double g, a = std::max(vMin, std::min(u, 0.0)), b = std::min(1.5, std::max(u, 0.0));
+            double g, a = string ? std::max(vMin, std::min(u, 0.0)) : std::min(u, 0.0), b = std::min(1.5, std::max(u, 0.0));
             const auto h = [&](double v) { return v + R * current(v, g).first - u; };
             const double near = std::max(a, std::min(vLast, vLast + u - uLast) - 1e-12),
                          far = std::min(b, std::max(vLast, vLast + u - uLast) + 1e-12);
@@ -385,7 +385,12 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         if (!(lo < hi)) return false;
         vLast = string ? -1.5 : std::max(vMin, std::min(lo, 0.0));
         uLast = vLast + R * current(vLast, unused).first;
-        law.table.fill(loaded, lo, hi, tableVolts / std::max(reach, 1e-9), true);
+        const double tolerance = tableVolts / std::max(reach, 1e-9);
+        law.table.fill(loaded, lo, hi, tolerance, true);
+        // The table continues on its end tangents; a root past an end is only kept where the law is straight beyond it.
+        const auto straight = [&](double far) { return std::abs(law.table.at(far) - loaded(far, unused)) <= tolerance; };
+        law.lowest = !string && straight(lo - (hi - lo)) ? -HUGE_VAL : lo;
+        law.highest = straight(std::min(hi + (hi - lo), 1.5 + R * current(1.5, unused).first)) ? HUGE_VAL : hi;
         if (string)
             for (int s = -1500; s <= 1500; ++s) {
                 double drop;
@@ -521,7 +526,6 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 y = std::clamp(x * gain, p.low[i], p.high[i]);
                 slope = (y > p.low[i] && y < p.high[i]) ? gain : 0.0;
             } else {
-                if (!(x >= law.table.lo && x <= law.table.hi())) return false;
                 y = law.table.at(x, slope);
             }
             p.correction[i] = y - p.q[i];
@@ -585,6 +589,8 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         }
     }
 
+    for (int i = 0; i < m; ++i)
+        if (!p.laws[i].table.value.empty() && !(p.raw[i] >= p.laws[i].lowest && p.raw[i] <= p.laws[i].highest)) return false;
     for (int i = 0; i < k; ++i) {
         vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
         if (!std::isfinite(vt_[i])) return false;
