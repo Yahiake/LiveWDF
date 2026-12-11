@@ -155,19 +155,6 @@ std::string valueKeyLabel(const std::string& key) {
     if (const auto label = wdf::paramLabel(key); !label.empty())
         return std::string(label);
 
-    // Pentode Koren parameters.
-    if (key == "mu")             return "Mu";
-    if (key == "ex")             return "Ex";
-    if (key == "kg1")            return "Kg1";
-    if (key == "kg2")            return "Kg2";
-    if (key == "kp")             return "kp";
-    if (key == "kvb")            return "Kvb";
-    if (key == "vg2")            return "Vg2";
-    if (key == "vmax")           return "Vmax";
-    if (key == "count")          return "Count";
-    if (key == "gridis")         return "Grid Is";
-    if (key == "gridvt")         return "Grid Vt";
-
     return key;
 }
 

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-
+#include <optional>
 #include <string>
 
 #include "devices/Triode.h"
@@ -672,15 +672,6 @@ struct Pentode {
     KorenPentode koren = KorenPentode::el34();
     double count = 1.0;
 
-    // Metadata fields for document round-trip
-    double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
-    double kvb2 = 18.0;
-    double vg2 = 470.0;
-    double rp = 15000.0;
-    double v_max = 500.0;
-    double grid_is = 1e-9;
-    double grid_vt = 0.025;
-
     bool operator==(const Pentode&) const = default;
 
     static Pentode makeReefman(const ReefmanPentode& r) {
@@ -698,7 +689,6 @@ struct Pentode {
         p.useReefman = false;
         p.koren = k;
         p.count = k.count;
-        p.mu = k.mu; p.ex = k.ex; p.kg1 = k.kg1; p.kg2 = k.kg2; p.kp = k.kp; p.kvb = k.kvb;
         return p;
     }
 
@@ -815,7 +805,8 @@ struct Pent {
 };
 
 struct PentodeDevice {
-    static constexpr std::string_view type = "pentode";
+    static constexpr std::string_view type = "pentode", cardKey = "model", defaultCard = "EL34";
+    static constexpr std::array<std::string_view, 4> pins{"plate", "screen", "grid", "cathode"};
     using Model = Pentode;
     using Element = Pent;
     static std::array<PortPins, 3> rootPorts(const Pent& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.s, e.k}}}; }
@@ -825,6 +816,20 @@ struct PentodeDevice {
     static std::array<std::string_view, 4> nodes(const Pent& e) { return {e.p, e.s, e.g, e.k}; }
     static constexpr std::array active{0, 1, 2};
     static constexpr bool scalarClosedForm = false;
+    // A pentode is its card; it has no values a part overrides.
+    using Values = Pentode;
+    static constexpr std::array<Param<Values>, 0> params{};
+    static std::optional<Model> card(std::string_view name) {
+        const Pentode* p = findPentodeByName(std::string(name));
+        return p ? std::optional<Model>(*p) : std::nullopt;
+    }
+    static Values values(const Model& m) { return m; }
+    static Model model(const Values& v, bool) { return v; }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addPentode(pin[0], pin[1], pin[2], pin[3], m, name);
+    }
 };
 
 }  // namespace wdf
