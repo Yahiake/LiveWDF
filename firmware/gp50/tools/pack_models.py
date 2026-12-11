@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Pack the GP-50 lean firmware's models and factory patches into the control app (lean_pack.c).
 
-  pack_models.py OUT_DIR [--costs measured.json]       (rig_emu.py writes it; tools/measured.json is the default)
+  pack_models.py OUT_DIR --opengp5 OPENGP5_TREE [--costs measured.json]   (rig_emu.py writes it; tools/measured.json is the default)
 
 Lites are exported from schematics/power-profiles with the device player's exporter (lite_host export), cabs are
 fitted from plugin/assets/ir/cabinet as a fixed-pole parallel filter of SVF sections (Bank 2008, E23's recommendation),
-each Lite's output gain is set from a render of take-143950 through the float player. Costs are worst emulated slots
+each Lite's output gain is set from a render of take-143950 through the float player, each cab's level and each factory
+patch's level byte from his take 214050 (BS.1770 loudness: cab on = cab off after the curated amps, every patch on one
+target, played on the host build of the DSP's rig, test/rig_emu.py). Costs are worst emulated slots
 per block: the E23 cost table for Lites, the rig's own measurement (rig_emu.py) for the rest and wherever --costs
 has a number. Writes firmware/gp50/opengp5/nds32/lean_pack.c (in git) and lean_pack_data.c (not), OUT_DIR/manifest.json and
 OUT_DIR/blobs/. Fails when a factory patch does not
@@ -18,10 +20,12 @@ from scipy.io import wavfile
 from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import least_squares
 from scipy.special import expit, logit
-from scipy.signal import resample_poly
+from scipy.signal import lfilter, resample_poly, welch
 
 TREE = Path(__file__).resolve().parents[3]
 FS = 44100
+sys.path.insert(0, str(TREE / 'firmware/gp50/test'))
+import rig_emu                                      # noqa: E402  (the host build of the DSP's rig)
 COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
@@ -29,7 +33,8 @@ LITE, CAB, GATE, DELAY, HALL, MOD = range(6)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
 CAB_STEPS = 11                                  # transparency 0, 10 .. 100 %, the DSP goes between them
 CAB_ALLPASS = 1                                 # second-order all-pass sections after the cab for Tightness
-TARGET_DBFS = -20                               # every factory patch's rms on take-143950, by its level
+TAKE = DI.with_name('take-214050.f32')          # his quiet take at its recorded level: cab and patch levels
+TARGET_LUFS = -24                               # every factory patch's loudness on TAKE's first 6 s (stereo), by its level
 CYCLES_PER_KSLOT, BLOCK = 2590, 278464
 PEDAL = set()                                    # measured.json pedal: devices with a mark on the pedal, the only ones packed
 
@@ -218,11 +223,32 @@ def run(*cmd, **kw):
     return subprocess.run(list(map(str, cmd)), check=True, text=True, capture_output=True, **kw).stdout
 
 
-def fit_cab(path):
+def k_weighted(x):
+    """ITU-R BS.1770-4's K-weighting at FS (along axis 0): its shelf and high-pass from their analog prototypes"""
+    k, q, vh = np.tan(np.pi * 1681.974450955533 / FS), 0.7071752369554196, 10 ** (3.999843853973347 / 20)
+    vb, d = vh ** 0.4996667741545416, 1 + k / q + k * k
+    x = lfilter([(vh + vb * k / q + k * k) / d, 2 * (k * k - vh) / d, (vh - vb * k / q + k * k) / d],
+                [1, 2 * (k * k - 1) / d, (1 - k / q + k * k) / d], x, axis=0)
+    k, q = np.tan(np.pi * 38.13547087602444 / FS), 0.5003270373238773
+    d = 1 + k / q + k * k
+    return lfilter([1, -2, 1], [1, 2 * (k * k - 1) / d, (1 - k / q + k * k) / d], x, axis=0)
+
+
+def loudness(x):
+    """BS.1770-4 integrated loudness of x (samples, channels): 400 ms blocks, -70 LUFS and -10 LU gates"""
+    y, n = k_weighted(x), int(0.4 * FS)
+    z = np.array([np.sum(np.mean(y[i:i + n] ** 2, axis=0)) for i in range(0, len(y) - n + 1, n // 4)])
+    z = z[z > 10 ** (-69.309 / 10)]
+    return -0.691 + 10 * np.log10(np.mean(z[z > np.mean(z) / 10]))
+
+
+def fit_cab(path, ref):
     """Bank 2008's fixed-pole parallel filter, fitted exactly as E23's cab_cost.py (least squares on the minimum-phase
     response, log grid), then each section b/a mapped to the trapezoidal SVF the Lite player runs (LiteBiquad<float>::set):
-    its input weights add up into the cab's direct gain. Per step of Tightness (as Transparency's), all-pass sections
-    fitted to the group delay of the share of the excess phase the plugin's CabShape keeps, so it only moves the phase."""
+    its input weights add up into the cab's direct gain. Its level: K-weighted loudness at Level 5 the same as without
+    it on ref, the K-weighted power spectrum of his take through the curated amps. Per step of Tightness (as
+    Transparency's), all-pass sections fitted to the group delay of the share of the excess phase the plugin's CabShape
+    keeps, so it only moves the phase."""
     rate, x = wavfile.read(path)
     x = x.astype(float) if x.ndim == 1 else x[:, 0].astype(float)
     if rate != FS:
@@ -252,11 +278,12 @@ def fit_cab(path):
         svf.append((g, d0, (d0 - 1 - g * g) / g))
     poles = b''.join(struct.pack('<3f', 1 / (1 + g * (g + k)), g / (1 + g * (g + k)), g * g / (1 + g * (g + k))) for g, _, k in svf)
     weights = b''
+    level = np.sqrt(ref.sum() / (ref * magnitude ** 2).sum())
     for t in np.linspace(0, 1, CAB_STEPS):                  # transparency: the log magnitude toward flat, minimum phase
         shaped = (1 - t) * log_magnitude
         shaped += 0.5 * np.log(np.sum(band * magnitude ** 2) / np.sum(band * np.exp(2 * shaped)))
         spectrum = minimum_phase_spectrum(shaped, nf)
-        target = spectrum[np.round(w / (2 * np.pi) * nf).astype(int)] / peak
+        target = spectrum[np.round(w / (2 * np.pi) * nf).astype(int)] * level
         # relative error where the cab is 40 dB down: a plain fit leaves a -20 dB floor up to Nyquist that lets the Lites' aliasing through
         weight = np.tile(np.maximum(1, 0.01 * np.abs(target).max() / np.abs(target)), 2)
         coef, *_ = np.linalg.lstsq(m * weight[:, None], np.concatenate([target.real, target.imag]) * weight, rcond=None)
@@ -455,11 +482,32 @@ def c_str(s):
     return '"' + s.replace('"', '') + '"'
 
 
+def patch_levels(opengp5, out, models, patches):
+    """each patch's level byte for TARGET_LUFS, from the patch at level 32 (no limiting) on the host build of the DSP's
+    rig: the control CPU's delay and hall are not in it"""
+    rig_emu.BLOCK = SAMPLES
+    probe, rows = rig_emu.host_probe(opengp5, out), [dict(m, file=m.get('file')) for m in models]
+    x = np.fromfile(out / 'take-44k1.f32', np.float32)
+    x = np.round(x[:len(x) // SAMPLES * SAMPLES] / (1.26 / 0.8706) * 2 ** 31).astype(np.int32)
+    levels, short = [], []
+    for pname, slots, order, _ in patches:
+        ids, on = [s and s[0] for s in slots], [s[2] if s else 0 for s in slots]
+        knobs = [list(s[1]) + [0] * (11 - len(s[1])) if s else [0] * 11 for s in slots]
+        frames = rig_emu.patch_frames(out, rows, ids, knobs, on, order) + [rig_emu.frame(rig_emu.CMD_SET, struct.pack('<HI', 0x306, 32))]
+        level = round(32 * 10 ** ((TARGET_LUFS - loudness(rig_emu.play(probe, frames, rows, ids, knobs, x, move=False, on=on)[1].T)) / 20))
+        short += [f'{pname} {20 * np.log10(level / 255):.1f} dB'] if level > 255 else []
+        levels.append(min(level, 255))
+    if short:
+        print('under the loudness target by (the level byte gives +6 dB at most): ' + ', '.join(short), file=sys.stderr)
+    return levels
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out', type=Path)
+    ap.add_argument('--opengp5', type=Path, required=True, help='the OpenGP5 tree: its DSP headers for the host build of the rig')
     ap.add_argument('--costs', type=Path, default=Path(__file__).with_name('measured.json'),
-                    help='worst slots per model and rms per patch, measured by test/rig_emu.py (default: measured.json here)')
+                    help='worst slots per model, measured by test/rig_emu.py (default: measured.json here)')
     ap.add_argument('--lites', type=Path, action='append', help='a GP-50 Lite collection (blobs/, manifest.json) to take the Lites from instead of exporting the shipped ones; repeat for more, the first holding a Lite wins')
     ap.add_argument('--all', action='store_true', help='every Lite of --lites and every cab IR, not only the curated set')
     ap.add_argument('--block', type=int, help='samples per DSP block (default firmware.json\'s)')
@@ -525,9 +573,17 @@ def main():
     if a.all:
         switch_rows = collapse_switch_lites([m for m in models if m['engine'] == LITE], collection)
         models = switch_rows + [m for m in models if m['engine'] != LITE]
+    take = resample_poly(np.fromfile(TAKE, np.float32)[:48000 * 6], 147, 160).astype(np.float32)
+    take[:len(take) // 64 * 64].tofile(out / 'take-44k1.f32')
+    lite, ref = {m['name']: m for m in models}, 0
+    for amp, power in [(n, w) for n, k, p in LITES if k == 'Amp' for w, _, q in LITES if q + '-preamp' == p]:
+        for m, src, dst in ((lite[amp], 'take-44k1.f32', 'amp.f32'), (lite[power], 'amp.f32', 'ref.f32')):
+            run(host, 'play', out / m['file'], out / src, out / dst, *[f'{v / 255:.6f}' for _, v in m['knobs']])
+        p = welch(k_weighted(np.fromfile(out / 'ref.f32', np.float32)), FS, nperseg=1 << 16)[1]
+        ref = ref + p / p.sum()
     extra = list(csv.DictReader((EXTRA / 'SOURCES.csv').open()))
     for name, ir in [(n, TREE / 'plugin/assets/ir/cabinet' / i) for n, i in cabs] + [(r['name'], EXTRA / r['file']) for r in extra if r['kind'] == 'cab']:
-        data = fit_cab(ir)
+        data = fit_cab(ir, ref)
         (out / 'blobs' / f'{Path(ir).stem}.cab').write_bytes(data)
         models.append(dict(name=name, kind='Cab', engine=CAB, slots=per64(name, CAB_SLOTS), ram=0, data=data,
                            file=f'blobs/{Path(ir).stem}.cab',
@@ -618,18 +674,15 @@ def main():
     c += ['const lean_old_pack lean_old_packs[] = {', *[f'    {{ 0x{o["pack"]}u, {len(o["models"])}u, old_{o["pack"]} }},' for o in old],
           '};', 'const unsigned lean_old_pack_count = sizeof lean_old_packs / sizeof lean_old_packs[0];', '',
           'const lean_patch lean_factory[] = {']
-    levels = []
-    for pname, slots, order, ctl in patches:
+    levels = patch_levels(a.opengp5, out, models, patches)
+    for (pname, slots, order, ctl), level in zip(patches, levels):
         body = []
         for slot in slots:
             if slot is None:
                 body.append('{ LEAN_NO_MODEL, 0, { 0 } }')
             else:
                 body.append('{ %d, %d, { %s } }' % (slot[0], slot[2], ', '.join(map(str, slot[1])) or '0'))
-        rms = measured.get('patch_rms', {}).get(pname)
-        level = 128 if rms is None else min(255, round(128 * 10 ** ((TARGET_DBFS - rms) / 20)))
         c.append(f'    {{ {c_str(pname)}, 0, {level}, 1200, {{ {", ".join(body)} }}, {{ {", ".join(map(str, order))} }}, 0x{ctl:x} }},')
-        levels.append(level)
     c += ['};', 'const unsigned lean_factory_count = sizeof lean_factory / sizeof lean_factory[0];', '',
           f'const float lean_adjust_w[{ADJUST_POINTS}] = {{ {", ".join(f"{v:.9e}f" for v in adjust_w())} }};', '',
           'const lean_playback lean_playback_table[] = {']
