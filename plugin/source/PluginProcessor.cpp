@@ -2951,6 +2951,7 @@ constexpr MergedCircuit mergedCircuits[] = {
     {"amps/Marshall JCM800 2203 - High Input.livewdf", "amps/Marshall JCM800 2203.livewdf", "", keepPosition},
     {"amps/Marshall 1959 Super Lead - Jumped.livewdf", "amps/Marshall 1959 Super Lead.livewdf", "", keepPosition},
     {"amps/Marshall Major 1967 - Jumped.livewdf", "amps/Marshall Major 1967.livewdf", "", keepPosition},
+    {"pedals_fx/Noise Gate (DSP).livewdf", "pedals_fx/NS-2 (DSP).livewdf", "", keepPosition},
 };
 
 juce::String circuitName(const char* file) {

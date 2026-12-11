@@ -109,7 +109,7 @@ inline constexpr Option distortions[] = {
     {"UMI Buzz Tone & Volume Expander", 331},
 };
 /// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
-inline constexpr std::string_view noiseGate = "Noise Gate (DSP)";
+inline constexpr std::string_view noiseGate = "NS-2 (DSP)";
 inline constexpr Option gates[] = {
     {noiseGate, 5}, // estimated from its code, not measured
     {"Boss NS-2 Noise Suppressor", 945, 0, 905},

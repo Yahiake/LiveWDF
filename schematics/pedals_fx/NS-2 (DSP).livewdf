@@ -101,7 +101,7 @@
       "Mode"
     ]
   },
-  "name": "Noise Gate (DSP)",
+  "name": "NS-2 (DSP)",
   "tolerances": {
     "pot": "20% unif"
   },
