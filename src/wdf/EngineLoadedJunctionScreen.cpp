@@ -55,11 +55,11 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
-        if (candidate == dcValues_.end()) return false;
+        if (candidate == dcValues_.end()) return decline("no probe source");
         inputSource = static_cast<size_t>(candidate - dcValues_.begin());
     }
     Engine reference(circuit_, fs_), preview(circuit_, fs_);
-    if (reference.Z_ != Z_ || preview.Z_ != Z_) return false;
+    if (reference.Z_ != Z_ || preview.Z_ != Z_) return decline("screen engines differ in network");
     reference.prepareCircuitPlan();
     reference.useRoutes(route::Mode::preview);
     preview.prepareCircuitPlan();
@@ -133,8 +133,10 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();
     loadedJunction_.controlRevision = liveControlRevision();
-    return valid && preview.loadedJunctionHits() > blocks*frames*3/5 &&
-           (fixedPlanScreen ? fixedPlanScreen == 1 : ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0);
+    if (!valid) return decline("screen: replay differs from generic");
+    if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
+    if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not faster");
+    return true;
 }
 
 } // namespace wdf

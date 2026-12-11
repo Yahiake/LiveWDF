@@ -68,9 +68,12 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     railedJunction_ = {};
     const bool onlyBjtRoots = nBjt_ > 0 && static_cast<size_t>(nBjt_) == rootDevices_.size();
     const bool fullJunctions = screenBenefit && !photoresistors_.empty();
-    if ((!nD_ && !onlyBjtRoots) || K_ > LoadedJunctionPlan::maxPorts || hasAdjustedLiveTransfer() || powerSagEnabled_ ||
-        !vcas_.empty() || !otas_.empty() || !dbx200Biases_.empty())
-        return false;
+    if (!nD_ && !onlyBjtRoots) return decline("no diode and not all BJTs");
+    if (K_ > LoadedJunctionPlan::maxPorts) return decline("more than 128 ports");
+    if (hasAdjustedLiveTransfer()) return decline("adjusted live transfer");
+    if (powerSagEnabled_) return decline("power sag enabled");
+    if (!vcas_.empty() || !otas_.empty()) return decline("VCA/OTA present");
+    if (!dbx200Biases_.empty()) return decline("dbx200 bias present");
 
     std::vector<bool> linearAmps(nOpAmp_), bufferTransistors(nBjt_);
     if (!fullJunctions)
@@ -211,7 +214,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             }
         } else if (d.kind == RootKind::OpAmp) {
             const auto& amp = opAmps_[ci];
-            if (amp.softRails || amp.hasClassABOutput()) return false;
+            if (amp.softRails || amp.hasClassABOutput()) return decline("op-amp with soft rails or class-AB output");
             const double a = std::clamp(opAmpAlpha_[ci], 0.0, 1.0);
             const double g = 1.0 / amp.outputImpedance;
             if (linearAmps[ci]) {
@@ -232,7 +235,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.injection.push_back({r, j, -g});
         } else if (d.kind == RootKind::Jfet) {
             const auto e = comp_.of<JfetDevice>()[ci].model.evaluate(vv_[r + 1], vv_[r]);
-            if (!e.valid) return false;
+            if (!e.valid) return decline("JFET model invalid at operating point");
             const double c = e.id - e.did_ds * vv_[r] - e.did_gs * vv_[r + 1];
             p.laws.emplace_back();
             p.laws.back().sense = {r, -1, 1.0};
@@ -243,11 +246,13 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r + 1, e.did_gs});
             p.constant[r] = c;
         } else {
-            return false;
+            return decline(d.kind == RootKind::Triode ? "triode present" : d.kind == RootKind::Pentode ? "pentode present" :
+                           d.kind == RootKind::Mosfet ? "MOSFET present" : "non-photo controlled resistor present");
         }
     }
     const int k = K_, m = static_cast<int>(p.laws.size());
-    if (!m || m > 32) return false;
+    if (!m) return decline("no junction laws");
+    if (m > 32) return decline("more than 32 junction laws");
     auto independent = [&](int port) { return rootLayout_.redRow[port] >= 0; };
     // M = I + ZJ for the linear currents i = Jv + c + Cq.
     std::vector<double> lu(k * k, 0.0), x(k);
@@ -257,7 +262,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         for (const auto& e : p.linear)
             if (independent(e.row)) lu[i * k + e.col] += Z_[i * k + e.row] * e.value;
     }
-    if (!detail::factorLUData(lu.data(), pivot.data(), k)) return false;
+    if (!detail::factorLUData(lu.data(), pivot.data(), k)) return decline("singular network");
     p.openMap.resize(k * k);
     p.voltageMap.resize(k * m);
     p.mutual.resize(m * m);
@@ -277,7 +282,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         }
         detail::solveLUData(lu.data(), pivot.data(), x.data(), k);
         if (!std::all_of(x.begin(), x.end(), [](double v) { return std::isfinite(v); }))
-            return false;
+            return decline("non-finite network response");
         for (int i = 0; i < k; ++i) {
             if (col < k) p.openMap[i * k + col] = x[i];
             else p.voltageMap[i * m + col - k] = x[i];
@@ -304,7 +309,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         for (int i = 0; i < k; ++i) x[i] = Z_[i * k + p.affineRows[j]];
         detail::solveLUData(lu.data(), pivot.data(), x.data(), k);
         if (!std::all_of(x.begin(), x.end(), [](double v) { return std::isfinite(v); }))
-            return false;
+            return decline("non-finite network response");
         for (int i = 0; i < k; ++i) p.affineMap[i * affineRows + j] = x[i];
     }
     double reachable = 32.0;
@@ -315,7 +320,9 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         if (!(law.resistance >= 0.0)) {
             negativeReverse = !omitReverse && law.bjt >= 0 && !law.forward &&
                               std::isfinite(law.resistance);
-            return false;
+            return decline(law.bjt >= 0 ? "negative loaded resistance at BJT junction" : law.diode >= 0 ? "negative loaded resistance at diode" :
+                           law.photo >= 0 ? "negative loaded resistance at photo resistor" : law.pole >= 0 ? "negative loaded resistance at op-amp" :
+                           "negative loaded resistance at JFET");
         }
         p.mutual[j * m + j] = 0.0;
         if (law.pole >= 0 || law.photo >= 0 || law.fet >= 0) continue;
@@ -382,7 +389,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         const double v0 = std::clamp(sense(law.sense, vv_.data()), vMin, 1.5), x0 = v0 + R * current(v0, unused).first;
         const double lo = std::max(std::min(-reachable, x0 - reachable), vMin + R * iMin),
                      hi = std::min(std::max(reachable, x0 + reachable), 1.5 + R * current(1.5, unused).first);
-        if (!(lo < hi)) return false;
+        if (!(lo < hi)) return decline("empty table range");
         vLast = string ? -1.5 : std::max(vMin, std::min(lo, 0.0));
         uLast = vLast + R * current(vLast, unused).first;
         const double tolerance = tableVolts / std::max(reach, 1e-9);

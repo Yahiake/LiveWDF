@@ -157,8 +157,10 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
-    } else if (routes & route::junction)
-        prepareLoadedJunctionPreview(inputSource);
+    } else if (routes & route::junction) {
+        const bool taken = prepareLoadedJunctionPreview(inputSource);
+        if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "junction: %s%s\n", taken ? "taken" : "declined: ", taken ? "" : declineReason_);
+    }
     if (routes & route::lag)
         prepareSlowLag();
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)

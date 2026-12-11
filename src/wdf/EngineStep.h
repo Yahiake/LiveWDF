@@ -180,6 +180,8 @@ public:
 
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
+    const char* declineReason_ = "";
+    bool decline(const char* reason) noexcept { declineReason_ = reason; return false; }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
