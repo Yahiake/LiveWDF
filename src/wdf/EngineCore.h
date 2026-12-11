@@ -73,10 +73,11 @@ inline long long workCapPerStep() {
 }
 
 /// Routes: recognised circuit shapes, each with its own evaluator, over one generic solve (the joint Newton). A route
-/// is one bit and `forMode` is the table of the routes each mode plays. A route's prepare step recognises its shape at
-/// load; step() runs it only when its bit is set and its shape is prepared, else the generic solve. The mode also sets
-/// the solve policy (stops, near misses, BJT cards), which no route changes. LIVEWDF_ROUTES=<mask> keeps only those
-/// routes; LIVEWDF_ROUTES=off keeps none, so every mode plays the generic solve alone.
+/// is one bit and `forMode` is the table of the routes each mode plays. Adding one: a prepare step that recognises the
+/// shape at load (a structure check, a test replay or both) and leaves a plan only when it matches; a `tryX` that
+/// returns false unless that plan is current and solves the sample; one line in `EngineStep::solveRootByRoute`. The
+/// mode also sets the solve policy (stops, near misses, BJT cards), which no route changes. LIVEWDF_ROUTES=<mask>
+/// keeps only those routes; LIVEWDF_ROUTES=off keeps none, so every mode plays the generic solve alone.
 namespace route {
 enum Route : unsigned {
     closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,
@@ -84,6 +85,7 @@ enum Route : unsigned {
 };
 enum class Mode { accurate, fast, preview, previewLive };
 unsigned forMode(Mode mode);
+const SolvePolicy& policy(Mode mode);
 }
 
 /// Level 1 of the engine: topology and state.
@@ -861,8 +863,6 @@ protected:
             blockV_.assign(K_, 0.0);
             blockVOld_.assign(K_, 0.0);
             blockDv_.assign(K_, 0.0);
-            activeRedCol_.assign(static_cast<size_t>(nRed_), 0);
-        redToActive_.assign(static_cast<size_t>(nRed_), -1);
         blockM_.assign(static_cast<size_t>(nRed_) * nRed_, 0.0);
         blockRhs_.assign(static_cast<size_t>(nRed_), 0.0);
         compileZred();
@@ -1123,16 +1123,13 @@ protected:
     route::Mode mode_ = route::Mode::accurate;
     unsigned routes_ = route::closed | route::packed | route::mixed;
     bool plays(unsigned route) const noexcept { return routes_ & route; }
-    bool previewPolicy() const noexcept { return mode_ >= route::Mode::preview; }
-    bool pentodePreview() const noexcept { return mode_ == route::Mode::previewLive && nPent_ > 0; }
+    SolvePolicy policy_{};
+    bool landsPowerTubes() const noexcept { return policy_.powerTubeStop > 0.0 && nPent_ > 0; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
     std::vector<unsigned char> blockReach_, blockAdj_;
     std::vector<int> blockOf_;
     std::vector<double> blockBase_, blockI_, blockJ_, blockF_, blockV_, blockVOld_, blockDv_;
-    std::vector<int> activeRedCol_;
-    /// Mapping from static redCol index to dynamic active index, -1 if inactive
-    std::vector<int> redToActive_;
     std::vector<double> blockM_, blockRhs_;
     int blockCount_ = 0;
     std::vector<JunctionLimiter> junctionLimiters_;

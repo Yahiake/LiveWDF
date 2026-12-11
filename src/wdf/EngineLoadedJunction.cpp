@@ -364,6 +364,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
 }
 
 bool EngineStep::tryLoadedJunctionRoot() noexcept {
+    if (!hasLoadedJunctionPreview())
+        return false;
     auto& p = loadedJunction_;
     const int k = K_, m = static_cast<int>(p.laws.size());
     const bool changed = p.controlRevision != liveControlRevision() &&

@@ -46,14 +46,6 @@ public:
             });
     }
 
-    /// The same system on the `nAct` ports still active; `redToActive` drops the others (-1).
-    static inline void reducedAssembleActive(const double* zData, const double* jData,
-        const double* fData, const int* colOf, const int* redToActive, int nAct, int K,
-        const RootDevice* devices, size_t devCount, double* M, double* r) noexcept
-    {
-        reducedAssemble(zData, jData, fData, colOf, nAct, K, devices, devCount, M, r, redToActive);
-    }
-
     /// Solve M u = r in place, then expand the Newton step dv = -F - Z*u.
     static inline bool reducedFinish(double* M, double* r, int nN, const double* zData,
         const double* fData, const int* colOf, int K, double* dvData) noexcept

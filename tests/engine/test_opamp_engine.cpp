@@ -256,7 +256,7 @@ TEST_CASE("class-AB negative feedback follows the load line across output limits
         }
 
         wdf::Engine fallback(circuit, kFs), joint(circuit, kFs);
-        joint.setExplicitRoots(false);
+        joint.useRoutes(joint.mode(), joint.routes() & ~wdf::route::closed);
         const auto& fallbackNodes = fallback.step({0.3}, 0);
         const auto& jointNodes = joint.step({0.3}, 0);
         CHECK(fallback.blockFallbackCount() == 1);

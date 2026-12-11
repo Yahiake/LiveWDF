@@ -258,9 +258,10 @@ void EngineStep::resetAffineMotion() noexcept {
 }
 
 bool EngineStep::tryAffineMotion(double tolerance) noexcept {
-    auto& motion = *affineNodes_.motion;
-    if (staticMode_ || !plays(route::closed) || powerSagEnabled_)
+    if (!affineNodes_.motion || affineNodes_.revision != linearRebuilds() || !hasAdjustedLiveTransfer() ||
+        staticMode_ || !plays(route::closed) || powerSagEnabled_)
         return false;
+    auto& motion = *affineNodes_.motion;
     if (motion.cooldown > 0) {
         --motion.cooldown;
         return false;
@@ -397,7 +398,10 @@ bool EngineStep::opAmpsOnLinearBranch(const std::vector<double>& voltage) const 
     return true;
 }
 
-bool EngineStep::tryCompiledRoot(double tolerance) noexcept {
+bool EngineStep::tryCompiledRoot(int maxIter, double tolerance) noexcept {
+    if ((rootFactors_.empty() && affineRoot_.rows.empty()) || !circuitPlanPrepared() || hasAdjustedLiveTransfer() ||
+        maxIter < 4 || !plays(route::closed) || explicitRootsActive_)
+        return false;
     if (nOpAmp_ && (certifiedResistance_ != ctrlResValues_ || !opAmpsOnLinearBranch(vv_)))
         return false;
     if (!affineRoot_.rows.empty() && !powerSagEnabled_) {

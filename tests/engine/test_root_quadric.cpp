@@ -58,9 +58,9 @@ TEST_CASE("closed-form root activates for a quadric triode", "[phase1][root]") {
         // Force the other way: eligibility is a setup decision, not a per-sample
         // one.
         wdf::Engine e(singleTriodeStage(), kFs);
-        REQUIRE(e.setExplicitRoots(false));
+        e.useRoutes(e.mode(), e.routes() & ~wdf::route::closed);
         REQUIRE_FALSE(e.explicitRoots());
-        REQUIRE(e.setExplicitRoots(true));
+        e.useRoutes(e.mode(), e.routes() | wdf::route::closed);
         REQUIRE(e.explicitRoots());
     }
 }
@@ -70,7 +70,7 @@ TEST_CASE("closed-form root reproduces the multiport Newton", "[phase1][root][tr
 
     wdf::Engine closed(singleTriodeStage(), kFs);
     wdf::Engine newton(singleTriodeStage(), kFs);
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
     REQUIRE(closed.explicitRoots());
 
     std::vector<double> nodeC, rootC, nodeN, rootN;
@@ -194,7 +194,8 @@ TEST_CASE("a square-driven cascade keeps the second plate above its cathode", "[
     c.addTri("g2", "p2", "k2", "g2", wdf::k12ax7Quadric());
     for (const bool closedForm : {true, false}) {
         wdf::Engine e(c, kFs);
-        REQUIRE(e.setExplicitRoots(closedForm));
+        e.useRoutes(e.mode(), closedForm ? e.routes() : e.routes() & ~wdf::route::closed);
+        REQUIRE(e.explicitRoots() == closedForm);
         const auto p2 = static_cast<size_t>(e.nodeIndex("p2"));
         const auto k2 = static_cast<size_t>(e.nodeIndex("k2"));
         double lowest = 0.0;

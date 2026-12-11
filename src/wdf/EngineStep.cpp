@@ -3,6 +3,12 @@
 namespace wdf {
 
 bool EngineStep::tryTriodePreview() noexcept {
+    if (nTri_ <= 2 || static_cast<size_t>(nTri_) != rootDevices_.size() || explicitRootsActive_)
+        return false;
+    if (triodePreviewCooldown_ > 0) {
+        --triodePreviewCooldown_;
+        return false;
+    }
     // Fold the other stages into each triode's load line, using the current
     // transfer matrix even while a control is moving. Reuse the exact local
     // plate and grid laws and keep the trial separate from the accepted state.
@@ -46,8 +52,10 @@ bool EngineStep::tryTriodePreview() noexcept {
         }
         if (settled)
             break;
-        if (sweep == maxSweeps)
+        if (sweep == maxSweeps) {
+            triodePreviewCooldown_ = 16;
             return false;
+        }
     }
 
     for (int row = 0; row < K_; ++row) {
@@ -423,28 +431,12 @@ void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
         adjustableTransfer_.correctLoadedNodes(ii_.data(), rootLayout_.nodeCol, nodeData);
 }
 
-// The routes over the generic root solve, in the order they are tried: each needs its bit, its prepared shape, and a
-// solve that passes its own check, and the first that passes takes the sample.
-bool EngineStep::solveRootByRoute(bool adjustedTransfer, int maxIter, double tol) noexcept {
-    if (plays(route::junction) && hasLoadedJunctionPreview() && tryLoadedJunctionRoot())
-        return true;
-    if (adjustedTransfer && plays(route::motion) && affineNodes_.motion && affineNodes_.revision == linearRebuilds() &&
-        tryAffineMotion(tol))
-        return true;
-    if (!adjustedTransfer && plays(route::plan) && circuitPlanRevision_ == linearRebuilds() && maxIter >= 4 &&
-        (!rootFactors_.empty() || !affineRoot_.rows.empty()) && plays(route::closed) && !explicitRootsActive_ &&
-        tryCompiledRoot(tol))
-        return true;
-    if (!plays(route::triode) || explicitRootsActive_ || nTri_ <= 2 || static_cast<size_t>(nTri_) != rootDevices_.size())
-        return false;
-    if (triodePreviewCooldown_ > 0) {
-        --triodePreviewCooldown_;
-        return false;
-    }
-    if (tryTriodePreview())
-        return true;
-    triodePreviewCooldown_ = 16;
-    return false;
+// The routes over the generic root solve, in the order they are tried; the first that solves takes the sample.
+bool EngineStep::solveRootByRoute(int maxIter, double tol) noexcept {
+    if (plays(route::junction) && tryLoadedJunctionRoot()) return true;
+    if (plays(route::motion) && tryAffineMotion(tol)) return true;
+    if (plays(route::plan) && tryCompiledRoot(maxIter, tol)) return true;
+    return plays(route::triode) && tryTriodePreview();
 }
 
 const std::vector<double>& EngineStep::step(const double* sourceValues, std::size_t sourceCount,
@@ -457,8 +449,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         sourceValues = heldSources_.data();
     }
     // Limit the error in the port voltages while evaluating all tube currents.
-    if (pentodePreview())
-        tol = std::max(tol, 3e-3);
+    if (landsPowerTubes())
+        tol = std::max(tol, policy_.powerTubeStop);
 
     newtonIters_ = 0;
     deviceEvals_ = 0;
@@ -594,8 +586,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
-    if (plays(route::affine) && affineNodes_.revision == linearRebuilds() &&
-        tryAffineNodes(sourceValues, sourceCount, tol)) {
+    if (plays(route::affine) && tryAffineNodes(sourceValues, sourceCount, tol)) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
@@ -624,8 +615,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     const bool pipeline = pipelineReady();
-    plainBjtsActive_ = mode_ != route::Mode::accurate && plainBjtsRevision_ == linearRebuilds();
-    const bool routed = !pipeline && !folded && solveRootByRoute(adjustedTransfer, maxIter, tol);
+    plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
+    const bool routed = !pipeline && !folded && solveRootByRoute(maxIter, tol);
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
@@ -700,7 +691,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // samples on the joint Newton reference before trying the partition
     // again; this is bounded and cannot disable the block path forever.
     if (blockFallbacks_ > fallbacksBefore &&
-        (lastBlockSolveFailed_ || mode_ != route::Mode::previewLive || nTri_ == 0 || !allClosedFormBlocks_))
+        (lastBlockSolveFailed_ || !policy_.retryClosedTriodes || nTri_ == 0 || !allClosedFormBlocks_))
         blockFallbackCooldown_ = blockFallbackCooldownLimit_;
     else if (blockFallbackCooldown_ > 0)
         --blockFallbackCooldown_;

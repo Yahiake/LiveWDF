@@ -92,11 +92,10 @@ struct BlockSolveContext {
     long long& mixedAttempts;
     long long& mixedAccepted;
     double modeTol;
-    bool previewMode;
+    const SolvePolicy& policy;
+    bool powerTubes;
     bool reductions = true;
     bool dearJointFallback = false;
-    // Preview takes a block that missed the tolerance but got within kPreviewAccept.
-    bool looseAccept = false;
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
@@ -106,14 +105,6 @@ struct BlockSolveContext {
 };
 
 class RootBlockSolve {
-    // A diode on a loud pick stalls or runs out of steps just above the strict
-    // tolerance; Preview keeps that answer instead of the joint Newton fallback.
-    static constexpr double kPreviewAccept = 1e-4;
-    // Preview lands a block at 10 µV: a third fewer Newton steps on hard picks, still over 100 dB from Accurate.
-    static constexpr double kPreviewLand = 1e-5;
-    // The whole root after every block converged; tighter, since a high-gain stage amplifies what is left.
-    static constexpr double kPreviewVerifyAccept = 3e-5;
-
 public:
     static constexpr int kCostlyJointRootPorts = 30;
     static bool isPushPullPentodeBlock(const NewtonBlock& block,
@@ -242,7 +233,8 @@ public:
 
         const double effTol = std::max(tol, Reduced ? 1e-12 : 1e-9);
         // Under the loose Preview tolerance only a Newton step lands the block, like the joint solve.
-        const double landTol = Reduced ? effTol : ctx.looseAccept ? kPreviewLand : std::max(std::min(tol, ctx.modeTol), 1e-9);
+        const double landTol = Reduced ? effTol : ctx.policy.blockLanding > 0.0 ? ctx.policy.blockLanding :
+                               std::max(std::min(tol, ctx.modeTol), 1e-9);
         bool landing = false;
         // An op-amp carries a one-sample internal state (`opAmpVp`), so the
         // currents committed for the previous sample are not necessarily the
@@ -252,14 +244,14 @@ public:
         // sample's state converged and never advance a slewing or railed
         // stage.
         bool hasOpAmp = Reduced;
-        const bool capCandidate = ctx.previewMode && view.count > 1;
+        const bool capCandidate = ctx.powerTubes && view.count > 1;
         for (int di : devices) {
             if (ctx.rootDevices[di].kind == DeviceKind::OpAmp) {
                 hasOpAmp = true;
                 break;
             }
         }
-        const bool pushPullPreview = capCandidate && isPushPullPentodeBlock(block, ctx);
+        const bool pushPull = capCandidate && isPushPullPentodeBlock(block, ctx);
         if (hasOpAmp && n >= 4 && !relaxed) {
             // In coupled stages the preceding two samples give a useful
             // first iterate. Keep the guess local to the last accepted
@@ -302,10 +294,10 @@ public:
         alignas(16) int piv[64];
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
-            std::min(maxIter, pushPullPreview ? 48 : 24);
+            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : 24);
         for (int it = 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
-                if (it >= (pushPullPreview ? 40 : 24) && fullDescent < 2)
+                if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)
                     break;
             }
             ++ctx.newtonIters;
@@ -699,7 +691,7 @@ public:
         if constexpr (Reduced) {
             return converged || landing; // Caller reconstructs and certifies the original block.
         } else if (!converged && !landing) {
-            if (!ctx.looseAccept || !(maxF < kPreviewAccept))
+            if (!(maxF < ctx.policy.blockNearMiss))
                 return false;
             ctx.looseAccepted = true;
         }
@@ -1250,17 +1242,18 @@ public:
             ctx.lastBlockResidual = RootNewton::maxAbs(ctx.F, ctx.K);
         }
 
-        const double effTol = ctx.looseAccepted ? kPreviewAccept : std::max(tol, 1e-9);
+        const double effTol = ctx.looseAccepted ? ctx.policy.blockNearMiss : std::max(tol, 1e-9);
         const bool dearPushPull = ctx.dearJointFallback &&
             std::ranges::any_of(*view.blocks, [&](const NewtonBlock& block) {
                 return isPushPullPentodeBlock(block, ctx);
             });
-        const bool resweepWorthwhile = ctx.previewMode && view.count > 1 &&
+        const bool resweepWorthwhile = ctx.powerTubes && view.count > 1 &&
             (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
         int repairSweeps = 0;
         if (resweepWorthwhile && !failed && ctx.lastBlockResidual > effTol) {
-            for (int sweep = 0; sweep < 2 && ctx.lastBlockResidual > effTol && !failed && !ctx.spent(); ++sweep) {
+            for (int sweep = 0; sweep < ctx.policy.repairSweeps && ctx.lastBlockResidual > effTol && !failed &&
+                 !ctx.spent(); ++sweep) {
                 bool tried = false;
                 for (int s = 0; s < view.count && !failed; ++s) {
                     const int b = (*view.order)[static_cast<size_t>(s)];
@@ -1307,9 +1300,8 @@ public:
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
-        const bool acceptNearMiss = (repairSweeps > 0 && ctx.previewMode && ctx.dearJointFallback &&
-            ctx.lastBlockResidual <= 3e-2) ||
-            (ctx.looseAccept && ctx.lastBlockResidual <= kPreviewVerifyAccept);
+        const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
+            ctx.lastBlockResidual <= ctx.policy.repairedNearMiss) || ctx.lastBlockResidual <= ctx.policy.rootNearMiss;
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;

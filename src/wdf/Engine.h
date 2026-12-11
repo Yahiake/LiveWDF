@@ -120,14 +120,14 @@ public:
         /// Create the other channel's snapshot from this same base circuit.
         LiveTransferSetup makePeer();
         void build(size_t inputSource, bool prepareAffine, bool prepareLag = false);
-        void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                    double requestedPeak = 1.2, bool allowPad = false,
-                                    const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
+        /// Prepare the routes in `routes` from the DC point; a masked-off route is not prepared.
+        void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
+                           double requestedPeak = 1.2, bool allowPad = false,
+                           const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
         /// Prepare both channels. True means they share a qualification and own separate playback state.
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad);
         bool needsLampRefinement() const noexcept;
-        void prepareExactRoutes(size_t inputSource, int outputNode, unsigned routes);
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);
 
@@ -136,7 +136,8 @@ public:
         const Engine* owner_ = nullptr;
         Circuit circuit_;
         double rate_ = 0.0;
-        bool gridCurrent_ = true, planOnly_ = false, compiledPreview_ = false, exactRoutes_ = false;
+        bool gridCurrent_ = true, planOnly_ = false;
+        unsigned routes_ = 0;
         std::array<unsigned, planLimit> affineMasks_{};
         size_t maskCount_ = 0;
         long long linearRevision_ = 0, controlRevision_ = 0, affineRevision_ = 0;
@@ -151,9 +152,9 @@ public:
     /// original circuit. Build on a worker; installation keeps live DSP state.
     /// planOnly snapshots an unadjusted transfer and installs just its solver plan.
     bool captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly = false) const noexcept;
-    void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
-                                const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
+    void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
+                       double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
+                       const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 

@@ -109,7 +109,8 @@ bool EngineStep::buildAffineNodePreview() {
 
 bool EngineStep::tryAffineNodes(const double* sources, size_t count, double tolerance) noexcept {
     auto& plan = affineNodes_;
-    if (staticMode_ || !plays(route::closed) || powerSagEnabled_ || hasAdjustedLiveTransfer() || count < size_t(nsrc_))
+    if (plan.revision != linearRebuilds() || staticMode_ || !plays(route::closed) || powerSagEnabled_ ||
+        hasAdjustedLiveTransfer() || count < size_t(nsrc_))
         return false;
     auto next = std::copy(capState_.begin(), capState_.end(), plan.inputs.begin() + 1);
     next = std::copy(indState_.begin(), indState_.end(), next);

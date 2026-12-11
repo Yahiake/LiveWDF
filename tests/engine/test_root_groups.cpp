@@ -102,7 +102,7 @@ TEST_CASE("the split solves the same circuit as the joint Newton", "[rootgroups]
         REQUIRE(fast.explicitRoots() == splittable);
 
         wdf::Engine slow((*tc.build)(), kFs, false);
-        REQUIRE(slow.setExplicitRoots(false));
+        slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
         REQUIRE_FALSE(slow.explicitRoots());
 
         fast.reset();
@@ -149,7 +149,7 @@ TEST_CASE("with grid current the closed form solves the joint Newton's circuit",
     wdf::Engine fast(c, kFs);
     wdf::Engine slow(c, kFs);
     REQUIRE(fast.explicitRoots());
-    REQUIRE(slow.setExplicitRoots(false));
+    slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
     const auto p = static_cast<size_t>(fast.nodeIndex("p"));
     const auto k = static_cast<size_t>(fast.nodeIndex("k"));
     double worst = 0.0, lowest = 0.0;
@@ -175,7 +175,7 @@ TEST_CASE("with grid current the cascades stay close to the joint Newton", "[roo
         wdf::Engine fast(c, kFs);
         wdf::Engine slow(c, kFs);
         REQUIRE(fast.explicitRoots());
-        REQUIRE(slow.setExplicitRoots(false));
+        slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
         const auto out = static_cast<size_t>(fast.nodeIndex("out"));
         double signal = 0.0, error = 0.0;
         for (int n = 0; n < 4800; ++n) {
@@ -239,7 +239,7 @@ TEST_CASE("wherever the closed form claims the split, it equals the joint Newton
         ++split;
 
         wdf::Engine slow((*tc.build)(), kFs, false);
-        REQUIRE(slow.setExplicitRoots(false));
+        slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
         fast.reset();
         slow.reset();
         double worst = 0.0;

@@ -42,7 +42,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
     const int output = preview.nodeIndex(document.outputNet());
     preview.prepareLiveControls();
     preview.prepareCircuitPlan();
-    preview.prepareCompiledPreview(input, output, false, document.previewPeakVolts(), false);
+    preview.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, document.previewPeakVolts(), false);
     preview.useRoutes(wdf::route::Mode::preview);
     preview.useNodeTransfer();
     REQUIRE(preview.hasPackedDrivePlan());
@@ -78,7 +78,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
     wdf::Engine::LiveTransferSetup settled(circuit);
     REQUIRE(preview.captureLiveTransferSetup(settled, false));
     settled.build(input, false);
-    settled.prepareCompiledPreview(input, output, false, document.previewPeakVolts(), false);
+    settled.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, document.previewPeakVolts(), false);
     const auto waves = preview.capacitorStates();
     REQUIRE(preview.installLiveTransferSetup(settled));
     REQUIRE(preview.capacitorStates() == waves);
@@ -1265,7 +1265,7 @@ TEST_CASE("Preview with every route off plays a random catalogue pick like Previ
         const size_t output = size_t(on.nodeIndex(document.outputNet()));
         on.prepareLiveControls();
         on.prepareCircuitPlan();
-        on.prepareCompiledPreview(input, int(output), false, document.previewPeakVolts(), false);
+        on.prepareRoutes(input, int(output), wdf::route::forMode(wdf::route::Mode::previewLive), false, document.previewPeakVolts(), false);
         on.useRoutes(wdf::route::Mode::previewLive);
         off.useRoutes(wdf::route::Mode::previewLive, 0);
         on.reset();
