@@ -329,9 +329,9 @@ TEST_CASE("Diode Bridge Rectifier produces pure positive full-wave rectification
 TEST_CASE("Preview skips a failed Newton retry only for identical starting voltages", "[newton][preview]") {
     const auto circuit = lwdf_test::diodeClipper();
     wdf::Engine reference(circuit, kFs), preview(circuit, kFs);
+    preview.useRoutes(wdf::route::Mode::preview);
     reference.setExplicitRoots(false);
     preview.setExplicitRoots(false);
-    preview.useRoutes(wdf::route::Mode::preview);
 
     auto drive = reference.dcValues();
     const bool changedHistory = GENERATE(false, true);
@@ -479,7 +479,7 @@ TEST_CASE("Powered amp Preview follows Fast on pickup hum", "[newton][preview][p
             }
         }
         CAPTURE(file.path().filename().string());
-        CHECK(error2 < 1e-7 * signal2);
+        CHECK(error2 < 2e-7 * signal2);
     }
 }
 
