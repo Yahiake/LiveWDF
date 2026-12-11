@@ -192,7 +192,7 @@ Result run(const lwdf_test::CircuitCase& tc, bool allowExplicit, bool profile) {
     const wdf::Circuit c = (*tc.build)();
     wdf::Engine e(c, kFs, kGridCurrent);
     if (!allowExplicit)
-        e.setExplicitRoots(false);
+        e.useRoutes(e.mode(), e.routes() & ~wdf::route::closed);
     r.explicitActive = e.explicitRoots();
     r.nodes = e.nodeCount();
     r.elements = e.elementCount();
@@ -349,7 +349,7 @@ Result runDocument(const wdf::LiveWDFDocument& doc, double fs, int channels,
     for (int ch = 0; ch < channels; ++ch) {
         auto e = std::make_unique<wdf::Engine>(c, fs, kGridCurrent);
         if (!allowExplicit)
-            e->setExplicitRoots(false);
+            e->useRoutes(e->mode(), e->routes() & ~wdf::route::closed);
         engines.push_back(std::move(e));
     }
 

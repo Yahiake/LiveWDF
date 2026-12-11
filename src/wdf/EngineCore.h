@@ -862,8 +862,6 @@ protected:
             blockV_.assign(K_, 0.0);
             blockVOld_.assign(K_, 0.0);
             blockDv_.assign(K_, 0.0);
-            activeRedCol_.assign(static_cast<size_t>(nRed_), 0);
-        redToActive_.assign(static_cast<size_t>(nRed_), -1);
         blockM_.assign(static_cast<size_t>(nRed_) * nRed_, 0.0);
         blockRhs_.assign(static_cast<size_t>(nRed_), 0.0);
         compileZred();
@@ -1131,9 +1129,6 @@ protected:
     std::vector<unsigned char> blockReach_, blockAdj_;
     std::vector<int> blockOf_;
     std::vector<double> blockBase_, blockI_, blockJ_, blockF_, blockV_, blockVOld_, blockDv_;
-    std::vector<int> activeRedCol_;
-    /// Mapping from static redCol index to dynamic active index, -1 if inactive
-    std::vector<int> redToActive_;
     std::vector<double> blockM_, blockRhs_;
     int blockCount_ = 0;
     std::vector<JunctionLimiter> junctionLimiters_;

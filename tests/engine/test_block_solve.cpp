@@ -88,7 +88,7 @@ void requireBlockParity(const char* label, wdf::Circuit (*build)()) {
     CAPTURE(label);
     REQUIRE(fast.blockRoots());
     REQUIRE(fast.rootBlockCount() >= 3);
-    REQUIRE(slow.setExplicitRoots(false));
+    slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(slow.blockRoots());
 
     fast.reset();
@@ -304,7 +304,7 @@ TEST_CASE("block solver falls back when the static graph is stale",
     CAPTURE(worst, block.lastResidual(), joint.lastResidual());
     REQUIRE(worst < 1e-8);
 
-    REQUIRE(block.setExplicitRoots(false));
+    block.useRoutes(block.mode(), block.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(block.blockRoots());
     block.step(sv);
     REQUIRE(block.blockFallbackCount() == 1);
@@ -329,7 +329,7 @@ public:
             gridLag_.clear();
         } else if (mode == 3) {
             // Mode 3: Full joint Newton reference
-            setExplicitRoots(false);
+            useRoutes(mode_, routes_ & ~wdf::route::closed);
         } else if (mode == 4) {
             // Mode 4: The unmodified explicit closed-form path.
             routes_ |= wdf::route::closed;
@@ -429,7 +429,7 @@ TEST_CASE("phase2a finite unconverged solve cannot commit reactive state",
           "[phase2a][state]") {
     const wdf::Circuit circuit = lwdf_test::diodeClipper();
     StateGuardProbe engine(circuit, kFs);
-    REQUIRE(engine.setExplicitRoots(false));
+    engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
     engine.reset();
 
     std::vector<double> sv(circuit.src.size(), 0.0);

@@ -335,7 +335,7 @@ TEST_CASE("ControlledRes dynamic audio-rate modulation solved in closed form", "
     // Step in closed-form root mode vs forced Newton mode
     engine.reset();
     wdf::Engine engineNewton(c, 48000.0);
-    engineNewton.setExplicitRoots(false);
+    engineNewton.useRoutes(engineNewton.mode(), engineNewton.routes() & ~wdf::route::closed);
     engineNewton.reset();
 
     constexpr int kSamples = 4800; // 100 ms at 48 kHz

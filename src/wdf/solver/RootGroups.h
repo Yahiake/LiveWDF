@@ -55,7 +55,7 @@ public:
 
     /// Re-derive the root partition and whether the closed form is active. Called
     /// from `EngineCompile::rebuildLinear` -- the single choke point where `Z_`
-    /// (and so the coupling) can move -- and from `setExplicitRoots`, so a pot
+    /// (and so the coupling) can move -- and from `useRoutes` when route::closed flips, so a pot
     /// move cannot leave the solve against a stale partition.
     static void refreshRootGroups(RootGroupsContext& ctx) {
         const int nGroups = static_cast<int>(ctx.rootDevices.size());

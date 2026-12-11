@@ -28,7 +28,7 @@
 // 1. Coupled multi-device circuits strictly select and exercise the Newton solver.
 // 2. Newton iteration counts (e.newtonIters()) are strictly positive during audio processing.
 // 3. Newton achieves sub-nanovolt convergence across both normal and extreme overdrive regimes.
-// 4. Forced Newton (setExplicitRoots(false)) matches closed-form solutions within < 1e-10 V.
+// 4. Forced Newton (route::closed off) matches closed-form solutions within < 1e-10 V.
 // 5. Symmetric and balanced coupled topologies (LTP, push-pull, diode bridge) exhibit exact physics.
 
 namespace {
@@ -101,7 +101,7 @@ TEST_CASE("Coupled circuits strictly engage and exercise the Newton solver", "[n
             // cannot. Force Newton either way: this test is about the joint
             // solver, not about which formulation the engine picked.
             if (e.explicitRoots() || e.blockRoots())
-                e.setExplicitRoots(false);
+                e.useRoutes(e.mode(), e.routes() & ~wdf::route::closed);
             REQUIRE_FALSE(e.explicitRoots());
             REQUIRE_FALSE(e.blockRoots());
 
@@ -161,7 +161,7 @@ TEST_CASE("Forced Newton achieves sub-nanovolt parity with closed-form roots", "
             wdf::Engine eNewton(c, kFs, false);
 
             REQUIRE((eClosed.explicitRoots() || eClosed.blockRoots()));
-            eNewton.setExplicitRoots(false);
+            eNewton.useRoutes(eNewton.mode(), eNewton.routes() & ~wdf::route::closed);
             REQUIRE_FALSE(eNewton.explicitRoots());
             REQUIRE_FALSE(eNewton.blockRoots());
 
@@ -330,8 +330,8 @@ TEST_CASE("Preview skips a failed Newton retry only for identical starting volta
     const auto circuit = lwdf_test::diodeClipper();
     wdf::Engine reference(circuit, kFs), preview(circuit, kFs);
     preview.useRoutes(wdf::route::Mode::preview);
-    reference.setExplicitRoots(false);
-    preview.setExplicitRoots(false);
+    reference.useRoutes(reference.mode(), reference.routes() & ~wdf::route::closed);
+    preview.useRoutes(preview.mode(), preview.routes() & ~wdf::route::closed);
 
     auto drive = reference.dcValues();
     const bool changedHistory = GENERATE(false, true);
@@ -519,8 +519,8 @@ TEST_CASE("An oscillator without a DC operating point starts near its running st
 TEST_CASE("A deadline abort restores the last accepted state and never counts toward recovery", "[deadline]") {
     const auto circuit = lwdf_test::diodeClipper();
     wdf::Engine aborted(circuit, kFs), reference(circuit, kFs);
-    aborted.setExplicitRoots(false);
-    reference.setExplicitRoots(false);
+    aborted.useRoutes(aborted.mode(), aborted.routes() & ~wdf::route::closed);
+    reference.useRoutes(reference.mode(), reference.routes() & ~wdf::route::closed);
     auto drive = reference.dcValues();
     std::vector<double> held;
     for (int n = 0; n < 32; ++n) {
@@ -563,7 +563,7 @@ TEST_CASE("A step that starts past the deadline returns without solving, converg
 
 TEST_CASE("Past its block's work cap a sample takes one Newton iteration and keeps a finite iterate", "[deadline]") {
     wdf::Engine engine(lwdf_test::tubeScreamerClippingStage(), kFs);
-    engine.setExplicitRoots(false);
+    engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
     engine.reset();
     engine.capBlockWork(1);
     std::vector<double> drive = {0.0};

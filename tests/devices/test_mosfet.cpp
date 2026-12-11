@@ -532,7 +532,7 @@ TEST_CASE("the engine solves a MOSFET stage on both root paths", "[mosfet][engin
     wdf::Engine closed(c, kFs);
     wdf::Engine newton(c, kFs);
     REQUIRE(closed.explicitRoots());
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(newton.explicitRoots());
 
     std::vector<double> nodeC, nodeN, rootC, rootN;
@@ -570,7 +570,7 @@ TEST_CASE("the engine follows a reverse-biased MOSFET stage on both root paths",
     wdf::Engine newton(c, kFs);
     REQUIRE(closed.mosfetCount() == 1);
     REQUIRE(closed.rootCount() == 2);
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
 
     std::vector<double> nodeC, nodeN, rootC, rootN;
     REQUIRE(closed.solveDc(nodeC, rootC));
@@ -699,7 +699,7 @@ TEST_CASE("the engine solves a P-channel MOSFET common-source stage",
     wdf::Engine closed(c, kFsLocal);
     wdf::Engine newton(c, kFsLocal);
     REQUIRE(closed.explicitRoots());
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
     std::vector<double> nc, nr, nn, nr2;
     REQUIRE(closed.solveDc(nc, nr));
     REQUIRE(newton.solveDc(nn, nr2));

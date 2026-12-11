@@ -524,7 +524,7 @@ TEST_CASE("a lone diode is a root the closed form takes", "[diode][closedform]")
     // library; this one is here so the claim is checkable beside the element it is
     // about.)
     wdf::Engine slow(lwdf_test::diodeSingle(), kFs);
-    REQUIRE(slow.setExplicitRoots(false));
+    slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(slow.explicitRoots());
 
     const lwdf_test::CircuitCase tc{"diode_single", &lwdf_test::diodeSingle, &lwdf_test::sine1v};

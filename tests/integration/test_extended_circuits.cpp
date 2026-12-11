@@ -42,7 +42,7 @@ TEST_CASE("extended fixtures solve, stay finite, and keep path parity", "[extend
 
         if (fast.explicitRoots()) {
             wdf::Engine slow((*tc.build)(), kFs, false);
-            REQUIRE(slow.setExplicitRoots(false));
+            slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
             fast.reset();
             slow.reset();
             double worst = 0.0;

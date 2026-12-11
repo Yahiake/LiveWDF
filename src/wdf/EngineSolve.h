@@ -139,17 +139,6 @@ public:
         return blockCount_ >= 2;
     }
 
-    /// Turn the exact closed-form root on/off. Returns whether the engine now
-    /// matches the request: disabling always succeeds, enabling only does for the
-    /// circuits `allowsExplicitRoot()` selects. `rebuild()` -- and so any pot move
-    /// -- re-derives the partition from the current `Z_`. Disabling also turns
-    /// off `blockRoots()`: the joint Newton is the reference path.
-    bool setExplicitRoots(bool on) {
-        routes_ = on ? routes_ | route::closed : routes_ & ~route::closed;
-        refreshRootGroups();
-        return explicitRootsActive_ == on;
-    }
-
 protected:
     /// Each level only forwards construction down the chain; the work happens in
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
@@ -195,7 +184,7 @@ protected:
         return solver::NewtonContext{
             vv_, ii_, J_, F_, vOc_, lampFolded() ? lamp_.Z : Z_, lampFolded() ? lamp_.Zred : Zred_,
             vvPrev_, vvPrev2_, predUp_, predDown_, stepUp_, stepDown_, lampFolded() ? lamp_.redCol : redCol_,
-            redToActive_, activeRedCol_, Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
+            Mr_, rN_, dv_, vt_, ft_, Jt_, iv_,
             bestV_, bestI_, gridJunctionLimiters_, junctionLimiters_, rootLayout_,
             solveBjts(), lampFolded() ? lamp_.devices : rootDevices_, comp_, ctrlResValues_, pentodes_,
             opAmps_, opAmpVp_, opAmpAlpha_, opAmpMaxDv_, triodeDomainPin_,
@@ -295,45 +284,6 @@ protected:
         std::vector<double> A(static_cast<size_t>(K_) * K_, 0.0);
         jacobianInto(Z, J, A);
         return A;
-    }
-
-    /// Assemble the reduced Newton system. See `reducedFinish` for the algebra:
-    /// with u = J*dv the K x K step (I + Z J) dv = -F is *equivalent* to the
-    /// system (I + J Z) u = -J F (Sylvester) on the active rows: a passive
-    /// port's row of J is zero, so its u is zero identically. This writes
-    /// M = I + (J Z) restricted to the active rows into `Mr_` and -J F into
-    /// `rN_`, indexed by `redCol_`.
-    void reducedAssemble(const std::vector<double>& Z, const std::vector<double>& J,
-                         const std::vector<double>& F) {
-        solver::RootJacobian::reducedAssemble(
-            Z.data(), J.data(), F.data(), redCol_.data(), nRed_, K_,
-            rootDevices_.data(), rootDevices_.size(), Mr_.data(), rN_.data());
-    }
-
-    /// Overload with active-set reduction: `nAct` active ports (<= nRed_).
-    /// Uses `activeRedCol_` and `redToActive_` mapping built by the caller.
-    void reducedAssemble(const std::vector<double>& Z, const std::vector<double>& J,
-                         const std::vector<double>& F, int nAct) {
-        const int* colOf = (nAct == nRed_) ? redCol_.data() : activeRedCol_.data();
-        solver::RootJacobian::reducedAssembleActive(
-            Z.data(), J.data(), F.data(), colOf, redToActive_.data(), nAct, K_,
-            rootDevices_.data(), rootDevices_.size(), Mr_.data(), rN_.data());
-    }
-
-    /// Solve the system assembled by `reducedAssemble` and expand u = J*dv back
-    /// to the Newton step dv = -F - Z u.
-    bool reducedFinish(const std::vector<double>& Z, const std::vector<double>& F,
-                       std::vector<double>& dv) {
-        return solver::RootJacobian::reducedFinish(
-            Mr_.data(), rN_.data(), nRed_, Z.data(), F.data(), redCol_.data(), K_, dv.data());
-    }
-
-    /// Overload with active-set reduction: `nAct` active ports.
-    bool reducedFinish(const std::vector<double>& Z, const std::vector<double>& F,
-                       std::vector<double>& dv, int nAct) {
-        const int* colOf = (nAct == nRed_) ? redCol_.data() : activeRedCol_.data();
-        return solver::RootJacobian::reducedFinish(
-            Mr_.data(), rN_.data(), nAct, Z.data(), F.data(), colOf, K_, dv.data());
     }
 
     /// The exact closed form, applied to every group in dependency order. A group
@@ -582,7 +532,7 @@ protected:
 
     /// Re-derive the root partition and whether the closed form is active. Called
     /// from `EngineCompile::rebuildLinear` -- the single choke point where `Z_`
-    /// (and so the coupling) can move -- and from `setExplicitRoots`, so a pot
+    /// (and so the coupling) can move -- and from `useRoutes` when route::closed flips, so a pot
     /// move cannot leave the solve against a stale partition.
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();

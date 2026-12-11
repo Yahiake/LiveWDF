@@ -40,8 +40,6 @@ struct NewtonContext {
     const std::vector<double>& stepUp;
     const std::vector<double>& stepDown;
     const std::vector<int>& redCol;
-    std::vector<int>& redToActive;
-    std::vector<int>& activeRedCol;
     std::vector<double>& Mr;
     std::vector<double>& rN;
     std::vector<double>& dv;
