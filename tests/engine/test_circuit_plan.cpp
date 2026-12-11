@@ -869,6 +869,23 @@ TEST_CASE("The loaded solver retries a negative reverse-branch resistance on a g
     REQUIRE(errorEnergy < 1e-6 * signalEnergy);
 }
 
+namespace {
+struct AffineControlProbe : wdf::Engine {
+    using Engine::Engine;
+    bool enableForTest() {
+        prepareLiveControls();
+        if (!buildAffineNodePreview()) return false;
+        prepareAffineMotion();
+        useRoutes(wdf::route::Mode::preview);
+        return bool(affineNodes_.motion);
+    }
+    bool ownsSeparateWorkspace(const AffineControlProbe& other) const {
+        return affineNodes_.motion->root.inverse.data() != other.affineNodes_.motion->root.inverse.data() &&
+               affineNodes_.motion->scratch.full.data() != other.affineNodes_.motion->scratch.full.data();
+    }
+};
+}
+
 TEST_CASE("Affine live controls preserve frequency and gain on the SSL EQ while both move",
           "[engine][circuit-plan][affine-motion]") {
     wdf::LiveWDFDocument doc;
