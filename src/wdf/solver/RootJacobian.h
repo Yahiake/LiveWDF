@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 
 #include "wdf/DenseTopology.h"
 #include "wdf/DenseSolve.h"
@@ -16,6 +17,17 @@
 
 namespace wdf::solver {
 
+/// Calls `f` with the reduced size as a compile-time constant for the sizes the engine reaches
+/// (0 above them), so the short loops over the reduced columns unroll.
+template <class F>
+inline void withReducedSize(int n, F&& f) noexcept
+{
+    [&]<int... Ns>(std::integer_sequence<int, Ns...>) {
+        if (!((n == Ns + 1 && (f(std::integral_constant<int, Ns + 1>{}), true)) || ...))
+            f(std::integral_constant<int, 0>{});
+    }(std::make_integer_sequence<int, 18>{});
+}
+
 class RootJacobian {
 public:
     /// M = I + J*Z and r = -J*F on the reduced rows. A device enters through its own block of J,
@@ -27,9 +39,11 @@ public:
         double* r, const int* rowOf = nullptr) noexcept
     {
         if (colOf)
-            assemble<true>(zData, jData, fData, colOf, rowOf, nN, K, devices, devCount, M, r);
+            assemble<true, 0>(zData, jData, fData, colOf, rowOf, nN, K, devices, devCount, M, r);
         else
-            assemble<false>(zData, jData, fData, colOf, rowOf, nN, K, devices, devCount, M, r);
+            withReducedSize(nN, [&](auto N) {
+                assemble<false, N>(zData, jData, fData, colOf, rowOf, nN, K, devices, devCount, M, r);
+            });
     }
 
     /// The same system on the `nAct` ports still active; `redToActive` drops the others (-1).
@@ -54,57 +68,61 @@ public:
         const int* colOf, int nN, int K, double* dvData) noexcept
     {
         if (colOf)
-            expand<true>(r, zData, fData, colOf, nN, K, dvData);
+            expand<true, 0>(r, zData, fData, colOf, nN, K, dvData);
         else
-            expand<false>(r, zData, fData, colOf, nN, K, dvData);
+            withReducedSize(nN, [&](auto N) { expand<false, N>(r, zData, fData, colOf, nN, K, dvData); });
     }
 
 private:
-    template <bool Gather>
+    template <bool Gather, int N>
     static inline void assemble(const double* LIVEWDF_RESTRICT zData,
         const double* LIVEWDF_RESTRICT jData, const double* LIVEWDF_RESTRICT fData,
         const int* LIVEWDF_RESTRICT colOf, const int* rowOf, int nN, int K,
         const RootDevice* devices, size_t devCount, double* LIVEWDF_RESTRICT M,
         double* LIVEWDF_RESTRICT r) noexcept
     {
-        const int zStride = Gather ? K : nN;
+        const int n = N ? N : nN;
+        const int zStride = Gather ? K : n;
         for (size_t di = 0; di < devCount; ++di) {
             const auto& dev = devices[di];
             for (int k = 0; k < dev.numActiveRows; ++k) {
                 const int i = rowOf ? rowOf[dev.activeRowBase + k] : dev.activeRowBase + k;
                 if (i < 0)
                     continue;
-                const double* LIVEWDF_RESTRICT jp = jData + activePort(dev, k) * K;
-                double* LIVEWDF_RESTRICT row = M + i * nN;
-                std::fill(row, row + nN, 0.0);
-                double jf = 0.0;
-                for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q) {
-                    const double jpq = jp[q];
-                    if (jpq == 0.0)
-                        continue;
-                    const double* LIVEWDF_RESTRICT zq = zData + q * zStride;
-                    for (int j = 0; j < nN; ++j)
-                        row[j] += jpq * zq[Gather ? colOf[j] : j];
-                    jf += jpq * fData[q];
+                // At most three ports; a missing one gets weight zero so each row is a single pass.
+                const int o = dev.portBase, m = dev.numPorts;
+                const double* jp = jData + activePort(dev, k) * K + o;
+                const double c0 = jp[0], c1 = m > 1 ? jp[1] : 0.0, c2 = m > 2 ? jp[2] : 0.0;
+                const double* LIVEWDF_RESTRICT z0 = zData + o * zStride;
+                const double* LIVEWDF_RESTRICT z1 = m > 1 ? z0 + zStride : z0;
+                const double* LIVEWDF_RESTRICT z2 = m > 2 ? z1 + zStride : z0;
+                double* LIVEWDF_RESTRICT row = M + i * n;
+                for (int j = 0; j < n; ++j) {
+                    const int col = Gather ? colOf[j] : j;
+                    row[j] = c0 * z0[col] + c1 * z1[col] + c2 * z2[col];
                 }
-                row[i] += 1.0;
+                double jf = 0.0;
+                for (int q = 0; q < m; ++q)
+                    jf += jp[q] * fData[o + q];
                 r[i] = -jf;
+                row[i] += 1.0;
             }
         }
     }
 
-    template <bool Gather>
+    template <bool Gather, int N>
     static inline void expand(const double* LIVEWDF_RESTRICT r, const double* LIVEWDF_RESTRICT zData,
         const double* LIVEWDF_RESTRICT fData, const int* LIVEWDF_RESTRICT colOf, int nN, int K,
         double* LIVEWDF_RESTRICT dvData) noexcept
     {
-        const int zStride = Gather ? K : nN;
+        const int n = N ? N : nN;
+        const int zStride = Gather ? K : n;
         for (int k = 0; k < K; ++k) {
             const double* LIVEWDF_RESTRICT zk = zData + k * zStride;
-            double s = -fData[k];
-            for (int j = 0; j < nN; ++j)
-                s -= zk[Gather ? colOf[j] : j] * r[j];
-            dvData[k] = s;
+            double zu = 0.0;
+            for (int j = 0; j < n; ++j)
+                zu += zk[Gather ? colOf[j] : j] * r[j];
+            dvData[k] = -fData[k] - zu;
         }
     }
 };

@@ -12,6 +12,7 @@
 #include "devices/Pentode.h"
 #include "devices/Bjt.h"
 #include "devices/OpAmp.h"
+#include "wdf/solver/RootJacobian.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -230,9 +231,9 @@ public:
         bool reducedZ = false) noexcept
     {
         if (reducedZ)
-            residual<true>(vData, vocData, zData, iData, fData, cols, nRed, K);
+            withReducedSize(nRed, [&](auto N) { residual<true, N>(vData, vocData, zData, iData, fData, cols, nRed, K); });
         else
-            residual<false>(vData, vocData, zData, iData, fData, cols, nRed, K);
+            residual<false, 0>(vData, vocData, zData, iData, fData, cols, nRed, K);
     }
 
     /// Jacobian: A = I + Z*J, through the same device blocks of J as RootJacobian::reducedAssemble.
@@ -338,16 +339,17 @@ public:
     }
 
 private:
-    template <bool ReducedZ>
+    template <bool ReducedZ, int N>
     static inline void residual(const double* LIVEWDF_RESTRICT vData,
         const double* LIVEWDF_RESTRICT vocData, const double* LIVEWDF_RESTRICT zData,
         const double* LIVEWDF_RESTRICT iData, double* LIVEWDF_RESTRICT fData,
         const int* LIVEWDF_RESTRICT cols, int nRed, int K) noexcept
     {
+        const int n = N ? N : nRed;
         for (int r = 0; r < K; ++r) {
-            const double* LIVEWDF_RESTRICT zr = zData + r * (ReducedZ ? nRed : K);
+            const double* LIVEWDF_RESTRICT zr = zData + r * (ReducedZ ? n : K);
             double s = vData[r] - vocData[r];
-            for (int j = 0; j < nRed; ++j)
+            for (int j = 0; j < n; ++j)
                 s += zr[ReducedZ ? j : cols[j]] * iData[cols[j]];
             fData[r] = s;
         }
