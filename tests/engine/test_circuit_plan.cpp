@@ -351,6 +351,30 @@ TEST_CASE("A MOSFET into a diode clipper solves on the loaded junction route", "
     CHECK(preview.loadedJunctionHits() == 2048);
 }
 
+TEST_CASE("A CA3080 with a moving bias solves on the loaded junction route like Fast", "[engine][circuit-plan]") {
+    wdf::Circuit c;
+    c.addSrc("pos", "0", 0.);
+    c.addSrc("control", "0", 5.);
+    c.addSrc("vcc", "0", 9.);
+    c.addSrc("vee", "0", -9.);
+    c.addRes("control", "bias", 47.e3);
+    c.addCa3080("out", "0", "pos", "vcc", "vee", "bias", "OTA1");
+    c.addRes("out", "0", 22.e3);
+    wdf::Engine preview(c, 48000.), fast(c, 48000.);
+    REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
+    preview.useRoutes(wdf::route::Mode::preview);
+    fast.useRoutes(wdf::route::Mode::fast);
+    const int out = preview.nodeIndex("out");
+    auto sources = preview.dcValues();
+    for (int i = 0; i < 2048; ++i) {
+        sources[0] = .08 * std::sin(.03 * i);
+        sources[1] = 5. + 4. * std::sin(.002 * i);
+        const double expected = fast.step(sources)[out];
+        CHECK(std::abs(preview.step(sources)[out] - expected) < 20e-6);
+    }
+    CHECK(preview.loadedJunctionHits() == 2048);
+}
+
 TEST_CASE("Loaded junction Preview follows a transistor-only fuzz through a depth sweep",
           "[engine][circuit-plan][live-junction]") {
     wdf::LiveWDFDocument doc;

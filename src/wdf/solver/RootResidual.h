@@ -110,10 +110,10 @@ public:
                 const double G = (R > 1e-12) ? (1.0 / R) : 1e12;
                 ++deviceEvals;
                 if (comp.otaCurrentLaw[dev.compIndex]) {
-                    const double t = std::tanh(vData[e] / OtaControl::pairVolts);
-                    iData[e] = G * OtaControl::pairVolts * t;
+                    double slope;
+                    iData[e] = OtaControl::current(vData[e], G, slope);
                     if (jData)
-                        jData[e * K + e] = G * (1.0 - t * t);
+                        jData[e * K + e] = slope;
                 } else if (const double crossover = comp.dbx200Crossover[dev.compIndex];
                            crossover != 0.0) {
                     const double v = vData[e];

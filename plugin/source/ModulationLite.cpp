@@ -1,5 +1,6 @@
 #include "ModulationLite.h"
 
+#include "dsp/UniformTable.h"
 #include "format/Json.h"
 
 #include <algorithm>
@@ -15,6 +16,8 @@ std::vector<double> numbers(const wdf::json::Value& list) {
         out.push_back(value.asDouble());
     return out;
 }
+
+wdf::UniformTableView<double> overUnit(std::span<const double> knots) { return wdf::UniformTableView<double>::over(knots, 0., 1.); }
 
 } // namespace
 
@@ -91,9 +94,7 @@ void ModulationLite::prepare(double sampleRate) {
     table_.assign(stages * tableSize, 0.);
     tableSlope_.assign(stages * tableSize, 0.);
     for (int t = 0; t < tableSize; ++t) {
-        const double q = static_cast<double>(t) / (tableSize - 1) * static_cast<double>(knots_.size() - 1);
-        const auto i = std::min(static_cast<size_t>(q), knots_.size() - 2);
-        const double log2Hz = knots_[i] + (knots_[i + 1] - knots_[i]) * (q - static_cast<double>(i));
+        const double log2Hz = overUnit(knots_).at(static_cast<double>(t) / (tableSize - 1));
         for (size_t j = 0; j < stages; ++j) {
             const double hz = std::clamp(std::exp2(log2Hz + offsets_[j]), 5., 20000.);
             const double w = std::tan(std::numbers::pi * hz / sampleRate);
@@ -133,11 +134,10 @@ double ModulationLite::lag(double control) noexcept {
 
 // the stage's JFET also follows its own node (in + out) / 2, last sample's so the loop solve stays explicit
 ModulationLite::Sweep ModulationLite::sweep(size_t stage, double c, double m) const noexcept {
-    const double p = c + signalK_[stage] * m + signalQ_[stage] * m * m, q = std::clamp(p, 0., 1.) * (tableSize - 1);
-    const int i = std::min(static_cast<int>(q), tableSize - 2);
-    const double r = q - i;
-    const double* row = &table_[stage * tableSize + static_cast<size_t>(i)];
-    return {row[0] + (row[1] - row[0]) * r, r, p > 0. && p < 1. ? (row[1] - row[0]) * (tableSize - 1) : 0., stage * tableSize + static_cast<size_t>(i)};
+    const double p = c + signalK_[stage] * m + signalQ_[stage] * m * m, at = std::clamp(p, 0., 1.);
+    double slope;
+    const double a = overUnit(std::span(table_).subspan(stage * tableSize, tableSize)).at(at, slope);
+    return {a, at, p > 0. && p < 1. ? slope : 0.};
 }
 
 // tape per sample: x, c, lfo, lfo^2, in biquad out, three thump outs, out biquad in and out, then per stage its in, state and node
@@ -182,9 +182,7 @@ double ModulationLite::step(double x, double c, double control, int color) noexc
     if (outCurve_.empty())
         return y;
     const double position = outPosition_ != nullptr ? outPosition_->load(std::memory_order_relaxed) : outDefault_;
-    const double at = std::clamp(position, 0., 1.) * static_cast<double>(outCurve_.size() - 1);
-    const auto i = std::min(static_cast<size_t>(at), outCurve_.size() - 2);
-    return y * (outCurve_[i] + (outCurve_[i + 1] - outCurve_[i]) * (at - static_cast<double>(i)));
+    return y * overUnit(outCurve_).at(std::clamp(position, 0., 1.));
 }
 
 void ModulationLite::backward(const double* gy, std::vector<double>& gradient) const {
@@ -208,15 +206,12 @@ void ModulationLite::backward(const double* gy, std::vector<double>& gradient) c
     };
     std::vector<double> g(gy, gy + n);
     if (!outCurve_.empty()) {
-        const double position = outPosition_ != nullptr ? outPosition_->load(std::memory_order_relaxed) : outDefault_;
-        const double at = std::clamp(position, 0., 1.) * static_cast<double>(outCurve_.size() - 1);
-        const auto i = std::min(static_cast<size_t>(at), outCurve_.size() - 2);
-        const double r = at - static_cast<double>(i), scale = outCurve_[i] + (outCurve_[i + 1] - outCurve_[i]) * r;
+        const double at = std::clamp(outPosition_ != nullptr ? outPosition_->load(std::memory_order_relaxed) : outDefault_, 0., 1.);
+        const double scale = overUnit(outCurve_).at(at);
         double sum = 0.;
         for (size_t t = 0; t < n; ++t)
             sum += g[t] * col(t, 9), g[t] *= scale;
-        gBiquad[25 + i] += sum * (1. - r);
-        gBiquad[26 + i] += sum * r;
+        overUnit(outCurve_).spread(at, sum, gBiquad + 25);
     }
     biquad(out_, 8, 9, g, gBiquad + 5);
     std::vector<double> thump(n);
@@ -275,8 +270,7 @@ void ModulationLite::backward(const double* gy, std::vector<double>& gradient) c
             const double a = at[j].a, nyquist = nyquist_[j - 1], m = col(t, 12 + 3 * j);
             const double ga = gd[j] * (1. - nyquist) / 2. + gf[j] * ((1. + nyquist) / 2. - d[j] - a * (1. - nyquist) / 2.) - gh[j];
             gNyquist[j - 1] += (1. - a) / 2. * (gd[j] - gf[j] * (1. + a));
-            table[at[j].at] += ga * (1. - at[j].r);
-            table[at[j].at + 1] += ga * at[j].r;
+            overUnit(std::span(table_).subspan((j - 1) * tableSize, tableSize)).spread(at[j].at, ga, &table[(j - 1) * tableSize]);
             const double gp = ga * at[j].slope;
             gK[j - 1] += gp * m;
             gQ[j - 1] += gp * m * m;
@@ -289,11 +283,9 @@ void ModulationLite::backward(const double* gy, std::vector<double>& gradient) c
     biquad(in_, 0, 4, g, gBiquad);
     for (size_t j = 0; j < last; ++j)
         for (size_t i = 0; i < tableSize; ++i) {
-            const double gl = table[j * tableSize + i] * tableSlope_[j * tableSize + i], q = static_cast<double>(i) / (tableSize - 1) * static_cast<double>(k - 1);
-            const auto knot = std::min(static_cast<size_t>(q), k - 2);
+            const double gl = table[j * tableSize + i] * tableSlope_[j * tableSize + i];
             gOffsets[j] += gl;
-            gradient[knot] += gl * (1. - (q - static_cast<double>(knot)));
-            gradient[knot + 1] += gl * (q - static_cast<double>(knot));
+            overUnit(knots_).spread(static_cast<double>(i) / (tableSize - 1), gl, gradient.data());
         }
 }
 

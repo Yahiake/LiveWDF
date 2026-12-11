@@ -48,7 +48,7 @@ const char* pedalEffect(std::string_view name) {
                       "Diamond CPR-1 (Quartz Reference)", "MXR Dyna Comp CA3080",
                       "Origin Effects Cali76 FET Compressor (Circuit Approximation)",
                       "Boss NS-2 Noise Suppressor", "ISP Decimator II G String (Noise Terminator Reference)",
-                      "Noise Gate (DSP)"}},
+                      "NS-2 (DSP)"}},
     };
     for (const auto& category : categories)
         if (std::find(category.names.begin(), category.names.end(), name) != category.names.end())

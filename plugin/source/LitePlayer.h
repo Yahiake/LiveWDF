@@ -208,7 +208,7 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
     }
     if (clipKnob >= 0) {
         const auto at = [&](size_t curve) {
-            return lite::lerp(clipCurves[curve].data(), lite::knotAt(clipPoints[curve], positions[static_cast<size_t>(clipKnob)]));
+            return lite::curve(clipCurves[curve].data(), clipPoints[curve]).at(lite::onCurve(positions[static_cast<size_t>(clipKnob)]));
         };
         clipDrive = std::exp(at(0));
         clipShift = at(1);
@@ -297,7 +297,7 @@ void LitePlayer<Real, limits>::Layer::process(
     }
 
     if (clipTableSize) {
-        lite::clip(lite::Table(clipTable.data(), clipTableSize, clipRange), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
+        lite::clip(lite::clipTable(clipTable.data(), clipTableSize, clipRange), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
                    samples, samples, frames);
         return;
     }
@@ -305,10 +305,10 @@ void LitePlayer<Real, limits>::Layer::process(
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f), texture = std::clamp(textureAmount, 0.f, 2.f);
     const float rest = clipBias + clipShift, restAbs = lite::smoothAbs(rest), leak = std::clamp(postClipLowLeak, 0.f, 1.f);
     const float knee = std::clamp(clipKnee, .5f, 8.f);
-    const auto gain = [this](float u) {  // (1 + u^n)^(-1/n) = h(v) / (1 + u), h tabulated over v = sqrt(u) / (1 + sqrt(u))
-        const float r = std::sqrt(u), v = r / (1.f + r) * kneePoints;
-        const auto i = std::min(static_cast<size_t>(v), size_t{kneePoints - 1});
-        return (kneeTable[i] + (kneeTable[i + 1] - kneeTable[i]) * (v - static_cast<float>(i))) / (1.f + u);
+    const auto kneeCurve = lite::Knots<float>::over(kneeTable, 0.f, 1.f);
+    const auto gain = [&kneeCurve](float u) {  // (1 + u^n)^(-1/n) = h(v) / (1 + u), h tabulated over v = sqrt(u) / (1 + sqrt(u))
+        const float r = std::sqrt(u);
+        return kneeCurve.at(r / (1.f + r)) / (1.f + u);
     };
     float last = previous, low = lowState, sagged = sagState;
     for (int frame = 0; frame < frames; ++frame) {
@@ -345,7 +345,7 @@ void LitePlayer<Real, limits>::Layer::process(
 // A knob drives its control through a fitted taper.
 template <class Real, LiteLimits limits>
 float LitePlayer<Real, limits>::knobCurve(int index, float position) const noexcept {
-    return lite::lerp(knobCurves_[static_cast<size_t>(index)].data(), lite::knobKnot(knobCurveSizes_[static_cast<size_t>(index)], knobWarp_, position));
+    return lite::curve(knobCurves_[static_cast<size_t>(index)].data(), knobCurveSizes_[static_cast<size_t>(index)]).at(lite::onCurve(position, knobWarp_));
 }
 
 template <class Real, LiteLimits limits>
@@ -377,7 +377,7 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
             if (layers_[static_cast<size_t>(layer)].knobbed)
                 layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
         if (skipKnob_ >= 0)
-            skipGain_ = lite::lerp(skipCurve_.data(), lite::knotAt(skipPoints_, knobPositions_[static_cast<size_t>(skipKnob_)]));
+            skipGain_ = lite::curve(skipCurve_.data(), skipPoints_).at(lite::onCurve(knobPositions_[static_cast<size_t>(skipKnob_)]));
         zeroFade_ = 1.f;
         for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
             if (zeroKnobs_[knob])
