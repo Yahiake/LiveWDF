@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <optional>
 #include <string>
 
 #include "devices/Device.h"
@@ -182,7 +183,8 @@ struct Tri {
 };
 
 struct TriodeDevice {
-    static constexpr std::string_view type = "triode";
+    static constexpr std::string_view type = "triode", cardKey = "model", defaultCard = "12AX7";
+    static constexpr std::array<std::string_view, 3> pins{"grid", "plate", "cathode"};
     using Model = TriodeModel;
     using Element = Tri;
     static std::array<PortPins, 3> rootPorts(const Tri& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.gi, e.k}}}; }
@@ -194,6 +196,25 @@ struct TriodeDevice {
     // the external grid is passive.
     static constexpr std::array active{0, 2};
     static int activeRows(const TriodeModel& m) { return m.gridConducts ? 2 : 1; }
+    using Values = QuadricTriodeParams;
+    static constexpr Param<Values> params[] = {
+        {"kp2", "kP2", "A/V^2", 0.0, true, &Values::kP2, true},
+        {"kpg", "kPg", "A/V^2", 0.0, true, &Values::kPg, true},
+        {"kp", "kP", "A/V", 0.0, true, &Values::kP, true},
+    };
+    static inline const auto& cards = kQuadricTriodeTable;
+    static constexpr bool customCard = true;  // the picker offers Custom, whose part carries kp2/kpg/kp
+    static std::optional<Model> card(std::string_view name) {
+        const QuadricTriodeParams* p = quadricTriodeByName(std::string(name).c_str());
+        return p ? std::optional<Model>(quadricTriode(*p)) : std::nullopt;
+    }
+    static Values values(const Model& m) noexcept { return m.p; }
+    static Model model(const Values& v, bool) { return quadricTriode(v); }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string&) {
+        c.addTri(pin[0], pin[1], pin[2], pin[0], m);
+    }
 };
 
 }  // namespace wdf

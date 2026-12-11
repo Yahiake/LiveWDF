@@ -22,11 +22,8 @@ class LiteAdapt {
 
 public:
     enum class Layers { none, last, all };
-    /// LIVEWDF_ADAPT=off|last|all, all when unset, so one build compares them by ear.
-    static Layers fromEnvironment() noexcept;
-    /// One step every this many 256-sample blocks; LIVEWDF_ADAPT_EVERY=<n> overrides it, so one build compares them.
+    /// One step every this many 256-sample blocks.
     static constexpr int every = 2;
-    static int everyFromEnvironment() noexcept;
 
     LiteAdapt();
     ~LiteAdapt();
@@ -90,7 +87,6 @@ private:
 
     Model lite_, played_;
     bool all_ = false, busy_ = false, restored_ = false;
-    const int every_ = everyFromEnvironment();
     int first_ = -1, last_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0;
     long long written_ = 0, pendingFrom_ = std::numeric_limits<long long>::max(), pendingTo_ = 0, jobFrom_ = 0, jobTo_ = -1;
     std::array<int, Model::maxLayers> offsets_{};

@@ -10,6 +10,7 @@
 #endif
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
 
 #include <algorithm>
 #include <array>
@@ -276,8 +277,64 @@ Flat flatten(const Pool& pool) {
     return f;
 }
 
+std::vector<float> spectra(const float* x, int length, Floors& floor, bool measure) {
+    std::vector<float> out;
+    for (size_t r = 0; r < floor.size(); ++r) {
+        const int order = 11 - 2 * static_cast<int>(r);
+        const auto first = out.size();
+        const int n = 1 << order;
+        juce::dsp::FFT fft(order);
+        juce::dsp::WindowingFunction<float> hann(static_cast<size_t>(n), juce::dsp::WindowingFunction<float>::hann, false);
+        std::vector<float> frame(static_cast<size_t>(2 * n));
+        for (int at = 0; at + n <= length; at += n / 4) {
+            std::fill(std::copy_n(x + at, n, frame.begin()), frame.end(), 0.f);
+            hann.multiplyWithWindowingTable(frame.data(), static_cast<size_t>(n));
+            fft.performFrequencyOnlyForwardTransform(frame.data(), true);
+            for (int k = 0; k <= n / 2; ++k)
+                out.push_back(frame[static_cast<size_t>(k)] * frame[static_cast<size_t>(k)]);
+        }
+        if (measure)
+            floor[r] = 1e-6 * *std::max_element(out.begin() + static_cast<std::ptrdiff_t>(first), out.end()) + 1e-20;
+        for (auto v = out.begin() + static_cast<std::ptrdiff_t>(first); v != out.end(); ++v)
+            *v = static_cast<float>(10 * std::log10(*v + floor[r]));
+    }
+    return out;
+}
+
+
+double spectralLoss(const std::vector<float>& target, const float* x, int length, Floors& floor) {
+    const auto p = spectra(x, length, floor, false);
+    double sum = 0;
+    for (size_t b = 0; b < p.size(); ++b)
+        sum += (p[b] - target[b]) * (p[b] - target[b]);
+    return sum / static_cast<double>(p.size());
+}
+
+Vec casesLoss(int threads, const std::atomic<bool>& cancel, size_t points, size_t first, size_t end, const std::function<double(size_t, size_t)>& job) {
+    const size_t count = end - first;
+    std::vector<double> each(points * count);
+    parallel(threads, each.size(), &cancel, [&](size_t, size_t j) { return each[j] = job(j / count, first + j % count), true; });
+    Vec loss(points);
+    for (size_t j = 0; j < each.size(); ++j)
+        loss[j / count] += each[j];
+    return loss;
+}
+
+Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>&)>& losses, double step) {
+    return [=](const Vec& x, Vec& g) {
+        std::vector<Vec> points{x};
+        for (size_t d = 0; d < x.size(); ++d)
+            (points.emplace_back(x))[d] += step;
+        const Vec loss = losses(points);
+        g.resize(x.size());
+        for (size_t d = 0; d < x.size(); ++d)
+            g[d] = loss[d + 1] < 1e30 ? (loss[d + 1] - loss[0]) / step : 0;
+        return loss[0];
+    };
+}
+
 Setting setting(Kind kind) {
-    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : Setting{128, 60, 300, 256, 16384, 32};
+    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : kind == Kind::delay ? Setting{0, 10, 0} : Setting{128, 60, 300, 256, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         int* list[] = {&s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch};
         size_t next = 0;
@@ -293,8 +350,6 @@ Setting setting(Kind kind) {
                 std::stringstream names(item.substr(eq + 1));
                 for (std::string name; std::getline(names, name, '.');)
                     s.layers.push_back(name);
-            } else if (item.compare(0, eq, "points") == 0) {
-                s.points = std::atoi(item.c_str() + eq + 1);
             } else if (item.compare(0, eq, "sections") == 0) {
                 std::stringstream counts(item.substr(eq + 1));
                 for (std::string n; std::getline(counts, n, '.');)

@@ -135,8 +135,8 @@ TEST_CASE("Single-ended EL34 Koren power stage solves DC operating point accurat
 
 TEST_CASE("Pentode grid limiter keeps the exponential representable", "[pentode][grid][limiter]") {
     const wdf::Pentode p;  // 6L6GC-class defaults: grid_is = 1e-9, grid_vt = 0.025
-    const double vt = p.grid_vt;
-    const double vcrit = vt * std::log(vt / (std::sqrt(2.0) * p.grid_is));
+    const double vt = p.reefman.grid_vt;
+    const double vcrit = vt * std::log(vt / (std::sqrt(2.0) * p.reefman.grid_is));
     REQUIRE(vcrit == Approx(0.4174).margin(2e-3));
 
     SECTION("below the knee the iterate is untouched") {

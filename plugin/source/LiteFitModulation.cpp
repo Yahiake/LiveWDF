@@ -8,7 +8,6 @@
 #include "format/CircuitMatch.h"
 #include "format/Document.h"
 #include "format/Json.h"
-#include "format/PartLibrary.h"
 
 #include <algorithm>
 #include <chrono>
@@ -255,7 +254,7 @@ std::string bucketBrigade(const View& v) {
             Array chainLayers{Object{{"gain", numbers({1., 0.})}}};
             for (auto& l : layers(path.layers))
                 chainLayers.push_back(std::move(l));
-            chainLayers.push_back(path.knob.empty() ? J(Object{{"gain", numbers({1., 0.})}}) : J(Object{{"knob", path.knob}, {"curve", numbers({1., 1., 1., 1., 1.})}}));
+            chainLayers.push_back(path.knob.empty() ? J(Object{{"gain", numbers({1., 0.})}}) : J(Object{{"knob", path.knob}, {"curve", numbers({0., .25, .5, .75, 1.})}}));
             steps.push_back(Object{{"in", signal(path.from)}, {"out", scratch}, {"add", k > 0}, {"layers", chainLayers}});
         }
         auto post = layers(section.post);
@@ -274,6 +273,8 @@ std::string bucketBrigade(const View& v) {
         .serialize();
 }
 
+}  // namespace
+
 // one pole pair's lowpass, bandpass and highpass mix, log2 pole Hz, log Q (automod_allpass/fit.py coefs): the numerator stays
 // well conditioned with the poles near DC
 J mixed(const double* p) {
@@ -281,6 +282,8 @@ J mixed(const double* p) {
     const double lp = (1 - cw) / 2 * p[0], hp = (1 + cw) / 2 * p[2], bp = std::sin(w) / 2 * p[1], a0 = 1 + alpha;
     return numbers({(lp + bp + hp) / a0, (2 * lp - 2 * hp) / a0, (lp - bp + hp) / a0, -2 * cw / a0, (1 - alpha) / a0});
 }
+
+namespace {
 
 // mixed()'s chain: dL/d(b0, b1, b2, a1, a2) onto its five raw values
 void mixedBackward(const double* p, const double* gc, double* g) {
@@ -326,10 +329,6 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     for (const auto& part : profile["lfo"]["parts"].arrVal)
         cutParts.push_back(part.asString());
     const auto output = profile["lfo"]["output"].asString(), colorSwitch = profile["lfo"]["color"].asString();
-    const auto colon = output.find(':');
-    const auto& outPart = *std::ranges::find(document.components, output.substr(0, colon), &wdf::SchematicComponent::id);
-    const auto& outPins = editor::partPins(outPart);
-    const std::pair<std::string, int> pin{outPart.id, static_cast<int>(std::ranges::find(outPins, output.substr(colon + 1)) - outPins.begin())};
     const auto name = [](const wdf::SchematicComponent& p) {
         const auto label = p.properties.find("label");
         return label != p.properties.end() && !label->second.empty() ? label->second : p.id;
@@ -362,7 +361,7 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
                     p.properties["select"] = std::to_string(static_cast<int>(value));
                 else if (name(p) == control && p.values.contains("pos"))
                     p.values["pos"] = value;
-            docs.push_back(probeAt(at, pin));
+            docs.push_back(probeAt(at, output));
         }
     const int rate = 48000, quiet = 6 * rate;
     const std::vector<float> silence(static_cast<size_t>(quiet));
@@ -393,7 +392,7 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     const double b = median(offsets);
 
     // Full's control net over the pieces trained on, in the cut's volts
-    const auto probed = probeAt(full, pin);
+    const auto probed = probeAt(full, output);
     const size_t length = static_cast<size_t>(pool.length), count = static_cast<size_t>(pool.pieces()), k = pool.knobs.size();
     std::vector<std::string> ids;
     std::vector<size_t> columns;

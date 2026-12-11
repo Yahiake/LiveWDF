@@ -133,6 +133,7 @@ struct MosfetDevice {
         }
     };
 
+    static inline const auto& cards = kMosfetPresets;
     static std::optional<Model> card(std::string_view name) noexcept {
         const MosfetPreset* c = findMosfetPreset(name);
         return c ? std::optional<Model>(Model::fromK(c->K, c->Vth, c->lambda, c->pChannel)) : std::nullopt;

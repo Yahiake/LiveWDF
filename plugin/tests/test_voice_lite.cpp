@@ -45,7 +45,7 @@ bool ladderBounded() {
 int main() {
     if (!ladderBounded())
         return 1;
-    const char* profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
+    const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
         {"id": "osc", "type": "mixer", "lag": 3, "rout": {"out": 1000.0},
          "params": {"rs": [1, 1, 1, 1], "rm": [1, 1, 1, 1], "rload": 1e9}, "knobs": {}},

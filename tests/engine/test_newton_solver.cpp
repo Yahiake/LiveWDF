@@ -434,7 +434,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
     REQUIRE(preview.setLiveControls({{speed, .68}}, {}));
     wdf::Engine::LiveTransferSetup quick(circuit);
     REQUIRE(preview.captureLiveTransferSetup(quick));
-    quick.build(input, false);
+    quick.build(input);
     quick.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false);
     REQUIRE(quick.needsLampRefinement());
     REQUIRE(preview.installLiveTransferSetup(quick));
@@ -445,7 +445,7 @@ TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Spe
 
     wdf::Engine::LiveTransferSetup settled(circuit);
     REQUIRE(preview.captureLiveTransferSetup(settled, true));
-    settled.build(input, false);
+    settled.build(input);
     settled.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false);
     CHECK_FALSE(settled.needsLampRefinement());
 }

@@ -55,6 +55,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -194,6 +195,16 @@ struct DiodeModel {
             breakdownI = isat * std::expm1(junctionV * inv_nvt) + junctionV * inv_rp;
             breakdownV = junctionV + rs * breakdownI;
         }
+    }
+
+    /// A physical junction (IS, N > 0, RS, RP >= 0) whose breakdown knee, if
+    /// mirrored, sits past the forward law's own reverse current at IBV.
+    bool valid() const noexcept {
+        if (perveance > 0.0 || stack)
+            return true;
+        return isat > 0.0 && n > 0.0 && rs >= 0.0 && rp >= 0.0 && std::isfinite(bv) && bv >= 0.0 &&
+               std::isfinite(ibv) && ibv > 0.0 && std::isfinite(nbv) && nbv >= 0.0 &&
+               !(bv > 0.0 && nbv == 0.0 && bv <= nvt * std::log1p(ibv / isat));
     }
 
     /// Same junction law after absorbing an external series resistance.
@@ -681,7 +692,8 @@ struct Diode {
 };
 
 struct DiodeDevice {
-    static constexpr std::string_view type = "diode";
+    static constexpr std::string_view type = "diode", cardKey = "model", defaultCard = "1N4148";
+    static constexpr std::array<std::string_view, 2> pins{"anode", "cathode"};
     using Model = DiodeModel;
     using Element = Diode;
     static std::array<PortPins, 1> rootPorts(const Diode& e) { return {{{e.a, e.b}}}; }
@@ -690,6 +702,51 @@ struct DiodeDevice {
     static FlowPins flow(const Diode& e, const auto&) { return {{e.a, e.b}, {e.a, e.b}}; }
     static std::array<std::string_view, 2> nodes(const Diode& e) { return {e.a, e.b}; }
     static constexpr std::array active{0};
+    // A part's values override its card one by one, so placing a card writes none of them.
+    using Values = DiodeEntry;
+    static constexpr Param<Values> params[] = {
+        {"isat", "Is", "A", 1e-14, true, &Values::isat, true},
+        {"n", "N", "", 1.0, false, &Values::n, true},
+        {"rs", "Rs", "Ohm", 0.0, false, &Values::rs, true},
+        {"rp", "Rp", "Ohm", 1e6, false, &Values::rp, true},
+        {"bv", "BV", "V", 0.0, false, &Values::bv, true},
+        {"ibv", "IBV", "A", 1e-3, false, &Values::ibv, true},
+        {"nbv", "NBV", "", 0.0, false, &Values::nbv, true},
+    };
+
+    // `D<name> anode cathode <model>`, `.model <name> D(...)`. RP is the
+    // extended law's shunt (Bernardini et al), which SPICE's own D lacks.
+    struct Spice {
+        static constexpr char letter = 'D';
+        static constexpr std::array<std::string_view, 1> modelTypes{"d"};
+        using Card = Values;
+        static constexpr Param<Card> params[] = {
+            {"is", "Is", "A", 1e-14, false, &Card::isat},
+            {"n", "N", "", 1.0, false, &Card::n},
+            {"rs", "Rs", "Ohm", 0.0, false, &Card::rs},
+            {"rp", "Rp", "Ohm", 1e6, false, &Card::rp},
+            {"bv", "BV", "V", 0.0, false, &Card::bv},
+            {"ibv", "IBV", "A", 1e-3, false, &Card::ibv},
+            {"nbv", "NBV", "", 0.0, false, &Card::nbv},
+        };
+        static constexpr std::array<std::string_view, 0> instanceParams{};
+        static Model model(const Card& c, bool) { return c.model(); }
+    };
+
+    static inline const auto& cards = kDiodeTable;
+    static std::optional<Model> card(std::string_view name) noexcept {
+        const DiodeEntry* e = findDiodeByName(name);
+        return e ? std::optional<Model>(e->model()) : std::nullopt;
+    }
+    static Values values(const Model& m) noexcept {
+        return {nullptr, m.isat, m.n, m.rs, m.rp, m.bv, m.ibv, m.perveance, m.nbv};
+    }
+    static Model model(const Values& v, bool) noexcept { return v.model(); }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addDiode(pin[0], pin[1], m, name);
+    }
 };
 
 }  // namespace wdf

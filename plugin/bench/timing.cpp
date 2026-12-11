@@ -186,7 +186,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         juce::File(options.seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,replayed,deferred,standin,cover,w1677,w1695,w1764,w1794,w1808,w774,w680,wother,reverb_dropped\n";
+        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -194,10 +194,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
               lateComputing = 0, lateDescheduled = 0;
     std::vector<double> afterCutoff;
     // Late cut blocks split by where the time past the amp's cutoff went, us: total, the amp's own part, after the amp,
-    // and of the amp's part solving, standby inline, hand-offs, Lite work, off its core; then replay, wake-up, hand-off count.
-    std::vector<std::array<double, 11>> lateSplit;
-    long long backlogBlocks = 0;
-    double replayUs = 0.;
+    // and of the amp's part solving, standby inline, hand-offs, Lite work, off its core; then wake-up, hand-off count.
+    std::vector<std::array<double, 9>> lateSplit;
     std::optional<livewdf::SlotCosts> costs;
     if (options.slotCosts)
         costs.emplace();
@@ -228,13 +226,11 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (aborted && processor.lastCutoff() != std::chrono::steady_clock::time_point::max())
             afterCutoff.push_back(std::chrono::duration<double, std::micro>(returned - processor.lastCutoff()).count());
         const auto& split = processor.pastCutoff();
-        backlogBlocks += split.backlog > 0;
-        replayUs += split.replay / 1e3;
         if (aborted && cost.wallNs > budgetNs && processor.lastCutoff() != std::chrono::steady_clock::time_point::max()) {
             const auto cut = processor.lastCutoff();
             const auto us = [](auto d) { return std::max(0., std::chrono::duration<double, std::micro>(d).count()); };
             lateSplit.push_back({us(returned - cut), us(split.ampDone - cut), us(returned - std::max(split.ampDone, cut)), split.solve / 1e3,
-                                 split.standby / 1e3, split.handoff / 1e3, split.lite / 1e3, split.offCpu / 1e3, split.replay / 1e3, split.wake / 1e3,
+                                 split.standby / 1e3, split.handoff / 1e3, split.lite / 1e3, split.wake / 1e3,
                                  static_cast<double>(split.handoffs)});
         }
         // A late block without a cut: the audio thread computed past the period, or it waited on a helper that was off its core.
@@ -249,9 +245,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
             costs->add(processor, cost.wallNs, budgetNs / 1e3);
         if (series)
             *series << juce::String(cost.cpuNs / 1e3, 1) << "," << juce::String(cost.wallNs / 1e3, 1) << ","
-                    << juce::String(processor.profileFallbacks()) << "," << int(aborted) << "," << split.replayed << ","
-                    << juce::String(processor.standInLog()[0]) << "," << juce::String(processor.standInLog()[1]) << ","
-                    << juce::String(processor.standInLog()[2]);
+                    << juce::String(processor.profileFallbacks()) << "," << int(aborted) << ","
+                    << juce::String(processor.standInLog()[0]) << "," << juce::String(processor.standInLog()[1]);
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
         if (series)
@@ -301,16 +296,15 @@ int runWav(const juce::File& file, const WavOptions& options) {
                     afterCutoff.size(), at(0.5), at(0.999), afterCutoff.back(), budgetNs / 1e3);
     }
     if (!lateSplit.empty()) {
-        std::array<double, 11> sum{}, top{};
+        std::array<double, 9> sum{}, top{};
         for (const auto& row : lateSplit)
             for (size_t k = 0; k < row.size(); ++k)
                 sum[k] += row[k], top[k] = std::max(top[k], row[k]);
-        const char* names[] = {"past cutoff", "amp", "after amp", "solve", "standby", "hand-offs", "Lite", "off cpu", "replay", "wake", "hand-off count"};
+        const char* names[] = {"past cutoff", "amp", "after amp", "solve", "standby", "hand-offs", "Lite", "wake", "hand-off count"};
         std::printf("late cut blocks %zu, mean / max us:", lateSplit.size());
         for (size_t k = 0; k < sum.size(); ++k)
             std::printf(" %s %.0f / %.0f%s", names[k], sum[k] / static_cast<double>(lateSplit.size()), top[k], k + 1 < sum.size() ? "," : "\n");
     }
-    std::printf("backlog: %lld blocks start with a deferred rest, %.0f us replayed\n", backlogBlocks, replayUs);
     std::printf("standby still running at block start: %lld blocks\n", processor.standbyBusyBlocks());
     for (size_t i = 0; i < processor.cpuMeter().thread.size(); ++i) {
         const auto& thread = processor.cpuMeter().thread[i];
@@ -321,8 +315,6 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (i == 0 || !units.isEmpty())
             std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * thread.peak.load());
     }
-    if (const auto [unclaimed, late] = processor.twoCoreMisses(); unclaimed || late)
-        std::printf("two cores: %lld blocks not taken by the worker, %lld blocks it fell behind in\n", unclaimed, late);
     if (const auto spans = processor.profileFallbacks())
         std::printf("power amp profile covered %lld spans\n", spans);
     if (costs)

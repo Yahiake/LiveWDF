@@ -561,17 +561,9 @@ void InspectorPanel::rebuild() {
             order.clear();
     }
 
-    // **A pentode offers its Koren parameters only when Custom.**
-    // The named pentodes are fixed table entries; the parameters are not editable.
-    // When "Custom" is chosen, the user provides the 11 law parameters.
-    if (comp.type == "pentode") {
-        const std::string model = wdf::componentProperty(comp, "model", "EL34");
-        if (model == "Custom")
-            keepOnly(order, {"mu", "ex", "kg1", "kg2", "kp", "kvb",
-                             "vg2", "vmax", "count", "gridis", "gridvt"});
-        else
-            order.clear();
-    }
+    // **A pentode is its card**, with no parameters to edit.
+    if (comp.type == "pentode")
+        order.clear();
 
 
     if (comp.properties.count("preampTap"))
