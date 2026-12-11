@@ -1677,8 +1677,8 @@ public:
                 r.c = wEdge / (n - R) * scale;
                 r.d = wEdge * satEdge / (n - R) * scale;
                 r.z = std::max(r.a * pw * chunk + r.b * T.gatedPower[static_cast<size_t>(c)], 1e-12);
-                const float level = pool.positions[static_cast<size_t>(b.pieces[static_cast<size_t>(i)]) * pool.knobs.size()];
-                r.weight = lowVolumeRows && r_.lowVolume && level < .05f ? lowVolumeWeight : 1.0;
+                const bool quiet = !pool.knobs.empty() && pool.positions[static_cast<size_t>(b.pieces[static_cast<size_t>(i)]) * pool.knobs.size()] < .05f;
+                r.weight = lowVolumeRows && r_.lowVolume && quiet ? lowVolumeWeight : 1.0;
                 r.den = std::max(pw, 1e-4);
             }
         return b;
