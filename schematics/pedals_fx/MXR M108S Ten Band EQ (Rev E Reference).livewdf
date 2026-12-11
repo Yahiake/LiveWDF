@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "mxr-m108s-ten-band-eq-rev-e-reference.json"
+      }
     }
   ],
   "author": "LiveWDF",
@@ -820,7 +823,8 @@
       "id": "S1",
       "properties": {
         "label": "Effect / Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Effect|Bypass"
       },
       "type": "switch_res",
       "values": {},
@@ -2006,6 +2010,9 @@
   },
   "name": "MXR M108S Ten Band EQ (Rev E Reference)",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
