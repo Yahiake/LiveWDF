@@ -1,7 +1,7 @@
 // Prepare Lite for a bucket-brigade device: BbdLite's structure from the circuit (LiteFitModulation.cpp), or the document's own Lite
 // when it ships one (as a voice refits its own). Measured on Full and kept: the clock cut's map onto Full's clock net, which with the
 // chips' exact model sets the delay time, and each chip's resting input. Fitted on renders of BbdLite::process: the sections' filter
-// poles (log2 Hz, log Q), knob curves, compander and clip numbers. The loss is the voice's multi-resolution log spectra plus, on a
+// poles (log2 Hz), knob curves, compander and clip numbers. The loss is the voice's multi-resolution log spectra plus, on a
 // delay, each repeat's level: the clock is modulated, so the repeats are not phase-stable and a waveform term would punish a right one.
 #include "BbdLite.h"
 #include "FactorySchematics.h"
@@ -21,12 +21,12 @@ namespace livewdf::litefit {
 namespace {
 using J = wdf::json::Value;
 constexpr int rate = 48000, burstAt = 480, burst = 480;
-constexpr size_t length = 32768, quiet = 4800, bursts = 8;
+constexpr size_t length = 32768, quiet = 4800, bursts = 7;
 constexpr double step = 1e-3;
 // the cases' Delay (the clock's pot), Regen (the loop's) and every other pot, -1 at the default: bursts for the delay time, the
-// repeats' levels and tone at three Delay settings, three Regen settings at a short delay and the others low and high; then the
-// owner's take at default, a long delay and a high Regen, three pieces trained on and the same three settings held out
-constexpr double settings[][3] = {{.1, -1, -1}, {.5, -1, -1}, {.9, -1, -1}, {.15, -1, -1}, {.15, .5, -1}, {.15, .8, -1}, {.3, -1, .1}, {.3, -1, .9},
+// repeats' levels and tone at three Delay settings, two more Regen settings at a short delay and the others low and high; then
+// the owner's take at default, trained on, and held out at default, a long delay and a high Regen
+constexpr double settings[][3] = {{.1, -1, -1}, {.5, -1, -1}, {.9, -1, -1}, {.15, .5, -1}, {.15, .8, -1}, {.3, -1, .1}, {.3, -1, .9},
                                   {-1, -1, -1}, {.9, -1, -1}, {-1, .8, -1}};
 
 // mixed()'s inverse: a biquad's lowpass, bandpass and highpass weights, log2 pole Hz and log Q, when its poles are a complex pair
@@ -101,14 +101,14 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     for (int t = 0; t < burst; ++t)
         noise[static_cast<size_t>(burstAt + t)] = static_cast<float>(.25 * (2. * random() / std::minstd_rand::max() - 1) * (1 - std::cos(2 * std::numbers::pi * t / burst)));
     std::vector<std::vector<double>> knobs;
-    for (size_t i = 0; i < bursts + 6; ++i) {
-        const auto& at = settings[i < bursts + 3 ? i : i - 3];
+    for (size_t i = 0; i < bursts + 4; ++i) {
+        const auto& at = settings[i <= bursts ? i : i - 1];
         knobs.push_back(defaults);
         for (size_t j = 0; j < pots.size(); ++j)
             if (const double v = at[std::ranges::find(cutColumns, j) != cutColumns.end() ? 0 : pots[j] == loopKnob ? 1 : 2]; v >= 0)
                 knobs.back()[j] = v;
     }
-    const size_t n = knobs.size(), trained = bursts + 3;
+    const size_t n = knobs.size(), trained = bursts + 1;
     const auto input = [&](size_t i) { return i < bursts ? noise.data() : take.data() + static_cast<size_t>(static_cast<double>(i - bursts + 2) / 10 * static_cast<double>(take.size() - length)); };
     const auto from = [&](size_t i) { return i < bursts ? 0 : static_cast<size_t>(leadIn); };
 
@@ -159,7 +159,7 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
         for (size_t l = 0; l < steps[s]["layers"].arrVal.size(); ++l) {
             const auto& layer = steps[s]["layers"].arrVal[l];
             if (const auto form = layer["biquad"].isArray() ? unmixed(layer["biquad"]) : std::nullopt; form && std::exp2((*form)[3]) >= 100 && std::exp2((*form)[3]) < 20000)
-                forms[{s, l}] = *form, free.insert(free.end(), {{s, l, "biquad", 3, false}, {s, l, "biquad", 4, false}});
+                forms[{s, l}] = *form, free.push_back({s, l, "biquad", 3, false});
             for (size_t i = 0; layer["knob"].isString() && i < layer["curve"].arrVal.size(); ++i)
                 free.push_back({s, l, "curve", i, false});
             if (layer["compander"].isObject())
