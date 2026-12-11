@@ -522,10 +522,10 @@ TEST_CASE("A circuit with no start state fails to load instead of searching agai
     wdf::LiveWDFDocument document;
     std::string error;
     REQUIRE(document.loadFromFile("schematics/synths/Minimoog Model D.livewdf", error));
-    const std::string tuneAndRange = " TUNE R22P BEND R25 R26 R27 R28 R29 RLT ";
+    const std::string shared = " TUNE R22P BEND R25 R26 R27 R28 R29 RLT OSCMOD ";
     std::erase_if(document.components, [&](const auto& part) {
         return part.type != "rail" && part.type != "gnd" && part.type != "net_label" && !part.id.ends_with("_1") &&
-               tuneAndRange.find(" " + part.id + " ") == std::string::npos;
+               shared.find(" " + part.id + " ") == std::string::npos;
     });
     REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
 }
