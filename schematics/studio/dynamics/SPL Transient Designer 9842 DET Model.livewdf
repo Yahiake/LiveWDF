@@ -1,5 +1,13 @@
 {
-  "powerAmpProfile": "spl-transient-designer-9842-det-model.json",
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "spl-transient-designer-9842-det-model.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Dynamics",
   "components": [

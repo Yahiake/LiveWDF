@@ -5,6 +5,9 @@
       "type": "drive",
       "model": {
         "file": "fender-mh-500-metalhead.json"
+      },
+      "when": {
+        "Channel": 0
       }
     }
   ],

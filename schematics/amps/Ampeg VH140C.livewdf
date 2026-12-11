@@ -5,6 +5,9 @@
       "type": "drive",
       "model": {
         "file": "ampeg-vh140c.json"
+      },
+      "when": {
+        "Channel": 0
       }
     }
   ],

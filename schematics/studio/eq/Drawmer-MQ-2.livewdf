@@ -1,5 +1,13 @@
 {
-  "powerAmpProfile": "drawmer-mq-2.json",
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "drawmer-mq-2.json"
+      }
+    }
+  ],
   "version": 3,
   "name": "Drawmer MQ-2",
   "category": "Studio EQ",
