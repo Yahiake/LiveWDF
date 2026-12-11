@@ -11,6 +11,8 @@
 // should end as a caller of these forwards and adjoints on its own short window, not of the fit's loss (8192-sample chunks,
 // raw parameters); it still adapts the shipped Lites' rational clip, so only its sections and FIR forward call here so far.
 
+#include "dsp/UniformTable.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -30,20 +32,13 @@ template <class T> requires std::is_floating_point_v<T> constexpr int laneCount(
 template <class T> requires std::is_floating_point_v<T> T laneOf(T v, int) { return v; }
 template <class T, class C> requires std::is_floating_point_v<T> void setLane(T& v, int, C value) { v = static_cast<T>(value); }
 
-/// Where a position in [0, 1] falls among `points` evenly spaced values: the segment and the place in it.
-template <class P> struct Knot {
-    int at;
-    P frac;
-};
-template <class P> Knot<P> knotAt(int points, P position) {
-    const P scaled = std::clamp(position, P(0), P(1)) * static_cast<P>(points - 1);
-    const int at = std::min(static_cast<int>(scaled), points - 2);
-    return {at, scaled - static_cast<P>(at)};
-}
-template <class C, class P> C lerp(const C* values, Knot<P> k) { return values[k.at] + (values[k.at + 1] - values[k.at]) * k.frac; }
+/// Knots read where they live: a knob's curve, evenly over positions [0, 1]; the clip's table.
+template <class C> using Knots = wdf::UniformTableView<C>;
+template <class C> Knots<C> curve(const C* values, int points) { return Knots<C>::over({values, static_cast<size_t>(points)}, 0, 1); }
 // A warped knob curve sits at (i / (points - 1))^2: a log pot does most of its work near 0, more than one even segment holds.
-template <class P> Knot<P> knobKnot(int points, bool warp, P position) {
-    return knotAt(points, warp ? std::sqrt(std::clamp(position, P(0), P(1))) : position);
+template <class P> P onCurve(P position, bool warp = false) {
+    position = std::clamp(position, P(0), P(1));
+    return warp ? std::sqrt(position) : position;
 }
 
 /// A kfir corner's weight: bit k of `corner` set takes knob k at its position, clear at one minus it.
@@ -150,57 +145,35 @@ template <class T, class S> LITE_LANE_TARGET void firBackward(const T* taps, int
 }
 
 /// The clip's table: `size` knots evenly over [-range, range], linear between them and past the ends.
-template <class C> struct Table {
-    const C* knots;
-    int size;
-    C range, perUnit;
-    Table(const C* values, int count, C span) : knots(values), size(count), range(span), perUnit(static_cast<C>(count - 1) / (2 * span)) {}
-    /// The segment k that u falls in and u's place in it.
-    C place(C u, int& k) const {
-        const C q = (u + range) * perUnit;
-        k = std::clamp(static_cast<int>(std::floor(q)), 0, size - 2);
-        return q - static_cast<C>(k);
-    }
-    C at(C u) const {
-        int k;
-        const C f = place(u, k);
-        return knots[k] + (knots[k + 1] - knots[k]) * f;
-    }
-    /// at(u), its slope, and w times its slope by the knots added into gKnots.
-    C at(C u, C& slope, C w, C* gKnots) const {
-        int k;
-        const C f = place(u, k), rise = knots[k + 1] - knots[k];
-        gKnots[k] += w * (1 - f), gKnots[k + 1] += w * f;
-        slope = rise * perUnit;
-        return knots[k] + rise * f;
-    }
-    template <class T> LITE_LANE_TARGET T operator()(T u) const {
-        for (int i = 0; i < laneCount(u); ++i)
-            setLane(u, i, at(static_cast<C>(laneOf(u, i))));
-        return u;
-    }
-};
+template <class C> Knots<C> clipTable(const C* knots, int size, C range) { return Knots<C>::over({knots, static_cast<size_t>(size)}, -range, range); }
+template <class T, class C> LITE_LANE_TARGET T lookup(const Knots<C>& table, T u) {
+    for (int i = 0; i < laneCount(u); ++i)
+        setLane(u, i, table.at(static_cast<C>(laneOf(u, i))));
+    return u;
+}
 
 /// The table clip over a block, y may be x.
-template <class T, class S, class C> LITE_LANE_TARGET void clip(const Table<C>& table, T drive, T bias, T level, const S* x, S* y, int n) {
-    const T zero = table(bias);
+template <class T, class S, class C> LITE_LANE_TARGET void clip(const Knots<C>& table, T drive, T bias, T level, const S* x, S* y, int n) {
+    const T zero = lookup(table, bias);
     for (int t = 0; t < n; ++t)
-        y[t] = static_cast<S>((table(static_cast<T>(x[t]) * drive + bias) - zero) * level);
+        y[t] = static_cast<S>((lookup(table, static_cast<T>(x[t]) * drive + bias) - zero) * level);
 }
 /// clip()'s adjoint over [from, n): g holds dL/dy, dL/dx after; gKnots gains dL/dknots over every lane, gDrive, gBias, gLevel
 /// are set per lane.
-template <class T, class S, class C> LITE_LANE_TARGET void clipBackward(const Table<C>& table, T drive, T bias, T level, const S* x, S* g,
+template <class T, class S, class C> LITE_LANE_TARGET void clipBackward(const Knots<C>& table, T drive, T bias, T level, const S* x, S* g,
                                                                         int from, int n, C* gKnots, T& gDrive, T& gBias, T& gLevel) {
-    const T zero = table(bias);
+    const T zero = lookup(table, bias);
     T rest{};
     gDrive = gBias = gLevel = T{};
     for (int t = from; t < n; ++t) {
         const T in = static_cast<T>(x[t]), go = static_cast<T>(g[t]), gy = go * level, u = in * drive + bias;
         T value = u, slope = u;
         for (int i = 0; i < laneCount(u); ++i) {
+            const C ui = static_cast<C>(laneOf(u, i));
             C s;
-            setLane(value, i, table.at(static_cast<C>(laneOf(u, i)), s, static_cast<C>(laneOf(gy, i)), gKnots));
+            setLane(value, i, table.at(ui, s));
             setLane(slope, i, s);
+            table.spread(ui, static_cast<C>(laneOf(gy, i)), gKnots);
         }
         gLevel += go * (value - zero);
         rest += gy;
@@ -210,9 +183,11 @@ template <class T, class S, class C> LITE_LANE_TARGET void clipBackward(const Ta
     }
     T slope = bias;
     for (int i = 0; i < laneCount(bias); ++i) {
+        const C bi = static_cast<C>(laneOf(bias, i));
         C s;
-        table.at(static_cast<C>(laneOf(bias, i)), s, -static_cast<C>(laneOf(rest, i)), gKnots);
+        table.at(bi, s);
         setLane(slope, i, s);
+        table.spread(bi, -static_cast<C>(laneOf(rest, i)), gKnots);
     }
     gBias -= rest * slope;
 }
