@@ -282,7 +282,7 @@ TEST_CASE("settled control transfer keeps running state and rejects stale work",
     REQUIRE(live.setLiveControls({{0, .42}}, {}));
     wdf::Engine::LiveTransferSetup stale(circuit);
     REQUIRE(live.captureLiveTransferSetup(stale));
-    stale.build(0, false);
+    stale.build(0);
 
     REQUIRE(live.setLiveControls({{0, .61}}, {}));
     REQUIRE_FALSE(live.installLiveTransferSetup(stale));
@@ -290,7 +290,7 @@ TEST_CASE("settled control transfer keeps running state and rejects stale work",
     REQUIRE(reference.setLiveControls({{0, .61}}, {}));
     wdf::Engine::LiveTransferSetup settled(circuit);
     REQUIRE(live.captureLiveTransferSetup(settled));
-    settled.build(0, false);
+    settled.build(0);
     REQUIRE_FALSE(reference.installLiveTransferSetup(settled));
     REQUIRE(reference.rebuild());
     const int output = live.nodeIndex("out");
@@ -552,7 +552,7 @@ TEST_CASE("Settled bipolar preview continues a moving control through a live tra
             for (auto* e : {&updated, &uninterrupted, &physical})
                 REQUIRE(e->setLiveControls({{0, .65}}, {}));
             REQUIRE(updated.captureLiveTransferSetup(settled));
-            settled.build(0, false);
+            settled.build(0);
             settled.prepareRoutes(0, out, wdf::route::forMode(wdf::route::Mode::previewLive), true, 1.2, false);
         }
         if (n == 192) {

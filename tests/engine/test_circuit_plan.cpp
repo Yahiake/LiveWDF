@@ -63,7 +63,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
             REQUIRE(preview.hasPackedDrivePlan());
             if (sample == 128) {
                 REQUIRE(preview.captureLiveTransferSetup(stale, false));
-                stale.build(input, false);
+                stale.build(input);
                 REQUIRE(preview.canInstallLiveTransferSetup(stale));
             } else {
                 REQUIRE_FALSE(preview.canInstallLiveTransferSetup(stale));
@@ -77,7 +77,7 @@ TEST_CASE("Packed Preview drive follows the sparse drive through factory knob tu
 
     wdf::Engine::LiveTransferSetup settled(circuit);
     REQUIRE(preview.captureLiveTransferSetup(settled, false));
-    settled.build(input, false);
+    settled.build(input);
     settled.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), false, document.previewPeakVolts(), false);
     const auto waves = preview.capacitorStates();
     REQUIRE(preview.installLiveTransferSetup(settled));
@@ -144,14 +144,14 @@ TEST_CASE("Screened worker plans follow switch revisions without replacing live 
     wdf::Engine live(c, 48000), peer(c, 48000);
     wdf::Engine::LiveTransferSetup stale(c), updated(c), different(c);
     REQUIRE(live.captureLiveTransferSetup(stale, true));
-    stale.build(0, false);
+    stale.build(0);
     REQUIRE(live.setResistance("feed", 2000));
     REQUIRE_FALSE(live.installLiveTransferSetup(stale));
 
     REQUIRE(live.captureLiveTransferSetup(updated, true));
     REQUIRE(peer.captureLiveTransferSetup(different, true));
-    updated.build(0, false);
-    different.build(0, false);
+    updated.build(0);
+    different.build(0);
     // Different control positions cannot be used as a paired timing comparison.
     REQUIRE_FALSE(updated.screenCircuitPlan(different, 0, live.nodeIndex("out")));
     const double one = 1.0;
@@ -398,8 +398,8 @@ TEST_CASE("Stereo bipolar Preview qualifies matching snapshots once and keeps ch
     }
     REQUIRE(left.captureLiveTransferSetup(a, true));
     REQUIRE(right.captureLiveTransferSetup(b, true));
-    a.build(0, false);
-    b.build(0, false);
+    a.build(0);
+    b.build(0);
     const int output = left.nodeIndex("collector");
     REQUIRE(a.prepareCompiledPreviewPair(b, 0, output, true, 1.2, false) == shouldShare);
     REQUIRE(left.installLiveTransferSetup(a));

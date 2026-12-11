@@ -50,13 +50,14 @@ Engine::LiveTransferSetup Engine::LiveTransferSetup::makePeer() {
     return peer;
 }
 
-void Engine::LiveTransferSetup::build(size_t inputSource, bool prepareAffine, bool prepareLag) {
+void Engine::LiveTransferSetup::build(size_t inputSource, unsigned routes) {
     prepared_ = std::make_unique<Engine>(circuit_, rate_, gridCurrent_);
     if (!planOnly_)
         prepared_->prepareLiveControls();
+    const bool prepareAffine = routes & route::mixed && !planOnly_;
     if (planOnly_ || prepareAffine)
         prepared_->prepareCircuitPlan();
-    if (prepareLag)
+    if (routes & route::lag)
         prepared_->prepareSlowLag();
     if (prepareAffine)
         prepared_->prepareMixedAffineReduction(inputSource);
@@ -159,7 +160,7 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
         railedJunction_ = junctionSource->railedJunction_;
     } else if (routes & route::junction)
         prepareLoadedJunctionPreview(inputSource);
-    if (routes & route::lag)
+    if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)
         lamp_ = lampSource->lamp_;

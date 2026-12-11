@@ -130,7 +130,8 @@ public:
             : circuit_(foldDiodeStacks(circuit)), capState_(circuit.cap.size()), indState_(circuit.ind.size()) {}
         /// Create the other channel's snapshot from this same base circuit.
         LiveTransferSetup makePeer();
-        void build(size_t inputSource, bool prepareAffine, bool prepareLag = false);
+        /// Reads mixed (only with a transfer to adjust) and lag from `routes`; prepareRoutes keeps a lag prepared here.
+        void build(size_t inputSource, unsigned routes = 0);
         /// Prepare the routes in `routes` from the DC point; a masked-off route is not prepared.
         void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
                            double requestedPeak = 1.2, bool allowPad = false,
