@@ -1,6 +1,6 @@
-/* DSP half of the lean firmware: the rig (rig/lean_rig.c), then the looper after it and the tuner on the dry input.
- * Looper, tuner and the test signal arrive as LEAN_CMD_SET frames, the rig as its own frames (lean_link.h); the
- * control side polls the status with LEAN_CMD_STATUS. */
+/* DSP half of the lean firmware: the rig (rig/lean_rig.c), then the looper and the metronome after it and the tuner on
+ * the dry input. Looper, metronome, tuner and the test signal arrive as LEAN_CMD_SET frames, the rig as its own frames
+ * (lean_link.h); the control side polls the status with LEAN_CMD_STATUS. */
 #include "gp5_math.h"
 #if GP5_BLOCK <= 32
 #define LEAN_LOOP_HOT GP5_CODE_RAM          /* from flash the looper misses its fetch cache every block */
@@ -11,6 +11,8 @@
 #include "../../audio/lean_looper.c"
 #define LEAN_TUNER_HOT LEAN_LOOP_HOT
 #include "../../audio/lean_tuner.c"
+#define LEAN_METRO_HOT LEAN_LOOP_HOT
+#include "../../audio/lean_metronome.c"
 #include "../../rig/lean_rig.c"
 #include <string.h>
 
@@ -23,6 +25,7 @@ static uint32_t loop_words[LEAN_LOOP_BYTES / 4u];
 
 static lean_looper looper;
 static lean_tuner tuner GP5_LARGE;
+static lean_metro metro = { .bpm10 = 1200u, .beats = 4u };
 static uint8_t tuner_on, tuner_mute, test_on;
 static uint32_t test_n;
 
@@ -166,6 +169,7 @@ static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
             float loop = dry[n] - 0.5f * (left[n] + right[n]);
             left[n] += loop, right[n] += loop;
         }
+        if (metro.on) lean_metro_process(&metro, left, right, GP5_BLOCK);
     }
     peak = out_peak;
     float g = volume, step = (volume_to - volume) * (1.0f / GP5_BLOCK), top = 0.0f;
@@ -259,6 +263,8 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
     uint32_t id = (uint32_t)payload[4] | (uint32_t)payload[5] << 8, v = gp5_get32(payload + 6);
     if (id == LEAN_ID_LOOPER) { gp5_hold(); lean_looper_command(&looper, (int)v); gp5_release(); }
     else if (id == LEAN_ID_LOOP_LEVELS) { looper.rec_level = (float)(v & 255u) / 100.0f; looper.play_level = (float)(v >> 8) / 100.0f; }
+    else if (id == LEAN_ID_TEMPO && v) metro.bpm10 = v;
+    else if (id == LEAN_ID_METRO) { gp5_hold(); lean_metro_set(&metro, v); gp5_release(); }
     else if (id == LEAN_ID_TEST) { test_on = (uint8_t)v; test_n = 0; }
     else if (id == LEAN_ID_LEVEL) rig_level = (float)v / 128.0f;
     else if (id == LEAN_ID_PEDAL) pedal_gain = (float)v / (255.0f * 255.0f);   /* squared, about a volume pedal's taper */

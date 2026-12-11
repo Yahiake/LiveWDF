@@ -22,7 +22,10 @@
 /* A playing Lite follows a turned knob one piece a block (rig/lean_rig.c): the largest piece of the pack's Lites, Bassman
  * 5F6-A's five moving bands, 1,866 emulated slots per 32 (12-11), x 2 per 64; the cost table holds the steady block. */
 #define LEAN_KNOB_CYCLES (2u * 1866u * LEAN_CYCLES_PER_KSLOT / 1000u)
-#define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES - LEAN_LOOP_CYCLES - LEAN_KNOB_CYCLES)
+/* The metronome (audio/lean_metronome.c) is reserved like the looper: its worst block, a click ringing through it, 476
+ * emulated slots per 32 (12-11), x 2 per 64. */
+#define LEAN_METRO_CYCLES (2u * 476u * LEAN_CYCLES_PER_KSLOT / 1000u)
+#define LEAN_LIMIT_CYCLES (LEAN_BLOCK_CYCLES * 10u / 11u - LEAN_FIXED_CYCLES - LEAN_LOOP_CYCLES - LEAN_KNOB_CYCLES - LEAN_METRO_CYCLES)
 #ifndef GP5_BLOCK
 #define GP5_BLOCK 64u
 #endif

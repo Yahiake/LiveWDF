@@ -344,6 +344,7 @@ void lean_engine_slot_on(unsigned slot, int on)
 }
 
 void lean_engine_tempo(uint16_t bpm10) { send(LEAN_ID_TEMPO, bpm10); }
+void lean_engine_metronome(int on, unsigned beats, unsigned level) { send(LEAN_ID_METRO, (uint32_t)on | beats << 1 | level << 8); }
 void lean_engine_pedal_wah(uint8_t value, int mode)
 {
     if (value == pedal && mode == pedal_mode) return;
@@ -379,6 +380,19 @@ void lean_engine_global(const lean_global *g)
 #endif
 }
 
+#ifdef GP5_HOST                             /* the simulator has no battery: LEAN_SIM_BATTERY="bars charging" */
+#include <stdio.h>
+#include <stdlib.h>
+static gp50_status_t battery_status(void)
+{
+    gp50_status_t b = { -1, -1, 0 };
+    if (getenv("LEAN_SIM_BATTERY")) sscanf(getenv("LEAN_SIM_BATTERY"), "%d %d", &b.battery, &b.charging);
+    return b;
+}
+#else
+#define battery_status gp50_status
+#endif
+
 void lean_engine_status_get(lean_engine_status *s)
 {
     uint32_t w = status[LEAN_ST_LOOP];
@@ -394,6 +408,8 @@ void lean_engine_status_get(lean_engine_status *s)
     s->in_peak = (float)status[LEAN_ST_IN_PEAK] / 1e6f;
     s->out_peak = (float)status[LEAN_ST_OUT_PEAK] / 1e6f;
     s->loading = hold_sent || blob_at >= 0;
+    gp50_status_t b = battery_status();
+    s->battery = (int8_t)b.battery, s->charging = (int8_t)b.charging;
     for (unsigned i = 0; i < LEAN_SLOTS; i++) s->slot_cycles[i] = status[LEAN_ST_SLOT + 2u * i + 1u];
 }
 
@@ -540,11 +556,11 @@ int lean_store_save(unsigned n, const lean_patch *p)
 }
 
 #define GLOBAL_ID 0x4C574731u                                  /* "LWG1" */
-int lean_global_load(lean_global *g)       /* one saved before "Adjusted for" or the jack loads with None, Volume */
+int lean_global_load(lean_global *g)       /* one saved before "Adjusted for", the jack or the metronome: None, Volume, 0 */
 {
     memset(g, 0, sizeof *g);
     unsigned n = gp5_store_load(GLOBAL_ID, g, sizeof *g);
-    return n == sizeof *g || n == offsetof(lean_global, jack) || n == offsetof(lean_global, cab_for);
+    return n == sizeof *g || n == offsetof(lean_global, metro_beats) || n == offsetof(lean_global, jack) || n == offsetof(lean_global, cab_for);
 }
 int lean_global_save(const lean_global *g) { return gp5_store_save(GLOBAL_ID, g, sizeof *g); }
 
@@ -695,6 +711,7 @@ void fw_gp50_button(unsigned button, int down)
 {
     if (button == GP50_BUTTON_FS2) lean_ui_footswitch(1, down, gp5_ms());
     else if (button == GP50_BUTTON_GLOBAL) lean_ui_global(down, gp5_ms());
+    else if (button == GP50_BUTTON_DRUM) lean_ui_drum(down, gp5_ms());
     else if (down) lean_ui_button(button, gp5_ms());
 }
 
