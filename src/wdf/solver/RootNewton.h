@@ -85,7 +85,6 @@ struct NewtonContext {
     bool acceptFirstStep = false;
     const unsigned char* frozen = nullptr;  ///< Replayed ports, or those a lamp recorded alone skips: their residual is not the solve's
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
-    bool coupledPentodes = false;
     bool dropZeroCorrections = false;
     long long evalCap = std::numeric_limits<long long>::max();
     bool spent() const noexcept {
@@ -168,7 +167,7 @@ public:
     }
 
     static const RootDevice* coupledPentodes(const NewtonContext& ctx) noexcept {
-        if (!ctx.coupledPentodes || ctx.staticMode || ctx.pentodes.size() != 2 || ctx.rootDevices.size() < 2)
+        if (ctx.staticMode || ctx.pentodes.size() != 2 || ctx.rootDevices.size() < 2)
             return nullptr;
         const auto& devices = ctx.rootDevices;
         const auto left = std::find_if(devices.begin(), devices.end(), [](const RootDevice& d) {

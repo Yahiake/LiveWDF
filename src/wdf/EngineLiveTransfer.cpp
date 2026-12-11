@@ -122,7 +122,7 @@ unsigned route::forMode(Mode mode) {
     constexpr unsigned every = closed | packed | optical | plan;
     constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar;
     constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
-                                  preview | triode | pentode | zerorows};
+                                  preview | triode | zerorows};
     return table[static_cast<int>(mode)] & kept;
 }
 
