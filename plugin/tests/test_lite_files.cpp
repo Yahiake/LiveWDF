@@ -18,7 +18,7 @@ int main() {
             for (const auto& section : *sections)
                 files.add(section["model"]["file"].toString());
     }
-    const std::set<std::string_view> dsp{noiseGate, leslie, digitalEcho, tapeEcho};
+    const std::set<std::string_view> dsp{noiseGate, leslie, digitalEcho, tapeEcho};  // the rig's own DSP, no circuit to fit
     bool ok = true;
     for (const auto& slot : circuitSlots)
         for (const auto& option : slot.options)
