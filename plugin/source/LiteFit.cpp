@@ -1709,6 +1709,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             if ((order.empty() || j != order[0]) && !held)
                 order.push_back(j);
         }
+        // the player follows maxKnobs knobs: past that the weakest play at their default
+        while (order.size() > static_cast<size_t>(maxKnobs))
+            order.erase(std::ranges::min_element(order.begin() + 1, order.end(), {}, [&](size_t j) { return pool.knobs[j].effect; }));
         std::vector<Knob> knobs;
         std::vector<float> positions;
         for (const size_t j : order)
