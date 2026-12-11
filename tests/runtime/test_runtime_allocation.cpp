@@ -216,7 +216,7 @@ TEST_CASE("loaded Preview updates affine currents during automation without allo
     wdf::Engine preview(circuit, 48000.0);
     preview.prepareLiveControls();
     REQUIRE(preview.prepareLoadedJunctionPreview(0, false));
-    preview.useLoadedJunctionPreview(true);
+    preview.useRoutes(wdf::route::Mode::preview);
     std::vector<std::pair<int, double>> pots{{0, .5}}, resistors;
     REQUIRE(preview.setLiveControls(pots, resistors));
     for (int n = 0; n < 64; ++n) {

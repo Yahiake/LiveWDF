@@ -61,13 +61,12 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     Engine reference(circuit_, fs_), preview(circuit_, fs_);
     if (reference.Z_ != Z_ || preview.Z_ != Z_) return false;
     reference.prepareCircuitPlan();
-    reference.useCircuitPlan(true);
+    reference.routes_ |= route::plan;
     preview.prepareCircuitPlan();
-    preview.useCircuitPlan(true);
     preview.loadedJunction_ = std::move(loadedJunction_);
     preview.loadedJunction_.revision = preview.linearRebuilds();
     preview.loadedJunction_.controlRevision = preview.liveControlRevision();
-    preview.useLoadedJunctionPreview(true);
+    preview.useRoutes(route::Mode::preview);
 
     constexpr int blocks = 24, frames = 32;
     std::array<double, blocks> ratios{};

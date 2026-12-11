@@ -136,7 +136,7 @@ void EngineStep::prepareCircuitPlan() {
 
     // Prepare the tangent of the *loaded* network. Triode domain pins require
     // the existing branch-selection solver. Keep existing exact scalar paths.
-    if (K_ < 2 || K_ > maxPlanPorts || nTri_ || explicitRootsActive_ || !explicitRootsAllowed_)
+    if (K_ < 2 || K_ > maxPlanPorts || nTri_ || explicitRootsActive_ || !plays(route::closed))
         return;
     std::vector<double> currentsAtBias, jacobian;
     const auto evals = deviceEvals_;
@@ -259,7 +259,7 @@ void EngineStep::resetAffineMotion() noexcept {
 
 bool EngineStep::tryAffineMotion(double tolerance) noexcept {
     auto& motion = *affineNodes_.motion;
-    if (staticMode_ || !explicitRootsAllowed_ || powerSagEnabled_)
+    if (staticMode_ || !plays(route::closed) || powerSagEnabled_)
         return false;
     if (motion.cooldown > 0) {
         --motion.cooldown;

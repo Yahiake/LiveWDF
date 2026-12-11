@@ -117,7 +117,7 @@ public:
     /// devices that can be eliminated: the reduced nonlinear core can be a
     /// scalar closed form even though the full joint system is not.
     bool blockRoots() const {
-        if (!explicitRootsAllowed_ || groupCount_ <= 0 || explicitRootsActive_)
+        if (!plays(route::closed) || groupCount_ <= 0 || explicitRootsActive_)
             return false;
         // Two blocks with only one scalar block is neutral on joint 3x3; stand down,
         // unless the other block is an exact closed-form anti-parallel diode pair
@@ -145,7 +145,7 @@ public:
     /// -- re-derives the partition from the current `Z_`. Disabling also turns
     /// off `blockRoots()`: the joint Newton is the reference path.
     bool setExplicitRoots(bool on) {
-        explicitRootsAllowed_ = on;
+        routes_ = on ? routes_ | route::closed : routes_ & ~route::closed;
         refreshRootGroups();
         return explicitRootsActive_ == on;
     }
@@ -154,7 +154,6 @@ protected:
     /// Each level only forwards construction down the chain; the work happens in
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
-    bool triodePreviewEnabled_ = false, slowLagEnabled_ = false;
     bool dearJointFallback_ = false;
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
@@ -190,8 +189,7 @@ protected:
         std::vector<double> held, input;
     } pipe_;
 
-    bool lampEnabled() const noexcept { return loadedJunctionEnabled_ || exactRoute(exact::lamp); }
-    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && lampEnabled(); }
+    bool lampFolded() const noexcept { return lamp_.held > 0.0 && !lamp_.Z.empty() && plays(route::lamp); }
 
     solver::NewtonContext makeNewtonContext() {
         return solver::NewtonContext{
@@ -204,11 +202,9 @@ protected:
             staticMode_, K_, lampFolded() ? lamp_.nRed : nRed_, keepBestOn_, &prof_, profileOn_,
             newtonIters_, lineTrials_, limitHits_, gridLimitHits_, deviceEvals_,
             bestFn_, keptBest_, lastConverged_, lastResidual_,
-            loadedJunctionEnabled_, triodePreviewEnabled_ && nPent_ > 0, modeTol_,
-            loadedJunctionEnabled_ && blockCount_ == 0,
+            previewPolicy(), pentodePreview(), modeTol_, previewPolicy() && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
-            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::pentode),
-            (triodePreviewEnabled_ && nPent_ > 0) || exactRoute(exact::zerorows), evalCap_
+            plays(route::pentode), plays(route::zerorows), evalCap_
         };
     }
 
@@ -227,11 +223,9 @@ protected:
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
             lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_, gridLag_,
-            (mixedAffineEnabled_ || exactRoute(exact::mixed)) &&
-                (blockCount_ == 1 || loadedJunctionEnabled_ || mixedAffineHolds_ || exactRoute(exact::mixed)),
+            plays(route::mixed) && (blockCount_ == 1 || previewPolicy() || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            triodePreviewEnabled_ && nPent_ > 0, true, dearJointFallback_, loadedJunctionEnabled_, false, deadline_,
-            exactRoute(exact::repair), evalCap_
+            pentodePreview(), true, dearJointFallback_, previewPolicy(), false, deadline_, evalCap_
         };
     }
 
@@ -246,7 +240,7 @@ protected:
         return solver::RootGroupsContext{
             rootDevices_, circuit_, comp_, ctrlResValues_, Z_,
             K_, nTri_, nD_, nCtrl_, nPent_, nJfet_, nMosfet_, nBjt_, nOpAmp_,
-            explicitRootsAllowed_,
+            plays(route::closed),
             explicitRootsActive_, closed, antiParallel,
             count, scalars, groupCount_,
             order, grpIndeg_, grpQueue_, grpDiode_,
@@ -475,7 +469,7 @@ protected:
         ctx.reductions = !adjusted;
         auto newtonCtx = makeNewtonContext();
         BlockView view = slowLag ? BlockView{&lagBlocks_, &lagOrder_, lagCount_, lagHeld_.data()} : staticBlockView();
-        if ((lamp_.period && lampEnabled()) || !lamp_.alone.empty()) {
+        if ((lamp_.period && plays(route::lamp)) || !lamp_.alone.empty()) {
             const auto& skip = lamp_.alone.empty() ? lamp_.frozen : lamp_.alone;
             lamp_.order.clear();
             for (int s = 0; s < view.count; ++s)

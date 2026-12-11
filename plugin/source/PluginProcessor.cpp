@@ -86,7 +86,7 @@ void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, b
         work.left.screenCircuitPlan(work.right, input, output);
     if (work.compilePreview)
         work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
-    else if (const auto routes = wdf::exact::routes(fastLive)) {
+    else if (const auto routes = wdf::route::forMode(fastLive ? wdf::route::Mode::fast : wdf::route::Mode::accurate)) {
         work.left.prepareExactRoutes(input, output, routes);
         work.right.prepareExactRoutes(input, output, routes);
     }
@@ -996,20 +996,14 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     }
     // An offline render has no timer, so the settled transfer with the exact routes is built here.
     const bool fast = !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
-    if (isNonRealtime() && !compiledPreviewRequested() && wdf::exact::routes(fast)) {
+    if (isNonRealtime() && !compiledPreviewRequested()) {
         const auto lock = lockEngines();
         if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0 && outNodeIndex_ >= 0 && !potsMoving_ &&
             exactRoutesPrepared_ != std::pair(engineGeneration_, leftEngine_->linearRebuilds())) {
             const auto input = static_cast<size_t>(inSourceIndex_);
-            for (auto* engine : {leftEngine_.get(), rightEngine_.get()})
-                if (auto mixed = wdf::exact::routes(fast) & wdf::exact::mixed ? engine->captureMixedAffineSetup(input) : std::nullopt) {
-                    mixed->build();
-                    engine->installMixedAffineSetup(*mixed);
-                }
             SettledTransfer ready(engineGeneration_, settledControlCircuit_);
             if (leftEngine_->captureLiveTransferSetup(ready.left, true) && rightEngine_->captureLiveTransferSetup(ready.right, true)) {
-                // Fast screens its plan; the switch's plan route skips the screen, to measure the plan itself.
-                buildSettledTransfer(ready, input, outNodeIndex_, fast && !(wdf::exact::routes(true) & wdf::exact::plan), false, false, 0., false);
+                buildSettledTransfer(ready, input, outNodeIndex_, fast, false, false, 0., false);
                 leftEngine_->installLiveTransferSetup(ready.left);
                 rightEngine_->installLiveTransferSetup(ready.right);
             }
@@ -1105,8 +1099,7 @@ void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
         const bool needsPreview = capture_.wantPreview && (!previewPrepared_ ||
             previewLinearRevision_ != leftEngine_->linearRebuilds() ||
             previewControlRevision_ != leftEngine_->liveControlRevision());
-        const bool needsPlan = (capture_.fastLive || wdf::exact::routes(capture_.fastLive)) &&
-            !(leftEngine_->circuitPlanPrepared() && rightEngine_->circuitPlanPrepared());
+        const bool needsPlan = !(leftEngine_->circuitPlanPrepared() && rightEngine_->circuitPlanPrepared());
         if (potsMoving_ || leftEngine_->hasAdjustedLiveTransfer() != rightEngine_->hasAdjustedLiveTransfer() ||
             (planOnly && !needsPreview && !needsPlan)) {
             observedTransferRevision_.reset();

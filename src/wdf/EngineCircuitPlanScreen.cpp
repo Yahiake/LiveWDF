@@ -44,8 +44,8 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
     const double bias = sources[input];
     const double rate = reference.fs();
     std::array<Engine*, 2> engines{&reference, &candidate};
-    candidate.useCircuitPlan(true);
-    reference.useCircuitPlan(referenceCompiled);
+    candidate.useRoutes(candidate.mode(), candidate.routes() | route::plan);
+    reference.useRoutes(reference.mode(), referenceCompiled ? reference.routes() | route::plan : reference.routes() & ~route::plan);
     const double secondsPerBlock = frames / rate;
     std::vector<std::pair<int, double>> pots, rheostats;
     if constexpr (moveControls) {
@@ -140,7 +140,7 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode) {
     }
     candidate.affineNodes_ = std::move(affineNodes_);
     candidate.affineNodes_.revision = candidate.linearRebuilds();
-    candidate.useLoadedJunctionPreview(true);
+    candidate.useRoutes(route::Mode::preview);
     const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
     const bool passed = winsPlaybackScreen<96>(candidate, reference, inputSource, outputNode, true, stop, true) &&
                         candidate.affineNodePreviewHits() > 0;
