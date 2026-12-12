@@ -92,8 +92,12 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
     // Then the blocks, keyed by their devices, so a block of the Preview partition with late couplings is one too.
     std::vector<std::vector<int>> candidates(1, std::vector<int>(rootDevices_.size()));
     std::iota(candidates[0].begin(), candidates[0].end(), 0);
-    for (int b = 0; b < groupCount_; ++b) candidates.push_back(newtonBlocks_[size_t(b)].devices);
-    for (int b = 0; lagRevision_ == linearRebuilds() && b < lagCount_; ++b) candidates.push_back(lagBlocks_[size_t(b)].devices);
+    const auto addCandidate = [&](const NewtonBlock& block) {
+        // The scalar pair solver avoids the table plan's setup and guards.
+        if (!block.isAntiParallelDiodePair) candidates.push_back(block.devices);
+    };
+    for (int b = 0; b < groupCount_; ++b) addCandidate(newtonBlocks_[size_t(b)]);
+    for (int b = 0; lagRevision_ == linearRebuilds() && b < lagCount_; ++b) addCandidate(lagBlocks_[size_t(b)]);
     for (size_t c = 0; c < candidates.size() && !wholeJunction(); ++c) {
         if (std::find(candidates.begin(), candidates.begin() + c, candidates[c]) != candidates.begin() + c) continue;
         const bool taken = claimJunctionBlock(candidates[c], inputSource, screenBenefit, linearAmps, bufferTransistors);
