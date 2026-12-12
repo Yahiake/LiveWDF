@@ -547,7 +547,7 @@ GP5_CODE_RAM MOD_SMALL static void mod_phaser_run(mod_phaser *f, float *x, int n
 {
     float span = (MOD_TABLE - 1) / (f->hi - f->lo), g = f->g[color], in_gain = f->in_gain[color], dry_gain = f->dry[color];
     float thump_gain = f->thump_gain[color], z[MOD_STAGES + 1][3], k[MOD_STAGES][4];   /* a stage's d, fb, a */
-    uint32_t stages = f->stages, tap = f->tap, lamp = f->attack > 0.0f || f->release > 0.0f;
+    uint32_t stages = f->stages, tap = g != 0.0f ? f->tap : 0, lamp = f->attack > 0.0f || f->release > 0.0f;
     int group = MOD_GROUP;
     for (uint32_t j = 0; j < stages; j++) {
         k[j][0] = f->sig_k[j] * (MOD_TABLE - 1), k[j][1] = f->sig_q[j] * (MOD_TABLE - 1),
