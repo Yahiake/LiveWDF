@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from pack_mod import BIQUAD, CHIP_SIZE, CHIPS, GAIN, HEAD, KNOBS, LFO_SIZE, NL, VERSION
+from pack_mod import BIQUAD, CHIP_SIZE, CHIPS, GAIN, GRID, HEAD, KNOBS, LFO_KNOBS, LFO_SIZE, NL, VERSION
 
 HEADER = struct.Struct('<4I')
 STEP = struct.Struct('<5I')
@@ -126,11 +126,39 @@ def compact(data):
     return HEADER.pack(magic, version, len(encoded), state) + encoded
 
 
+def limit_delay_start(data, knob, minimum):
+    """Below the first fitted clock point, hold the new minimum clock setting."""
+    blob = bytearray(data)
+    lfo = HEADER.size + HEAD.size + 4 * KNOBS
+    indices = struct.unpack_from(f'<{LFO_KNOBS}I', blob, lfo)
+    count, shape = struct.unpack_from('<2I', blob, lfo + 4 * LFO_KNOBS)
+    if knob not in indices[:count] or indices.index(knob) == shape:
+        raise ValueError('the delay knob must control the clock and have a fixed waveform')
+    column = indices.index(knob) * GRID
+    grid = lfo + 4 * (LFO_KNOBS + 3)
+    at = grid + 4 * column
+    lo, hi = struct.unpack_from('<2f', blob, at)
+    if not lo < minimum < hi:
+        raise ValueError('the delay minimum must be in the first clock grid interval')
+    fraction = (minimum - lo) / (hi - lo)
+    width = LFO_KNOBS * GRID
+    sets = grid + 4 * width
+    for setting in range(2):
+        for control in range(3):
+            offset = sets + 4 * (setting * (3 * width + 3) + control * width + column)
+            a, b = struct.unpack_from('<2f', blob, offset)
+            struct.pack_into('<f', blob, offset, a + fraction * (b - a))
+    struct.pack_into('<f', blob, at, minimum)
+    return bytes(blob)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source_pack', type=Path)
     parser.add_argument('model', help='model source id in the pack manifest')
     parser.add_argument('out', type=Path)
+    parser.add_argument('--minimum-delay-byte', type=int, default=0,
+                        help='hold the delay clock at this control byte below the tested range')
     args = parser.parse_args()
     if args.source_pack.resolve() == args.out.resolve():
         parser.error('write the candidate to a separate pack')
@@ -140,6 +168,9 @@ def main():
         parser.error('choose an analog delay from the source pack')
     try:
         blob = compact((args.source_pack / model['file']).read_bytes())
+        if args.minimum_delay_byte:
+            knob = next((i for i, (name, _) in enumerate(model['knobs']) if name.casefold() == 'delay'), None)
+            blob = limit_delay_start(blob, knob, args.minimum_delay_byte / 255.0)
     except (ValueError, struct.error) as error:
         parser.error(str(error))
     row = {key: model[key] for key in ('name', 'kind', 'source', 'file', 'knobs')}
