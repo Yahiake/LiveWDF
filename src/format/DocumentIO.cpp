@@ -499,9 +499,10 @@ std::set<std::string> cutLoad(const LiveWDFDocument& doc, const SchematicCompone
         for (; !pending.empty(); pending.pop())
             for (const auto& part : doc.components)
                 if (isPowerAmpPart(part) && part.type != "pentode" && !part.type.starts_with("transformer") && !parts.contains(part.id)
-                    && !(past && active(part.type)) && std::ranges::any_of(part.pins, [&](const auto& pin) { return pin.second == pending.front(); })) {
+                    && (!(past && active(part.type)) || part.properties.contains("internalSplitLoad"))
+                    && std::ranges::any_of(part.pins, [&](const auto& pin) { return pin.second == pending.front(); })) {
                     parts.insert(part.id);
-                    if (active(part.type))
+                    if (!past && active(part.type))
                         stage.push_back(&part);
                     else
                         reach(part);
