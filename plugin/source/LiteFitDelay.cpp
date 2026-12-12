@@ -187,10 +187,11 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     std::vector<std::vector<float>> targetDb(n);
     std::vector<std::vector<double>> fullRepeats(n);
     std::vector<int> lags(n);
+    const bool trainRepeats = document.category != "Modulation" && !loopKnob.empty();
     for (size_t i = 0; i < n; ++i) {
         targetDb[i] = spectra(target.data() + i * length + from(i), static_cast<int>(length - from(i)), floors[i], true);
-        if (!loopKnob.empty() && i < bursts)
-            lags[i] = echo(noise.data(), target.data() + i * length), fullRepeats[i] = repeats(target.data() + i * length, lags[i]);
+        if (trainRepeats && i < bursts && (lags[i] = echo(noise.data(), target.data() + i * length)) > 0)
+            fullRepeats[i] = repeats(target.data() + i * length, lags[i]);
     }
     const wdf::Circuit circuit = full.toCircuit();
     const double fullScale = document.outputFullScaleVolts();
