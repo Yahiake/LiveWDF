@@ -18,6 +18,7 @@ int main(int argc, char** argv)
         if (!wdf::LiveWDFDocument::loadFromFile(argv[1], doc, error))
             throw std::runtime_error(error);
         const auto circuit = doc.toCircuit();
+        const double factoryGain = circuit.pots.at(0).position;
         const auto source = std::find_if(circuit.src.begin(), circuit.src.end(),
                                         [&](const auto& value) { return value.name == doc.inputId(); });
         if (source == circuit.src.end()) throw std::runtime_error("missing Micro Amp input");
@@ -34,8 +35,10 @@ int main(int argc, char** argv)
             unsigned gain = 0;
             for (unsigned frame = 0; frame < 65536; ++frame) {
                 if (frame % 512 == 0) {
-                    gain = frame / 512 % MICROAMP_GAIN_COUNT;
-                    if (!reference.setPotPosition("R5", static_cast<double>(gain) / (MICROAMP_GAIN_COUNT - 1)))
+                    gain = frame / 512 % (MICROAMP_GAIN_COUNT + 1);
+                    const double position = gain == MICROAMP_FACTORY_GAIN ? factoryGain :
+                        static_cast<double>(gain) / (MICROAMP_GAIN_COUNT - 1);
+                    if (!reference.setPotPosition("R5", position))
                         throw std::runtime_error("could not set Micro Amp Gain in the reference");
                 }
                 const float x = static_cast<float>(amplitude * (0.65 * std::sin(frame * 0.062689377) +
