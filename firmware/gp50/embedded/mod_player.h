@@ -145,14 +145,6 @@ MOD_HOT static inline float mod_lerp(const float *y, int n, float pos)
     return y[i] + (y[i + 1] - y[i]) * (at - (float)i);
 }
 
-MOD_HOT static inline float mod_grid(const float *at, const float *y, float pos)
-{
-    int i = 0;
-    while (i < MOD_GRID - 2 && pos > at[i + 1]) i++;
-    float f = (pos - at[i]) / (at[i + 1] - at[i]);
-    return y[i] + (y[i + 1] - y[i]) * (f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f);
-}
-
 /* 2^x and log2 x to about 1e-4, for the compander's power law */
 MOD_HOT static inline float mod_exp2(float x)
 {
@@ -257,8 +249,14 @@ GP5_FAST static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
     float mean = set->mean0, swing = set->swing0, rate = set->rate0, shape_at = 0.0f;
     for (uint32_t k = 0; k < o->count; k++) {
         float pos = knob[o->knob[k]];
-        mean += mod_grid(o->at[k], set->mean[k], pos), swing += mod_grid(o->at[k], set->swing[k], pos);
-        rate += mod_grid(o->at[k], set->rate[k], pos);
+        const float *at = o->at[k];
+        int i = 0;
+        while (i < MOD_GRID - 2 && pos > at[i + 1]) i++;
+        float f = (pos - at[i]) / (at[i + 1] - at[i]);
+        f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+        mean += set->mean[k][i] + (set->mean[k][i + 1] - set->mean[k][i]) * f;
+        swing += set->swing[k][i] + (set->swing[k][i + 1] - set->swing[k][i]) * f;
+        rate += set->rate[k][i] + (set->rate[k][i + 1] - set->rate[k][i]) * f;
         if (k == o->shape_knob) shape_at = pos;
     }
     float row = 0.0f;
@@ -328,17 +326,20 @@ GP5_CODE_RAM static void mod_chip_read(mod_player *p, mod_chip *h, float t0, flo
     float k0 = h->taps[0] * g, k1 = h->taps[1] * g, k2 = h->taps[2] * g;
     uint32_t size = h->cells, at = h->write;
     for (int i = 0; i < n; i++) {
-        float t = t0 + dt * (float)(i + 1), from = 0.0f, acc = 0.0f;
         out[i] = last;
-        while (phase < 1.0f) {
-            float c = (float)cells[at];
-            acc += held * (phase - from), from = phase;
-            held = k0 * c + k1 * c1 + k2 * c2, c2 = c1, c1 = c;
-            if (++at == size) at = 0;
-            phase += t;
+        last = held;
+        if (phase < 1.0f) {
+            float t = t0 + dt * (float)(i + 1), from = 0.0f, acc = 0.0f;
+            do {
+                float c = (float)cells[at];
+                acc += held * (phase - from), from = phase;
+                held = k0 * c + k1 * c1 + k2 * c2, c2 = c1, c1 = c;
+                if (++at == size) at = 0;
+                phase += t;
+            } while (phase < 1.0f);
+            last = acc + held * (1.0f - from);
         }
         phase -= 1.0f;
-        last = acc + held * (1.0f - from);
     }
     h->held = held, h->c1 = c1, h->c2 = c2, h->out1 = last;
 }
