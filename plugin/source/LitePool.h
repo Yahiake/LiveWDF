@@ -57,7 +57,8 @@ Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::Prof
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
 
-// prepareLite's modulation and delay devices (LiteFitModulation.cpp)
+// Shared modulation topology discovery and all-pass fitting (LiteFitModulation.cpp).
+std::string deriveBbdLite(const wdf::LiveWDFDocument& document);
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
 

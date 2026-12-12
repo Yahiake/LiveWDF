@@ -61,16 +61,17 @@ std::vector<double> repeats(const float* y, int lag) {
 Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const std::vector<float>& take, int threads,
                         bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& say) {
-    Result result = prepareModulationLite(document, {}, threads, callTimers, cancel, {}, {});
-    J base, shipped;
+    Result result;
+    J base;
     std::string error;
     FactorySchematics::ensureInstalled();
     const auto text = !section.modelInline.empty() ? section.modelInline : section.modelFile.empty() ? std::string()
                     : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
-    if (result.outcome != Result::Outcome::ok || !J::parse(result.profileJson, base, error) || take.size() < 2 * length)
-        return result.outcome = Result::Outcome::failed, result;
-    if (J::parse(text, shipped, error) && shipped["kind"].asString() == "bbd-lite")
-        base = shipped;
+    if (take.size() < 2 * length)
+        return result.message = "the training signal is missing", result;
+    if ((!J::parse(text, base, error) || base["kind"].asString() != "bbd-lite")
+        && !J::parse(deriveBbdLite(document), base, error))
+        return result.message = "no bucket-brigade chain in the circuit", result;
 
     // the user pots: the clock's (in the cut), the loop's (a knob in a section that ends anywhere but the output) and the rest
     wdf::LiveWDFDocument full = document;
@@ -227,6 +228,7 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             " held out; clock gain " + std::to_string(gain) + "; mean squared dB " + std::to_string(startTrain) + " at the start, " + std::to_string(train) +
             " fitted; held out " + std::to_string(startHeld) + " -> " + std::to_string(held) + "; loop knob " + loopKnob);
     result.profileJson = profile(fitted);
+    result.outcome = Result::Outcome::ok;
     report("done", 1);
     return result;
 }
