@@ -481,14 +481,14 @@ static int load_v1(const stored_v1 *s, lean_patch *p)
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         const uint8_t *r = s->slot[i].model < o->count ? o->row[s->slot[i].model] : 0;
         slot_of(&p->slot[i], r ? r[0] : LEAN_NO_MODEL, s->slot[i].on);
-        for (unsigned k = 0; r && r[0] != LEAN_NO_MODEL && k < LEAN_KNOBS; k++)
+        for (unsigned k = 0; r && r[0] != LEAN_NO_MODEL && k < sizeof s->slot[i].knob; k++)
             if (r[1u + k] < LEAN_KNOBS) p->slot[i].knob[r[1u + k]] = s->slot[i].knob[k];
         old_gate(&p->slot[i]);
     }
     for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
         lean_assign a = s->assign[w];
         unsigned m = a.slot && a.slot <= LEAN_SLOTS ? s->slot[a.slot - 1u].model : 0xFFu;
-        if (a.knob != LEAN_ASSIGN_BLOCK) a.knob = m < o->count && a.knob < LEAN_KNOBS ? o->row[m][1u + a.knob] : 0xFFu;
+        if (a.knob != LEAN_ASSIGN_BLOCK) a.knob = m < o->count && a.knob < sizeof s->slot[0].knob ? o->row[m][1u + a.knob] : 0xFFu;
         p->assign[w] = m < o->count && a.knob != 0xFFu ? a : (lean_assign){ 0, 0, 0, 0 };
     }
     return 1;

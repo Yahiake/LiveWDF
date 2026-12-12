@@ -11,7 +11,7 @@ same source built for the computer, and the DSP RAM. Writes OUT_DIR/rig_emu.json
 slots per model, pack_models.py --costs). Needs unicorn (a venv), numpy, arm-none-eabi-gcc. --ctl instead measures every
 Lite on the control CPU in the Andes simulator (test/ctl_bench.c, the fork's fw-build toolchain): its worst instructions
 per block and the block of a knob move, into measured.json's "ctl"."""
-import argparse, ctypes, json, math, struct, subprocess, sys, zlib
+import argparse, ctypes, json, math, re, struct, subprocess, sys, zlib
 from pathlib import Path
 import numpy as np
 try:                                                        # pack_models.py takes the host probe alone, without them
@@ -24,6 +24,7 @@ except ImportError:
 HERE = Path(__file__).resolve().parent
 FW = HERE.parent
 TREE = FW.parents[1]
+KNOBS = int(re.search(r"#define LEAN_KNOBS (\d+)u", (FW / "ui/lean_models.h").read_text()).group(1))
 sys.path.insert(0, str(FW))
 import build                                                # noqa: E402  (the DSP player objects, as the image has them)
 
@@ -238,7 +239,7 @@ def ctl_costs(opengp5, pack, models, block, measured, only=None):
         d.mkdir(exist_ok=True)
         slots = [None] * len(KINDS)
         slots[KINDS.index(m['kind'])] = i
-        knobs = [[v for _, v in m['knobs']] + [0] * (11 - len(m['knobs'])) if s is not None else [0] * 11 for s in slots]
+        knobs = [[v for _, v in m['knobs']] + [0] * (KNOBS - len(m['knobs'])) if s is not None else [0] * KNOBS for s in slots]
         (d / 'frames').write_bytes(b''.join(patch_frames(pack, models, slots, knobs)))
         (d / 'knobs').write_bytes(b''.join(frame(CMD_KNOB, bytes([KINDS.index(m['kind']), k, (v + 64) % 256]))
                                            for k, (_, v) in enumerate(m['knobs'])) or frame(CMD_STATUS, b''))
@@ -300,7 +301,7 @@ def main():
     m4, host = M4(elf), host_probe(a.opengp5, out)
     x = np.fromfile(pack / 'di-44k1.f32', np.float32)[:int(a.seconds * 44100) // BLOCK * BLOCK]
     signal = np.clip(np.round(x.astype(np.float64) / (1.26 / 0.8706) * 2 ** 31), -2 ** 31, 2 ** 31 - 1).astype(np.int32)
-    defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (11 - len(models[i]['knobs'])) if i is not None else [0] * 11
+    defaults = lambda i: [v for _, v in models[i]['knobs']] + [0] * (KNOBS - len(models[i]['knobs'])) if i is not None else [0] * KNOBS
     result = dict(ram=dict(text=sizes.get('.text'), vars=sizes.get('.data', 0) + sizes.get('.bss', 0),
                            large=sizes.get('.large'), code_ram=sizes.get('.code_ram')), patches=[], models=[])
     measured = json.loads((out / 'measured.json').read_text()) if (out / 'measured.json').exists() else {}
@@ -315,7 +316,7 @@ def main():
         knobs = [defaults(i) for i in slots]
         if run_.get('slots'):                              # the patch's own knobs, on/off and order (artist rigs)
             slots = [s and s[0] for s in run_['slots']]
-            knobs = [s[1] + [0] * (11 - len(s[1])) if s else [0] * 11 for s in run_['slots']]
+            knobs = [s[1] + [0] * (KNOBS - len(s[1])) if s else [0] * KNOBS for s in run_['slots']]
             on = [s[2] if s else 0 for s in run_['slots']]
         frames = patch_frames(pack, models, slots, knobs, on, order)
         if what == 'patch' and a.test_signal:             # the level the pedal plays it at (the rms run measures at unity)

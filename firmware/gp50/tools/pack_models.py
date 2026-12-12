@@ -28,6 +28,7 @@ sys.path.insert(0, str(TREE / 'firmware/gp50/test'))
 import rig_emu                                      # noqa: E402  (the host build of the DSP's rig)
 COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
+LEAN_KNOBS = rig_emu.KNOBS
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL, MOD = range(6)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
@@ -208,8 +209,8 @@ class Placer:
     def __call__(self, slots, order):
         """(bar, fits, ctl) of the patch: slots {kind index: (model, knobs, on)}"""
         import ctypes
-        body = b''.join(struct.pack('<BB11B', *((slots[s][0], slots[s][2], *(list(slots[s][1]) + [0] * 11)[:11]) if s in slots
-                                               else (0xFF, 0, *[0] * 11))) for s in range(len(KINDS)))
+        body = b''.join(struct.pack(f'<BB{LEAN_KNOBS}B', *((slots[s][0], slots[s][2], *(list(slots[s][1]) + [0] * LEAN_KNOBS)[:LEAN_KNOBS]) if s in slots
+                                               else (0xFF, 0, *[0] * LEAN_KNOBS))) for s in range(len(KINDS)))
         p = ctypes.create_string_buffer(struct.pack('<14sBBH', b'', 0, 128, 1200) + body + bytes(order) + bytes(14))
         bar = self.lib.lean_budget_try(p, len(KINDS), 0, ctypes.byref(self.fits))
         return bar, bool(self.fits.value), self.lib.lean_patch_place(p) & 0xFFFF
@@ -498,7 +499,7 @@ def patch_levels(opengp5, out, models, patches):
     levels, short = [], []
     for pname, slots, order, _ in patches:
         ids, on = [s and s[0] for s in slots], [s[2] if s else 0 for s in slots]
-        knobs = [list(s[1]) + [0] * (11 - len(s[1])) if s else [0] * 11 for s in slots]
+        knobs = [list(s[1]) + [0] * (LEAN_KNOBS - len(s[1])) if s else [0] * LEAN_KNOBS for s in slots]
         frames = rig_emu.patch_frames(out, rows, ids, knobs, on, order) + [rig_emu.frame(rig_emu.CMD_SET, struct.pack('<HI', 0x306, 32))]
         level = round(32 * 10 ** ((TARGET_LUFS - loudness(rig_emu.play(probe, frames, rows, ids, knobs, x, move=False, on=on)[1].T)) / 20))
         short += [f'{pname} {20 * np.log10(level / 255):.1f} dB'] if level > 255 else []
@@ -605,8 +606,8 @@ def main():
         models.append(dict(name=name, kind=kind, engine=engine, slots=per64(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
     models.sort(key=lambda m: (KINDS.index(m['kind']), m['name'].lower()))
-    if len({m['name'] for m in models}) < len(models) or len(models) >= 0xFF:
-        sys.exit('model names must be unique and fewer than 255 (a patch holds a model index in a byte, 0xFF is none)')
+    if len({m['name'] for m in models}) < len(models) or len(models) > 0xFF:
+        sys.exit('model names must be unique and the pack can hold at most 255 models (a patch uses 0xFF for none)')
     index = {m['name']: i for i, m in enumerate(models)}
     slug = lambda s: re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
     table = (TREE / 'plugin/source/OutputEffects.cpp').read_text().split('cabinetSuggestions[] = {')[1].split('};')[0]
@@ -645,7 +646,6 @@ def main():
          f'extern const uint8_t lean_pack_data[{len(data)}];', '',
          'const lean_model lean_model_table[] = {']
     header = (TREE / 'firmware/gp50/ui/lean_models.h').read_text()
-    LEAN_KNOBS = int(re.search(r'#define LEAN_KNOBS (\d+)u', header).group(1))
     for i, m in enumerate(models):
         names = ', '.join(c_str(n) for n, _ in m['knobs']) or '0'
         defaults = ', '.join(str(v) for _, v in m['knobs']) or '0'

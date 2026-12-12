@@ -58,7 +58,7 @@ enum lean_kind { LEAN_GATE, LEAN_WAH, LEAN_COMP, LEAN_DRIVE, LEAN_DIST, LEAN_AMP
                  LEAN_DELAY, LEAN_REVERB, LEAN_KINDS };
 #define LEAN_SLOTS LEAN_KINDS
 #define LEAN_LITE_SLOTS 10u             /* every slot but the cab and reverb can play a Lite: an arena each on the DSP */
-#define LEAN_KNOBS 11u                  /* the most knobs a model in the pack has (pack_models.py checks) */
+#define LEAN_KNOBS 12u                  /* the most knobs a model in the pack has (pack_models.py checks) */
 #define LEAN_NO_MODEL 0xFFu
 
 typedef struct {
