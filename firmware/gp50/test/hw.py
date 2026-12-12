@@ -38,20 +38,24 @@ def link(tree):
     return gp5_link, gp5_link.open_link()
 
 
-def words(g, l, at, n):
+def words(g, l, at, n, *, partial=False):
     h = []
     for first in range(at, at + 2 * n, CHUNK):
-        pl = g.ask(l, [0x7E, 0x11, first & 0xFF, first >> 8, min(CHUNK, at + 2 * n - first)])
+        count = min(CHUNK, at + 2 * n - first)
+        pl = g.ask(l, [0x7E, 0x11, first & 0xFF, first >> 8, count])
         h += struct.unpack_from(f'<{pl[2]}H', bytes(pl), 3)
-    return [h[2 * i] | h[2 * i + 1] << 16 for i in range(n)]
+        if partial and pl[2] < count:
+            break
+    return [h[2 * i] | h[2 * i + 1] << 16 for i in range(len(h) // 2 if partial else n)]
 
 
 def status(g, l):
-    w = words(g, l, 0x300, WORDS + len(POWER))
+    w = words(g, l, 0x300, WORDS + len(POWER), partial=True)
     pl = g.ask(l, [0x7E, 0x11, 0xFE, 0x03, 2])
     st = dict(zip(NAMES, w))
     st.update(zip(POWER, w[WORDS:]))
-    st['usb_power'], st['dc_power'] = st['inputs'] >> 8 & 1, st['inputs'] >> 9 & 1   # the board switches off when both drop
+    if 'inputs' in st:
+        st['usb_power'], st['dc_power'] = st['inputs'] >> 8 & 1, st['inputs'] >> 9 & 1
     st['usb_errors'], st['patch'] = struct.unpack_from('<2H', bytes(pl), 3)
     st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
     return st
