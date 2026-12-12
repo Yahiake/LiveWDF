@@ -136,7 +136,8 @@ jobs:
         run: |
           if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
             cmake --build build --parallel "$(nproc)" --target livewdf_tests livewdf_circuit_render livewdf_test_generated livewdf_test_delayed_codegen \
-              LiveWDF_PluginBench livewdf_block_worker_test livewdf_lite_plan_test livewdf_split_reverb_test livewdf_cab_shape_test
+              LiveWDF_PluginBench livewdf_block_worker_test livewdf_lite_plan_test livewdf_split_reverb_test livewdf_cab_shape_test \
+              livewdf_lite_files_test livewdf_voice_lite_test livewdf_lite_fit_test
           else
             cmake --build build --parallel "$(nproc)"
           fi
@@ -199,7 +200,7 @@ jobs:
               "schematics/pedals_fx/Boss DM-2 Analog Delay.livewdf"
             )
           fi
-          [[ $AUDIT != fast ]] || circuits=("schematics/amps/Fender Tweed Champ 5F1 - Input 1.livewdf")
+          [[ $AUDIT != fast ]] || circuits=("schematics/amps/Fender Tweed Champ 5F1.livewdf")
           failed=()
           for circuit in "${circuits[@]}"; do
             # A DSP device has no circuit for the reference solver to check.
