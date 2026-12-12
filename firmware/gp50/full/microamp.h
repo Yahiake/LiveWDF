@@ -11,6 +11,26 @@
 
 static float microamp_capacitors[MICROAMP_STATES];
 static float microamp_pole;
+#ifndef LIVEWDF_GP50_REMOTE_TABLES
+#ifdef GP5_LARGE
+static struct MicroampModel microamp_active GP5_LARGE;
+#else
+static struct MicroampModel microamp_active;
+#endif
+static unsigned microamp_active_gain = (unsigned)-1;
+
+static void microamp_load_gain(unsigned gain)
+{
+    const float *fixed = microamp_fixed;
+    const float (*moving)[MICROAMP_GAIN_COUNT + 1] = microamp_moving;
+    for (unsigned row = 0; row < MICROAMP_STATES + 2; ++row) {
+        float *to = row < 2 ? (row == 0 ? microamp_active.pole : microamp_active.output) : microamp_active.next[row - 2];
+        for (unsigned col = 0; col < MICROAMP_STATES + 3; ++col)
+            to[col] = microamp_moving_mask[row] & (1u << col) ? (*moving++)[gain] : *fixed++;
+    }
+    microamp_active_gain = gain;
+}
+#endif
 
 static void microamp_reset(void)
 {
@@ -29,11 +49,16 @@ static inline float microamp_transfer(const float *row, float input, float pole)
     return result;
 }
 
-/* Input and output are volts. Gain is a slot in [0, MICROAMP_GAIN_COUNT).
+/* Input and output are volts. Gain is a slot in [0, MICROAMP_GAIN_COUNT) or MICROAMP_FACTORY_GAIN.
  * The level multiplier is applied after the circuit, with 1.0 for unity. */
 GP5_FAST static float microamp_step(float input, unsigned gain, float level_scale)
 {
+#ifdef LIVEWDF_GP50_REMOTE_TABLES
     const struct MicroampModel *model = &microamp_models[gain];
+#else
+    if (microamp_active_gain != gain) microamp_load_gain(gain);
+    const struct MicroampModel *model = &microamp_active;
+#endif
     float pole = microamp_transfer(model->pole, input, microamp_pole);
     float lo = microamp_pole - MICROAMP_SLEW, hi = microamp_pole + MICROAMP_SLEW;
     if (lo < MICROAMP_RAIL_LOW) lo = MICROAMP_RAIL_LOW;

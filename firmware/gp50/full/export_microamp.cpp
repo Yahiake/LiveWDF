@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -18,6 +20,8 @@ constexpr int gainCount = 17;
 constexpr int inputColumn = states + 1;
 constexpr int poleColumn = states + 2;
 using Row = std::array<double, poleColumn + 1>;
+using Model = std::array<Row, states + 2>;
+using Column = std::array<std::uint32_t, gainCount + 1>;
 
 void add(Row& row, const Row& term, double weight)
 {
@@ -33,18 +37,8 @@ void constant(std::ostream& out, double value)
     out << std::hexfloat << narrowed << 'f';
 }
 
-void emitRow(std::ostream& out, const Row& row)
-{
-    out << '{';
-    for (double coefficient : row) {
-        constant(out, coefficient);
-        out << ',';
-    }
-    out << "},\n";
-}
-
-void emitModel(std::ostream& out, const wdf::Engine& engine, int input,
-               const std::string& outputNet, const std::vector<double>& bias, double poleBias)
+Model makeModel(const wdf::Engine& engine, int input, const std::string& outputNet,
+                const std::vector<double>& bias, double poleBias)
 {
     if (engine.sourceCount() != 2 || engine.capCount() != states || engine.inductorCount() ||
         engine.currentSourceCount() || engine.rootCount() != 3 || engine.opAmpCount() != 1 ||
@@ -136,12 +130,46 @@ void emitModel(std::ostream& out, const wdf::Engine& engine, int input,
         add(next[cap], across(engine.elementPortA()[port], engine.elementPortB()[port],
                               affine(engine.elementOffsets()[port])), 2.0);
     }
-    out << "{\n";
-    emitRow(out, pole);
-    emitRow(out, output);
-    out << "{\n";
-    for (const Row& row : next) emitRow(out, row);
-    out << "},\n},\n";
+    Model model{pole, output};
+    std::copy(next.begin(), next.end(), model.begin() + 2);
+    return model;
+}
+
+void emitCoefficients(std::ostream& out, const std::array<Model, gainCount + 1>& models)
+{
+    std::vector<std::uint32_t> fixed;
+    std::vector<Column> moving;
+    std::array<unsigned, states + 2> masks{};
+    for (int row = 0; row < states + 2; ++row)
+        for (int col = 0; col <= poleColumn; ++col) {
+            Column values;
+            for (size_t gain = 0; gain < models.size(); ++gain)
+                values[gain] = std::bit_cast<std::uint32_t>(static_cast<float>(models[gain][row][col]));
+            if (std::all_of(values.begin(), values.end(), [&](auto v) { return v == values[0]; })) {
+                fixed.push_back(values[0]);
+            } else {
+                masks[row] |= 1u << col;
+                moving.push_back(values);
+            }
+        }
+    const auto emitValues = [&](const auto& values) {
+        out << '{';
+        for (auto value : values) {
+            constant(out, std::bit_cast<float>(value));
+            out << ',';
+        }
+        out << '}';
+    };
+    out << "static const float microamp_fixed[] MICROAMP_TABLE = ";
+    emitValues(fixed);
+    out << ";\nstatic const float microamp_moving[][MICROAMP_GAIN_COUNT + 1] MICROAMP_TABLE = {\n";
+    for (const auto& values : moving) {
+        emitValues(values);
+        out << ",\n";
+    }
+    out << "};\nstatic const unsigned char microamp_moving_mask[] MICROAMP_TABLE = {";
+    for (auto mask : masks) out << mask << ',';
+    out << "};\n";
 }
 
 void generate(std::ostream& out, const wdf::LiveWDFDocument& doc)
@@ -175,14 +203,17 @@ void generate(std::ostream& out, const wdf::LiveWDFDocument& doc)
         << "    float next[MICROAMP_STATES][MICROAMP_STATES + 3];\n"
         << "};\n#ifdef LIVEWDF_GP50_REMOTE_TABLES\n"
         << "static struct MicroampModel microamp_models[MICROAMP_GAIN_COUNT] GP5_LARGE;\n"
-        << "#else\nstatic const struct MicroampModel microamp_models[MICROAMP_GAIN_COUNT] MICROAMP_TABLE = {\n";
+        << "#else\n#define MICROAMP_FACTORY_GAIN MICROAMP_GAIN_COUNT\n";
+    std::array<Model, gainCount + 1> models;
     for (int position = 0; position < gainCount; ++position) {
         wdf::Engine adjusted(circuit, 44100.0);
         if (!adjusted.setPotPosition("R5", static_cast<double>(position) / (gainCount - 1)))
             throw std::runtime_error("could not set Micro Amp Gain");
-        emitModel(out, adjusted, input, doc.outputNet(), initial.capacitorStates(), poleBias);
+        models[position] = makeModel(adjusted, input, doc.outputNet(), initial.capacitorStates(), poleBias);
     }
-    out << "};\n#endif\n";
+    models.back() = makeModel(initial, input, doc.outputNet(), initial.capacitorStates(), poleBias);
+    emitCoefficients(out, models);
+    out << "#endif\n";
 }
 }
 
