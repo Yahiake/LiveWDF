@@ -126,7 +126,7 @@ def artist_rigs(models, collection):
     """the desktop's factory rigs (schematics/rigs) as patches: each device on the slot the rig puts it in with the rig's
     knobs (a desktop knob's value / 10 is its travel), delay and reverb as the lean ones; (name, slots, order, left out)"""
     lite = {(collection[m['source']]['doc'], collection[m['source']].get('section')): i      # the shortest, not a switch variant
-            for i, m in sorted(enumerate(models), key=lambda e: -len(e[1]['source'])) if m['source'] in collection}
+            for i, m in sorted(enumerate(models), key=lambda e: -len(e[1]['source'])) if collection.get(m['source'], {}).get('doc')}
     named = {m['name']: i for i, m in enumerate(models)}
     cab = {Path(m['source']).stem: i for i, m in enumerate(models) if m['kind'] == 'Cab'}
     rigs = []
@@ -360,7 +360,7 @@ def short(name):
     return ' '.join(words.get(w, w) for w in name.split())
 
 
-KIND_OF = {'drive': 'Drive', 'amp preamp': 'Amp', 'power amp': 'Power', 'EQ': 'EQ', 'unreferenced': 'Power', 'dynamics': 'Comp',
+KIND_OF = {'drive': 'Drive', 'amp': 'Amp', 'amp preamp': 'Amp', 'power amp': 'Power', 'EQ': 'EQ', 'unreferenced': 'Power', 'dynamics': 'Comp',
            'modulation': 'Mod', 'gate': 'Gate', 'delay': 'Delay'}
 MAKERS = ('Fender ', 'Marshall ', 'Mesa Boogie ', 'Vox ', 'Ampeg ', 'Boss ', 'EHX ', 'MXR ', 'Pro Co ', 'Dunlop ')
 
@@ -569,16 +569,18 @@ def main():
                 knobs.append((kn['name'], kn['default']))
             else:
                 knobs.append((short(kn['name']), int(round(255 * min(max(d, 0), 1)))))
-        run(host, 'play', out / 'blobs' / f'{profile}.lite', out / 'di-44k1.f32', out / 'ref.f32',
-            *[f'{v / 255:.6f}' for _, v in knobs])
-        y = np.fromfile(out / 'ref.f32', dtype=np.float32)
-        rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
+        gain = collection.get(profile, {}).get('gain')
+        if gain is None:
+            run(host, 'play', out / 'blobs' / f'{profile}.lite', out / 'di-44k1.f32', out / 'ref.f32',
+                *[f'{v / 255:.6f}' for _, v in knobs])
+            y = np.fromfile(out / 'ref.f32', dtype=np.float32)
+            gain = 0.1 / float(np.sqrt(np.mean(y.astype(float) ** 2)))
         if name in measured.get('slots', {}) and (profile not in collection or measured.get('blobs', {}).get(name) == zlib.crc32(blob)):
             slots = per64(name, 0)
         else:
             slots = worst.get(profile, collection[profile]['slots']) if profile in collection else int(table[profile][6])
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
-                           gain=0.1 / rms, knobs=knobs, source=profile))
+                           gain=gain, knobs=knobs, source=profile))
     if a.all:
         switch_rows = collapse_switch_lites([m for m in models if m['engine'] == LITE], collection)
         models = switch_rows + [m for m in models if m['engine'] != LITE]
