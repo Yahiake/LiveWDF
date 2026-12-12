@@ -184,7 +184,7 @@ protected:
         };
     }
 
-    solver::BlockSolveContext makeBlockSolveContext() {
+    solver::BlockSolveContext makeBlockSolveContext(bool claimBlocks = false) {
         return solver::BlockSolveContext{
             blockBase_, blockI_, blockJ_, blockF_, blockV_, blockVOld_,
             blockDv_, blockM_, blockRhs_,
@@ -202,7 +202,7 @@ protected:
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
             policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_,
-            plays(route::junction) ? this : nullptr
+            claimBlocks ? this : nullptr
         };
     }
 
@@ -375,7 +375,7 @@ protected:
     /// prediction. Both joint paths retry from the previous sample's root if
     /// their first pass does not converge. The fast path is an optimization only
     /// when the check passes; it is never allowed to define a different circuit.
-    void solveRootBlocks(int maxIter, double tol, bool slowLag = false, bool adjusted = false) {
+    void solveRootBlocks(int maxIter, double tol, bool slowLag = false, bool adjusted = false, bool claimBlocks = false) {
         if (hasMonotoneClassAB()) {
             lastBlockFallback_ = false;
             const auto result = solver::RootClosedForms::solveClassABOutput(
@@ -401,7 +401,7 @@ protected:
             solveRootsNewton(maxIter, tol);
             return;
         }
-        auto ctx = makeBlockSolveContext();
+        auto ctx = makeBlockSolveContext(claimBlocks);
         // A live transfer update refreshes only the gathered Z, not the affine reductions built from it.
         ctx.mixedEnabled &= !adjusted;
         ctx.reductions = !adjusted;

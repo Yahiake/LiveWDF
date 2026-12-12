@@ -624,7 +624,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             solveRootGroups(maxIter, tol);
         else if ((explicitRootsActive_ || blockRoots() || claimed || !lamp_.alone.empty()) &&
                  blockFallbackCooldown_ == 0)
-            solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer);
+            solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer, claimed);
         else
             solveRootsNewton(maxIter, tol);
     } else if (K_ == 0) {
