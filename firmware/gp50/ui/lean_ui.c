@@ -545,7 +545,7 @@ void lean_ui_para_hold(void)
 void lean_ui_global(int down, uint32_t ms)
 {
     ui.now = ms;
-    if (down) { ui.global_down = 1; ui.global_t0 = ms; return; }
+    if (down) { ui.global_down = down > 0; ui.global_t0 = ms; return; }
     if (!ui.global_down) return;                         /* the hold has opened the factory rigs */
     ui.global_down = 0;
     ui.page = 0;
@@ -823,14 +823,18 @@ static uint32_t knob_ink(unsigned k)                     /* a knob's name: in it
     return DIM;
 }
 
-/* 0..4 bars in an outline with its nub, red at one or none; mint while charging, an empty outline before the first reading */
 static void battery(int x, int y)
 {
     int bars = ui.st.battery;
-    uint32_t ink = ui.st.charging > 0 ? MINT : bars < 0 ? DIM : bars <= 1 ? RED : FG;
+    uint32_t ink = bars < 0 ? DIM : bars <= 1 ? RED : FG;
     fill(x, y, 19, 1, ink), fill(x, y + 8, 19, 1, ink), fill(x, y, 1, 9, ink), fill(x + 18, y, 1, 9, ink);
     fill(x + 19, y + 2, 2, 5, ink);
     for (int i = 0; i < bars; i++) fill(x + 2 + 4 * i, y + 2, 3, 5, ink);
+    if (ui.st.charging > 0) {                            /* a dark edge keeps the bars readable around the bolt */
+        static const int8_t bolt[7][2] = { { 1, 2 }, { 0, 2 }, { -1, 2 }, { -3, 7 }, { 0, 2 }, { -1, 2 }, { -2, 2 } };
+        for (int r = 0; r < 7; r++) fill(x + 8 + bolt[r][0], y + 1 + r, bolt[r][1] + 2, 1, BG);
+        for (int r = 0; r < 7; r++) fill(x + 9 + bolt[r][0], y + 1 + r, bolt[r][1], 1, AMBER);
+    }
 }
 
 static void draw_play(void)
