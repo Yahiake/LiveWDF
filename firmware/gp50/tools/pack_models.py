@@ -29,6 +29,7 @@ import rig_emu                                      # noqa: E402  (the host buil
 COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
 LEAN_KNOBS = rig_emu.KNOBS
+NO_MODEL = 0xFFFF
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL, MOD = range(6)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
@@ -192,7 +193,7 @@ class Placer:
     the computer over this pack's costs: a patch's bar, whether it fits, the slots its control-CPU run takes"""
     def __init__(self, models, out):
         import ctypes
-        rows = ',\n'.join(f'    {{ "", {KINDS.index(m["kind"])}, {m["engine"]}, 0, 255, {m["slots"]}u, {m["ctl"]}u, {m["ram"]}u, 1.0f, 0, 0u, {{ 0 }}, {{ 0 }} }}'
+        rows = ',\n'.join(f'    {{ "", {KINDS.index(m["kind"])}, {m["engine"]}, 0, LEAN_NO_MODEL, {m["slots"]}u, {m["ctl"]}u, {m["ram"]}u, 1.0f, 0, 0u, {{ 0 }}, {{ 0 }} }}'
                           for m in models)
         (out / 'placer.c').write_text(
             '#include "lean_models.h"\nconst lean_model lean_model_table[] = {\n' + rows + '\n};\n'
@@ -209,8 +210,8 @@ class Placer:
     def __call__(self, slots, order):
         """(bar, fits, ctl) of the patch: slots {kind index: (model, knobs, on)}"""
         import ctypes
-        body = b''.join(struct.pack(f'<BB{LEAN_KNOBS}B', *((slots[s][0], slots[s][2], *(list(slots[s][1]) + [0] * LEAN_KNOBS)[:LEAN_KNOBS]) if s in slots
-                                               else (0xFF, 0, *[0] * LEAN_KNOBS))) for s in range(len(KINDS)))
+        body = b''.join(struct.pack(f'<HB{LEAN_KNOBS}Bx', *((slots[s][0], slots[s][2], *(list(slots[s][1]) + [0] * LEAN_KNOBS)[:LEAN_KNOBS]) if s in slots
+                                               else (NO_MODEL, 0, *[0] * LEAN_KNOBS))) for s in range(len(KINDS)))
         p = ctypes.create_string_buffer(struct.pack('<14sBBH', b'', 0, 128, 1200) + body + bytes(order) + bytes(14))
         bar = self.lib.lean_budget_try(p, len(KINDS), 0, ctypes.byref(self.fits))
         return bar, bool(self.fits.value), self.lib.lean_patch_place(p) & 0xFFFF
@@ -606,15 +607,15 @@ def main():
         models.append(dict(name=name, kind=kind, engine=engine, slots=per64(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
     models.sort(key=lambda m: (KINDS.index(m['kind']), m['name'].lower()))
-    if len({m['name'] for m in models}) < len(models) or len(models) > 0xFF:
-        sys.exit('model names must be unique and the pack can hold at most 255 models (a patch uses 0xFF for none)')
+    if len({m['name'] for m in models}) < len(models) or len(models) > NO_MODEL:
+        sys.exit(f'model names must be unique and the pack can hold at most {NO_MODEL} models')
     index = {m['name']: i for i, m in enumerate(models)}
     slug = lambda s: re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
     table = (TREE / 'plugin/source/OutputEffects.cpp').read_text().split('cabinetSuggestions[] = {')[1].split('};')[0]
     cab_of = {Path(m['source']).stem: i for i, m in enumerate(models) if m['kind'] == 'Cab'}
     for m in models:                              # the desktop's suggested cabinet for the amp (OutputEffects.cpp)
-        m['cab'] = next((cab_of.get(c, 0xFF) for p, c in re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)
-                         if m['kind'] in ('Amp', 'Power') and (m['source'] + '-').startswith(slug(p) + '-')), 0xFF)
+        m['cab'] = next((cab_of.get(c, NO_MODEL) for p, c in re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)
+                         if m['kind'] in ('Amp', 'Power') and (m['source'] + '-').startswith(slug(p) + '-')), NO_MODEL)
         m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD, CAB, GATE) else \
             wet[1] - wet[2] if m['engine'] == DELAY else wet[0] - wet[1]       # the wet's instructions with it on over without
     global PLACE
@@ -654,7 +655,8 @@ def main():
         elif len(m['knobs']) < LEAN_KNOBS:
             defaults += ', 255'                       # not a member: the byte past its knobs reads 0xFF (lean_throw_of)
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
-        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["cab"]}, {m["slots"]}u, {m["ctl"]}u, '
+        cab = 'LEAN_NO_MODEL' if m['cab'] == NO_MODEL else m['cab']
+        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {cab}, {m["slots"]}u, {m["ctl"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
     most = max(len(m['knobs']) + ('throw_of' in m) for m in models)
     if most > LEAN_KNOBS:
@@ -671,12 +673,13 @@ def main():
     old = json.loads(Path(__file__).with_name('saved_packs.json').read_text())     # packs whose saves named models by row
     nth = lambda ks: [(k, ks[:j].count(k)) for j, k in enumerate(ks)]              # a repeated knob name by its turn
     for o in old:                                  # per old row: this pack's row, then each old knob's place here
-        c.append(f'static const uint8_t old_{o["pack"]}[][1 + LEAN_KNOBS] = {{')
+        c.append(f'static const lean_old_row old_{o["pack"]}[] = {{')
         for name, *knobs in o['models']:
             i = index.get(name)
             new = nth([n for n, _ in models[i]['knobs']]) if i is not None else []
-            row = [0xFF if i is None else i] + [new.index(k) if k in new else 0xFF for k in nth(knobs)]
-            c.append(f'    {{ {", ".join(map(str, row + [0xFF] * (1 + LEAN_KNOBS - len(row))))} }},')
+            row = [new.index(k) if k in new else 0xFF for k in nth(knobs)]
+            dest = 'LEAN_NO_MODEL' if i is None else i
+            c.append(f'    {{ {dest}, {{ {", ".join(map(str, row + [0xFF] * (LEAN_KNOBS - len(row))))} }} }},')
         c.append('};')
     c += ['const lean_old_pack lean_old_packs[] = {', *[f'    {{ 0x{o["pack"]}u, {len(o["models"])}u, old_{o["pack"]} }},' for o in old],
           '};', 'const unsigned lean_old_pack_count = sizeof lean_old_packs / sizeof lean_old_packs[0];', '',

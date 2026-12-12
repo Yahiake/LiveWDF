@@ -21,7 +21,6 @@
 
 #define STRIP_ROWS 24u                    /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
 #define STATUS_MS 50u
-#define DSP_UNKNOWN 0xFEu
 
 static uint16_t frame[LEAN_W * LEAN_H];
 static uint32_t row_hash[LEAN_H];
@@ -29,11 +28,12 @@ static uint8_t row_dirty[LEAN_H];
 static struct { uint16_t id; uint32_t value; } queue[64];   /* settings for the DSP, in order */
 static unsigned q_head, q_tail;
 static lean_patch rig_want;                /* what the DSP should play */
-static uint8_t dsp_model[LEAN_SLOTS];      /* whose data the DSP holds per slot */
+static lean_model_id dsp_model[LEAN_SLOTS];  /* whose data the DSP holds per slot */
 static uint16_t slot_dirty;
 static uint8_t hold_sent, status_reset, order_dirty;
 static uint16_t knob_dirty[LEAN_SLOTS];    /* bit k: knob k, bit 15: on / off */
-static int32_t blob_at = -1;               /* the upload of the first slot whose data the DSP lacks: -1 = not begun */
+static unsigned blob_slot;
+static int32_t blob_at = -1;               /* the current upload: -1 = not begun */
 static uint8_t last[LEAN_BLOB_CHUNK + 16u];
 static unsigned last_n, resend, fails;
 static uint32_t quiet_until;              /* after a frame went unanswered three times: the UI loop keeps running */
@@ -83,6 +83,11 @@ static int needs_data(unsigned s)
 {
     unsigned m = rig_want.slot[s].model;
     return m < lean_model_count && lean_model_table[m].data && dsp_model[s] != m && !(rig_want.ctl >> s & 1u);
+}
+
+static uint8_t slot_token(unsigned model)
+{
+    return model < lean_model_count ? (uint8_t)(model % LEAN_NO_TOKEN) : LEAN_NO_TOKEN;
 }
 
 /* The patch's slots on the control CPU, in signal order: their Lites and mod pedals play here in on_block on the DSP's
@@ -165,12 +170,15 @@ static unsigned next_frame(uint8_t *p)
     }
     cab_for_new = 0;
     while (s < LEAN_SLOTS && !needs_data(s)) s++;
+    if (s == LEAN_SLOTS) blob_at = -1;
     if ((s < LEAN_SLOTS || slot_dirty) && !hold_sent) { hold_sent = 1; p[4] = 1; return head(p, LEAN_CMD_HOLD, 5); }
     if (s < LEAN_SLOTS) {
         const lean_model *m = &lean_model_table[rig_want.slot[s].model];
-        if (blob_at < 0) {
+        if (blob_at < 0 || blob_slot != s) {
             if (s == LEAN_CAB) cab_refit();            /* here, not in lean_engine_load: the patch change never waits */
-            p[4] = (uint8_t)s; p[5] = m->engine; p[6] = rig_want.slot[s].model; p[7] = 0; put32(p + 8, m->bytes);
+            p[4] = (uint8_t)s; p[5] = m->engine; p[6] = slot_token(rig_want.slot[s].model); p[7] = 0; put32(p + 8, m->bytes);
+            dsp_model[s] = LEAN_NO_MODEL;
+            blob_slot = s;
             blob_at = 0;
             return head(p, LEAN_CMD_BLOB_BEGIN, 12);
         }
@@ -194,13 +202,12 @@ static unsigned next_frame(uint8_t *p)
         const lean_slot *sl = &rig_want.slot[s];
         float g = sl->model < lean_model_count ? lean_model_table[sl->model].gain : 1.0f;
         uint32_t gw;
-        p[4] = (uint8_t)s; p[5] = sl->model; p[6] = sl->on;
+        p[4] = (uint8_t)s; p[5] = slot_token(sl->model); p[6] = sl->on;
         p[7] = sl->model < lean_model_count ? lean_model_table[sl->model].engine : 0u;
         memcpy(p + 8, sl->knob, LEAN_KNOBS);
         memcpy(&gw, &g, 4);
         put32(p + 8 + LEAN_KNOBS, gw);
-        if (sl->model >= lean_model_count || !lean_model_table[sl->model].data) dsp_model[s] = sl->model;
-        else if (dsp_model[s] != sl->model) dsp_model[s] = DSP_UNKNOWN;   /* the DSP drops its data for a model it lacks */
+        if (dsp_model[s] != sl->model) dsp_model[s] = LEAN_NO_MODEL;
         return head(p, LEAN_CMD_SLOT, 12 + LEAN_KNOBS);
     }
     if (order_dirty) {
@@ -260,7 +267,16 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
 {
     (void)max;
     if ((int32_t)(gp5_ms() - quiet_until) < 0) return 0;
-    if (resend && ++fails >= 3u) { resend = fails = 0; quiet_until = gp5_ms() + 500u; return 0; }
+    if (resend && ++fails >= 3u) {
+        unsigned cmd = last[0] | last[1] << 8;
+        if (cmd >= LEAN_CMD_BLOB_BEGIN && cmd <= LEAN_CMD_BLOB_END) {
+            dsp_model[last[4]] = LEAN_NO_MODEL;
+            blob_at = -1;
+        }
+        resend = fails = 0;
+        quiet_until = gp5_ms() + 500u;
+        return 0;
+    }
     if (!resend) fails = 0, last_n = next_frame(last);
     resend = 0;
     memcpy(p, last, last_n);
@@ -295,7 +311,7 @@ static void send_level(void)                    /* Volume mode: the squared tape
 
 void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 {
-    memset(dsp_model, DSP_UNKNOWN, sizeof dsp_model);
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) dsp_model[s] = LEAN_NO_MODEL;
     slot_dirty = (uint16_t)((1u << LEAN_SLOTS) - 1u);
     order_dirty = 1;
     hold_sent = 0;
@@ -308,13 +324,15 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 
 void lean_engine_load(const lean_patch *p)
 {
-    for (unsigned s = 0; s < LEAN_SLOTS; s++)
-        if (memcmp(&p->slot[s], &rig_want.slot[s], sizeof p->slot[s])) {
-            if (blob_at >= 0 && p->slot[s].model != rig_want.slot[s].model && needs_data(s)) blob_at = -1;
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) {
+        const lean_slot *a = &p->slot[s], *b = &rig_want.slot[s];
+        if (a->model != b->model || a->on != b->on || memcmp(a->knob, b->knob, sizeof a->knob)) {
+            if (blob_at >= 0 && s == blob_slot && a->model != b->model) blob_at = -1;
             slot_dirty |= (uint16_t)(1u << s);
         }
+    }
     order_dirty = 1;                                   /* the ORDER frame also sets up the control CPU's run */
-    if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
+    if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = LEAN_NO_MODEL, blob_at = -1;    /* the cab goes again, whole, under the patch's hold */
     rig_want = *p;
     rig_want.ctl = lean_patch_place(p);
     cab_mix_at = -1;
@@ -479,16 +497,16 @@ static int load_v1(const stored_v1 *s, lean_patch *p)
     p->exp = s->exp, p->level = s->level, p->bpm10 = s->bpm10;
     memcpy(p->order, s->order, sizeof p->order);
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
-        const uint8_t *r = s->slot[i].model < o->count ? o->row[s->slot[i].model] : 0;
-        slot_of(&p->slot[i], r ? r[0] : LEAN_NO_MODEL, s->slot[i].on);
-        for (unsigned k = 0; r && r[0] != LEAN_NO_MODEL && k < sizeof s->slot[i].knob; k++)
-            if (r[1u + k] < LEAN_KNOBS) p->slot[i].knob[r[1u + k]] = s->slot[i].knob[k];
+        const lean_old_row *r = s->slot[i].model < o->count ? &o->row[s->slot[i].model] : 0;
+        slot_of(&p->slot[i], r ? r->model : LEAN_NO_MODEL, s->slot[i].on);
+        for (unsigned k = 0; r && r->model != LEAN_NO_MODEL && k < sizeof s->slot[i].knob; k++)
+            if (r->knob[k] < LEAN_KNOBS) p->slot[i].knob[r->knob[k]] = s->slot[i].knob[k];
         old_gate(&p->slot[i]);
     }
     for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
         lean_assign a = s->assign[w];
         unsigned m = a.slot && a.slot <= LEAN_SLOTS ? s->slot[a.slot - 1u].model : 0xFFu;
-        if (a.knob != LEAN_ASSIGN_BLOCK) a.knob = m < o->count && a.knob < sizeof s->slot[0].knob ? o->row[m][1u + a.knob] : 0xFFu;
+        if (a.knob != LEAN_ASSIGN_BLOCK) a.knob = m < o->count && a.knob < sizeof s->slot[0].knob ? o->row[m].knob[a.knob] : 0xFFu;
         p->assign[w] = m < o->count && a.knob != 0xFFu ? a : (lean_assign){ 0, 0, 0, 0 };
     }
     return 1;
