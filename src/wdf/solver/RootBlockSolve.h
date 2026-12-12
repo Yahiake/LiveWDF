@@ -24,6 +24,13 @@
 
 namespace wdf::solver {
 
+/// A route that solves whole root blocks it claimed; false leaves the block to the generic solve.
+struct BlockClaims {
+    virtual bool solveClaimed(const BlockView& view, int b, int s, bool relaxed) noexcept = 0;
+protected:
+    ~BlockClaims() = default;
+};
+
 struct BlockSolveContext {
     // Scratch Block Buffers
     std::vector<double>& blockBase;
@@ -99,6 +106,7 @@ struct BlockSolveContext {
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
+    BlockClaims* claims = nullptr;
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -1153,6 +1161,7 @@ public:
         const BlockView& view, int b, int s, int maxIter, double tol, bool relaxed,
         BlockSolveContext& ctx, bool* acceptedDeviceCurrents = nullptr) noexcept
     {
+        if (ctx.claims && ctx.claims->solveClaimed(view, b, s, relaxed)) return true;
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
         // Later stages amplify an error left in a block without a pentode, so only power tubes get the loose Preview tolerance.
         if (std::ranges::none_of(block.devices, [&](int d) { return ctx.rootDevices[static_cast<size_t>(d)].kind == DeviceKind::Pentode; }))

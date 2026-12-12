@@ -100,7 +100,7 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         sameValues(circuit_.res, peer.circuit_.res, &Res::value) &&
         sameValues(circuit_.pots, peer.circuit_.pots, &Pot::position) &&
         sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
-    const Engine* junction = sameSnapshot && !prepared_->loadedJunction_.laws.empty() ? prepared_.get() : nullptr;
+    const Engine* junction = sameSnapshot && !prepared_->junctionClaims_.empty() ? prepared_.get() : nullptr;
     if (sameSnapshot && prepared_->lamp_.period) {
         peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, prepared_.get(),
                            junction);
@@ -155,15 +155,17 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & route::bipolar && allowOutputOnly &&
         prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
-    if (routes & route::junction && junctionSource) {
-        loadedJunction_ = junctionSource->loadedJunction_;
-        railedJunction_ = junctionSource->railedJunction_;
-    } else if (routes & route::junction) {
-        const bool taken = prepareLoadedJunctionPreview(inputSource);
-        if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "junction: %s%s\n", taken ? "taken" : "declined: ", taken ? "" : declineReason_);
-    }
     if (routes & route::lag && lagRevision_ != linearRebuilds())
         prepareSlowLag();
+    if (routes & route::junction && junctionSource) {
+        junctionClaims_ = junctionSource->junctionClaims_;
+    } else if (routes & route::junction) {
+        const bool taken = prepareLoadedJunctionPreview(inputSource);
+        if (std::getenv("LIVEWDF_ROUTE_WHY"))
+            std::fprintf(stderr, "junction: %s%s, %zu claimed of %d blocks\n", taken ? "taken" : "declined: ",
+                         taken ? "" : declineReason_, junctionClaims_.size(),
+                         lagRevision_ == linearRebuilds() && lagCount_ > 1 ? lagCount_ : groupCount_);
+    }
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)
         lamp_ = lampSource->lamp_;
     else if (routes & route::lamp)
