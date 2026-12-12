@@ -37,7 +37,7 @@ void lean_ui_para_click(void);
 void lean_ui_para_hold(void);
 void lean_ui_button(unsigned button, uint32_t ms);       /* pressed */
 void lean_ui_drum(int down, uint32_t ms);                /* the Drum button: a click as DRUM above, a hold the metronome */
-void lean_ui_global(int down, uint32_t ms);              /* the Global button: a click opens the global page, a hold the factory rigs */
+void lean_ui_global(int down, uint32_t ms);              /* the Global button: a click opens the global page, a hold the factory rigs; -1 drops the press */
 void lean_ui_expression(uint8_t value);
 void lean_ui_jack(unsigned line, int down);              /* a switch on the EXP/FS jack: 0 tip, 1 ring */
 int lean_ui_patch(unsigned n);                           /* load patch n as a footswitch would; 0: refused */

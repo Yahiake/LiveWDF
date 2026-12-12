@@ -651,7 +651,8 @@ void fw_init(void)
  * 0x202 sets slot << 16 | knob << 8 | value; 0x300 + 2i and + 1 read the low and high half of the DSP's status word i
  * (lean_link.h), 0x380 + 2i the SPI-1 sweep's (bench), 0x3A0 + 4k the control-CPU bench's cycles and instructions of kernel k (bench),
  * 0x3FC this CPU's FPU configuration (FPCFG, low half), 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays;
- * right after the status words, as four more: charging, raw ADC10 (battery voltage), raw ADC11 (current), bars */
+ * right after the status words, as seven more: charging, raw ADC10 (battery voltage), raw ADC11 (current), bars, the control
+ * chain's input and output words, the reset cause (0x4002200C bits 0-5) */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
     if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) {
@@ -660,9 +661,10 @@ int fw_param_get(uint32_t id, uint32_t *value)
         return 1;
     }
 #ifndef GP5_HOST
-    if (id >= 0x300u + 2u * LEAN_STATUS_WORDS && id < 0x308u + 2u * LEAN_STATUS_WORDS) {
+    if (id >= 0x300u + 2u * LEAN_STATUS_WORDS && id < 0x30Eu + 2u * LEAN_STATUS_WORDS) {
         gp50_status_t p = gp50_status();
-        uint32_t w[4] = { (uint32_t)p.charging, p.voltage_raw, p.current_raw, (uint32_t)p.battery };
+        uint32_t w[7] = { (uint32_t)p.charging, p.voltage_raw, p.current_raw, (uint32_t)p.battery, p.inputs, p.outputs,
+                          *(volatile uint32_t *)0x4002200Cu & 0x3Fu };
         *value = w[(id - 0x300u) / 2u - LEAN_STATUS_WORDS] >> (16u * (id & 1u)) & 0xFFFFu;
         return 1;
     }
@@ -720,6 +722,17 @@ void fw_gp50_jack_ring(unsigned raw) { lean_ui_jack(1, raw < 100u); }   /* half 
 
 void fw_gp50_button(unsigned button, int down)
 {
+    static unsigned held, chord;                         /* SAVE and GLOBAL act on release, never inside the power hold */
+    const unsigned bit = 1u << button, pair = 1u << GP50_BUTTON_GLOBAL | 1u << GP50_BUTTON_SAVE;
+    if (bit & pair) {
+        if (!down && !(held & bit)) return;              /* the power-on press */
+        held = down ? held | bit : held & ~bit;
+        if (held == pair) chord = 1, lean_ui_global(-1, gp5_ms());
+        if (!chord && button == GP50_BUTTON_GLOBAL) lean_ui_global(down, gp5_ms());
+        else if (!chord && !down) lean_ui_button(button, gp5_ms());
+        if (!held) chord = 0;
+        return;
+    }
     if (button == GP50_BUTTON_FS2) lean_ui_footswitch(1, down, gp5_ms());
     else if (button == GP50_BUTTON_GLOBAL) lean_ui_global(down, gp5_ms());
     else if (button == GP50_BUTTON_DRUM) lean_ui_drum(down, gp5_ms());
