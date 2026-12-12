@@ -1051,6 +1051,44 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     return fell != full && handOvers <= step(full) && lfoGap < 1e-3;
 }
 
+bool checkInternalSplitFallback(const juce::File& amp, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    constexpr int blockSize = 128, frames = 200 * blockSize;
+    juce::AudioBuffer<float> clip(1, frames);
+    if (!reader || !reader->read(&clip, 0, frames, 0, true, false))
+        return false;
+    const auto render = [&](bool force) {
+        LiveWDFPluginProcessor processor;
+        prepareCalibrationProcessor(processor, true, true, 2.f, !force, blockSize);
+        juce::AudioBuffer<float> block(2, blockSize);
+        juce::MidiBuffer midi;
+        std::vector<float> output;
+        if (!processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
+            return output;
+        if (force)
+            processor.forcedFallback_ = [](int) { return true; };
+        for (int at = 0; at < frames; at += blockSize) {
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, at, blockSize);
+            processor.processBlock(block, midi);
+            output.insert(output.end(), block.getReadPointer(0), block.getReadPointer(0) + blockSize);
+        }
+        return output;
+    };
+    const auto lite = render(false), fallback = render(true);
+    if (lite.size() != frames || fallback.size() != frames)
+        return false;
+    double signal = 0., error = 0.;
+    for (size_t i = frames / 2; i < frames; ++i) {
+        const double difference = fallback[i] - lite[i];
+        signal += double(lite[i]) * lite[i];
+        error += difference * difference;
+    }
+    return signal > 0. && error < 1e-10 * signal;
+}
+
 // A helper never holds a stage that plays its Lite in a rig with a Full stage: with the chain's workers held inside a chunk
 // across callbacks, every callback still returns and plays as loud as without the hold. 77 without realtime priority.
 int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav) {
@@ -1909,6 +1947,8 @@ const BenchCommand commands[] = {
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
     {"--check-lite-no-adapt", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
+    {"--check-internal-split-fallback", true, 4, 4, [](const juce::File& f, int, char** a) {
+        return ok(livewdf::checkInternalSplitFallback(f, juce::File(a[3]))); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         return n == 5 && std::string_view(a[4]) != "--accurate" ? 1 : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), n == 5)); }},
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},

@@ -355,6 +355,9 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     // block so an oversized callback never has to allocate on the audio thread.
     dryBuffer_.setSize(2, std::max(samplesPerBlock, 4096), false, false, true);
     profileFallback_.setSize(6, dryBuffer_.getNumSamples() + kFallbackCheck, false, false, true);
+    const auto splitSize = chain::rig && !host_ ? static_cast<size_t>(dryBuffer_.getNumSamples()) : 0;
+    internalSplitInput_.resize(splitSize);
+    internalSplitMissed_.resize(splitSize);
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
@@ -534,6 +537,12 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
     return std::any_of(std::ranges::find(order, chain::ampSlot) + 1, std::ranges::find(order, chain::cabUnit), [&](int unit) {
         return playing ? unitPlaying(unit) : unit >= chain::cabUnit || slots_[static_cast<size_t>(unit)]->hasCircuit();
     });
+}
+
+bool LiveWDFPluginProcessor::internalSplitWanted(const wdf::LiveWDFDocument& doc) const {
+    return chain::rig && !host_ && doc.internalSplitTap() && !loopHas(chainOrder(), false)
+        && *apvts_.getRawParameterValue("two_cores") > 0.5f && *apvts_.getRawParameterValue("stereo") <= 0.5f
+        && compiledPreviewRequested() && effectiveOversamplingChoice(doc) == 0;
 }
 
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
@@ -958,6 +967,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
+        || attemptedInternalSplit_ != internalSplitWanted(currentDoc_)
         || unitsChanged_.exchange(false)
         || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_)) {
         const juce::File circuitFile = currentFile_;
@@ -1547,6 +1557,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
     attemptedLoopSplit_ = loopHas(chainOrder(), false);
+    attemptedInternalSplit_ = internalSplitWanted(doc);
     attemptedPowerAmpIn_ = powerAmpIn();
     attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
@@ -1570,17 +1581,21 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         = chooseLites(doc, sections, tremoloSection, groups, section, hasPowerAmp, initializePotParameters);
     auto& newLight = *light;
     // A block in the effects loop splits a coupled amp at the cut; the profile is fed from the cut anyway.
-    const bool loopSplit = (attemptedLoopSplit_ || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive
-        && slots_[chain::ampSlot]->loadCircuitDocument(doc, false);
+    wdf::LiveWDFDocument sectionDoc, splitDoc;
+    const bool internalSplit = attemptedInternalSplit_ && !preampLight && section == AmpSection::both && !profileActive
+        && profileLoaded && preampLoaded && doc.sectionSwitchedAsFitted(*preampSection)
+        && doc.makeInternalSplitDocument(splitDoc) && splitDoc.makePreampDocument(sectionDoc, lastError_)
+        && slots_[chain::ampSlot]->loadCircuitDocument(splitDoc, false);
+    const bool loopSplit = internalSplit || ((attemptedLoopSplit_ || preampLight) && hasPowerAmp && section == AmpSection::both && !profileActive
+        && slots_[chain::ampSlot]->loadCircuitDocument(doc, false));
     if (beforeExactPower && preampLight && !loopSplit)
         return false;
-    wdf::LiveWDFDocument sectionDoc;
     if (section == AmpSection::preamp && !doc.makePreampDocument(sectionDoc, lastError_))
         return false;
     if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_, !(host_ && slotIndex_ == chain::ampSlot && !(feeds_ & powerAmpInFeed))))
         return false;
-    const bool cutReady = section == AmpSection::both && (profileLoaded || loopSplit)
-        && doc.makePreampDocument(sectionDoc, lastError_);
+    const bool cutReady = internalSplit || (section == AmpSection::both && (profileLoaded || loopSplit)
+        && doc.makePreampDocument(sectionDoc, lastError_));
     if ((profileActive || loopSplit) && section == AmpSection::both && !cutReady)
         return false;
     const bool eqLight = !hasPowerAmp && attemptedPowerAmpProfile_ && lightSection != nullptr && lightSection->type == "eq" && !preampLight;
@@ -1889,6 +1904,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         liteAdapt_.swap(adapt);
         powerAmpProfileActive_ = attemptedProfileActive_ = profileActive;
         loopSplit_ = loopSplit;
+        internalSplit_ = internalSplit;
+        splitSettle_ = 0;
+        splitLightMix_ = 0.f;
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);
         powerAmpProfileAvailable_ = profileAvailable;
         profileLoaded_ = profileLoaded;

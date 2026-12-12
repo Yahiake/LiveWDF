@@ -517,6 +517,7 @@ private:
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    bool internalSplitWanted(const wdf::LiveWDFDocument& doc) const;
     bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
@@ -544,10 +545,13 @@ private:
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<std::int64_t> blockStartNs_{0};
     bool profileLoaded_ = false;
+    bool attemptedInternalSplit_ = false, internalSplit_ = false;
+    std::vector<float> internalSplitInput_, internalSplitMissed_;
     int splitSettle_ = 0;
     float splitLightMix_ = 0.f;
     std::mutex tailMutex_;
     void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
+    void playSplitPower(juce::AudioBuffer<float>& buffer, int done) noexcept;
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
     void syncSlotSettings();
 

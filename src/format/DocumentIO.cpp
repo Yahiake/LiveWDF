@@ -473,6 +473,79 @@ bool isPowerAmpPart(const SchematicComponent& part) {
     const auto mode = part.properties.find("powerAmp");
     return mode != part.properties.end() && mode->second == "1";
 }
+
+// The power-side parts that load the hand-off: those reached from it through passive parts, the first active devices
+// met there and the passive network around them, up to the next active devices. Output tubes and transformers never
+// join, so their grids keep only their linear loads.
+std::set<std::string> cutLoad(const LiveWDFDocument& doc, const SchematicComponent& handoff) {
+    const auto active = [](const std::string& type) {
+        return type == "triode" || type == "pentode" || type == "bjt" || type == "jfet" || type == "opamp" || type == "mosfet";
+    };
+    // A preamp rail already holds its node, so the walk stops there instead of drawing the whole supply in twice.
+    std::set<std::string> parts, reached{doc.groundNode};
+    for (const auto& part : doc.components)
+        if (part.type == "rail" && !isPowerAmpPart(part))
+            for (const auto& [_, net] : part.pins)
+                reached.insert(net);
+    std::vector<const SchematicComponent*> stage;
+    std::queue<std::string> pending;
+    const auto reach = [&](const SchematicComponent& part) {
+        for (const auto& [_, net] : part.pins)
+            if (reached.insert(net).second)
+                pending.push(net);
+    };
+    reach(handoff);
+    for (const bool past : {false, true}) {
+        for (; !pending.empty(); pending.pop())
+            for (const auto& part : doc.components)
+                if (isPowerAmpPart(part) && part.type != "pentode" && !part.type.starts_with("transformer") && !parts.contains(part.id)
+                    && !(past && active(part.type)) && std::ranges::any_of(part.pins, [&](const auto& pin) { return pin.second == pending.front(); })) {
+                    parts.insert(part.id);
+                    if (active(part.type))
+                        stage.push_back(&part);
+                    else
+                        reach(part);
+                }
+        if (!past) {
+            for (size_t i = 0; i < stage.size(); ++i) {
+                const auto& driver = *stage[i];
+                const auto plate = driver.pins.find("plate");
+                if (driver.type != "triode" || plate == driver.pins.end())
+                    continue;
+                for (const auto& follower : doc.components) {
+                    const auto grid = follower.pins.find("grid");
+                    if (follower.type == "triode" && isPowerAmpPart(follower) &&
+                        grid != follower.pins.end() && grid->second == plate->second && parts.insert(follower.id).second)
+                        stage.push_back(&follower);
+                }
+            }
+        }
+        for (const auto* device : stage)
+            reach(*device);
+    }
+    return parts;
+}
+
+// Drops the parts `prunable` allows that dangle: a passive with fewer than two pins on nets something else meets.
+bool pruneDangling(LiveWDFDocument& doc, std::string& error, const auto& prunable) {
+    for (bool pruned = true; pruned;) {
+        std::map<std::string, size_t> connections;
+        for (const auto& part : doc.components)
+            for (const auto& [_, net] : part.pins)
+                if (!net.empty() && part.type != "net_label") ++connections[net];
+        pruned = std::erase_if(doc.components, [&](const auto& part) {
+            const bool passive = part.type == "res" || part.type == "cap" || part.type == "ind" ||
+                                 part.type == "pot" || part.type == "varres";
+            // A pot with one free leg is a rheostat, so a part dangles once fewer than two pins connect.
+            return prunable(part) && passive && std::ranges::count_if(part.pins, [&](const auto& pin) {
+                return pin.second == doc.groundNode || connections[pin.second] != 1;
+            }) < 2;
+        }) != 0;
+        if (pruned && !LiveWDFDocument::fromJson(doc.toJson(), doc, error))
+            return false;
+    }
+    return true;
+}
 } // namespace
 
 const SchematicComponent* LiveWDFDocument::preampTap() const {
@@ -714,7 +787,13 @@ bool LiveWDFDocument::makePreampDocument(LiveWDFDocument& preamp, std::string& e
         error = "The preamp output pin is unavailable";
         return false;
     }
+    const bool loaded = internalSplitTap() == tap;
     const auto position = livewdf::editor::pinAt(*tap, static_cast<int>(pin - pins.begin()));
+    const auto load = loaded ? cutLoad(*this, *tap) : std::set<std::string>{};
+    std::set<std::string> standIns;
+    for (const auto& part : components)
+        if (loaded && part.type != "rail" && part.properties.contains("preampOnly"))
+            standIns.insert(part.id);
     auto drawing = *this;
     auto& out = drawing.components[terminal("out") - components.data()];
     const auto output = livewdf::editor::pinAt(out, 0);
@@ -733,8 +812,12 @@ bool LiveWDFDocument::makePreampDocument(LiveWDFDocument& preamp, std::string& e
         if (dc != part.values.end())
             part.values["dc"] = dc->second;
     }
-    std::erase_if(drawing.components, isPowerAmpPart);
-    return fromJson(drawing.toJson(), preamp, error);
+    // Ground symbols and net labels join wires, so the load keeps the power side's: without them its returns float.
+    std::erase_if(drawing.components, [&](const auto& part) {
+        return isPowerAmpPart(part) ? !load.contains(part.id) && !(loaded && (part.type == "gnd" || part.type == "net_label"))
+                                    : standIns.contains(part.id);
+    });
+    return fromJson(drawing.toJson(), preamp, error) && (!loaded || pruneDangling(preamp, error, isPowerAmpPart));
 }
 
 bool LiveWDFDocument::makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
@@ -903,25 +986,58 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
     LiveWDFDocument candidate;
     if (!fromJson(drawing.toJson(), candidate, error))
         return false;
-    bool pruned;
-    do {
-        std::map<std::string, size_t> connections;
-        for (const auto& part : candidate.components)
-            for (const auto& [_, net] : part.pins)
-                if (!net.empty() && part.type != "net_label") ++connections[net];
-        pruned = std::erase_if(candidate.components, [&](const auto& part) {
-            const bool passive = part.type == "res" || part.type == "cap" || part.type == "ind" ||
-                                 part.type == "pot" || part.type == "varres";
-            // A pot with one free leg is a rheostat, so a part dangles once fewer than two pins connect.
-            return part.id != tap->id && part.id != handoff->id && passive && std::ranges::count_if(part.pins, [&](const auto& pin) {
-                return pin.second == candidate.groundNode || connections[pin.second] != 1;
-            }) < 2;
-        }) != 0;
-        if (pruned && !fromJson(candidate.toJson(), candidate, error))
-            return false;
-    } while (pruned);
+    if (!pruneDangling(candidate, error, [&](const auto& part) { return part.id != tap->id && part.id != handoff->id; }))
+        return false;
     powerAmp = std::move(candidate);
     return true;
+}
+
+const SchematicComponent* LiveWDFDocument::internalSplitTap() const {
+    const auto tap = std::ranges::find_if(components, [](const auto& part) { return part.properties.contains("internalSplitTap"); });
+    return tap == components.end() ? nullptr : &*tap;
+}
+
+bool LiveWDFDocument::makeInternalSplitDocument(LiveWDFDocument& split) const {
+    if (internalSplitTap() == nullptr)
+        return false;
+    split = *this;
+    for (auto& part : split.components) {
+        part.properties.erase("preampTap");
+        if (const auto pin = part.properties.find("internalSplitTap"); pin != part.properties.end())
+            part.properties["preampTap"] = pin->second;
+        if (part.properties.contains("internalSplitTail"))
+            part.properties["powerAmp"] = "1";
+    }
+    const auto* tap = split.preampTap();
+    if (tap == nullptr || tap->type == "cap" || tap->properties.contains("preampOnly"))
+        return false;
+    // The overlap reproduces the local load. Feedback and other signal paths stay on one side of the cut.
+    const auto& components = split.components;
+    std::set<std::string> supply;
+    std::queue<std::string> pending;
+    for (const auto& part : components)
+        for (const auto& [_, net] : part.pins)
+            if (part.type == "rail" && net != groundNode && supply.insert(net).second)
+                pending.push(net);
+    for (; !pending.empty(); pending.pop())
+        for (const auto& part : components)
+            if ((part.type == "res" || part.type == "ind" || part.type == "diode") && part.pins.size() == 2)
+                for (auto a = part.pins.begin(), b = std::next(a); const auto& [from, to] : {std::pair{a, b}, std::pair{b, a}})
+                    if (from->second == pending.front() && to->second != groundNode && supply.insert(to->second).second)
+                        pending.push(to->second);
+    const auto crosses = [&](const std::string& net) {
+        return std::ranges::any_of(components, [&](const auto& part) {
+            return !isPowerAmpPart(part) && part.type != "out" && part.type != "net_label" && !part.properties.contains("preampOnly")
+                && std::ranges::any_of(part.pins, [&](const auto& pin) { return pin.second == net; });
+        });
+    };
+    return std::ranges::none_of(components, [&](const auto& part) {
+        return isPowerAmpPart(part) && std::ranges::any_of(part.pins, [&](const auto& pin) {
+            return pin.second != groundNode && !supply.contains(pin.second) && !std::ranges::any_of(tap->pins, [&](const auto& t) {
+                return t.second == pin.second;
+            }) && crosses(pin.second);
+        });
+    });
 }
 
 bool LiveWDFDocument::saveToFile(const std::string& filepath) const {

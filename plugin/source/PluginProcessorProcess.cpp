@@ -179,6 +179,8 @@ void LiveWDFPluginProcessor::followRail(const float* out, int numSamples) noexce
 // The amp's Loop Send is its preamp at the cut. A cable into Power Amp In, else Loop Return, replaces what reaches the
 // power section; a device before the amp hands it volts that arrive as a loop device's would.
 void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept {
+    if (internalSplit_)
+        return;
     auto& at = send ? blockAt_ : slots_[chain::ampSlot]->blockAt_;
     const int samples = buffer.getNumSamples();
     const auto tap = slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) & 255u;
@@ -195,6 +197,53 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
     at += samples;
 }
 
+void LiveWDFPluginProcessor::playSplitPower(juce::AudioBuffer<float>& buffer, int done) noexcept {
+    const int numSamples = buffer.getNumSamples();
+    const bool live = !isNonRealtime() && timedFallback_;
+    const bool covered = profileLoaded_ && (internalSplit_ ? (live || forcedFallback_)
+        && static_cast<size_t>(done + numSamples) <= internalSplitInput_.size()
+        : numSamples <= profileFallback_.getNumSamples());
+    float* light = covered ? (internalSplit_ ? internalSplitInput_.data() + done : profileFallback_.getWritePointer(0)) : nullptr;
+    const float* flags = covered && internalSplit_ ? internalSplitMissed_.data() + done : nullptr;
+    if (covered) {
+        if (internalSplit_) {
+            // The early boundary can be before a driver or tone stack. The fitted profiles still meet at the Loop Send.
+            juce::AudioBuffer<float> lite(&light, 1, numSamples);
+            playLayers(*preampLeft_, *preampRight_, preampKnobs_, lite, false);
+            if (std::any_of(flags, flags + numSamples, [](float flag) { return flag > 0.f; }))
+                splitSettle_ = hostBlock_ - done;
+        } else {
+            std::copy_n(buffer.getReadPointer(0), numSamples, light);
+        }
+        for (const auto& [knob, position] : lightKnobs_)
+            liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
+        liteAdapt_->process(light, numSamples);
+        const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
+            - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
+        // The first chunk waits for the pipeline to fill. The Lite can only save the remaining tail work.
+        const auto rest = std::chrono::nanoseconds(done > 0 ? tailBusyNs_ * (hostBlock_ - done) / done : 0);
+        if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed + rest).count()
+                > kFallbackBudget * hostBlock_ / sampleRate_)
+            splitSettle_ = hostBlock_ - done;
+    }
+    const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
+    if (!lightOnly)
+        slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
+    for (int i = 0; covered && (splitSettle_ > 0 || splitLightMix_ > 0.f) && i < numSamples; ++i) {
+        // One chunk of fade: a late tail has no block left to fade over.
+        profileFallbacks_ += internalSplit_ && splitSettle_ > 0 && splitLightMix_ <= 0.f;
+        splitLightMix_ = std::clamp(splitLightMix_ + (splitSettle_ > 0 ? 1.f : -1.f) / PIPELINE_CHUNK, 0.f, 1.f);
+        standInSamples_ += flags && splitLightMix_ > 0.f;
+        coverSamples_ += flags && flags[i] > 0.f && splitLightMix_ > 0.f;
+        const float angle = splitLightMix_ * juce::MathConstants<float>::halfPi;
+        const float exact = lightOnly ? 0.f : buffer.getSample(0, i);
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            buffer.setSample(ch, i, std::cos(angle) * exact + std::sin(angle) * light[i]);
+    }
+    if (covered && splitSettle_ > 0)
+        splitSettle_ = std::max(0, splitSettle_ - numSamples);
+}
+
 // The amp after its loop: the power section, then the master when nothing after the amp carries it.
 void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept {
     loopJacks(buffer, false);
@@ -203,41 +252,11 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         lockMissed();
         return buffer.clear();
     }
-    if (loopSplit_) {
-        // The profile plays the loop's return beside the exact power section and takes over while it runs late.
-        const int numSamples = buffer.getNumSamples();
-        const bool covered = profileLoaded_ && numSamples <= profileFallback_.getNumSamples();
-        float* light = covered ? profileFallback_.getWritePointer(0) : nullptr;
-        if (covered) {
-            std::copy_n(buffer.getReadPointer(0), numSamples, light);
-            for (const auto& [knob, position] : lightKnobs_)
-                liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
-            liteAdapt_->process(light, numSamples);
-            const bool live = !isNonRealtime() && timedFallback_;
-            const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
-                - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
-            // The tail's first chunk waits for every stage before it, so pacing it against the block would read the
-            // pipeline filling as a miss; what the profile can save is the exact power section's rest of the block.
-            const int done = tailChunkEnd - numSamples;
-            const auto rest = std::chrono::nanoseconds(done > 0 ? tailBusyNs_ * (hostBlock_ - done) / done : 0);
-            if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed + rest).count()
-                    > kFallbackBudget * hostBlock_ / sampleRate_)
-                splitSettle_ = hostBlock_ - tailChunkEnd + numSamples;
-        }
-        const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
-        if (!lightOnly)
-            slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
-        for (int i = 0; covered && (splitSettle_ > 0 || splitLightMix_ > 0.f) && i < numSamples; ++i) {
-            // One chunk of fade: a late tail has no block left to fade over.
-            splitLightMix_ = std::clamp(splitLightMix_ + (splitSettle_ > 0 ? 1.f : -1.f) / PIPELINE_CHUNK, 0.f, 1.f);
-            const float angle = splitLightMix_ * juce::MathConstants<float>::halfPi;
-            const float exact = lightOnly ? 0.f : buffer.getSample(0, i);
-            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-                buffer.setSample(ch, i, std::cos(angle) * exact + std::sin(angle) * light[i]);
-        }
-        if (covered && splitSettle_ > 0)
-            splitSettle_ = std::max(0, splitSettle_ - numSamples);
-    }
+    const int done = tailChunkEnd - buffer.getNumSamples();
+    if (internalSplit_ && (static_cast<size_t>(done) >= internalSplitMissed_.size() || internalSplitMissed_[static_cast<size_t>(done)] < 0.f))
+        return;
+    if (loopSplit_)
+        playSplitPower(buffer, done);
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, *apvts_.getRawParameterValue("stereo") > 0.5f && buffer.getNumChannels() > 1);
     applyAmpMakeUp(buffer);
@@ -414,7 +433,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // Stages are the order places of the playing circuits. A loop that sits at the cut gets stages of its own between
     // the amp's head and its tail; one after the amp's output too, and the amp's stage plays any other loop.
     const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
-        && (loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
+        && (loopHas(order_, true) || (loopSplit_ && preampLight_) || (internalSplit_ && slotPlaying(chain::ampSlot)
+            && static_cast<size_t>(buffer.getNumSamples()) <= internalSplitMissed_.size()))
+        && !dynamicsCircuit_.load()
         && *apvts_.getRawParameterValue("mix") >= 99.9f;
     loopStaged_ = !split && !loopSplit_ && !(loopAtPreamp_ && loopHas(order_, true));
     const bool loopStages = split || loopStaged_;
@@ -428,8 +449,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 stages[static_cast<size_t>(count++)] = i;
                 playing += on;
             }
-        if (split && i + 1 == cabAt_)
+        if (split && i + 1 == cabAt_) {
             stages[static_cast<size_t>(count++)] = tailPlace;
+            playing += internalSplit_;
+        }
     }
     if (playing < 2)
         return false;
@@ -508,6 +531,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         if (at == ampAt_ || at == tailPlace) {
             ampPart = !split ? AmpPart::whole : at == ampAt_ ? AmpPart::head : AmpPart::tail;
             tailChunkEnd = to;
+            // A rebuild can stop the head before it reaches its engine. Its tail then leaves that chunk alone.
+            if (internalSplit_ && ampPart == AmpPart::head)
+                internalSplitMissed_[static_cast<size_t>(from)] = -1.f;
             const auto ampBegin = std::chrono::steady_clock::now();
             processBlock(chunk, midi);
             (at == tailPlace ? tailBusyNs_ : busyNs_) += (std::chrono::steady_clock::now() - ampBegin).count();
@@ -1103,14 +1129,16 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
     const bool modulationStandIn = (lfoEngine_ || voiceLoaded_) && !route.modulationLite && modulationMix_ == 0.;
-    const bool standIn = preampStandIn_ || modulationStandIn;
+    const bool standIn = preampStandIn_ || modulationStandIn || internalSplit_;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
     const bool timed = (host_ ? host_ : this)->timedFallback_;
     // In stereo the right channel's own Lite plays its own input: the preamp Lite, then the power Lite after an amp's.
     const bool stereoCovered = !modulationStandIn && preampLeft_->loaded() && (preampStandIn_ || (standbyEngine_ && !useHalfBand_ && !activeOversampler));
     const bool fallback = !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
-        && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
+        && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered)
+        && (internalSplit_ ? static_cast<size_t>(hostBlock_) <= internalSplitInput_.size()
+                           : numSamples + kFallbackCheck <= profileFallback_.getNumSamples());
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
@@ -1123,13 +1151,17 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             rightTap[i] = standInDelay_.popSample(1);
         }
     }
-    float* fallbackFlag = fallback ? profileFallback_.getWritePointer(1) + kFallbackCheck : nullptr;
     const double tapScale = 1. / (matchOutput ? powerAmpCutVolts_[compiledPreview ? 2 : fastLive ? 1 : 0] : chainVolts);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / sampleRate_;
     // A pipelined chain hands the amp its host block in chunks, so the budget and a miss span the whole block.
     // A device in a rig plays chunks of the host's block too, so it shares the host's budget and cutoff.
     const bool chunked = pipelineChunk_ || host_;
     const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
+    float* fallbackFlag = fallback ? (internalSplit_ ? internalSplitMissed_.data() + blockDone
+                                                     : profileFallback_.getWritePointer(1, kFallbackCheck)) : nullptr;
+    if (fallback && internalSplit_)
+        juce::FloatVectorOperations::copyWithMultiply(internalSplitInput_.data() + blockDone, buffer.getReadPointer(0),
+                                                     static_cast<float>(inputScale / presetInput), numSamples);
     const auto blockStart = chunked || wdf::blockBound() ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
         (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
     const auto fallbackBudget = std::chrono::duration<double>(fallback && wdf::blockBound() ? unitCutoffShare(blockSamples, true) : kFallbackBudget * blockSamples / sampleRate_);
@@ -1569,6 +1601,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
+    if (internalSplit_ && ampPart == AmpPart::head && !fallback)
+        internalSplitMissed_[static_cast<size_t>(blockDone)] = 0.f;
     if (chain::rig && !host_ && (loopAtPreamp || ampPart == AmpPart::head))
         loopJacks(buffer, true);
     if (ampPart == AmpPart::head && !host_)
@@ -1576,7 +1610,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (loopAtPreamp) {
         playUnits(buffer, ampAt_ + 1, cabAt_);
         loopJacks(buffer, false);
-        if (loopSplit_)
+        if (internalSplit_)
+            playSplitPower(buffer, blockDone);
+        else if (loopSplit_)
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     }
     // A power amp Lite plays the whole amp's output, which is the level the Power amp position is calibrated to.
@@ -1596,7 +1632,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             else if (part.getNumChannels() > 1)
                 part.copyFrom(1, 0, part, 0, 0, part.getNumSamples());
         });
-    blendFallback(buffer, fallbackTap, rightTap, fallbackFlag, standbyTap, standbyDone, standIn, timed, moved || targetMoved);
+    if (!internalSplit_)
+        blendFallback(buffer, fallbackTap, rightTap, fallbackFlag, standbyTap, standbyDone, standIn, timed, moved || targetMoved);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
