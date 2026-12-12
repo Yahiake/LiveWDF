@@ -823,18 +823,17 @@ static uint32_t knob_ink(unsigned k)                     /* a knob's name: in it
     return DIM;
 }
 
-/* 0..4 bars in an outline with its nub, red at one or none; a mint bolt while charging, an empty outline before the
- * first reading */
 static void battery(int x, int y)
 {
-    int bars = ui.st.battery, charging = ui.st.charging > 0;
-    uint32_t ink = charging ? MINT : bars < 0 ? DIM : bars <= 1 ? RED : FG;
+    int bars = ui.st.battery;
+    uint32_t ink = bars < 0 ? DIM : bars <= 1 ? RED : FG;
     fill(x, y, 19, 1, ink), fill(x, y + 8, 19, 1, ink), fill(x, y, 1, 9, ink), fill(x + 18, y, 1, 9, ink);
     fill(x + 19, y + 2, 2, 5, ink);
-    if (!charging) for (int i = 0; i < bars; i++) fill(x + 2 + 4 * i, y + 2, 3, 5, ink);
-    else {
+    for (int i = 0; i < bars; i++) fill(x + 2 + 4 * i, y + 2, 3, 5, ink);
+    if (ui.st.charging > 0) {                            /* a dark edge keeps the bars readable around the bolt */
         static const int8_t bolt[7][2] = { { 1, 2 }, { 0, 2 }, { -1, 2 }, { -3, 7 }, { 0, 2 }, { -1, 2 }, { -2, 2 } };
-        for (int r = 0; r < 7; r++) fill(x + 9 + bolt[r][0], y + 1 + r, bolt[r][1], 1, ink);
+        for (int r = 0; r < 7; r++) fill(x + 8 + bolt[r][0], y + 1 + r, bolt[r][1] + 2, 1, BG);
+        for (int r = 0; r < 7; r++) fill(x + 9 + bolt[r][0], y + 1 + r, bolt[r][1], 1, AMBER);
     }
 }
 

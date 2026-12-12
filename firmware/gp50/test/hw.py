@@ -51,6 +51,7 @@ def status(g, l):
     pl = g.ask(l, [0x7E, 0x11, 0xFE, 0x03, 2])
     st = dict(zip(NAMES, w))
     st.update(zip(POWER, w[WORDS:]))
+    st['usb_power'], st['dc_power'] = st['inputs'] >> 8 & 1, st['inputs'] >> 9 & 1   # the board switches off when both drop
     st['usb_errors'], st['patch'] = struct.unpack_from('<2H', bytes(pl), 3)
     st['slots'] = {KINDS[s]: (w[len(NAMES) + 2 * s], w[len(NAMES) + 2 * s + 1]) for s in range(len(KINDS)) if st['ready'] >> s & 1}
     return st
