@@ -149,6 +149,8 @@ uint16_t lean_patch_place(const lean_patch *p);           /* lean_patch.ctl: the
 uint32_t lean_slot_bar(const lean_patch *p, unsigned slot, uint32_t *before);   /* its share, *before: the bar's part
                                                                                  * ahead of it in signal order */
 void lean_slot_set(lean_slot *s, unsigned model);        /* the model with its default knobs, on */
+unsigned lean_switch_knob_of(const lean_switch *sw, unsigned model);
+int lean_turn_switch(lean_slot *s, unsigned knob, int detents);
 /* cab model data (lean_link.h) with every transparency step's mixes refitted to the cab times playback amp p's correction */
 void lean_cab_adjust(const uint8_t *cab, unsigned p, uint8_t *out);
 #endif
