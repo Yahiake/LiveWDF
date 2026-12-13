@@ -122,7 +122,7 @@ def table_detector(blob):
     for _, items in steps:
         for i, item in enumerate(items):
             word, = struct.unpack_from('<I', item)
-            if word & 0xFF != 6 or word & 0x8000:   # MOD_DYNAMICS, MOD_RECTIFIER_TABLE
+            if word & 0xFF != 6 or word & 0xC000:   # MOD_DYNAMICS, MOD_RECTIFIER_TABLE, MOD_BLOCK_VCA
                 continue
             # The five knob IDs, four 17-point laws, the peak-filter law and the high-pass precede the rectifier.
             clip, diode, sharp = struct.unpack_from('<3f', item, 4 * (1 + 5 + 4 * 17 + 17 * 6 + 6))

@@ -62,8 +62,19 @@
 #define MOD_SENSE 4
 #define MOD_RECTIFIER_POINTS 129
 #define MOD_RECTIFIER_TABLE 0x80u
+#define MOD_BLOCK_VCA 0x40u
 
 enum { MOD_BIQUAD, MOD_CLIP, MOD_GAIN, MOD_KNOB, MOD_COMPANDER, MOD_CONTROL, MOD_DYNAMICS };
+
+/* Feedback envelope and soft gain cell at block rate, with real poles for the fixed output response. */
+typedef struct {
+    float attack, release, threshold, ratio, knee, drive, drive_change;
+    float feed, pole[4], residue[4];
+    float level, gain, saturation, z[4];
+} mod_block_vca;
+
+#define MOD_BLOCK_VCA_WORDS (sizeof(mod_block_vca) / sizeof(float))
+#define MOD_BLOCK_VCA_LAYER (MOD_DYNAMICS | MOD_BLOCK_VCA << 8 | MOD_BLOCK_VCA_WORDS << 16)
 
 /* A compressor's or gate's gain element driven by its desktop Lite's sidechain (DynamicsLight::process at 44.1 kHz): the
  * sense volts are the layer's input (feed-forward) or output (feedback) through the sense sections, the control volts of
@@ -231,7 +242,7 @@ static void mod_player_reset(mod_player *p)
             w += 5;
             for (uint32_t l = 0; l < layers; l++) {
                 uint32_t kind = w[0] & 0xFFu, n = w[0] >> 16, states = kind == MOD_BIQUAD ? 2u : kind == MOD_COMPANDER ? 4u
-                                : kind == MOD_DYNAMICS ? 2u * MOD_SENSE + 8u : 0u;
+                                : w[0] == MOD_BLOCK_VCA_LAYER ? 7u : kind == MOD_DYNAMICS ? 2u * MOD_SENSE + 8u : 0u;
                 memset(w + 1 + n - states, 0, 4u * states);
                 w += 1 + n;
             }
@@ -493,6 +504,33 @@ GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dyn
     d->level = level, d->control = control;
 }
 
+GP5_CODE_RAM static void mod_block_vca_run(mod_block_vca *restrict d, const float *x, float *out, int n, float makeup)
+{
+    float level = d->level, gain = d->gain, drive = d->saturation;
+    if (!gain) gain = 1.0f, drive = d->drive;
+    float over = level > d->threshold ? level - d->threshold : 0.0f;
+    float target = 1.0f / (1.0f + d->ratio * over * (1.0f + d->knee * over));
+    float saturation = d->drive * (1.0f + d->drive_change * (1.0f - target));
+    float inverse = 1.0f / (float)n, step = (target - gain) * inverse, grow = (saturation - drive) * inverse;
+    float z0 = d->z[0], z1 = d->z[1], z2 = d->z[2], z3 = d->z[3], sum = 0.0f;
+    for (int i = 0; i < n; i++) {
+        float sample = x[i], t = drive * sample;
+        float u = gain * sample / sqrtf(1.0f + t * t);
+        out[i] = makeup * (d->feed * u + (z0 + z1) + (z2 + z3));
+        z0 = d->pole[0] * z0 + d->residue[0] * u;
+        z1 = d->pole[1] * z1 + d->residue[1] * u;
+        z2 = d->pole[2] * z2 + d->residue[2] * u;
+        z3 = d->pole[3] * z3 + d->residue[3] * u;
+        sum += fabsf(u);
+        gain += step;
+        drive += grow;
+    }
+    float diff = sum * inverse - level;
+    d->level = level + (diff > 0.0f ? d->attack : d->release) * diff;
+    d->gain = target, d->saturation = saturation;
+    d->z[0] = z0, d->z[1] = z1, d->z[2] = z2, d->z[3] = z3;
+}
+
 /* each layer reads x and writes v: the first of a step reads its input where it is, the rest v in place */
 GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, float *v, int n, float c0, float dc)
 {
@@ -542,6 +580,10 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, f
         break;
     }
     case MOD_DYNAMICS: {
+        if (w[0] == MOD_BLOCK_VCA_LAYER) {
+            mod_block_vca_run((mod_block_vca *)(void *)q, x, v, n, 1.0f);
+            break;
+        }
         const float *rectifier = aux & MOD_RECTIFIER_TABLE ? q : 0;
         mod_dynamics *d = (mod_dynamics *)(void *)(q + (rectifier ? MOD_RECTIFIER_POINTS : 0));
         mod_dynamics_run(p, d, (int)((aux & ~MOD_RECTIFIER_TABLE) >> 1), aux & 1u, rectifier, x, v, n);
@@ -807,6 +849,12 @@ GP5_FAST MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, floa
 {
     if (p->kind == 3) { mod_envelope_run(p, x, frames); return; }
     if (p->kind == 2) { mod_rotary_process(p, x, frames); return; }
+    uint32_t *w = (uint32_t *)(void *)(p + 1);
+    if (!skip && p->kind == 0 && p->words == 6u + MOD_BLOCK_VCA_WORDS && !p->chips &&
+        !w[0] && w[1] == p->output && w[2] >= MOD_CHIPS && !w[3] && w[4] == 1u && w[5] == MOD_BLOCK_VCA_LAYER) {
+        mod_block_vca_run((mod_block_vca *)(void *)(w + 6), x, x, frames, p->gain);
+        return;
+    }
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);
     if (c0 != c0) c0 = c1;
     p->lfo.control = c1;
