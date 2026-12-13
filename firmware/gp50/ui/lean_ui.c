@@ -709,9 +709,9 @@ static const gp5_font_t *fit(const char *s, int w, const gp5_font_t *largest)
 static void text_clip(int x, int y, const gp5_font_t *f, const char *s, int w, uint32_t rgb)
 {
     char t[32];
-    size_t n = strlen(s);
     strncpy(t, s, sizeof t - 1u);
     t[sizeof t - 1u] = 0;
+    size_t n = strlen(t);
     while (n > 1u && gp5_text_width(f, t) > w) { n--; t[n] = 0; if (n > 2u) { t[n - 1u] = '.'; t[n - 2u] = '.'; } }
     text(x, y, f, t, rgb);
 }
