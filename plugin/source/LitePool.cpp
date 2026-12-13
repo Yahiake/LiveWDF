@@ -194,7 +194,7 @@ wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string&
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
-                const std::vector<float>& take) {
+                const std::vector<float>& take, const Setting& extra) {
     wdf::LiveWDFDocument doc = document;
     doc.powerAmpProfile.clear();
     doc.profileSections.clear();
@@ -292,6 +292,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
 
     // gen_pool.py sample(): corners, around the default, anywhere; at most one level knob low
     const size_t k = all.size();
+    const auto learns = [&](const Control& c) { return section == Section::device || c.power == (section == Section::power); };
     NumpyRandom rng(knobSeed), levelRng(levelSeed), startRng(startSeed);
     std::vector<int> kind(n);
     const double cdf[] = {shares[0], shares[0] + shares[1], shares[0] + shares[1] + shares[2]};
@@ -340,17 +341,40 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     } else {  // only the listed pieces, each from its own start in its own signal at its row of the knob table
         length = listLength;
         std::vector<std::vector<double>> listed;
+        const auto add = [&](const ListPiece& p, std::vector<double> row) {
+            const auto& from = p.source ? take : signal;
+            x.insert(x.end(), from.begin() + p.start, from.begin() + p.start + length);
+            listed.push_back(std::move(row));
+            result.starts.push_back(p.start);
+        };
         for (const auto& p : list) {
             const auto& from = p.source ? take : signal;
             if (p.start < 0 || p.start + length > std::ssize(from) || p.row < 0 || static_cast<size_t>(p.row) >= n) {
                 error = "the training list does not fit its signals";
                 return false;
             }
-            x.insert(x.end(), from.begin() + p.start, from.begin() + p.start + length);
-            listed.push_back(positions[static_cast<size_t>(p.row)]);
-            result.starts.push_back(p.start);
+            add(p, positions[static_cast<size_t>(p.row)]);
         }
-        jobs = static_cast<size_t>(renders) * (list.size() + 1 + 2 * all.size());
+        std::vector<size_t> turned;
+        std::vector<double> rest;
+        for (size_t j = 0; j < k; ++j) {
+            rest.push_back(all[j].defaultValue);
+            if (!all[j].isSwitch && learns(all[j]))
+                turned.push_back(j);
+        }
+        for (size_t c = 0; extra.corners && c < size_t{1} << turned.size(); ++c) {
+            auto row = rest;
+            for (size_t b = 0; b < turned.size(); ++b)
+                row[turned[b]] = static_cast<double>(c >> b & 1);
+            add(list[c % list.size()], row);
+        }
+        for (const size_t j : turned)
+            for (int w = 0; w < extra.edges; ++w) {
+                auto row = rest;
+                row[j] = 1;
+                add(list[static_cast<size_t>(w) % list.size()], row);
+            }
+        jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
     }
     std::vector<float> y;
@@ -382,7 +406,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     // a preamp pool learns the knobs before the tap, a power pool the power amp's own (the rest stay in its pieces)
     std::vector<size_t> columns;
     for (size_t j = 0; j < k; ++j)
-        if (section == Section::device || all[j].power == (section == Section::power)) {
+        if (learns(all[j])) {
             columns.push_back(j);
             result.pool.knobs.push_back({all[j].name, all[j].defaultValue, all[j].effect, all[j].level, all[j].isSwitch});
             result.members.push_back(all[j].members);
@@ -496,7 +520,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return result;
     }
     // dynamics and modulation keep their long random pieces: a detector or an LFO needs seconds of lead-in
-    const auto list = kind->second == Kind::dynamics || kind->second == Kind::modulation ? std::vector<ListPiece>{} : bestPieces(kind->second, setting(kind->second).pool);
+    const Setting plan = setting(kind->second, category(document, kind->second));
+    const auto list = kind->second == Kind::dynamics || kind->second == Kind::modulation ? std::vector<ListPiece>{} : bestPieces(kind->second, plan.pool);
     if (std::ranges::any_of(list, &ListPiece::source))
         take = flac("livewdf-take-143950-di.flac");
     PoolRender rendered;
@@ -525,7 +550,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
     } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics || kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
-                           result.message, list, take)) {
+                           result.message, list, take, plan)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
     } else if (cached) {
