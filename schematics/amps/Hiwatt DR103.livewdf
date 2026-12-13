@@ -16,6 +16,13 @@
       "model": {
         "file": "hiwatt-dr103-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "hiwatt-dr103-whole.json"
+      }
     }
   ],
   "components": [

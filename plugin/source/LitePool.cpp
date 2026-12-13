@@ -292,7 +292,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
 
     // gen_pool.py sample(): corners, around the default, anywhere; at most one level knob low
     const size_t k = all.size();
-    const auto learns = [&](const Control& c) { return section == Section::device || c.power == (section == Section::power); };
+    const auto learns = [&](const Control& c) { return section == Section::device || section == Section::whole || c.power == (section == Section::power); };
     NumpyRandom rng(knobSeed), levelRng(levelSeed), startRng(startSeed);
     std::vector<int> kind(n);
     const double cdf[] = {shares[0], shares[0] + shares[1], shares[0] + shares[1] + shares[2]};
@@ -403,7 +403,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         error = "the circuit's output is not finite";
         return false;
     }
-    // a preamp pool learns the knobs before the tap, a power pool the power amp's own (the rest stay in its pieces)
+    // a preamp pool learns the knobs before the tap, a power pool the power amp's own (the rest stay in its pieces), a whole pool all
     std::vector<size_t> columns;
     for (size_t j = 0; j < k; ++j)
         if (learns(all[j])) {
@@ -489,7 +489,9 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return prepareVoiceLite(document, section, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
     if (type == "modulation" && std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; }))
         type = "bucket-brigade";
-    const auto kind = covered.find(type);
+    // a declared amp section is the whole amp, input to speaker, fitted as a preamp is at its own shape
+    const bool whole = section.type == "amp";
+    const auto kind = covered.find(whole ? "preamp" : type);
     if (kind == covered.end()) {
         result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
         return result;
@@ -520,12 +522,13 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return result;
     }
     // dynamics and modulation keep their long random pieces: a detector or an LFO needs seconds of lead-in
-    const Setting plan = setting(kind->second, category(document, kind->second));
+    const std::string shape = whole ? "whole" : category(document, kind->second);
+    const Setting plan = setting(kind->second, shape);
     const auto list = kind->second == Kind::dynamics || kind->second == Kind::modulation ? std::vector<ListPiece>{} : bestPieces(kind->second, plan.pool);
     if (std::ranges::any_of(list, &ListPiece::source))
         take = flac("livewdf-take-143950-di.flac");
     PoolRender rendered;
-    const Section part = kind->second == Kind::power ? Section::power : kind->second == Kind::preamp ? Section::preamp : Section::device;
+    const Section part = whole ? Section::whole : kind->second == Kind::power ? Section::power : kind->second == Kind::preamp ? Section::preamp : Section::device;
     // fit experiments: LIVEWDF_LITE_POOL=<file> renders the pool once into the file and reads it back on later runs
     const char* cached = std::getenv("LIVEWDF_LITE_POOL");
     Pool& pool = rendered.pool;
@@ -578,7 +581,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         if (const auto name = file.getFileName().toStdString(); name.ends_with("-preamp.json") == (part == Section::preamp) &&
             std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
             pool.priors.push_back(file.loadFileAsString().toStdString());
-    rendered.pool.category = category(document, kind->second);
+    rendered.pool.category = shape;
     return fit(kind->second, std::move(rendered.pool), threads, cancel,
                [&](const Progress& p) { report(p.stage, poolShare + (1 - poolShare) * p.fraction); }, log);
 }
