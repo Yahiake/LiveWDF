@@ -60,10 +60,10 @@ constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .
 constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak", "high_shelf"};  // by lite::Shape
 double sectionTop(int s, bool shelf) { return s == 0 && shelf ? sectionHi[1] : sectionHi[s]; }
 lite::Shape sectionShape(int s, bool shelf) { return s == sections ? lite::Shape::highShelf : s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf : lite::Shape::peak; }
-// the last section of the biquad layer after the last clip is a high shelf, the others go by their place
+// a row with a high shelf has it as the last section of the biquad layer after the last clip, the others go by their place
 int slot(const Model& m, size_t l, int sec) {
     const auto after = m.pattern.begin() + static_cast<std::ptrdiff_t>(l) + 1;
-    return sec == m.sectionCount[l] - 1 && std::find(m.pattern.begin(), after, clip) != after && std::find(after, m.pattern.end(), biquad) == m.pattern.end()
+    return m.highShelf && sec == m.sectionCount[l] - 1 && std::find(m.pattern.begin(), after, clip) != after && std::find(after, m.pattern.end(), biquad) == m.pattern.end()
         ? sections : sec;
 }
 constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
@@ -1780,6 +1780,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             m.zeroKnobs = zeroKnobs;
             m.tapCount = plan.taps ? plan.taps : kernelSize;
             m.curvature = plan.curvature;
+            m.highShelf = plan.highShelf;
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
                 if (m.pattern[l] == biquad && !plan.sections.empty())
                     m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];
