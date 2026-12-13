@@ -601,6 +601,12 @@ def main():
                            gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), (short('Tightness'), 128)], source=ir.name))
     for mods, m in [(d, m) for d in a.mods or [] for m in json.loads((d / 'manifest.json').read_text())['models']]:
         data = (mods / m['file']).read_bytes()
+        version, = struct.unpack_from('<I', data, 4)
+        expected = measured.get('blobs', {}).get(m['name'])
+        if expected is not None and expected != zlib.crc32(data):
+            sys.exit(f'{m["name"]}: the measured costs refer to a different blob')
+        if SAMPLES % 32 and version == 3 and struct.unpack_from('<I', data, 16)[0] == 1:
+            sys.exit(f'{m["name"]}: compact phaser data needs a multiple of 32 samples')
         (out / m['file']).write_bytes(data)
         models.append(dict(name=m['name'], kind=m['kind'], engine=MOD, slots=per64(m['name'], MOD_SLOTS),
                            ram=len(data) - 16 + m['state'], data=data, file=m['file'], gain=1.0, doc=m.get('doc'),
