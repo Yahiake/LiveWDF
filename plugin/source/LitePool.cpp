@@ -374,6 +374,12 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
                 row[j] = 1;
                 add(list[static_cast<size_t>(w) % list.size()], row);
             }
+        for (int w = 0; !turned.empty() && w < extra.edges; ++w) {
+            auto row = rest;
+            for (const size_t j : turned)
+                row[j] = 1;
+            add(list[static_cast<size_t>(w) % list.size()], row);
+        }
         jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
     }
