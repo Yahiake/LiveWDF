@@ -58,13 +58,14 @@ enum lean_kind { LEAN_GATE, LEAN_WAH, LEAN_COMP, LEAN_DRIVE, LEAN_DIST, LEAN_AMP
                  LEAN_DELAY, LEAN_REVERB, LEAN_KINDS };
 #define LEAN_SLOTS LEAN_KINDS
 #define LEAN_LITE_SLOTS 10u             /* every slot but the cab and reverb can play a Lite: an arena each on the DSP */
-#define LEAN_KNOBS 11u                  /* the most knobs a model in the pack has (pack_models.py checks) */
-#define LEAN_NO_MODEL 0xFFu
+#define LEAN_KNOBS 12u                  /* the most knobs a model in the pack has (pack_models.py checks) */
+#define LEAN_NO_MODEL 0xFFFFu
+typedef uint16_t lean_model_id;
 
 typedef struct {
     const char *name;
     uint8_t kind, engine, knobs;
-    uint8_t cab;                        /* an amp's recommended cab (the desktop's suggestion), else LEAN_NO_MODEL */
+    lean_model_id cab;                  /* an amp's recommended cab (the desktop's suggestion), else LEAN_NO_MODEL */
     uint32_t slots;                     /* worst emulated slots per block */
     uint32_t ctl;                       /* on the control CPU: worst instructions per block, a knob move's included */
     uint32_t ram;
@@ -81,9 +82,10 @@ typedef struct {
  * and knob table, the desktop's Lite switch reloading at the new throw; a throw without a fit rides the nearest
  * member's Lite below it, never Full. */
 typedef struct {
-    uint8_t model, knob, throws;        /* the device's model row, its stepped knob, its throw count */
+    lean_model_id model;                /* the device's model row */
+    uint8_t knob, throws;
     const char *const *name;            /* throw names in knob order */
-    const uint8_t member[32];           /* the model that plays each throw (its own fit, else the nearest below) */
+    const lean_model_id member[32];     /* the model that plays each throw (its own fit, else the nearest below) */
 } lean_switch;
 extern const lean_switch lean_switch_table[];
 extern const unsigned lean_switch_count;
@@ -93,7 +95,8 @@ const lean_switch *lean_switch_of(unsigned model);       /* a model's switch (me
 unsigned lean_throw_member(unsigned model, unsigned t);  /* the row that plays throw t: its fit, the nearest below */
 
 typedef struct {
-    uint8_t model, on, knob[LEAN_KNOBS];
+    lean_model_id model;
+    uint8_t on, knob[LEAN_KNOBS];
 } lean_slot;
 
 #define LEAN_SWITCHES 3u                /* footswitch A, B and the EXP/FS jack's switch */
@@ -125,7 +128,8 @@ extern const lean_model lean_model_table[];
 extern const unsigned lean_model_count;
 /* a pack whose saves named models by row (before saves named them by name): per old row this pack's row, then where
  * each of the old row's knobs is here (0xFF: gone) */
-typedef struct { uint32_t pack; unsigned count; const uint8_t (*row)[1u + LEAN_KNOBS]; } lean_old_pack;
+typedef struct { lean_model_id model; uint8_t knob[LEAN_KNOBS]; } lean_old_row;
+typedef struct { uint32_t pack; unsigned count; const lean_old_row *row; } lean_old_pack;
 extern const lean_old_pack lean_old_packs[];
 extern const unsigned lean_old_pack_count;
 extern const lean_patch lean_factory[];
