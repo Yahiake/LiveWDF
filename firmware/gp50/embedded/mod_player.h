@@ -51,6 +51,9 @@
 #define MOD_NL 33
 #define MOD_STAGES 4
 #define MOD_TABLE 256
+#define MOD_PHASER_COMPACT 0x100u
+#define MOD_PHASER_POINTS 64
+#define MOD_THUMP_STRIDE 32
 #define MOD_RING 256 /* Leslie.h's 4 ms line at 44.1 kHz */
 #define MOD_LAW 17
 #define MOD_KNOTS 10
@@ -114,7 +117,7 @@ typedef struct {
     float nyquist[MOD_STAGES], sig_k[MOD_STAGES], sig_q[MOD_STAGES], out_curve[MOD_CURVE];
     float in[8], out[8], thump[3][8];                  /* SVF g1 g2 g3 n0 n1 n2, state s1 s2 */
     float s[MOD_STAGES + 1], m[MOD_STAGES + 1];
-    float table[MOD_STAGES][MOD_TABLE];
+    float table[];
 } mod_phaser;
 
 typedef struct {                                     /* Leslie.h, horn then drum; knobs Speed, Drive, Mix */
@@ -589,14 +592,14 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], const fl
 /* ModulationLite::process over n samples, the clock volts c0 + dc (i + 1). A stage's all-pass at coefficient a with
  * its Nyquist term ny (1 - a): d = b0 = p + r a, fb = b1 - a b0 = r (1 - a^2), p = (1 + ny) / 2, r = (1 - ny) / 2.
  * The stages' coefficients are looked up at a group's first sample and held over the group, with the loop's gain:
- * groups of two where a stage's signal term (a JFET's) is strong, as Full's every second sample, else of MOD_GROUP,
+ * two samples where signal dependence is strong and eight otherwise; compact linear and lamp stages use 32 samples,
  * the lamp's light stepped over the group at once. */
 #define MOD_GROUP 8
-MOD_INLINE void mod_stage_z(const float *kj, const float *tab, float c, float m, float *z)
+MOD_INLINE void mod_stage_z(const float *kj, const float *tab, int last, float c, float m, float *z)
 {
     float q = c + m * (kj[0] + kj[1] * m);
-    q = q < 0.0f ? 0.0f : q > (float)(MOD_TABLE - 1) ? (float)(MOD_TABLE - 1) : q;
-    int at = (int)q < MOD_TABLE - 2 ? (int)q : MOD_TABLE - 2;
+    q = q < 0.0f ? 0.0f : q > (float)last ? (float)last : q;
+    int at = (int)q < last ? (int)q : last - 1;
     float t = tab[at] + (tab[at + 1] - tab[at]) * (q - (float)at);
     z[0] = kj[2] + kj[3] * t, z[1] = kj[3] * (1.0f - t * t), z[2] = t;
 }
@@ -612,48 +615,83 @@ MOD_HOT static float mod_lamp(mod_phaser *f, float control, int steps, float spa
 
 GP5_CODE_RAM MOD_SMALL static void mod_phaser_run(mod_phaser *f, float *x, int n, float c0, float dc, int color, float out_gain)
 {
-    float span = (MOD_TABLE - 1) / (f->hi - f->lo), g = f->g[color], in_gain = f->in_gain[color], dry_gain = f->dry[color];
+    int compact = (f->stages & MOD_PHASER_COMPACT) != 0;
+    int points = compact ? MOD_PHASER_POINTS : MOD_TABLE;
+    float inverse = 1.0f / (f->hi - f->lo), span = (float)(points - 1) * inverse;
+    float g = f->g[color], in_gain = f->in_gain[color], dry_gain = f->dry[color];
     float thump_gain = f->thump_gain[color], z[MOD_STAGES + 1][3], k[MOD_STAGES][4];   /* a stage's d, fb, a */
-    uint32_t stages = f->stages, tap = f->tap, lamp = f->attack > 0.0f || f->release > 0.0f;
-    int group = MOD_GROUP;
+    uint32_t stages = f->stages & (MOD_PHASER_COMPACT - 1u), tap = g != 0.0f ? f->tap : 0u, lamp = f->attack > 0.0f || f->release > 0.0f;
+    int group = MOD_GROUP, follows = 0;
     for (uint32_t j = 0; j < stages; j++) {
-        k[j][0] = f->sig_k[j] * (MOD_TABLE - 1), k[j][1] = f->sig_q[j] * (MOD_TABLE - 1),
+        k[j][0] = f->sig_k[j] * (float)(points - 1), k[j][1] = f->sig_q[j] * (float)(points - 1),
         k[j][2] = 0.5f + 0.5f * f->nyquist[j], k[j][3] = 0.5f - 0.5f * f->nyquist[j];
-        if (f->sig_k[j] * f->sig_k[j] + f->sig_q[j] * f->sig_q[j] > 0.25f) group = 2;
+        float signal = f->sig_k[j] * f->sig_k[j] + f->sig_q[j] * f->sig_q[j];
+        follows |= signal > 0.0f;
+        if (signal > 0.25f) group = 2;
     }
+    if (compact && (!follows || lamp)) group *= 4;
     mod_sect in = mod_sect_of(f->in, in_gain), out = mod_sect_of(f->out, out_gain);
     float is1 = f->in[6], is2 = f->in[7], os1 = f->out[6], os2 = f->out[7];
+    float thump[MOD_BLOCK];
+    if (thump_gain != 0.0f) {
+        mod_sect a = mod_sect_of(f->thump[0], 1.0f), b = mod_sect_of(f->thump[1], 1.0f),
+                 c = mod_sect_of(f->thump[2], 1.0f);
+        int stride = compact ? MOD_THUMP_STRIDE : 1;
+        float phase = (c0 + dc - (f->lo + f->hi) * 0.5f) * inverse, previous = f->m[0];
+        float dc_thump = dc * inverse * (float)stride;
+        for (int at = 0; at < n; at += stride, phase += dc_thump) {
+            float value = thump_gain * (mod_sect_step(&a, f->thump[0] + 6, f->thump[0] + 7, phase)
+                                      + mod_sect_step(&b, f->thump[1] + 6, f->thump[1] + 7, phase)
+                                      + mod_sect_step(&c, f->thump[2] + 6, f->thump[2] + 7, phase * phase));
+            if (compact) {
+                int end = at + stride < n ? at + stride : n;
+                float delta = (value - previous) * (1.0f / MOD_THUMP_STRIDE);
+                for (int j = at; j < end; j++) thump[j] = previous += delta;
+            } else thump[at] = value;
+            previous = value;
+        }
+        f->m[0] = previous;
+    } else memset(thump, 0, (size_t)n * sizeof *thump);
+    float state[MOD_STAGES + 1];
+    memcpy(state, f->s, sizeof state);
+    for (uint32_t j = stages + 1; j <= MOD_STAGES; j++) {
+        z[j][0] = 1.0f, z[j][1] = z[j][2] = state[j] = 0.0f;
+    }
     z[0][0] = f->hp[0], z[0][1] = f->hp[1], z[0][2] = -f->hp[2];
     for (int i0 = 0; i0 < n; i0 += group) {
         int end = n - i0 < group ? n : i0 + group;
         float c = c0 + dc * (float)(i0 + 1), gain = z[0][0];
         c = lamp ? mod_lamp(f, c, end - i0, span) : (c - f->lo) * span;
         for (uint32_t j = 1; j <= stages; j++) {
-            mod_stage_z(k[j - 1], f->table[j - 1], c, f->m[j], z[j]);
+            mod_stage_z(k[j - 1], f->table + (j - 1u) * (unsigned)points, points - 1, c, f->m[j], z[j]);
             if (j <= tap) gain *= z[j][0];
         }
         float loop = g / (1.0f - g * gain);
         for (int i = i0; i < end; i++) {
-            float held = f->s[0];
-            for (uint32_t j = 1; j <= tap; j++) held = z[j][0] * held + f->s[j];
-            float u = mod_sect_step(&in, &is1, &is2, x[i]);
-            float v = u + loop * (gain * u + held), dry = z[0][0] * v + f->s[0];
-            f->s[0] = z[0][1] * v - z[0][2] * f->s[0], f->m[0] = (v + dry) * 0.5f, v = dry;
-            for (uint32_t j = 1; j <= stages; j++) {
-                float y = z[j][0] * v + f->s[j];
-                f->s[j] = z[j][1] * v - z[j][2] * f->s[j];
-                f->m[j] = (v + y) * 0.5f;
+            float v = mod_sect_step(&in, &is1, &is2, x[i]);
+            if (g != 0.0f) {
+                float held = state[0];
+                if (tap > 0) held = z[1][0] * held + state[1];
+                if (tap > 1) held = z[2][0] * held + state[2];
+                if (tap > 2) held = z[3][0] * held + state[3];
+                if (tap > 3) held = z[4][0] * held + state[4];
+                v += loop * (gain * v + held);
+            }
+            float dry = z[0][0] * v + state[0];
+            state[0] = z[0][1] * v - z[0][2] * state[0], v = dry;
+            int follow = follows && i + 1 == end;
+            #pragma GCC unroll 4
+            for (uint32_t j = 1; j <= MOD_STAGES; j++) {
+                float y = z[j][0] * v + state[j];
+                state[j] = z[j][1] * v - z[j][2] * state[j];
+                if (follow) f->m[j] = (v + y) * 0.5f;
                 v = y;
             }
-            v += dry_gain * dry;
-            if (thump_gain != 0.0f) {
-                float lfo = (c0 + dc * (float)(i + 1) - (f->lo + f->hi) * 0.5f) * span * (1.0f / (MOD_TABLE - 1));
-                v += thump_gain * (mod_svf(f->thump[0], f->thump[0] + 6, lfo) + mod_svf(f->thump[1], f->thump[1] + 6, lfo)
-                                   + mod_svf(f->thump[2], f->thump[2] + 6, lfo * lfo));
-            }
+            v += dry_gain * dry + thump[i];
             x[i] = mod_sect_step(&out, &os1, &os2, v);
         }
     }
+    memcpy(f->s, state, sizeof state);
     f->in[6] = is1, f->in[7] = is2, f->out[6] = os1, f->out[7] = os2;
 }
 
@@ -822,9 +860,22 @@ static void mod_player_idle_trim(mod_player *dry_p, mod_player *wet_p, float (*s
 static int mod_player_fits(const void *header, uint32_t bytes, uint32_t room)
 {
     mod_blob_header h;
+    if (bytes < sizeof h + sizeof(mod_player)) return 0;
     memcpy(&h, header, sizeof h);
-    return h.magic == MOD_MAGIC && (h.version == MOD_VERSION || h.version == MOD_COMPACT_VERSION)
-        && bytes == sizeof h + h.bytes && h.bytes + h.state <= room;
+    if (h.magic != MOD_MAGIC || (h.version != MOD_VERSION && h.version != MOD_COMPACT_VERSION) ||
+        h.bytes != bytes - sizeof h || h.bytes > room || h.state > room - h.bytes) return 0;
+    const uint8_t *body = (const uint8_t *)header + sizeof h;
+    uint32_t kind;
+    memcpy(&kind, body, sizeof kind);
+    if (kind != 1u) return 1;
+    uint32_t geometry[2];
+    if (h.bytes < sizeof(mod_player) + sizeof(mod_phaser)) return 0;
+    memcpy(geometry, body + sizeof(mod_player), sizeof geometry);
+    int compact = (geometry[0] & MOD_PHASER_COMPACT) != 0;
+    uint32_t stages = geometry[0] & ~MOD_PHASER_COMPACT;
+    unsigned points = compact ? MOD_PHASER_POINTS : MOD_TABLE;
+    return (!compact || h.version == MOD_COMPACT_VERSION) && stages <= MOD_STAGES && geometry[1] <= stages &&
+           h.bytes == sizeof(mod_player) + sizeof(mod_phaser) + MOD_STAGES * points * sizeof(float);
 }
 
 #endif
