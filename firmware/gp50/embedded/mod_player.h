@@ -856,15 +856,13 @@ static void mod_player_idle_trim(mod_player *dry_p, mod_player *wet_p, float (*s
     for (int i = 0; i < MOD_BLOCK; i++) *dry_dc += dry[i] / MOD_BLOCK, *wet_dc += wet[i] / MOD_BLOCK;
 }
 
-/* the body of a blob whose header is `header` and whose whole size is `bytes` plays from `room` bytes */
-static int mod_player_fits(const void *header, uint32_t bytes, uint32_t room)
+static int mod_player_fits_parts(const void *header, const uint8_t *body, uint32_t bytes, uint32_t room)
 {
     mod_blob_header h;
     if (bytes < sizeof h + sizeof(mod_player)) return 0;
     memcpy(&h, header, sizeof h);
     if (h.magic != MOD_MAGIC || (h.version != MOD_VERSION && h.version != MOD_COMPACT_VERSION) ||
         h.bytes != bytes - sizeof h || h.bytes > room || h.state > room - h.bytes) return 0;
-    const uint8_t *body = (const uint8_t *)header + sizeof h;
     uint32_t kind;
     memcpy(&kind, body, sizeof kind);
     if (kind != 1u) return 1;
@@ -876,6 +874,12 @@ static int mod_player_fits(const void *header, uint32_t bytes, uint32_t room)
     unsigned points = compact ? MOD_PHASER_POINTS : MOD_TABLE;
     return (!compact || h.version == MOD_COMPACT_VERSION) && stages <= MOD_STAGES && geometry[1] <= stages &&
            h.bytes == sizeof(mod_player) + sizeof(mod_phaser) + MOD_STAGES * points * sizeof(float);
+}
+
+static int mod_player_fits(const void *blob, uint32_t bytes, uint32_t room)
+{
+    return bytes >= sizeof(mod_blob_header)
+        && mod_player_fits_parts(blob, (const uint8_t *)blob + sizeof(mod_blob_header), bytes, room);
 }
 
 #endif

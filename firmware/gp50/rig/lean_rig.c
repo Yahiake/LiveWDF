@@ -208,7 +208,7 @@ static int blob_check(rig_slot *s, unsigned arena)
         return 1;
     }
     if (s->engine == LEAN_ENGINE_MOD) {
-        if (arena == 0xFFu || !mod_player_fits(s->header, s->bytes, RIG_ROOM(arena))) return 0;
+        if (arena == 0xFFu || !mod_player_fits_parts(s->header, RIG_ARENA(arena), s->bytes, RIG_ROOM(arena))) return 0;
         s->mod = (mod_player *)(void *)RIG_ARENA(arena);
         mod_player_reset(s->mod);
         return 1;
