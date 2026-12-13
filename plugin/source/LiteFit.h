@@ -3,6 +3,7 @@
 #include <atomic>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -58,15 +59,20 @@ struct Pool {
 // used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage; a voice its iterations. Named items after the list
 // set the Lite's size: layers=biquad.clip.kfir, sections=2.1 the first sections each biquad layer
 // plays (in order, the last count for the rest), taps= the newest FIR taps kept, table= segments of every clip's table,
-// curvature= its smoothness weight; named items alone keep the kind's list. Without layers= a kind's pool category (clean, crunch, ...) picks the fixed shape.
+// curvature= its smoothness weight; named items alone keep the kind's list. Without layers= the pool category (clean, crunch, ...)
+// picks the fixed shape, table included. The category also says which extra rows the pool renders on the list's pieces: every
+// min/max corner of the section's knobs, and `edges` pieces per knob at its maximum alone, on which the fit ends by refitting the
+// last knot of that knob's curve.
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
     std::vector<int> sections;
     int taps = 0, table = 8;
     double curvature = 1e-2;
+    bool corners = false;
+    int edges = 0;
 };
-Setting setting(Kind kind);
+Setting setting(Kind kind, std::string_view category = {});
 
 // The fitted profile. Empty profile when cancelled.
 Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,

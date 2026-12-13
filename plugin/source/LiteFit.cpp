@@ -1645,23 +1645,6 @@ double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const st
 Result fitLanes(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine);
 #endif
-// The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps
-struct Shape {
-    std::string_view category;
-    std::vector<std::string> layers;
-    std::vector<int> sections;
-    int taps;
-};
-const Shape shapes[] = {
-    {"clean", {"biquad", "clip", "kfir", "biquad"}, {1, 1}, 4},
-    {"crunch", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4},
-    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {2, 2}, 8},
-    {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4},
-    {"distortion", {"biquad", "clip", "kfir", "biquad"}, {2, 2}, 4},
-    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {1, 1}, 4},
-    {"power", {"biquad", "clip", "biquad", "clip", "fir", "clip"}, {1, 1}, 4},
-};
-
 Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
     directRun = true;
@@ -1678,7 +1661,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     Recipe r = recipe(kind);
     const auto began = Clock::now();
     auto stageBegan = began;
-    Setting plan = setting(kind);
+    Setting plan = setting(kind, pool.category);
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
     const auto report = [&](const char* stage, double units) {
@@ -1772,8 +1755,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             if (kfirKnobs.empty() && nk > 0)
                 kfirKnobs.push_back(0);
         }
-        if (const auto fixed = std::ranges::find(shapes, pool.category, &Shape::category); plan.layers.empty() && fixed != std::end(shapes))
-            plan.layers = fixed->layers, plan.sections = fixed->sections, plan.taps = fixed->taps;
         shape = plan.layers.empty() ? shape : plan.layers;
         if (kfirKnobs.empty())  // no knob for it to follow (the player needs one): a plain FIR
             std::ranges::replace(shape, std::string("kfir"), std::string("fir"));
@@ -2081,10 +2062,11 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         double adamLoss = 0, batchSeconds = 0;
         std::map<int, Target> prepared;  // a short list's targets, each piece prepared once
         const int length = std::min(set.length, pool.length), batchSize = set.batch;
+        const auto firstPass = randperm(K, 7);  // every piece once before the random draws, so each knob corner trains
         adam(model.theta, set.adam, r.rate, [&](int step, Vec& g) {
             std::vector<int> pick;
-            for (int i = 0; i < batchSize; i++)
-                pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
+            for (int i = 0, at = step * batchSize; i < batchSize; i++, at++)
+                pick.push_back(kept[at < K ? static_cast<std::uint32_t>(firstPass[static_cast<size_t>(at)]) : generator() % static_cast<std::uint32_t>(K)]);
             const auto batchBegan = Clock::now();
             const Batch batch = kernel.batch(pool, pick, length, leadIn, true, K <= 512 ? &prepared : nullptr);
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
@@ -2094,6 +2076,46 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         });
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
+
+        // the last knot of each knob's curve on the pieces with that knob alone at its maximum: the average over the panel
+        // left it far off there (clean-family, +19 dB at full Volume)
+        std::vector<int> edges;
+        std::vector<size_t> knots;
+        for (int j = 0; set.edges && j < nk; j++) {
+            const size_t before = edges.size();
+            for (int i = 0; i < P; i++) {
+                const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
+                bool alone = row[j] == 1;
+                for (int o = 0; alone && o < nk; o++)
+                    alone = o == j || row[o] == static_cast<float>(knobs[static_cast<size_t>(o)].defaultValue);
+                if (alone)
+                    edges.push_back(i);
+            }
+            if (edges.size() > before)
+                knots.push_back(static_cast<size_t>(model.curve + (j + 1) * model.curvePoints - 1));
+        }
+        if (!knots.empty()) {
+            while (edges.size() % lanes)
+                edges.push_back(edges.back());
+            const Batch batch = kernel.batch(pool, edges, length, leadIn, true);
+            Vec x;
+            for (const size_t k : knots)
+                x.push_back(model.theta[k]);
+            double edgeLoss = 0;
+            x = lbfgs([&](const Vec& v, Vec& g) {
+                for (size_t i = 0; i < knots.size(); i++)
+                    model.theta[knots[i]] = v[i];
+                Vec all;
+                edgeLoss = kernel.evaluate(model, pool, batch, &all);
+                g.resize(knots.size());
+                for (size_t i = 0; i < knots.size(); i++)
+                    g[i] = all[knots[i]];
+                return edgeLoss;
+            }, x, 20, [](int, double, int) {});
+            for (size_t i = 0; i < knots.size(); i++)
+                model.theta[knots[i]] = x[i];
+            stage("last knots", 0, edgeLoss);
+        }
         polarityCheck();
 
         result.profileJson = model.profileJson(pool.fullScaleVolts);
