@@ -55,6 +55,8 @@
 #define MOD_KNOTS 10
 #define MOD_GAINS 33
 #define MOD_SENSE 4
+#define MOD_RECTIFIER_POINTS 129
+#define MOD_RECTIFIER_TABLE 0x80u
 
 enum { MOD_BIQUAD, MOD_CLIP, MOD_GAIN, MOD_KNOB, MOD_COMPANDER, MOD_CONTROL, MOD_DYNAMICS };
 
@@ -372,14 +374,18 @@ MOD_HOT static inline float mod_law(const mod_player *p, float knob, const float
     return knob < (float)MOD_KNOBS ? mod_lerp(y, MOD_LAW, p->knob[(int)knob]) : y[0];
 }
 
-/* The sense filters run every sample, the rectifier, level and control map on the first of every MOD_DECIMATE (the
- * attack and release mixes taken to that power): the level follows over milliseconds, so one rectified sense sample in
- * eight has its average. The gain cell glides to each new control over the samples until the next. */
-#define MOD_DECIMATE 8
-static inline float mod_mix8(float mix) { float k = 1.0f - mix; k *= k, k *= k, k *= k; return 1.0f - k; }
+/* The sense filters run at audio rate. The rectifier and gain cell update every eight samples, or every sixteen
+ * for an optical cell, with attack and release powers matching the interval. */
+static inline float mod_detector_mix(float mix, int stride)
+{
+    float k = 1.0f - mix;
+    k *= k, k *= k, k *= k;
+    if (stride == 16) k *= k;
+    return 1.0f - k;
+}
 
 /* the gain cell at the control volts (photocells: lit by them, `lit` set when they move on) and its drive */
-MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int lit, float *drive)
+MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int stride, float *drive)
 {
     float key = control;
     if (d->cells > 0.0f) {
@@ -387,7 +393,7 @@ MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int lit, fl
         for (int j = 0; j < (int)d->cells; j++) {
             const float *c = d->cell[j];
             float light = control * c[4], target = c[2] + c[3] * (light >= 1.0f ? 1.0f : light <= 1e-9f ? 0.0f : mod_exp2(c[5] * mod_log2(light)));
-            if (lit) d->lit[j] += mod_mix8(target > d->lit[j] ? c[0] : c[1]) * (target - d->lit[j]);
+            if (stride) d->lit[j] += mod_detector_mix(target > d->lit[j] ? c[0] : c[1], stride) * (target - d->lit[j]);
             total += d->lit[j];
         }
         key = mod_log2(total);
@@ -400,15 +406,30 @@ MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int lit, fl
     return mod_exp2(d->gains[k] + (d->gains[k + 1] - d->gains[k]) * f);
 }
 
-GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback, const float *x0, float *v, int n)
+MOD_INLINE float mod_rectify(const mod_dynamics *d, float a, const float *table)
 {
-    float attack = mod_mix8(mod_law(p, d->knob[0], d->attack)), release = mod_mix8(mod_law(p, d->knob[1], d->release));
+    if (table) return mod_lerp(table, MOD_RECTIFIER_POINTS, a / (a + 0.25f));
+    float a2 = a * a;
+    float c = d->clip * (a < 0.25f ? a * (1.0f + a2 * (-0.3333333f + a2 * 0.1333333f)) : 1.0f - 2.0f / (mod_exp2(2.885390f * a) + 1.0f));
+    float over = (sqrtf(c * c + 1e-8f) - d->diode) * d->sharpness;
+    float soft = over > 30.0f ? over : over < -4.0f ? mod_exp2(1.442695f * over)
+               : 0.6931472f * mod_log2(1.0f + mod_exp2(1.442695f * over));
+    return soft / d->sharpness;
+}
+
+GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback,
+                                                    const float *rectifier, const float *x0, float *v, int n)
+{
+    int stride = d->cells > 0.0f ? 16 : 8;
+    float attack = mod_detector_mix(mod_law(p, d->knob[0], d->attack), stride);
+    float release = mod_detector_mix(mod_law(p, d->knob[1], d->release), stride);
+    float inverse_stride = stride == 16 ? 0.0625f : 0.125f;
     float gain = mod_law(p, d->knob[2], d->gain), rest = mod_law(p, d->knob[3], d->quiescent), peak[6];
     float sense = d->sense_knob < (float)MOD_KNOBS ? mod_lerp(d->sense_curve, MOD_CURVE, p->knob[(int)d->sense_knob]) : 1.0f;
     float at = d->knob[4] < (float)MOD_KNOBS ? p->knob[(int)d->knob[4]] * (MOD_LAW - 1) : 0.0f;
     int r = (int)at < MOD_LAW - 2 ? (int)at : MOD_LAW - 2;
     for (int c = 0; c < 6; c++) peak[c] = d->peak[r][c] + (d->peak[r + 1][c] - d->peak[r][c]) * (at - (float)r);
-    float level = d->level, control = d->control, clip = d->clip, inv = 1.0f / clip, sharp = d->sharpness;
+    float level = d->level, control = d->control, inv = 1.0f / d->clip;
     float drive, cell = mod_cell(d, control, 0, &drive), dcell = 0.0f, ddrive = 0.0f;
     for (int i = 0; i < n; i++, cell += dcell, drive += ddrive) {
         float x = x0[i], dx = x * drive, y = x * cell / sqrtf(1.0f + dx * dx);
@@ -416,18 +437,14 @@ GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dyn
         for (int j = 0; j < sections; j++) t = mod_svf(d->sense[j], d->s + 4 + 2 * j, t);
         t = gain * mod_svf(peak, d->s + 2, mod_svf(d->hp, d->s, sense * t));
         v[i] = y;
-        if (i % MOD_DECIMATE) continue;
-        float a = inv * (t < 0.0f ? -t : t), a2 = a * a;  /* |clip tanh(t / clip)|, its series below a quarter */
-        float c = clip * (a < 0.25f ? a * (1.0f + a2 * (-0.3333333f + a2 * 0.1333333f)) : 1.0f - 2.0f / (mod_exp2(2.885390f * a) + 1.0f));
-        float over = (sqrtf(c * c + 1e-8f) - d->diode) * sharp;
-        float soft = over > 30.0f ? over : over < -4.0f ? mod_exp2(1.442695f * over)   /* log1p(e^o) ~ e^o: 1 % of a tiny level */
-                   : 0.6931472f * mod_log2(1.0f + mod_exp2(1.442695f * over)), rect = soft / sharp;
+        if (i & (stride - 1)) continue;
+        float rect = mod_rectify(d, inv * fabsf(t), rectifier);
         level += (rect > level ? attack : release) * (rect - level);
         int j = 0;                                      /* base: the map's volts at each knot above the rest */
         while (j < MOD_KNOTS - 1 && level >= d->knots[j + 1]) j++;
         control = rest + d->base[j] + d->slopes[j] * (level - d->knots[j]);
-        float to_drive, to = mod_cell(d, control, 1, &to_drive);
-        dcell = (to - cell) / MOD_DECIMATE, ddrive = (to_drive - drive) / MOD_DECIMATE;
+        float to_drive, to = mod_cell(d, control, stride, &to_drive);
+        dcell = (to - cell) * inverse_stride, ddrive = (to_drive - drive) * inverse_stride;
     }
     d->level = level, d->control = control;
 }
@@ -470,9 +487,12 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, f
         q[11] = s[0], q[12] = s[1], q[13] = level, q[14] = z;
         break;
     }
-    case MOD_DYNAMICS:
-        mod_dynamics_run(p, (mod_dynamics *)(void *)q, (int)(aux >> 1), aux & 1u, x, v, n);
+    case MOD_DYNAMICS: {
+        const float *rectifier = aux & MOD_RECTIFIER_TABLE ? q : 0;
+        mod_dynamics *d = (mod_dynamics *)(void *)(q + (rectifier ? MOD_RECTIFIER_POINTS : 0));
+        mod_dynamics_run(p, d, (int)((aux & ~MOD_RECTIFIER_TABLE) >> 1), aux & 1u, rectifier, x, v, n);
         break;
+    }
     }
 }
 
@@ -505,6 +525,16 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], const fl
         if (!layers) mod_mix(v, x, 0.0f, 1.0f, n);
         for (uint32_t l = 0; l < layers; l++, x = v) {
             uint32_t *u = w + 1 + (w[0] >> 16);
+            if ((w[0] & 0xFFu) == MOD_KNOB && l + 1 < layers && (u[0] & 0xFFu) == MOD_KNOB) {
+                float g = 1.0f;
+                do {
+                    g *= mod_lerp((const float *)(const void *)(w + 1), MOD_CURVE, p->knob[(w[0] >> 8) & 0xFFu]);
+                    w += 1 + (w[0] >> 16);
+                } while (++l < layers && (w[0] & 0xFFu) == MOD_KNOB);
+                --l;
+                for (int i = 0; i < n; i++) v[i] = g * x[i];
+                continue;
+            }
             if ((w[0] & 0xFFu) != MOD_BIQUAD) {
                 mod_layer(p, w, x, v, n, c0, dc), w = u;
                 continue;

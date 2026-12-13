@@ -45,11 +45,32 @@ def build(head, front, steps):
     return head[:8] + struct.pack('<I', len(body)) + head[12:16] + body
 
 
+def table_detector(blob):
+    if M.HEAD.unpack(blob[16:44])[0] != 0:
+        return blob
+    head, front, steps = parse(blob)
+    for _, items in steps:
+        for i, item in enumerate(items):
+            word, = struct.unpack_from('<I', item)
+            if word & 0xFF != 6 or word & 0x8000:   # MOD_DYNAMICS, MOD_RECTIFIER_TABLE
+                continue
+            # The five knob IDs, four 17-point laws, the peak-filter law and the high-pass precede the rectifier.
+            clip, diode, sharp = struct.unpack_from('<3f', item, 4 * (1 + 5 + 4 * 17 + 17 * 6 + 6))
+            u = np.linspace(0, 1, 129)
+            a = np.r_[0.25 * u[:-1] / (1 - u[:-1]), np.inf]
+            envelope = np.hypot(clip * np.tanh(a), 1e-4)
+            table = np.logaddexp(0, sharp * (envelope - diode)) / sharp
+            items[i] = struct.pack('<I', (word | 0x8000) + (len(table) << 16)) + table.astype('<f4').tobytes() + item[4:]
+            head = head[:4] + struct.pack('<I', 3) + head[8:]
+    return build(head, front, steps)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src', type=Path)
     ap.add_argument('out', type=Path)
     ap.add_argument('--gate', type=float, default=-40.0)
+    ap.add_argument('--table-detectors', action='store_true', help='tabulate compressor and gate rectification')
     a = ap.parse_args()
     (a.out / 'blobs').mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='reduce-mod-'))
@@ -91,6 +112,8 @@ def main():
             after = sum(len(i) for _, i in steps)
             if after < before:
                 print(f'{m["name"]}: {before} -> {after} layers', flush=True)
+        if a.table_detectors:
+            blob = table_detector(blob)
         (a.out / m['file']).write_bytes(blob)
         m['bytes'] = len(blob)
     (a.out / 'manifest.json').write_text(json.dumps(manifest, indent=1))
