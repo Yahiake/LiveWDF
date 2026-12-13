@@ -28,7 +28,11 @@ float lite_expf(float x);               /* the maths' copy in code RAM (build.py
 #define LEAN_STATUS_RAM
 #endif
 #define RIG_LITE_ARENA LEAN_RAM_ARENA
+#if __has_include("../opengp5/nds32/lean_pack_limits.h")
+#include "../opengp5/nds32/lean_pack_limits.h"
+#else
 #define RIG_DELAY_EXTRA LEAN_DELAY_EXTRA
+#endif
 #define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
 #define RIG_ROOM(a) ((a) == LEAN_LITE_SLOTS - 1u ? RIG_LITE_ARENA + RIG_DELAY_EXTRA : RIG_LITE_ARENA)
 
