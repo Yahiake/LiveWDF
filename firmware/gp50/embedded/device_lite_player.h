@@ -556,13 +556,10 @@ void LitePlayer<Real, limits>::Layer::process(
         if (still) {
             const float spike = overshootBeta * std::max(0.f, 1.f + mix[3][3]), bias = rest + (biasEnv ? mix[4][3] : 0.f);
             const float hard = shape * std::max(.25f, 1.f + mix[2][3]), b = 1.f + hard * restAbs, restTerm = rest / b;
-            const bool driveMoves = mix[0][0] != 0.f || mix[0][1] != 0.f || mix[0][2] != 0.f;
-            const auto play = [&](auto movingBias, auto movingDrive) {
+            const auto play = [&](auto movingBias) {
                 for (int frame = 0; frame < frames; ++frame) {
                     const auto at = static_cast<size_t>(frame);
-                    float c = mix[0][3];
-                    if constexpr (decltype(movingDrive)::value)
-                        c = c + mix[0][0] * signals[0][at] + mix[0][1] * signals[1][at] + mix[0][2] * signals[2][at];
+                    const float c = mix[0][3] + mix[0][0] * signals[0][at] + mix[0][1] * signals[1][at] + mix[0][2] * signals[2][at];
                     const float driven = samples[frame] * drive * std::max(.25f, 1.f + c);
                     const float spiked = driven + spike * (driven - last);
                     last = driven;
@@ -574,11 +571,9 @@ void LitePlayer<Real, limits>::Layer::process(
                 }
             };
             if (biasEnv && (mix[4][0] != 0.f || mix[4][1] != 0.f || mix[4][2] != 0.f))
-                play(std::true_type{}, std::true_type{});
-            else if (driveMoves)
-                play(std::false_type{}, std::true_type{});
+                play(std::true_type{});
             else
-                play(std::false_type{}, std::false_type{});
+                play(std::false_type{});
             previous = last, lowState = low;
             return;
         }
@@ -718,6 +713,8 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
         Signals signals;
         if (!device || !envelopeInactive_ || history)
             control_.process(block, n, signals);
+        else
+            signals = {};
 
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
