@@ -32,6 +32,7 @@
 
 #define MOD_MAGIC 0x444F4D4Cu /* "LMOD" */
 #define MOD_VERSION 2u
+#define MOD_COMPACT_VERSION 3u
 #define MOD_BLOCK 64
 #define MOD_KNOBS 8
 #define MOD_SIGNALS 16
@@ -86,7 +87,7 @@ typedef struct {
     /* history > 0 (a chorus or flanger: a short line on a fast clock): the input is kept per host sample instead of per
      * edge and read cells x t samples back (mod_history_read); the chip's own aliasing and images, above the circuit's
      * filters at these clocks, are not played */
-    uint32_t history, edges, back;
+    uint32_t history, edges, decimation; /* long history uses one cell per `decimation` host samples */
 } mod_chip;
 
 typedef struct {
@@ -231,8 +232,8 @@ static void mod_player_reset(mod_player *p)
     }
     for (uint32_t c = 0; c < p->chips; c++) {
         mod_chip *h = &p->chip[c];
-        h->phase = h->x1 = h->held = h->c1 = h->c2 = h->out1 = 0.0f, h->write = h->edges = 0, h->back = h->history ? h->history - 1u : 0;
-        memset(mod_cells(p) + h->ring, 0, h->history ? 4u * h->history : 2u * h->cells);
+        h->phase = h->x1 = h->held = h->c1 = h->c2 = h->out1 = 0.0f, h->write = h->edges = 0;
+        memset(mod_cells(p) + h->ring, 0, h->history ? (h->decimation ? 2u : 4u) * h->history : 2u * h->cells);
     }
     p->lfo.control = NAN;                              /* the phase stays where the blob put it: Full's at its start */
 }
@@ -285,36 +286,62 @@ GP5_FAST static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
  * there, a sample late as Full's; t is the clock when the sample was half-way through the line. */
 GP5_CODE_RAM static void mod_history_read(mod_player *p, mod_chip *h, float t0, float dt, int n, float *out)
 {
-    const int16_t *slot = mod_cells(p) + h->ring;        /* pairs: the input through the transfer, a spare */
-    uint32_t size = h->history;
+    const int16_t *slot = mod_cells(p) + h->ring;
+    uint32_t size = h->history, stride = h->decimation ? 1u : 2u;
     float last = h->out1, g = h->retained * h->unit, most = (float)(size - 2u);
-    float cells = (float)h->cells / (1.0f + 0.5f * (float)h->cells * dt);   /* the clock half the line back: dt holds */
+    float position = (float)(h->write + size), advance = 1.0f;
+    float cells = (float)h->cells;
+    if (h->decimation) {
+        /* Each entry is centred in its averaging window. Limit the midpoint correction to a small clock move. */
+        advance = 1.0f / (float)h->decimation;
+        position += ((float)h->edges - 0.5f * (float)(h->decimation - 1u)) * advance;
+        float shift = 0.5f * cells * dt;
+        shift = shift < -0.15f ? -0.15f : shift > 0.15f ? 0.15f : shift;
+        cells *= advance / (1.0f + shift);
+    } else
+        cells /= 1.0f + 0.5f * cells * dt;
     float d0 = cells * (t0 + dt), d1 = cells * (t0 + dt * (float)n);       /* the delay is linear over the call */
     d0 = d0 < most ? d0 : most, d1 = d1 < most ? d1 : most;
-    float r = (float)(h->write + size) - d0, step = n > 1 ? 1.0f - (d1 - d0) / (float)(n - 1) : 1.0f;
+    float r = position - d0, step = n > 1 ? advance - (d1 - d0) / (float)(n - 1) : advance;
     for (int i = 0; i < n; i++, r += step) {
         out[i] = last;
         uint32_t j = (uint32_t)r, k;
         float f = r - (float)j;
         j = j >= size ? j - size : j, k = j + 1u == size ? 0u : j + 1u;
-        last = g * ((float)slot[2u * j] + ((float)slot[2u * k] - (float)slot[2u * j]) * f);
+        last = g * ((float)slot[stride * j] + ((float)slot[stride * k] - (float)slot[stride * j]) * f);
     }
     h->out1 = last;
+}
+
+MOD_INLINE int16_t mod_history_cell(const mod_chip *h, float x)
+{
+    float u = (x - h->nl_lo) * h->nl_step;
+    int k = (int)u;
+    k = k < 0 ? 0 : k > MOD_NL - 2 ? MOD_NL - 2 : k;
+    float f = u - (float)k;
+    int32_t c = (int32_t)(h->nl[k] + (h->nl[k + 1] - h->nl[k]) * (f < 0.0f ? 0.0f : f));
+    return (int16_t)(c < -32767 ? -32767 : c > 32767 ? 32767 : c);
 }
 
 GP5_CODE_RAM static void mod_history_write(mod_chip *h, int16_t *slot, int n, const float *in)
 {
     uint32_t size = h->history, at = h->write;
-    const float *nl = h->nl, lo = h->nl_lo, step = h->nl_step;
-    for (int i = 0; i < n; i++) {
-        float u = (in[i] - lo) * step;
-        int k = (int)u;                                   /* the clamps in integers: no compare of floats */
-        k = k < 0 ? 0 : k > MOD_NL - 2 ? MOD_NL - 2 : k;
-        float f = u - (float)k;
-        int32_t c = (int32_t)(nl[k] + (nl[k + 1] - nl[k]) * (f < 0.0f ? 0.0f : f));
-        slot[2u * at] = (int16_t)(c < -32767 ? -32767 : c > 32767 ? 32767 : c);
-        if (++at == size) at = 0;
-    }
+    if (h->decimation) {
+        uint32_t phase = h->edges, decimation = h->decimation;
+        float sum = h->x1, scale = 1.0f / (float)decimation;
+        for (int i = 0; i < n; i++) {
+            sum += in[i];
+            if (++phase != decimation) continue;
+            slot[at] = mod_history_cell(h, sum * scale);
+            if (++at == size) at = 0;
+            sum = 0.0f, phase = 0;
+        }
+        h->x1 = sum, h->edges = phase;
+    } else
+        for (int i = 0; i < n; i++) {
+            slot[2u * at] = mod_history_cell(h, in[i]);
+            if (++at == size) at = 0;
+        }
     h->write = at;
 }
 
@@ -462,11 +489,21 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, f
     case MOD_COMPANDER: {                               /* detector SVF, gain, attack mix, k, e0, gamma, feedback; states */
         float s[2] = { q[11], q[12] }, level = q[13], z = q[14], c[6] = { q[0], q[1], q[2], q[3], q[4], q[5] };
         float g = q[6], mix = q[7], k = q[8], e0 = q[9], gamma = q[10];
-        for (int i = 0; i < n; i++) {
-            float d = g * mod_svf(c, s, aux ? z : x[i]);
-            level += mix * ((d < 0.0f ? -d : d) - level);
-            z = v[i] = x[i] * k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
-        }
+        if (aux & 2u) {
+            mod_sect detector = mod_sect_of(c, g);
+            float gain = 0.0f;
+            for (int i = 0; i < n; i++) {
+                float d = mod_sect_step(&detector, s, s + 1, aux & 1u ? z : x[i]);
+                level += mix * ((d < 0.0f ? -d : d) - level);
+                if (!(i & 3)) gain = k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
+                z = v[i] = x[i] * gain;
+            }
+        } else
+            for (int i = 0; i < n; i++) {
+                float d = g * mod_svf(c, s, aux ? z : x[i]);
+                level += mix * ((d < 0.0f ? -d : d) - level);
+                z = v[i] = x[i] * k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
+            }
         q[11] = s[0], q[12] = s[1], q[13] = level, q[14] = z;
         break;
     }
@@ -756,7 +793,8 @@ static int mod_player_fits(const void *header, uint32_t bytes, uint32_t room)
 {
     mod_blob_header h;
     memcpy(&h, header, sizeof h);
-    return h.magic == MOD_MAGIC && h.version == MOD_VERSION && bytes == sizeof h + h.bytes && h.bytes + h.state <= room;
+    return h.magic == MOD_MAGIC && (h.version == MOD_VERSION || h.version == MOD_COMPACT_VERSION)
+        && bytes == sizeof h + h.bytes && h.bytes + h.state <= room;
 }
 
 #endif
