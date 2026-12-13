@@ -30,6 +30,7 @@ import build                                                # noqa: E402  (the D
 
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 CMD_BEGIN, CMD_DATA, CMD_END, CMD_SLOT, CMD_HOLD, CMD_STATUS, CMD_KNOB, CMD_SET, CMD_ORDER = range(0x7F20, 0x7F29)
+NO_TOKEN = 0xFF
 ST_TOTAL, ST_LATE, ST_READY, ST_FW, ST_SLOT = 8, 9, 10, 13, 22   # lean_link.h LEAN_ST_*
 BLOCK = 64
 CHUNK = 384
@@ -49,6 +50,10 @@ def frame(cmd, body):
     return struct.pack('<HH', cmd, 4 + len(body)) + body
 
 
+def slot_token(i):
+    return NO_TOKEN if i is None else i % NO_TOKEN
+
+
 def patch_frames(pack, models, slots, knobs, on=None, order=None):
     """lean_firmware.c's frames for a patch: slots[kind] = model index or None"""
     out = [frame(CMD_HOLD, b'\1')]
@@ -56,7 +61,7 @@ def patch_frames(pack, models, slots, knobs, on=None, order=None):
         if i is None or not models[i]['file']:
             continue
         data = (pack / models[i]['file']).read_bytes()
-        out.append(frame(CMD_BEGIN, struct.pack('<BBBBI', s, models[i]['engine'], i, 0, len(data))))
+        out.append(frame(CMD_BEGIN, struct.pack('<BBBBI', s, models[i]['engine'], slot_token(i), 0, len(data))))
         out += [frame(CMD_DATA, struct.pack('<BBBBI', s, 0, 0, 0, at) + data[at:at + CHUNK]) for at in range(0, len(data), CHUNK)]
         out.append(frame(CMD_END, bytes([s])))
     for s, i in enumerate(slots):
@@ -69,7 +74,7 @@ def patch_frames(pack, models, slots, knobs, on=None, order=None):
 def slot_frame(models, s, i, knobs, on=1):
     m = models[i] if i is not None else None
     gain = 10 ** ((knobs[0] - 128) * 12 / 128 / 20) if m and m['engine'] == 1 else (m['gain'] if m else 1.0)
-    return frame(CMD_SLOT, bytes([s, 0xFF if i is None else i, on, m['engine'] if m else 0]) + bytes(knobs) + struct.pack('<f', gain))
+    return frame(CMD_SLOT, bytes([s, slot_token(i), on, m['engine'] if m else 0]) + bytes(knobs) + struct.pack('<f', gain))
 
 
 class M4:
