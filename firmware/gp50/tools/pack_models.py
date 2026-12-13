@@ -400,7 +400,8 @@ def collection_lites(collection):
         if kind is None:                        # a drive the desktop offers on none of its slots
             continue
         doc = docs[root] if root else base.replace('-', ' ').title()
-        extra.append((display_name(doc, base[len(root) + 1:] if root else '') + (' PA' if kind == 'Power' else ''), kind, p))
+        name = m.get('picker_name') or display_name(doc, base[len(root) + 1:] if root else '') + (' PA' if kind == 'Power' else '')
+        extra.append((name, kind, p))
     return extra
 
 
