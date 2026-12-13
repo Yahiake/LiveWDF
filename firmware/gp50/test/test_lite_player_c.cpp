@@ -26,6 +26,10 @@ int main() {
             ++failures;
             continue;
         }
+        lite_player_blob_header header;
+        std::memcpy(&header, blob.data(), sizeof header);
+        if (header.version != LITE_PLAYER_VERSION)
+            return 1;
         std::memcpy(cpp, blob.data() + sizeof(lite_player_blob_header), bytes);
         auto& reference = *reinterpret_cast<Device*>(cpp);
         reference.reset();
@@ -54,5 +58,35 @@ int main() {
         std::printf("%s: C player vs C++ player %.1f dB\n", name, db);
         failures += db < -100. ? 0 : 1;
     }
+    // A biased V crosses zero and extrapolates beyond both ends. Old players must reject its blob.
+    const auto table = livewdf::exportLite(R"({"branches":1,"kernel_size":1,"knobs":[{"name":"Drive","default":0,"curve":[0,1]}],"layers":[{
+        "layer_mode":"clip","branch_gain":[1],"branch_bias":[0],"fir_taps":[[1]],
+        "clip_range":0.5,"clip_table":[1,0,1],"knob_clip":{"knob":0,"curve":[[0,0],[0,0.125],[0,0]]},"input_gain":2,"output_gain":0.5}]})", 44100.);
+    alignas(8) unsigned char memory[4096];
+    lite_player_blob_header header{};
+    if (table.size() < sizeof header || table.size() > sizeof memory)
+        return 1;
+    std::memcpy(&header, table.data(), sizeof header);
+    auto* player = lite_player_load(memory, table.data(), table.size());
+    if (!player || header.version != LITE_PLAYER_TABLE_VERSION)
+        return 1;
+    auto& dsp = *reinterpret_cast<Device*>(memory);
+    float samples[]{-.5f, -.0625f, 0.f, .5f}, reference[4];
+    std::memcpy(reference, samples, sizeof samples);
+    dsp.reset();
+    dsp.setKnob(0, 1.f);
+    dsp.process(reference, 4);
+    lite_player_reset(player);
+    lite_player_set_knob(player, 0, 1.f);
+    lite_player_process(player, samples, 4);
+    const float expected[]{.75f, -.125f, 0.f, 1.f};
+    for (int i = 0; i < 4; ++i)
+        if (reference[i] != expected[i] || samples[i] != expected[i])
+            return 1;
+    // The reactive features play in lite_player.cpp only, so the control processor must refuse their version.
+    auto reactive = table;
+    reactive[4] = LITE_PLAYER_REACTIVE_VERSION;
+    if (lite_player_load(memory, reactive.data(), reactive.size()))
+        return 1;
     return failures;
 }

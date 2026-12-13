@@ -13,7 +13,7 @@ size_t lite_player_size(const void* blob, size_t bytes) {
     if (bytes < sizeof header)
         return 0;
     std::memcpy(&header, blob, sizeof header);
-    return header.magic == LITE_PLAYER_MAGIC && header.version == LITE_PLAYER_VERSION && header.layout == lite_player::layout()
+    return header.magic == LITE_PLAYER_MAGIC && lite_player_supports(header.version) && header.layout == lite_player::layout()
             && header.bytes >= sizeof(lite_player) && bytes == sizeof header + header.bytes
         ? header.bytes : 0;
 }

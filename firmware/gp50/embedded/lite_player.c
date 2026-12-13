@@ -116,14 +116,16 @@ static float sigmoid(float value)
     return term / (1.f + term);
 }
 
-static float curve_at(const float* curve, int size, float position)
+static float interpolate(const float* curve, int size, float scaled)
 {
-    const float scaled = clampf(position, 0.f, 1.f) * (float)(size - 1);
-    size_t point = (size_t)scaled;
-    if (point > (size_t)(size - 2))
-        point = (size_t)(size - 2);
+    const int point = (int)clampf(scaled, 0.f, (float)(size - 2));
     const float frac = scaled - (float)point;
     return curve[point] + (curve[point + 1] - curve[point]) * frac;
+}
+
+static float curve_at(const float* curve, int size, float position)
+{
+    return interpolate(curve, size, clampf(position, 0.f, 1.f) * (float)(size - 1));
 }
 
 static void svf_set(biquad* s, float g, float k, float m0, float m1, float m2)
@@ -328,6 +330,18 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
     if (!l->clip)
         return;
 
+    if (l->rows == 0) {
+        const span* table = AT(l->controlMix, span);
+        const float* knots = AT(*table, float);
+        const int n = (int)table->count;
+        const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range);
+        const float drive = l->inputGain * l->clipDrive, bias = l->clipBias + l->clipShift, level = l->outputGain * l->clipLevel;
+        const float zero = interpolate(knots, n, (bias + range) * scale);
+        for (int i = 0; i < frames; ++i)
+            samples[i] = (interpolate(knots, n, (samples[i] * drive + bias + range) * scale) - zero) * level;
+        return;
+    }
+
     const float shape = clampf(l->clipShape, .25f, 8.f), gateThreshold = clampf(l->clipGateThreshold, .1f, 1.5f);
     const float sharpness = clampf(l->clipGateSharpness, 1.f, 12.f), texture = clampf(l->textureAmount, 0.f, 2.f);
     const float rest = l->clipBias + l->clipShift, restAbs = smooth_abs(rest), leak = clampf(l->postClipLowLeak, 0.f, 1.f);
@@ -418,7 +432,7 @@ size_t lite_player_size(const void* blob, size_t bytes)
     if (bytes < sizeof header)
         return 0;
     memcpy(&header, blob, sizeof header);
-    return header.magic == LITE_PLAYER_MAGIC && header.version == LITE_PLAYER_VERSION && header.layout == layout()
+    return header.magic == LITE_PLAYER_MAGIC && lite_player_supports(header.version) && header.version != LITE_PLAYER_REACTIVE_VERSION && header.layout == layout()
             && header.bytes >= sizeof(lite_player) && bytes == sizeof header + header.bytes
         ? header.bytes : 0;
 }

@@ -14,8 +14,11 @@ HERE = Path(__file__).resolve().parent
 TREE = HERE.parents[1]
 ARM = ['-mcpu=cortex-m4', '-mthumb', '-mfpu=fpv4-sp-d16', '-mfloat-abi=hard']
 PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-sections', '-fdata-sections', '-fno-math-errno',
-          f'-I{TREE}/plugin/source']
-LOAD_TIME = ('.text.lite_player_size', '.text.lite_player_load', '.text.lite_player_reset')   # stay in flash: code RAM is full
+          f'-I{TREE}/plugin/source', f'-I{TREE}/src']
+# The responder and the player use the same DSP math. Keep a single copy of the trig functions in RAM.
+TRIG_LINK = [f'-Wl,--wrap={name},--defsym=__wrap_{name}=lite_{name}' for name in ('sinf', 'cosf', 'tanf')]
+# Stay in flash: code RAM is full. The last two run per knob move and per block of a reactive Lite, not per sample.
+LOAD_TIME = ('.text.lite_player_size', '.text.lite_player_load', '.text.lite_player_reset', 'mapLevelERfS4_', 'stepEfRKSt5arrayIfLj4EES6_ff')
 
 
 def run(*cmd, **kw):
@@ -39,7 +42,7 @@ def player_object(work, opengp5):
         run('arm-none-eabi-objcopy', *[f'--redefine-sym={n}=lite_{n}' for n in names], work / o)
     run('arm-none-eabi-ld', '-r', '-o', work / 'lite_all.o', work / 'lp.o', work / 'libc_a-memcpy.o', work / 'gm.o')
     sections = re.findall(r'^\s*\d+\s+(\S+)', run('arm-none-eabi-objdump', '-h', work / 'lite_all.o'), re.M)
-    hot = [s for s in sections if s.startswith(('.text', '.rodata')) and s not in LOAD_TIME]
+    hot = [s for s in sections if s.startswith(('.text', '.rodata')) and not s.endswith(LOAD_TIME)]
     run('arm-none-eabi-objcopy', *[f'--rename-section={s}=.code_ram{s}' for s in hot], work / 'lite_all.o', work / 'lite_hot.o')
     return work / 'lite_hot.o'
 
@@ -76,7 +79,7 @@ def main():
         sim = HERE / 'opengp5/build'
         sim.mkdir(exist_ok=True)
         run('c++', *PLAYER, '-fPIC', '-O2', '-c', HERE / 'embedded/lite_player.cpp', '-o', sim / 'lite_player_host.o')
-        env = dict(os.environ, GP5_DSP_OBJECTS=str(hot), GP50_USB_AUDIO='1',
+        env = dict(os.environ, GP5_DSP_OBJECTS=' '.join([str(hot), *TRIG_LINK]), GP50_USB_AUDIO='1',
                    SOURCE_DATE_EPOCH=os.environ.get('SOURCE_DATE_EPOCH', '1796770000'))
         if a.keep_elf:
             env['GP5_KEEP_ELF'] = str(a.keep_elf.resolve())

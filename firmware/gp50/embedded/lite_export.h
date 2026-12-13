@@ -38,12 +38,17 @@ inline std::vector<unsigned char> exportLite(const std::string& json, double rat
             curve[point] = change.fittedPosition(static_cast<float>(point) / static_cast<float>(curve.size() - 1));
         player.knobPotSizes_[index] = static_cast<int>(curve.size());
     }
+    unsigned version = LITE_PLAYER_VERSION;
     for (auto& layer : player.layers_) {
+        if (layer.rows == 0)
+            version = LITE_PLAYER_TABLE_VERSION;
         if (layer.knobbed)
             layer.template follow<true>(player.control_.knobs, player.knobPositions_);
         layer.foldKnobs(player.control_.knobs);
     }
-    const lite_player_blob_header header{LITE_PLAYER_MAGIC, LITE_PLAYER_VERSION, Device::layout(),
+    if (player.reactive_ || player.powerInputKnobs_ > 0 || player.knobLevelCurves_.size() > static_cast<size_t>(player.knobCount_))
+        version = LITE_PLAYER_REACTIVE_VERSION;
+    const lite_player_blob_header header{LITE_PLAYER_MAGIC, version, Device::layout(),
                                          static_cast<uint32_t>(sizeof(Device) + player.arenaBytes_)};
     std::vector<unsigned char> blob(sizeof header + header.bytes);
     std::memcpy(blob.data(), &header, sizeof header);

@@ -301,7 +301,7 @@ def main():
     elf = out / 'rig_probe.elf'
     run('arm-none-eabi-gcc', *build.ARM, '-O2', '-ffreestanding', '-fno-math-errno', '-nostdlib', '-nostartfiles',
         '-ffunction-sections', '-fdata-sections', *inc, f'-Wl,-T,{HERE / "rig_probe.ld"}', '-Wl,--gc-sections',
-        '-Wl,-u,probe_init,-u,probe_command,-u,probe_block', HERE / 'rig_probe.c', plat / 'gp5_math.c', hot, '-lgcc', '-o', elf)
+        '-Wl,-u,probe_init,-u,probe_command,-u,probe_block', HERE / 'rig_probe.c', plat / 'gp5_math.c', hot, *build.TRIG_LINK, '-lgcc', '-o', elf)
     sizes = dict((n, int(s, 16)) for n, s in __import__('re').findall(r'^\s*\d+\s+(\.\S+)\s+([0-9a-f]+)', run('arm-none-eabi-objdump', '-h', elf), __import__('re').M))
     m4, host = M4(elf), host_probe(a.opengp5, out)
     x = np.fromfile(pack / 'di-44k1.f32', np.float32)[:int(a.seconds * 44100) // BLOCK * BLOCK]
