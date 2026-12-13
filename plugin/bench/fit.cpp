@@ -271,9 +271,18 @@ int prepare(const juce::File& file, int argc, char** argv) {
     if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error))
         return 1;
     auto sections = doc.sections();
+    if (doc.preampTap() && std::ranges::none_of(sections, [](const auto& section) { return section.type == "amp" || section.id == "whole"; })) {
+        auto& whole = sections.emplace_back();
+        whole.id = "whole";
+        whole.type = "amp";
+    }
     if (sections.empty())
         sections.emplace_back();
     std::erase_if(sections, [&](const auto& section) { return !only.empty() && section.id != only; });
+    if (sections.empty()) {
+        std::fprintf(stderr, "No Lite section named %s\n", only.c_str());
+        return 1;
+    }
     const juce::File out(argv[3]);
     int failed = 0;
     for (const auto& section : sections) {

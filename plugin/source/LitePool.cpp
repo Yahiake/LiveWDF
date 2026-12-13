@@ -382,7 +382,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     // a preamp pool learns the knobs before the tap, a power pool the power amp's own (the rest stay in its pieces)
     std::vector<size_t> columns;
     for (size_t j = 0; j < k; ++j)
-        if (section == Section::device || all[j].power == (section == Section::power)) {
+        if (section == Section::device || (section == Section::whole ? !all[j].isSwitch : all[j].power == (section == Section::power))) {
             columns.push_back(j);
             result.pool.knobs.push_back({all[j].name, all[j].defaultValue, all[j].effect, all[j].level, all[j].isSwitch});
             result.members.push_back(all[j].members);
@@ -436,7 +436,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     Result result;
     result.outcome = Result::Outcome::notCovered;
     // autolite.parts and device_type: a declared section's type; a whole device by its parts, else by its chain slot
-    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}, {"modulation", Kind::modulation}, {"bucket-brigade", Kind::delay}, {"eq", Kind::eq}};
+    static const std::map<std::string, Kind> covered{{"drive", Kind::drive}, {"amp", Kind::preamp}, {"preamp", Kind::preamp}, {"power-amp", Kind::power}, {"dynamics", Kind::dynamics}, {"modulation", Kind::modulation}, {"bucket-brigade", Kind::delay}, {"eq", Kind::eq}};
     std::string type = section.type;
     if (type.empty()) {
         std::map<std::string, int> parts;
@@ -458,16 +458,13 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
                 if (type.empty() && option.name == document.name)
                     type = slotKind.at(slot.id);
     }
-    static const std::map<std::string, std::string> notAutomatic{
-        {"delay", "digital and tape delays have no Lite"},
-        {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     if (type == "voice")
         return prepareVoiceLite(document, section, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
     if (type == "modulation" && std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; }))
         type = "bucket-brigade";
     const auto kind = covered.find(type);
     if (kind == covered.end()) {
-        result.message = notAutomatic.contains(type) ? notAutomatic.at(type) : "the parts do not say what kind of device this is";
+        result.message = type == "delay" ? "digital and tape delays have no Lite" : "the parts do not say what kind of device this is";
         return result;
     }
     FactorySchematics::ensureInstalled();
@@ -500,7 +497,8 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     if (std::ranges::any_of(list, &ListPiece::source))
         take = flac("livewdf-take-143950-di.flac");
     PoolRender rendered;
-    const Section part = kind->second == Kind::power ? Section::power : kind->second == Kind::preamp ? Section::preamp : Section::device;
+    const Section part = type == "amp" ? Section::whole : type == "power-amp" ? Section::power
+                                     : type == "preamp" ? Section::preamp : Section::device;
     // fit experiments: LIVEWDF_LITE_POOL=<file> renders the pool once into the file and reads it back on later runs
     const char* cached = std::getenv("LIVEWDF_LITE_POOL");
     Pool& pool = rendered.pool;
@@ -550,7 +548,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         if (stem = stem.substr(0, stem.rfind('.')); stem.ends_with("-preamp"))
             stem.resize(stem.size() - 7);
     for (const auto& file : FactorySchematics::folder().getChildFile("power-profiles").findChildFiles(juce::File::findFiles, false, "*.json"))
-        if (const auto name = file.getFileName().toStdString(); name.ends_with("-preamp.json") == (part == Section::preamp) &&
+        if (const auto name = file.getFileName().toStdString(); name.ends_with("-preamp.json") == (kind->second == Kind::preamp) &&
             std::ranges::none_of(own, [&](const std::string& stem) { return !stem.empty() && (name.starts_with(stem + "-") || name.starts_with(stem + ".")); }))
             pool.priors.push_back(file.loadFileAsString().toStdString());
     rendered.pool.category = category(document, kind->second);

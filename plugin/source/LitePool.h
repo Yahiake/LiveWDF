@@ -13,7 +13,7 @@ struct Value;
 
 namespace livewdf::litefit {
 
-enum class Section { device, preamp, power };
+enum class Section { device, preamp, power, whole };
 
 // A piece pool as tools/lite_pool/gen_pool.py draws it, rendered in process; members and starts are what the bench writes out.
 struct PoolRender {
