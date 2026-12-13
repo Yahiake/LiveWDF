@@ -28,12 +28,16 @@ float lite_expf(float x);               /* the maths' copy in code RAM (build.py
 #define LEAN_STATUS_RAM
 #endif
 #define RIG_LITE_ARENA LEAN_RAM_ARENA
+#if __has_include("../opengp5/nds32/lean_pack_limits.h")
+#include "../opengp5/nds32/lean_pack_limits.h"
+#else
 #define RIG_DELAY_EXTRA LEAN_DELAY_EXTRA
+#endif
 #define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
 #define RIG_ROOM(a) ((a) == LEAN_LITE_SLOTS - 1u ? RIG_LITE_ARENA + RIG_DELAY_EXTRA : RIG_LITE_ARENA)
 
 typedef struct {
-    uint8_t model, on, engine, ready, warm, knob[LEAN_KNOBS];   /* warm: new data, one silent block still to run */
+    uint8_t token, on, engine, ready, warm, knob[LEAN_KNOBS];   /* warm: new data, one silent block still to run */
     uint16_t knob_new;                    /* bit k: knob k changed */
     uint8_t follow;                       /* a playing Lite's next layer to follow its knobs, + 1 (0: none) */
     float gain;
@@ -57,7 +61,7 @@ static uint32_t rig_total_worst;
 
 static void rig_reset(void)
 {
-    for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].model = LEAN_NO_MODEL, rig[s].gain = 1.0f;
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) rig[s].token = LEAN_NO_TOKEN, rig[s].gain = 1.0f;
 }
 
 static void slot_knobs(rig_slot *s)
@@ -124,7 +128,7 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
             if (s->engine == LEAN_ENGINE_MOD) mod_player_process(s->mod, hush, (int)GP5_BLOCK, rig_mod_signals);
             s->warm = 0, run.warmed = 1;
         }
-        if (s->model == LEAN_NO_MODEL || !s->on || !s->ready || run.quiet) { s->last = run.quiet ? GP5_CYCLE_COUNT() - t0 : 0u; run.total += s->last; continue; }
+        if (s->token == LEAN_NO_TOKEN || !s->on || !s->ready || run.quiet) { s->last = run.quiet ? GP5_CYCLE_COUNT() - t0 : 0u; run.total += s->last; continue; }
         if (s->engine == LEAN_ENGINE_LITE && rig_order[run.at] == LEAN_WAH)
             for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] *= pedal_gain;   /* the treadle rides this slot: gain here, the wah curve in the player */
         switch (s->engine) {
@@ -163,8 +167,8 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
     for (; run.at < LEAN_SLOTS && rig_ctl >> rig_order[run.at] & 1u; run.at++) {
         rig_slot *s = &rig[rig_order[run.at]];
         s->knob_new = 0, s->warm = 0, s->last = 0;
-        if (s->engine == LEAN_ENGINE_LITE && s->model != LEAN_NO_MODEL && s->on && !run.cabbed) run.out_gain = s->gain;
-        if (s->engine == LEAN_ENGINE_CAB && s->model != LEAN_NO_MODEL && s->on) run.out_gain = 1.0f, run.cabbed = 1;   /* the run's cab took the level */
+        if (s->engine == LEAN_ENGINE_LITE && s->token != LEAN_NO_TOKEN && s->on && !run.cabbed) run.out_gain = s->gain;
+        if (s->engine == LEAN_ENGINE_CAB && s->token != LEAN_NO_TOKEN && s->on) run.out_gain = 1.0f, run.cabbed = 1;   /* the run's cab took the level */
     }
     rig_slots(0);
 #ifdef GP5_LATE_LATCH
@@ -190,7 +194,7 @@ static void rig_wet_point(void)
     rig_wet_at = LEAN_SLOTS;
     for (unsigned i = LEAN_SLOTS; i-- > 0;) {
         const rig_slot *s = &rig[rig_order[i]];
-        if (s->model == LEAN_NO_MODEL) continue;
+        if (s->token == LEAN_NO_TOKEN) continue;
         if (s->engine != LEAN_ENGINE_DELAY && s->engine != LEAN_ENGINE_HALL) after = 1;
         else if (after) rig_wet_at = i;
     }
@@ -208,7 +212,7 @@ static int blob_check(rig_slot *s, unsigned arena)
         return 1;
     }
     if (s->engine == LEAN_ENGINE_MOD) {
-        if (arena == 0xFFu || !mod_player_fits(s->header, s->bytes, RIG_ROOM(arena))) return 0;
+        if (arena == 0xFFu || !mod_player_fits_parts(s->header, RIG_ARENA(arena), s->bytes, RIG_ROOM(arena))) return 0;
         s->mod = (mod_player *)(void *)RIG_ARENA(arena);
         mod_player_reset(s->mod);
         return 1;
@@ -218,6 +222,9 @@ static int blob_check(rig_slot *s, unsigned arena)
 }
 
 /* a rig frame; 1 when it was one */
+#ifndef GP5_HOST
+__attribute__((noinline, optimize("Os")))
+#endif
 static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
 {
     unsigned slot = n > 4u ? p[4] : LEAN_SLOTS;
@@ -257,7 +264,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     if (cmd == LEAN_CMD_BLOB_BEGIN && n >= 12u) {
         s->ready = 0;
         s->engine = p[5];
-        s->model = p[6];
+        s->token = p[6];
         s->bytes = rig_get32(p + 8);
         s->received = 0;
     } else if (cmd == LEAN_CMD_BLOB_DATA && n >= 12u) {
@@ -278,14 +285,14 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         gp5_hold();                                 /* ready last: the block may run the slot from here */
         s->knob_new = ready ? 0xFFFFu : 0u, s->warm = (uint8_t)ready, s->ready = (uint8_t)ready;
         gp5_release();
-        if (!s->ready) gp5_log("rig: slot %u model %u refused (%u of %u bytes)", slot, s->model, (unsigned)s->received, (unsigned)s->bytes);
+        if (!s->ready) gp5_log("rig: slot %u token %u refused (%u of %u bytes)", slot, s->token, (unsigned)s->received, (unsigned)s->bytes);
     } else if (cmd == LEAN_CMD_SLOT && n >= 12u + LEAN_KNOBS) {
         uint8_t engine = p[7];
         s->on = p[6];
-        if (p[5] != s->model || engine != s->engine) {    /* a model without data: gate, delay, hall, or none */
-            s->model = p[5];
+        if (p[5] != s->token || engine != s->engine) {    /* a model without data: gate, delay, hall, or none */
+            s->token = p[5];
             s->engine = engine;
-            s->ready = s->model != LEAN_NO_MODEL && engine != LEAN_ENGINE_LITE && engine != LEAN_ENGINE_CAB && engine != LEAN_ENGINE_MOD;
+            s->ready = s->token != LEAN_NO_TOKEN && engine != LEAN_ENGINE_LITE && engine != LEAN_ENGINE_CAB && engine != LEAN_ENGINE_MOD;
         }
         for (unsigned k = 0; k < LEAN_KNOBS; k++) s->knob[k] = p[8 + k];
         uint32_t g = rig_get32(p + 8 + LEAN_KNOBS);

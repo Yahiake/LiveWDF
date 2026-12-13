@@ -38,7 +38,8 @@ static struct {
     lean_fs fs;
     lean_engine_status st;
     uint32_t now, taps[8], ntaps, msg_until, global_t0, drum_t0;
-    uint8_t screen, back, patch_no, focus, page, row, pick, swallow, tuner_mute, rec_level, play_level, dirty;
+    uint8_t screen, back, patch_no, focus, page, row, swallow, tuner_mute, rec_level, play_level, dirty;
+    uint16_t pick;
     uint8_t msg_bad, hint, preset, global_down, nrigs, rigs[RIGS_MAX], pick_for, exp_value, calibrating, assigning, knob_sel, jack_down;
     uint8_t drum_down, metro_on;
     unsigned cal_lo, cal_hi;
@@ -280,8 +281,7 @@ static void turn_knob(unsigned slot, unsigned k, int detents)
         unsigned t = (unsigned)((ui.patch.slot[slot].knob[k] * (sw->throws - 1u) + 127u) / 255u);
         t = (unsigned)((int)t + detents + (int)sw->throws) % sw->throws;
         ui.patch.slot[slot].knob[k] = (uint8_t)(t * 255u / (sw->throws - 1u));
-        ui.patch.slot[slot].model = (uint8_t)lean_throw_member(sw->model, t);   /* the throw's own Lite plays (PR 302:
-                                                                                   a throw's move reloads the Lite) */
+        ui.patch.slot[slot].model = (lean_model_id)lean_throw_member(sw->model, t);
         lean_engine_load(&ui.patch);
         ui.dirty = 1;
         return;
@@ -441,7 +441,7 @@ void lean_ui_para_turn(int detents)
         ui.page = (uint8_t)wrap(ui.page + detents, (int)pages);
         break;
     }
-    case S_PICK: ui.pick = (uint8_t)wrap(ui.pick + detents, (int)pick_count()); break;
+    case S_PICK: ui.pick = (uint16_t)wrap(ui.pick + detents, (int)pick_count()); break;
     case S_LOOPER: step_patch(detents > 0 ? 1 : -1); break;
     }
     ui.dirty = 1;
@@ -482,7 +482,7 @@ static void pick_device(void)
     if (ui.row != LEAN_CAB && cab->model == was && (rec = recommended_cab(&ui.patch)) != LEAN_NO_MODEL && rec != was &&
         (lean_budget_try(&ui.patch, LEAN_CAB, rec, &fits), fits)) {   /* a cab not chosen over the amp's follows it */
         if (cab->model == LEAN_NO_MODEL) lean_slot_set(cab, rec);
-        else cab->model = (uint8_t)rec;
+        else cab->model = (lean_model_id)rec;
     }
     lean_engine_load(&ui.patch);
     ui.page = 0;
@@ -511,7 +511,7 @@ void lean_ui_para_click(void)
             unsigned m = ui.patch.slot[ui.row].model;
             const lean_switch *sw = lean_switch_of(m);
             if (sw) m = sw->model;
-            for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == m) ui.pick = (uint8_t)r;
+            for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == m) ui.pick = (uint16_t)r;
             if (recommended_row()) ui.pick = 1;
         }
         enter(S_PICK);
@@ -709,9 +709,9 @@ static const gp5_font_t *fit(const char *s, int w, const gp5_font_t *largest)
 static void text_clip(int x, int y, const gp5_font_t *f, const char *s, int w, uint32_t rgb)
 {
     char t[32];
-    size_t n = strlen(s);
     strncpy(t, s, sizeof t - 1u);
     t[sizeof t - 1u] = 0;
+    size_t n = strlen(t);
     while (n > 1u && gp5_text_width(f, t) > w) { n--; t[n] = 0; if (n > 2u) { t[n - 1u] = '.'; t[n - 2u] = '.'; } }
     text(x, y, f, t, rgb);
 }
