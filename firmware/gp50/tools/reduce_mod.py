@@ -163,7 +163,9 @@ def main():
         for m in manifest['models']:
             blob = (a.src / m['file']).read_bytes()
             kind = M.HEAD.unpack(blob[16:44])[0]
-            if a.compact and kind == 1:
+            if a.table_detectors:
+                blob = table_detector(blob)
+            elif a.compact and kind == 1:
                 blob = compact_phaser(blob)
             elif kind == 0 and (not a.compact or m['kind'] == 'Mod'):
                 knobs = [v / 255 for _, v in m['knobs']]
