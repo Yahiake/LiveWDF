@@ -33,6 +33,7 @@
 #define MOD_MAGIC 0x444F4D4Cu /* "LMOD" */
 #define MOD_VERSION 2u
 #define MOD_COMPACT_VERSION 3u
+#define MOD_ENVELOPE_VERSION 4u
 #define MOD_BLOCK 64
 #define MOD_KNOBS 8
 #define MOD_SIGNALS 16
@@ -119,6 +120,15 @@ typedef struct {
     float s[MOD_STAGES + 1], m[MOD_STAGES + 1];
     float table[];
 } mod_phaser;
+
+/* An input-envelope filter with a rail-limited input stage and two optically swept integrators.
+ * Panel order is Gain, Peak, Range, Mode, Filter On, Drive. Detector laws and cell values live in the model. */
+typedef struct {
+    float gain[MOD_LAW], damping[MOD_LAW], range[2], dark, span, cell[2];
+    float detector[2][7], drive_offset[2], drive_direction[2], led_limit;
+    float input_cut, audio_limit, output_gain;
+    float dc, rect, smooth, light, band, low;
+} mod_envelope_filter;
 
 typedef struct {                                     /* Leslie.h, horn then drum; knobs Speed, Drive, Mix */
     float crossover, slow[2], fast[2], rise[2], fall[2], delay[2], depth[2];   /* speeds in cycles a sample, delays in samples */
@@ -209,6 +219,7 @@ GP5_CODE_RAM static void mod_sects(float *q, float *r, const float *gain, const 
 
 static inline int16_t *mod_cells(mod_player *p) { return (int16_t *)(void *)((uint8_t *)p + sizeof *p + 4u * p->words); }
 static inline mod_phaser *mod_phaser_of(mod_player *p) { return (mod_phaser *)(void *)((uint8_t *)p + sizeof *p); }
+static inline mod_envelope_filter *mod_envelope_of(mod_player *p) { return (mod_envelope_filter *)(void *)(p + 1); }
 static inline mod_rotary *mod_rotary_of(mod_player *p) { return (mod_rotary *)(void *)((uint8_t *)p + sizeof *p); }
 
 static void mod_player_reset(mod_player *p)
@@ -225,7 +236,10 @@ static void mod_player_reset(mod_player *p)
                 w += 1 + n;
             }
         }
-    else if (p->kind == 2) {
+    else if (p->kind == 3) {
+        mod_envelope_filter *e = mod_envelope_of(p);
+        e->dc = e->rect = e->smooth = e->light = e->band = e->low = 0.0f;
+    } else if (p->kind == 2) {
         mod_rotary *r = mod_rotary_of(p);
         memset(r->low, 0, sizeof r->low), memset(r->phase, 0, sizeof r->phase), memset(r->ring, 0, sizeof r->ring);
         r->speed[0] = r->slow[0], r->speed[1] = r->slow[1], r->at = 0;
@@ -744,8 +758,54 @@ GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, i
     r->low[0] = low0, r->low[1] = low1, r->at = at;
 }
 
+MOD_INLINE float mod_envelope_bound(float x, float limit)
+{
+    return x < -limit ? -limit : x > limit ? limit : x;
+}
+
+GP5_CODE_RAM MOD_SMALL static void mod_envelope_run(mod_player *p, float *x, int n)
+{
+    enum { ENV_FILTER_STRIDE = 8 };
+    mod_envelope_filter *e = mod_envelope_of(p);
+    float gain = mod_lerp(e->gain, MOD_LAW, p->knob[0]);
+    float damp = mod_lerp(e->damping, MOD_LAW, p->knob[1]);
+    float range = e->range[p->knob[2] >= 0.5f];
+    int mode = p->knob[4] >= 0.5f ? (int)(2.0f * p->knob[3] + 0.5f) : 3;
+    int drive = p->knob[5] >= 0.5f;
+    const float *d = e->detector[drive];
+    float offset = e->drive_offset[drive], direction = e->drive_direction[drive];
+    float cut = e->input_cut * gain, rail = e->audio_limit;
+    float dc = e->dc, rect = e->rect, smooth = e->smooth, light = e->light, band = e->band, low = e->low;
+    for (int at = 0; at < n; at += ENV_FILTER_STRIDE) {
+        /* The two LDRs track the same LED. A trapezoidal update solves the filter's feedback at each sample. */
+        float g = range * (e->dark + e->span * light), b = damp + g;
+        float normalize = 1.0f / (1.0f + b * g);
+        int end = at + ENV_FILTER_STRIDE < n ? at + ENV_FILTER_STRIDE : n;
+        for (int i = at; i < end; i++) {
+            float input = x[i] - dc;
+            dc += cut * input;
+            input = mod_envelope_bound(-gain * input, rail);
+            float detected = input >= 0.0f ? d[0] * input : -d[1] * input;
+            detected -= d[2];
+            detected = detected < 0.0f ? 0.0f : detected > d[3] ? d[3] : detected;
+            rect += (detected > rect ? d[4] : d[5]) * (detected - rect);
+            smooth += d[6] * (rect - smooth);
+            float led = offset + direction * smooth;
+            led = led < 0.0f ? 0.0f : led > e->led_limit ? e->led_limit : led;
+            light += (led > light ? e->cell[0] : e->cell[1]) * (led - light);
+            float hp = mod_envelope_bound(normalize * ((2.0f - damp) * input + b * band - low), rail);
+            float bp = mod_envelope_bound(band - g * hp, rail);
+            float lp = mod_envelope_bound(low - g * bp, rail);
+            band += 2.0f * (bp - band), low += 2.0f * (lp - low);
+            x[i] = e->output_gain * (mode == 0 ? lp : mode == 1 ? bp : mode == 2 ? hp : input);
+        }
+    }
+    e->dc = dc, e->rect = rect, e->smooth = smooth, e->light = light, e->band = band, e->low = low;
+}
+
 GP5_FAST MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
 {
+    if (p->kind == 3) { mod_envelope_run(p, x, frames); return; }
     if (p->kind == 2) { mod_rotary_process(p, x, frames); return; }
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);
     if (c0 != c0) c0 = c1;
@@ -861,10 +921,13 @@ static int mod_player_fits_parts(const void *header, const uint8_t *body, uint32
     mod_blob_header h;
     if (bytes < sizeof h + sizeof(mod_player)) return 0;
     memcpy(&h, header, sizeof h);
-    if (h.magic != MOD_MAGIC || (h.version != MOD_VERSION && h.version != MOD_COMPACT_VERSION) ||
+    if (h.magic != MOD_MAGIC || (h.version != MOD_VERSION && h.version != MOD_COMPACT_VERSION && h.version != MOD_ENVELOPE_VERSION) ||
         h.bytes != bytes - sizeof h || h.bytes > room || h.state > room - h.bytes) return 0;
     uint32_t kind;
     memcpy(&kind, body, sizeof kind);
+    if (h.version == MOD_ENVELOPE_VERSION)
+        return kind == 3u && h.bytes == sizeof(mod_player) + sizeof(mod_envelope_filter) && h.state == 0u;
+    if (kind == 3u) return 0;
     if (kind != 1u) return 1;
     uint32_t geometry[2];
     if (h.bytes < sizeof(mod_player) + sizeof(mod_phaser)) return 0;
