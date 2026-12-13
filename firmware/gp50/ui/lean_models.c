@@ -86,7 +86,7 @@ unsigned lean_cycles_pct(uint32_t c)
 
 void lean_slot_set(lean_slot *s, unsigned model)
 {
-    s->model = (uint8_t)model;
+    s->model = (lean_model_id)model;
     s->on = 1;
     for (unsigned k = 0; k < LEAN_KNOBS; k++)
         s->knob[k] = model < lean_model_count ? lean_model_table[model].knob_default[k] : 0u;
@@ -101,10 +101,13 @@ unsigned lean_throw_of(unsigned model)                   /* a member row's throw
 const lean_switch *lean_switch_of(unsigned model)
 {
     unsigned t = lean_throw_of(model);
-    for (unsigned i = 0; i < lean_switch_count; i++)
-        if (lean_switch_table[i].model == model ||
-            (t != 0xFFu && memchr(lean_switch_table[i].member, model, lean_switch_table[i].throws)))
-            return &lean_switch_table[i];
+    for (unsigned i = 0; i < lean_switch_count; i++) {
+        const lean_switch *sw = &lean_switch_table[i];
+        if (sw->model == model) return sw;
+        if (t != 0xFFu)
+            for (unsigned j = 0; j < sw->throws; j++)
+                if (sw->member[j] == model) return sw;
+    }
     return 0;
 }
 
