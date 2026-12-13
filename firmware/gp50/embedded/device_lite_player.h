@@ -329,7 +329,7 @@ struct LitePlayer {
     std::array<float, maxCurvePoints> levelCurve_{};
     int levelPoints_ = 0;
     float levelLowDb_ = 0.f, levelSpanDb_ = 1.f, levelPower_ = 0.f, levelGain_ = 1.f;
-    bool loaded_ = false, knobsMoved_ = false;
+    bool loaded_ = false, knobsMoved_ = false, envelopeInactive_ = false;
     // A sized player's tables take `arenaBytes_` of the `arenaCapacity_` bytes after it.
     uint32_t arenaBytes_ = 0, arenaCapacity_ = 0;
     template <class T, size_t N>
@@ -556,10 +556,13 @@ void LitePlayer<Real, limits>::Layer::process(
         if (still) {
             const float spike = overshootBeta * std::max(0.f, 1.f + mix[3][3]), bias = rest + (biasEnv ? mix[4][3] : 0.f);
             const float hard = shape * std::max(.25f, 1.f + mix[2][3]), b = 1.f + hard * restAbs, restTerm = rest / b;
-            const auto play = [&](auto movingBias) {
+            const bool driveMoves = mix[0][0] != 0.f || mix[0][1] != 0.f || mix[0][2] != 0.f;
+            const auto play = [&](auto movingBias, auto movingDrive) {
                 for (int frame = 0; frame < frames; ++frame) {
                     const auto at = static_cast<size_t>(frame);
-                    const float c = mix[0][3] + mix[0][0] * signals[0][at] + mix[0][1] * signals[1][at] + mix[0][2] * signals[2][at];
+                    float c = mix[0][3];
+                    if constexpr (decltype(movingDrive)::value)
+                        c = c + mix[0][0] * signals[0][at] + mix[0][1] * signals[1][at] + mix[0][2] * signals[2][at];
                     const float driven = samples[frame] * drive * std::max(.25f, 1.f + c);
                     const float spiked = driven + spike * (driven - last);
                     last = driven;
@@ -571,9 +574,11 @@ void LitePlayer<Real, limits>::Layer::process(
                 }
             };
             if (biasEnv && (mix[4][0] != 0.f || mix[4][1] != 0.f || mix[4][2] != 0.f))
-                play(std::true_type{});
+                play(std::true_type{}, std::true_type{});
+            else if (driveMoves)
+                play(std::false_type{}, std::true_type{});
             else
-                play(std::false_type{});
+                play(std::false_type{}, std::false_type{});
             previous = last, lowState = low;
             return;
         }
@@ -654,6 +659,16 @@ void LitePlayer<Real, limits>::setKnob(int index, float position) noexcept {
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::reset() noexcept {
     control_.reset();
+    if constexpr (device) {
+        envelopeInactive_ = true;
+        for (const auto& layer : layers_) {
+            if (!layer.clip)
+                continue;
+            envelopeInactive_ &= !layer.sag && !layer.memory && !layer.edge && layer.textureAmount <= 1e-3f;
+            for (const auto& mix : layer.folded)
+                envelopeInactive_ &= mix[0] == 0.f && mix[1] == 0.f && mix[2] == 0.f;
+        }
+    }
     bandLimit_.reset();
     skipHistory_.fill(0.f);
     levelPower_ = 0.f;
@@ -701,7 +716,9 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
         std::array<float, chunk> input;
         std::copy_n(block, n, input.begin());
         Signals signals;
-        control_.process(block, n, signals);
+        if (!device || !envelopeInactive_ || history)
+            control_.process(block, n, signals);
+
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
                 for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
