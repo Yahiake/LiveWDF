@@ -222,6 +222,9 @@ static int blob_check(rig_slot *s, unsigned arena)
 }
 
 /* a rig frame; 1 when it was one */
+#ifndef GP5_HOST
+__attribute__((noinline, optimize("Os")))
+#endif
 static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
 {
     unsigned slot = n > 4u ? p[4] : LEAN_SLOTS;
