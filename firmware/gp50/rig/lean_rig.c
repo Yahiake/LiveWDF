@@ -28,7 +28,11 @@ float lite_expf(float x);               /* the maths' copy in code RAM (build.py
 #define LEAN_STATUS_RAM
 #endif
 #define RIG_LITE_ARENA LEAN_RAM_ARENA
+#if __has_include("../opengp5/nds32/lean_pack_limits.h")
+#include "../opengp5/nds32/lean_pack_limits.h"
+#else
 #define RIG_DELAY_EXTRA LEAN_DELAY_EXTRA
+#endif
 #define RIG_ARENA(a) (rig_lite_arena + (a) * RIG_LITE_ARENA)
 #define RIG_ROOM(a) ((a) == LEAN_LITE_SLOTS - 1u ? RIG_LITE_ARENA + RIG_DELAY_EXTRA : RIG_LITE_ARENA)
 
@@ -208,7 +212,7 @@ static int blob_check(rig_slot *s, unsigned arena)
         return 1;
     }
     if (s->engine == LEAN_ENGINE_MOD) {
-        if (arena == 0xFFu || !mod_player_fits(s->header, s->bytes, RIG_ROOM(arena))) return 0;
+        if (arena == 0xFFu || !mod_player_fits_parts(s->header, RIG_ARENA(arena), s->bytes, RIG_ROOM(arena))) return 0;
         s->mod = (mod_player *)(void *)RIG_ARENA(arena);
         mod_player_reset(s->mod);
         return 1;
@@ -218,6 +222,9 @@ static int blob_check(rig_slot *s, unsigned arena)
 }
 
 /* a rig frame; 1 when it was one */
+#ifndef GP5_HOST
+__attribute__((noinline, optimize("Os")))
+#endif
 static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
 {
     unsigned slot = n > 4u ? p[4] : LEAN_SLOTS;

@@ -32,6 +32,8 @@
 
 #define MOD_MAGIC 0x444F4D4Cu /* "LMOD" */
 #define MOD_VERSION 2u
+#define MOD_COMPACT_VERSION 3u
+#define MOD_ENVELOPE_VERSION 4u
 #define MOD_BLOCK 64
 #define MOD_KNOBS 8
 #define MOD_SIGNALS 16
@@ -50,13 +52,29 @@
 #define MOD_NL 33
 #define MOD_STAGES 4
 #define MOD_TABLE 256
+#define MOD_PHASER_COMPACT 0x100u
+#define MOD_PHASER_POINTS 64
+#define MOD_THUMP_STRIDE 32
 #define MOD_RING 256 /* Leslie.h's 4 ms line at 44.1 kHz */
 #define MOD_LAW 17
 #define MOD_KNOTS 10
 #define MOD_GAINS 33
 #define MOD_SENSE 4
+#define MOD_RECTIFIER_POINTS 129
+#define MOD_RECTIFIER_TABLE 0x80u
+#define MOD_BLOCK_VCA 0x40u
 
 enum { MOD_BIQUAD, MOD_CLIP, MOD_GAIN, MOD_KNOB, MOD_COMPANDER, MOD_CONTROL, MOD_DYNAMICS };
+
+/* Feedback envelope and soft gain cell at block rate, with real poles for the fixed output response. */
+typedef struct {
+    float attack, release, threshold, ratio, knee, drive, drive_change;
+    float feed, pole[4], residue[4];
+    float level, gain, saturation, z[4];
+} mod_block_vca;
+
+#define MOD_BLOCK_VCA_WORDS (sizeof(mod_block_vca) / sizeof(float))
+#define MOD_BLOCK_VCA_LAYER (MOD_DYNAMICS | MOD_BLOCK_VCA << 8 | MOD_BLOCK_VCA_WORDS << 16)
 
 /* A compressor's or gate's gain element driven by its desktop Lite's sidechain (DynamicsLight::process at 44.1 kHz): the
  * sense volts are the layer's input (feed-forward) or output (feedback) through the sense sections, the control volts of
@@ -86,7 +104,7 @@ typedef struct {
     /* history > 0 (a chorus or flanger: a short line on a fast clock): the input is kept per host sample instead of per
      * edge and read cells x t samples back (mod_history_read); the chip's own aliasing and images, above the circuit's
      * filters at these clocks, are not played */
-    uint32_t history, edges, back;
+    uint32_t history, edges, decimation; /* long history uses one cell per `decimation` host samples */
 } mod_chip;
 
 typedef struct {
@@ -111,8 +129,17 @@ typedef struct {
     float nyquist[MOD_STAGES], sig_k[MOD_STAGES], sig_q[MOD_STAGES], out_curve[MOD_CURVE];
     float in[8], out[8], thump[3][8];                  /* SVF g1 g2 g3 n0 n1 n2, state s1 s2 */
     float s[MOD_STAGES + 1], m[MOD_STAGES + 1];
-    float table[MOD_STAGES][MOD_TABLE];
+    float table[];
 } mod_phaser;
+
+/* An input-envelope filter with a rail-limited input stage and two optically swept integrators.
+ * Panel order is Gain, Peak, Range, Mode, Filter On, Drive. Detector laws and cell values live in the model. */
+typedef struct {
+    float gain[MOD_LAW], damping[MOD_LAW], range[2], dark, span, cell[2];
+    float detector[2][7], drive_offset[2], drive_direction[2], led_limit;
+    float input_cut, audio_limit, output_gain;
+    float dc, rect, smooth, light, band, low;
+} mod_envelope_filter;
 
 typedef struct {                                     /* Leslie.h, horn then drum; knobs Speed, Drive, Mix */
     float crossover, slow[2], fast[2], rise[2], fall[2], delay[2], depth[2];   /* speeds in cycles a sample, delays in samples */
@@ -203,6 +230,7 @@ GP5_CODE_RAM static void mod_sects(float *q, float *r, const float *gain, const 
 
 static inline int16_t *mod_cells(mod_player *p) { return (int16_t *)(void *)((uint8_t *)p + sizeof *p + 4u * p->words); }
 static inline mod_phaser *mod_phaser_of(mod_player *p) { return (mod_phaser *)(void *)((uint8_t *)p + sizeof *p); }
+static inline mod_envelope_filter *mod_envelope_of(mod_player *p) { return (mod_envelope_filter *)(void *)(p + 1); }
 static inline mod_rotary *mod_rotary_of(mod_player *p) { return (mod_rotary *)(void *)((uint8_t *)p + sizeof *p); }
 
 static void mod_player_reset(mod_player *p)
@@ -214,12 +242,15 @@ static void mod_player_reset(mod_player *p)
             w += 5;
             for (uint32_t l = 0; l < layers; l++) {
                 uint32_t kind = w[0] & 0xFFu, n = w[0] >> 16, states = kind == MOD_BIQUAD ? 2u : kind == MOD_COMPANDER ? 4u
-                                : kind == MOD_DYNAMICS ? 2u * MOD_SENSE + 8u : 0u;
+                                : w[0] == MOD_BLOCK_VCA_LAYER ? 7u : kind == MOD_DYNAMICS ? 2u * MOD_SENSE + 8u : 0u;
                 memset(w + 1 + n - states, 0, 4u * states);
                 w += 1 + n;
             }
         }
-    else if (p->kind == 2) {
+    else if (p->kind == 3) {
+        mod_envelope_filter *e = mod_envelope_of(p);
+        e->dc = e->rect = e->smooth = e->light = e->band = e->low = 0.0f;
+    } else if (p->kind == 2) {
         mod_rotary *r = mod_rotary_of(p);
         memset(r->low, 0, sizeof r->low), memset(r->phase, 0, sizeof r->phase), memset(r->ring, 0, sizeof r->ring);
         r->speed[0] = r->slow[0], r->speed[1] = r->slow[1], r->at = 0;
@@ -231,8 +262,8 @@ static void mod_player_reset(mod_player *p)
     }
     for (uint32_t c = 0; c < p->chips; c++) {
         mod_chip *h = &p->chip[c];
-        h->phase = h->x1 = h->held = h->c1 = h->c2 = h->out1 = 0.0f, h->write = h->edges = 0, h->back = h->history ? h->history - 1u : 0;
-        memset(mod_cells(p) + h->ring, 0, h->history ? 4u * h->history : 2u * h->cells);
+        h->phase = h->x1 = h->held = h->c1 = h->c2 = h->out1 = 0.0f, h->write = h->edges = 0;
+        memset(mod_cells(p) + h->ring, 0, h->history ? (h->decimation ? 2u : 4u) * h->history : 2u * h->cells);
     }
     p->lfo.control = NAN;                              /* the phase stays where the blob put it: Full's at its start */
 }
@@ -285,36 +316,62 @@ GP5_FAST static float mod_lfo_step(mod_lfo *o, const float *knob, int n)
  * there, a sample late as Full's; t is the clock when the sample was half-way through the line. */
 GP5_CODE_RAM static void mod_history_read(mod_player *p, mod_chip *h, float t0, float dt, int n, float *out)
 {
-    const int16_t *slot = mod_cells(p) + h->ring;        /* pairs: the input through the transfer, a spare */
-    uint32_t size = h->history;
+    const int16_t *slot = mod_cells(p) + h->ring;
+    uint32_t size = h->history, stride = h->decimation ? 1u : 2u;
     float last = h->out1, g = h->retained * h->unit, most = (float)(size - 2u);
-    float cells = (float)h->cells / (1.0f + 0.5f * (float)h->cells * dt);   /* the clock half the line back: dt holds */
+    float position = (float)(h->write + size), advance = 1.0f;
+    float cells = (float)h->cells;
+    if (h->decimation) {
+        /* Each entry is centred in its averaging window. Limit the midpoint correction to a small clock move. */
+        advance = 1.0f / (float)h->decimation;
+        position += ((float)h->edges - 0.5f * (float)(h->decimation - 1u)) * advance;
+        float shift = 0.5f * cells * dt;
+        shift = shift < -0.15f ? -0.15f : shift > 0.15f ? 0.15f : shift;
+        cells *= advance / (1.0f + shift);
+    } else
+        cells /= 1.0f + 0.5f * cells * dt;
     float d0 = cells * (t0 + dt), d1 = cells * (t0 + dt * (float)n);       /* the delay is linear over the call */
     d0 = d0 < most ? d0 : most, d1 = d1 < most ? d1 : most;
-    float r = (float)(h->write + size) - d0, step = n > 1 ? 1.0f - (d1 - d0) / (float)(n - 1) : 1.0f;
+    float r = position - d0, step = n > 1 ? advance - (d1 - d0) / (float)(n - 1) : advance;
     for (int i = 0; i < n; i++, r += step) {
         out[i] = last;
         uint32_t j = (uint32_t)r, k;
         float f = r - (float)j;
         j = j >= size ? j - size : j, k = j + 1u == size ? 0u : j + 1u;
-        last = g * ((float)slot[2u * j] + ((float)slot[2u * k] - (float)slot[2u * j]) * f);
+        last = g * ((float)slot[stride * j] + ((float)slot[stride * k] - (float)slot[stride * j]) * f);
     }
     h->out1 = last;
+}
+
+MOD_INLINE int16_t mod_history_cell(const mod_chip *h, float x)
+{
+    float u = (x - h->nl_lo) * h->nl_step;
+    int k = (int)u;
+    k = k < 0 ? 0 : k > MOD_NL - 2 ? MOD_NL - 2 : k;
+    float f = u - (float)k;
+    int32_t c = (int32_t)(h->nl[k] + (h->nl[k + 1] - h->nl[k]) * (f < 0.0f ? 0.0f : f));
+    return (int16_t)(c < -32767 ? -32767 : c > 32767 ? 32767 : c);
 }
 
 GP5_CODE_RAM static void mod_history_write(mod_chip *h, int16_t *slot, int n, const float *in)
 {
     uint32_t size = h->history, at = h->write;
-    const float *nl = h->nl, lo = h->nl_lo, step = h->nl_step;
-    for (int i = 0; i < n; i++) {
-        float u = (in[i] - lo) * step;
-        int k = (int)u;                                   /* the clamps in integers: no compare of floats */
-        k = k < 0 ? 0 : k > MOD_NL - 2 ? MOD_NL - 2 : k;
-        float f = u - (float)k;
-        int32_t c = (int32_t)(nl[k] + (nl[k + 1] - nl[k]) * (f < 0.0f ? 0.0f : f));
-        slot[2u * at] = (int16_t)(c < -32767 ? -32767 : c > 32767 ? 32767 : c);
-        if (++at == size) at = 0;
-    }
+    if (h->decimation) {
+        uint32_t phase = h->edges, decimation = h->decimation;
+        float sum = h->x1, scale = 1.0f / (float)decimation;
+        for (int i = 0; i < n; i++) {
+            sum += in[i];
+            if (++phase != decimation) continue;
+            slot[at] = mod_history_cell(h, sum * scale);
+            if (++at == size) at = 0;
+            sum = 0.0f, phase = 0;
+        }
+        h->x1 = sum, h->edges = phase;
+    } else
+        for (int i = 0; i < n; i++) {
+            slot[2u * at] = mod_history_cell(h, in[i]);
+            if (++at == size) at = 0;
+        }
     h->write = at;
 }
 
@@ -372,14 +429,18 @@ MOD_HOT static inline float mod_law(const mod_player *p, float knob, const float
     return knob < (float)MOD_KNOBS ? mod_lerp(y, MOD_LAW, p->knob[(int)knob]) : y[0];
 }
 
-/* The sense filters run every sample, the rectifier, level and control map on the first of every MOD_DECIMATE (the
- * attack and release mixes taken to that power): the level follows over milliseconds, so one rectified sense sample in
- * eight has its average. The gain cell glides to each new control over the samples until the next. */
-#define MOD_DECIMATE 8
-static inline float mod_mix8(float mix) { float k = 1.0f - mix; k *= k, k *= k, k *= k; return 1.0f - k; }
+/* The sense filters run at audio rate. The rectifier and gain cell update every eight samples, or every sixteen
+ * for an optical cell, with attack and release powers matching the interval. */
+static inline float mod_detector_mix(float mix, int stride)
+{
+    float k = 1.0f - mix;
+    k *= k, k *= k, k *= k;
+    if (stride == 16) k *= k;
+    return 1.0f - k;
+}
 
 /* the gain cell at the control volts (photocells: lit by them, `lit` set when they move on) and its drive */
-MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int lit, float *drive)
+MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int stride, float *drive)
 {
     float key = control;
     if (d->cells > 0.0f) {
@@ -387,7 +448,7 @@ MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int lit, fl
         for (int j = 0; j < (int)d->cells; j++) {
             const float *c = d->cell[j];
             float light = control * c[4], target = c[2] + c[3] * (light >= 1.0f ? 1.0f : light <= 1e-9f ? 0.0f : mod_exp2(c[5] * mod_log2(light)));
-            if (lit) d->lit[j] += mod_mix8(target > d->lit[j] ? c[0] : c[1]) * (target - d->lit[j]);
+            if (stride) d->lit[j] += mod_detector_mix(target > d->lit[j] ? c[0] : c[1], stride) * (target - d->lit[j]);
             total += d->lit[j];
         }
         key = mod_log2(total);
@@ -400,15 +461,30 @@ MOD_HOT static inline float mod_cell(mod_dynamics *d, float control, int lit, fl
     return mod_exp2(d->gains[k] + (d->gains[k + 1] - d->gains[k]) * f);
 }
 
-GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback, const float *x0, float *v, int n)
+MOD_INLINE float mod_rectify(const mod_dynamics *d, float a, const float *table)
 {
-    float attack = mod_mix8(mod_law(p, d->knob[0], d->attack)), release = mod_mix8(mod_law(p, d->knob[1], d->release));
+    if (table) return mod_lerp(table, MOD_RECTIFIER_POINTS, a / (a + 0.25f));
+    float a2 = a * a;
+    float c = d->clip * (a < 0.25f ? a * (1.0f + a2 * (-0.3333333f + a2 * 0.1333333f)) : 1.0f - 2.0f / (mod_exp2(2.885390f * a) + 1.0f));
+    float over = (sqrtf(c * c + 1e-8f) - d->diode) * d->sharpness;
+    float soft = over > 30.0f ? over : over < -4.0f ? mod_exp2(1.442695f * over)
+               : 0.6931472f * mod_log2(1.0f + mod_exp2(1.442695f * over));
+    return soft / d->sharpness;
+}
+
+GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback,
+                                                    const float *rectifier, const float *x0, float *v, int n)
+{
+    int stride = rectifier && d->cells > 0.0f ? 16 : 8;
+    float attack = mod_detector_mix(mod_law(p, d->knob[0], d->attack), stride);
+    float release = mod_detector_mix(mod_law(p, d->knob[1], d->release), stride);
+    float inverse_stride = stride == 16 ? 0.0625f : 0.125f;
     float gain = mod_law(p, d->knob[2], d->gain), rest = mod_law(p, d->knob[3], d->quiescent), peak[6];
     float sense = d->sense_knob < (float)MOD_KNOBS ? mod_lerp(d->sense_curve, MOD_CURVE, p->knob[(int)d->sense_knob]) : 1.0f;
     float at = d->knob[4] < (float)MOD_KNOBS ? p->knob[(int)d->knob[4]] * (MOD_LAW - 1) : 0.0f;
     int r = (int)at < MOD_LAW - 2 ? (int)at : MOD_LAW - 2;
     for (int c = 0; c < 6; c++) peak[c] = d->peak[r][c] + (d->peak[r + 1][c] - d->peak[r][c]) * (at - (float)r);
-    float level = d->level, control = d->control, clip = d->clip, inv = 1.0f / clip, sharp = d->sharpness;
+    float level = d->level, control = d->control, inv = 1.0f / d->clip;
     float drive, cell = mod_cell(d, control, 0, &drive), dcell = 0.0f, ddrive = 0.0f;
     for (int i = 0; i < n; i++, cell += dcell, drive += ddrive) {
         float x = x0[i], dx = x * drive, y = x * cell / sqrtf(1.0f + dx * dx);
@@ -416,20 +492,43 @@ GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dyn
         for (int j = 0; j < sections; j++) t = mod_svf(d->sense[j], d->s + 4 + 2 * j, t);
         t = gain * mod_svf(peak, d->s + 2, mod_svf(d->hp, d->s, sense * t));
         v[i] = y;
-        if (i % MOD_DECIMATE) continue;
-        float a = inv * (t < 0.0f ? -t : t), a2 = a * a;  /* |clip tanh(t / clip)|, its series below a quarter */
-        float c = clip * (a < 0.25f ? a * (1.0f + a2 * (-0.3333333f + a2 * 0.1333333f)) : 1.0f - 2.0f / (mod_exp2(2.885390f * a) + 1.0f));
-        float over = (sqrtf(c * c + 1e-8f) - d->diode) * sharp;
-        float soft = over > 30.0f ? over : over < -4.0f ? mod_exp2(1.442695f * over)   /* log1p(e^o) ~ e^o: 1 % of a tiny level */
-                   : 0.6931472f * mod_log2(1.0f + mod_exp2(1.442695f * over)), rect = soft / sharp;
+        if (i & (stride - 1)) continue;
+        float rect = mod_rectify(d, inv * fabsf(t), rectifier);
         level += (rect > level ? attack : release) * (rect - level);
         int j = 0;                                      /* base: the map's volts at each knot above the rest */
         while (j < MOD_KNOTS - 1 && level >= d->knots[j + 1]) j++;
         control = rest + d->base[j] + d->slopes[j] * (level - d->knots[j]);
-        float to_drive, to = mod_cell(d, control, 1, &to_drive);
-        dcell = (to - cell) / MOD_DECIMATE, ddrive = (to_drive - drive) / MOD_DECIMATE;
+        float to_drive, to = mod_cell(d, control, stride, &to_drive);
+        dcell = (to - cell) * inverse_stride, ddrive = (to_drive - drive) * inverse_stride;
     }
     d->level = level, d->control = control;
+}
+
+GP5_CODE_RAM static void mod_block_vca_run(mod_block_vca *restrict d, const float *x, float *out, int n, float makeup)
+{
+    float level = d->level, gain = d->gain, drive = d->saturation;
+    if (!gain) gain = 1.0f, drive = d->drive;
+    float over = level > d->threshold ? level - d->threshold : 0.0f;
+    float target = 1.0f / (1.0f + d->ratio * over * (1.0f + d->knee * over));
+    float saturation = d->drive * (1.0f + d->drive_change * (1.0f - target));
+    float inverse = 1.0f / (float)n, step = (target - gain) * inverse, grow = (saturation - drive) * inverse;
+    float z0 = d->z[0], z1 = d->z[1], z2 = d->z[2], z3 = d->z[3], sum = 0.0f;
+    for (int i = 0; i < n; i++) {
+        float sample = x[i], t = drive * sample;
+        float u = gain * sample / sqrtf(1.0f + t * t);
+        out[i] = makeup * (d->feed * u + (z0 + z1) + (z2 + z3));
+        z0 = d->pole[0] * z0 + d->residue[0] * u;
+        z1 = d->pole[1] * z1 + d->residue[1] * u;
+        z2 = d->pole[2] * z2 + d->residue[2] * u;
+        z3 = d->pole[3] * z3 + d->residue[3] * u;
+        sum += fabsf(u);
+        gain += step;
+        drive += grow;
+    }
+    float diff = sum * inverse - level;
+    d->level = level + (diff > 0.0f ? d->attack : d->release) * diff;
+    d->gain = target, d->saturation = saturation;
+    d->z[0] = z0, d->z[1] = z1, d->z[2] = z2, d->z[3] = z3;
 }
 
 /* each layer reads x and writes v: the first of a step reads its input where it is, the rest v in place */
@@ -462,17 +561,34 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, f
     case MOD_COMPANDER: {                               /* detector SVF, gain, attack mix, k, e0, gamma, feedback; states */
         float s[2] = { q[11], q[12] }, level = q[13], z = q[14], c[6] = { q[0], q[1], q[2], q[3], q[4], q[5] };
         float g = q[6], mix = q[7], k = q[8], e0 = q[9], gamma = q[10];
-        for (int i = 0; i < n; i++) {
-            float d = g * mod_svf(c, s, aux ? z : x[i]);
-            level += mix * ((d < 0.0f ? -d : d) - level);
-            z = v[i] = x[i] * k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
-        }
+        if (aux & 2u) {
+            mod_sect detector = mod_sect_of(c, g);
+            float gain = 0.0f;
+            for (int i = 0; i < n; i++) {
+                float d = mod_sect_step(&detector, s, s + 1, aux & 1u ? z : x[i]);
+                level += mix * ((d < 0.0f ? -d : d) - level);
+                if (!(i & 3)) gain = k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
+                z = v[i] = x[i] * gain;
+            }
+        } else
+            for (int i = 0; i < n; i++) {
+                float d = g * mod_svf(c, s, aux ? z : x[i]);
+                level += mix * ((d < 0.0f ? -d : d) - level);
+                z = v[i] = x[i] * k * mod_exp2(gamma * mod_log2((level > 0.0f ? level : 0.0f) + e0));
+            }
         q[11] = s[0], q[12] = s[1], q[13] = level, q[14] = z;
         break;
     }
-    case MOD_DYNAMICS:
-        mod_dynamics_run(p, (mod_dynamics *)(void *)q, (int)(aux >> 1), aux & 1u, x, v, n);
+    case MOD_DYNAMICS: {
+        if (w[0] == MOD_BLOCK_VCA_LAYER) {
+            mod_block_vca_run((mod_block_vca *)(void *)q, x, v, n, 1.0f);
+            break;
+        }
+        const float *rectifier = aux & MOD_RECTIFIER_TABLE ? q : 0;
+        mod_dynamics *d = (mod_dynamics *)(void *)(q + (rectifier ? MOD_RECTIFIER_POINTS : 0));
+        mod_dynamics_run(p, d, (int)((aux & ~MOD_RECTIFIER_TABLE) >> 1), aux & 1u, rectifier, x, v, n);
         break;
+    }
     }
 }
 
@@ -505,6 +621,16 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], const fl
         if (!layers) mod_mix(v, x, 0.0f, 1.0f, n);
         for (uint32_t l = 0; l < layers; l++, x = v) {
             uint32_t *u = w + 1 + (w[0] >> 16);
+            if ((w[0] & 0xFFu) == MOD_KNOB && l + 1 < layers && (u[0] & 0xFFu) == MOD_KNOB) {
+                float g = 1.0f;
+                do {
+                    g *= mod_lerp((const float *)(const void *)(w + 1), MOD_CURVE, p->knob[(w[0] >> 8) & 0xFFu]);
+                    w += 1 + (w[0] >> 16);
+                } while (++l < layers && (w[0] & 0xFFu) == MOD_KNOB);
+                --l;
+                for (int i = 0; i < n; i++) v[i] = g * x[i];
+                continue;
+            }
             if ((w[0] & 0xFFu) != MOD_BIQUAD) {
                 mod_layer(p, w, x, v, n, c0, dc), w = u;
                 continue;
@@ -522,14 +648,14 @@ MOD_SMALL static void mod_steps(mod_player *p, float (*sig)[MOD_BLOCK], const fl
 /* ModulationLite::process over n samples, the clock volts c0 + dc (i + 1). A stage's all-pass at coefficient a with
  * its Nyquist term ny (1 - a): d = b0 = p + r a, fb = b1 - a b0 = r (1 - a^2), p = (1 + ny) / 2, r = (1 - ny) / 2.
  * The stages' coefficients are looked up at a group's first sample and held over the group, with the loop's gain:
- * groups of two where a stage's signal term (a JFET's) is strong, as Full's every second sample, else of MOD_GROUP,
+ * two samples where signal dependence is strong and eight otherwise; compact linear and lamp stages use 32 samples,
  * the lamp's light stepped over the group at once. */
 #define MOD_GROUP 8
-MOD_INLINE void mod_stage_z(const float *kj, const float *tab, float c, float m, float *z)
+MOD_INLINE void mod_stage_z(const float *kj, const float *tab, int last, float c, float m, float *z)
 {
     float q = c + m * (kj[0] + kj[1] * m);
-    q = q < 0.0f ? 0.0f : q > (float)(MOD_TABLE - 1) ? (float)(MOD_TABLE - 1) : q;
-    int at = (int)q < MOD_TABLE - 2 ? (int)q : MOD_TABLE - 2;
+    q = q < 0.0f ? 0.0f : q > (float)last ? (float)last : q;
+    int at = (int)q < last ? (int)q : last - 1;
     float t = tab[at] + (tab[at + 1] - tab[at]) * (q - (float)at);
     z[0] = kj[2] + kj[3] * t, z[1] = kj[3] * (1.0f - t * t), z[2] = t;
 }
@@ -545,48 +671,83 @@ MOD_HOT static float mod_lamp(mod_phaser *f, float control, int steps, float spa
 
 GP5_CODE_RAM MOD_SMALL static void mod_phaser_run(mod_phaser *f, float *x, int n, float c0, float dc, int color, float out_gain)
 {
-    float span = (MOD_TABLE - 1) / (f->hi - f->lo), g = f->g[color], in_gain = f->in_gain[color], dry_gain = f->dry[color];
+    int compact = (f->stages & MOD_PHASER_COMPACT) != 0;
+    int points = compact ? MOD_PHASER_POINTS : MOD_TABLE;
+    float inverse = 1.0f / (f->hi - f->lo), span = (float)(points - 1) * inverse;
+    float g = f->g[color], in_gain = f->in_gain[color], dry_gain = f->dry[color];
     float thump_gain = f->thump_gain[color], z[MOD_STAGES + 1][3], k[MOD_STAGES][4];   /* a stage's d, fb, a */
-    uint32_t stages = f->stages, tap = f->tap, lamp = f->attack > 0.0f || f->release > 0.0f;
-    int group = MOD_GROUP;
+    uint32_t stages = f->stages & (MOD_PHASER_COMPACT - 1u), tap = g != 0.0f ? f->tap : 0u, lamp = f->attack > 0.0f || f->release > 0.0f;
+    int group = MOD_GROUP, follows = 0;
     for (uint32_t j = 0; j < stages; j++) {
-        k[j][0] = f->sig_k[j] * (MOD_TABLE - 1), k[j][1] = f->sig_q[j] * (MOD_TABLE - 1),
+        k[j][0] = f->sig_k[j] * (float)(points - 1), k[j][1] = f->sig_q[j] * (float)(points - 1),
         k[j][2] = 0.5f + 0.5f * f->nyquist[j], k[j][3] = 0.5f - 0.5f * f->nyquist[j];
-        if (f->sig_k[j] * f->sig_k[j] + f->sig_q[j] * f->sig_q[j] > 0.25f) group = 2;
+        float signal = f->sig_k[j] * f->sig_k[j] + f->sig_q[j] * f->sig_q[j];
+        follows |= signal > 0.0f;
+        if (signal > 0.25f) group = 2;
     }
+    if (compact && (!follows || lamp)) group *= 4;
     mod_sect in = mod_sect_of(f->in, in_gain), out = mod_sect_of(f->out, out_gain);
     float is1 = f->in[6], is2 = f->in[7], os1 = f->out[6], os2 = f->out[7];
+    float thump[MOD_BLOCK];
+    if (thump_gain != 0.0f) {
+        mod_sect a = mod_sect_of(f->thump[0], 1.0f), b = mod_sect_of(f->thump[1], 1.0f),
+                 c = mod_sect_of(f->thump[2], 1.0f);
+        int stride = compact ? MOD_THUMP_STRIDE : 1;
+        float phase = (c0 + dc - (f->lo + f->hi) * 0.5f) * inverse, previous = f->m[0];
+        float dc_thump = dc * inverse * (float)stride;
+        for (int at = 0; at < n; at += stride, phase += dc_thump) {
+            float value = thump_gain * (mod_sect_step(&a, f->thump[0] + 6, f->thump[0] + 7, phase)
+                                      + mod_sect_step(&b, f->thump[1] + 6, f->thump[1] + 7, phase)
+                                      + mod_sect_step(&c, f->thump[2] + 6, f->thump[2] + 7, phase * phase));
+            if (compact) {
+                int end = at + stride < n ? at + stride : n;
+                float delta = (value - previous) * (1.0f / MOD_THUMP_STRIDE);
+                for (int j = at; j < end; j++) thump[j] = previous += delta;
+            } else thump[at] = value;
+            previous = value;
+        }
+        f->m[0] = previous;
+    } else memset(thump, 0, (size_t)n * sizeof *thump);
+    float state[MOD_STAGES + 1];
+    memcpy(state, f->s, sizeof state);
+    for (uint32_t j = stages + 1; j <= MOD_STAGES; j++) {
+        z[j][0] = 1.0f, z[j][1] = z[j][2] = state[j] = 0.0f;
+    }
     z[0][0] = f->hp[0], z[0][1] = f->hp[1], z[0][2] = -f->hp[2];
     for (int i0 = 0; i0 < n; i0 += group) {
         int end = n - i0 < group ? n : i0 + group;
         float c = c0 + dc * (float)(i0 + 1), gain = z[0][0];
         c = lamp ? mod_lamp(f, c, end - i0, span) : (c - f->lo) * span;
         for (uint32_t j = 1; j <= stages; j++) {
-            mod_stage_z(k[j - 1], f->table[j - 1], c, f->m[j], z[j]);
+            mod_stage_z(k[j - 1], f->table + (j - 1u) * (unsigned)points, points - 1, c, f->m[j], z[j]);
             if (j <= tap) gain *= z[j][0];
         }
         float loop = g / (1.0f - g * gain);
         for (int i = i0; i < end; i++) {
-            float held = f->s[0];
-            for (uint32_t j = 1; j <= tap; j++) held = z[j][0] * held + f->s[j];
-            float u = mod_sect_step(&in, &is1, &is2, x[i]);
-            float v = u + loop * (gain * u + held), dry = z[0][0] * v + f->s[0];
-            f->s[0] = z[0][1] * v - z[0][2] * f->s[0], f->m[0] = (v + dry) * 0.5f, v = dry;
-            for (uint32_t j = 1; j <= stages; j++) {
-                float y = z[j][0] * v + f->s[j];
-                f->s[j] = z[j][1] * v - z[j][2] * f->s[j];
-                f->m[j] = (v + y) * 0.5f;
+            float v = mod_sect_step(&in, &is1, &is2, x[i]);
+            if (g != 0.0f) {
+                float held = state[0];
+                if (tap > 0) held = z[1][0] * held + state[1];
+                if (tap > 1) held = z[2][0] * held + state[2];
+                if (tap > 2) held = z[3][0] * held + state[3];
+                if (tap > 3) held = z[4][0] * held + state[4];
+                v += loop * (gain * v + held);
+            }
+            float dry = z[0][0] * v + state[0];
+            state[0] = z[0][1] * v - z[0][2] * state[0], v = dry;
+            int follow = follows && i + 1 == end;
+            #pragma GCC unroll 4
+            for (uint32_t j = 1; j <= MOD_STAGES; j++) {
+                float y = z[j][0] * v + state[j];
+                state[j] = z[j][1] * v - z[j][2] * state[j];
+                if (follow) f->m[j] = (v + y) * 0.5f;
                 v = y;
             }
-            v += dry_gain * dry;
-            if (thump_gain != 0.0f) {
-                float lfo = (c0 + dc * (float)(i + 1) - (f->lo + f->hi) * 0.5f) * span * (1.0f / (MOD_TABLE - 1));
-                v += thump_gain * (mod_svf(f->thump[0], f->thump[0] + 6, lfo) + mod_svf(f->thump[1], f->thump[1] + 6, lfo)
-                                   + mod_svf(f->thump[2], f->thump[2] + 6, lfo * lfo));
-            }
+            v += dry_gain * dry + thump[i];
             x[i] = mod_sect_step(&out, &os1, &os2, v);
         }
     }
+    memcpy(f->s, state, sizeof state);
     f->in[6] = is1, f->in[7] = is2, f->out[6] = os1, f->out[7] = os2;
 }
 
@@ -639,9 +800,61 @@ GP5_CODE_RAM MOD_SMALL static void mod_rotary_process(mod_player *p, float *x, i
     r->low[0] = low0, r->low[1] = low1, r->at = at;
 }
 
+MOD_INLINE float mod_envelope_bound(float x, float limit)
+{
+    return x < -limit ? -limit : x > limit ? limit : x;
+}
+
+GP5_CODE_RAM MOD_SMALL static void mod_envelope_run(mod_player *p, float *x, int n)
+{
+    enum { ENV_FILTER_STRIDE = 8 };
+    mod_envelope_filter *e = mod_envelope_of(p);
+    float gain = mod_lerp(e->gain, MOD_LAW, p->knob[0]);
+    float damp = mod_lerp(e->damping, MOD_LAW, p->knob[1]);
+    float range = e->range[p->knob[2] >= 0.5f];
+    int mode = p->knob[4] >= 0.5f ? (int)(2.0f * p->knob[3] + 0.5f) : 3;
+    int drive = p->knob[5] >= 0.5f;
+    const float *d = e->detector[drive];
+    float offset = e->drive_offset[drive], direction = e->drive_direction[drive];
+    float cut = e->input_cut * gain, rail = e->audio_limit;
+    float dc = e->dc, rect = e->rect, smooth = e->smooth, light = e->light, band = e->band, low = e->low;
+    for (int at = 0; at < n; at += ENV_FILTER_STRIDE) {
+        /* The two LDRs track the same LED. A trapezoidal update solves the filter's feedback at each sample. */
+        float g = range * (e->dark + e->span * light), b = damp + g;
+        float normalize = 1.0f / (1.0f + b * g);
+        int end = at + ENV_FILTER_STRIDE < n ? at + ENV_FILTER_STRIDE : n;
+        for (int i = at; i < end; i++) {
+            float input = x[i] - dc;
+            dc += cut * input;
+            input = mod_envelope_bound(-gain * input, rail);
+            float detected = input >= 0.0f ? d[0] * input : -d[1] * input;
+            detected -= d[2];
+            detected = detected < 0.0f ? 0.0f : detected > d[3] ? d[3] : detected;
+            rect += (detected > rect ? d[4] : d[5]) * (detected - rect);
+            smooth += d[6] * (rect - smooth);
+            float led = offset + direction * smooth;
+            led = led < 0.0f ? 0.0f : led > e->led_limit ? e->led_limit : led;
+            light += (led > light ? e->cell[0] : e->cell[1]) * (led - light);
+            float hp = mod_envelope_bound(normalize * ((2.0f - damp) * input + b * band - low), rail);
+            float bp = mod_envelope_bound(band - g * hp, rail);
+            float lp = mod_envelope_bound(low - g * bp, rail);
+            band += 2.0f * (bp - band), low += 2.0f * (lp - low);
+            x[i] = e->output_gain * (mode == 0 ? lp : mode == 1 ? bp : mode == 2 ? hp : input);
+        }
+    }
+    e->dc = dc, e->rect = rect, e->smooth = smooth, e->light = light, e->band = band, e->low = low;
+}
+
 GP5_FAST MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, float (*sig)[MOD_BLOCK], uint32_t skip)
 {
+    if (p->kind == 3) { mod_envelope_run(p, x, frames); return; }
     if (p->kind == 2) { mod_rotary_process(p, x, frames); return; }
+    uint32_t *w = (uint32_t *)(void *)(p + 1);
+    if (!skip && p->kind == 0 && p->words == 6u + MOD_BLOCK_VCA_WORDS && !p->chips &&
+        !w[0] && w[1] == p->output && w[2] >= MOD_CHIPS && !w[3] && w[4] == 1u && w[5] == MOD_BLOCK_VCA_LAYER) {
+        mod_block_vca_run((mod_block_vca *)(void *)(w + 6), x, x, frames, p->gain);
+        return;
+    }
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);
     if (c0 != c0) c0 = c1;
     p->lfo.control = c1;
@@ -751,12 +964,33 @@ static void mod_player_idle_trim(mod_player *dry_p, mod_player *wet_p, float (*s
     for (int i = 0; i < MOD_BLOCK; i++) *dry_dc += dry[i] / MOD_BLOCK, *wet_dc += wet[i] / MOD_BLOCK;
 }
 
-/* the body of a blob whose header is `header` and whose whole size is `bytes` plays from `room` bytes */
-static int mod_player_fits(const void *header, uint32_t bytes, uint32_t room)
+static int mod_player_fits_parts(const void *header, const uint8_t *body, uint32_t bytes, uint32_t room)
 {
     mod_blob_header h;
+    if (bytes < sizeof h + sizeof(mod_player)) return 0;
     memcpy(&h, header, sizeof h);
-    return h.magic == MOD_MAGIC && h.version == MOD_VERSION && bytes == sizeof h + h.bytes && h.bytes + h.state <= room;
+    if (h.magic != MOD_MAGIC || (h.version != MOD_VERSION && h.version != MOD_COMPACT_VERSION && h.version != MOD_ENVELOPE_VERSION) ||
+        h.bytes != bytes - sizeof h || h.bytes > room || h.state > room - h.bytes) return 0;
+    uint32_t kind;
+    memcpy(&kind, body, sizeof kind);
+    if (h.version == MOD_ENVELOPE_VERSION)
+        return kind == 3u && h.bytes == sizeof(mod_player) + sizeof(mod_envelope_filter) && h.state == 0u;
+    if (kind == 3u) return 0;
+    if (kind != 1u) return 1;
+    uint32_t geometry[2];
+    if (h.bytes < sizeof(mod_player) + sizeof(mod_phaser)) return 0;
+    memcpy(geometry, body + sizeof(mod_player), sizeof geometry);
+    int compact = (geometry[0] & MOD_PHASER_COMPACT) != 0;
+    uint32_t stages = geometry[0] & ~MOD_PHASER_COMPACT;
+    unsigned points = compact ? MOD_PHASER_POINTS : MOD_TABLE;
+    return (!compact || h.version == MOD_COMPACT_VERSION) && stages <= MOD_STAGES && geometry[1] <= stages &&
+           h.bytes == sizeof(mod_player) + sizeof(mod_phaser) + MOD_STAGES * points * sizeof(float);
+}
+
+static int mod_player_fits(const void *blob, uint32_t bytes, uint32_t room)
+{
+    return bytes >= sizeof(mod_blob_header)
+        && mod_player_fits_parts(blob, (const uint8_t *)blob + sizeof(mod_blob_header), bytes, room);
 }
 
 #endif
