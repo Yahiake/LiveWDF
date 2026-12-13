@@ -329,7 +329,7 @@ struct LitePlayer {
     std::array<float, maxCurvePoints> levelCurve_{};
     int levelPoints_ = 0;
     float levelLowDb_ = 0.f, levelSpanDb_ = 1.f, levelPower_ = 0.f, levelGain_ = 1.f;
-    bool loaded_ = false, knobsMoved_ = false, envelopeInactive_ = false;
+    bool loaded_ = false, knobsMoved_ = false;
     // A sized player's tables take `arenaBytes_` of the `arenaCapacity_` bytes after it.
     uint32_t arenaBytes_ = 0, arenaCapacity_ = 0;
     template <class T, size_t N>
@@ -654,16 +654,6 @@ void LitePlayer<Real, limits>::setKnob(int index, float position) noexcept {
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::reset() noexcept {
     control_.reset();
-    if constexpr (device) {
-        envelopeInactive_ = true;
-        for (const auto& layer : layers_) {
-            if (!layer.clip)
-                continue;
-            envelopeInactive_ &= !layer.sag && !layer.memory && !layer.edge && layer.textureAmount <= 1e-3f;
-            for (const auto& mix : layer.folded)
-                envelopeInactive_ &= mix[0] == 0.f && mix[1] == 0.f && mix[2] == 0.f;
-        }
-    }
     bandLimit_.reset();
     skipHistory_.fill(0.f);
     levelPower_ = 0.f;
@@ -711,11 +701,7 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
         std::array<float, chunk> input;
         std::copy_n(block, n, input.begin());
         Signals signals;
-        if (!device || !envelopeInactive_ || history)
-            control_.process(block, n, signals);
-        else
-            signals = {};
-
+        control_.process(block, n, signals);
         for (int layer = 0; layer < layerCount_; ++layer) {
             if (history != nullptr && layer == historyLayer)
                 for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
