@@ -450,7 +450,7 @@ MOD_INLINE float mod_rectify(const mod_dynamics *d, float a, const float *table)
 GP5_CODE_RAM MOD_SMALL static void mod_dynamics_run(const mod_player *p, mod_dynamics *d, int sections, uint32_t feedback,
                                                     const float *rectifier, const float *x0, float *v, int n)
 {
-    int stride = d->cells > 0.0f ? 16 : 8;
+    int stride = rectifier && d->cells > 0.0f ? 16 : 8;
     float attack = mod_detector_mix(mod_law(p, d->knob[0], d->attack), stride);
     float release = mod_detector_mix(mod_law(p, d->knob[1], d->release), stride);
     float inverse_stride = stride == 16 ? 0.0625f : 0.125f;

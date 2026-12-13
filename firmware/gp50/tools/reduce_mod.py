@@ -51,9 +51,11 @@ PHASER_POINTS, THUMP_STRIDE, COMPACT_VERSION = 64, 32, 3
 
 def compact_phaser(blob):
     start = 16 + M.HEAD.size + 4 * M.KNOBS + M.LFO_SIZE + M.CHIPS * M.CHIP_SIZE
+    stage_flags = struct.unpack_from('<I', blob, start)[0]
+    if stage_flags & 0x100:
+        return blob
     first_table = len(blob) - 4 * M.STAGES * M.TABLE
     prefix = bytearray(blob[:first_table])
-    stage_flags = struct.unpack_from('<I', prefix, start)[0]
     struct.pack_into('<I', prefix, start, stage_flags | 0x100)
     struct.pack_into('<I', prefix, 4, COMPACT_VERSION)
     # The thump path depends on the LFO only. Substitute the bilinear transform at the lower sample rate.
