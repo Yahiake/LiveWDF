@@ -42,8 +42,21 @@
     }
 LITE_FIR_RING(4, 4)
 LITE_FIR_RING(8, 8)
-LITE_FIR_RING(12, 16)
 LITE_FIR_RING(15, 16)
+#ifdef __arm__
+/* The GP-50 DSP image has no room for a 12-tap ring: 12 taps play on the 15-tap one with three zero taps, which add
+ * zero products at the end of each sum. */
+static void lite_fir_ring12(const float* taps, float* history, float* x, int frames, float gain)
+{
+    float padded[15] = {0}, window[14] = {0};
+    for (int i = 0; i < 12; ++i) padded[i] = taps[i];
+    for (int i = 0; i < 11; ++i) window[3 + i] = history[i];
+    lite_fir_ring15(padded, window, x, frames, gain);
+    for (int i = 0; i < 11; ++i) history[i] = window[3 + i];
+}
+#else
+LITE_FIR_RING(12, 16)
+#endif
 
 /* Plays the block and returns 1, or returns 0 for the caller's general loop. */
 static inline int lite_fir_ring(int taps_, float bias, const float* taps, float* history, float* x, int frames, float gain)
