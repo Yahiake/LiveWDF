@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-enum { KERNEL = 32, KNOBS = 12, KNOB_CONTROLS = 21, CONTROLS = 6, KFIR_KNOBS = 3, CHUNK = 64 };
+enum { KERNEL = 32, KNOBS = 12, KNOB_CONTROLS = 45, CONTROLS = 6, KFIR_KNOBS = 3, CHUNK = 64 };
 
 typedef struct { int32_t offset; uint32_t count; } span;
 typedef float kernel_taps[KERNEL];

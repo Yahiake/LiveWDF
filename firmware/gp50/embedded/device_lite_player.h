@@ -25,8 +25,8 @@ struct LiteLimits {
     int branches, kernel, layers, biquads, knobs, knobControls;
     bool sized = false;
 };
-// Every shipped profile at 44.1 kHz; knob pairs up to six knobs.
-inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 21, true};
+// Every shipped profile at 44.1 kHz; knob pairs up to nine knobs.
+inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 45, true};
 
 /// Up to N values at an offset from itself, so the player and its tables stay valid as one block of bytes wherever it
 /// is copied (TensorFlow Lite Micro's flat buffer plays its model the same way).
