@@ -354,7 +354,7 @@ const Shape shapes[] = {
     {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, true, 16, true},
     {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, true, 16, true},
     {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {4, 4}, 8, 12, true, 16, false},
-    {"power", {"biquad", "clip", "biquad"}, {3, 3}, 0, 8, true, 16, true},
+    {"power", {"biquad", "clip", "biquad"}, {5, 3}, 0, 8, true, 16, true},
     {"eq", {"biquad", "biquad", "biquad"}, {}, 0},
     {"whole", {"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, {3, 3, 3}, 8, 12, true, 16},
 };
