@@ -349,7 +349,7 @@ struct Shape {
 const Shape shapes[] = {
     {"clean", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"crunch", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
-    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {2, 2}, 8},
+    {"high gain", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, false, 0, true},
     {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, false, 0, true},
     {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {1, 1}, 8, 12},

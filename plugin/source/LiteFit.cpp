@@ -1685,7 +1685,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     };
     Result result;
     try {
-        // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); an eq pool drops the
+        // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); every pool drops the
         // switches it holds still; amp pools come in the generator's order
         const int P = pool.pieces();
         const auto column = [&](size_t j, int i) { return pool.positions[static_cast<size_t>(i) * pool.knobs.size() + j]; };
@@ -1694,7 +1694,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             if (pool.knobs[j].level && order.empty())
                 order.push_back(j);
         for (size_t j = 0; j < pool.knobs.size(); j++) {
-            bool held = kind == Kind::eq && pool.knobs[j].isSwitch;
+            bool held = pool.knobs[j].isSwitch;
             for (int i = 1; held && i < P; i++)
                 held = column(j, i) == column(j, 0);
             if ((order.empty() || j != order[0]) && !held)
