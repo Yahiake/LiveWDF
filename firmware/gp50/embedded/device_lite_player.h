@@ -18,6 +18,16 @@
 #include <type_traits>
 #include <utility>
 
+// Knob moves and their level map: sized, not sped up, so the GP-50 DSP image fits its code bank. A layer's follow keeps
+// its callees inlined: called out of line they fuse other products and round differently.
+#if defined(__arm__) && defined(__GNUC__) && !defined(__clang__)
+#define LITE_KNOB_MOVE [[gnu::optimize("Os")]]
+#define LITE_KNOB_MOVE_INLINED [[gnu::optimize("Os"), gnu::flatten]]
+#else
+#define LITE_KNOB_MOVE
+#define LITE_KNOB_MOVE_INLINED
+#endif
+
 namespace livewdf::gp50 {
 
 /// How much a Lite holds; a profile that needs more does not load. A `sized` player holds its tables in the bytes after
@@ -274,7 +284,7 @@ struct LitePlayer {
         float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
         // `exact` designs every section in double; the device's float design moves only the sections its knobs reach.
         template <bool exact = !device>
-        void follow(const Table<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
+        LITE_KNOB_MOVE_INLINED void follow(const Table<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
         void foldKnobs(const Table<float, knobControls>& knobs) noexcept {
             for (size_t output = 0; clip && output < static_cast<size_t>(rows); ++output) {
                 float sum = 0.f;
@@ -326,14 +336,14 @@ struct LitePlayer {
     void process(float* samples, int frames, std::array<float, 4>* history = nullptr, int historyLayer = 0) noexcept;
     bool loaded() const noexcept { return loaded_; }
     /// `position` is on the pot the profile was fitted with.
-    void setKnob(int index, float position) noexcept;
+    LITE_KNOB_MOVE void setKnob(int index, float position) noexcept;
     // A knob move spread over blocks, as a control ramps (the GP-50 rig): followRest() first, then one layer a block.
     bool followLayer(int layer) noexcept {
         if (layer < layerCount_ && layers_[static_cast<size_t>(layer)].knobbed)
             layers_[static_cast<size_t>(layer)].follow(control_.knobs, knobPositions_);
         return layer < layerCount_;
     }
-    void followRest() noexcept;
+    LITE_KNOB_MOVE void followRest() noexcept;
     // Rigs saved before a full-scale change keep their old value, so the Lite follows the document.
     void followFullScale(double volts) noexcept { gainScale_ *= fitFullScaleVolts_ > 0.f ? static_cast<float>(fitFullScaleVolts_ / volts) : 1.f; }
 
@@ -354,14 +364,14 @@ struct LitePlayer {
     LiteSpan<int8_t, maxLevelMap>& levelMap() noexcept {
         return reinterpret_cast<LiteSpan<int8_t, maxLevelMap>&>(knobLevelCurves_[static_cast<size_t>(knobCount_)]);
     }
-    void mapLevel(float& levelDb, float& driveDb) noexcept;
+    LITE_KNOB_MOVE void mapLevel(float& levelDb, float& driveDb) noexcept;
     [[gnu::noinline]] bool playReactive(Layer& stage, float* block, int n, std::array<float, chunk>& bass,
                                         const std::array<float, 2>& moves) noexcept;
     std::array<int, maxKnobs> knobLevelSizes_{};
     // A knob whose pot changed after the fit, on the device: the fitted pot's position over the panel's (setKnob maps).
     Table<Table<float, maxCurvePoints>, maxKnobs> knobPotCurves_{};
     std::array<int, maxKnobs> knobPotSizes_{};
-    float knobCurve(int index, float position) const noexcept;
+    LITE_KNOB_MOVE float knobCurve(int index, float position) const noexcept;
     int layerCount_ = 0, knobCount_ = 0;
     bool knobPairs_ = false, knobWarp_ = false;
     std::array<bool, maxKnobs> zeroKnobs_{};
