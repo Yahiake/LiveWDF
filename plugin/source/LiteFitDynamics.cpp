@@ -52,6 +52,25 @@ struct Trace {
 };
 }  // namespace
 
+std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
+                            const std::atomic<bool>& cancel) {
+    constexpr int lawSamples = rate / 2;
+    const auto tone = tones({{.02, 1000.}}, lawSamples);
+    std::vector<Doc> held;
+    for (int g = 0; g < grid; ++g)
+        held.push_back(heldAt(from + width * g / (grid - 1)));
+    std::vector<float> lawOut(static_cast<size_t>(grid * lawSamples));
+    std::vector<RenderJob> jobs;
+    for (int g = 0; g < grid; ++g)
+        jobs.push_back({&held[static_cast<size_t>(g)], {}, tone.data(), lawOut.data() + g * lawSamples});
+    if (!renderJobs(jobs, {}, lawSamples, threads, callTimers, cancel))
+        return {};
+    std::vector<double> lawDb(static_cast<size_t>(grid));
+    for (int g = 0; g < grid; ++g)
+        lawDb[static_cast<size_t>(g)] = 10 * std::log10(meanSquare(lawOut.data() + g * lawSamples + lawSamples * 3 / 4, lawSamples / 4) + 1e-20);
+    return lawDb;
+}
+
 Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, int threads, bool callTimers,
                            const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& say) {
@@ -289,20 +308,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::ranges::sort(sorted);
     const double low = sorted[sorted.size() / 200], high = sorted[sorted.size() - 1 - sorted.size() / 200], span = std::max(high - low, 1e-6);
     sorted = {};
-    constexpr int grid = 12, lawSamples = rate / 2;
-    const auto tone = tones({{.02, 1000.}}, lawSamples);
-    std::vector<Doc> held;
-    for (int g = 0; g < grid; ++g)
-        held.push_back(cutAt(low - .05 * span + 1.1 * span * g / (grid - 1)));
-    std::vector<float> lawOut(grid * lawSamples);
-    jobs.clear();
-    for (int g = 0; g < grid; ++g)
-        jobs.push_back({&held[static_cast<size_t>(g)], {}, tone.data(), lawOut.data() + g * lawSamples});
-    if (!renderJobs(jobs, {}, lawSamples, threads, callTimers, cancel))
+    constexpr int grid = 12;
+    const auto lawDb = gainLaw(cutAt, low - .05 * span, 1.1 * span, grid, threads, callTimers, cancel);
+    if (lawDb.empty())
         return result.message = "the gain law did not render", result;
-    std::array<double, grid> lawDb{};
-    for (int g = 0; g < grid; ++g)
-        lawDb[static_cast<size_t>(g)] = 10 * std::log10(meanSquare(lawOut.data() + g * lawSamples + lawSamples * 3 / 4, lawSamples / 4) + 1e-20);
     // the loss in dB of gain to first order: each sample weighs the law's slope squared, plus 10 dB per swing at a tenth
     const double step = 1.1 * span / (grid - 1);
     const auto slopeAt = [&](double v) {
