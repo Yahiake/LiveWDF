@@ -34,12 +34,22 @@ std::pair<double, Model> measuredStart(const Pool& pool, const std::vector<int>&
         return kernel.evaluate(m, pool, first, nullptr);
     };
     std::pair<double, Model> best{INFINITY, fresh(shape)};
-    Model seeded = best.second, m = seed(fresh(shape), pool, quarter), unaligned = m;
-    const double listLoss = align(m);
-    log("start clip: list loss " + number(listLoss));
-    if (listLoss < best.first) {
-        best = {listLoss, std::move(m)};
-        seeded = std::move(unaligned);
+    Model seeded = seed(fresh(shape), pool, quarter);
+    // the gain before and after a clip is a flat direction the optimiser leaves where the order put it, too little drive plays
+    // too little compression: the first clip's split on a grid, its small-signal gain kept
+    const size_t c = static_cast<size_t>(std::ranges::find(seeded.pattern, clip) - seeded.pattern.begin());
+    for (int db = -12; db <= 48; db += 6) {
+        Model m = seeded;
+        double drive = 0;
+        if (c > 0 && c < m.layer.size()) {
+            m.theta[static_cast<size_t>(m.layer[c].in)] += db * std::numbers::ln10 / 20;
+            m.theta[static_cast<size_t>(m.layer[c].out)] -= db * std::numbers::ln10 / 20;
+            drive = 20 / std::numbers::ln10 * (m.theta[static_cast<size_t>(m.layer[c].in)] + m.theta[static_cast<size_t>(m.layer[c - 1].out)]);
+        }
+        const double listLoss = align(m);
+        log("start clip drive " + number(drive) + " dB: list loss " + number(listLoss));
+        if (listLoss < best.first)
+            best = {listLoss, std::move(m)};
     }
     std::vector<Model> shipped;
     for (const auto& text : pool.priors)
