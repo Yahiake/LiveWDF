@@ -345,6 +345,14 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     } else {  // only the listed pieces, each from its own start in its own signal at its row of the knob table
         length = listLength;
         std::vector<std::vector<double>> listed;
+        std::vector<size_t> turned;
+        std::vector<double> rest, top;
+        for (size_t j = 0; j < k; ++j) {
+            rest.push_back(all[j].defaultValue);
+            top.push_back(all[j].isSwitch ? all[j].defaultValue : 1);
+            if (!all[j].isSwitch && learns(all[j]))
+                turned.push_back(j);
+        }
         const auto add = [&](const ListPiece& p, std::vector<double> row) {
             const auto& from = p.source ? take : signal;
             x.insert(x.end(), from.begin() + p.start, from.begin() + p.start + length);
@@ -353,18 +361,11 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         };
         for (const auto& p : list) {
             const auto& from = p.source ? take : signal;
-            if (p.start < 0 || p.start + length > std::ssize(from) || p.row < 0 || static_cast<size_t>(p.row) >= n) {
+            if (p.start < 0 || p.start + length > std::ssize(from) || p.row < -2 || p.row >= std::ssize(positions)) {
                 error = "the training list does not fit its signals";
                 return false;
             }
-            add(p, positions[static_cast<size_t>(p.row)]);
-        }
-        std::vector<size_t> turned;
-        std::vector<double> rest;
-        for (size_t j = 0; j < k; ++j) {
-            rest.push_back(all[j].defaultValue);
-            if (!all[j].isSwitch && learns(all[j]))
-                turned.push_back(j);
+            add(p, p.row == -1 ? rest : p.row == -2 ? top : positions[static_cast<size_t>(p.row)]);
         }
         for (size_t c = 0; extra.corners && c < size_t{1} << turned.size(); ++c) {
             auto row = rest;
@@ -587,10 +588,43 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         std::ofstream out(cached, std::ios::binary);
         io(out, [&](void* p, size_t n) { out.write(static_cast<const char*>(p), static_cast<std::streamsize>(n)); });
     }
+    // the fold growth reads its pull on, rendered on every fit: the loudest pieces of the order past the list, and recordings outside the
+    // eight scoring clips (fit experiments: LIVEWDF_LITE_FOLD=<raw 48 kHz floats>, the whole file in pieces), each at default knobs and
+    // at every knob at 1
+    if (!plan.start.empty()) {
+        auto unseen = bestPieces(kind->second, 2 * plan.pool);
+        unseen.erase(unseen.begin(), unseen.begin() + std::min(std::ssize(unseen), std::ssize(list)));
+        const auto energy = [&](const ListPiece& p) { return std::inner_product(signal.begin() + p.start, signal.begin() + p.start + listLength, signal.begin() + p.start, 0.0); };
+        std::ranges::sort(unseen, std::greater{}, energy);
+        unseen.resize(std::min<size_t>(unseen.size(), 8));
+        std::vector<float> recordings;
+        juce::MemoryBlock data;
+        if (const char* file = std::getenv("LIVEWDF_LITE_FOLD"); file && *file && juce::File(file).loadFileAsData(data))
+            recordings.assign(static_cast<const float*>(data.getData()), static_cast<const float*>(data.getData()) + data.getSize() / sizeof(float));
+        std::vector<ListPiece> fold;
+        for (const int row : {-1, -2}) {
+            for (const auto& p : unseen)
+                fold.push_back({0, row, p.start});
+            for (std::int64_t at = 0; at + listLength <= std::ssize(recordings); at += listLength)
+                fold.push_back({1, row, at});
+        }
+        PoolRender held;
+        if (!renderPool(doc, part, signal, 1, threads, callTimers, cancel, {}, held, result.message, fold, recordings, Setting{})) {
+            result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
+            return result;
+        }
+        if (held.pool.knobs.size() != pool.knobs.size()) {
+            result.message = "the fold's knobs are not the pool's";
+            return result;
+        }
+        for (const auto v : {&Pool::input, &Pool::target, &Pool::positions})
+            (pool.*v).insert((pool.*v).end(), (held.pool.*v).begin(), (held.pool.*v).end());
+        pool.fold = held.pool.pieces();
+    }
     signal = {};
     if (log)
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
-            std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
+            std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, fold " + std::to_string(pool.fold) + ", no effect: " + rendered.dead);
     if (kind->second == Kind::modulation)
         return prepareModulationLite(doc, rendered.pool, threads, callTimers, cancel,
                                      [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);

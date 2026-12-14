@@ -51,6 +51,7 @@ struct Pool {
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
     std::string category;  // the Lite's fixed shape: clean, crunch, high gain, overdrive, distortion, fuzz, power, eq
     std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
+    int fold = 0;  // the last pieces: the fold growth reads its pull on, never trained on
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
 
