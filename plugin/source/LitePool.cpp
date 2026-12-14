@@ -34,7 +34,7 @@ std::string category(const wdf::LiveWDFDocument& document, Kind kind) {
     if (kind == Kind::preamp)
         return card.contains("clean") ? "clean" : card.contains("high gain") ? "high gain" : "crunch";
     if (kind != Kind::drive)
-        return kind == Kind::power ? "power" : "";
+        return kind == Kind::power ? "power" : kind == Kind::eq ? "eq" : "";
     for (const char* name : {"fuzz", "distortion", "overdrive"})
         if (card.contains(name))
             return name;

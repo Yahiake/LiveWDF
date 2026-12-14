@@ -354,6 +354,7 @@ const Shape shapes[] = {
     {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, false, 0, true},
     {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {1, 1}, 8, 12},
     {"power", {"biquad", "clip", "biquad"}, {3, 3}, 0, 8, true},
+    {"eq", {"biquad", "biquad", "biquad"}, {}, 0},
     {"whole", {"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, {3, 3, 3}, 8, 12, true, 16},
 };
 }  // namespace
