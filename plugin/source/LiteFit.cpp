@@ -1833,11 +1833,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
             {
                 // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
-                // are put in an order of their content (FNV-1a of knobs, input and target), so any order of the same pieces fits alike
+                // are put in an order of their content (FNV-1a of knobs and input, never the rendered target: its last bits vary with
+                // load), so any order of the same pieces fits alike
                 std::vector<std::uint64_t> content(static_cast<size_t>(P), 14695981039346656037ull);
                 const size_t length = static_cast<size_t>(pool.length), knobCount = pool.knobs.size();
                 for (size_t i = 0; i < static_cast<size_t>(P); i++)
-                    for (const auto part : {std::span(pool.positions).subspan(i * knobCount, knobCount), std::span(pool.input).subspan(i * length, length), std::span(pool.target).subspan(i * length, length)})
+                    for (const auto part : {std::span(pool.positions).subspan(i * knobCount, knobCount), std::span(pool.input).subspan(i * length, length)})
                         for (const auto byte : std::as_bytes(part))
                             content[i] = (content[i] ^ static_cast<std::uint64_t>(byte)) * 1099511628211ull;
                 const auto byContent = [&](int a, int b) { return content[static_cast<size_t>(a)] < content[static_cast<size_t>(b)]; };
@@ -2022,7 +2023,22 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 if (model.pattern[l] == clip) {
                     std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
                     std::iota(knots.begin(), knots.end(), model.layer[l].table);
-                    stage("table solve", 0, solve(model, knots, 0, true));
+                    // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
+                    // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
+                    // where the clip dominates the sound
+                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz" || pool.category == "high gain";
+                    Model scanned = model;
+                    double best = INFINITY;
+                    for (int db = scan ? -12 : 0; db <= (scan ? 48 : 0); db += 6) {
+                        Model m = scanned;
+                        m.theta[static_cast<size_t>(m.layer[l].in)] += db * std::numbers::ln10 / 20;
+                        m.theta[static_cast<size_t>(m.layer[l].out)] -= db * std::numbers::ln10 / 20;
+                        const double loss = solve(m, knots, 0, true);
+                        log("clip split " + std::to_string(db) + " dB: list loss " + number(loss));
+                        if (loss < best)
+                            best = loss, model = std::move(m);
+                    }
+                    stage("table solve", 0, best);
                     break;
                 }
 
