@@ -346,11 +346,14 @@ struct Shape {
     bool corners = false;
     int edges = 0;
     bool highShelf = false;
+    std::vector<std::string> start = {};
 };
+// an amp preamp fits with one clip first and grows the second in (owner, 2026-12-14)
+const std::vector<std::string> oneClip = {"biquad", "clip", "kfir", "biquad"};
 const Shape shapes[] = {
-    {"clean", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
-    {"crunch", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
-    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16},
+    {"clean", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16, false, oneClip},
+    {"crunch", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16, false, oneClip},
+    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16, false, oneClip},
     {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, true, 16, true},
     {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, true, 16, true},
     {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {4, 4}, 8, 12, true, 16, false},
@@ -377,10 +380,16 @@ Setting setting(Kind kind, std::string_view category) {
                 std::stringstream names(item.substr(eq + 1));
                 for (std::string name; std::getline(names, name, '.');)
                     s.layers.push_back(name);
-            } else if (item.compare(0, eq, "sections") == 0) {
+            } else if (item.compare(0, eq, "start") == 0) {
+                std::stringstream names(item.substr(eq + 1));
+                for (std::string name; std::getline(names, name, '.');)
+                    s.start.push_back(name);
+            } else if (const std::string key = item.substr(0, eq); key == "sections" || key == "startsections" || key == "from") {
                 std::stringstream counts(item.substr(eq + 1));
                 for (std::string n; std::getline(counts, n, '.');)
-                    s.sections.push_back(std::atoi(n.c_str()));
+                    (key == "sections" ? s.sections : key == "from" ? s.slotFrom : s.startSections).push_back(std::atoi(n.c_str()));
+            } else if (item.compare(0, eq, "stop") == 0) {
+                s.growStop = std::atof(item.c_str() + eq + 1);
             } else if (item.compare(0, eq, "table") == 0) {
                 s.table = std::atoi(item.c_str() + eq + 1);
             } else if (item.compare(0, eq, "curvature") == 0) {
@@ -392,7 +401,7 @@ Setting setting(Kind kind, std::string_view category) {
     }
     if (const auto fixed = std::ranges::find(shapes, category, &Shape::category); fixed != std::end(shapes)) {
         if (s.layers.empty())
-            s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table;
+            s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table, s.start = fixed->start;
         s.corners = fixed->corners, s.edges = fixed->edges, s.highShelf = fixed->highShelf;
     }
     return s;

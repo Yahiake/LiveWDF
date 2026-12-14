@@ -64,7 +64,7 @@ lite::Shape sectionShape(int s, bool shelf) { return s == sections ? lite::Shape
 int slot(const Model& m, size_t l, int sec) {
     const auto after = m.pattern.begin() + static_cast<std::ptrdiff_t>(l) + 1;
     return m.highShelf && sec == m.sectionCount[l] - 1 && std::find(m.pattern.begin(), after, clip) != after && std::find(after, m.pattern.end(), biquad) == m.pattern.end()
-        ? sections : sec;
+        ? sections : std::min(sec + m.slotFrom[l], sections - 1);
 }
 constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
 
@@ -1387,6 +1387,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
         pattern.push_back(static_cast<int>(std::find_if(std::begin(modeName), std::end(modeName), [&](const char* m) { return name == m; }) - std::begin(modeName)));
     layer.resize(pattern.size());
     sectionCount.assign(pattern.size(), sections);
+    slotFrom.assign(pattern.size(), 0);
     tapCount = kernelSize;
     const int nk = static_cast<int>(knobs.size());
     const auto add = [&](const std::string& name, std::vector<double> values) {
@@ -1540,6 +1541,64 @@ Model loadProfile(const std::string& text, int points) {
     return m;
 }
 #include "LiteFitStart.h"
+
+// GP-50 pedal slots (M4 instructions per 32-sample block) of a Lite, the measured terms of pedal-layer-cost-2026-12-14/README.md
+constexpr double slotsLite = 456, slotsClip = 485, slotsBiquad = 61, slotsSection = 355, slotsOddSections = 45, slotsFir = 638, slotsTap = 60.2;
+constexpr double maxSlots = 5000;  // a grown Lite's cap (owner, 2026-12-14)
+double pedalSlots(const Model& m) {
+    double total = slotsLite;
+    for (size_t l = 0; l < m.pattern.size(); l++) {
+        const int n = m.sectionCount[l];
+        total += m.pattern[l] == clip ? slotsClip : m.pattern[l] == biquad ? slotsBiquad + slotsSection * n + slotsOddSections * (n % 2) : slotsFir + slotsTap * m.tapCount;
+    }
+    return total;
+}
+
+// Function-preserving growth (Net2Net, Chen, Goodfellow and Shlens 2016): small's trained parameters move into big, whose layers hold
+// small's in order, sections by their slot; what small lacks stays neutral: a section at 0 dB, a FIR the unit impulse, new taps zero, a
+// clip the identity table at unit drive and level
+Model grow(const Model& small, Model big) {
+    std::vector<size_t> to;
+    for (size_t l = 0, b = 0; l < small.pattern.size(); l++, b++) {
+        while (big.pattern[b] != small.pattern[l])
+            b++;
+        to.push_back(b);
+    }
+    const auto at = [&](const std::string& name) {
+        const size_t dot = name.find('.', 7);
+        const std::string mapped = name.starts_with("layers.") ? "layers." + std::to_string(to[std::stoul(name.substr(7, dot - 7))]) + name.substr(dot) : name;
+        return std::ranges::find(big.names, mapped, &std::pair<std::string, int>::first)->second;
+    };
+    const auto per = [](const std::string& name) { return name.ends_with("_raw") && name.find("biquad_") != std::string::npos ? 1 : name.ends_with("eq_mix") ? 2 : 0; };
+    const int nk = static_cast<int>(small.knobs.size());
+    for (size_t i = 0; i < small.names.size(); i++) {
+        const auto& [name, from] = small.names[i];
+        const int end = i + 1 < small.names.size() ? small.names[i + 1].second : static_cast<int>(small.theta.size()), into = at(name);
+        if (!per(name)) {
+            std::copy(small.theta.begin() + from, small.theta.begin() + end, big.theta.begin() + into);
+            continue;
+        }
+        const size_t l = std::stoul(name.substr(7));
+        const int width = per(name) == 2 ? 2 * nk : 1;
+        for (int sec = 0; sec < small.sectionCount[l]; sec++)
+            for (int t = 0; t < big.sectionCount[to[l]]; t++)
+                if (slot(big, to[l], t) == slot(small, l, sec))
+                    std::copy_n(small.theta.begin() + from + sec * width, width, big.theta.begin() + into + t * width);
+    }
+    for (size_t l = 0; l < small.pattern.size(); l++)
+        for (int c = 0; small.layer[l].taps >= 0 && c < (small.pattern[l] == kfir ? 1 << small.kfirKnobs.size() : 1); c++)
+            std::fill_n(big.theta.begin() + big.layer[to[l]].taps + c * kernelSize, kernelSize - small.tapCount, 0.0);
+    for (size_t b = 0; b < big.pattern.size(); b++)
+        if (big.pattern[b] == clip && std::ranges::find(to, b) == to.end()) {
+            double slope;
+            big.theta[static_cast<size_t>(big.layer[b].in)] = -softClamp(0, std::log(.1), std::log(64.0), slope) / slope;  // drive 1 to the float bit
+            for (int j = 0; j <= big.tableN; j++)
+                big.theta[static_cast<size_t>(big.layer[b].table + j)] = tableRange * (2.0 * j / big.tableN - 1);
+        }
+    big.polarity = small.polarity, big.shelf = small.shelf, big.tied = small.tied;
+    big.eqLayer = small.eqLayer < 0 ? -1 : static_cast<int>(to[static_cast<size_t>(small.eqLayer)]);
+    return big;
+}
 }  // namespace
 
 #ifndef LITEFIT_LANES
@@ -1593,6 +1652,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
         layersJson += (l ? ",\n  " : "") + json;
     }
     std::string extra = fullScaleVolts > 0 ? ", \"fit_full_scale_volts\": " + number(fullScaleVolts) : "";
+    extra += ", \"pedal_slots\": " + number(pedalSlots(*this));
     if (knobWarp)
         extra += ", \"knob_warp\": true";
     if (knobPairs)
@@ -1734,10 +1794,14 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 kfirKnobs.push_back(0);
         }
         shape = plan.layers.empty() ? shape : plan.layers;
-        if (kfirKnobs.empty())  // no knob for it to follow (the player needs one): a plain FIR
-            std::ranges::replace(shape, std::string("kfir"), std::string("fir"));
-        if (shape.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
-            || std::ranges::any_of(shape, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })
+        std::vector<std::string> target = shape;
+        shape = plan.start.empty() ? shape : plan.start;
+        std::vector<int> counts = plan.startSections.empty() ? plan.sections : plan.startSections;
+        for (auto* layers : {&shape, &target})
+            if (kfirKnobs.empty())  // no knob for it to follow (the player needs one): a plain FIR
+                std::ranges::replace(*layers, std::string("kfir"), std::string("fir"));
+        if (target.size() >= maxLayers || r.curvePoints < 2 || r.curvePoints > maxCurve
+            || std::ranges::any_of(target, [](const std::string& name) { return std::ranges::find(modeName, name) == std::end(modeName); })
             || std::ranges::any_of(plan.sections, [](int n) { return n < 1 || n > sections; }) || plan.taps < 0 || plan.taps > kernelSize
             || plan.pieces < 1 || plan.table < 2 || plan.table > maxTable) {
             result.message = "the setting's layers or points are out of range";
@@ -1753,14 +1817,13 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             m.curvature = plan.curvature;
             m.highShelf = plan.highShelf;
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
-                if (m.pattern[l] == biquad && !plan.sections.empty())
-                    m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];
+                if (m.pattern[l] == biquad && !counts.empty())
+                    m.sectionCount[l] = counts[std::min(k, counts.size() - 1)];
+                if (m.pattern[l] == biquad && k < plan.slotFrom.size())
+                    m.slotFrom[l] = plan.slotFrom[k];
+                k += m.pattern[l] == biquad;
             }
             m.eqLayer = r.eqLayer;
-            bool later = false;  // a high-gain Lite's second clip starts linear: started as driven as the first, the split scan overdrove it
-            for (size_t l = 0; pool.category == "high gain" && l < layers.size(); l++)
-                if (m.pattern[l] == clip && std::exchange(later, true))
-                    m.theta[static_cast<size_t>(m.layer[l].in)] -= std::log(16.0), m.theta[static_cast<size_t>(m.layer[l].out)] += std::log(16.0);
             return m;
         };
         Model model = fresh(shape);
@@ -1987,7 +2050,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
                     // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
                     // where the clip dominates the sound
-                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz" || pool.category == "high gain";
+                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz";
                     Model scanned = model;
                     double best = INFINITY;
                     for (int db = scan ? -12 : 0; db <= (scan ? 48 : 0); db += 6) {
@@ -2003,8 +2066,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     break;
                 }
 
+            constexpr double f = .39;  // it swung from x.1 to x7.5 and fourfold between two copies of one pool: .39 is their median
             if (r.amount > 0) {  // at its own scale the clip-amount term outweighed the waveform tenfold; sized from each start model
-                constexpr double f = .39;  // it swung from x.1 to x7.5 and fourfold between two copies of one pool: .39 is their median
                 kernel.setAmount(r.amount * f);
                 for (double& v : first.amountScale)
                     v *= f;
@@ -2050,6 +2113,185 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 for (size_t c = 1; model.tied && model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
                     std::copy_n(model.theta.begin() + model.layer[l].taps, kernelSize, model.theta.begin() + model.layer[l].taps + static_cast<std::ptrdiff_t>(c * kernelSize));
             model.tied = false;
+
+            // growth to the setting's layers and sections: each missing part a candidate switched in neutral (grow), its pull the list loss
+            // drop of one Gauss-Newton step on its own parameters with the rest held (solve; GradMax, Evci et al. 2022, ranks by the
+            // gradient alone). The strongest growing part goes in, then L-BFGS on everything. Every non-biquad layer missing comes in at
+            // once (a second clip with the filter after it); extra taps and a FIR on a side without one are measured, never grown.
+            if (!plan.start.empty()) {
+                const char* groupName[] = {"default", "all1", "quiet", "middle", "loud"};
+                std::vector<Batch> groups;
+                {
+                    std::vector<std::vector<int>> rows(5);
+                    std::vector<std::pair<double, int>> level;
+                    for (const int i : kept) {
+                        const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
+                        bool rest = true, top = true;
+                        for (size_t j = 0; j < static_cast<size_t>(nk); j++)
+                            if (!knobs[j].isSwitch)
+                                rest = rest && row[j] == static_cast<float>(knobs[j].defaultValue), top = top && row[j] == 1;
+                        if (rest)
+                            rows[0].push_back(i);
+                        if (top)
+                            rows[1].push_back(i);
+                        const float* x = pool.input.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.length);
+                        level.emplace_back(std::inner_product(x, x + pool.length, x, 0.0), i);
+                    }
+                    std::ranges::sort(level);
+                    for (size_t k = 0; k < level.size(); k++)
+                        rows[2 + k * 3 / level.size()].push_back(level[k].second);
+                    for (auto& g : rows) {
+                        std::vector<int> on;
+                        for (size_t k = 0, n = std::min<size_t>(32, g.size()); k < n; k++)
+                            on.push_back(g[k * g.size() / n]);
+                        while (!on.empty() && on.size() % lanes)
+                            on.push_back(on.back());
+                        groups.push_back(kernel.batch(pool, on, 2 * chunk, chunk, true));
+                        for (double& v : groups.back().amountScale)
+                            v *= r.amount > 0 ? f : 1;
+                    }
+                }
+                const auto groupLoss = [&](const Model& m) {
+                    std::vector<double> v;
+                    for (const auto& g : groups)
+                        v.push_back(g.pieces.empty() ? 0 : kernel.evaluate(m, pool, g, nullptr));
+                    return v;
+                };
+                const auto named = [](const Model& m) {
+                    std::vector<std::string> layers;
+                    for (const int mode : m.pattern)
+                        layers.emplace_back(modeName[mode]);
+                    return layers;
+                };
+                struct Part {
+                    std::string name, kind;
+                    Model m;
+                    std::vector<int> block;
+                    double cost;
+                    bool grows, table = false;
+                    double drop = 0;
+                };
+                constexpr int growIterations = 40;
+                for (;;) {
+                    const auto layers = named(model);
+                    const size_t firstClip = static_cast<size_t>(std::ranges::find(model.pattern, clip) - model.pattern.begin());
+                    const auto shaped = [&](const std::vector<std::string>& names) {  // model's sections and taps on new layers
+                        Model big = fresh(names);
+                        for (size_t l = 0, b = 0; l < model.pattern.size(); l++, b++)
+                            if (model.pattern[l] == biquad) {
+                                while (big.pattern[b] != biquad)
+                                    b++;
+                                big.sectionCount[b] = model.sectionCount[l], big.slotFrom[b] = model.slotFrom[l];
+                            }
+                        big.tapCount = model.tapCount;
+                        return big;
+                    };
+                    std::vector<Part> parts;
+                    for (size_t l = 0, k = 0; l < model.pattern.size(); l++) {
+                        if (model.pattern[l] != biquad)
+                            continue;
+                        Model big = shaped(layers);
+                        const int n = ++big.sectionCount[l], t = n - 1 - (slot(big, l, n - 1) == sections);  // t: the new one, before a high shelf
+                        if (t + big.slotFrom[l] == 0)
+                            big.slotFrom[l] = 2;
+                        const int at = slot(big, l, t);
+                        const bool grows = k < plan.sections.size() && n <= plan.sections[k++];
+                        if (n > sections || t + big.slotFrom[l] >= sections)
+                            continue;
+                        const Model neutral = grow(model, big);
+                        for (int i = 0; i < 8; i++) {
+                            const double hz = std::clamp(80 * std::pow(75.0, i / 7.0), sectionLo[at], sectionTop(at, neutral.shelf));
+                            Part p{std::string(l < firstClip ? "before " : "after ") + sectionType[static_cast<int>(sectionShape(at, neutral.shelf))] + " " +
+                                       std::to_string(std::lround(hz)) + " Hz", l < firstClip ? "before" : "after", neutral, {}, 0, grows};
+                            const auto& c = p.m.layer[l];
+                            p.m.theta[static_cast<size_t>(c.freq + t)] = rawBounded(std::log(hz / sectionLo[at]) / std::log(sectionTop(at, neutral.shelf) / sectionLo[at]), 0, 1);
+                            p.m.theta[static_cast<size_t>(c.q + t)] = rawBounded(1, .3, 4);
+                            p.block.push_back(c.gain + t);
+                            for (int j = 0; j < nk; j++)
+                                p.block.push_back(c.eq + t * 2 * nk + j);
+                            parts.push_back(std::move(p));
+                        }
+                    }
+                    std::vector<std::string> next;
+                    for (size_t i = 0, l = 0; i < target.size(); i++)
+                        if (l < layers.size() && target[i] == layers[l])
+                            next.push_back(target[i]), l++;
+                        else if (target[i] != "biquad")
+                            next.push_back(target[i]);
+                    if (next.size() > layers.size()) {
+                        Part p{"clip", "clip", grow(model, shaped(next)), {}, 0, true, true};
+                        for (size_t b = 0, l = 0; b < next.size(); b++)
+                            if (l < layers.size() && next[b] == layers[l])
+                                l++;
+                            else if (next[b] == "clip")
+                                for (int j = 0; p.block.empty() && j <= model.tableN; j++)
+                                    p.block.push_back(p.m.layer[b].table + j);
+                            else
+                                p.name += "+" + next[b];
+                        parts.push_back(std::move(p));
+                    }
+                    const bool fir = std::ranges::any_of(model.pattern, [](int mode) { return mode == kfir || mode == Mode::fir; });
+                    if (fir && model.tapCount + 4 <= 16) {
+                        Model big = shaped(layers);
+                        big.tapCount += 4;
+                        Part p{"taps " + std::to_string(big.tapCount), "taps", grow(model, big), {}, 0, false};
+                        for (size_t l = 0; l < model.pattern.size(); l++)
+                            for (int c = 0; model.layer[l].taps >= 0 && c < (model.pattern[l] == kfir ? 1 << kfirKnobs.size() : 1); c++)
+                                for (int j = 0; j < 4; j++)
+                                    p.block.push_back(p.m.layer[l].taps + c * kernelSize + kernelSize - big.tapCount + j);
+                        parts.push_back(std::move(p));
+                    }
+                    for (const size_t b : {size_t{1}, layers.size()}) {
+                        if (fir)
+                            break;
+                        auto names = layers;
+                        names.insert(names.begin() + static_cast<std::ptrdiff_t>(b), "fir");
+                        Part p{b == 1 ? "before fir" : "after fir", "fir", grow(model, shaped(names)), {}, 0, false};
+                        for (int j = kernelSize - model.tapCount; j < kernelSize; j++)
+                            p.block.push_back(p.m.layer[b].taps + j);
+                        parts.push_back(std::move(p));
+                    }
+                    std::erase_if(parts, [](const Part& p) { return pedalSlots(p.m) > maxSlots; });
+                    for (auto& p : parts)
+                        p.cost = pedalSlots(p.m) - pedalSlots(model);
+                    if (std::ranges::none_of(parts, &Part::grows))
+                        break;
+                    const double loss = kernel.evaluate(model, pool, first, nullptr);
+                    const auto base = groupLoss(model);
+                    std::map<std::string, Part*> strongest;
+                    for (auto& p : parts) {
+                        Model m = p.m;
+                        p.drop = loss - solve(m, p.block, 1e-3, p.table);
+                        log("pull " + p.name + ": slots " + number(p.cost) + " drop " + number(p.drop) + " per slot " + number(p.drop / p.cost) + (p.grows ? "" : " (measured only)"));
+                        if (!strongest[p.kind] || p.drop > strongest[p.kind]->drop)
+                            strongest[p.kind] = &p;
+                    }
+                    for (const auto& [kind, p] : strongest) {
+                        Model m = p->m;
+                        solve(m, p->block, 1e-3, p->table);
+                        const auto after = groupLoss(m);
+                        std::string line = "pull by rows, " + p->name + ":";
+                        for (size_t g = 0; g < groups.size(); g++)
+                            line += std::string(" ") + groupName[g] + " " + number(base[g] - after[g]) + " of " + number(base[g]);
+                        log(line);
+                    }
+                    stage("pull", 0, loss);
+                    const Part* best = nullptr;
+                    for (const auto& p : parts)
+                        if (p.grows && (!best || p.drop > best->drop))
+                            best = &p;
+                    if (best->drop < plan.growStop * loss) {
+                        log("grow stop: " + best->name + " drop " + number(best->drop / loss) + " of the list loss");
+                        break;
+                    }
+                    log("grow " + best->name + ": list loss " + number(loss) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
+                    const std::string name = "grown " + best->name;
+                    model = best->m;
+                    double grown = loss;
+                    model.theta = lbfgs(objective, model.theta, growIterations, [&](int, double l, int) { grown = l; });
+                    stage(name.c_str(), 0, grown);
+                }
+            }
         }
 
         // poolfit ADAM_STEPS: a fresh random batch every step (torch.randint, seed 7), cosine rate down to 5 %
@@ -2119,6 +2361,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         }
         polarityCheck();
 
+        log("pedal slots " + number(pedalSlots(model)));
         result.profileJson = model.profileJson(pool.fullScaleVolts);
         result.outcome = Result::Outcome::ok;
         stage("export", 0, 0);

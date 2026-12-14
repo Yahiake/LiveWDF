@@ -68,6 +68,9 @@ struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
     std::vector<int> sections;
+    std::vector<std::string> start;  // the layers the fit starts from, in order inside `layers`; the rest grows in (empty: none)
+    std::vector<int> startSections, slotFrom;  // the start's biquad sections (empty: `sections`); per biquad layer its first slot
+    double growStop = 0;  // growth stops when the strongest part's pull is below this share of the loss; 0 grows every part
     int taps = 0, table = 8;
     double curvature = 1e-2;
     bool corners = false, highShelf = false;
@@ -92,6 +95,7 @@ struct Model {
     int curvePoints, eqLayer = -1;  // eqLayer: the one biquad layer knobs move (fastfit.prune); -1 unpruned
     int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
     std::vector<int> sectionCount;  // per layer: the sections it plays, its first ones; the rest stay flat
+    std::vector<int> slotFrom;  // per layer: the slot its first section takes (2: grown peaks after a high shelf layer's start)
     int tapCount;  // the newest FIR taps it plays
     int tableN;  // segments of each clip's table
     double curvature = 0;
