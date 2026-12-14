@@ -77,7 +77,7 @@ std::vector<Control> controls(const wdf::LiveWDFDocument& doc) {
 
 // One processor rendering pieces of one section, each from its settled state at the piece's knobs.
 struct PoolWorker {
-    LiveWDFPluginProcessor processor;
+    LiveWDFPluginProcessor processor{false};
     wdf::LiveWDFDocument doc;
     juce::AudioBuffer<float> wet{2, block};
     juce::MidiBuffer midi;
