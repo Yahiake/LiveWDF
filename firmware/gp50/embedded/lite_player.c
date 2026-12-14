@@ -30,7 +30,14 @@ typedef struct {
     float level, gain, saturation;
 } cell_state;
 
-enum { PART_NONE, PART_CELL };
+/* device_lite_player.h's Tap */
+typedef struct {
+    float row[6];
+    float start, scale, phase, delay, sum;
+    uint32_t decimation, write, edges;
+} tap_state;
+
+enum { PART_NONE, PART_CELL, PART_TAP };
 
 typedef struct {
     int branches, kernelSize, biquadCount;
@@ -40,6 +47,7 @@ typedef struct {
     union {
         float folded[CONTROLS][4];
         cell_state cell;
+        tap_state tap;
     };
     float postClipLowLeak, inputGain, overshootBeta;
     float outputGain, clipShape, clipGateThreshold;
@@ -284,6 +292,13 @@ static void layer_fold_knobs(layer* l, const float* knobs)
             sum += row[source] * knobs[source - 3];
         l->folded[output][0] = row[0], l->folded[output][1] = row[1], l->folded[output][2] = row[2], l->folded[output][3] = sum;
     }
+    for (int index = 0; l->part == PART_TAP && index < 6; ++index) {
+        const float* row = AT(mix[index], float);
+        float sum = row[0];
+        for (int source = 3; source < l->columns; ++source)
+            sum += row[source] * knobs[source - 3];
+        l->tap.row[index] = sum;
+    }
 }
 
 static void layer_reset(layer* l)
@@ -295,6 +310,53 @@ static void layer_reset(layer* l)
     l->previous = l->lowState = l->sagState = 0.f;
     if (l->part == PART_CELL)
         l->cell.level = 0.f, l->cell.gain = 1.f, l->cell.saturation = l->cell.drive;
+    if (l->part == PART_TAP)
+        l->tap.phase = l->tap.start, l->tap.delay = l->tap.sum = 0.f, l->tap.write = l->tap.edges = 0;
+}
+
+static void layer_tap_read(layer* l, float* restrict samples, float* restrict dry, int frames)
+{
+    tap_state* t = &l->tap;
+    const float* shape = AT(l->kfirTaps, kernel_taps)[0];
+    const int16_t* line = AT(l->history, int16_t);
+    const uint32_t size = 2u * l->history.count;
+    const float at = t->phase * 32.f, f = at - (float)(int)at;
+    const int i = (int)at, j = (i + 1) & 31;
+    const float to = t->row[1] + t->row[2] * (shape[i] + (shape[j] - shape[i]) * f), from = t->delay > 0.f ? t->delay : to;
+    t->phase += (float)frames * exp2_approx(t->row[0]);
+    t->phase -= (float)(int)t->phase;
+    t->delay = to;
+    const float decimation = (float)t->decimation, advance = 1.f / decimation, glide = (to - from) / (float)frames;
+    float read = (float)(t->write + size) + ((float)t->edges - .5f * (decimation - 1.f) - from - glide) * advance;
+    const float step = (1.f - glide) * advance, unscale = 1.f / t->scale;
+    for (int frame = 0; frame < frames; ++frame, read += step) {
+        uint32_t a = (uint32_t)read;
+        const float into = read - (float)a;
+        a = a >= size ? a - size : a;
+        const uint32_t b = a + 1 == size ? 0 : a + 1;
+        dry[frame] = samples[frame];
+        samples[frame] = ((float)line[a] + (float)(line[b] - line[a]) * into) * unscale;
+    }
+}
+
+static void layer_tap_write(layer* l, float* restrict samples, const float* restrict dry, int frames)
+{
+    tap_state t = l->tap;
+    int16_t* line = AT(l->history, int16_t);
+    const uint32_t size = 2u * l->history.count;
+    const float put = t.scale / (float)t.decimation;
+    for (int frame = 0; frame < frames; ++frame) {
+        const float x = dry[frame], w = samples[frame];
+        samples[frame] = t.row[4] * x + t.row[5] * w;
+        t.sum += x + t.row[3] * w;
+        if (++t.edges < t.decimation)
+            continue;
+        const int v = (int)(t.sum * put);
+        line[t.write] = (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
+        t.write = t.write + 1 == size ? 0 : t.write + 1;
+        t.sum = 0.f, t.edges = 0;
+    }
+    l->tap.sum = t.sum, l->tap.write = t.write, l->tap.edges = t.edges;
 }
 
 /* knob_clip moves the cell's level sense (clipDrive) and its output (clipLevel). */
@@ -379,6 +441,9 @@ static void layer_fir(layer* l, float* restrict samples, int frames)
 static void layer_process(layer* l, float* restrict samples, int frames, const float (*signals)[CHUNK], float lowInputGain,
                           float lowAlpha, float maxAlpha)
 {
+    float dry[CHUNK];
+    if (l->part == PART_TAP)
+        layer_tap_read(l, samples, dry, frames);
     if (l->fir)
         layer_fir(l, samples, frames);
     const bool foldTail = !l->clip && !l->rail;
@@ -386,6 +451,10 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
         svf_process(AT(l->biquads, biquad), l->biquadCount, samples, frames, foldTail ? l->outputGain * l->knobLevel : 1.f);
     if (l->part == PART_CELL) {
         layer_cell(l, samples, frames);
+        return;
+    }
+    if (l->part == PART_TAP) {
+        layer_tap_write(l, samples, dry, frames);
         return;
     }
     if (l->rail) {

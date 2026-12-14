@@ -204,6 +204,82 @@ def dynamics_lite(m, blob, host, work, takes):
                 layers=[cell, layer('biquad', biquad_sections=sections)])
 
 
+def lfo_and_chips(front):
+    """the LFO and chip records after the player head and knobs (pack_mod.lfo_record, chip_record)"""
+    o = 28 + 4 * M.KNOBS
+    knobs, (count, shape_knob, _) = struct.unpack_from('<3I', front, o), struct.unpack_from('<3I', front, o + 12)
+    floats = lambda n, at: np.frombuffer(front, '<f4', n, at).astype(float)
+    at, v = floats(3 * M.GRID, o + 24).reshape(3, M.GRID), floats(9 * M.GRID + 3, o + 24 + 12 * M.GRID)
+    o += 24 + 12 * M.GRID + 8 * (9 * M.GRID + 3)
+    lfo = dict(knobs=knobs[:count], at=at, mean=v[:18].reshape(3, 6), swing=v[18:36].reshape(3, 6), rate=v[36:54].reshape(3, 6),
+               mean0=v[54], swing0=v[55], rate0=v[56], shape_knob=shape_knob, shape=floats(M.GRID * M.SHAPE, o).reshape(M.GRID, M.SHAPE),
+               phase=floats(1, o + 4 * M.GRID * M.SHAPE)[0])
+    o += 4 * M.GRID * M.SHAPE + 8
+    chips = []
+    for c in range(M.HEAD.unpack(front[:28])[4]):
+        cells, _, cin, cout = struct.unpack_from('<4I', front, o + c * M.CHIP_SIZE)
+        f = floats(M.NL + 9, o + c * M.CHIP_SIZE + 16)
+        chips.append(dict(cells=cells, cin=cin, cout=cout, nl=f[:M.NL], lo=f[M.NL], step=f[M.NL + 1], period=f[M.NL + 5],
+                          slope=f[M.NL + 6], loss=f[M.NL + 7], unit=f[M.NL + 8]))
+    return lfo, chips
+
+
+def chorus_lite(m, blob, sections=2):
+    """a one-chip chorus as the Lite [delay tap with the chip's LFO | `sections` wet sections]: the step graph linearised at
+    the default knobs into dry and wet paths (source, sections, gain, DC), the wet cascade balanced-truncated, the LFO's
+    rate, centre and swing per knob as knob curves exact at the defaults"""
+    defaults = [v / 255 for _, v in m['knobs']]
+    head, front, steps = parse(blob)
+    lfo, (chip,) = lfo_and_chips(front)
+    sig, feed = {0: [(0, [], 1., 0.)], chip['cout']: [(1, [], 1., 0.)]}, None
+    for step, items in steps:
+        if step[2] < M.CHIPS:
+            feed = sig[chip['cin']]
+            continue
+        terms = sig[step[0]]
+        for item in items:
+            kind, w = struct.unpack_from('<I', item)[0], np.frombuffer(item[4:], '<f4').astype(float)
+            if kind & 0xFF == M.BIQUAD:
+                q = sos_of(w[:6])
+                terms = [(src, sec + [q], g, dc * sum(q[:3]) / (1 + sum(q[3:]))) for src, sec, g, dc in terms]
+                continue
+            clip = lambda u: w[2] * (u / (1 + np.sqrt(u * u + 1e-6)) - w[3])
+            for src, sec, g, dc in terms[:1] if kind & 0xFF == M.CLIP else []:
+                slope = (clip(w[0] * dc + w[1] + 1e-4) - clip(w[0] * dc + w[1] - 1e-4)) / 2e-4 * w[0]
+            slope, at = {M.CLIP: lambda: (slope, lambda dc: clip(w[0] * dc + w[1])), M.GAIN: lambda: (w[0], lambda dc: w[0] * dc + w[1]),
+                         M.KNOB: lambda: (np.interp(defaults[(kind >> 8) & 0xFF], np.linspace(0, 1, M.CURVE), w), None)}[kind & 0xFF]()
+            terms = [(src, sec, g * slope, at(dc) if at else dc * slope) for src, sec, g, dc in terms]
+        sig[step[1]] = (sig.get(step[1], []) if step[3] & 1 else []) + terms
+    (dry,), (wet,) = ([t for t in sig[M.HEAD.unpack(front[:28])[2]] if t[0] == src] for src in (0, 1))
+    k = int((sum(t[3] for t in feed) - chip['lo']) * chip['step'])
+    period = chip['period'] + chip['slope'] * lfo['mean0']
+    retained = 2 ** (-0.1660964 * chip['loss'] * np.sqrt(1e3 * period / M.FS))
+    gain = M.HEAD.unpack(front[:28])[6] * retained * (chip['nl'][k + 1] - chip['nl'][k]) * chip['step'] * chip['unit']
+    seconds = lambda volts: chip['cells'] * chip['slope'] * volts / M.FS
+    rows = [[b, 0., 0.] + [0.] * len(defaults) for b in ((lfo['rate0'] + np.log(M.FS)) / np.log(2), (chip['cells'] * period + 1) / M.FS,
+                                                          seconds(lfo['swing0']), 0., M.HEAD.unpack(front[:28])[6] * dry[2] *
+                                                          abs(M.response(dry[1], np.array([2e3 * np.pi / M.FS]))[0]),
+                                                          gain * feed[0][2] * wet[2])]
+    knobs = [dict(name=n, default=d, curve=[0., 1.]) for (n, _), d in zip(m['knobs'], defaults)]
+    dense = np.r_[np.linspace(0, 1, 513), [0.] * 200]
+    for j, panel in enumerate(lfo['knobs']):
+        offsets = np.stack([lfo['rate'][j] / np.log(2), seconds(lfo['mean'][j]), seconds(lfo['swing'][j])])
+        curve = offsets[np.argmax(np.ptp(offsets, 1) / [1., abs(rows[2][0]), abs(rows[2][0])])]
+        dense[513:] = defaults[panel]                            # 33 points nearest the recorded knob, exact at the default
+        hats = np.array([np.interp(dense, np.linspace(0, 1, 33), e) for e in np.eye(33)]).T
+        knobs[panel]['curve'] = list(np.linalg.lstsq(hats, np.interp(dense, lfo['at'][j], curve), rcond=None)[0])
+        for r in range(3):
+            rows[r][3 + panel] = float(np.dot(offsets[r], curve) / max(np.dot(curve, curve), 1e-30))
+    row = lfo['shape_knob'] < len(lfo['knobs'])
+    shape = [np.interp(defaults[lfo['knobs'][lfo['shape_knob']]], lfo['at'][lfo['shape_knob']], lfo['shape'][:, n]) if row
+             else lfo['shape'][0][n] for n in range(M.SHAPE)]
+    cascade = feed[0][1] + wet[1]
+    return dict(branches=1, kernel_size=1, num_layers=1, knobs=knobs, layers=[dict(
+        layer_mode='tap', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_shape=shape, lfo_phase=lfo['phase'],
+        biquad_sections=[to_fitted(*q) for q in (M.balanced(cascade, 2 * sections) if len(cascade) > sections else cascade)],
+        line_seconds=rows[1][0] + 3 * abs(rows[2][0]) + 128 / M.FS, decimation=1, line_scale=16000.)])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src', type=Path)
@@ -212,7 +288,7 @@ def main():
     ap.add_argument('--compact', action='store_true')
     ap.add_argument('--only', help='comma-separated picker names')
     ap.add_argument('--table-detectors', action='store_true', help='tabulate compressor and gate rectification')
-    ap.add_argument('--lite', action='store_true', help='compressors as fixed-shape Lites: OUT a Lite collection (json/, blobs/)')
+    ap.add_argument('--lite', action='store_true', help='compressors and choruses as fixed-shape Lites: OUT a Lite collection')
     a = ap.parse_args()
     (a.out / 'blobs').mkdir(parents=True, exist_ok=True)
     manifest = json.loads((a.src / 'manifest.json').read_text())
@@ -234,10 +310,13 @@ def main():
             (a.out / 'json').mkdir(exist_ok=True)
             takes = [take(name, 4 * M.FS // 64 * 64) for name in ('take-143950', 'di-pf300-chords')]
             for m in manifest['models']:
-                (a.out / 'json' / f'{m["source"]}.json').write_text(json.dumps(dynamics_lite(m, (a.src / m['file']).read_bytes(), host, work, takes)))
+                blob = (a.src / m['file']).read_bytes()
+                lite = dynamics_lite(m, blob, host, work, takes) if m['kind'] in ('Comp', 'Gate') else chorus_lite(m, blob)
+                (a.out / 'json' / f'{m["source"]}.json').write_text(json.dumps(lite))
+            models = [dict(name=m['source'], picker_name=m['name'], type='dynamics' if m['kind'] in ('Comp', 'Gate') else 'modulation',
+                           doc=m.get('doc', '')) for m in manifest['models']]
             subprocess.run([lite_host, 'export', str(M.FS), a.out / 'blobs', *(a.out / 'json').glob('*.json')], check=True)
-            (a.out / 'manifest.json').write_text(json.dumps(dict(models=[dict(name=m['source'], picker_name=m['name'], type='dynamics',
-                                                                              doc=m['doc']) for m in manifest['models']]), indent=1))
+            (a.out / 'manifest.json').write_text(json.dumps(dict(models=models), indent=1))
             return
         if a.compact:
             x = take('take-143950', 22016)

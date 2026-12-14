@@ -132,12 +132,13 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (tabulated)
             layer.rows = 0;
         layer.rail = mode == "rail";
-        // A gain cell plays after its sections, if it has any.
-        const bool cell = mode == "cell";
-        layer.biquad = mode == "biquad" || layer.rail || (cell && value["biquad_sections"].isArray());
-        if ((!layer.fir && !layer.clip && !layer.biquad && !cell) || !next.size(layer.taps, static_cast<size_t>(branches))
+        // A gain cell plays after its sections, a delay tap's wet signal through them, if they have any.
+        const bool cell = mode == "cell", tap = mode == "tap";
+        layer.biquad = mode == "biquad" || layer.rail || ((cell || tap) && value["biquad_sections"].isArray());
+        if ((!layer.fir && !layer.clip && !layer.biquad && !cell && !tap) || !next.size(layer.taps, static_cast<size_t>(branches))
             || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0)
-            || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows) : 0))
+            || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows)
+                                                                                                       : tap ? sizeof layer.tap.row / sizeof(float) : 0))
             return false;
         const auto& gains = value["branch_gain"];
         const auto& biases = value["branch_bias"];
@@ -304,6 +305,25 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             layer.part = Player::Layer::Part::cell;
             layer.cell = {mix("attack"), mix("release"), number(law["threshold"], 0.f), number(law["ratio"], 0.f), number(law["knee"], 0.f),
                           number(law["drive"], 0.f), number(law["drive_change"], 0.f), 0.f, 1.f, number(law["drive"], 0.f)};
+        }
+        if (tap) {
+            // control_mix rows (first column and knob columns): log2 Hz, centre and swing seconds, feedback, dry, wet.
+            auto& line = reinterpret_cast<LiteSpan<float, 1 << 15>&>(layer.history);
+            const int decimation = value["decimation"].asInt(1);
+            const auto& shape = value["lfo_shape"];
+            if (decimation < 1 || shape.arrVal.size() != 32 || !next.size(layer.kfirTaps, 1)
+                || !next.size(line, static_cast<size_t>(std::ceil(number(value["line_seconds"], 0.f) * rate / decimation) + 3) / 2))
+                return false;
+            for (size_t point = 0; point < 32; ++point)
+                layer.kfirTaps[0][point] = number(shape[point], 0.f);
+            layer.controlMix[0][0] -= static_cast<float>(std::log2(rate));
+            for (size_t row : {1, 2})
+                for (auto& entry : layer.controlMix[row])
+                    entry *= static_cast<float>(rate);
+            layer.part = Player::Layer::Part::tap;
+            layer.tap.start = number(value["lfo_phase"], 0.f);
+            layer.tap.scale = number(value["line_scale"], 16384.f);
+            layer.tap.decimation = static_cast<uint32_t>(decimation);
         }
         if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {
             layer.clipKnob = knobClip["knob"].asInt(-1);
