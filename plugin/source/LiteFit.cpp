@@ -2326,6 +2326,24 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     log("grow " + best->name + ": list loss " + number(loss) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
                     const std::string name = "grown " + best->name;
                     // the converged fit sits on its float floor, where L-BFGS on everything finds no step: the new part first
+                    {
+                        Vec all;
+                        Model m = best->m;
+                        const double l0 = kernel.evaluate(m, pool, first, &all);
+                        double n2 = 0;
+                        for (const int k : best->block) n2 += all[static_cast<size_t>(k)] * all[static_cast<size_t>(k)];
+                        std::string line = "debug first: loss " + number(l0) + " |g| " + number(std::sqrt(n2));
+                        for (const double t : {1e-4, 1e-3, 1e-2, 1e-1, 1.0}) {
+                            Model q = m;
+                            for (const int k : best->block) q.theta[static_cast<size_t>(k)] -= t * all[static_cast<size_t>(k)] / std::sqrt(n2);
+                            line += " t" + number(t) + " " + number(kernel.evaluate(q, pool, first, nullptr) - l0) + "/" + number(kernel.evaluate(q, pool, groups.back(), nullptr) - base.back());
+                        }
+                        Vec allp;
+                        kernel.evaluate(m, pool, groups.back(), &allp);
+                        double dotp = 0, np = 0;
+                        for (const int k : best->block) dotp += all[static_cast<size_t>(k)] * allp[static_cast<size_t>(k)], np += allp[static_cast<size_t>(k)] * allp[static_cast<size_t>(k)];
+                        log(line + " pull-batch |g| " + number(std::sqrt(np)) + " cos " + number(dotp / std::sqrt(n2 * np)));
+                    }
                     model = pulled(best->m, best->block, first, growIterations);
                     log("grown part alone: list loss " + number(kernel.evaluate(model, pool, first, nullptr)));
                     double grown = loss;
