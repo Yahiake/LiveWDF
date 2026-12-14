@@ -1,8 +1,8 @@
-/* A plain FIR of 4, 8, 12, 15 (16 fitted taps at 44.1 kHz) or 16 taps with its window in a ring of registers (the ring
- * a power of two that divides the block), so a layer needs no line, no block copy and no history copy. C99 for
- * lite_player.c, included by device_lite_player.h too. Each output is summed in tap order as the players' loop does;
- * with a zero bias the first product starts the sum, which can only change the sign of a zero sum, and the final
- * 0 + sum * gain clears that. */
+/* A plain FIR of 4, 8, 12 or 15 taps (4, 8, 12 and 16 fitted taps at the pedal's 44.1 kHz) with its window in a ring of
+ * registers (the ring a power of two that divides the block), so a layer needs no line, no block copy and no history
+ * copy. C99 for lite_player.c, included by device_lite_player.h too. Each output is summed in tap order as the players'
+ * loop does; with a zero bias the first product starts the sum, which can only change the sign of a zero sum, and the
+ * final 0 + sum * gain clears that. */
 #ifndef LITE_FIR_RING_H
 #define LITE_FIR_RING_H
 
@@ -22,7 +22,7 @@
 #endif
 #define LITE_FIR_TAP(u, k) if ((k) > 0 && (k) < K) LITE_FIR_MAC(s, c[k], w[((u) - (k)) & (R - 1)]);
 #define LITE_FIR_OUT(u, _) if ((u) < R) { float s = c[0] * (w[u] = x[u]); LITE_FIR_16(LITE_FIR_TAP, u) x[u] = 0.f + s * gain; }
-/* Inlined into the player, the 16-tap kernel spills on the Andes core and the rest of the block loop allocates worse.
+/* Inlined into the player, the long kernels spill on the Andes core and the rest of the block loop allocates worse.
  * The Andes gcc's first scheduling pass hoists every product of a block and spills them (2x the instructions). */
 #ifdef __nds32__
 #define LITE_FIR_NOINLINE __attribute__((noinline, unused, optimize("no-schedule-insns")))
@@ -44,7 +44,6 @@ LITE_FIR_RING(4, 4)
 LITE_FIR_RING(8, 8)
 LITE_FIR_RING(12, 16)
 LITE_FIR_RING(15, 16)
-LITE_FIR_RING(16, 16)
 
 /* Plays the block and returns 1, or returns 0 for the caller's general loop. */
 static inline int lite_fir_ring(int taps_, float bias, const float* taps, float* history, float* x, int frames, float gain)
@@ -59,8 +58,6 @@ static inline int lite_fir_ring(int taps_, float bias, const float* taps, float*
         lite_fir_ring12(taps, history, x, frames, gain);
     else if (taps_ == 15 && frames % 16 == 0)
         lite_fir_ring15(taps, history, x, frames, gain);
-    else if (taps_ == 16 && frames % 16 == 0)
-        lite_fir_ring16(taps, history, x, frames, gain);
     else
         return 0;
     return 1;
