@@ -1,7 +1,8 @@
-/* A plain FIR of 4, 8, 12 or 16 taps with its window in a ring of registers (the ring a power of two that divides the
- * block), so a layer needs no line, no block copy and no history copy. C99 for lite_player.c, included by
- * device_lite_player.h too. Each output is summed in tap order as the players' loop does; with a zero bias the first
- * product starts the sum, which can only change the sign of a zero sum, and the final 0 + sum * gain clears that. */
+/* A plain FIR of 4, 8, 12, 15 (16 fitted taps at 44.1 kHz) or 16 taps with its window in a ring of registers (the ring
+ * a power of two that divides the block), so a layer needs no line, no block copy and no history copy. C99 for
+ * lite_player.c, included by device_lite_player.h too. Each output is summed in tap order as the players' loop does;
+ * with a zero bias the first product starts the sum, which can only change the sign of a zero sum, and the final
+ * 0 + sum * gain clears that. */
 #ifndef LITE_FIR_RING_H
 #define LITE_FIR_RING_H
 
@@ -39,6 +40,7 @@
 LITE_FIR_RING(4, 4)
 LITE_FIR_RING(8, 8)
 LITE_FIR_RING(12, 16)
+LITE_FIR_RING(15, 16)
 LITE_FIR_RING(16, 16)
 
 /* Plays the block and returns 1, or returns 0 for the caller's general loop. */
@@ -52,6 +54,8 @@ static inline int lite_fir_ring(int taps_, float bias, const float* taps, float*
         lite_fir_ring8(taps, history, x, frames, gain);
     else if (taps_ == 12 && frames % 16 == 0)
         lite_fir_ring12(taps, history, x, frames, gain);
+    else if (taps_ == 15 && frames % 16 == 0)
+        lite_fir_ring15(taps, history, x, frames, gain);
     else if (taps_ == 16 && frames % 16 == 0)
         lite_fir_ring16(taps, history, x, frames, gain);
     else
