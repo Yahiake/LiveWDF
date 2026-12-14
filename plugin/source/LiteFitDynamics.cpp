@@ -314,7 +314,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         weight[i] = static_cast<float>(std::pow(slopeAt(controlVolts[i]), 2) + .1 * std::pow(10 / span, 2));
     report("fitting the sidechain", .75);
 
-    // the fit: law tables (three points on a knob, else one), the peak frequency (both in logs) and the diode drop by the core's L-BFGS, and per
+    // the fit: law tables (three points on a knob, else one), the clip, the peak frequency (all in logs) and the diode drop by the core's L-BFGS, and per
     // candidate the control map by sign-constrained weighted least squares, from the control Full rests at in silence: the pool holds none
     std::vector<int> first;
     std::vector<double> start;
@@ -339,6 +339,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return values;
     };
+    start.push_back(std::log(2.));
     start.push_back(std::log(1000.));
     start.push_back(.1);
     const auto json = [&](const std::vector<double>& p, const std::array<double, features>& map) {
@@ -349,7 +350,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             s << (i ? ", " : "") << '"' << gone[i] << '"';
         s << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
           << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(p[p.size() - 2])
-          << R"(, "q": 0.7}, "clip_volts": 1000, "diode_volts": )" << std::abs(p.back()) << R"(, "diode_sharpness": 20, "quiescent_volts": )" << map[0]
+          << R"(, "q": 0.7}, "clip_volts": )" << std::exp(p[p.size() - 3]) << R"(, "diode_volts": )" << std::abs(p.back()) << R"(, "diode_sharpness": 20, "quiescent_volts": )" << map[0]
           << R"(, "knots": [)";
         for (int j = 0; j < features - 1; ++j)
             s << (j ? ", " : "") << knots[j];
