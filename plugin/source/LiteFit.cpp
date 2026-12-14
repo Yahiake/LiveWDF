@@ -2118,9 +2118,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
 
-        // the last knot of each knob's curve on the pieces with that knob alone at its maximum and, in the same solve, the knob pairs
-        // on the corners: the average over the panel left the ends far off (clean-family, +19 dB at full Volume), and a knot solved
-        // alone moved every corner too far for pairs fitted after it to bring back
+        // the last knot of each knob's curve and, in the same solve, the knob pairs, on every row: the average over the panel left the
+        // ends far off (clean-family, +19 dB at full Volume), a knot solved alone moved every corner too far for pairs fitted after it
+        // to bring back, and pairs solved on the corner rows alone traded the level before a clip against the level after it
         std::vector<int> edges;
         std::vector<size_t> knots;
         for (int j = 0; set.edges && j < nk; j++) {
@@ -2137,25 +2137,14 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 knots.push_back(static_cast<size_t>(model.curve + (j + 1) * model.curvePoints - 1));
         }
         model.knobPairs = plan.edges > 0;
-        for (int i = 0; model.knobPairs && i < P; i++) {
-            const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
-            bool corner = true;
-            int moved = 0;
-            for (int o = 0; corner && o < nk; o++) {
-                const float v = row[o], rest = static_cast<float>(knobs[static_cast<size_t>(o)].defaultValue);
-                corner = v == rest || v == 0 || v == 1;
-                moved += v != rest;
-            }
-            if (corner && moved > 1)
-                edges.push_back(i);
-        }
         for (const auto& at : model.layer)
             for (int p = nk; model.knobPairs && at.level >= 0 && p < nk * (nk + 1) / 2; p++)
                 knots.push_back(static_cast<size_t>(at.level + p));
         if (!knots.empty()) {
-            while (edges.size() % lanes)
-                edges.push_back(edges.back());
-            const Batch batch = kernel.batch(pool, edges, length, leadIn, true);
+            std::vector<int> rows(kept);
+            while (rows.size() % lanes)
+                rows.push_back(rows.back());
+            const Batch batch = kernel.batch(pool, rows, length, leadIn, true);
             Vec x;
             for (const size_t k : knots)
                 x.push_back(model.theta[k]);
