@@ -9,8 +9,6 @@
 #include "spice/Compiled.h"
 #include "devices/Diode.h"
 #include "devices/Triode.h"
-#include "devices/Jfet.h"
-#include "devices/Mosfet.h"
 #include "devices/OpAmp.h"
 
 #if defined(_MSC_VER)
@@ -383,8 +381,7 @@ public:
         iiData[e] = i;
     }
 
-    /// One FET kind in scalar closed form.
-    template <class Fet>
+    /// One JFET or MOSFET in scalar closed form.
     static inline void solveFetGroup(
         int g,
         int s,
@@ -402,7 +399,6 @@ public:
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
         const RootDevice& dev = rootDevices[g];
         const int o = dev.portBase;
-        const auto& m = comp.of<Fet>()[dev.compIndex].model;
         const double voDs = relaxed ? foldPortAll(view, block, 0, o, b, zData, vOcData, iiData, K)
                                     : foldPort(view, block, 0, o, s, zData, vOcData, iiData, K);
         const double voGs = relaxed ? foldPortAll(view, block, 1, o + 1, b, zData, vOcData, iiData, K)
@@ -411,14 +407,11 @@ public:
         const double zgd = zData[static_cast<size_t>(o + 1) * K + o];
         const double seed = std::isfinite(iiData[o]) ? iiData[o] : 0.0;
 
-        const auto sol = m.solveGroup(voDs, voGs, zdd, zgd, seed);
-        if (!sol.ok) {
-            iiData[o] = 0.0;
-            iiData[o + 1] = 0.0;
-            solveFailed = true;
-            return;
-        }
-        iiData[o] = sol.id;
+        withFet(comp, dev.kind, dev.compIndex, [&](const auto& m) {
+            const auto sol = m.solveGroup(voDs, voGs, zdd, zgd, seed);
+            iiData[o] = sol.ok ? sol.id : 0.0;
+            solveFailed = solveFailed || !sol.ok;
+        });
         iiData[o + 1] = 0.0;
     }
 

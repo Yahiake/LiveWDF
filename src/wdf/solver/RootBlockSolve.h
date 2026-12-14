@@ -85,8 +85,7 @@ struct BlockSolveContext {
     bool& lastConverged;
     double& lastResidual;
     bool& keptBest;
-    bool& jfetSolveFailed;
-    bool& mosfetSolveFailed;
+    bool& fetSolveFailed;
     std::vector<double>& gridLag;
     bool mixedEnabled;
     long long& mixedAttempts;
@@ -1121,14 +1120,10 @@ public:
                 ctx.ctrlResValues.data(), ctx.rootDevices.data(), ctx.K);
             break;
         case DeviceKind::Jfet:
-            RootClosedForms::solveFetGroup<JfetDevice>(
-                g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetSolveFailed);
-            break;
         case DeviceKind::Mosfet:
-            RootClosedForms::solveFetGroup<MosfetDevice>(
+            RootClosedForms::solveFetGroup(
                 g, s, relaxed, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetSolveFailed);
+                ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.fetSolveFailed);
             break;
         case DeviceKind::OpAmp:
             RootClosedForms::solveOpAmpGroup(
@@ -1140,7 +1135,7 @@ public:
         case DeviceKind::Bjt:
             break;
         }
-        if (ctx.jfetSolveFailed || ctx.mosfetSolveFailed)
+        if (ctx.fetSolveFailed)
             return false;
         RootClosedForms::settleBlockVoltages(
             view, b, s, relaxed, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
@@ -1198,8 +1193,7 @@ public:
         ctx.lastBlockFallback = false;
         ctx.lastBlockSolveFailed = false;
         ctx.lastBlockResidual = std::numeric_limits<double>::infinity();
-        ctx.jfetSolveFailed = false;
-        ctx.mosfetSolveFailed = false;
+        ctx.fetSolveFailed = false;
         ctx.newtonIters = 0;
         ctx.deviceEvals = 0;
         ctx.keptBest = false;
@@ -1393,8 +1387,7 @@ public:
     {
         (void)maxIter;
         (void)tol;
-        ctx.jfetSolveFailed = false;
-        ctx.mosfetSolveFailed = false;
+        ctx.fetSolveFailed = false;
 
 
         for (int s = 0; s < view.count; ++s) {
@@ -1424,14 +1417,10 @@ public:
                     ctx.ctrlResValues.data(), ctx.rootDevices.data(), ctx.K);
                 break;
             case DeviceKind::Jfet:
-                RootClosedForms::solveFetGroup<JfetDevice>(
-                    g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.jfetSolveFailed);
-                break;
             case DeviceKind::Mosfet:
-                RootClosedForms::solveFetGroup<MosfetDevice>(
+                RootClosedForms::solveFetGroup(
                     g, s, false, b, view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.mosfetSolveFailed);
+                    ctx.comp, ctx.rootDevices.data(), ctx.K, ctx.fetSolveFailed);
                 break;
             case DeviceKind::OpAmp:
                 RootClosedForms::solveOpAmpGroup(
@@ -1450,7 +1439,7 @@ public:
         ctx.newtonIters = 0;
         ctx.deviceEvals = view.count;
         ctx.keptBest = false;
-        const bool failed = ctx.jfetSolveFailed || ctx.mosfetSolveFailed;
+        const bool failed = ctx.fetSolveFailed;
         ctx.lastConverged = !failed;
         ctx.lastResidual = failed ? std::numeric_limits<double>::infinity() : std::numeric_limits<double>::quiet_NaN();
         ctx.vvPrev2 = ctx.vvPrev;

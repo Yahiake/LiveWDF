@@ -45,6 +45,13 @@ inline int activePort(const RootDevice& dev, int rr) noexcept {
     return dev.portBase + (dev.kind == DeviceKind::Triode ? 2 * rr : rr);
 }
 
+/// Calls `f` with the square-law model of JFET or MOSFET `index`.
+template <class F>
+auto withFet(const Compiled& comp, DeviceKind kind, size_t index, F&& f) {
+    return kind == DeviceKind::Mosfet ? f(comp.of<MosfetDevice>()[index].model)
+                                      : f(comp.of<JfetDevice>()[index].model);
+}
+
 struct JunctionLimiter {
     int port = 0;
     const DiodeModel* model = nullptr;
