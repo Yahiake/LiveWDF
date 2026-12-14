@@ -345,14 +345,15 @@ struct Shape {
     bool corners = false;
     int edges = 0;
     bool highShelf = false;
+    int budget = 1;  // times the kind's L-BFGS iterations and Adam steps: at one the distortion and fuzz fits stop far from their best
 };
 const Shape shapes[] = {
     {"clean", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"crunch", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, false, 0, true},
-    {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, false, 0, true},
-    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {5, 5}, 8, 12},
+    {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, false, 0, true, 4},
+    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {5, 5}, 8, 12, false, 0, false, 4},
     {"power", {"biquad", "clip", "biquad"}, {3, 3}, 0, 8, true, 16, true},
     {"eq", {"biquad", "biquad", "biquad"}, {}, 0},
     {"whole", {"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, {3, 3, 3}, 8, 12, true, 16},
@@ -391,7 +392,7 @@ Setting setting(Kind kind, std::string_view category) {
     }
     if (const auto fixed = std::ranges::find(shapes, category, &Shape::category); fixed != std::end(shapes)) {
         if (s.layers.empty())
-            s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table;
+            s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table, s.iterations *= fixed->budget, s.adam *= fixed->budget;
         s.corners = fixed->corners, s.edges = fixed->edges, s.highShelf = fixed->highShelf;
     }
     return s;
