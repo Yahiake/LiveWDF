@@ -315,7 +315,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     report("fitting the sidechain", .75);
 
     // the fit: law tables (three points on a knob, else one), the peak frequency (both in logs) and the diode drop by the core's L-BFGS, and per
-    // candidate the control map by sign-constrained weighted least squares
+    // candidate the control map by sign-constrained weighted least squares, from the control Full rests at in silence: the pool holds none
     std::vector<int> first;
     std::vector<double> start;
     double senseTop = 1e-9;
@@ -425,16 +425,14 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto solve = [&](const auto& sum, std::array<double, features>& best) {
         double bestLoss = 1e300;
         for (const double sign : {1., -1.}) {
-            std::array<double, features> map{};
+            std::array<double, features> map{base.rest};
             for (int sweep = 0; sweep < 300; ++sweep)
-                for (size_t a = 0; a < features; ++a) {
+                for (size_t a = 1; a < features; ++a) {
                     double r = sum[features * features + a];
                     for (size_t b = 0; b < features; ++b)
                         r -= b == a ? 0 : sum[std::min(a, b) * features + std::max(a, b)] * map[b];
                     const double diagonal = sum[a * features + a];
-                    map[a] = diagonal > 0 ? r / diagonal : 0;
-                    if (a > 0)
-                        map[a] = sign * std::max(0., sign * map[a]);
+                    map[a] = diagonal > 0 ? sign * std::max(0., sign * r / diagonal) : 0;
                 }
             if (const double loss = error(sum, map); loss < bestLoss)
                 bestLoss = loss, best = map;
