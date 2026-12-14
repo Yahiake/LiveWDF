@@ -405,9 +405,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             phi[static_cast<size_t>(j) + 1] = std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
         return phi;
     };
+    // the hinges past the level are 0, and so are their terms
     const auto add = [&](Sums& sum, const std::array<double, features>& phi, double w, double c) {
-        for (size_t a = 0; a < features; ++a) {
-            for (size_t b = a; b < features; ++b)
+        for (size_t a = 0; a < features && phi[a] != 0; ++a) {
+            for (size_t b = a; b < features && phi[b] != 0; ++b)
                 sum[a * features + b] += w * phi[a] * phi[b];
             sum[features * features + a] += w * phi[a] * c;
         }
@@ -642,7 +643,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         means = {};
                     if ((s - run.start) % run.window >= run.from) {
                         const auto phi = hinges(level);
-                        for (size_t a = 0; a < features; ++a)
+                        for (size_t a = 0; a < features && phi[a] != 0; ++a)
                             means[a] += phi[a] / static_cast<double>(run.window - run.from);
                     }
                 }
