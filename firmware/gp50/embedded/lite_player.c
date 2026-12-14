@@ -172,6 +172,19 @@ static void svf_process(biquad* sections, int count, float* restrict samples, in
     }
 }
 
+/* A table clip has no control rows, so folded holds its segments as (value, slope) pairs at its zero and level. */
+static void layer_fold_table(layer* l)
+{
+    const span* table = AT(l->controlMix, span);
+    const float* knots = AT(*table, float);
+    const int n = (int)table->count;
+    const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range), level = l->outputGain * l->clipLevel;
+    const float zero = interpolate(knots, n, (l->clipBias + l->clipShift + range) * scale);
+    float* pair = &l->folded[0][0];
+    for (int k = 0; k + 1 < n; ++k)
+        pair[2 * k] = (knots[k] - zero) * level, pair[2 * k + 1] = (knots[k + 1] - knots[k]) * level;
+}
+
 static void layer_follow(layer* l, const float* knobs, const float* positions)
 {
     for (int index = 0; index < l->biquadCount; ++index) {
@@ -209,6 +222,8 @@ static void layer_follow(layer* l, const float* knobs, const float* positions)
         l->clipDrive = expf(curve_at(AT(curves[0], float), l->clipPoints[0], position));
         l->clipShift = curve_at(AT(curves[1], float), l->clipPoints[1], position);
         l->clipLevel = expf(curve_at(AT(curves[2], float), l->clipPoints[2], position));
+        if (l->rows == 0)
+            layer_fold_table(l);
     }
     const float* levelDbs = AT(l->knobLevelDb, float);
     float levelDb = 0.f;
@@ -333,17 +348,16 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
         return;
 
     if (l->rows == 0) {
-        const span* table = AT(l->controlMix, span);
-        const float* knots = AT(*table, float);
-        const int n = (int)table->count;
+        const int n = (int)AT(l->controlMix, span)->count;
         const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range);
-        const float drive = l->inputGain * l->clipDrive, bias = l->clipBias + l->clipShift, level = l->outputGain * l->clipLevel;
-        const float a = drive * scale, b = (bias + range) * scale, zero = interpolate(knots, n, b) * level;
+        const float drive = l->inputGain * l->clipDrive, bias = l->clipBias + l->clipShift;
+        const float* pair = &l->folded[0][0];
+        const float a = drive * scale, b = (bias + range) * scale;
         for (int i = 0; i < frames; ++i) {
             const float q = samples[i] * a + b;
             int at = (int)q;
             at = at < 0 ? 0 : at > n - 2 ? n - 2 : at;
-            samples[i] = (knots[at] + (q - (float)at) * (knots[at + 1] - knots[at])) * level - zero;
+            samples[i] = pair[2 * at] + (q - (float)at) * pair[2 * at + 1];
         }
         return;
     }
@@ -451,10 +465,12 @@ lite_player* lite_player_load(void* memory, const void* blob, size_t bytes)
     memcpy(memory, (const unsigned char*)blob + sizeof(lite_player_blob_header), size);
     lite_player* player = memory;
     player->envelopeInactive = true;
-    const layer* layers = AT(player->layers, layer);
+    layer* layers = AT(player->layers, layer);
     for (int i = 0; i < player->layerCount; ++i) {
-        const layer* l = layers + i;
-        if (!l->clip)
+        layer* l = layers + i;
+        if (l->clip && l->rows == 0)
+            layer_fold_table(l);
+        if (!l->clip || l->rows == 0)
             continue;
         player->envelopeInactive &= !l->sag && !l->memory && !l->edge && l->textureAmount <= 1e-3f;
         for (int row = 0; row < CONTROLS; ++row)

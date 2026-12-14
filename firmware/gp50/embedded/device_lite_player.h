@@ -282,6 +282,15 @@ struct LitePlayer {
                 folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
             }
         }
+        // A table clip has no control rows, so `folded` holds its segments as (value, slope) pairs at its zero and level.
+        [[gnu::noinline]] void foldTable() noexcept {
+            const auto& knots = controlMix[0];
+            const float zero = livewdf::lite::clipTable(knots.data(), static_cast<int>(knots.size()), clipShape).at(clipBias + clipShift);
+            const float level = outputGain * clipLevel;
+            float* pair = reinterpret_cast<float*>(folded.data());
+            for (size_t i = 0; i + 1 < knots.size(); ++i)
+                pair[2 * i] = (knots[i] - zero) * level, pair[2 * i + 1] = (knots[i + 1] - knots[i]) * level;
+        }
         void process(float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         [[gnu::noinline]] void clipBass(float* samples, int frames, const std::array<float, chunk>& lows, float drive, float bias,
@@ -434,6 +443,8 @@ void LitePlayer<Real, limits>::Layer::follow(const Table<float, knobControls>& k
         clipDrive = std::exp(at(0));
         clipShift = at(1);
         clipLevel = std::exp(at(2));
+        if (rows == 0 && controlMix.size() == 1)
+            foldTable();
     }
     if constexpr (!exact) {
         float levelDb = 0.f;
@@ -619,11 +630,12 @@ void LitePlayer<Real, limits>::Layer::process(
         for (int frame = 0; sagAmount > 0.f && frame < frames; ++frame)
             sagState = lite::onePole(std::abs(samples[frame]), sagDecay, sagState);
         if (controlMix.size() == 1) {
-            const float a = drive * table.scale, b = (bias - table.lo) * table.scale, zero = table.at(bias) * level;
+            const float* pair = reinterpret_cast<const float*>(folded.data());
+            const float a = drive * table.scale, b = (bias - table.lo) * table.scale;
             for (int frame = 0; frame < frames; ++frame) {
                 const float q = samples[frame] * a + b;
                 const int at = std::clamp(static_cast<int>(q), 0, points - 2);
-                samples[frame] = (knots[at] + (q - static_cast<float>(at)) * (knots[at + 1] - knots[at])) * level - zero;
+                samples[frame] = pair[2 * at] + (q - static_cast<float>(at)) * pair[2 * at + 1];
             }
             return;
         }
@@ -756,8 +768,10 @@ void LitePlayer<Real, limits>::reset() noexcept {
     control_.reset();
     if constexpr (device) {
         envelopeInactive_ = true;
-        for (const auto& layer : layers_) {
-            if (!layer.clip)
+        for (auto& layer : layers_) {
+            if (layer.clip && layer.rows == 0 && layer.controlMix.size() == 1)
+                layer.foldTable();
+            if (!layer.clip || layer.rows == 0)
                 continue;
             envelopeInactive_ &= !layer.sag && !layer.memory && !layer.edge && layer.textureAmount <= 1e-3f;
             for (const auto& mix : layer.folded)
