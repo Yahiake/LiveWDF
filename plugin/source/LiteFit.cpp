@@ -274,6 +274,9 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
             double e = 0;
             for (int j = 0; j < s.nk; j++)
                 e += lm[j] * ln.k[j];
+            for (int i = 0, pair = s.nk; m.knobPairs && i < s.nk; i++)
+                for (int j = i + 1; j < s.nk; j++)
+                    e += lm[pair++] * ln.k[i] * ln.k[j];
             ln.lev[l] = std::pow(10.0, e);  // LEVEL_DB / 20 = 1
         } else if (mode == kfir) {
             const int nc = 1 << s.nkf;
@@ -1013,6 +1016,12 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
                 g[at.level + j] += gl * a.k[j];
                 gk[j] += gl * lm[j];
             }
+            for (int i = 0, pair = s.nk; m.knobPairs && i < s.nk; i++)
+                for (int j = i + 1; j < s.nk; j++, pair++) {
+                    g[at.level + pair] += gl * a.k[i] * a.k[j];
+                    gk[i] += gl * lm[pair] * a.k[j];
+                    gk[j] += gl * lm[pair] * a.k[i];
+                }
         } else if (mode == kfir) {
             for (int c = 0; c < 1 << s.nkf; c++)
                 for (int j = 0; j < kernelSize; j++)
@@ -1413,8 +1422,8 @@ std::string quoted(const std::string& s) {
 }  // namespace
 
 #ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
-Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob, int table)
-    : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob), tableN(table) {
+Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob, int table, bool pairs)
+    : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob), tableN(table), knobPairs(pairs) {
     for (const auto& name : shape)
         pattern.push_back(static_cast<int>(std::find_if(std::begin(modeName), std::end(modeName), [&](const char* m) { return name == m; }) - std::begin(modeName)));
     layer.resize(pattern.size());
@@ -1467,7 +1476,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
         }
         if (mode == biquad) {
             at.eq = add(p + "eq_mix", std::vector<double>(static_cast<size_t>(sections * 2 * nk), 0.0));
-            at.level = add(p + "level_mix", std::vector<double>(static_cast<size_t>(nk), 0.0));
+            at.level = add(p + "level_mix", std::vector<double>(static_cast<size_t>(knobPairs ? nk * (nk + 1) / 2 : nk), 0.0));
         }
         if (mode == clip) {
             at.shape = add(p + "clip_shape_raw", {rawBounded(1, .25, 8)});
@@ -1611,7 +1620,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             json += ", \"knob_clip\": {\"knob\": " + std::to_string(clipKnob) + ", \"curve\": " +
                 list(3, [&](int c) { return list(maxCurve, [&](int i) { return number(th(at.kclip + c * maxCurve + i)); }); }) + "}";
         if (mode == biquad && nk)
-            json += ", \"knob_level_db\": " + list(nk, [&](int j) { return number(20 * th(at.level + j)); });
+            json += ", \"knob_level_db\": " + list(knobPairs ? nk * (nk + 1) / 2 : nk, [&](int j) { return number(20 * th(at.level + j)); });
         if (mode == kfir)
             json += ", \"kfir_knobs\": " + list(static_cast<int>(kfirKnobs.size()), [&](int i) { return std::to_string(kfirKnobs[static_cast<size_t>(i)]); }) +
                 ", \"kfir_taps\": " + list(1 << kfirKnobs.size(), [&](int c) { return list(tapCount, [&](int j) { return number(th(at.taps + c * kernelSize + kernelSize - tapCount + j)); }); });
@@ -1627,6 +1636,8 @@ std::string Model::profileJson(double fullScaleVolts) const {
     std::string extra = fullScaleVolts > 0 ? ", \"fit_full_scale_volts\": " + number(fullScaleVolts) : "";
     if (knobWarp)
         extra += ", \"knob_warp\": true";
+    if (knobPairs)
+        extra += ", \"features\": [\"knob_pairs\"]";
     if (!zeroKnobs.empty())
         extra += ", \"zero_knobs\": " + list(static_cast<int>(zeroKnobs.size()), [&](int i) { return std::to_string(zeroKnobs[static_cast<size_t>(i)]); });
     return "{\"branches\": 1, \"kernel_size\": " + std::to_string(tapCount) + ", \"num_layers\": " + std::to_string(L) + ", \"layer_pattern\": " +
@@ -1775,7 +1786,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         }
         r.eqLayer = r.eqLayer < std::ssize(shape) && shape[static_cast<size_t>(std::max(r.eqLayer, 0))] == "biquad" ? r.eqLayer : -1;
         const auto fresh = [&](const std::vector<std::string>& layers) {
-            Model m(layers, knobs, kfirKnobs, r.curvePoints, gain, plan.table);
+            Model m(layers, knobs, kfirKnobs, r.curvePoints, gain, plan.table, plan.edges > 0);
+            m.knobPairs = false;  // the pairs stay at zero until the last stage: trained from the start they cost the default its fit
             m.knobWarp = warp;
             m.zeroKnobs = zeroKnobs;
             m.tapCount = plan.taps ? plan.taps : kernelSize;
@@ -2086,8 +2098,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
 
-        // the last knot of each knob's curve on the pieces with that knob alone at its maximum: the average over the panel
-        // left it far off there (clean-family, +19 dB at full Volume)
+        // the last knot of each knob's curve on the pieces with that knob alone at its maximum and, in the same solve, the knob pairs
+        // on the corners: the average over the panel left the ends far off (clean-family, +19 dB at full Volume), and a knot solved
+        // alone moved every corner too far for pairs fitted after it to bring back
         std::vector<int> edges;
         std::vector<size_t> knots;
         for (int j = 0; set.edges && j < nk; j++) {
@@ -2103,6 +2116,22 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             if (edges.size() > before)
                 knots.push_back(static_cast<size_t>(model.curve + (j + 1) * model.curvePoints - 1));
         }
+        model.knobPairs = plan.edges > 0;
+        for (int i = 0; model.knobPairs && i < P; i++) {
+            const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
+            bool corner = true;
+            int moved = 0;
+            for (int o = 0; corner && o < nk; o++) {
+                const float v = row[o], rest = static_cast<float>(knobs[static_cast<size_t>(o)].defaultValue);
+                corner = v == rest || v == 0 || v == 1;
+                moved += v != rest;
+            }
+            if (corner && moved > 1)
+                edges.push_back(i);
+        }
+        for (const auto& at : model.layer)
+            for (int p = nk; model.knobPairs && at.level >= 0 && p < nk * (nk + 1) / 2; p++)
+                knots.push_back(static_cast<size_t>(at.level + p));
         if (!knots.empty()) {
             while (edges.size() % lanes)
                 edges.push_back(edges.back());

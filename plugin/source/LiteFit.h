@@ -85,7 +85,7 @@ void lowerThreadPriority();
 // fastfit.Model: the parameters it plays, in torch's named_parameters order and under torch's names.
 struct Model {
     Model(std::vector<std::string> pattern, std::vector<Knob> knobs, std::vector<int> kfirKnobs, int curvePoints = 5, int clipKnob = -1,
-          int table = Setting{}.table);
+          int table = Setting{}.table, bool knobPairs = false);
     std::vector<int> pattern;  // per layer: 0 biquad, 1 clip, 2 kfir, 3 fir
     std::vector<Knob> knobs;
     std::vector<int> kfirKnobs, zeroKnobs;
@@ -98,6 +98,7 @@ struct Model {
     bool shelf = false;  // every biquad layer's first section a low shelf, not a low cut: the fit's choice
     bool highShelf = false;
     bool knobWarp = false, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
+    bool knobPairs;  // each biquad layer's level also follows every pair of knobs, the player's knob_pairs
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta
     std::vector<double> theta;
