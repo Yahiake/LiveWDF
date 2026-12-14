@@ -2126,8 +2126,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             // growth to the setting's layers and sections: each missing part a candidate switched in neutral (grow), its pull the loss drop
             // of a few L-BFGS steps on its own parameters with the rest held, on the start's subset of the list (GradMax, Evci et al.
             // 2022, ranks by the gradient alone; a Gauss-Newton step on the waveform error raised the loss at a converged fit). The
-            // strongest growing part goes in, then L-BFGS on everything. Every non-biquad layer missing comes in at once (a second clip
-            // with the filter after it); extra taps and a FIR on a side without one are measured, never grown.
+            // strongest growing part goes in and L-BFGS fits it alone on the list; Adam then trains everything. Every non-biquad layer
+            // missing comes in at once (a second clip with the filter after it); extra taps and a FIR on a side without one are measured,
+            // never grown. Without the clip amount term: its gradient does not match its loss (a step of 1e-4 along the slope raised the
+            // loss sevenfold the predicted fall), so line searches fail where it is on.
             if (!plan.start.empty()) {
                 const char* groupName[] = {"near default", "all1", "quiet", "middle", "loud", "list"};
                 std::vector<Batch> groups;
@@ -2184,6 +2186,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     double drop = 0;
                 };
                 constexpr int growIterations = 40;
+                kernel.setAmount(0);
                 for (;;) {
                     const auto layers = named(model);
                     const size_t firstClip = static_cast<size_t>(std::ranges::find(model.pattern, clip) - model.pattern.begin());
@@ -2277,7 +2280,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         p.cost = pedalSlots(p.m) - pedalSlots(model);
                     if (std::ranges::none_of(parts, &Part::grows))
                         break;
-                    const double loss = kernel.evaluate(model, pool, first, nullptr);
                     const auto base = groupLoss(model);
                     const auto pulled = [&](Model m, const std::vector<int>& block, const Batch& on, int iterations) {
                         const double scale = 1e3 / base.back();  // lbfgs stops on a slope below 1e-9, which a converged fit's is
@@ -2293,7 +2295,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             for (const int k : block)
                                 g.push_back(all[static_cast<size_t>(k)] * scale);
                             return l * scale;
-                        }, x, iterations, [&](int it, double l, int e) { if (iterations > 4) log("part lbfgs " + std::to_string(it) + " " + number(l) + " evals " + std::to_string(e)); });
+                        }, x, iterations, [](int, double, int) {});
                         for (size_t i = 0; i < block.size(); i++)
                             m.theta[static_cast<size_t>(block[i])] = x[i];
                         return m;
@@ -2314,7 +2316,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             line += std::string(" ") + groupName[g] + " " + number(base[g] - after[g]) + " of " + number(base[g]);
                         log(line);
                     }
-                    stage("pull", 0, loss);
+                    stage("pull", 0, base.back());
                     const Part* best = nullptr;
                     for (const auto& p : parts)
                         if (p.grows && (!best || p.drop > best->drop))
@@ -2323,40 +2325,14 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         log("grow stop: " + best->name + " drop " + number(best->drop / base.back()) + " of the loss");
                         break;
                     }
-                    log("grow " + best->name + ": list loss " + number(loss) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
-                    const std::string name = "grown " + best->name;
-                    // the converged fit sits on its float floor, where L-BFGS on everything finds no step: the new part first
-                    for (const double weight : {r.amount * f, 0.0}) {
-                        kernel.setAmount(weight);
-                        Vec all;
-                        Model m = best->m;
-                        const double l0 = kernel.evaluate(m, pool, first, &all);
-                        double n2 = 0;
-                        for (const int k : best->block) n2 += all[static_cast<size_t>(k)] * all[static_cast<size_t>(k)];
-                        std::string line = "debug first: loss " + number(l0) + " |g| " + number(std::sqrt(n2));
-                        for (const double t : {1e-4, 1e-3, 1e-2, 1e-1, 1.0}) {
-                            Model q = m;
-                            for (const int k : best->block) q.theta[static_cast<size_t>(k)] -= t * all[static_cast<size_t>(k)] / std::sqrt(n2);
-                            line += " t" + number(t) + " " + number(kernel.evaluate(q, pool, first, nullptr) - l0) + "/" + number(kernel.evaluate(q, pool, groups.back(), nullptr) - base.back());
-                        }
-                        Vec allp;
-                        kernel.evaluate(m, pool, groups.back(), &allp);
-                        double dotp = 0, np = 0;
-                        for (const int k : best->block) dotp += all[static_cast<size_t>(k)] * allp[static_cast<size_t>(k)], np += allp[static_cast<size_t>(k)] * allp[static_cast<size_t>(k)];
-                        log(line + " pull-batch |g| " + number(std::sqrt(np)) + " cos " + number(dotp / std::sqrt(n2 * np)) + " amount " + number(weight));
-                    }
                     kernel.setAmount(r.amount * f);
+                    log("grow " + best->name + ": list loss " + number(kernel.evaluate(model, pool, first, nullptr)) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
+                    kernel.setAmount(0);
+                    const std::string name = "grown " + best->name;
                     model = pulled(best->m, best->block, first, growIterations);
-                    log("grown part alone: list loss " + number(kernel.evaluate(model, pool, first, nullptr)));
-                    double grown = loss;
-                    model.theta = lbfgs([&](const Vec& x, Vec& g) {
-                        const double scaled = objective(x, g) * 1e3 / loss;
-                        for (double& v : g)
-                            v *= 1e3 / loss;
-                        return scaled;
-                    }, model.theta, growIterations, [&](int, double l, int) { grown = l * loss / 1e3; });
-                    stage(name.c_str(), 0, grown);
+                    stage(name.c_str(), 0, kernel.evaluate(model, pool, first, nullptr));
                 }
+                kernel.setAmount(r.amount * f);
             }
         }
 
