@@ -2026,7 +2026,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
                     // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
                     // where the clip dominates the sound
-                    const bool scan = pool.category == "overdrive" || pool.category == "distortion" || pool.category == "fuzz" || pool.category == "high gain";
+                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz" || pool.category == "high gain";
                     Model scanned = model;
                     double best = INFINITY;
                     for (int db = scan ? -12 : 0; db <= (scan ? 48 : 0); db += 6) {
