@@ -310,9 +310,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const double low = sorted[sorted.size() / 200], high = sorted[sorted.size() - 1 - sorted.size() / 200], span = std::max(high - low, 1e-6);
     sorted = {};
     constexpr int grid = 12;
-    const auto lawDb = gainLaw(cutAt, low - .05 * span, 1.1 * span, grid, threads, callTimers, cancel);
+    auto lawDb = gainLaw(cutAt, low - .05 * span, 1.1 * span, grid, threads, callTimers, cancel);
     if (lawDb.empty())
         return result.message = "the gain law did not render", result;
+    // floored 60 dB under the top as autolite_dyn.py did: a closed gate's cliff to the noise floor outweighs the open level
+    for (const double top = std::ranges::max(lawDb); auto& db : lawDb)
+        db = std::max(db, top - 60);
     // the loss in dB of gain to first order: each sample weighs the law's slope squared, plus 10 dB per swing at a tenth
     const double step = 1.1 * span / (grid - 1);
     const auto slopeAt = [&](double v) {
