@@ -172,7 +172,7 @@ static void svf_process(biquad* sections, int count, float* restrict samples, in
     }
 }
 
-/* A table clip has no control rows, so folded holds its segments as (value, slope) pairs at its zero and level. */
+/* A table clip has no control rows, so folded holds its segments as lines (intercept, slope) over the index at its zero and level. */
 static void layer_fold_table(layer* l)
 {
     const span* table = AT(l->controlMix, span);
@@ -182,7 +182,7 @@ static void layer_fold_table(layer* l)
     const float zero = interpolate(knots, n, (l->clipBias + l->clipShift + range) * scale);
     float* pair = &l->folded[0][0];
     for (int k = 0; k + 1 < n; ++k)
-        pair[2 * k] = (knots[k] - zero) * level, pair[2 * k + 1] = (knots[k + 1] - knots[k]) * level;
+        pair[2 * k + 1] = (knots[k + 1] - knots[k]) * level, pair[2 * k] = (knots[k] - zero) * level - (float)k * pair[2 * k + 1];
 }
 
 static void layer_follow(layer* l, const float* knobs, const float* positions)
@@ -357,7 +357,7 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
             const float q = samples[i] * a + b;
             int at = (int)q;
             at = at < 0 ? 0 : at > n - 2 ? n - 2 : at;
-            samples[i] = pair[2 * at] + (q - (float)at) * pair[2 * at + 1];
+            samples[i] = pair[2 * at] + q * pair[2 * at + 1];
         }
         return;
     }

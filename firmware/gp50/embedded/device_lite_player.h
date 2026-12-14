@@ -282,14 +282,14 @@ struct LitePlayer {
                 folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
             }
         }
-        // A table clip has no control rows, so `folded` holds its segments as (value, slope) pairs at its zero and level.
+        // A table clip has no control rows, so `folded` holds its segments as lines (intercept, slope) over the index at its zero and level.
         [[gnu::noinline]] void foldTable() noexcept {
             const auto& knots = controlMix[0];
             const float zero = livewdf::lite::clipTable(knots.data(), static_cast<int>(knots.size()), clipShape).at(clipBias + clipShift);
             const float level = outputGain * clipLevel;
             float* pair = reinterpret_cast<float*>(folded.data());
             for (size_t i = 0; i + 1 < knots.size(); ++i)
-                pair[2 * i] = (knots[i] - zero) * level, pair[2 * i + 1] = (knots[i + 1] - knots[i]) * level;
+                pair[2 * i + 1] = (knots[i + 1] - knots[i]) * level, pair[2 * i] = (knots[i] - zero) * level - static_cast<float>(i) * pair[2 * i + 1];
         }
         void process(float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
@@ -635,7 +635,7 @@ void LitePlayer<Real, limits>::Layer::process(
             for (int frame = 0; frame < frames; ++frame) {
                 const float q = samples[frame] * a + b;
                 const int at = std::clamp(static_cast<int>(q), 0, points - 2);
-                samples[frame] = pair[2 * at] + (q - static_cast<float>(at)) * pair[2 * at + 1];
+                samples[frame] = pair[2 * at] + q * pair[2 * at + 1];
             }
             return;
         }
