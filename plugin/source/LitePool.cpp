@@ -42,7 +42,7 @@ std::string category(const wdf::LiveWDFDocument& document, Kind kind) {
 }
 constexpr int piece = 32768, listLength = 16384, probe = leadIn + 48000, block = 128, poolPieces = 1600, dynamicsPieces = 256;
 constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
-constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, poolShare = .15;
+constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, quietDb = -60, poolShare = .15;
 constexpr std::uint32_t knobSeed = 1, levelSeed = 2, startSeed = 3;
 
 struct Control {
@@ -396,20 +396,31 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         return false;
     if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
         x = std::move(y);
-        std::vector<size_t> silent;  // gen_pool -nonsilent: pieces the preamp leaves below -100 dB
+        // gen_pool -nonsilent drops pieces the preamp leaves below -100 dB; a listed piece below -60 dB (a level knob down) teaches the
+        // power amp nothing, and the rest take turns from 10 dB bands of their level, so the first pieces span quiet to loud playing
         const size_t L = static_cast<size_t>(length);
+        std::vector<std::vector<size_t>> bands(7);  // six 10 dB bands down to -60 dB, then the extra rows
         for (size_t i = 0; i < positions.size(); ++i) {
             double sum = 0;
             for (size_t t = leadIn; t < L; ++t)
                 sum += static_cast<double>(x[i * L + t]) * x[i * L + t];
-            if (10 * std::log10(sum / static_cast<double>(L - leadIn) + 1e-30) < silentDb)
-                silent.push_back(i);
+            const double db = 10 * std::log10(sum / static_cast<double>(L - leadIn) + 1e-30);
+            if (db >= (i < list.size() ? quietDb : silentDb))
+                bands[i < list.size() ? std::min<size_t>(5, static_cast<size_t>(-std::min(db, 0.) / 10)) : 6].push_back(i);
         }
-        for (auto it = silent.rbegin(); it != silent.rend(); ++it) {
-            x.erase(x.begin() + static_cast<std::ptrdiff_t>(*it * L), x.begin() + static_cast<std::ptrdiff_t>((*it + 1) * L));
-            positions.erase(positions.begin() + static_cast<std::ptrdiff_t>(*it));
-            result.starts.erase(result.starts.begin() + static_cast<std::ptrdiff_t>(*it));
-        }
+        std::vector<size_t> order;
+        for (size_t r = 0; r < positions.size(); ++r)
+            for (size_t b = 0; b < 6; ++b)
+                if (r < bands[b].size())
+                    order.push_back(bands[b][r]);
+        order.insert(order.end(), bands[6].begin(), bands[6].end());
+        const auto pick = [&]<typename T>(std::vector<T>& v, size_t width) {
+            std::vector<T> kept;
+            for (const size_t i : order)
+                kept.insert(kept.end(), v.begin() + static_cast<std::ptrdiff_t>(i * width), v.begin() + static_cast<std::ptrdiff_t>((i + 1) * width));
+            v = std::move(kept);
+        };
+        pick(x, L), pick(positions, 1), pick(result.starts, 1);
         if (!start(1.f) || !render(positions, x, y, length))
             return false;
     }
