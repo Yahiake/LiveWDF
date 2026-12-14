@@ -586,8 +586,9 @@ void lite_player_process(lite_player* p, float* samples, int frames)
             memcpy(p->skipHistory, line + n, (size_t)kept * sizeof *line);
         }
         if (p->levelPoints == 0) {
+            const float gainScale = p->gainScale, zeroFade = p->zeroFade;
             for (int frame = 0; frame < n; ++frame)
-                block[frame] = block[frame] * p->gainScale * p->zeroFade;
+                block[frame] = block[frame] * gainScale * zeroFade;
             continue;
         }
         float power = 0.f;

@@ -924,8 +924,9 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
             std::copy_n(line.begin() + n, kept, skipHistory_.begin());
         }
         if (levelPoints_ == 0) {
+            const float gainScale = gainScale_, zeroFade = zeroFade_;
             for (int frame = 0; frame < n; ++frame)
-                block[frame] = block[frame] * gainScale_ * zeroFade_;
+                block[frame] = block[frame] * gainScale * zeroFade;
             continue;
         }
         float power = 0.f;
