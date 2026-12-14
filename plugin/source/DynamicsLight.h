@@ -34,6 +34,8 @@ public:
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
     void processWhole(float* samples, int frames) noexcept;
+    static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
+                       double db, double rate) noexcept;
 
     double sense = 0.;
     std::vector<std::string> removed;

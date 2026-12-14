@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <span>
@@ -444,6 +445,91 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 sums[0][j] += sums[u][j];
         return sums[0];
     };
+    const auto lawsAt = [&](const std::function<double(size_t)>& of) {
+        std::array<double, lawCount> knob{};
+        for (size_t l = 0; l < lawCount; ++l)
+            knob[l] = lawKnob[l] < knobs.size() ? of(lawKnob[l]) : 0;
+        return knob;
+    };
+    // the two table points a knob position falls between and the upper one's share, as DynamicsLight::Law::at
+    const auto between = [](size_t points, double place) {
+        const double scaled = std::clamp(static_cast<double>(static_cast<float>(place)), 0., 1.) * static_cast<double>(points - 1);
+        const size_t i = points == 1 ? 0 : std::min(static_cast<size_t>(scaled), points - 2);
+        return std::pair{i, scaled - static_cast<double>(i)};
+    };
+    // the detector again, carrying the level's derivatives in the log of each law (attack, release, gain, peak gain), the log clip, the log
+    // peak frequency and the diode drop forward through the recursion: every parameter's derivative in one replay
+    using Tangent = std::array<double, lawCount + 3>;
+    const auto tangents = [&](const Vec& p, const std::array<double, lawCount>& knob, const float* input, size_t count, const auto& visit) {
+        std::array<double, lawCount> current{};
+        for (size_t l = 0; l < lawCount; ++l) {
+            const auto values = table(p, l);
+            const auto [i, f] = between(values.size(), knob[l]);
+            current[l] = f == 0 ? values[i] : values[i] * std::pow(values[i + 1] / values[i], f);
+        }
+        const double clip = std::exp(p[p.size() - 3]), hz = std::exp(p[p.size() - 2]), diode = std::abs(p.back());
+        const double attack = -std::expm1(-1. / (rate * current[0])), release = -std::expm1(-1. / (rate * current[1]));
+        const std::array<double, 2> dMix{-(1 - attack) / (rate * current[0]), -(1 - release) / (rate * current[1])};
+        std::array<double, 5> highPass;
+        DynamicsLight::design(highPass[0], highPass[1], highPass[2], highPass[3], highPass[4], true, 30, .707, 0, rate);
+        const auto peakAt = [&](double logHz, double logGain) {
+            std::array<double, 5> c;
+            DynamicsLight::design(c[0], c[1], c[2], c[3], c[4], false, hz * std::exp(logHz), .7, 20 * std::log10(current[3]) + 20 / std::numbers::ln10 * logGain, rate);
+            return c;
+        };
+        // the coefficients' derivatives in the log frequency and the log peak gain, by central differences of the closed-form design
+        const auto peak = peakAt(0, 0);
+        std::array<std::array<double, 5>, 2> dPeak;
+        for (size_t j = 0; j < 2; ++j)
+            for (size_t c = 0; c < 5; ++c)
+                dPeak[j][c] = (peakAt(j ? 0 : 1e-5, j ? 1e-5 : 0)[c] - peakAt(j ? 0 : -1e-5, j ? -1e-5 : 0)[c]) / 2e-5;
+        double h1 = 0, h2 = 0, z1 = 0, z2 = 0, level = 0;
+        std::array<double, 2> d1{}, d2{};
+        Tangent dLevel{};
+        bool settled = false;
+        for (size_t s = 0; s < count; ++s) {
+            visit(s, level, dLevel);
+            const double volt = input[s];
+            if (!settled && volt != 0) {
+                settled = true;
+                const double steady = (highPass[0] + highPass[1] + highPass[2]) / (1 + highPass[3] + highPass[4]) * volt;
+                h2 = highPass[2] * volt - highPass[4] * steady, h1 = highPass[1] * volt - highPass[3] * steady + h2;
+            }
+            const double hp = highPass[0] * volt + h1;
+            h1 = highPass[1] * volt - highPass[3] * hp + h2, h2 = highPass[2] * volt - highPass[4] * hp;
+            const double u = peak[0] * hp + z1;
+            std::array<double, 2> du;
+            for (size_t j = 0; j < 2; ++j) {
+                du[j] = dPeak[j][0] * hp + d1[j];
+                d1[j] = dPeak[j][1] * hp - dPeak[j][3] * u - peak[3] * du[j] + d2[j];
+                d2[j] = dPeak[j][2] * hp - dPeak[j][4] * u - peak[4] * du[j];
+            }
+            z1 = peak[1] * hp - peak[3] * u + z2, z2 = peak[2] * hp - peak[4] * u;
+            const double driven = current[2] * u, t = std::tanh(driven / clip), clipped = clip * t, root = std::sqrt(clipped * clipped + 1e-8);
+            const double over = (root - diode) * 20, rect = (over > 30 ? over : std::log1p(std::exp(over))) / 20;
+            const double open = over > 30 ? 1 : 1 / (1 + std::exp(-over)), dDriven = open * clipped / root * (1 - t * t);
+            const Tangent dRect{0, 0, dDriven * driven, dDriven * current[2] * du[1], open * clipped / root * (clipped - driven * (1 - t * t)),
+                                dDriven * current[2] * du[0], -open};
+            const bool rising = rect > level;
+            const double mix = rising ? attack : release;
+            for (size_t j = 0; j < dLevel.size(); ++j)
+                dLevel[j] += mix * (dRect[j] - dLevel[j]);
+            dLevel[rising ? 0 : 1] += dMix[rising ? 0 : 1] * (rect - level);
+            level += mix * (rect - level);
+        }
+    };
+    // the derivatives in the detector's quantities onto the parameters that set them at these knob positions
+    const auto chain = [&](const Vec& p, const std::array<double, lawCount>& knob, const Tangent& d, Vec& g) {
+        for (size_t l = 0; l < lawCount; ++l) {
+            const auto [i, f] = between(pooled(l) ? 3 : 1, knob[l]);
+            g[static_cast<size_t>(first[l]) + i] += (1 - f) * d[l];
+            if (f > 0)
+                g[static_cast<size_t>(first[l]) + i + 1] += f * d[l];
+        }
+        g[p.size() - 3] += d[4], g[p.size() - 2] += d[5], g.back() += (p.back() < 0 ? -1 : 1) * d[6];
+    };
+    // the hinge the level is on: its feature moves with the level, the others do not
+    const auto hingeAt = [](double level) { return static_cast<size_t>(std::upper_bound(std::begin(knots), std::end(knots), level) - std::begin(knots)); };
     const auto error = [&](const auto& sum, const std::array<double, features>& map) {
         double loss = sum[features * features + features];
         for (size_t a = 0; a < features; ++a) {
@@ -478,7 +564,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         fast.push_back(train[i]);
     std::array<double, features> map{};
     const auto loss = [&](const std::vector<double>& p) { return solve(normal(p, fast), map); };
-    // settle the sidechain gain and the diode on a grid first, then L-BFGS on forward differences (the detector has no adjoint)
+    // settle the sidechain gain and the diode on a grid first, then L-BFGS
     double startLoss = 1e300;
     const auto grown = start;
     for (const double g : {-2., -1., 0., 1., 2., 3.})
@@ -490,14 +576,31 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (const double f = loss(p); f < startLoss)
                 startLoss = f, start = p;
         }
+    // the map is the loss's least-squares optimum, so the loss moves with the parameters only through the levels the detector plays
     const Objective objective = [&](const Vec& p, Vec& g) {
-        const double f = loss(p);
-        g.resize(p.size());
-        for (size_t d = 0; d < p.size(); ++d) {
-            auto q = p;
-            q[d] += 1e-3;
-            g[d] = (loss(q) - f) / 1e-3;
-        }
+        const auto sum = normal(p, fast);
+        const double f = solve(sum, map);
+        std::vector<Vec> shares(fast.size(), Vec(p.size()));
+        parallel(threads, fast.size(), &cancel, [&](size_t, size_t u) {
+            const size_t i = fast[u];
+            const auto knob = lawsAt([&](size_t q) { return position(q, i); });
+            Tangent d{};
+            tangents(p, knob, senseVolts + i * piece, piece, [&](size_t s, double level, const Tangent& dLevel) {
+                const size_t j = hingeAt(level);
+                if (s < leadIn || j == 0)
+                    return;
+                const auto phi = hinges(level);
+                const double e = std::inner_product(phi.begin(), phi.end(), map.begin(), -static_cast<double>(controlVolts[i * piece + s]));
+                for (size_t m = 0; m < d.size(); ++m)
+                    d[m] += 2 * weight[i * piece + s] * e * map[j] * dLevel[m];
+            });
+            chain(p, knob, d, shares[u]);
+            return true;
+        });
+        g.assign(p.size(), 0);
+        for (const auto& share : shares)
+            for (size_t j = 0; j < g.size(); ++j)
+                g[j] += share[j] / std::max(sum[features * features + features + 1], 1e-300);
         return f;
     };
     const Vec fitted = lbfgs(objective, start, plan.iterations, [&](int it, double, int) { report("fitting the sidechain", .75 + .2 * it / plan.iterations); });
@@ -539,12 +642,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         double weight;  // 0: a staircase step, its error weighed by the sense's slope; else this weight at the staircase's slope at its control
     };
     std::vector<Run> runs;
-    const auto lawsAt = [&](const std::function<double(size_t)>& of) {
-        std::array<double, lawCount> knob{};
-        for (size_t l = 0; l < lawCount; ++l)
-            knob[l] = lawKnob[l] < knobs.size() ? of(lawKnob[l]) : 0;
-        return knob;
-    };
     for (size_t r = 0; r < rows; ++r)
         runs.push_back({stairVolts.data() + (rows + r) * stairLength, stairVolts.data() + r * stairLength, static_cast<size_t>(steps * stepLength), 0,
                         stepLength, stepLength * 3 / 5, lawsAt([&](size_t q) { return q == lawKnob[2] && points[r] >= 0 ? points[r] : knobs[q].defaultValue; }), 0});
@@ -614,16 +711,25 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const auto& run : runs)
         firstWindow.push_back(firstWindow.back() + (run.length - run.start) / run.window);
     std::vector<std::array<double, features>> windowLevels(target.size());
-    const int gains = pooled(2) ? 9 : 1;
-    // moved >= 0: only that point of the gain table moved, so only the runs between its neighbours play again (DynamicsLight::Law::at)
-    const auto calibrated = [&](const Vec& p, int moved = -1) {
+    const auto mapped = [&](const std::vector<std::array<double, features>>& levels) {
+        Sums sum{};
+        for (size_t w = 0; w < target.size(); ++w)
+            add(sum, levels[w], lsWeight[w], target[w]);
+        solve(sum, map, true);
+        double squares = 0;
+        for (size_t w = 0; w < target.size(); ++w) {
+            double c = 0;
+            for (size_t a = 0; a < features; ++a)
+                c += levels[w][a] * map[a];
+            squares += std::pow(sig[w] * (interpolate(stairLaw, c) - interpolate(stairLaw, target[w])), 2) +
+                       (w < stairWindows ? std::pow(.1 * (c - target[w]) / stairSwing, 2) : 0);
+        }
+        return squares;
+    };
+    const auto calibrated = [&](const Vec& p) {
         const auto text = unit(p);
         std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
         parallel(threads, runs.size(), &cancel, [&](size_t t, size_t r) {
-            const double scaled = std::clamp(static_cast<double>(static_cast<float>(runs[r].knob[2])), 0., 1.) * (gains - 1);
-            const int below = std::min(static_cast<int>(scaled), gains - 2);
-            if (moved >= 0 && moved != below && (moved != below + 1 || scaled <= below))
-                return true;
             auto& detector = detectors[t];
             if (!detector) {
                 detector = std::make_unique<DynamicsLight>();
@@ -651,20 +757,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
             return true;
         });
-        Sums sum{};
-        for (size_t w = 0; w < target.size(); ++w)
-            add(sum, windowLevels[w], lsWeight[w], target[w]);
-        solve(sum, map, true);
-        double squares = 0;
-        for (size_t w = 0; w < target.size(); ++w) {
-            double c = 0;
-            for (size_t a = 0; a < features; ++a)
-                c += windowLevels[w][a] * map[a];
-            squares += std::pow(sig[w] * (interpolate(stairLaw, c) - interpolate(stairLaw, target[w])), 2) +
-                       (w < stairWindows ? std::pow(.1 * (c - target[w]) / stairSwing, 2) : 0);
-        }
-        return squares;
+        return mapped(windowLevels);
     };
+    const int gains = pooled(2) ? 9 : 1;
     const auto expand = [&](const Vec& theta) {
         auto p = fitted;
         p.back() = theta[0];
@@ -693,15 +788,38 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (const double f = calibrated(expand(t)); f < calStart)
                 calStart = f, theta = t;
         }
+    // the window means' derivatives exactly through the detector, then the map's refit on them by central differences: it is cheap
     theta = lbfgs([&](const Vec& t, Vec& g) {
-        const double f = calibrated(expand(t));
-        const auto levels = windowLevels;
+        const auto p = expand(t);
+        const double f = calibrated(p);
+        std::vector<std::array<Tangent, features>> moves(target.size());
+        parallel(threads, runs.size(), &cancel, [&](size_t, size_t r) {
+            const auto& run = runs[r];
+            tangents(p, run.knob, run.sense, run.length, [&](size_t s, double level, const Tangent& dLevel) {
+                const size_t j = hingeAt(level);
+                if (j == 0 || s < run.start || s + run.window - (s - run.start) % run.window > run.length || (s - run.start) % run.window < run.from)
+                    return;
+                for (size_t m = 0; m < dLevel.size(); ++m)
+                    moves[firstWindow[r] + (s - run.start) / run.window][j][m] += dLevel[m] / static_cast<double>(run.window - run.from);
+            });
+            return true;
+        });
         g.resize(t.size());
         for (size_t d = 0; d < t.size(); ++d) {
-            auto q = t;
-            q[d] += 1e-3;
-            windowLevels = levels;
-            g[d] = (calibrated(expand(q), gains > 1 && d >= 3 ? static_cast<int>(d) - 3 : -1) - f) / 1e-3;
+            auto plus = windowLevels, minus = windowLevels;
+            for (size_t r = 0; r < runs.size(); ++r) {
+                Tangent toward{};
+                if (d < 3)
+                    toward[d ? d - 1 : 6] = d || t[0] >= 0 ? 1 : -1;
+                else if (const auto [i, share] = between(static_cast<size_t>(gains), runs[r].knob[2]); gains == 1 || i + 3 == d || i + 4 == d)
+                    toward[2] = gains == 1 ? 1 : i + 3 == d ? 1 - share : share;
+                for (size_t w = firstWindow[r]; w < firstWindow[r + 1]; ++w)
+                    for (size_t a = 0; a < features; ++a) {
+                        const double move = 1e-4 * std::inner_product(toward.begin(), toward.end(), moves[w][a].begin(), 0.);
+                        plus[w][a] += move, minus[w][a] -= move;
+                    }
+            }
+            g[d] = (mapped(plus) - mapped(minus)) / 2e-4;
         }
         return f;
     }, theta, plan.iterations, [](int, double, int) {});
