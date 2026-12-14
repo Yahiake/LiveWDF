@@ -887,22 +887,25 @@ struct LiveWDFPluginProcessor::ChunkRun {
     int rightAt = 0;
     size_t voiceAt = 0;
     OutputSample lastLeft{};
-    bool modulationStandIn = false, standIn = false, timed = false, fallback = false, rejected = false, unitCut = false;
+    bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false;
     bool& missed = p.fallbackMissed_;
-    float *fallbackTap = nullptr, *rightTap = nullptr, *fallbackFlag = nullptr, *standbyTap = nullptr, *leftData = nullptr, *rightData = nullptr;
+    float *fallbackTap = nullptr, *fallbackFlag = nullptr, *standbyTap = nullptr, *leftData = nullptr, *rightData = nullptr;
     const double tapScale = 1. / (setup.matchOutput ? p.powerAmpCutVolts_[setup.compiledPreview ? 2 : setup.fastLive ? 1 : 0]
                                                     : wdf::LiveWDFDocument::kChainVoltsPerFullScale);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / p.sampleRate_;
-    double tapVolts = 0., tapSum = 0., shadowVolts = 0., linkedRight = 0., rightHeld = 0.;
+    double tapVolts = 0., tapSum = 0., shadowVolts = 0., linkedRight = 0.;
     int tapSteps = 0, blockDone = 0, unitSteps = 0, cutStep = -1, chunkFrom = 0;
     const int stepsPerSample = p.useHalfBand_ ? 2 : setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
     const int oversampling = !p.useHalfBand_ && setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
-    clk::time_point blockStart{}, cutoff{}, lastTap = setup.solveStart, rightLastTap = setup.solveStart;
+    clk::time_point blockStart{}, lastTap = setup.solveStart;
     std::chrono::duration<double> fallbackBudget{};
     float* rightFlag = nullptr;
+    // What the right lane writes, on its own cache line: the left lane writes its fields on the other core at the same time.
+    alignas(64) clk::time_point rightLastTap = setup.solveStart;
+    double rightHeld = 0.;
+    long long rightAcSample = 0;
     int rightSteps = 0, rightMissAt = numSamples;
     bool rightRejected = false;
-    long long rightAcSample = 0;
 
     void retryPaddedPreview() {
         p.leftEngine_->retryBipolarPreviewAfterAttenuation();
@@ -1348,7 +1351,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool modulationStandIn = run.modulationStandIn = (lfoEngine_ || voiceLoaded_) && !route.modulationLite && modulationMix_ == 0.;
     const bool standIn = run.standIn = preampStandIn_ || modulationStandIn;
     // A device in a rig times against the host's block, so one played outside any host block never falls back.
-    const bool timed = run.timed = (host_ ? host_ : this)->timedFallback_;
+    const bool timed = (host_ ? host_ : this)->timedFallback_;
     // In stereo the right channel's own Lite plays its own input: the preamp Lite, then the power Lite after an amp's.
     const bool stereoCovered = !modulationStandIn && preampLeft_->loaded() && (preampStandIn_ || (standbyEngine_ && !useHalfBand_ && !activeOversampler));
     const bool fallback = run.fallback = !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
@@ -1357,7 +1360,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
     // The amp plays the last few solved samples a block late, so a fade into the profile can start before a miss.
     float* const fallbackTap = run.fallbackTap = fallback ? profileFallback_.getWritePointer(0) + kFallbackCheck : nullptr;
-    float* const rightTap = run.rightTap = fallback && route.processStereo ? profileFallback_.getWritePointer(3) + kFallbackCheck : nullptr;
+    float* const rightTap = fallback && route.processStereo ? profileFallback_.getWritePointer(3) + kFallbackCheck : nullptr;
     for (int i = 0; fallback && preampStandIn_ && i < numSamples; ++i) {
         standInDelay_.pushSample(0, buffer.getSample(0, i));
         fallbackTap[i] = standInDelay_.popSample(0);
@@ -1380,7 +1383,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
     // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound.
     const bool unitCut = run.unitCut = unitBound && !fallback && !route.processStereo && share > 0.;
-    const auto cutoff = run.cutoff = ((fallback && timed) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
+    const auto cutoff = ((fallback && timed) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(share))
         : std::chrono::steady_clock::time_point::max();
     const auto pastCutoff = [&](int sample) {
