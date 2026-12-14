@@ -227,7 +227,8 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
 void adam(Vec& x, int steps, double rate, const std::function<void(int, Vec&)>& gradientOf) {
     Vec m1(x.size(), 0.0), m2(x.size(), 0.0), g;
     for (int step = 0; step < steps; step++) {
-        const double at = rate * (.05 + .95 * .5 * (1 + std::cos(std::numbers::pi * step / steps)));
+        // a linear warm-up over the first 120 steps: from the L-BFGS point a full first step multiplied the loss up to twentyfold
+        const double at = rate * std::min(1.0, (step + 1) / 120.0) * (.05 + .95 * .5 * (1 + std::cos(std::numbers::pi * step / steps)));
         gradientOf(step, g);
         const double c1 = 1 - std::pow(.9, step + 1), c2 = std::sqrt(1 - std::pow(.999, step + 1));
         for (size_t i = 0; i < g.size(); i++) {
