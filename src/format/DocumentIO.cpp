@@ -586,6 +586,11 @@ bool LiveWDFDocument::partEnabled(const SchematicComponent& part) const {
 }
 
 bool LiveWDFDocument::sectionSwitchedAsFitted(const ProfileSection& section) const {
+    // A preamp or power section fitted at the throws now set means the whole amp, fitted as drawn, was not.
+    if (section.type == "amp" && std::ranges::any_of(profileSections, [&](const ProfileSection& variant) {
+            return !variant.when.empty() && sectionSwitchedAsFitted(variant);
+        }))
+        return false;
     const auto fittedAt = [&](const SchematicComponent& part) {
         const auto label = part.properties.find("label");
         return section.when.find(label != part.properties.end() && !label->second.empty() ? label->second : part.id);
