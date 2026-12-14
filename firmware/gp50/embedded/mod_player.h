@@ -424,6 +424,8 @@ GP5_CODE_RAM static void mod_chip_write(mod_player *p, mod_chip *h, float t0, fl
     h->phase = phase, h->x1 = x1, h->write = at;
 }
 
+/* The compressors and gates play as gain-cell Lites; their engine stays for the reducer's reference host. */
+#ifdef MOD_DYNAMICS_REFERENCE
 MOD_HOT static inline float mod_law(const mod_player *p, float knob, const float *y)
 {
     return knob < (float)MOD_KNOBS ? mod_lerp(y, MOD_LAW, p->knob[(int)knob]) : y[0];
@@ -531,6 +533,8 @@ GP5_CODE_RAM static void mod_block_vca_run(mod_block_vca *restrict d, const floa
     d->z[0] = z0, d->z[1] = z1, d->z[2] = z2, d->z[3] = z3;
 }
 
+#endif
+
 /* each layer reads x and writes v: the first of a step reads its input where it is, the rest v in place */
 GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, float *v, int n, float c0, float dc)
 {
@@ -579,6 +583,7 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, f
         q[11] = s[0], q[12] = s[1], q[13] = level, q[14] = z;
         break;
     }
+#ifdef MOD_DYNAMICS_REFERENCE
     case MOD_DYNAMICS: {
         if (w[0] == MOD_BLOCK_VCA_LAYER) {
             mod_block_vca_run((mod_block_vca *)(void *)q, x, v, n, 1.0f);
@@ -589,6 +594,7 @@ GP5_CODE_RAM static void mod_layer(mod_player *p, uint32_t *w, const float *x, f
         mod_dynamics_run(p, d, (int)((aux & ~MOD_RECTIFIER_TABLE) >> 1), aux & 1u, rectifier, x, v, n);
         break;
     }
+#endif
     }
 }
 
@@ -849,12 +855,14 @@ GP5_FAST MOD_SMALL static void mod_run(mod_player *p, float *x, int frames, floa
 {
     if (p->kind == 3) { mod_envelope_run(p, x, frames); return; }
     if (p->kind == 2) { mod_rotary_process(p, x, frames); return; }
+#ifdef MOD_DYNAMICS_REFERENCE
     uint32_t *w = (uint32_t *)(void *)(p + 1);
     if (!skip && p->kind == 0 && p->words == 6u + MOD_BLOCK_VCA_WORDS && !p->chips &&
         !w[0] && w[1] == p->output && w[2] >= MOD_CHIPS && !w[3] && w[4] == 1u && w[5] == MOD_BLOCK_VCA_LAYER) {
         mod_block_vca_run((mod_block_vca *)(void *)(w + 6), x, x, frames, p->gain);
         return;
     }
+#endif
     float c0 = p->lfo.control, c1 = mod_lfo_step(&p->lfo, p->knob, frames);
     if (c0 != c0) c0 = c1;
     p->lfo.control = c1;

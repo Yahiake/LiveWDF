@@ -1,4 +1,5 @@
 /* mod_host BLOB IN.f32 OUT.f32 [knob 0..1 ...]: the device's modulation/delay player on the computer, 44.1 kHz */
+#define MOD_DYNAMICS_REFERENCE
 #include "../embedded/mod_player.h"
 #include <stdio.h>
 #include <stdlib.h>
