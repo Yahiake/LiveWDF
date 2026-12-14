@@ -185,12 +185,14 @@ wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::stri
     return reload(doc);
 }
 
-wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin) {
+std::pair<std::string, int> pinOf(const wdf::LiveWDFDocument& doc, const std::string& partPin) {
     const auto colon = partPin.find(':');
     const auto& part = *std::ranges::find(doc.components, partPin.substr(0, colon), &wdf::SchematicComponent::id);
     const auto& names = editor::partPins(part);
-    return probeAt(doc, std::pair{part.id, static_cast<int>(std::ranges::find(names, partPin.substr(colon + 1)) - names.begin())});
+    return {part.id, static_cast<int>(std::ranges::find(names, partPin.substr(colon + 1)) - names.begin())};
 }
+
+wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin) { return probeAt(doc, pinOf(doc, partPin)); }
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
@@ -493,7 +495,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     if (type == "voice")
         return prepareVoiceLite(document, section, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
-    if (type == "modulation" && std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; }))
+    if (type == "modulation" && (std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; }) || tremolo(document)))
         type = "bucket-brigade";
     // a declared amp section is the whole amp, input to speaker, fitted as a preamp is at its own shape
     const bool whole = section.type == "amp";
