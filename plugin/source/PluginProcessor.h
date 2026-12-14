@@ -908,6 +908,7 @@ private:
         BlockRoute route;
     };
     bool prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples, BlockSetup& setup);
+    struct ChunkRun;
     double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
