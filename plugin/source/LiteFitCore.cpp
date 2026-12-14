@@ -345,15 +345,14 @@ struct Shape {
     bool corners = false;
     int edges = 0;
     bool highShelf = false;
-    int budget = 1;  // distortion and fuzz fits stop far short of their best at the kind's iterations
 };
 const Shape shapes[] = {
     {"clean", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"crunch", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, true, 16, true},
-    {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, true, 16, true, 4},
-    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {4, 4}, 8, 12, true, 16, false, 4},
+    {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, true, 16, true},
+    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {4, 4}, 8, 12, true, 16, false},
     {"power", {"biquad", "clip", "biquad"}, {3, 3}, 0, 8, true, 16, true},
     {"eq", {"biquad", "biquad", "biquad"}, {}, 0},
     {"whole", {"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, {3, 3, 3}, 8, 12, true, 16},
@@ -361,7 +360,7 @@ const Shape shapes[] = {
 }  // namespace
 
 Setting setting(Kind kind, std::string_view category) {
-    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : kind == Kind::delay ? Setting{0, 10, 0} : Setting{128, 60, 300, 256, 16384, 32};
+    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : kind == Kind::delay ? Setting{0, 10, 0} : Setting{128, 240, 1200, 256, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         int* list[] = {&s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch};
         size_t next = 0;
@@ -392,7 +391,7 @@ Setting setting(Kind kind, std::string_view category) {
     }
     if (const auto fixed = std::ranges::find(shapes, category, &Shape::category); fixed != std::end(shapes)) {
         if (s.layers.empty())
-            s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table, s.iterations *= fixed->budget, s.adam *= fixed->budget;
+            s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table;
         s.corners = fixed->corners, s.edges = fixed->edges, s.highShelf = fixed->highShelf;
     }
     return s;
