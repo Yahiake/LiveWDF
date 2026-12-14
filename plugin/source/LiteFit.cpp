@@ -1548,15 +1548,17 @@ Model loadProfile(const std::string& text, int points) {
 }
 #include "LiteFitStart.h"
 
-// GP-50 pedal slots (M4 instructions per 32-sample block) of a Lite, the measured terms of pedal-layer-cost-2026-12-14/README.md
-constexpr double slotsLite = 456, slotsClip = 485, slotsBiquad = 61, slotsSection = 355, slotsOddSections = 45, slotsFir = 638, slotsTap = 60.2;
+// GP-50 pedal slots: M4 instructions per 32-sample block at 44.1 kHz, pedal-fir-fee-2026-12-14/pedal-part-costs.json (16 fitted taps
+// play as 15 there)
+constexpr double slotsLite = 118, slotsGainNotOne = 193, slotsClip = 485;
+constexpr double slotsBiquad[] = {56, 454, 771, 1174, 1481, 1884, 2191};  // by section count
+constexpr std::pair<int, double> slotsFir[] = {{4, 369}, {8, 497}, {12, 680}, {16, 774}, {24, 2088}, {32, 2520}};  // by fitted taps
 constexpr double maxSlots = 5000;  // a grown Lite's cap (owner, 2026-12-14)
 double pedalSlots(const Model& m) {
-    double total = slotsLite;
-    for (size_t l = 0; l < m.pattern.size(); l++) {
-        const int n = m.sectionCount[l];
-        total += m.pattern[l] == clip ? slotsClip : m.pattern[l] == biquad ? slotsBiquad + slotsSection * n + slotsOddSections * (n % 2) : slotsFir + slotsTap * m.tapCount;
-    }
+    double total = slotsLite + (m.polarity == 1 ? 0 : slotsGainNotOne);
+    for (size_t l = 0; l < m.pattern.size(); l++)
+        total += m.pattern[l] == clip ? slotsClip : m.pattern[l] == biquad ? slotsBiquad[m.sectionCount[l]]
+                                                   : std::ranges::find_if(slotsFir, [&](const auto& f) { return f.first >= m.tapCount; })->second;
     return total;
 }
 
