@@ -49,7 +49,7 @@ template <class Positions> float cornerWeight(int corner, int knobs, const Posit
     return weight;
 }
 
-enum class Shape { lowCut, lowShelf, peak };
+enum class Shape { lowCut, lowShelf, peak, highShelf };
 /// b0, b1, b2, a1, a2 over a0.
 template <class T> using Coefficients = std::array<T, 5>;
 
@@ -64,6 +64,10 @@ template <class T> Coefficients<T> rbj(Shape shape, T hz, T db, T q, double rate
         const T s = 2. * sqrt(a) * alpha;
         k = {a * ((a + 1.) - (a - 1.) * cw + s), 2. * a * ((a - 1.) - (a + 1.) * cw), a * ((a + 1.) - (a - 1.) * cw - s),
              (a + 1.) + (a - 1.) * cw + s, -2. * ((a - 1.) + (a + 1.) * cw), (a + 1.) + (a - 1.) * cw - s};
+    } else if (shape == Shape::highShelf) {
+        const T s = 2. * sqrt(a) * alpha;
+        k = {a * ((a + 1.) + (a - 1.) * cw + s), -2. * a * ((a - 1.) + (a + 1.) * cw), a * ((a + 1.) + (a - 1.) * cw - s),
+             (a + 1.) - (a - 1.) * cw + s, 2. * ((a - 1.) - (a + 1.) * cw), (a + 1.) - (a - 1.) * cw - s};
     }
     return {k[0] / k[3], k[1] / k[3], k[2] / k[3], k[4] / k[3], k[5] / k[3]};
 }

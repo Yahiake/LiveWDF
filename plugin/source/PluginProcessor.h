@@ -627,7 +627,7 @@ private:
     // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
     std::unique_ptr<SuperSimplePowerAmp> preampLeft_ = std::make_unique<SuperSimplePowerAmp>(),
                                          preampRight_ = std::make_unique<SuperSimplePowerAmp>();
-    bool preampLight_ = false, preampStandIn_ = false;
+    bool preampLight_ = false, preampStandIn_ = false, wholeLite_ = false;
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::string litePick_;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
