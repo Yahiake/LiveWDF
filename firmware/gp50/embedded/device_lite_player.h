@@ -27,6 +27,11 @@
 #define LITE_KNOB_MOVE
 #define LITE_KNOB_MOVE_INLINED
 #endif
+// 0 (the GP-50 DSP build): no reactive sections, bass curves, level maps or power drive, the blob version the control CPU
+// refuses too and no pedal Lite has.
+#ifndef LITE_PLAYER_REACTIVE
+#define LITE_PLAYER_REACTIVE 1
+#endif
 
 namespace livewdf::gp50 {
 
@@ -643,9 +648,9 @@ void LitePlayer<Real, limits>::Layer::process(
         const int points = static_cast<int>(knots.size());
         const auto table = livewdf::lite::clipTable(knots.data(), points, clipShape);
         const float drive = inputGain * clipDrive, bias = clipBias + clipShift, level = outputGain * clipLevel;
-        for (int frame = 0; sagAmount > 0.f && frame < frames; ++frame)
+        for (int frame = 0; LITE_PLAYER_REACTIVE && sagAmount > 0.f && frame < frames; ++frame)
             sagState = lite::onePole(std::abs(samples[frame]), sagDecay, sagState);
-        if (controlMix.size() == 1) {
+        if (!LITE_PLAYER_REACTIVE || controlMix.size() == 1) {
             const float* line = taps[0].data();
             const float a = drive * table.scale, b = (bias - table.lo) * table.scale;
             for (int frame = 0; frame < frames; ++frame) {
@@ -819,9 +824,9 @@ void LitePlayer<Real, limits>::followRest() noexcept {
         if (knobLevelSizes_[knob] > 0)
             (static_cast<int>(knob) < powerInputKnobs_ ? driveDb : levelDb) +=
                 lite::curveAt(std::span(knobLevelCurves_[knob]).first(static_cast<size_t>(knobLevelSizes_[knob])), knobPositions_[knob]);
-    if (knobLevelCurves_.size() > static_cast<size_t>(knobCount_))
+    if (LITE_PLAYER_REACTIVE && knobLevelCurves_.size() > static_cast<size_t>(knobCount_))
         mapLevel(levelDb, driveDb);
-    if (powerInputKnobs_ > 0) {
+    if (LITE_PLAYER_REACTIVE && powerInputKnobs_ > 0) {
         layers_[4].clipDrive = zeroFade_ * std::exp(.115129255f * driveDb);
         zeroFade_ = 1.f;
     }
@@ -906,7 +911,7 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
 
         // The reactive sections move with the table clips' envelopes as the last block left them.
         std::array<float, 2> moves{};
-        for (int layer = 0, clips = 0; device && reactive_ && layer < layerCount_ && clips < 2; ++layer)
+        for (int layer = 0, clips = 0; device && LITE_PLAYER_REACTIVE && reactive_ && layer < layerCount_ && clips < 2; ++layer)
             if (const auto& clip = layers_[static_cast<size_t>(layer)]; clip.clip && clip.rows == 0)
                 moves[static_cast<size_t>(clips++)] = std::min(1.f, clip.sagAmount * clip.sagState);
         for (int layer = 0; layer < layerCount_; ++layer) {
@@ -915,7 +920,7 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
                 for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
                     history[static_cast<size_t>(at) + frame] = {block[frame], signals[0][frame], signals[1][frame], signals[2][frame]};
             if constexpr (device)
-                if (reactive_ && playReactive(stage, block, n, signals[0], moves))
+                if (LITE_PLAYER_REACTIVE && reactive_ && playReactive(stage, block, n, signals[0], moves))
                     continue;
             stage.process(block, n, signals, control_.knobs, control_.lowInputGain, control_.lowAlpha, control_.maxAlpha);
         }

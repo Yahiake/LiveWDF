@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TREE = HERE.parents[1]
 ARM = ['-mcpu=cortex-m4', '-mthumb', '-mfpu=fpv4-sp-d16', '-mfloat-abi=hard']
-PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-sections', '-fdata-sections', '-fno-math-errno',
+PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-sections', '-fdata-sections', '-fno-math-errno', '-DLITE_PLAYER_REACTIVE=0',
           f'-I{TREE}/plugin/source', f'-I{TREE}/src']
 # The responder and the player use the same DSP math. Keep a single copy of the trig functions in RAM.
 TRIG_LINK = [f'-Wl,--wrap={name},--defsym=__wrap_{name}=lite_{name}' for name in ('sinf', 'cosf', 'tanf')]
