@@ -2232,7 +2232,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             next.push_back(target[i]);
                     // the identity clip at drive 1 holds the signal inside the knots round silence, where the knots' slope is all it can
                     // change: the drive and the level after it split on a grid as the table solve's scan does
-                    for (const double drive : {1, 4, 16, 64}) {
+                    for (const double drive : {1, 4, 16}) {
                         if (next.size() == layers.size())
                             break;
                         Part p{"clip", "clip", grow(model, shaped(next)), {}, 0, true};
@@ -2280,7 +2280,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     const double loss = kernel.evaluate(model, pool, first, nullptr);
                     const auto base = groupLoss(model);
                     const auto pulled = [&](Model m, const std::vector<int>& block) {
-                        const double scale = 1e3 / base.back();  // lbfgs stops on a slope below 1e-9
+                        const double scale = 1e3 / base.back();  // lbfgs stops on a slope below 1e-9, which a converged fit's is
                         Vec x;
                         for (const int k : block)
                             x.push_back(m.theta[static_cast<size_t>(k)]);
@@ -2327,7 +2327,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     const std::string name = "grown " + best->name;
                     model = best->m;
                     double grown = loss;
-                    model.theta = lbfgs(objective, model.theta, growIterations, [&](int, double l, int) { grown = l; });
+                    model.theta = lbfgs([&](const Vec& x, Vec& g) {
+                        const double scaled = objective(x, g) * 1e3 / loss;
+                        for (double& v : g)
+                            v *= 1e3 / loss;
+                        return scaled;
+                    }, model.theta, growIterations, [&](int, double l, int) { grown = l * loss / 1e3; });
                     stage(name.c_str(), 0, grown);
                 }
             }
