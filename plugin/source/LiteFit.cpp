@@ -2293,7 +2293,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             for (const int k : block)
                                 g.push_back(all[static_cast<size_t>(k)] * scale);
                             return l * scale;
-                        }, x, iterations, [](int, double, int) {});
+                        }, x, iterations, [&](int it, double l, int e) { if (iterations > 4) log("part lbfgs " + std::to_string(it) + " " + number(l) + " evals " + std::to_string(e)); });
                         for (size_t i = 0; i < block.size(); i++)
                             m.theta[static_cast<size_t>(block[i])] = x[i];
                         return m;
@@ -2327,6 +2327,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     const std::string name = "grown " + best->name;
                     // the converged fit sits on its float floor, where L-BFGS on everything finds no step: the new part first
                     model = pulled(best->m, best->block, first, growIterations);
+                    log("grown part alone: list loss " + number(kernel.evaluate(model, pool, first, nullptr)));
                     double grown = loss;
                     model.theta = lbfgs([&](const Vec& x, Vec& g) {
                         const double scaled = objective(x, g) * 1e3 / loss;
