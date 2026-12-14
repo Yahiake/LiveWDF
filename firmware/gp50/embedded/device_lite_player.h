@@ -14,6 +14,9 @@
 #include <cstdint>
 #include <new>
 #include <cmath>
+#ifdef __ARM_FEATURE_SAT
+#include <arm_acle.h>
+#endif
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -261,7 +264,7 @@ struct LitePlayer {
     // centre and swing in samples, the feedback, dry and wet gains at the knobs (follow).
     struct Tap {
         std::array<float, 6> row;
-        float start, scale, phase, delay, sum;
+        float start, phase, delay, sum;
         uint32_t decimation, write, edges;
     };
 
@@ -570,12 +573,14 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
 }
 
 // The tap reads its line into samples for the layer's sections and keeps the input in dry; tapWrite then mixes the two
-// and writes the input plus the feedback of the wet signal.
+// and writes the input plus the feedback of the wet signal. The line holds x * 2^14 with a copy of its first entry after
+// its last, and is read at a Q15 position, so a sample is two loads, an integer lerp and one conversion; the wet signal
+// stays at 2^29 times its level, which the loader takes out of its feedback and wet gains.
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::tapRead(float* samples, float* dry, int frames) noexcept {
     const float* shape = kfirTaps[0].data();
     const int16_t* line = reinterpret_cast<const int16_t*>(history.data());
-    const uint32_t size = 2 * static_cast<uint32_t>(history.size());
+    const uint32_t size = 2 * static_cast<uint32_t>(history.size()) - 1, end = size << 15;
     const float at = tap.phase * 32.f, f = at - static_cast<float>(static_cast<int>(at));
     const int i = static_cast<int>(at), j = (i + 1) & 31;
     const float to = tap.row[1] + tap.row[2] * (shape[i] + (shape[j] - shape[i]) * f);
@@ -585,14 +590,15 @@ void LitePlayer<Real, limits>::Layer::tapRead(float* samples, float* dry, int fr
     tap.delay = to;
     const float decimation = static_cast<float>(tap.decimation), advance = 1.f / decimation, glide = (to - from) / static_cast<float>(frames);
     float read = static_cast<float>(tap.write + size) + (static_cast<float>(tap.edges) - .5f * (decimation - 1.f) - from - glide) * advance;
-    const float step = (1.f - glide) * advance, unscale = 1.f / tap.scale;
-    for (int frame = 0; frame < frames; ++frame, read += step) {
-        uint32_t a = static_cast<uint32_t>(read);
-        const float into = read - static_cast<float>(a);
-        a = a >= size ? a - size : a;
-        const uint32_t b = a + 1 == size ? 0 : a + 1;
+    uint32_t position = static_cast<uint32_t>((read < static_cast<float>(size) ? read : read - static_cast<float>(size)) * 32768.f);
+    const uint32_t step = static_cast<uint32_t>((1.f - glide) * advance * 32768.f);
+    for (int frame = 0; frame < frames; ++frame) {
+        const int16_t* pair = line + (position >> 15);
+        const int32_t a = pair[0];
         dry[frame] = samples[frame];
-        samples[frame] = (line[a] + (line[b] - line[a]) * into) * unscale;
+        samples[frame] = static_cast<float>(a * 32768 + (pair[1] - a) * static_cast<int32_t>(position & 32767));
+        position += step;
+        position = position >= end ? position - end : position;
     }
 }
 
@@ -600,18 +606,23 @@ template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::tapWrite(float* samples, const float* dry, int frames) noexcept {
     Tap t = tap;
     int16_t* line = reinterpret_cast<int16_t*>(history.data());
-    const uint32_t size = 2 * static_cast<uint32_t>(history.size());
-    const float put = t.scale / static_cast<float>(t.decimation);
+    const uint32_t size = 2 * static_cast<uint32_t>(history.size()) - 1;
+    const float put = 16384.f / static_cast<float>(t.decimation);
     for (int frame = 0; frame < frames; ++frame) {
         const float x = dry[frame], w = samples[frame];
         samples[frame] = t.row[4] * x + t.row[5] * w;
         t.sum += x + t.row[3] * w;
         if (++t.edges < t.decimation)
             continue;
+#ifdef __ARM_FEATURE_SAT
+        line[t.write] = static_cast<int16_t>(__ssat(static_cast<int>(t.sum * put), 16));
+#else
         line[t.write] = static_cast<int16_t>(std::clamp(static_cast<int>(t.sum * put), -32768, 32767));
+#endif
         t.write = t.write + 1 == size ? 0 : t.write + 1;
         t.sum = 0.f, t.edges = 0;
     }
+    line[size] = line[0];
     tap.sum = t.sum, tap.write = t.write, tap.edges = t.edges;
 }
 

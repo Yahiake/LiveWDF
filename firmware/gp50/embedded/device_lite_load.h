@@ -317,12 +317,11 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             for (size_t point = 0; point < 32; ++point)
                 layer.kfirTaps[0][point] = number(shape[point], 0.f);
             layer.controlMix[0][0] -= static_cast<float>(std::log2(rate));
-            for (size_t row : {1, 2})
+            for (size_t row : {1, 2, 3, 5})
                 for (auto& entry : layer.controlMix[row])
-                    entry *= static_cast<float>(rate);
+                    entry *= row < 3 ? static_cast<float>(rate) : 0x1p-29f;
             layer.part = Player::Layer::Part::tap;
             layer.tap.start = number(value["lfo_phase"], 0.f);
-            layer.tap.scale = number(value["line_scale"], 16384.f);
             layer.tap.decimation = static_cast<uint32_t>(decimation);
         }
         if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {

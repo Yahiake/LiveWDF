@@ -33,7 +33,7 @@ typedef struct {
 /* device_lite_player.h's Tap */
 typedef struct {
     float row[6];
-    float start, scale, phase, delay, sum;
+    float start, phase, delay, sum;
     uint32_t decimation, write, edges;
 } tap_state;
 
@@ -314,12 +314,13 @@ static void layer_reset(layer* l)
         l->tap.phase = l->tap.start, l->tap.delay = l->tap.sum = 0.f, l->tap.write = l->tap.edges = 0;
 }
 
+/* device_lite_player.h's tapRead and tapWrite */
 static void layer_tap_read(layer* l, float* restrict samples, float* restrict dry, int frames)
 {
     tap_state* t = &l->tap;
     const float* shape = AT(l->kfirTaps, kernel_taps)[0];
     const int16_t* line = AT(l->history, int16_t);
-    const uint32_t size = 2u * l->history.count;
+    const uint32_t size = 2u * l->history.count - 1u, end = size << 15;
     const float at = t->phase * 32.f, f = at - (float)(int)at;
     const int i = (int)at, j = (i + 1) & 31;
     const float to = t->row[1] + t->row[2] * (shape[i] + (shape[j] - shape[i]) * f), from = t->delay > 0.f ? t->delay : to;
@@ -327,15 +328,16 @@ static void layer_tap_read(layer* l, float* restrict samples, float* restrict dr
     t->phase -= (float)(int)t->phase;
     t->delay = to;
     const float decimation = (float)t->decimation, advance = 1.f / decimation, glide = (to - from) / (float)frames;
-    float read = (float)(t->write + size) + ((float)t->edges - .5f * (decimation - 1.f) - from - glide) * advance;
-    const float step = (1.f - glide) * advance, unscale = 1.f / t->scale;
-    for (int frame = 0; frame < frames; ++frame, read += step) {
-        uint32_t a = (uint32_t)read;
-        const float into = read - (float)a;
-        a = a >= size ? a - size : a;
-        const uint32_t b = a + 1 == size ? 0 : a + 1;
+    const float read = (float)(t->write + size) + ((float)t->edges - .5f * (decimation - 1.f) - from - glide) * advance;
+    uint32_t position = (uint32_t)((read < (float)size ? read : read - (float)size) * 32768.f);
+    const uint32_t step = (uint32_t)((1.f - glide) * advance * 32768.f);
+    for (int frame = 0; frame < frames; ++frame) {
+        const int16_t* pair = line + (position >> 15);
+        const int32_t a = pair[0];
         dry[frame] = samples[frame];
-        samples[frame] = ((float)line[a] + (float)(line[b] - line[a]) * into) * unscale;
+        samples[frame] = (float)(a * 32768 + (pair[1] - a) * (int32_t)(position & 32767));
+        position += step;
+        position = position >= end ? position - end : position;
     }
 }
 
@@ -343,8 +345,8 @@ static void layer_tap_write(layer* l, float* restrict samples, const float* rest
 {
     tap_state t = l->tap;
     int16_t* line = AT(l->history, int16_t);
-    const uint32_t size = 2u * l->history.count;
-    const float put = t.scale / (float)t.decimation;
+    const uint32_t size = 2u * l->history.count - 1u;
+    const float put = 16384.f / (float)t.decimation;
     for (int frame = 0; frame < frames; ++frame) {
         const float x = dry[frame], w = samples[frame];
         samples[frame] = t.row[4] * x + t.row[5] * w;
@@ -356,6 +358,7 @@ static void layer_tap_write(layer* l, float* restrict samples, const float* rest
         t.write = t.write + 1 == size ? 0 : t.write + 1;
         t.sum = 0.f, t.edges = 0;
     }
+    line[size] = line[0];
     l->tap.sum = t.sum, l->tap.write = t.write, l->tap.edges = t.edges;
 }
 
