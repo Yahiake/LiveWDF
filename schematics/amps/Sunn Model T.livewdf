@@ -3572,6 +3572,13 @@
       "when": {
         "Input": 0
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "sunn-model-t-whole.json"
+      }
     }
   ],
   "powerAmpProfile": "sunn-model-t.json"

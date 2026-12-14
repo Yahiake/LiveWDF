@@ -5247,6 +5247,13 @@
       "when": {
         "Channel": 1
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "matchless-dc30-whole.json"
+      }
     }
   ],
   "powerAmpProfile": "matchless-dc30.json"

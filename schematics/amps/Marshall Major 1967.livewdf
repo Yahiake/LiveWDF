@@ -19,6 +19,13 @@
       "model": {
         "file": "marshall-major-1967-jumped-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "marshall-major-1967-jumped-whole.json"
+      }
     }
   ],
   "components": [

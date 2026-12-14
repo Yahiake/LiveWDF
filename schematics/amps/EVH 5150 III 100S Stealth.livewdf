@@ -16,6 +16,13 @@
       "model": {
         "file": "evh-5150-iii-100s-stealth-channel-3-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "evh-5150-iii-100s-stealth-channel-3-whole.json"
+      }
     }
   ],
   "components": [
