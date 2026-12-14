@@ -344,15 +344,17 @@ struct Shape {
     int taps, table = 8;
     bool corners = false;
     int edges = 0;
+    bool highShelf = false;
 };
 const Shape shapes[] = {
     {"clean", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"crunch", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"high gain", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
-    {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4},
-    {"distortion", {"biquad", "clip", "kfir", "biquad"}, {2, 2}, 4},
-    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {1, 1}, 4},
+    {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, false, 0, true},
+    {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, false, 0, true},
+    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {1, 1}, 8, 12},
     {"power", {"biquad", "clip", "biquad"}, {3, 3}, 0, 8, true},
+    {"whole", {"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, {3, 3, 3}, 8, 12, true, 16},
 };
 }  // namespace
 
@@ -389,7 +391,7 @@ Setting setting(Kind kind, std::string_view category) {
     if (const auto fixed = std::ranges::find(shapes, category, &Shape::category); fixed != std::end(shapes)) {
         if (s.layers.empty())
             s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table;
-        s.corners = fixed->corners, s.edges = fixed->edges;
+        s.corners = fixed->corners, s.edges = fixed->edges, s.highShelf = fixed->highShelf;
     }
     return s;
 }

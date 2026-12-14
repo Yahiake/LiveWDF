@@ -70,7 +70,7 @@ struct Setting {
     std::vector<int> sections;
     int taps = 0, table = 8;
     double curvature = 1e-2;
-    bool corners = false;
+    bool corners = false, highShelf = false;
     int edges = 0;
 };
 Setting setting(Kind kind, std::string_view category = {});
@@ -96,6 +96,7 @@ struct Model {
     int tableN;  // segments of each clip's table
     double curvature = 0;
     bool shelf = false;  // every biquad layer's first section a low shelf, not a low cut: the fit's choice
+    bool highShelf = false;
     bool knobWarp = false, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta

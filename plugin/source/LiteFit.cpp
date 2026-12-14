@@ -55,11 +55,17 @@ constexpr int lanes = 4;
 constexpr double sampleRate = 48000, ln10 = 2.302585092994046, pi = 3.14159265358979323846;
 enum Mode { biquad, clip, kfir, fir };
 constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
-constexpr double sectionLo[] = {20, 40, 150, 150, 150}, sectionHi[] = {120, 1200, 6000, 20000, 20000};
+constexpr double sectionLo[] = {20, 40, 150, 150, 150, 1500}, sectionHi[] = {120, 1200, 6000, 20000, 20000, 12000};
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
-constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak"};  // by lite::Shape
+constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak", "high_shelf"};  // by lite::Shape
 double sectionTop(int s, bool shelf) { return s == 0 && shelf ? sectionHi[1] : sectionHi[s]; }
-lite::Shape sectionShape(int s, bool shelf) { return s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf : lite::Shape::peak; }
+lite::Shape sectionShape(int s, bool shelf) { return s == sections ? lite::Shape::highShelf : s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf : lite::Shape::peak; }
+// a row with a high shelf has it as the last section of the biquad layer after the last clip, the others go by their place
+int slot(const Model& m, size_t l, int sec) {
+    const auto after = m.pattern.begin() + static_cast<std::ptrdiff_t>(l) + 1;
+    return m.highShelf && sec == m.sectionCount[l] - 1 && std::find(m.pattern.begin(), after, clip) != after && std::find(after, m.pattern.end(), biquad) == m.pattern.end()
+        ? sections : sec;
+}
 constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
 
 // autolite RECIPE per kind with the fitter defaults it leaves in place
@@ -263,7 +269,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
                     mg += eq[(sec * 2 + 0) * s.nk + j] * ln.k[j];
                     mf += eq[(sec * 2 + 1) * s.nk + j] * ln.k[j];
                 }
-                sectionCoefficients(sec, m.shelf, th[at.freq + sec], th[at.gain + sec], th[at.q + sec], mf, mg, ln.coef[l][sec], ln.dcoef[l][sec]);
+                sectionCoefficients(slot(m, static_cast<size_t>(l), sec), m.shelf, th[at.freq + sec], th[at.gain + sec], th[at.q + sec], mf, mg, ln.coef[l][sec], ln.dcoef[l][sec]);
             }
             double e = 0;
             for (int j = 0; j < s.nk; j++)
@@ -1528,8 +1534,9 @@ Model loadProfile(const std::string& text, int points) {
         m.shelf = m.shelf || (at.freq >= 0 && e["biquad_sections"][0]["type"].toString() == "low_shelf");
         for (int i = 0; at.freq >= 0 && i < sections; i++) {
             const juce::var& sec = e["biquad_sections"][i];
-            const double f = std::clamp(value(sec["freq_hz"]), sectionLo[i], sectionTop(i, m.shelf));
-            set(at.freq + i, rawBounded(std::log(f / sectionLo[i]) / std::log(sectionTop(i, m.shelf) / sectionLo[i]), 0, 1));
+            const int place = sec["type"].toString() == "high_shelf" ? sections : i;
+            const double f = std::clamp(value(sec["freq_hz"]), sectionLo[place], sectionTop(place, m.shelf));
+            set(at.freq + i, rawBounded(std::log(f / sectionLo[place]) / std::log(sectionTop(place, m.shelf) / sectionLo[place]), 0, 1));
             set(at.gain + i, rawBounded(value(sec["gain_db"]), -18, 18));
             set(at.q + i, rawBounded(value(sec["q"]), .3, 4));
             for (int j = 0; j < nk && sec["knob_gain_db"].isArray(); j++) {
@@ -1580,16 +1587,17 @@ std::string Model::profileJson(double fullScaleVolts) const {
         std::string sectionsJson = "[";
         for (int sec = 0; mode == biquad && sec < sectionCount[static_cast<size_t>(l)]; sec++) {
             double c[5], unused[5][5];
-            sectionCoefficients(sec, shelf, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
-            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[static_cast<int>(sectionShape(sec, shelf))] + "\", \"freq_hz\": " +
-                number(std::exp(std::log(sectionLo[sec]) + std::log(sectionTop(sec, shelf) / sectionLo[sec]) * sigmoid(th(at.freq + sec)))) +
+            const int place = slot(*this, static_cast<size_t>(l), sec);
+            sectionCoefficients(place, shelf, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
+            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[static_cast<int>(sectionShape(place, shelf))] + "\", \"freq_hz\": " +
+                number(std::exp(std::log(sectionLo[place]) + std::log(sectionTop(place, shelf) / sectionLo[place]) * sigmoid(th(at.freq + sec)))) +
                 ", \"gain_db\": " + number(bounded(th(at.gain + sec), -18, 18)) + ", \"q\": " + number(bounded(th(at.q + sec), .3, 4)) +
                 ", \"b0\": " + number(c[0]) + ", \"b1\": " + number(c[1]) + ", \"b2\": " + number(c[2]) + ", \"a1\": " + number(c[3]) +
                 ", \"a2\": " + number(c[4]);
             if (nk)
                 sectionsJson += ", \"knob_gain_db\": " + list(nk, [&](int j) { return number(6 * th(at.eq + sec * 2 * nk + j)); }) +
                     ", \"knob_octaves\": " + list(nk, [&](int j) { return number(th(at.eq + (sec * 2 + 1) * nk + j)); }) +
-                    ", \"freq_min\": " + number(sectionLo[sec]) + ", \"freq_max\": " + number(sectionTop(sec, shelf));
+                    ", \"freq_min\": " + number(sectionLo[place]) + ", \"freq_max\": " + number(sectionTop(place, shelf));
             sectionsJson += "}";
         }
         sectionsJson += "]";
@@ -1772,6 +1780,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             m.zeroKnobs = zeroKnobs;
             m.tapCount = plan.taps ? plan.taps : kernelSize;
             m.curvature = plan.curvature;
+            m.highShelf = plan.highShelf;
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
                 if (m.pattern[l] == biquad && !plan.sections.empty())
                     m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];
