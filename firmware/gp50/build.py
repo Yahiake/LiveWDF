@@ -17,8 +17,10 @@ PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-secti
           f'-I{TREE}/plugin/source', f'-I{TREE}/src']
 # The responder and the player use the same DSP math. Keep a single copy of the trig functions in RAM.
 TRIG_LINK = [f'-Wl,--wrap={name},--defsym=__wrap_{name}=lite_{name}' for name in ('sinf', 'cosf', 'tanf')]
-# Stay in flash: code RAM is full. The last two run per knob move and per block of a reactive Lite, not per sample.
-LOAD_TIME = ('.text.lite_player_size', '.text.lite_player_load', '.text.lite_player_reset', 'mapLevelERfS4_', 'stepEfRKSt5arrayIfLj4EES6_ff')
+# Stay in flash: code RAM is full. Loading, knob moves and the reactive and bass-tap paths, which no pedal Lite has.
+LOAD_TIME = ('lite_player_size', 'lite_player_load', 'lite_player_reset', 'lite_player_set_knob', 'lite_player_follow', 'resetEv',
+             'setKnob', 'knobCurve', 'Layer6follow', 'followRest', 'foldKnobs', 'foldTable', 'mapLevel', 'curveAt', 'exp2Approx',
+             'LiteBiquadIfE4step', 'playReactive', 'clipBass')
 
 
 def run(*cmd, **kw):
@@ -42,7 +44,7 @@ def player_object(work, opengp5):
         run('arm-none-eabi-objcopy', *[f'--redefine-sym={n}=lite_{n}' for n in names], work / o)
     run('arm-none-eabi-ld', '-r', '-o', work / 'lite_all.o', work / 'lp.o', work / 'libc_a-memcpy.o', work / 'gm.o')
     sections = re.findall(r'^\s*\d+\s+(\S+)', run('arm-none-eabi-objdump', '-h', work / 'lite_all.o'), re.M)
-    hot = [s for s in sections if s.startswith(('.text', '.rodata')) and not s.endswith(LOAD_TIME)]
+    hot = [s for s in sections if s.startswith(('.text', '.rodata')) and not any(name in s for name in LOAD_TIME)]
     run('arm-none-eabi-objcopy', *[f'--rename-section={s}=.code_ram{s}' for s in hot], work / 'lite_all.o', work / 'lite_hot.o')
     return work / 'lite_hot.o'
 
