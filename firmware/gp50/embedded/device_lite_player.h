@@ -5,6 +5,7 @@
 
 #include "FittedRate.h"
 #include "GainLite.h"
+#include "lite_fir_ring.h"
 
 #include <algorithm>
 #include <array>
@@ -552,7 +553,8 @@ template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::process(
     float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
     float lowInputGain, float lowAlpha, float maxAlpha) noexcept {
-    if (fir) {
+    if (fir && !(device && branches == 1 && lite_fir_ring(kernelSize, branchBias[0], taps[0].data(), history.data(), samples, frames,
+                                                          clip || rail ? branchGain[0] : branchGain[0] * (outputGain * knobLevel)))) {
         // line[0] only feeds the slide after the last tap.
         const size_t kept = static_cast<size_t>(kernelSize - 1);
         std::array<float, maxKernel + chunk> line;
