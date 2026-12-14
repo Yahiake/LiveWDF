@@ -403,6 +403,7 @@ Setting setting(Kind kind, std::string_view category) {
     if (const auto fixed = std::ranges::find(shapes, category, &Shape::category); fixed != std::end(shapes)) {
         if (s.layers.empty())
             s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table, s.start = fixed->start;
+        s.floor = fixed->start.empty() ? fixed->layers : fixed->start, s.floorSections = fixed->sections;
         s.corners = fixed->corners, s.edges = fixed->edges, s.highShelf = fixed->highShelf;
     }
     return s;

@@ -1868,7 +1868,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
 
         // directfit.py: L-BFGS untied from the start on the list's best pieces, then Adam on the whole list
         const int directPieces = set.pieces, directIterations = set.iterations;
-        {
+        // growth only proposes the shape (search then retrain, as DARTS does): its weights go and the found shape fits from the start
+        for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
+            model = fresh(shape);
             std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
             {
                 // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
@@ -2113,7 +2115,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             }
             int evaluations = 0;
             double lbfgsLoss = 0;
-            model.theta = lbfgs(objective, model.theta, directIterations - trialIterations, [&](int it, double loss, int evals) {
+            model.theta = lbfgs(objective, model.theta, (search ? directIterations / 4 : directIterations) - trialIterations, [&](int it, double loss, int evals) {
                 report("L-BFGS", (evals - evaluations) * unit);
                 evaluations = evals;
                 lbfgsLoss = loss;
@@ -2133,17 +2135,16 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             // the fold's loss after a few L-BFGS steps on its own parameters with the rest held, on a subset of the list (GradMax, Evci et
             // al. 2022, ranks by the gradient alone; a Gauss-Newton step on the waveform error raised the loss at a converged fit). The fold
             // is never trained on (forward selection on a held-out set, split by recording): read on the list, the pull bought loud rows
-            // with quieter ones (staged-clip-2026-12-14). The strongest growing part goes in and L-BFGS fits it alone on the list; Adam
-            // then trains everything. Every non-biquad layer missing comes in at once (a second clip with the filter after it); extra taps
-            // and a FIR on a side without one are measured, never grown. Without the clip amount term: its gradient does not match its
-            // loss (a step of 1e-4 along the slope raised the loss sevenfold the predicted fall), so line searches fail where it is on.
-            if (!plan.start.empty() && pool.fold > 0) {
+            // with quieter ones (staged-clip-2026-12-14). The strongest part goes in and L-BFGS fits it alone on the list. Every non-biquad
+            // layer missing comes in at once (a second clip with the filter after it). Without the clip amount term: its gradient does not
+            // match its loss (a step of 1e-4 along the slope raised the loss sevenfold the predicted fall), so line searches fail where it is on.
+            if (search) {
                 std::vector<int> spread;
                 for (size_t k = 0, n = std::min<size_t>(32, pieces.size()); k < n; k++)
                     spread.push_back(pieces[k * pieces.size() / n]);
                 while (spread.size() % lanes)
                     spread.push_back(spread.back());
-                const Batch list = kernel.batch(pool, spread, 2 * chunk, chunk, true);
+                const Batch subset = kernel.batch(pool, spread, 2 * chunk, chunk, true);
                 // the fold's loss counts its default and all-knobs-at-1 rows, each in three input level bands over its range, alike
                 std::vector<Batch> fold;
                 std::vector<std::pair<double, int>> level[2];
@@ -2163,9 +2164,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             band[std::min(2, static_cast<int>(3 * (db - lo) / (hi - lo + 1e-9)))].push_back(i);
                     for (auto& b : band)
                         if (!b.empty()) {
-                            while (b.size() % lanes)
-                                b.push_back(b.back());
-                            fold.push_back(kernel.batch(pool, b, 2 * chunk, chunk, true));
+                            std::vector<int> on;
+                            for (size_t k = 0, n = std::min<size_t>(32, b.size()); k < n; k++)
+                                on.push_back(b[k * b.size() / n]);
+                            while (on.size() % lanes)
+                                on.push_back(on.back());
+                            fold.push_back(kernel.batch(pool, on, 2 * chunk, chunk, true));
                         }
                 }
                 const auto foldLoss = [&](const Model& m) {
@@ -2184,11 +2188,16 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     std::string name;
                     Model m;
                     std::vector<int> block;
-                    double cost;
-                    bool grows;
-                    double drop = 0;
+                    double cost, drop = 0;
                 };
                 constexpr int growIterations = 40;
+                auto floorNames = plan.floor;  // main's row of the category: growth does not stop below its cost
+                std::ranges::replace(floorNames, std::string("kfir"), std::string(kfirKnobs.empty() ? "fir" : "kfir"));
+                Model low = fresh(floorNames.empty() ? shape : floorNames);
+                for (size_t l = 0, k = 0; l < low.pattern.size() && !plan.floorSections.empty(); l++)
+                    if (low.pattern[l] == biquad)
+                        low.sectionCount[l] = plan.floorSections[std::min(k++, plan.floorSections.size() - 1)];
+                const double floor = pedalSlots(low);
                 kernel.setAmount(0);
                 for (;;) {
                     const auto layers = named(model);
@@ -2213,17 +2222,18 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         if (t + big.slotFrom[l] == 0)
                             big.slotFrom[l] = 2;
                         const int at = slot(big, l, t);
-                        const bool grows = k < plan.sections.size() && n <= plan.sections[k++];
-                        if (n > sections || t + big.slotFrom[l] >= sections)
+                        if (k >= plan.sections.size() || n > plan.sections[k++] || n > sections || t + big.slotFrom[l] >= sections)
                             continue;
                         const Model neutral = grow(model, big);
-                        for (int i = 0; i < 8; i++) {
-                            const double hz = std::clamp(80 * std::pow(75.0, i / 7.0), sectionLo[at], sectionTop(at, neutral.shelf));
+                        // 1 dB off neutral: at 0 dB a section's frequency and Q have no gradient, so a short trial measured only its reach
+                        for (int i = 0; i < 3; i++) {
+                            const double hz = std::clamp(80 * std::pow(75.0, i / 2.0), sectionLo[at], sectionTop(at, neutral.shelf));
                             Part p{std::string(l < firstClip ? "before " : "after ") + sectionType[static_cast<int>(sectionShape(at, neutral.shelf))] + " " +
-                                       std::to_string(std::lround(hz)) + " Hz", neutral, {}, 0, grows};
+                                       std::to_string(std::lround(hz)) + " Hz", neutral, {}, 0};
                             const auto& c = p.m.layer[l];
                             p.m.theta[static_cast<size_t>(c.freq + t)] = rawBounded(std::log(hz / sectionLo[at]) / std::log(sectionTop(at, neutral.shelf) / sectionLo[at]), 0, 1);
                             p.m.theta[static_cast<size_t>(c.q + t)] = rawBounded(1, .3, 4);
+                            p.m.theta[static_cast<size_t>(c.gain + t)] = rawBounded(1, -18, 18);
                             p.block.push_back(c.gain + t);
                             for (int j = 0; j < nk; j++)
                                 p.block.push_back(c.eq + t * 2 * nk + j);
@@ -2241,7 +2251,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     for (const double drive : {1, 4, 16}) {
                         if (next.size() == layers.size())
                             break;
-                        Part p{"clip", grow(model, shaped(next)), {}, 0, true};
+                        Part p{"clip", grow(model, shaped(next)), {}, 0};
                         for (size_t b = 0, l = 0; b < next.size(); b++)
                             if (l < layers.size() && next[b] == layers[l])
                                 l++;
@@ -2257,33 +2267,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         p.name += " drive " + number(drive);
                         parts.push_back(std::move(p));
                     }
-                    const bool fir = std::ranges::any_of(model.pattern, [](int mode) { return mode == kfir || mode == Mode::fir; });
-                    if (fir && model.tapCount + 4 <= 16) {
-                        Model big = shaped(layers);
-                        big.tapCount += 4;
-                        Part p{"taps " + std::to_string(big.tapCount), grow(model, big), {}, 0, false};
-                        for (size_t l = 0; l < model.pattern.size(); l++)
-                            for (int c = 0; model.layer[l].taps >= 0 && c < (model.pattern[l] == kfir ? 1 << kfirKnobs.size() : 1); c++)
-                                for (int j = 0; j < 4; j++)
-                                    p.block.push_back(p.m.layer[l].taps + c * kernelSize + kernelSize - big.tapCount + j);
-                        parts.push_back(std::move(p));
-                    }
-                    for (const size_t b : {size_t{1}, layers.size()}) {
-                        if (fir)
-                            break;
-                        auto names = layers;
-                        names.insert(names.begin() + static_cast<std::ptrdiff_t>(b), "fir");
-                        Part p{b == 1 ? "before fir" : "after fir", grow(model, shaped(names)), {}, 0, false};
-                        for (int j = kernelSize - model.tapCount; j < kernelSize; j++)
-                            p.block.push_back(p.m.layer[b].taps + j);
-                        parts.push_back(std::move(p));
-                    }
                     std::erase_if(parts, [](const Part& p) { return pedalSlots(p.m) > maxSlots; });
                     for (auto& p : parts)
                         p.cost = pedalSlots(p.m) - pedalSlots(model);
-                    if (std::ranges::none_of(parts, &Part::grows))
+                    if (parts.empty())
                         break;
-                    const double base = kernel.evaluate(model, pool, list, nullptr), foldBase = foldLoss(model);
+                    const double base = kernel.evaluate(model, pool, subset, nullptr), foldBase = foldLoss(model);
                     const auto pulled = [&](Model m, const std::vector<int>& block, const Batch& on, int iterations) {
                         const double scale = 1e3 / base;  // lbfgs stops on a slope below 1e-9, which a converged fit's is
                         Vec x;
@@ -2304,16 +2293,15 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         return m;
                     };
                     for (auto& p : parts) {
-                        p.drop = foldBase - foldLoss(pulled(p.m, p.block, list, 4));
-                        log("pull " + p.name + ": slots " + number(p.cost) + " fold drop " + number(p.drop) + " per slot " + number(p.drop / p.cost) +
-                            (p.grows ? "" : " (measured only)"));
+                        p.drop = foldBase - foldLoss(pulled(p.m, p.block, subset, 4));
+                        log("pull " + p.name + ": slots " + number(p.cost) + " fold drop " + number(p.drop) + " per slot " + number(p.drop / p.cost));
                     }
                     stage("pull", 0, foldBase);
                     const Part* best = nullptr;
                     for (const auto& p : parts)
-                        if (p.grows && (!best || p.drop > best->drop))
+                        if (!best || p.drop > best->drop)
                             best = &p;
-                    if (best->drop <= plan.growStop * foldBase) {
+                    if (best->drop <= plan.growStop * foldBase && pedalSlots(model) >= floor) {
                         log("grow stop: " + best->name + " fold drop " + number(best->drop / foldBase) + " of the fold loss");
                         break;
                     }
@@ -2325,7 +2313,18 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     stage(name.c_str(), 0, kernel.evaluate(model, pool, first, nullptr));
                 }
                 kernel.setAmount(r.amount * f);
+                shape = named(model);
+                counts.clear(), plan.slotFrom.clear();
+                for (size_t l = 0; l < model.pattern.size(); l++)
+                    if (model.pattern[l] == biquad)
+                        counts.push_back(model.sectionCount[l]), plan.slotFrom.push_back(model.slotFrom[l]);
+                plan.taps = model.tapCount;
+                log("search found " + list(static_cast<int>(shape.size()), [&](int i) { return shape[static_cast<size_t>(i)]; }) + " sections " +
+                    list(static_cast<int>(counts.size()), [&](int i) { return std::to_string(counts[static_cast<size_t>(i)]); }) + " in " +
+                    number(std::chrono::duration<double>(Clock::now() - began).count()) + " s");
             }
+            if (!search)
+                break;
         }
 
         // poolfit ADAM_STEPS: a fresh random batch every step (torch.randint, seed 7), cosine rate down to 5 %

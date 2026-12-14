@@ -71,7 +71,9 @@ struct Setting {
     std::vector<int> sections;
     std::vector<std::string> start;  // the layers the fit starts from, in order inside `layers`; the rest grows in (empty: none)
     std::vector<int> startSections, slotFrom;  // the start's biquad sections (empty: `sections`); per biquad layer its first slot
-    double growStop = 0;  // growth stops when the strongest part's pull is below this share of the loss; 0 grows every part
+    double growStop = 0;  // growth stops when the strongest part's pull is below this share of the fold loss
+    std::vector<std::string> floor;  // the category's fixed row (its start if it has one): growth never stops below its pedal cost
+    std::vector<int> floorSections;
     int taps = 0, table = 8;
     double curvature = 1e-2;
     bool corners = false, highShelf = false;
