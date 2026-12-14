@@ -188,7 +188,8 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
                 target.a2 = source["a2"].asDouble(0.);
                 auto& band = layer.bands[static_cast<size_t>(section)];
                 const auto type = source["type"].asString("");
-                band.type = type == "low_cut" ? lite::Shape::lowCut : type == "low_shelf" ? lite::Shape::lowShelf : lite::Shape::peak;
+                band.type = type == "low_cut" ? lite::Shape::lowCut : type == "low_shelf" ? lite::Shape::lowShelf
+                    : type == "high_shelf" ? lite::Shape::highShelf : lite::Shape::peak;
                 band.hz = source["freq_hz"].asDouble(1000.);
                 band.db = source["gain_db"].asDouble(0.);
                 band.q = source["q"].asDouble(.707);
