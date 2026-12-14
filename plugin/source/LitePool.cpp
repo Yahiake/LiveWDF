@@ -196,7 +196,7 @@ wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string&
 
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
-                const std::vector<float>& take, const Setting& extra) {
+                const std::vector<float>& take, const Setting& extra, bool targets) {
     wdf::LiveWDFDocument doc = document;
     doc.powerAmpProfile.clear();
     doc.profileSections.clear();
@@ -205,7 +205,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     const size_t n = static_cast<size_t>(pieces);
     const int renders = section == Section::power ? 2 : 1;
     std::atomic<size_t> finished{0};
-    size_t jobs = static_cast<size_t>(renders) * (n + 1 + 2 * all.size());
+    size_t jobs = static_cast<size_t>(renders) * ((targets ? n : 0) + 1 + 2 * all.size());
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
     // each worker takes the next piece until none is left; false if any failed or the fit was cancelled
     const auto onWorkers = [&](size_t count, const auto& job) {
@@ -386,7 +386,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         positions = std::move(listed);
     }
     std::vector<float> y;
-    if ((section == Section::power && !start(0.f)) || !render(positions, x, y, length))
+    if ((section == Section::power && !start(0.f)) || (targets && !render(positions, x, y, length)))
         return false;
     if (section == Section::power) {  // the preamp's output, from the input at the same knobs, into the power amp alone
         x = std::move(y);
@@ -561,7 +561,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
     } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics || kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
-                           result.message, list, take, plan)) {
+                           result.message, list, take, plan, kind->second != Kind::dynamics)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
     } else if (cached) {

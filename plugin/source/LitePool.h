@@ -34,7 +34,7 @@ std::vector<ListPiece> bestPieces(Kind kind, int count);
 // then the setting's corners and edges (LiteFit.h) on its first pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,
-                const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {}, const Setting& extra = {});
+                const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {}, const Setting& extra = {}, bool targets = true);
 
 // One render of `samples` through a document (Full, Preview, settled) at a row of knob positions, one per id; an instrument plays midi.
 struct RenderJob {
