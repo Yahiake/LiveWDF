@@ -43,7 +43,7 @@ namespace {
 
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
-constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
+constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
@@ -300,7 +300,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     std::memset(ln.gp, 0, sizeof ln.gp); std::memset(ln.gkc, 0, sizeof ln.gkc);
 }
 
-// set by fit(): its kernels (own FFT, the mel over all lanes, no gradient through the older warm-up); lossAndGradient, the
+// set by fit(): its kernels (own FFT, no gradient through the older warm-up); lossAndGradient, the
 // parity test's entry, keeps the reference fitter's
 std::atomic<bool> directRun{false};
 bool directFit() { return directRun.load(std::memory_order_relaxed); }
@@ -381,8 +381,6 @@ struct Stft {
     int n, hop, length, frames, bins;
     juce::dsp::FFT fft;
     RealFft<float> fast;
-    std::unique_ptr<RealFft<V>> wide;  // the direct fit: every lane in one transform
-    std::vector<V> wideSpectrum, widePad, wideKept;
     std::vector<double> hann, pad, kept;
     std::vector<float> spectrum;
     Stft(int order, int hop_, int length_)
@@ -433,84 +431,43 @@ struct Stft {
         for (int i = 0; i < length + n; i++)
             gAudio[reflect(i - n / 2)] += pad[static_cast<size_t>(i)];
     }
-    // power() of every lane of lane-interleaved audio, as [lane][frame][bin]
-    LITEFIT_HOT void powerLanes(const float* audio, double* out) {
-        if (!wide) {
-            wide = std::make_unique<RealFft<V>>(std::countr_zero(static_cast<unsigned>(n)));
-            wideSpectrum.resize(static_cast<size_t>(n + 2));
-            widePad.resize(static_cast<size_t>(length + n));
-            wideKept.resize(kept.size());
-        }
-        for (int f = 0; f < frames; f++) {
-            for (int i = 0; i < n; i++)
-                wideSpectrum[static_cast<size_t>(i)] = load(audio + static_cast<size_t>(reflect(f * hop + i - n / 2)) * lanes) * hann[static_cast<size_t>(i)];
-            wide->forward(wideSpectrum.data());
-            for (int k = 0; k < bins; k++) {
-                const V re = wideSpectrum[static_cast<size_t>(2 * k)], im = wideSpectrum[static_cast<size_t>(2 * k + 1)], pw = re * re + im * im;
-                wideKept[static_cast<size_t>((f * bins + k) * 2)] = re;
-                wideKept[static_cast<size_t>((f * bins + k) * 2 + 1)] = im;
-                for (int lane = 0; lane < lanes; lane++)
-                    out[(lane * frames + f) * bins + k] = pw.a[lane];
-            }
-        }
-    }
-    // adjoint() of powerLanes: the gradient by power [lane][frame][bin], added onto lane-interleaved gAudio
-    LITEFIT_HOT void adjointLanes(const double* gPower, float* gAudio) {
-        std::fill(widePad.begin(), widePad.end(), V{});
-        for (int f = 0; f < frames; f++) {
-            for (int k = 0; k < bins; k++) {
-                const V g = gather([&](int lane) { return gPower[(lane * frames + f) * bins + k]; });
-                wideSpectrum[static_cast<size_t>(2 * k)] = g * wideKept[static_cast<size_t>((f * bins + k) * 2)];
-                wideSpectrum[static_cast<size_t>(2 * k + 1)] = g * wideKept[static_cast<size_t>((f * bins + k) * 2 + 1)];
-            }
-            wideSpectrum[0] *= V{} + 2.0;
-            wideSpectrum[1] = V{};
-            wideSpectrum[static_cast<size_t>(2 * (bins - 1))] *= V{} + 2.0;
-            wideSpectrum[static_cast<size_t>(2 * (bins - 1) + 1)] = V{};
-            wide->inverse(wideSpectrum.data());
-            for (int i = 0; i < n; i++)
-                widePad[static_cast<size_t>(f * hop + i)] += wideSpectrum[static_cast<size_t>(i)] * (double(n) * hann[static_cast<size_t>(i)]);
-        }
-        for (int i = 0; i < length + n; i++) {
-            float* g = gAudio + static_cast<size_t>(reflect(i - n / 2)) * lanes;
-            store(g, load(g) + widePad[static_cast<size_t>(i)]);
-        }
-    }
 };
 
-// the mel term: 8192-point frames, hop 2048, 256 HTK bands from 10 Hz to 24 kHz
+// the spectral term's bands: 64 HTK mel bands from 10 Hz to 24 kHz over the bins of one Stft
 struct MelBank {
-    static constexpr int bins = chunk / 2 + 1;
+    static constexpr int bands = 64;
+    int bins;
     std::vector<int> k0, k1;
     std::vector<double> w;
-    MelBank() : k0(mels, bins), k1(mels, 0), w(static_cast<size_t>(mels) * bins) {
+    explicit MelBank(int bins_) : bins(bins_), k0(bands, bins_), k1(bands, 0), w(static_cast<size_t>(bands * bins_)) {
         const auto hz2mel = [](double f) { return 2595.0 * std::log10(1.0 + f / 700.0); };
         const auto mel2hz = [](double m) { return 700.0 * (std::pow(10.0, m / 2595.0) - 1.0); };
         const double m0 = hz2mel(10.0), m1 = hz2mel(24000.0);
-        std::vector<double> fp(mels + 2);
-        for (int i = 0; i < mels + 2; i++)
-            fp[static_cast<size_t>(i)] = mel2hz(m0 + (m1 - m0) * i / (mels + 1));
-        for (int k = 0; k < bins; k++) {
-            const double f = 24000.0 * k / (bins - 1);
-            for (int b = 0; b < mels; b++) {
+        std::vector<double> fp(bands + 2);
+        for (int i = 0; i < bands + 2; i++)
+            fp[static_cast<size_t>(i)] = mel2hz(m0 + (m1 - m0) * i / (bands + 1));
+        for (int k = 0; k < bins; k++)
+            for (int b = 0; b < bands; b++) {
                 const size_t u = static_cast<size_t>(b);
-                const double weight = std::max(0.0, std::min((f - fp[u]) / (fp[u + 1] - fp[u]), (fp[u + 2] - f) / (fp[u + 2] - fp[u + 1])));
+                const double f = 24000.0 * k / (bins - 1), weight = std::max(0.0, std::min((f - fp[u]) / (fp[u + 1] - fp[u]), (fp[u + 2] - f) / (fp[u + 2] - fp[u + 1])));
                 if (weight > 0) {
-                    w[u * bins + static_cast<size_t>(k)] = weight;
+                    w[u * static_cast<size_t>(bins) + static_cast<size_t>(k)] = weight;
                     k0[u] = std::min(k0[u], k);
                     k1[u] = std::max(k1[u], k + 1);
                 }
             }
-        }
-        for (int b = 0; b < mels; b++)
-            if (k1[static_cast<size_t>(b)] <= k0[static_cast<size_t>(b)])
-                k0[static_cast<size_t>(b)] = k1[static_cast<size_t>(b)] = 0;
+    }
+    void apply(const double* power, int frames, double* into) const {
+        for (int f = 0; f < frames; f++)
+            for (int b = 0; b < bands; b++) {
+                double sum = 0;
+                for (int k = k0[static_cast<size_t>(b)]; k < k1[static_cast<size_t>(b)]; k++)
+                    sum += w[static_cast<size_t>(b * bins + k)] * power[f * bins + k];
+                into[f * bands + b] = sum;
+            }
     }
 };
-const MelBank& melBank() {
-    static const MelBank bank;
-    return bank;
-}
+
 int band(int k, int n) {  // fastfit.GAP_BANDS: the band of bin k of an n-point spectrum, -1 for none
     const double f = sampleRate * k / n;
     for (int b = 0; b < bandCount; b++)
@@ -534,9 +491,11 @@ struct Work {
     int n = 0;
     std::vector<int> pattern;
     std::vector<float> x, out, g, y, gate, s[maxLayers][sections + 1];
-    Stft mel{13, 2048, chunk}, bands{10, 512, chunk}, spectra{10, 512, chunk};
-    std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), melPower = std::vector<double>(static_cast<size_t>(mel.frames * mel.bins)),
-                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames)), lanePower, laneGradient,
+    Stft spec[2]{{9, 256, chunk}, {11, 1024, chunk}}, bands{10, 512, chunk}, spectra{10, 512, chunk};
+    const MelBank bank[2]{MelBank(spec[0].bins), MelBank(spec[1].bins)};
+    std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), specPower = std::vector<double>(static_cast<size_t>(spec[1].frames * spec[1].bins)),
+        specGradient = specPower, specBands = std::vector<double>(static_cast<size_t>(spec[0].frames * MelBank::bands)),
+                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)),
                         amountPower, amountBins, input = std::vector<double>(chunk);
     void resize(int samples, const std::vector<int>& shape) {
         if (n == samples && pattern == shape)
@@ -550,22 +509,6 @@ struct Work {
             for (int j = 0; j < (shape[l] == biquad ? sections + 1 : 1); j++)
                 s[l][j].assign(size, 0);
         }
-    }
-    // log-mel of one chunk into `into` [mels][frames]
-    void logMel(const double* audio, double* into, bool keep) {
-        mel.power(audio, melPower.data(), keep);
-        logMelOf(melPower.data(), into);
-    }
-    void logMelOf(const double* powers, double* into) const {
-        const MelBank& mb = melBank();
-        for (int f = 0; f < mel.frames; f++)
-            for (int b = 0; b < mels; b++) {
-                double sum = 0;
-                const double *wb = mb.w.data() + static_cast<size_t>(b) * MelBank::bins, *power = powers + f * mel.bins;
-                for (int k = mb.k0[static_cast<size_t>(b)]; k < mb.k1[static_cast<size_t>(b)]; k++)
-                    sum += wb[k] * power[k];
-                into[b * mel.frames + f] = std::log1p(sum);
-            }
     }
     // what amount() needs of the input x, which stays the same over a fit: its spectra (floats widened, so kept exactly) and
     // its level per frame in dB
@@ -690,8 +633,9 @@ struct Work {
 // ---------------------------------------------------------------- targets: what prepare_target folds into weights
 struct Target {
     std::vector<float> gate;  // per scored sample
-    std::vector<double> power, mean, gatedPower, levelDb;  // per chunk
-    std::vector<double> mel;  // per chunk [mels][frames]
+    std::vector<double> power, mean, gatedPower;  // per chunk
+    std::vector<double> levelDb, spec[2], specFloor[2];  // per chunk the level [level frame], the log band power [frame][band] of each Work::spec and its floor
+    double levelFloor;  // 60 dB under the piece's loudest level frame, never under -100 dBFS
     std::vector<double> bands, floor;  // per chunk [frames][bands] in dB, and the floor under it
     std::vector<Amount> amount;  // per chunk
     std::vector<float> amountX;  // per chunk the input's spectra for Work::amount
@@ -826,35 +770,36 @@ struct Pack {
         const int nch = b.chunks, lead = N - nch * chunk;
         std::fill_n(at(w.g, 0), static_cast<size_t>(lead) * lanes, 0.0f);
         double total = 0;
-        const MelBank& mb = melBank();
-        const int frames = w.mel.frames, bandFrames = w.bands.frames;
+        const int bandFrames = w.bands.frames;
         for (int c = 0; c < nch; c++) {
             const int o = lead + c * chunk, oy = c * chunk;
             const auto row = [&](int i) -> const Row& { return rows[i * nch + c]; };
             const V A = gather([&](int i) { return row(i).a; }), B = gather([&](int i) { return row(i).b; });
             const V C = gather([&](int i) { return row(i).c; }), D = gather([&](int i) { return row(i).d; });
-            V wave, edge, m1, m2;
+            V wave, edge, m1, m2[levelFrames];
             for (int t = 0; t < chunk; t++) {
                 const V pv = load(at(w.out, o + t)), yv = load(at(w.y, oy + t)), gv = load(at(w.gate, oy + t));
                 const V e = pv - yv;
                 wave += (A + B * gv) * e * e;
                 m1 += pv;
-                m2 += pv * pv;
+                m2[t / levelFrame] += pv * pv;
                 if (t) {
                     const V dd = (pv - load(at(w.out, o + t - 1))) - (yv - load(at(w.y, oy + t - 1)));
                     edge += (C + D * load(at(w.gate, oy + t - 1)) * gv) * dd * dd;
                 }
             }
-            V cw, dl, dcc, rw2;
+            V cw, dl[levelFrames], dcc, rw2;
             for (int i = 0; i < lanes; i++) {
                 const Row& r = row(i);
                 const Target& T = tg[i];
                 const double wv = wave.a[i], z = r.z;
                 total += (s.r.waveLog ? r.weight * z * std::log1p(wv / z) : r.weight * wv) + r.weight * edge.a[i];
                 cw.a[i] = s.r.waveLog ? r.weight * z / (z + wv) : r.weight;
-                const double ml = m2.a[i] / chunk, lv = 10 * std::log10(ml + 1e-10) - T.levelDb[static_cast<size_t>(c)];
-                total += wLevel * r.weight * lv * lv / R;
-                dl.a[i] = wLevel / R * r.weight * 2 * lv * 10 / (ln10 * (ml + 1e-10)) * 2.0 / chunk;
+                for (int f = 0; f < levelFrames; f++) {
+                    const double ml = m2[f].a[i] / levelFrame + T.levelFloor, lv = 10 * std::log10(ml) - T.levelDb[static_cast<size_t>(c * levelFrames + f)];
+                    total += wLevel * r.weight * lv * lv / R / levelFrames;
+                    dl[f].a[i] = wLevel / R / levelFrames * r.weight * 2 * lv * 10 / (ln10 * ml) * 2.0 / levelFrame;
+                }
                 const double dv = m1.a[i] / chunk - T.mean[static_cast<size_t>(c)];
                 total += wDc * dv * dv / r.den / R;
                 dcc.a[i] = wDc / R * 2 * dv / r.den / chunk;
@@ -862,7 +807,7 @@ struct Pack {
             }
             for (int t = 0; t < chunk; t++) {
                 const V pv = load(at(w.out, o + t)), yv = load(at(w.y, oy + t)), gv = load(at(w.gate, oy + t));
-                V gr = cw * 2.0 * (A + B * gv) * (pv - yv) + dl * pv + dcc;
+                V gr = cw * 2.0 * (A + B * gv) * (pv - yv) + dl[t / levelFrame] * pv + dcc;
                 if (t) {
                     const V dd = (pv - load(at(w.out, o + t - 1))) - (yv - load(at(w.y, oy + t - 1)));
                     gr += rw2 * (C + D * load(at(w.gate, oy + t - 1)) * gv) * dd;
@@ -873,38 +818,30 @@ struct Pack {
                 }
                 store(at(w.g, o + t), gr);
             }
-            const double count = static_cast<double>(R) * mels * frames, bandValues = static_cast<double>(R) * bandFrames * bandCount;
-            const bool wide = directFit();
-            const size_t perLane = w.melPower.size();
-            if (wide) {
-                w.lanePower.resize(perLane * lanes);
-                w.laneGradient.resize(perLane * lanes);
-                w.mel.powerLanes(at(w.out, o), w.lanePower.data());
-            }
+            const double bandValues = static_cast<double>(R) * bandFrames * bandCount;
             for (int lane = 0; lane < lanes; lane++) {
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = at(w.out, o + t)[lane];
                 std::fill(w.gframe.begin(), w.gframe.end(), 0.0);
-                if (wide)
-                    w.logMelOf(w.lanePower.data() + perLane * static_cast<size_t>(lane), w.lm.data());
-                else
-                    w.logMel(w.frame.data(), w.lm.data(), true);
-                const double* tm = tg[lane].mel.data() + static_cast<size_t>(c) * mels * frames;
-                double* gP = wide ? w.laneGradient.data() + perLane * static_cast<size_t>(lane) : w.melPower.data();
-                std::fill(gP, gP + perLane, 0.0);
-                for (int f = 0; f < frames; f++)
-                    for (int b2 = 0; b2 < mels; b2++) {
-                        const double lm = w.lm[static_cast<size_t>(b2 * frames + f)], delta = lm - tm[b2 * frames + f];
-                        // Huber at melKnee, L1's value beyond it: the IRLS weight 1 / max(|e|, .1) of the LM solver (cpp-lm/README.md)
-                        const double ad = std::fabs(delta);
+                for (int z = 0; z < 2; z++) {
+                    // Huber at melKnee, L1's value beyond it: the IRLS weight 1 / max(|e|, .1) of the LM solver (cpp-lm/README.md)
+                    Stft& st = w.spec[z];
+                    const MelBank& mb = w.bank[z];
+                    const int n = st.frames * MelBank::bands;
+                    const double count = 2.0 * R * n, *floor = tg[lane].specFloor[z].data() + static_cast<size_t>(c * n), *tp = tg[lane].spec[z].data() + static_cast<size_t>(c * n);
+                    st.power(w.frame.data(), w.specPower.data(), true);
+                    mb.apply(w.specPower.data(), st.frames, w.specBands.data());
+                    std::fill(w.specGradient.begin(), w.specGradient.end(), 0.0);
+                    for (int i = 0; i < n; i++) {
+                        const double pw = w.specBands[static_cast<size_t>(i)] + floor[i], delta = std::log(pw) - tp[i], ad = std::fabs(delta);
                         total += wMel * (ad < melKnee ? delta * delta / (2 * melKnee) : ad - melKnee / 2) / count;
-                        const double gm = std::clamp(delta / melKnee, -1.0, 1.0) * wMel / count / std::exp(lm);  // 1 / (1 + mel)
-                        const double* wb = mb.w.data() + static_cast<size_t>(b2) * MelBank::bins;
+                        const double gm = std::clamp(delta / melKnee, -1.0, 1.0) * wMel / count / pw;
+                        const int f = i / MelBank::bands, b2 = i % MelBank::bands;
                         for (int k = mb.k0[static_cast<size_t>(b2)]; k < mb.k1[static_cast<size_t>(b2)]; k++)
-                            gP[f * w.mel.bins + k] += wb[k] * gm;
+                            w.specGradient[static_cast<size_t>(f * st.bins + k)] += mb.w[static_cast<size_t>(b2 * st.bins + k)] * gm;
                     }
-                if (!wide)
-                    w.mel.adjoint(gP, w.gframe.data());
+                    st.adjoint(w.specGradient.data(), w.gframe.data());
+                }
                 if (s.r.amount > 0) {
                     Amount a;
                     const long long since = nowNs();
@@ -930,8 +867,6 @@ struct Pack {
                 for (int t = 0; t < chunk; t++)
                     at(w.g, o + t)[lane] += static_cast<float>(w.gframe[static_cast<size_t>(t)]);
             }
-            if (wide)
-                w.mel.adjointLanes(w.laneGradient.data(), at(w.g, o));
         }
         return total;
     }
@@ -1212,9 +1147,11 @@ public:
             }
             const float* y = scored(pool, b, static_cast<size_t>(i));
             T.gate.resize(static_cast<size_t>(nch) * chunk);
-            for (auto* v : {&T.power, &T.mean, &T.gatedPower, &T.levelDb})
+            for (auto* v : {&T.power, &T.mean, &T.gatedPower})
                 v->resize(static_cast<size_t>(nch));
-            T.mel.resize(static_cast<size_t>(nch) * mels * static_cast<size_t>(w.mel.frames));
+            T.levelDb.resize(static_cast<size_t>(nch * levelFrames));
+            for (int z = 0; z < 2; z++)
+                T.spec[z].resize(static_cast<size_t>(nch * w.spec[z].frames * MelBank::bands));
             T.amount.resize(r_.amount > 0 ? static_cast<size_t>(nch) : 0);
             T.amountX.resize(T.amount.size() * Work::amountSpectra);
             T.amountLx.resize(T.amount.size() * amountFrames);
@@ -1236,10 +1173,18 @@ public:
                     gy2 += g * yc[t] * yc[t];
                 }
                 const size_t u = static_cast<size_t>(c);
-                T.power[u] = pw; T.mean[u] = s1 / chunk; T.gatedPower[u] = gy2; T.levelDb[u] = 10 * std::log10(pw + 1e-10);
+                T.power[u] = pw; T.mean[u] = s1 / chunk; T.gatedPower[u] = gy2;
+                double* level = T.levelDb.data() + u * levelFrames;
+                for (int f = 0; f < levelFrames; f++)
+                    level[f] = std::inner_product(yc + f * levelFrame, yc + (f + 1) * levelFrame, yc + f * levelFrame, 0.0) / levelFrame;
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = yc[t];
-                w.logMel(w.frame.data(), T.mel.data() + u * mels * static_cast<size_t>(w.mel.frames), false);
+                for (int z = 0; z < 2; z++) {
+                    const int n = w.spec[z].frames * MelBank::bands;
+                    double* spec = T.spec[z].data() + u * static_cast<size_t>(n);
+                    w.spec[z].power(w.frame.data(), w.specPower.data(), false);
+                    w.bank[z].apply(w.specPower.data(), w.spec[z].frames, spec);
+                }
                 if (r_.amount > 0) {
                     const float* x = pool.input.data() + (y - pool.target.data()) + c * chunk;
                     std::copy_n(x, chunk, w.input.begin());
@@ -1253,6 +1198,20 @@ public:
                     T.floor[u] = w.bandPowers(w.frame.data(), bands, false) * 1e-7;
                     for (int i = 0; i < w.bands.frames * bandCount; i++)
                         bands[i] = 10 * std::log10(bands[i] + T.floor[u]);
+                }
+            }
+            T.levelFloor = std::max(*std::max_element(T.levelDb.begin(), T.levelDb.end()) * 1e-6, 1e-10);
+            for (double& v : T.levelDb)
+                v = 10 * std::log10(v + T.levelFloor);
+            // a floor per cell, from the target's level in it: 60 dB under the loudest band where the target is empty, 80 where it is not, so a
+            // harmonic only the model has costs a bounded log error and not the curvature of log(power + tiny floor)
+            for (int z = 0; z < 2; z++) {
+                const double peak = std::max(*std::max_element(T.spec[z].begin(), T.spec[z].end()), 1e-30);
+                T.specFloor[z].resize(T.spec[z].size());
+                for (size_t i = 0; i < T.spec[z].size(); i++) {
+                    const double x = std::clamp((10 * std::log10(T.spec[z][i] / peak + 1e-20) + 90) / 15, 0.0, 1.0);
+                    T.specFloor[z][i] = std::max(peak * std::pow(10.0, (-60 - 20 * x * x * (3 - 2 * x)) / 10), 1e-10 * w.spec[z].n);
+                    T.spec[z][i] = std::log(T.spec[z][i] + T.specFloor[z][i]);
                 }
             }
         });
@@ -2044,14 +2003,11 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     break;
                 }
 
-            if (r.amount > 0) {  // the clip-amount term starts at the size of the rest of the loss: at its own scale it
-                const double with = kernel.evaluate(model, pool, first, nullptr);  // outweighed the waveform tenfold
-                kernel.setAmount(0);
-                const double rest = kernel.evaluate(model, pool, first, nullptr), f = rest / std::max(with - rest, 1e-12);
+            if (r.amount > 0) {  // at its own scale the clip-amount term outweighed the waveform tenfold; sized from each start model
+                constexpr double f = .39;  // it swung from x.1 to x7.5 and fourfold between two copies of one pool: .39 is their median
                 kernel.setAmount(r.amount * f);
                 for (double& v : first.amountScale)
                     v *= f;
-                log("clip amount term x" + number(f));
             }
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
