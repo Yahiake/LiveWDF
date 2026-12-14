@@ -558,6 +558,11 @@ std::vector<ProfileSection> LiveWDFDocument::sections() const {
 bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSection& section) const {
     if (part.type == "in" || part.type == "out")
         return false;
+    // The whole amp is fitted at the drawn throws, so it holds what the drawn preamp and power sections hold.
+    if (section.type == "amp" && section.parts.empty())
+        return std::ranges::any_of(profileSections, [&](const ProfileSection& drawn) {
+            return drawn.when.empty() && (drawn.type == "preamp" || drawn.type == "power-amp") && inSection(part, drawn);
+        });
     if (const auto member = part.properties.find("section"); member != part.properties.end())
         return member->second == section.id;
     if (!section.parts.empty())
@@ -565,7 +570,6 @@ bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSec
     // An eq, dynamics, drive or modulation section nothing was found for stands for the whole sheet.
     return section.type == "power-amp" ? isPowerAmpPart(part)
          : section.type == "preamp"    ? !isPowerAmpPart(part) && !part.properties.contains("enabledBy")
-         : section.type == "amp"       ? isPowerAmpPart(part) || !part.properties.contains("enabledBy")
                                        : section.type == "eq" || section.type == "dynamics" || section.type == "drive"
                                          || section.type == "modulation";
 }
