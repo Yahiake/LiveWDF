@@ -345,8 +345,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         first.push_back(static_cast<int>(start.size()));
         start.insert(start.end(), pooled(l) ? 3 : 1, std::log(lawStart[l]));
     }
+    std::vector<double> gainTable;  // the calibrated gain law, one value per eighth of its knob as autolite_dyn.py's calibrate wrote it
     // a time knob off the pool scales the fitted time as it scales the measured one
     const auto table = [&](const std::vector<double>& p, size_t l) {
+        if (l == 2 && !gainTable.empty())
+            return gainTable;
         std::vector<double> values;
         for (size_t v = 0; v < (lawKnob[l] < knobs.size() ? 3 : 1); ++v) {
             const size_t q = lawKnob[l], trace = 1 + 5 * q + std::array<size_t, 3>{0, 4, 1}[v];
@@ -504,7 +507,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         " fitted, " + std::to_string(std::sqrt(heldLoss)) + " on held-out pieces");
 
     // autolite_dyn.py calibrate(): the static law fitted to Full's on a 1 kHz staircase from -90 to +12 dBFS in 1.5 dB steps, at the default
-    // and at each point of the gain law's knob, with a -40/-10/-40 dBFS burst and program material (the pool) at their own weight. The diode,
+    // and at each eighth of the gain law's knob, with a -40/-10/-40 dBFS burst and program material (the pool) at their own weight. The diode,
     // the attack and release scales and the gain law outside, the map with its rest volts inside, in dB of the gain law over the staircase's
     // control range; each error weighs as much as it moves the output (a feedback sense moves less than the input)
     report("calibrating the static law", .95);
@@ -517,7 +520,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     std::vector<double> points{-1};  // the gain knob's position per row, -1 every knob at its default
     if (pooled(2))
-        points.insert(points.end(), {0., .5, 1.});
+        for (int eighth = 0; eighth <= 8; ++eighth)
+            points.push_back(eighth / 8.);
     const size_t rows = points.size(), stairLength = stair.size();
     const auto knobsAt = [&](size_t r) { return points[r] < 0 ? at(knobs.size(), 0) : at(lawKnob[2], points[r]); };
     std::vector<float> stairVolts(2 * rows * stairLength);
@@ -654,14 +658,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return squares;
     };
-    const int gains = pooled(2) ? 3 : 1;
+    const int gains = pooled(2) ? 9 : 1;
     const auto expand = [&](const Vec& theta) {
         auto p = fitted;
         p.back() = theta[0];
         for (size_t l = 0; l < 2; ++l)
             for (int v = 0; v < (pooled(l) ? 3 : 1); ++v)
                 p[static_cast<size_t>(first[l] + v)] += theta[1 + l];
-        std::copy(theta.begin() + 3, theta.end(), p.begin() + first[2]);
+        if (gains == 1)
+            p[static_cast<size_t>(first[2])] = theta[3];
+        else {
+            gainTable.clear();
+            for (size_t v = 3; v < theta.size(); ++v)
+                gainTable.push_back(std::exp(theta[v]));
+        }
         return p;
     };
     Vec theta;
@@ -669,8 +679,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const double diode : {std::abs(fitted.back()), .05})
         for (int m = -4; m <= 4; ++m) {
             Vec t{diode, 0, 0};
-            for (int v = 0; v < gains; ++v)
-                t.push_back(fitted[static_cast<size_t>(first[2] + v)] + m * std::numbers::ln10 / 2);
+            for (int v = 0; v < gains; ++v) {
+                const double along = gains == 1 ? 0 : v / 4., i = std::min(std::floor(along), 1.);  // on the fitted three-point table
+                const size_t g = static_cast<size_t>(first[2] + static_cast<int>(i));
+                t.push_back(fitted[g] + (along - i) * (gains == 1 ? 0 : fitted[g + 1] - fitted[g]) + m * std::numbers::ln10 / 2);
+            }
             if (const double f = calibrated(expand(t)); f < calStart)
                 calStart = f, theta = t;
         }
