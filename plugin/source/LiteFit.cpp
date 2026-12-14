@@ -1579,12 +1579,18 @@ Model grow(const Model& small, Model big) {
             std::copy(small.theta.begin() + from, small.theta.begin() + end, big.theta.begin() + into);
             continue;
         }
+        // the held sections play too (0 dB, not bit-exact in float): they stay where they are unless a played one takes their place
         const size_t l = std::stoul(name.substr(7));
         const int width = per(name) == 2 ? 2 * nk : 1;
-        for (int sec = 0; sec < small.sectionCount[l]; sec++)
-            for (int t = 0; t < big.sectionCount[to[l]]; t++)
+        const std::vector<double> neutral(big.theta.begin() + into, big.theta.begin() + into + (end - from));
+        std::copy(small.theta.begin() + from, small.theta.begin() + end, big.theta.begin() + into);
+        for (int t = 0; t < big.sectionCount[to[l]]; t++) {
+            const double* source = neutral.data() + t * width;
+            for (int sec = 0; sec < small.sectionCount[l]; sec++)
                 if (slot(big, to[l], t) == slot(small, l, sec))
-                    std::copy_n(small.theta.begin() + from + sec * width, width, big.theta.begin() + into + t * width);
+                    source = small.theta.data() + from + sec * width;
+            std::copy_n(source, width, big.theta.begin() + into + t * width);
+        }
     }
     for (size_t b = 0; b < big.pattern.size(); b++)
         if (big.pattern[b] == clip && std::ranges::find(to, b) == to.end()) {
@@ -2260,6 +2266,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     const double loss = kernel.evaluate(model, pool, first, nullptr);
                     const auto base = groupLoss(model);
                     const auto pulled = [&](Model m, const std::vector<int>& block) {
+                        const double scale = 1e3 / base.back();  // lbfgs stops on a slope below 1e-9
                         Vec x;
                         for (const int k : block)
                             x.push_back(m.theta[static_cast<size_t>(k)]);
@@ -2270,8 +2277,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             const double l = kernel.evaluate(m, pool, groups.back(), &all);
                             g.clear();
                             for (const int k : block)
-                                g.push_back(all[static_cast<size_t>(k)]);
-                            return l;
+                                g.push_back(all[static_cast<size_t>(k)] * scale);
+                            return l * scale;
                         }, x, 4, [](int, double, int) {});
                         for (size_t i = 0; i < block.size(); i++)
                             m.theta[static_cast<size_t>(block[i])] = x[i];
@@ -2298,7 +2305,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     for (const auto& p : parts)
                         if (p.grows && (!best || p.drop > best->drop))
                             best = &p;
-                    if (best->drop < plan.growStop * base.back()) {
+                    if (plan.growStop > 0 && best->drop < plan.growStop * base.back()) {
                         log("grow stop: " + best->name + " drop " + number(best->drop / base.back()) + " of the loss");
                         break;
                     }
