@@ -1555,8 +1555,9 @@ double pedalSlots(const Model& m) {
 }
 
 // Function-preserving growth (Net2Net, Chen, Goodfellow and Shlens 2016): small's trained parameters move into big, whose layers hold
-// small's in order, sections by their slot; what small lacks stays neutral: a section at 0 dB, a FIR the unit impulse, new taps zero, a
-// clip the identity table at unit drive and level
+// small's in order, sections by their slot; what small lacks stays neutral: a section at 0 dB, a FIR the unit impulse, a clip the
+// identity table at unit drive and level. Taps past the tap count already play in the fit (only their gradient is held), so more taps
+// keep them
 Model grow(const Model& small, Model big) {
     std::vector<size_t> to;
     for (size_t l = 0, b = 0; l < small.pattern.size(); l++, b++) {
@@ -1585,9 +1586,6 @@ Model grow(const Model& small, Model big) {
                 if (slot(big, to[l], t) == slot(small, l, sec))
                     std::copy_n(small.theta.begin() + from + sec * width, width, big.theta.begin() + into + t * width);
     }
-    for (size_t l = 0; l < small.pattern.size(); l++)
-        for (int c = 0; small.layer[l].taps >= 0 && c < (small.pattern[l] == kfir ? 1 << small.kfirKnobs.size() : 1); c++)
-            std::fill_n(big.theta.begin() + big.layer[to[l]].taps + c * kernelSize, kernelSize - small.tapCount, 0.0);
     for (size_t b = 0; b < big.pattern.size(); b++)
         if (big.pattern[b] == clip && std::ranges::find(to, b) == to.end()) {
             double slope;
@@ -2114,23 +2112,25 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     std::copy_n(model.theta.begin() + model.layer[l].taps, kernelSize, model.theta.begin() + model.layer[l].taps + static_cast<std::ptrdiff_t>(c * kernelSize));
             model.tied = false;
 
-            // growth to the setting's layers and sections: each missing part a candidate switched in neutral (grow), its pull the list loss
-            // drop of one Gauss-Newton step on its own parameters with the rest held (solve; GradMax, Evci et al. 2022, ranks by the
-            // gradient alone). The strongest growing part goes in, then L-BFGS on everything. Every non-biquad layer missing comes in at
-            // once (a second clip with the filter after it); extra taps and a FIR on a side without one are measured, never grown.
+            // growth to the setting's layers and sections: each missing part a candidate switched in neutral (grow), its pull the loss drop
+            // of a few L-BFGS steps on its own parameters with the rest held, on the start's subset of the list (GradMax, Evci et al.
+            // 2022, ranks by the gradient alone; a Gauss-Newton step on the waveform error raised the loss at a converged fit). The
+            // strongest growing part goes in, then L-BFGS on everything. Every non-biquad layer missing comes in at once (a second clip
+            // with the filter after it); extra taps and a FIR on a side without one are measured, never grown.
             if (!plan.start.empty()) {
-                const char* groupName[] = {"default", "all1", "quiet", "middle", "loud"};
+                const char* groupName[] = {"near default", "all1", "quiet", "middle", "loud", "list"};
                 std::vector<Batch> groups;
                 {
-                    std::vector<std::vector<int>> rows(5);
+                    std::vector<std::vector<int>> rows(6);
                     std::vector<std::pair<double, int>> level;
                     for (const int i : kept) {
                         const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
-                        bool rest = true, top = true;
+                        int moved = 0;
+                        bool top = true;
                         for (size_t j = 0; j < static_cast<size_t>(nk); j++)
                             if (!knobs[j].isSwitch)
-                                rest = rest && row[j] == static_cast<float>(knobs[j].defaultValue), top = top && row[j] == 1;
-                        if (rest)
+                                moved += row[j] != static_cast<float>(knobs[j].defaultValue), top = top && row[j] == 1;
+                        if (moved <= 1)
                             rows[0].push_back(i);
                         if (top)
                             rows[1].push_back(i);
@@ -2140,6 +2140,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     std::ranges::sort(level);
                     for (size_t k = 0; k < level.size(); k++)
                         rows[2 + k * 3 / level.size()].push_back(level[k].second);
+                    rows[5] = pieces;
                     for (auto& g : rows) {
                         std::vector<int> on;
                         for (size_t k = 0, n = std::min<size_t>(32, g.size()); k < n; k++)
@@ -2168,7 +2169,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     Model m;
                     std::vector<int> block;
                     double cost;
-                    bool grows, table = false;
+                    bool grows;
                     double drop = 0;
                 };
                 constexpr int growIterations = 40;
@@ -2219,7 +2220,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         else if (target[i] != "biquad")
                             next.push_back(target[i]);
                     if (next.size() > layers.size()) {
-                        Part p{"clip", "clip", grow(model, shaped(next)), {}, 0, true, true};
+                        Part p{"clip", "clip", grow(model, shaped(next)), {}, 0, true};
                         for (size_t b = 0, l = 0; b < next.size(); b++)
                             if (l < layers.size() && next[b] == layers[l])
                                 l++;
@@ -2258,18 +2259,35 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         break;
                     const double loss = kernel.evaluate(model, pool, first, nullptr);
                     const auto base = groupLoss(model);
+                    const auto pulled = [&](Model m, const std::vector<int>& block) {
+                        Vec x;
+                        for (const int k : block)
+                            x.push_back(m.theta[static_cast<size_t>(k)]);
+                        x = lbfgs([&](const Vec& v, Vec& g) {
+                            for (size_t i = 0; i < block.size(); i++)
+                                m.theta[static_cast<size_t>(block[i])] = v[i];
+                            Vec all;
+                            const double l = kernel.evaluate(m, pool, groups.back(), &all);
+                            g.clear();
+                            for (const int k : block)
+                                g.push_back(all[static_cast<size_t>(k)]);
+                            return l;
+                        }, x, 4, [](int, double, int) {});
+                        for (size_t i = 0; i < block.size(); i++)
+                            m.theta[static_cast<size_t>(block[i])] = x[i];
+                        return m;
+                    };
                     std::map<std::string, Part*> strongest;
                     for (auto& p : parts) {
-                        Model m = p.m;
-                        p.drop = loss - solve(m, p.block, 1e-3, p.table);
-                        log("pull " + p.name + ": slots " + number(p.cost) + " drop " + number(p.drop) + " per slot " + number(p.drop / p.cost) + (p.grows ? "" : " (measured only)"));
+                        const double neutral = kernel.evaluate(p.m, pool, groups.back(), nullptr);
+                        p.drop = base.back() - kernel.evaluate(pulled(p.m, p.block), pool, groups.back(), nullptr);
+                        log("pull " + p.name + ": slots " + number(p.cost) + " drop " + number(p.drop) + " per slot " + number(p.drop / p.cost) +
+                            " neutral shift " + number(neutral - base.back()) + (p.grows ? "" : " (measured only)"));
                         if (!strongest[p.kind] || p.drop > strongest[p.kind]->drop)
                             strongest[p.kind] = &p;
                     }
                     for (const auto& [kind, p] : strongest) {
-                        Model m = p->m;
-                        solve(m, p->block, 1e-3, p->table);
-                        const auto after = groupLoss(m);
+                        const auto after = groupLoss(pulled(p->m, p->block));
                         std::string line = "pull by rows, " + p->name + ":";
                         for (size_t g = 0; g < groups.size(); g++)
                             line += std::string(" ") + groupName[g] + " " + number(base[g] - after[g]) + " of " + number(base[g]);
@@ -2280,8 +2298,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     for (const auto& p : parts)
                         if (p.grows && (!best || p.drop > best->drop))
                             best = &p;
-                    if (best->drop < plan.growStop * loss) {
-                        log("grow stop: " + best->name + " drop " + number(best->drop / loss) + " of the list loss");
+                    if (best->drop < plan.growStop * base.back()) {
+                        log("grow stop: " + best->name + " drop " + number(best->drop / base.back()) + " of the loss");
                         break;
                     }
                     log("grow " + best->name + ": list loss " + number(loss) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
