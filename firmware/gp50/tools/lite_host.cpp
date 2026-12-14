@@ -2,6 +2,7 @@
 // player the pedal runs (the reference its output is checked against).
 //   lite_host export RATE OUT_DIR PROFILE.json...   writes OUT_DIR/<stem>.lite, prints "refused <path>" otherwise
 //   lite_host play BLOB IN.f32 OUT.f32 [POSITION...]  mono float32 in and out, 64-sample blocks, knobs 0..1
+//   lite_host upgrade OUT_DIR BLOB...                 rewrites blobs of the layout before the knob controls were sized
 #include "SuperSimplePowerAmp.cpp"
 #include "lite_export.h"
 #include <filesystem>
@@ -12,12 +13,14 @@
 
 int main(int argc, char** argv) {
     const std::string mode = argc > 1 ? argv[1] : "";
-    if (mode == "export") {
-        for (int i = 4; i < argc; ++i) {
-            std::ifstream in(argv[i]); std::stringstream text; text << in.rdbuf();
-            const auto blob = livewdf::exportLite(text.str(), std::atof(argv[2]));
+    if (mode == "export" || mode == "upgrade") {
+        const bool upgrade = mode == "upgrade";
+        for (int i = upgrade ? 3 : 4; i < argc; ++i) {
+            std::ifstream in(argv[i], std::ios::binary); std::stringstream text; text << in.rdbuf();
+            const std::string bytes = text.str();
+            const auto blob = upgrade ? livewdf::upgradeLite({bytes.begin(), bytes.end()}) : livewdf::exportLite(bytes, std::atof(argv[2]));
             if (blob.empty()) { std::cout << "refused " << argv[i] << '\n'; continue; }
-            std::ofstream(std::filesystem::path(argv[3]) / (std::filesystem::path(argv[i]).stem().string() + ".lite"), std::ios::binary)
+            std::ofstream(std::filesystem::path(argv[upgrade ? 2 : 3]) / (std::filesystem::path(argv[i]).stem().string() + ".lite"), std::ios::binary)
                 .write(reinterpret_cast<const char*>(blob.data()), static_cast<std::streamsize>(blob.size()));
         }
         return 0;
