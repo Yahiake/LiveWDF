@@ -87,15 +87,33 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             pots.push_back(part.id), defaults.push_back(part.values.at("pos"));
         }
     auto& steps = base["steps"].arrVal;
+    // a section's output: the net the step after it moves the sum to
+    const auto moved = [&](size_t s) {
+        for (size_t t = s + 1; t < steps.size(); ++t)
+            if (steps[t]["chip"].asInt(-1) < 0 && steps[t]["in"].asInt() == steps[s]["out"].asInt())
+                return steps[t]["out"].asInt();
+        return -1;
+    };
+    // the loop's knob: its section's output reaches a chip's input through the sections after it (a chorus's level knob does not)
+    const auto feedsChip = [&](int net) {
+        std::vector<int> todo{net}, seen;
+        while (!todo.empty()) {
+            const int at = todo.back();
+            todo.pop_back();
+            if (std::ranges::any_of(base["chips"].arrVal, [&](const J& chip) { return chip["in"].asInt() == at; }))
+                return true;
+            for (size_t s = 0; at >= 0 && std::ranges::find(seen, at) == seen.end() && s < steps.size(); ++s)
+                if (steps[s]["chip"].asInt(-1) < 0 && steps[s]["in"].asInt() == at)
+                    todo.push_back(moved(s));
+            seen.push_back(at);
+        }
+        return false;
+    };
     std::string loopKnob;
     for (size_t s = 0; s < steps.size(); ++s)
         for (const auto& layer : steps[s]["layers"].arrVal)
-            for (size_t t = s + 1; layer["knob"].isString() && t < steps.size(); ++t)
-                if (steps[t]["chip"].asInt(-1) < 0 && steps[t]["in"].asInt() == steps[s]["out"].asInt()) {
-                    if (steps[t]["out"].asInt() != base["output"].asInt())
-                        loopKnob = layer["knob"].asString();
-                    break;
-                }
+            if (layer["knob"].isString() && feedsChip(moved(s)))
+                loopKnob = layer["knob"].asString();
     std::vector<float> noise(length), silence(length);
     std::minstd_rand random(1);
     for (int t = 0; t < burst; ++t)
