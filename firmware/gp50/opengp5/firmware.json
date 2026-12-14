@@ -7,11 +7,14 @@
   "licence": "AGPL-3.0",
   "description": "The lean firmware: a rig of LiveWDF Lite models and cab on the DSP at 32-sample blocks, the devices that don't fit, delay and hall on the control CPU.",
   "platform": "1.1",
-  "usb_audio": true,
+  "usb_audio": {
+    "record_at": 33
+  },
   "audio": {
     "block": 32,
     "link_words": 72,
     "link_early": true,
-    "link_pipelined": true
+    "link_pipelined": true,
+    "link_overlap": true
   }
 }

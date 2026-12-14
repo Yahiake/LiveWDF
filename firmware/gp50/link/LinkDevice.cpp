@@ -536,7 +536,7 @@ void LinkDevicePanel::rebuild(const LinkDevice::View& v) {
     // The pedal's link size and block are unknown here: the 65 % control share stands in (the pedal's own fit,
     // reflected in the reported limit, is the authority).
     const auto fitWith = [&v](size_t slot, const LinkDevice::Model& model) {
-        const rig_budget budget{v.block, v.reserve, v.ramLimit, 64u, 0u};
+        const rig_budget budget{v.block, v.reserve, v.ramLimit, 64u, 0u, 0u};
         std::vector<rig_cost> costs;
         for (size_t s = 0; s < std::max(v.slots.size(), slot + 1); ++s) {
             const auto found = s < v.slots.size() ? std::ranges::find(v.models, v.slots[s].key, &LinkDevice::Model::key) : v.models.end();

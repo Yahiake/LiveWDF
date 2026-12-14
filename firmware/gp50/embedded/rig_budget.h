@@ -20,6 +20,7 @@ typedef struct {
     uint32_t ram_bytes;      /* arena for model state */
     uint32_t block_samples;  /* samples per DSP block at the build (the link exchanges once per such block) */
     uint32_t ctl_window;     /* the control CPU's room for a run per block, in its own cycles; 0 = no control CPU */
+    uint32_t overlap_cycles; /* a run's wait runs during the DSP's time before it when that is at most this */
 } rig_budget;
 
 typedef struct {
@@ -63,9 +64,10 @@ static inline rig_fit rig_fits(const rig_budget* budget, const rig_cost* slots, 
 
 /* Where a rig plays when a control CPU takes one run of neighbouring slots (the GP-50): slots[] in signal order with
  * their cost on the DSP (cycles) and on the control CPU (ctl_cycles, 0: it cannot play there; both 0: an empty slot,
- * which a run may span). No run when the DSP alone fits: the run's answer costs the DSP wait_cycles and the dry signal
- * a block. Else, of the runs of at most run_max devices whose DSP time before them stays within pre_cycles, the one
- * that fits with the lowest use of its fuller processor, so both keep room. *run: the run's positions as bits. */
+ * which a run may span). No run when the DSP alone fits: the run's answer costs the DSP wait_cycles (less its time
+ * before the run, within overlap_cycles) and the dry signal a block. Else, of the runs of at most run_max devices
+ * whose DSP time before them stays within pre_cycles, the one that fits with the lowest use of its fuller processor,
+ * so both keep room. *run: the run's positions as bits. */
 static inline rig_fit rig_split(const rig_budget* budget, const rig_cost* slots, unsigned count, uint32_t wait_cycles,
                                 uint32_t pre_cycles, unsigned run_max, uint32_t* run)
 {
@@ -85,7 +87,7 @@ static inline rig_fit rig_split(const rig_budget* budget, const rig_cost* slots,
             for (k = 0; k < count; ++k) c[k] = slots[k], c[k].ctl_cycles = 0;
             for (k = i; k <= j; ++k) c[k].cycles = 0, c[k].ctl_cycles = slots[k].ctl_cycles, ctl += slots[k].ctl_cycles;
             if (!ctl) continue;
-            c[i].cycles = wait_cycles;
+            c[i].cycles = pre > budget->overlap_cycles ? wait_cycles : wait_cycles > pre ? wait_cycles - (uint32_t)pre : 0u;
             fit = rig_fits(budget, c, count);
             dsp = (uint64_t)fit.total_cycles * 1000u / (budget->block_cycles * RIG_BUDGET_HEADROOM_PERMILLE / 1000u - budget->reserve_cycles);
             use = ctl * 1000u / budget->ctl_window;

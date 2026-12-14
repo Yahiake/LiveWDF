@@ -19,13 +19,14 @@ int main(void)
 
     /* over the DSP limit: a run of neighbours moves to the control CPU, past an empty slot, never onto a slot that
      * cannot play there; within the DSP alone no run */
-    const rig_budget linked = {278464u, 8400u, 122880u, 32u, 135836u};
+    const rig_budget linked = {278464u, 8400u, 122880u, 32u, 135836u, limit};
     rig_cost split[4] = {{limit / 2u, 0u, 0u}, {limit / 2u, 0u, 60000u}, {0u, 0u, 0u}, {limit / 2u, 0u, 60000u}};
     uint32_t run;
-    fit = rig_split(&linked, split, 4u, 1000u, limit, 4u, &run);
+    const uint32_t wait = limit / 2u + 1u;          /* the DSP's time before the run hides all of it but 1 */
+    fit = rig_split(&linked, split, 4u, wait, limit, 4u, &run);
     failures += !fit.fits || run != 0xEu;
     split[3].ctl_cycles = 0u;
-    failures += rig_split(&linked, split, 4u, 1000u, limit, 4u, &run).fits;
+    failures += rig_split(&linked, split, 4u, wait, limit, 4u, &run).fits;
     split[3].cycles = 0u;
     fit = rig_split(&linked, split, 4u, 1000u, limit, 4u, &run);
     failures += !fit.fits || run != 0u;

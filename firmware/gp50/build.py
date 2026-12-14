@@ -94,6 +94,7 @@ def main():
             m['audio'].update(block=b, link_words=(2 * b + 9) // 8 * 8, **({'spi_clock': a.spi_clock} if a.spi_clock else {}),
                               **({'spi_sweep': True} if a.spi_sweep else {}), **({'late_latch': True} if a.late_latch else {}),
                               **({'irq': a.audio_irq} if a.audio_irq else {}))
+            m['usb_audio'] = {'record_at': b + 1}       # after the feed, ahead of the run's tail (lean_link.h LEAN_OVF_OUT)
             manifest.write_text(json.dumps(m, indent=2))
         bench = HERE / 'opengp5/nds32/lean_bench.c'
         if a.bench == 'ctl':

@@ -79,6 +79,7 @@ static float dry[GP5_BLOCK];
 static int ovf_on;
 static uint32_t ovf_n, ovf_miss;
 static float ovf_sent[LEAN_OVF_LAG + 1u][GP5_BLOCK], ovf_in_ms, ovf_out_ms;
+static uint8_t ovf_late[LEAN_OVF_LAG + 1u];
 
 /* At the start of the block, before its exchange: the guitar, and with slots on the control CPU the rig up to them,
  * whose block goes out in this exchange. */
@@ -93,11 +94,19 @@ static void fw_link_early(const int32_t *in, int32_t *out)
         peak = a > peak ? a : peak;
     }
     in_peak = peak;
+    /* out is the frame itself (link_overlap): it goes on the wire now when the rig before the run, at its worst so far,
+     * ends LEAN_TX_MARGIN bytes before the wire reaches the run's words, else after it (lean_models.h) */
+    uint32_t front = 0;
+    for (unsigned i = 0; i < LEAN_SLOTS && !(rig_ctl >> rig_order[i] & 1u); i++) front += rig[rig_order[i]].worst;
+    if (front < (4u + 4u * LEAN_OVF_OUT - LEAN_TX_MARGIN) * 111u) gp5_link_go();
     ovf_on = rig_ctl && !tuner_on && rig_front(dry);
     if (!ovf_on) return;
-    out[LEAN_OVF_OUT] = (int32_t)LEAN_OVF_TAG(++ovf_n);
+    memcpy(ovf_sent[++ovf_n % (LEAN_OVF_LAG + 1u)], run.x, sizeof run.x);
+    /* past its worst and too late for the tail: the block goes untagged and plays the miss */
+    ovf_late[ovf_n % (LEAN_OVF_LAG + 1u)] = !gp5_link_tx_open(LEAN_OVF_OUT, LEAN_TX_MARGIN);
+    if (ovf_late[ovf_n % (LEAN_OVF_LAG + 1u)]) return;
     memcpy(out + LEAN_OVF_OUT + 1u, run.x, sizeof run.x);
-    memcpy(ovf_sent[ovf_n % (LEAN_OVF_LAG + 1u)], run.x, sizeof run.x);
+    out[LEAN_OVF_OUT] = (int32_t)LEAN_OVF_TAG(ovf_n);
 }
 
 /* the run's answer to the block sent LEAN_OVF_LAG exchanges ago, or that block at the run's level (late or lost) */
@@ -107,7 +116,7 @@ static const float *ovf_answer(void)
     if (ovf_n <= LEAN_OVF_LAG) return memset(y, 0, sizeof y);      /* nothing sent yet */
     const float *u = ovf_sent[(ovf_n - LEAN_OVF_LAG) % (LEAN_OVF_LAG + 1u)];
     uint32_t t0 = GP5_CYCLE_COUNT();
-    const int32_t *back = gp5_link_head(GP5_BLOCK, LEAN_OVF_TAG(ovf_n - LEAN_OVF_LAG));
+    const int32_t *back = ovf_late[(ovf_n - LEAN_OVF_LAG) % (LEAN_OVF_LAG + 1u)] ? 0 : gp5_link_head(GP5_BLOCK, LEAN_OVF_TAG(ovf_n - LEAN_OVF_LAG));
     uint32_t t = GP5_CYCLE_COUNT() - t0;
     link_wait += t;
     ovf_wait_worst = t > ovf_wait_worst ? t : ovf_wait_worst;
