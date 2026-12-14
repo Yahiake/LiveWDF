@@ -1446,7 +1446,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
         if (mode == fir) {
             at.branch = add(p + "branch_gain", {1.0});
             std::vector<double> taps(kernelSize, 0.0);
-            taps[0] = .25;
+            taps[kernelSize - 1] = 1;
             at.taps = add(p + "fir_taps", taps);
         }
         if (mode == biquad) {
@@ -1796,8 +1796,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
                 if (m.pattern[l] == biquad && !plan.sections.empty())
                     m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];
-                if (m.pattern[l] == fir)  // its start tap among the kept ones
-                    std::swap(m.theta[static_cast<size_t>(m.layer[l].taps)], m.theta[static_cast<size_t>(m.layer[l].taps + kernelSize - m.tapCount)]);
             }
             m.eqLayer = r.eqLayer;
             bool later = false;  // a high-gain Lite's second clip starts linear: started as driven as the first, the split scan overdrove it
