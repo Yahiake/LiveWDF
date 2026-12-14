@@ -91,6 +91,12 @@ double softClamp(double r, double lo, double hi, double& slope) {
     slope = sigmoid(4 * (r - lo)) - sigmoid(4 * (r - hi));
     return lo + (softplus(4 * (r - lo)) - softplus(4 * (r - hi))) / 4;
 }
+double unclamped(double v, double lo, double hi) {  // softClamp's inverse by Newton, exact to the float bit inside the bounds
+    double r = v, slope;
+    for (int i = 0; i < 4; i++)
+        r -= (softClamp(r, lo, hi, slope) - v) / slope;
+    return r;
+}
 double rawBounded(double v, double lo, double hi) {
     const double p = std::clamp((v - lo) / (hi - lo), 1e-6, 1 - 1e-6);
     return std::log(p / (1 - p));
@@ -1594,8 +1600,7 @@ Model grow(const Model& small, Model big) {
     }
     for (size_t b = 0; b < big.pattern.size(); b++)
         if (big.pattern[b] == clip && std::ranges::find(to, b) == to.end()) {
-            double slope;
-            big.theta[static_cast<size_t>(big.layer[b].in)] = -softClamp(0, std::log(.1), std::log(64.0), slope) / slope;  // drive 1 to the float bit
+            big.theta[static_cast<size_t>(big.layer[b].in)] = unclamped(0, std::log(.1), std::log(64.0));
             for (int j = 0; j <= big.tableN; j++)
                 big.theta[static_cast<size_t>(big.layer[b].table + j)] = tableRange * (2.0 * j / big.tableN - 1);
         }
@@ -2225,16 +2230,25 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             next.push_back(target[i]), l++;
                         else if (target[i] != "biquad")
                             next.push_back(target[i]);
-                    if (next.size() > layers.size()) {
+                    // the identity clip at drive 1 holds the signal inside the knots round silence, where the knots' slope is all it can
+                    // change: the drive and the level after it split on a grid as the table solve's scan does
+                    for (const double drive : {1, 4, 16, 64}) {
+                        if (next.size() == layers.size())
+                            break;
                         Part p{"clip", "clip", grow(model, shaped(next)), {}, 0, true};
                         for (size_t b = 0, l = 0; b < next.size(); b++)
                             if (l < layers.size() && next[b] == layers[l])
                                 l++;
-                            else if (next[b] == "clip")
-                                for (int j = 0; p.block.empty() && j <= model.tableN; j++)
-                                    p.block.push_back(p.m.layer[b].table + j);
-                            else
+                            else if (next[b] != "clip")
                                 p.name += "+" + next[b];
+                            else if (p.block.empty()) {
+                                const auto& c = p.m.layer[b];
+                                p.m.theta[static_cast<size_t>(c.in)] = unclamped(std::log(drive), std::log(.1), std::log(64.0));
+                                p.m.theta[static_cast<size_t>(c.out)] = unclamped(-std::log(drive), std::log(1e-3), std::log(1e3));
+                                for (int j = 0; j <= model.tableN; j++)
+                                    p.block.push_back(c.table + j);
+                            }
+                        p.name += " drive " + number(drive);
                         parts.push_back(std::move(p));
                     }
                     const bool fir = std::ranges::any_of(model.pattern, [](int mode) { return mode == kfir || mode == Mode::fir; });
