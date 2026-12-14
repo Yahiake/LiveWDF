@@ -136,9 +136,10 @@ struct PoolWorker {
     }
     bool render(const std::vector<std::string>& ids, const std::vector<double>& row, const float* in, float* out, int samples, const std::atomic<bool>& cancel,
                 const juce::MidiBuffer* notes = nullptr) {
+        auto piece = doc;  // from the loaded knobs, so a knob an earlier row set and this one leaves out (a dead one) is back at its default
         for (size_t k = 0; k < ids.size(); ++k)
-            std::ranges::find(doc.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
-        if (!processor.loadCircuitDocument(doc) || !settle(processor))
+            std::ranges::find(piece.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
+        if (!processor.loadCircuitDocument(piece) || !settle(processor))
             return false;
         for (int at = 0; at < samples && !cancel; at += block) {
             const int frames = std::min(block, samples - at);
