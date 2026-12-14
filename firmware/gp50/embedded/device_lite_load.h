@@ -132,8 +132,10 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (tabulated)
             layer.rows = 0;
         layer.rail = mode == "rail";
-        layer.biquad = mode == "biquad" || layer.rail;
-        if ((!layer.fir && !layer.clip && !layer.biquad) || !next.size(layer.taps, static_cast<size_t>(branches))
+        // A gain cell plays after its sections, if it has any.
+        const bool cell = mode == "cell";
+        layer.biquad = mode == "biquad" || layer.rail || (cell && value["biquad_sections"].isArray());
+        if ((!layer.fir && !layer.clip && !layer.biquad && !cell) || !next.size(layer.taps, static_cast<size_t>(branches))
             || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0)
             || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows) : 0))
             return false;
@@ -295,9 +297,17 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             return false;
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
+        if (cell) {
+            const auto& law = value["gain_cell"];
+            // Envelope mixes per 8 samples at the fitted rate.
+            const auto mix = [&](const char* key) { return static_cast<float>(1. - pole(1. - number(law[key], 0.f), rate)); };
+            layer.part = Player::Layer::Part::cell;
+            layer.cell = {mix("attack"), mix("release"), number(law["threshold"], 0.f), number(law["ratio"], 0.f), number(law["knee"], 0.f),
+                          number(law["drive"], 0.f), number(law["drive_change"], 0.f), 0.f, 1.f, number(law["drive"], 0.f)};
+        }
         if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {
             layer.clipKnob = knobClip["knob"].asInt(-1);
-            if (!layer.clip || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3
+            if ((!layer.clip && !cell) || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3
                 || !next.size(layer.clipCurves, 3))
                 return false;
             for (size_t curve = 0; curve < 3; ++curve)

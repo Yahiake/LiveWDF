@@ -16,9 +16,11 @@ extern "C" {
 #define LITE_PLAYER_TABLE_VERSION 3u
 /* reactive sections, bass curves, level maps and the power drive: lite_player.cpp only */
 #define LITE_PLAYER_REACTIVE_VERSION 4u
+/* modulation parts: gain cells */
+#define LITE_PLAYER_MOD_VERSION 5u
 
 static inline int lite_player_supports(uint32_t version) {
-    return version >= LITE_PLAYER_VERSION && version <= LITE_PLAYER_REACTIVE_VERSION;
+    return version >= LITE_PLAYER_VERSION && version <= LITE_PLAYER_MOD_VERSION;
 }
 
 /* layout: sizes and field offsets of the player image; bytes: the image after this header (player and its tables) */

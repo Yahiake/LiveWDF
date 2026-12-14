@@ -24,12 +24,23 @@ typedef struct {
     bool moves;
 } band;
 
+/* device_lite_player.h's Cell */
+typedef struct {
+    float attack, release, threshold, ratio, knee, drive, change;
+    float level, gain, saturation;
+} cell_state;
+
+enum { PART_NONE, PART_CELL };
+
 typedef struct {
     int branches, kernelSize, biquadCount;
     bool fir, clip, biquad, rail;
     float branchGain[1], branchBias[1];
     span taps, history, biquads, controlMix;
-    float folded[CONTROLS][4];
+    union {
+        float folded[CONTROLS][4];
+        cell_state cell;
+    };
     float postClipLowLeak, inputGain, overshootBeta;
     float outputGain, clipShape, clipGateThreshold;
     float clipGateSharpness, textureAmount, railLow, railHigh;
@@ -37,7 +48,8 @@ typedef struct {
     bool sag, biasEnv, memory, edge;
     float sagAmount, sagDecay, sagState, hysteresis, edgeAmount, edgeGain;
     int rows, columns;
-    bool knobbed;
+    bool knobbed, reactive, bassTap;
+    uint8_t part;
     float rate;
     span bands, knobLevelDb;
     float knobLevel;
@@ -281,6 +293,31 @@ static void layer_reset(layer* l)
     for (uint32_t s = 0; s < l->biquads.count; ++s)
         sections[s].ic1 = sections[s].ic2 = 0.f;
     l->previous = l->lowState = l->sagState = 0.f;
+    if (l->part == PART_CELL)
+        l->cell.level = 0.f, l->cell.gain = 1.f, l->cell.saturation = l->cell.drive;
+}
+
+/* knob_clip moves the cell's level sense (clipDrive) and its output (clipLevel). */
+static void layer_cell(layer* l, float* restrict samples, int frames)
+{
+    cell_state c = l->cell;
+    for (int at = 0; at < frames; at += 8) {
+        const float over = maxf(c.level * l->clipDrive - c.threshold, 0.f);
+        const float target = 1.f / (1.f + c.ratio * over * (1.f + c.knee * over));
+        const float saturation = c.drive * (1.f + c.change * (1.f - target));
+        const float step = (target - c.gain) * .125f, grow = (saturation - c.saturation) * .125f;
+        float gain = c.gain, drive = c.saturation, sum = 0.f;
+        for (int frame = at; frame < (at + 8 < frames ? at + 8 : frames); ++frame) {
+            const float x = samples[frame], t = drive * x, u = gain * x / sqrtf(1.f + t * t);
+            samples[frame] = u * l->clipLevel;
+            sum += fabsf(u);
+            gain += step, drive += grow;
+        }
+        const float diff = sum * .125f - c.level;
+        c.level += (diff > 0.f ? c.attack : c.release) * diff;
+        c.gain = target, c.saturation = saturation;
+    }
+    l->cell.level = c.level, l->cell.gain = c.gain, l->cell.saturation = c.saturation;
 }
 
 static void layer_fir(layer* l, float* restrict samples, int frames)
@@ -347,6 +384,10 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
     const bool foldTail = !l->clip && !l->rail;
     if (l->biquad)
         svf_process(AT(l->biquads, biquad), l->biquadCount, samples, frames, foldTail ? l->outputGain * l->knobLevel : 1.f);
+    if (l->part == PART_CELL) {
+        layer_cell(l, samples, frames);
+        return;
+    }
     if (l->rail) {
         for (int frame = 0; frame < frames; ++frame)
             samples[frame] = clampf(samples[frame] * l->outputGain, l->railLow, l->railHigh);

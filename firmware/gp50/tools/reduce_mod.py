@@ -135,6 +135,75 @@ def table_detector(blob):
     return build(head, front, steps)
 
 
+def to_fitted(b0, b1, b2, a1, a2):
+    """FittedRate.h moveBiquad's inverse: a 44.1 kHz section as the 48 kHz one a Lite's export moves back to it"""
+    tan2 = lambda p0, p1, p2: (p0 + p1 + p2) / (p0 - p1 + p2)
+    poles, zeros = tan2(1, a1, a2), tan2(b0, b1, b2)
+    hz = M.FS / np.pi * np.arctan((poles * zeros if zeros > 0 and np.isfinite(zeros) else poles * poles) ** .25)
+    c = np.tan(np.pi * hz / M.FS) / np.tan(np.pi * hz / M.FIT)
+    k = (1 - c) / (1 + c)
+    m = lambda p0, p1, p2: (p0 + k * p1 + k * k * p2, 2 * k * (p0 + p2) + (1 + k * k) * p1, k * k * p0 + k * p1 + p2)
+    b, a = m(b0, b1, b2), m(1, a1, a2)
+    return dict(type='peak', b0=b[0] / a[0], b1=b[1] / a[0], b2=b[2] / a[0], a1=a[1] / a[0], a2=a[2] / a[0])
+
+
+def cell_play(x, p, sense):
+    """device_lite_player.h's playCell on rows of x (multiples of 8 samples), sense: the level's gain per row"""
+    attack, release, threshold, ratio, knee, drive, change = p
+    groups = x.reshape(len(x), -1, 8)
+    level, gain, saturation = np.zeros(len(x)), np.ones(len(x)), np.full(len(x), drive)
+    out, ramp = np.empty_like(groups), np.arange(8) / 8
+    for g in range(groups.shape[1]):
+        over = np.maximum(sense * level - threshold, 0)
+        target = 1 / (1 + ratio * over * (1 + knee * over))
+        to = drive * (1 + change * (1 - target))
+        u = groups[:, g] * (gain[:, None] + (target - gain)[:, None] * ramp)
+        out[:, g] = u = u / np.sqrt(1 + (groups[:, g] * (saturation[:, None] + (to - saturation)[:, None] * ramp)) ** 2)
+        diff = np.abs(u).mean(1) - level
+        level, gain, saturation = level + np.where(diff > 0, attack, release) * diff, target, to
+    return out.reshape(len(x), -1)
+
+
+def dynamics_lite(m, blob, host, work, takes):
+    """a compressor's single step [dynamics | sections | knob gains] as the Lite [gain cell | sections] with the knob
+    gains as knob levels: the cell fitted to the dynamics layer's own output on the takes over its sense knob (the
+    others at their defaults), then its level calibrated against it at nine points of that knob"""
+    from scipy.optimize import least_squares
+    head, front, ((step, items),) = parse(blob)
+    words = [np.frombuffer(item[4:], '<f4').astype(float) for item in items]
+    kinds = [struct.unpack_from('<I', item)[0] & 0xFF for item in items]
+    assert kinds[0] == 6 and set(kinds[1:]) <= {M.BIQUAD, M.KNOB}, kinds
+    law = words[0][129 if items[0][1] & 0x80 else 0:]                # past a tabled rectifier (table_detector)
+    knob, sense = int(law[184]), law[185:185 + M.CURVE]          # the sense knob and its curve, after the laws (mod_dynamics)
+    defaults = [v / 255 for _, v in m['knobs']]
+    alone = build(head, M.HEAD.pack(*M.HEAD.unpack(front[:28])[:6], 1.) + front[28:], [(step, items[:1])])
+    at = lambda q: [q if i == knob else d for i, d in enumerate(defaults)]
+    sense_at = lambda q: float(np.interp(q, np.linspace(0, 1, M.CURVE), sense))
+    cases = [(x, q, M.play(host, alone, x, at(q), work)) for q in (0, .25, .5, defaults[knob], 1) for x in takes]
+    xs, ys = np.stack([c[0] for c in cases]), np.stack([c[2] for c in cases])
+    senses, weights = np.array([sense_at(c[1]) for c in cases]), 1 / np.sqrt(np.mean(ys ** 2, 1))[:, None]
+    unpack = lambda v: [1 / (1 + np.exp(-v[0])), 1 / (1 + np.exp(-v[1])), *np.exp(v[2:6]), np.tanh(v[6])]
+    fit = least_squares(lambda v: ((cell_play(xs, unpack(v), senses) - ys) * weights).ravel(),
+                        [-9.8, -4., -9., 3.7, 3., 1.6, -3.5], diff_step=1e-3, max_nfev=200)
+    p = unpack(fit.x)
+    grid, points = np.linspace(0, 1, 33), np.linspace(0, 1, 9)
+    calibration = []
+    for q in points:
+        ref, y = M.play(host, alone, takes[0], at(q), work), cell_play(takes[0][None], p, sense_at(q))[0]
+        calibration.append(np.log(np.dot(y, ref) / np.dot(y, y)))
+    gains = {(struct.unpack_from('<I', item)[0] >> 8) & 0xFF: w for item, w, k in zip(items, words, kinds) if k == M.KNOB}
+    mix = lambda a: 1 - (1 - a) ** (M.FS / M.FIT)                # per 8 samples at the fitted rate
+    layer = lambda mode, **kw: dict(layer_mode=mode, branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], **kw)
+    cell = layer('cell', gain_cell=dict(attack=mix(p[0]), release=mix(p[1]), threshold=p[2], ratio=p[3], knee=p[4], drive=p[5],
+                                        drive_change=p[6]),
+                 knob_clip=dict(knob=knob, curve=[list(np.log(np.interp(grid, points, sense))), [0., 0.], list(np.interp(grid, points, calibration))]))
+    sections = [to_fitted(*sos_of(w[:6])) for w, k in zip(words, kinds) if k == M.BIQUAD]
+    knobs = [dict(name=n, default=d, curve=[0., 1.], **({'level_db': list(20 * np.log10(np.maximum(np.interp(grid, points, gains[i]), 1e-5)))}
+                                                         if i in gains else {})) for i, ((n, _), d) in enumerate(zip(m['knobs'], defaults))]
+    return dict(branches=1, kernel_size=1, num_layers=2, gain_scale=float(M.HEAD.unpack(front[:28])[6]), knobs=knobs,
+                layers=[cell, layer('biquad', biquad_sections=sections)])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src', type=Path)
@@ -143,6 +212,7 @@ def main():
     ap.add_argument('--compact', action='store_true')
     ap.add_argument('--only', help='comma-separated picker names')
     ap.add_argument('--table-detectors', action='store_true', help='tabulate compressor and gate rectification')
+    ap.add_argument('--lite', action='store_true', help='compressors as fixed-shape Lites: OUT a Lite collection (json/, blobs/)')
     a = ap.parse_args()
     (a.out / 'blobs').mkdir(parents=True, exist_ok=True)
     manifest = json.loads((a.src / 'manifest.json').read_text())
@@ -157,6 +227,18 @@ def main():
         subprocess.run(['cc', '-std=gnu99', '-O2', M.TREE / 'firmware/gp50/tools/mod_host.c', '-lm', '-o', host], check=True)
         def take(name, samples):
             return resample_poly(np.fromfile(M.DATA / f'{name}.f32', '<f4').astype(float), 147, 160)[:samples]
+        if a.lite:
+            lite_host = work / 'lite_host'
+            subprocess.run(['g++', '-std=c++20', '-O1', f'-I{M.TREE}/plugin/source', f'-I{M.TREE}/src', f'-I{M.TREE}/firmware/gp50/embedded',
+                            M.TREE / 'firmware/gp50/tools/lite_host.cpp', M.TREE / 'firmware/gp50/embedded/lite_player.cpp', '-o', lite_host], check=True)
+            (a.out / 'json').mkdir(exist_ok=True)
+            takes = [take(name, 4 * M.FS // 64 * 64) for name in ('take-143950', 'di-pf300-chords')]
+            for m in manifest['models']:
+                (a.out / 'json' / f'{m["source"]}.json').write_text(json.dumps(dynamics_lite(m, (a.src / m['file']).read_bytes(), host, work, takes)))
+            subprocess.run([lite_host, 'export', str(M.FS), a.out / 'blobs', *(a.out / 'json').glob('*.json')], check=True)
+            (a.out / 'manifest.json').write_text(json.dumps(dict(models=[dict(name=m['source'], picker_name=m['name'], type='dynamics',
+                                                                              doc=m['doc']) for m in manifest['models']]), indent=1))
+            return
         if a.compact:
             x = take('take-143950', 22016)
             chords, bends = (take(name, len(x)) for name in ('di-pf300-chords', 'di-pf300-bends'))

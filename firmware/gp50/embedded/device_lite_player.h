@@ -249,6 +249,13 @@ struct LitePlayer {
         bool moves = false;
     };
 
+    // The O Squeezer's block VCA (mod_player.h mod_block_vca_run) with its envelope every 8 samples: a soft gain cell
+    // x / sqrt(1 + (saturation x)^2) at the law's gain, both ramped across the 8, and the cell's mean |output| as level.
+    struct Cell {
+        float attack, release, threshold, ratio, knee, drive, change;
+        float level, gain, saturation;
+    };
+
     struct Layer {
         int branches = 0, kernelSize = 0, biquadCount = 0;
         bool fir = true, clip = true, biquad = false, rail = false;
@@ -259,8 +266,12 @@ struct LitePlayer {
         Table<Biquad, maxBiquads> biquads{};
         // Table clips have no envelope rows. Their knots occupy the first span and clipShape holds the range.
         Table<Table<float, std::max(sharedControls, maxCurvePoints)>, layerControls> controlMix{};
-        // Device: per control row the three signal columns of controlMix and the knob columns' sum at the knobs.
-        std::array<std::array<float, 4>, layerControls> folded{};
+        // Device: per control row the three signal columns of controlMix and the knob columns' sum at the knobs. A
+        // modulation part plays no clip, so it keeps its own values there and the blob keeps its layout.
+        union {
+            std::array<std::array<float, 4>, layerControls> folded{};
+            Cell cell;
+        };
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
         float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
         float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
@@ -274,6 +285,7 @@ struct LitePlayer {
         // move by its `folded` rows with the input envelopes (sagAmount, sagDecay, sagState) of the first two table clips.
         // A bass tap low-passes its input into signals[0] for a table clip's bass.
         bool knobbed = false, reactive = false, bassTap = false;
+        enum class Part : uint8_t { none, cell } part = Part::none;
         Real rate = fittedRate;
         Table<Band, maxBiquads> bands{};
         Table<float, knobControls> knobLevelDb{};
@@ -315,6 +327,7 @@ struct LitePlayer {
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         [[gnu::noinline]] void clipBass(float* samples, int frames, const std::array<float, chunk>& lows, float drive, float bias,
                                         float level) noexcept;
+        void playCell(float* samples, int frames) noexcept;
         void reset() noexcept;
     };
 
@@ -532,6 +545,31 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     history.fill(0.f);
     for (auto& section : biquads) section.reset();
     previous = lowState = sagState = 0.f;
+    if (part == Part::cell)
+        cell.level = 0.f, cell.gain = 1.f, cell.saturation = cell.drive;
+}
+
+// knob_clip moves the cell's level sense (clipDrive) and its output (clipLevel).
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::playCell(float* samples, int frames) noexcept {
+    Cell c = cell;
+    for (int at = 0; at < frames; at += 8) {
+        const float over = std::max(c.level * clipDrive - c.threshold, 0.f);
+        const float target = 1.f / (1.f + c.ratio * over * (1.f + c.knee * over));
+        const float saturation = c.drive * (1.f + c.change * (1.f - target));
+        const float step = (target - c.gain) * .125f, grow = (saturation - c.saturation) * .125f;
+        float gain = c.gain, drive = c.saturation, sum = 0.f;
+        for (int frame = at; frame < std::min(at + 8, frames); ++frame) {
+            const float x = samples[frame], t = drive * x, u = gain * x / std::sqrt(1.f + t * t);
+            samples[frame] = u * clipLevel;
+            sum += std::abs(u);
+            gain += step, drive += grow;
+        }
+        const float diff = sum * .125f - c.level;
+        c.level += (diff > 0.f ? c.attack : c.release) * diff;
+        c.gain = target, c.saturation = saturation;
+    }
+    cell.level = c.level, cell.gain = c.gain, cell.saturation = c.saturation;
 }
 
 // Row 1 of a table clip: the bass curve over the same knots, then its memory pole, input bias and input drive. The bass
@@ -631,6 +669,10 @@ void LitePlayer<Real, limits>::Layer::process(
         else
             for (int section = 0; section < biquadCount; ++section)
                 biquads[static_cast<size_t>(section)].process(samples, frames);
+    }
+    if (part == Part::cell) {
+        playCell(samples, frames);
+        return;
     }
     if (rail) {
         for (int frame = 0; frame < frames; ++frame)

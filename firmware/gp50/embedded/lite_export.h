@@ -42,6 +42,8 @@ inline std::vector<unsigned char> exportLite(const std::string& json, double rat
     for (auto& layer : player.layers_) {
         if (layer.rows == 0)
             version = LITE_PLAYER_TABLE_VERSION;
+        if (layer.part != Device::Layer::Part::none)
+            version = LITE_PLAYER_MOD_VERSION;
         if (layer.knobbed)
             layer.template follow<true>(player.control_.knobs, player.knobPositions_);
         layer.foldKnobs(player.control_.knobs);
