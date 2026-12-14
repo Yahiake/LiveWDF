@@ -261,7 +261,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (tabulated) {
             layer.clipShape = number(value["clip_range"], 4.f);
             const int points = readNumbers(next, table, layer.controlMix[0]);
-            if (!points || 2 * (points - 1) > static_cast<int>(sizeof layer.folded / sizeof(float)) || !(layer.clipShape > 0)
+            if (!points || layer.fir || points - 1 > Player::Layer::tableLines || !(layer.clipShape > 0)
                 || (value.objVal.contains("clip_range") && !value["clip_range"].isNumber()))
                 return false;
             const float scale = static_cast<float>(points - 1) / (2.f * layer.clipShape);

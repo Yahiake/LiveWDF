@@ -282,14 +282,18 @@ struct LitePlayer {
                 folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
             }
         }
-        // A table clip has no control rows, so `folded` holds its segments as lines (intercept, slope) over the index at its zero and level.
+        // A table clip plays no FIR, so taps[0] holds its segments as lines (intercept, slope) over the index at its zero and
+        // level, the last one repeated up to tableLines so one saturate clamps the index.
+        static constexpr int tableLines = maxKernel / 2;
         [[gnu::noinline]] void foldTable() noexcept {
             const auto& knots = controlMix[0];
             const float zero = livewdf::lite::clipTable(knots.data(), static_cast<int>(knots.size()), clipShape).at(clipBias + clipShift);
             const float level = outputGain * clipLevel;
-            float* pair = reinterpret_cast<float*>(folded.data());
-            for (size_t i = 0; i + 1 < knots.size(); ++i)
-                pair[2 * i + 1] = (knots[i + 1] - knots[i]) * level, pair[2 * i] = (knots[i] - zero) * level - static_cast<float>(i) * pair[2 * i + 1];
+            float* line = taps[0].data();
+            for (size_t i = 0; i < tableLines; ++i) {
+                const size_t at = std::min(i, knots.size() - 2);
+                line[2 * i + 1] = (knots[at + 1] - knots[at]) * level, line[2 * i] = (knots[at] - zero) * level - static_cast<float>(at) * line[2 * i + 1];
+            }
         }
         void process(float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
@@ -630,12 +634,12 @@ void LitePlayer<Real, limits>::Layer::process(
         for (int frame = 0; sagAmount > 0.f && frame < frames; ++frame)
             sagState = lite::onePole(std::abs(samples[frame]), sagDecay, sagState);
         if (controlMix.size() == 1) {
-            const float* pair = reinterpret_cast<const float*>(folded.data());
+            const float* line = taps[0].data();
             const float a = drive * table.scale, b = (bias - table.lo) * table.scale;
             for (int frame = 0; frame < frames; ++frame) {
                 const float q = samples[frame] * a + b;
-                const int at = std::clamp(static_cast<int>(q), 0, points - 2);
-                samples[frame] = pair[2 * at] + q * pair[2 * at + 1];
+                const int at = std::clamp(static_cast<int>(q), 0, tableLines - 1);
+                samples[frame] = line[2 * at] + q * line[2 * at + 1];
             }
             return;
         }

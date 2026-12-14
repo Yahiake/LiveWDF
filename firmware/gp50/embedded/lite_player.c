@@ -172,7 +172,10 @@ static void svf_process(biquad* sections, int count, float* restrict samples, in
     }
 }
 
-/* A table clip has no control rows, so folded holds its segments as lines (intercept, slope) over the index at its zero and level. */
+/* A table clip plays no FIR, so taps holds its segments as lines (intercept, slope) over the index at its zero and level,
+ * the last one repeated up to TABLE_LINES so one saturate clamps the index. */
+#define TABLE_BITS 4
+#define TABLE_LINES (1 << TABLE_BITS)
 static void layer_fold_table(layer* l)
 {
     const span* table = AT(l->controlMix, span);
@@ -180,9 +183,11 @@ static void layer_fold_table(layer* l)
     const int n = (int)table->count;
     const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range), level = l->outputGain * l->clipLevel;
     const float zero = interpolate(knots, n, (l->clipBias + l->clipShift + range) * scale);
-    float* pair = &l->folded[0][0];
-    for (int k = 0; k + 1 < n; ++k)
-        pair[2 * k + 1] = (knots[k + 1] - knots[k]) * level, pair[2 * k] = (knots[k] - zero) * level - (float)k * pair[2 * k + 1];
+    float* line = AT(l->taps, float);
+    for (int i = 0; i < TABLE_LINES; ++i) {
+        const int k = i < n - 2 ? i : n - 2;
+        line[2 * i + 1] = (knots[k + 1] - knots[k]) * level, line[2 * i] = (knots[k] - zero) * level - (float)k * line[2 * i + 1];
+    }
 }
 
 static void layer_follow(layer* l, const float* knobs, const float* positions)
@@ -351,13 +356,16 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
         const int n = (int)AT(l->controlMix, span)->count;
         const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range);
         const float drive = l->inputGain * l->clipDrive, bias = l->clipBias + l->clipShift;
-        const float* pair = &l->folded[0][0];
+        const float* line = AT(l->taps, float);
         const float a = drive * scale, b = (bias + range) * scale;
         for (int i = 0; i < frames; ++i) {
             const float q = samples[i] * a + b;
-            int at = (int)q;
-            at = at < 0 ? 0 : at > n - 2 ? n - 2 : at;
-            samples[i] = pair[2 * at] + q * pair[2 * at + 1];
+#ifdef __nds32__
+            const int at = __builtin_nds32_pe_clip((int)q, TABLE_BITS);
+#else
+            const int at = (int)q < 0 ? 0 : (int)q > TABLE_LINES - 1 ? TABLE_LINES - 1 : (int)q;
+#endif
+            samples[i] = line[2 * at] + q * line[2 * at + 1];
         }
         return;
     }
