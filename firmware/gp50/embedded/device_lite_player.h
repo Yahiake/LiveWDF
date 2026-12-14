@@ -227,7 +227,7 @@ struct LitePlayer {
     // band (a graphic EQ's) follows knob q through sections (g, k, zero k, m0, m2) at evenly spread positions, held in
     // knobOctaves so a device blob keeps its layout.
     struct Band {
-        enum class Type { peak, lowCut, lowShelf, table } type = Type::peak;
+        enum class Type { peak, lowCut, lowShelf, table, highShelf } type = Type::peak;
         Real hz = 1000., db = 0., q = .707, lowest = 20., highest = 20000.;
         Table<float, knobControls> knobDb{}, knobOctaves{};
         bool moves = false;
@@ -455,6 +455,8 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
                     section.setSvf(g, k, 1.f, -k, -1.f);
                 else if (band.type == Band::Type::lowShelf)
                     section.setSvf(g / std::sqrt(a), k, 1.f, k * (a - 1.f), a * a - 1.f);
+                else if (band.type == Band::Type::highShelf)
+                    section.setSvf(g * std::sqrt(a), k, a * a, k * (1.f - a) * a, 1.f - a * a);
                 else
                     section.setSvf(g, k / a, 1.f, k / a * (a * a - 1.f), 0.f);
             }
@@ -485,6 +487,10 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
             const double s = 2. * std::sqrt(a) * alpha;
             k = {a * ((a + 1.) - (a - 1.) * cw + s), 2. * a * ((a - 1.) - (a + 1.) * cw), a * ((a + 1.) - (a - 1.) * cw - s),
                  (a + 1.) + (a - 1.) * cw + s, -2. * ((a - 1.) + (a + 1.) * cw), (a + 1.) + (a - 1.) * cw - s};
+        } else if (band.type == Band::Type::highShelf) {
+            const double s = 2. * std::sqrt(a) * alpha;
+            k = {a * ((a + 1.) + (a - 1.) * cw + s), -2. * a * ((a - 1.) + (a + 1.) * cw), a * ((a + 1.) + (a - 1.) * cw - s),
+                 (a + 1.) - (a - 1.) * cw + s, 2. * ((a - 1.) - (a + 1.) * cw), (a + 1.) - (a - 1.) * cw - s};
         }
         biquads[static_cast<size_t>(index)].set(k[0] / k[3], k[1] / k[3], k[2] / k[3], k[4] / k[3], k[5] / k[3]);
     }

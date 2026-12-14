@@ -17,7 +17,7 @@ typedef float table_point[5];
 typedef struct { float a1, a2, a3, m0, m1, m2, ic1, ic2; } biquad;
 
 typedef struct {
-    int32_t type; /* peak, low cut, low shelf, table */
+    int32_t type; /* peak, low cut, low shelf, table, high shelf */
     float hz, db, q, lowest, highest;
     span knobDb, knobOctaves;
     bool moves;
@@ -234,6 +234,8 @@ static void layer_follow(layer* l, const float* knobs, const float* positions)
             svf_set(sections + index, g, k, 1.f, -k, -1.f);
         else if (b->type == 2)
             svf_set(sections + index, g / sqrtf(a), k, 1.f, k * (a - 1.f), a * a - 1.f);
+        else if (b->type == 4)
+            svf_set(sections + index, g * sqrtf(a), k, a * a, k * (1.f - a) * a, 1.f - a * a);
         else
             svf_set(sections + index, g, k / a, 1.f, k / a * (a * a - 1.f), 0.f);
     }
