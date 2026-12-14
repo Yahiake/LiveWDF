@@ -26,8 +26,8 @@ typedef struct {
 
 /* device_lite_player.h's Cell */
 typedef struct {
-    float attack, release, threshold, ratio, knee, drive, change;
-    float level, gain, saturation;
+    float row[6]; /* attack, release, threshold, ratio, knee, drive */
+    float change, expand, level, gain, saturation;
 } cell_state;
 
 /* device_lite_player.h's Tap */
@@ -292,12 +292,12 @@ static void layer_fold_knobs(layer* l, const float* knobs)
             sum += row[source] * knobs[source - 3];
         l->folded[output][0] = row[0], l->folded[output][1] = row[1], l->folded[output][2] = row[2], l->folded[output][3] = sum;
     }
-    for (int index = 0; l->part == PART_TAP && index < 6; ++index) {
+    for (int index = 0; l->part != PART_NONE && index < 6; ++index) {
         const float* row = AT(mix[index], float);
         float sum = row[0];
         for (int source = 3; source < l->columns; ++source)
             sum += row[source] * knobs[source - 3];
-        l->tap.row[index] = sum;
+        l->tap.row[index] = sum; /* every part starts with its six rows */
     }
 }
 
@@ -309,7 +309,7 @@ static void layer_reset(layer* l)
         sections[s].ic1 = sections[s].ic2 = 0.f;
     l->previous = l->lowState = l->sagState = 0.f;
     if (l->part == PART_CELL)
-        l->cell.level = 0.f, l->cell.gain = 1.f, l->cell.saturation = l->cell.drive;
+        l->cell.level = 0.f, l->cell.gain = 1.f, l->cell.saturation = l->cell.row[5];
     if (l->part == PART_TAP)
         l->tap.phase = l->tap.start, l->tap.delay = l->tap.sum = 0.f, l->tap.write = l->tap.edges = 0;
 }
@@ -366,20 +366,29 @@ static void layer_tap_write(layer* l, float* restrict samples, const float* rest
 static void layer_cell(layer* l, float* restrict samples, int frames)
 {
     cell_state c = l->cell;
+    const float* r = c.row;
+    const float eighth = -8.f / l->rate, attack = 1.f - exp2_approx(r[0] * eighth), release = 1.f - exp2_approx(r[1] * eighth);
     for (int at = 0; at < frames; at += 8) {
-        const float over = maxf(c.level * l->clipDrive - c.threshold, 0.f);
-        const float target = 1.f / (1.f + c.ratio * over * (1.f + c.knee * over));
-        const float saturation = c.drive * (1.f + c.change * (1.f - target));
+        const float level = c.level * l->clipDrive, below = r[2] / maxf(level, 1e-9f), below2 = below * below;
+        const float over = maxf(c.expand > 0.f ? below2 * below2 - 1.f : level - r[2], 0.f);
+        const float target = 1.f / (1.f + r[3] * over * (1.f + r[4] * over));
+        const float saturation = r[5] * (1.f + c.change * (1.f - target));
         const float step = (target - c.gain) * .125f, grow = (saturation - c.saturation) * .125f;
         float gain = c.gain, drive = c.saturation, sum = 0.f;
-        for (int frame = at; frame < (at + 8 < frames ? at + 8 : frames); ++frame) {
+        const int end = at + 8 < frames ? at + 8 : frames;
+        for (int frame = at; c.expand > 0.f && frame < end; ++frame) {
+            sum += fabsf(samples[frame]);
+            samples[frame] *= gain * l->clipLevel;
+            gain += step;
+        }
+        for (int frame = at; c.expand == 0.f && frame < end; ++frame) {
             const float x = samples[frame], t = drive * x, u = gain * x / sqrtf(1.f + t * t);
             samples[frame] = u * l->clipLevel;
             sum += fabsf(u);
             gain += step, drive += grow;
         }
         const float diff = sum * .125f - c.level;
-        c.level += (diff > 0.f ? c.attack : c.release) * diff;
+        c.level += (diff > 0.f ? attack : release) * diff;
         c.gain = target, c.saturation = saturation;
     }
     l->cell.level = c.level, l->cell.gain = c.gain, l->cell.saturation = c.saturation;

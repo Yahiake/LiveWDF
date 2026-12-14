@@ -138,7 +138,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if ((!layer.fir && !layer.clip && !layer.biquad && !cell && !tap) || !next.size(layer.taps, static_cast<size_t>(branches))
             || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0)
             || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows)
-                                                                                                       : tap ? sizeof layer.tap.row / sizeof(float) : 0))
+                                                                                                       : tap || cell ? layer.tap.row.size() : 0))
             return false;
         const auto& gains = value["branch_gain"];
         const auto& biases = value["branch_bias"];
@@ -299,12 +299,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
         if (cell) {
-            const auto& law = value["gain_cell"];
-            // Envelope mixes per 8 samples at the fitted rate.
-            const auto mix = [&](const char* key) { return static_cast<float>(1. - pole(1. - number(law[key], 0.f), rate)); };
             layer.part = Player::Layer::Part::cell;
-            layer.cell = {mix("attack"), mix("release"), number(law["threshold"], 0.f), number(law["ratio"], 0.f), number(law["knee"], 0.f),
-                          number(law["drive"], 0.f), number(law["drive_change"], 0.f), 0.f, 1.f, number(law["drive"], 0.f)};
+            layer.cell.change = number(value["drive_change"], 0.f), layer.cell.expand = number(value["expand"], 0.f);
         }
         if (tap) {
             // control_mix rows (first column and knob columns): log2 Hz, centre and swing seconds, feedback, dry, wet.

@@ -147,61 +147,129 @@ def to_fitted(b0, b1, b2, a1, a2):
     return dict(type='peak', b0=b[0] / a[0], b1=b[1] / a[0], b2=b[2] / a[0], a1=a[1] / a[0], a2=a[2] / a[0])
 
 
-def cell_play(x, p, sense):
-    """device_lite_player.h's playCell on rows of x (multiples of 8 samples), sense: the level's gain per row"""
-    attack, release, threshold, ratio, knee, drive, change = p
+def cell_play(x, p, sense, expand=0.):
+    """device_lite_player.h's playCell on rows of x (multiples of 8 samples): p its rows with attack and release as mixes
+    per 8 samples, each a number or one per row, sense the level's gain per row"""
+    attack, release, threshold, ratio, knee, drive, change = (np.broadcast_to(np.asarray(q, float), (len(x),)) for q in p)
     groups = x.reshape(len(x), -1, 8)
-    level, gain, saturation = np.zeros(len(x)), np.ones(len(x)), np.full(len(x), drive)
+    level, gain, saturation = np.zeros(len(x)), np.ones(len(x)), drive.copy()
     out, ramp = np.empty_like(groups), np.arange(8) / 8
     for g in range(groups.shape[1]):
-        over = np.maximum(sense * level - threshold, 0)
+        over = np.maximum((threshold / np.maximum(sense * level, 1e-9)) ** 4 - 1 if expand else sense * level - threshold, 0)
         target = 1 / (1 + ratio * over * (1 + knee * over))
         to = drive * (1 + change * (1 - target))
         u = groups[:, g] * (gain[:, None] + (target - gain)[:, None] * ramp)
         out[:, g] = u = u / np.sqrt(1 + (groups[:, g] * (saturation[:, None] + (to - saturation)[:, None] * ramp)) ** 2)
-        diff = np.abs(u).mean(1) - level
+        diff = np.abs(u + expand * (groups[:, g] - u)).mean(1) - level
         level, gain, saturation = level + np.where(diff > 0, attack, release) * diff, target, to
     return out.reshape(len(x), -1)
 
 
 def dynamics_lite(m, blob, host, work, takes):
-    """a compressor's single step [dynamics | sections | knob gains] as the Lite [gain cell | sections] with the knob
-    gains as knob levels: the cell fitted to the dynamics layer's own output on the takes over its sense knob (the
-    others at their defaults), then its level calibrated against it at nine points of that knob"""
+    """a compressor's or gate's single step [dynamics | sections | knob gains] as the Lite [gain cell | sections] with the
+    knob gains as knob levels: the cell fitted to the dynamics layer's own output on the takes over its sense knob (the
+    others at their defaults), then the cell values each law knob moves (attack, release, or threshold and ratio for the
+    gain, rest and peak laws) fitted at its ends and middle, and the level calibrated against it along every knob"""
     from scipy.optimize import least_squares
     head, front, ((step, items),) = parse(blob)
     words = [np.frombuffer(item[4:], '<f4').astype(float) for item in items]
     kinds = [struct.unpack_from('<I', item)[0] & 0xFF for item in items]
     assert kinds[0] == 6 and set(kinds[1:]) <= {M.BIQUAD, M.KNOB}, kinds
-    law = words[0][129 if items[0][1] & 0x80 else 0:]                # past a tabled rectifier (table_detector)
-    knob, sense = int(law[184]), law[185:185 + M.CURVE]          # the sense knob and its curve, after the laws (mod_dynamics)
-    defaults = [v / 255 for _, v in m['knobs']]
+    defaults, grid, expand = [v / 255 for _, v in m['knobs']], np.linspace(0, 1, 33), float(m['kind'] == 'Gate')
     alone = build(head, M.HEAD.pack(*M.HEAD.unpack(front[:28])[:6], 1.) + front[28:], [(step, items[:1])])
-    at = lambda q: [q if i == knob else d for i, d in enumerate(defaults)]
-    sense_at = lambda q: float(np.interp(q, np.linspace(0, 1, M.CURVE), sense))
-    cases = [(x, q, M.play(host, alone, x, at(q), work)) for q in (0, .25, .5, defaults[knob], 1) for x in takes]
-    xs, ys = np.stack([c[0] for c in cases]), np.stack([c[2] for c in cases])
-    senses, weights = np.array([sense_at(c[1]) for c in cases]), 1 / np.sqrt(np.mean(ys ** 2, 1))[:, None]
-    unpack = lambda v: [1 / (1 + np.exp(-v[0])), 1 / (1 + np.exp(-v[1])), *np.exp(v[2:6]), np.tanh(v[6])]
-    fit = least_squares(lambda v: ((cell_play(xs, unpack(v), senses) - ys) * weights).ravel(),
-                        [-9.8, -4., -9., 3.7, 3., 1.6, -3.5], diff_step=1e-3, max_nfev=200)
-    p = unpack(fit.x)
-    grid, points = np.linspace(0, 1, 33), np.linspace(0, 1, 9)
-    calibration = []
-    for q in points:
-        ref, y = M.play(host, alone, takes[0], at(q), work), cell_play(takes[0][None], p, sense_at(q))[0]
-        calibration.append(np.log(np.dot(y, ref) / np.dot(y, y)))
+    rates = lambda a: -np.log2(1 - np.asarray(a)) * M.FS / 8
+    if items[0][1] & 0x40:                                         # the O Squeezer's block VCA: the cell already
+        w = words[0]
+        rows, change = [*rates(1 - (1 - w[:2]) ** (8 / 64)), *w[2:6]], float(w[6])           # mixes per mod_host block
+        from scipy.signal import invresz, tf2sos
+        b, a = invresz(w[12:16], w[8:12], [w[7]])
+        sections, knobs = [list(q[:3] / q[3]) + list(q[4:] / q[3]) for q in tf2sos(b, a)], []
+    else:
+        law = words[0][129 if items[0][1] & 0x80 else 0:]          # past a tabled rectifier (table_detector)
+        sense_knob, sense = int(law[184]), law[185:185 + M.CURVE]   # the sense knob and its curve, after the laws (mod_dynamics)
+        sense_at = lambda knobs: float(np.interp(knobs[sense_knob], np.linspace(0, 1, M.CURVE), sense)) if sense_knob < M.KNOBS else 1.
+        moved = lambda k, q: [q if i == k else d for i, d in enumerate(defaults)]
+        def fit(cases, free, start, x0):
+            xs, ys = np.stack([c[0] for c in cases]), np.stack([c[2] for c in cases])
+            senses = np.array([sense_at(c[1]) for c in cases])
+            weights = np.stack([relative if x is steps else np.full(len(x), 1 / np.sqrt(np.mean(y ** 2))) for x, _, y in cases])
+            def unpack(v):
+                p = list(start)
+                for i, u in zip(free, v):
+                    p[i] = 1 / (1 + np.exp(-u)) if i < 2 else np.exp(min(u, 12.)) if i < 6 else np.tanh(u)
+                return p
+            f = least_squares(lambda v: ((cell_play(xs, unpack(v), senses, expand) - ys) * weights).ravel(), x0, diff_step=1e-3,
+                              max_nfev=200 if len(free) > 2 else 40)
+            return unpack(f.x)
+        positions = sorted({0, .25, .5, defaults[sense_knob], 1} if sense_knob < M.KNOBS else {0})
+        # a 1 kHz sine stepped from -80 to 0 dBFS, its error relative to each step's input: the static curve, a gate's closing
+        n = len(takes[0]) // 17 // 8 * 8
+        steps = np.resize(np.repeat(10 ** (np.arange(-80, 1, 5) / 20), n), len(takes[0])) * np.sin(2e3 * np.pi * np.arange(len(takes[0])) / M.FS)
+        relative = 1 / np.resize(np.repeat(10 ** (np.arange(-80, 1, 5) / 20) / np.sqrt(2), n), len(takes[0]))
+        cases = [(x, moved(sense_knob, q), M.play(host, alone, x, moved(sense_knob, q), work)) for q in positions for x in [*takes, steps]]
+        cellular = range(5 if expand else 7)                       # a gate has no drive
+        base = fit(cases, cellular, [0.] * 7, [-9.8, -4., -5. if expand else -9., 3.7, 3., 1.6, -3.5][:len(cellular)])
+        rows, change = [*rates(base[:2]), *base[2:6]], float(base[6])
+        lead = {}                                                  # knob: cell values at 0, 1/2, the default, 1
+        for k in sorted({int(i) for i in law[:5] if i < M.KNOBS} - {sense_knob}):
+            free = sorted({j for law_at, js in zip(law[:5], ([0], [1], [2, 3], [2, 3], [2])) if law_at == k for j in js} & set(cellular))
+            x0 = [np.log(base[0] / (1 - base[0])) if j == 0 else np.log(base[1] / (1 - base[1])) if j == 1 else np.log(base[j]) for j in free]
+            at = {q: fit([(takes[0][:2 * M.FS // 64 * 64], moved(k, q), M.play(host, alone, takes[0][:2 * M.FS // 64 * 64], moved(k, q), work))],
+                         free, base, x0) for q in (0, .5, 1)}
+            at[defaults[k]] = base
+            lead[k] = {q: [*rates(v[:2]), *v[2:]] for q, v in sorted(at.items())}
+        knobs = [dict(name=n, default=d, curve=[0., 1.]) for (n, _), d in zip(m['knobs'], defaults)]
+        mix_rows = [[r, 0., 0.] + [0.] * len(defaults) for r in rows]
+        for k, values in lead.items():
+            qs, table = list(values), np.array(list(values.values()))[:, :6] - np.array(rows)
+            j = int(np.argmax(np.ptp(table, 0) / (np.abs(rows) + 1e-12)))
+            knobs[k]['curve'] = list(np.interp(grid, qs, table[:, j]))
+            for r in range(6):
+                mix_rows[r][3 + k] = float(np.dot(table[:, r], table[:, j]) / max(np.dot(table[:, j], table[:, j]), 1e-30))
+        sections = [sos_of(w[:6]) for w, k in zip(words, kinds) if k == M.BIQUAD]
     gains = {(struct.unpack_from('<I', item)[0] >> 8) & 0xFF: w for item, w, k in zip(items, words, kinds) if k == M.KNOB}
-    mix = lambda a: 1 - (1 - a) ** (M.FS / M.FIT)                # per 8 samples at the fitted rate
-    layer = lambda mode, **kw: dict(layer_mode=mode, branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], **kw)
-    cell = layer('cell', gain_cell=dict(attack=mix(p[0]), release=mix(p[1]), threshold=p[2], ratio=p[3], knee=p[4], drive=p[5],
-                                        drive_change=p[6]),
-                 knob_clip=dict(knob=knob, curve=[list(np.log(np.interp(grid, points, sense))), [0., 0.], list(np.interp(grid, points, calibration))]))
-    sections = [to_fitted(*sos_of(w[:6])) for w, k in zip(words, kinds) if k == M.BIQUAD]
-    knobs = [dict(name=n, default=d, curve=[0., 1.], **({'level_db': list(20 * np.log10(np.maximum(np.interp(grid, points, gains[i]), 1e-5)))}
-                                                         if i in gains else {})) for i, ((n, _), d) in enumerate(zip(m['knobs'], defaults))]
-    return dict(branches=1, kernel_size=1, num_layers=2, gain_scale=float(M.HEAD.unpack(front[:28])[6]), knobs=knobs,
-                layers=[cell, layer('biquad', biquad_sections=sections)])
+    cell = dict(layer_mode='cell', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], drive_change=change, expand=expand,
+                control_mix=mix_rows if knobs else [[r, 0., 0.] for r in rows])
+    # a section flat within 0.25 dB from 50 Hz to 16 kHz plays as its gain
+    flat = [np.abs(M.response([q], 2 * np.pi * np.geomspace(50, 16e3, 64) / M.FS)) for q in sections]
+    gain = np.prod([np.exp(np.mean(np.log(r))) for r in flat if np.ptp(20 * np.log10(r)) < .25])
+    sections = [q for q, r in zip(sections, flat) if np.ptp(20 * np.log10(r)) >= .25]
+    lite = dict(branches=1, kernel_size=1, num_layers=1 + bool(sections), gain_scale=float(M.HEAD.unpack(front[:28])[6] * gain), knobs=knobs,
+                layers=[cell, dict(layer_mode='biquad', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]],
+                                   biquad_sections=[to_fitted(*q) for q in sections])][:1 + bool(sections)])
+    if not knobs:
+        ref, y = M.play(host, blob, takes[0], [], work), lite_play(work, lite, takes[0], [])
+        lite['gain_scale'] *= np.dot(y, ref) / np.dot(y, y)
+        return lite
+    # the level along each knob against the dynamics layer alone: the sense knob's in its knob_clip, the rest as knob levels
+    if sense_knob < M.KNOBS:
+        cell['knob_clip'] = dict(knob=sense_knob, curve=[list(np.log(np.maximum(np.interp(grid, np.linspace(0, 1, M.CURVE), sense), 1e-9))),
+                                                          [0., 0.], [0.] * 33])
+    alone_lite, points = dict(lite, gain_scale=1., num_layers=1, layers=[cell]), np.linspace(0, 1, 9)
+    level_take = np.where(np.arange(len(steps)) >= len(steps) // 2, steps, 0.) if expand else takes[0]   # a gate's open steps
+    for k in range(len(knobs)):
+        db = [20 * np.log10(np.dot(y, ref) / np.dot(y, y)) for q in points
+              for ref, y in [(M.play(host, alone, level_take, moved(k, q), work), lite_play(work, alone_lite, level_take, moved(k, q)))]]
+        knob_db = 20 * np.log10(np.maximum(np.interp(grid, np.linspace(0, 1, M.CURVE), gains[k]), 1e-5)) if k in gains else 0
+        if k == sense_knob:
+            cell['knob_clip']['curve'][2] = list((np.interp(grid, points, db) + knob_db) * np.log(10) / 20)
+            continue
+        if sense_knob >= M.KNOBS and k == 0:
+            lite['gain_scale'] *= 10 ** (np.interp(defaults[k], points, db) / 20)
+        db = np.interp(grid, points, db) - np.interp(defaults[k], points, db)
+        if k in gains or np.ptp(db) > .05:
+            knobs[k]['level_db'] = list(db + knob_db)
+    return lite
+
+
+def lite_play(work, lite, x, knobs):
+    """a Lite from its JSON through the lite_host built in work"""
+    (work / 'l.json').write_text(json.dumps(lite))
+    subprocess.run([work / 'lite_host', 'export', str(M.FS), work, work / 'l.json'], check=True, capture_output=True)
+    x.astype(np.float32).tofile(work / 'in.f32')
+    subprocess.run([work / 'lite_host', 'play', work / 'l.lite', work / 'in.f32', work / 'out.f32', *[f'{v:.6f}' for v in knobs]],
+                   check=True, capture_output=True)
+    return np.fromfile(work / 'out.f32', np.float32).astype(float)[:len(x)]
 
 
 def lfo_and_chips(front):

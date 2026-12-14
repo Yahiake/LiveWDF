@@ -253,10 +253,12 @@ struct LitePlayer {
     };
 
     // The O Squeezer's block VCA (mod_player.h mod_block_vca_run) with its envelope every 8 samples: a soft gain cell
-    // x / sqrt(1 + (saturation x)^2) at the law's gain, both ramped across the 8, and the cell's mean |output| as level.
+    // x / sqrt(1 + (saturation x)^2) at the law's gain, both ramped across the 8, and the cell's mean |output| as level;
+    // expanding (a gate), the mean |input|, no drive and the law over (threshold / level)^4 - 1, a gate's cliff. row
+    // (follow): attack and release in log2 per second, threshold, ratio, knee, drive; expand 0 or 1.
     struct Cell {
-        float attack, release, threshold, ratio, knee, drive, change;
-        float level, gain, saturation;
+        std::array<float, 6> row;
+        float change, expand, level, gain, saturation;
     };
     // An interpolated delay tap (Clouds' FxEngine, Surge's chorus) on an int16 line of `decimation`-sample means, read
     // before it is written, so the delay stays at least a block. Per block the recorded LFO cycle sets the delay at the
@@ -322,7 +324,8 @@ struct LitePlayer {
                     sum += controlMix[output][source] * knobs[source - 3];
                 folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
             }
-            for (size_t row = 0; part == Part::tap && row < tap.row.size(); ++row) {
+            // Every part starts with its six rows.
+            for (size_t row = 0; part != Part::none && row < tap.row.size(); ++row) {
                 float sum = controlMix[row][0];
                 for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
                     sum += controlMix[row][source] * knobs[source - 3];
@@ -567,7 +570,7 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     for (auto& section : biquads) section.reset();
     previous = lowState = sagState = 0.f;
     if (part == Part::cell)
-        cell.level = 0.f, cell.gain = 1.f, cell.saturation = cell.drive;
+        cell.level = 0.f, cell.gain = 1.f, cell.saturation = cell.row[5];
     if (part == Part::tap)
         tap.phase = tap.start, tap.delay = tap.sum = 0.f, tap.write = tap.edges = 0;
 }
@@ -630,20 +633,30 @@ void LitePlayer<Real, limits>::Layer::tapWrite(float* samples, const float* dry,
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::playCell(float* samples, int frames) noexcept {
     Cell c = cell;
+    const auto& [rise, fall, threshold, ratio, knee, drive] = c.row;
+    const float change = c.change, expand = c.expand;
+    const float eighth = -8.f / static_cast<float>(rate), attack = 1.f - lite::exp2Approx(rise * eighth);
+    const float release = 1.f - lite::exp2Approx(fall * eighth);
     for (int at = 0; at < frames; at += 8) {
-        const float over = std::max(c.level * clipDrive - c.threshold, 0.f);
-        const float target = 1.f / (1.f + c.ratio * over * (1.f + c.knee * over));
-        const float saturation = c.drive * (1.f + c.change * (1.f - target));
+        const float level = c.level * clipDrive, below = threshold / std::max(level, 1e-9f), below2 = below * below;
+        const float over = std::max(expand > 0.f ? below2 * below2 - 1.f : level - threshold, 0.f);
+        const float target = 1.f / (1.f + ratio * over * (1.f + knee * over));
+        const float saturation = drive * (1.f + change * (1.f - target));
         const float step = (target - c.gain) * .125f, grow = (saturation - c.saturation) * .125f;
         float gain = c.gain, drive = c.saturation, sum = 0.f;
-        for (int frame = at; frame < std::min(at + 8, frames); ++frame) {
+        for (int frame = at; expand > 0.f && frame < std::min(at + 8, frames); ++frame) {
+            sum += std::abs(samples[frame]);
+            samples[frame] *= gain * clipLevel;
+            gain += step;
+        }
+        for (int frame = at; expand == 0.f && frame < std::min(at + 8, frames); ++frame) {
             const float x = samples[frame], t = drive * x, u = gain * x / std::sqrt(1.f + t * t);
             samples[frame] = u * clipLevel;
             sum += std::abs(u);
             gain += step, drive += grow;
         }
         const float diff = sum * .125f - c.level;
-        c.level += (diff > 0.f ? c.attack : c.release) * diff;
+        c.level += (diff > 0.f ? attack : release) * diff;
         c.gain = target, c.saturation = saturation;
     }
     cell.level = c.level, cell.gain = c.gain, cell.saturation = c.saturation;
