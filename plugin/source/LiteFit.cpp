@@ -634,8 +634,8 @@ struct Work {
 struct Target {
     std::vector<float> gate;  // per scored sample
     std::vector<double> power, mean, gatedPower;  // per chunk
-    std::vector<double> levelDb, spec[2];  // per chunk the level [level frame] and the log band power [frame][band] of each Work::spec
-    double levelFloor, specFloor[2];  // 60 dB under the piece's loudest level frame, 80 dB under its loudest band, never under -100 dBFS
+    std::vector<double> levelDb, spec[2], specFloor[2];  // per chunk the level [level frame], the log band power [frame][band] of each Work::spec and its floor
+    double levelFloor;  // 60 dB under the piece's loudest level frame, never under -100 dBFS
     std::vector<double> bands, floor;  // per chunk [frames][bands] in dB, and the floor under it
     std::vector<Amount> amount;  // per chunk
     std::vector<float> amountX;  // per chunk the input's spectra for Work::amount
@@ -828,12 +828,12 @@ struct Pack {
                     Stft& st = w.spec[z];
                     const MelBank& mb = w.bank[z];
                     const int n = st.frames * MelBank::bands;
-                    const double count = 2.0 * R * n, floor = tg[lane].specFloor[z], *tp = tg[lane].spec[z].data() + static_cast<size_t>(c * n);
+                    const double count = 2.0 * R * n, *floor = tg[lane].specFloor[z].data() + static_cast<size_t>(c * n), *tp = tg[lane].spec[z].data() + static_cast<size_t>(c * n);
                     st.power(w.frame.data(), w.specPower.data(), true);
                     mb.apply(w.specPower.data(), st.frames, w.specBands.data());
                     std::fill(w.specGradient.begin(), w.specGradient.end(), 0.0);
                     for (int i = 0; i < n; i++) {
-                        const double pw = w.specBands[static_cast<size_t>(i)] + floor, delta = std::log(pw) - tp[i], ad = std::fabs(delta);
+                        const double pw = w.specBands[static_cast<size_t>(i)] + floor[i], delta = std::log(pw) - tp[i], ad = std::fabs(delta);
                         total += wMel * (ad < melKnee ? delta * delta / (2 * melKnee) : ad - melKnee / 2) / count;
                         const double gm = std::clamp(delta / melKnee, -1.0, 1.0) * wMel / count / pw;
                         const int f = i / MelBank::bands, b2 = i % MelBank::bands;
@@ -1203,10 +1203,16 @@ public:
             T.levelFloor = std::max(*std::max_element(T.levelDb.begin(), T.levelDb.end()) * 1e-6, 1e-10);
             for (double& v : T.levelDb)
                 v = 10 * std::log10(v + T.levelFloor);
+            // a floor per cell, from the target's level in it: 60 dB under the loudest band where the target is empty, 80 where it is not, so a
+            // harmonic only the model has costs a bounded log error and not the curvature of log(power + tiny floor)
             for (int z = 0; z < 2; z++) {
-                T.specFloor[z] = std::max(*std::max_element(T.spec[z].begin(), T.spec[z].end()) * 1e-8, 1e-10 * w.spec[z].n);
-                for (double& v : T.spec[z])
-                    v = std::log(v + T.specFloor[z]);
+                const double peak = std::max(*std::max_element(T.spec[z].begin(), T.spec[z].end()), 1e-30);
+                T.specFloor[z].resize(T.spec[z].size());
+                for (size_t i = 0; i < T.spec[z].size(); i++) {
+                    const double x = std::clamp((10 * std::log10(T.spec[z][i] / peak + 1e-20) + 90) / 15, 0.0, 1.0);
+                    T.specFloor[z][i] = std::max(peak * std::pow(10.0, (-60 - 20 * x * x * (3 - 2 * x)) / 10), 1e-10 * w.spec[z].n);
+                    T.spec[z][i] = std::log(T.spec[z][i] + T.specFloor[z][i]);
+                }
             }
         });
         for (size_t i = 0; memo && i < b.pieces.size(); i++)
