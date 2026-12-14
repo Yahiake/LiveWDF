@@ -697,15 +697,10 @@ void LitePlayer<Real, limits>::Layer::playCell(float* samples, int frames) noexc
         const float saturation = drive * (1.f + change * (1.f - target));
         const float step = (target - c.gain) * .125f, grow = (saturation - c.saturation) * .125f;
         float gain = c.gain, drive = c.saturation, sum = 0.f;
-        for (int frame = at; expand > 0.f && frame < std::min(at + 8, frames); ++frame) {
-            sum += std::abs(samples[frame]);
-            samples[frame] *= gain * clipLevel;
-            gain += step;
-        }
-        for (int frame = at; expand == 0.f && frame < std::min(at + 8, frames); ++frame) {
+        for (int frame = at; frame < std::min(at + 8, frames); ++frame) {
             const float x = samples[frame], t = drive * x, u = gain * x / std::sqrt(1.f + t * t);
             samples[frame] = u * clipLevel;
-            sum += std::abs(u);
+            sum += std::abs(expand > 0.f ? x : u);
             gain += step, drive += grow;
         }
         const float diff = sum * .125f - c.level;

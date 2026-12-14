@@ -432,16 +432,10 @@ static void layer_cell(layer* l, float* restrict samples, int frames)
         const float saturation = r[5] * (1.f + c.change * (1.f - target));
         const float step = (target - c.gain) * .125f, grow = (saturation - c.saturation) * .125f;
         float gain = c.gain, drive = c.saturation, sum = 0.f;
-        const int end = at + 8 < frames ? at + 8 : frames;
-        for (int frame = at; c.expand > 0.f && frame < end; ++frame) {
-            sum += fabsf(samples[frame]);
-            samples[frame] *= gain * l->clipLevel;
-            gain += step;
-        }
-        for (int frame = at; c.expand == 0.f && frame < end; ++frame) {
+        for (int frame = at; frame < (at + 8 < frames ? at + 8 : frames); ++frame) {
             const float x = samples[frame], t = drive * x, u = gain * x / sqrtf(1.f + t * t);
             samples[frame] = u * l->clipLevel;
-            sum += fabsf(u);
+            sum += fabsf(c.expand > 0.f ? x : u);
             gain += step, drive += grow;
         }
         const float diff = sum * .125f - c.level;
