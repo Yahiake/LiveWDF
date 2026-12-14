@@ -280,6 +280,22 @@ def chorus_lite(m, blob, sections=2):
         line_seconds=rows[1][0] + 3 * abs(rows[2][0]) + 128 / M.FS, decimation=1, line_scale=16000.)])
 
 
+def delay_lite(decimation=5):
+    """the rig's Delay (rig/lean_wet.c) as the Lite [delay tap]: Time 20 to 500 ms, Fdbk to 0.85, Mod a triangle sweep of
+    up to 1.5 ms at Rate 0.1 to 5 Hz; 0.5 s of int16 line at 1/decimation of the rate, so it fits the Delay slot's arena"""
+    grid = np.linspace(0, 1, 33)
+    knobs = [dict(name='Mix', default=70 / 255, curve=[0., 1.]), dict(name='Fdbk', default=90 / 255, curve=[0., .85]),
+             dict(name='Time', default=150 / 255, curve=[.02, .5]), dict(name='Mod', default=0., curve=[0., .00075]),
+             dict(name='Rate', default=36 / 255, curve=list(np.log2(.1 + 4.9 * grid)))]
+    use = [[7], [5, 6], [6], [4], [], [3]]                        # rate, centre, swing, feedback, dry, wet: their knob columns
+    rows = [[float(r == 4) + sum(np.interp(knobs[c - 3]['default'], np.linspace(0, 1, len(knobs[c - 3]['curve'])), knobs[c - 3]['curve'])
+                                 for c in cols), 0., 0.] + [float(c in cols) for c in range(3, 8)] for r, cols in enumerate(use)]
+    return dict(branches=1, kernel_size=1, num_layers=1, knobs=knobs, layers=[dict(
+        layer_mode='tap', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_phase=0.,
+        lfo_shape=list(2 * np.abs(2 * np.arange(M.SHAPE) / M.SHAPE - 1) - 1), line_seconds=.5 + .0015 + 64 / M.FS,
+        decimation=decimation, line_scale=16000.)])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('src', type=Path)
@@ -289,6 +305,7 @@ def main():
     ap.add_argument('--only', help='comma-separated picker names')
     ap.add_argument('--table-detectors', action='store_true', help='tabulate compressor and gate rectification')
     ap.add_argument('--lite', action='store_true', help='compressors and choruses as fixed-shape Lites: OUT a Lite collection')
+    ap.add_argument('--delay', action='store_true', help='with --lite, the rig\'s Delay too')
     a = ap.parse_args()
     (a.out / 'blobs').mkdir(parents=True, exist_ok=True)
     manifest = json.loads((a.src / 'manifest.json').read_text())
@@ -315,6 +332,9 @@ def main():
                 (a.out / 'json' / f'{m["source"]}.json').write_text(json.dumps(lite))
             models = [dict(name=m['source'], picker_name=m['name'], type='dynamics' if m['kind'] in ('Comp', 'Gate') else 'modulation',
                            doc=m.get('doc', '')) for m in manifest['models']]
+            if a.delay:
+                (a.out / 'json' / 'delay.json').write_text(json.dumps(delay_lite()))
+                models.append(dict(name='delay', picker_name='Delay', type='delay', doc=''))
             subprocess.run([lite_host, 'export', str(M.FS), a.out / 'blobs', *(a.out / 'json').glob('*.json')], check=True)
             (a.out / 'manifest.json').write_text(json.dumps(dict(models=models), indent=1))
             return
