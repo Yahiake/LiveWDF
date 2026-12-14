@@ -888,7 +888,8 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
                 bandLimit_.process(block, n);
         }
         std::array<float, chunk> input;
-        std::copy_n(block, n, input.begin());
+        if (skipKnob_ >= 0 || levelPoints_ > 0)
+            std::copy_n(block, n, input.begin());
         Signals signals;
         if (!device || !envelopeInactive_ || history)
             control_.process(block, n, signals);

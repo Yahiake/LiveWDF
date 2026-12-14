@@ -555,7 +555,8 @@ void lite_player_process(lite_player* p, float* samples, int frames)
         if (p->bandLimited)
             svf_process(&p->bandLimit, 1, block, n, 1.f);
         static float input[CHUNK], signals[3][CHUNK];   /* off the control CPU's 4 KB stack, so not reentrant */
-        memcpy(input, block, (size_t)n * sizeof *input);
+        if (p->skipKnob >= 0 || p->levelPoints > 0)
+            memcpy(input, block, (size_t)n * sizeof *input);
         if (!p->envelopeInactive) {
             float low = c->lowState, fast = c->fastState, slow = c->slowState;
             const float lowA = clampf(c->lowAlpha, 0.f, c->maxAlpha), fastA = clampf(c->fastAlpha, 0.f, c->maxAlpha);
