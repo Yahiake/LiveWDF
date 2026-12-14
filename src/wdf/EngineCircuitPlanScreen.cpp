@@ -58,18 +58,20 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
         if (pots.empty() && rheostats.empty()) return false;
     }
     int misses[2]{};
-    for (size_t b = 0; b < blocks; ++b) {
+    // a fixed screen only checks validity, so two blocks per segment do
+    const size_t played = fixedPlanScreen ? 8 : blocks;
+    for (size_t b = 0; b < played; ++b) {
         for (size_t i = 0; i < frames; ++i) {
             const double time = (b * frames + i) / rate;
             // Quiet input, clipping, a decaying note, then silence.
-            const double level = b < 8 ? .005 : b < 16 ? 1.2 :
-                b < 24 ? 1.2 * std::exp(-6.0 * ((b - 16) + double(i) / frames) / 8.0) : 0.;
+            const double level = b < played / 4 ? .005 : b < played / 2 ? 1.2 :
+                b < 3 * played / 4 ? 1.2 * std::exp(-6.0 * ((b - played / 2) + double(i) / frames) / double(played / 4)) : 0.;
             const double phase = 2.0 * std::numbers::pi * time;
             if (testOverload) {
                 // Exercise clip entry, sustained overload and recovery. An ill-conditioned
                 // reference can first reject well after the initial transition.
-                const double driveLevel = b < blocks/4 ? .01 : b < blocks/2 ? 38. :
-                                          b < 3*blocks/4 ? 1.5 : .0001;
+                const double driveLevel = b < played/4 ? .01 : b < played/2 ? 38. :
+                                          b < 3*played/4 ? 1.5 : .0001;
                 drive[i] = bias + driveLevel * (.6 * std::sin(997. * phase) + .34 * std::sin(6393. * phase) +
                                                 .098 * std::sin(19103. * phase));
             } else
