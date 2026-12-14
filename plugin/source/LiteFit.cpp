@@ -1835,6 +1835,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 k += m.pattern[l] == biquad;
             }
             m.eqLayer = r.eqLayer;
+            bool later = false;  // a high-gain Lite's second clip starts linear: started as driven as the first, the split scan overdrove it
+            for (size_t l = 0; pool.category == "high gain" && l < layers.size(); l++)
+                if (m.pattern[l] == clip && std::exchange(later, true))
+                    m.theta[static_cast<size_t>(m.layer[l].in)] -= std::log(16.0), m.theta[static_cast<size_t>(m.layer[l].out)] += std::log(16.0);
             return m;
         };
         Model model = fresh(shape);
@@ -2061,7 +2065,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
                     // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
                     // where the clip dominates the sound
-                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz";
+                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz" || pool.category == "high gain";
                     Model scanned = model;
                     double best = INFINITY;
                     for (int db = scan ? -12 : 0; db <= (scan ? 48 : 0); db += 6) {

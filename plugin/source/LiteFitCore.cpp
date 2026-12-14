@@ -348,12 +348,13 @@ struct Shape {
     bool highShelf = false;
     std::vector<std::string> start = {};
 };
-// an amp preamp fits with one clip first and grows the second in (owner, 2026-12-14)
+// a clean or crunch amp preamp fits with one clip first and grows the second in (owner, 2026-12-14); grown, high gain scored worse
+// than its own two-clip start (staged-clip-2026-12-14)
 const std::vector<std::string> oneClip = {"biquad", "clip", "kfir", "biquad"};
 const Shape shapes[] = {
     {"clean", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16, false, oneClip},
     {"crunch", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16, false, oneClip},
-    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16, false, oneClip},
+    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16},
     {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, true, 16, true},
     {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, true, 16, true},
     {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {4, 4}, 8, 12, true, 16, false},
