@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-enum { KERNEL = 32, KNOBS = 12, KNOB_CONTROLS = 45, CONTROLS = 6, KFIR_KNOBS = 3, CHUNK = 64 };
+enum { KERNEL = 32, KNOBS = 12, CONTROLS = 6, KFIR_KNOBS = 3, CHUNK = 64 };
 
 typedef struct { int32_t offset; uint32_t count; } span;
 typedef float kernel_taps[KERNEL];
@@ -51,7 +51,7 @@ typedef struct {
 
 typedef struct {
     float lowInputGain, lowAlpha, maxAlpha, fastAlpha, slowAlpha, lowState, fastState, slowState;
-    float knobs[KNOB_CONTROLS];
+    span knobs;
 } control;
 
 struct lite_player {
@@ -476,13 +476,14 @@ void lite_player_set_knob(lite_player* p, int index, float position)
     if (p->knobPotSizes[index] > 0)
         position = curve_at(AT(AT(p->knobPotCurves, span)[index], float), p->knobPotSizes[index], position);
     const float value = knob_curve(p, index, position) - knob_curve(p, index, p->knobDefaults[index]);
+    float* knobs = AT(p->control.knobs, float);
     p->knobsMoved |= position != p->knobPositions[index];
     p->knobPositions[index] = position;
-    p->knobsMoved |= value != p->control.knobs[index];
-    p->control.knobs[index] = value;
+    p->knobsMoved |= value != knobs[index];
+    knobs[index] = value;
     for (int i = 0, pair = p->knobCount; p->knobPairs && i < p->knobCount; ++i)
         for (int j = i + 1; j < p->knobCount; ++j)
-            p->control.knobs[pair++] = p->control.knobs[i] * p->control.knobs[j];
+            knobs[pair++] = knobs[i] * knobs[j];
 }
 
 static void follow_knobs(lite_player* p)
@@ -490,9 +491,9 @@ static void follow_knobs(lite_player* p)
     layer* layers = AT(p->layers, layer);
     for (int index = 0; index < p->layerCount; ++index)
         if (layers[index].knobbed)
-            layer_follow(layers + index, p->control.knobs, p->knobPositions);
+            layer_follow(layers + index, AT(p->control.knobs, float), p->knobPositions);
     for (int index = 0; index < p->layerCount; ++index)
-        layer_fold_knobs(layers + index, p->control.knobs);
+        layer_fold_knobs(layers + index, AT(p->control.knobs, float));
     if (p->skipKnob >= 0)
         p->skipGain = curve_at(p->skipCurve, p->skipPoints, p->knobPositions[p->skipKnob]);
     p->zeroFade = 1.f;

@@ -103,7 +103,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         return std::ranges::any_of(root["features"].arrVal, [&](const auto& name) { return name.asString("") == feature; });
     };
     next.knobPairs_ = has("knob_pairs");
-    if (next.knobCount_ + (next.knobPairs_ ? next.knobCount_ * (next.knobCount_ - 1) / 2 : 0) > Player::knobControls)
+    const size_t controls = static_cast<size_t>(next.knobCount_ + (next.knobPairs_ ? next.knobCount_ * (next.knobCount_ - 1) / 2 : 0));
+    if (!next.size(next.control_.knobs, controls))
         return false;
     next.knobWarp_ = root["knob_warp"].asBool(false);
     for (const auto& knob : root["zero_knobs"].arrVal) {
@@ -215,7 +216,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 for (size_t knob = 0; knob < knobs; ++knob)
                     band.moves |= number(source["knob_gain_db"][knob], 0.f) != 0.f || number(source["knob_octaves"][knob], 0.f) != 0.f;
                 // A sized player keeps no knob columns for a section they do not move.
-                if (!next.size(band.knobDb, band.moves ? knobs : 0) || !next.size(band.knobOctaves, band.moves ? knobs : 0))
+                if (!next.size(band.knobDb, band.moves ? std::min(knobs, controls) : 0) || !next.size(band.knobOctaves, band.moves ? std::min(knobs, controls) : 0))
                     return false;
                 for (size_t knob = 0; knob < knobs && knob < band.knobDb.size(); ++knob) {
                     band.knobDb[knob] = number(source["knob_gain_db"][knob], 0.f);
@@ -289,7 +290,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.hysteresis = number(value["hysteresis_amount"], 0.f);
         layer.edgeAmount = number(value["edge_texture_amount"], 0.f);
         layer.edgeGain = number(value["edge_texture_gain"], 4.f);
-        if (!next.size(layer.knobLevelDb, std::min(value["knob_level_db"].arrVal.size(), static_cast<size_t>(Player::knobControls))))
+        if (!next.size(layer.knobLevelDb, std::min(value["knob_level_db"].arrVal.size(), controls)))
             return false;
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);

@@ -25,8 +25,8 @@ struct LiteLimits {
     int branches, kernel, layers, biquads, knobs, knobControls;
     bool sized = false;
 };
-// Every shipped profile at 44.1 kHz; knob pairs up to nine knobs.
-inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 45, true};
+// Every shipped profile at 44.1 kHz; knob pairs on all twelve knobs.
+inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 12 + 12 * 11 / 2, true};
 
 /// Up to N values at an offset from itself, so the player and its tables stay valid as one block of bytes wherever it
 /// is copied (TensorFlow Lite Micro's flat buffer plays its model the same way).
@@ -273,8 +273,8 @@ struct LitePlayer {
         float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
         // `exact` designs every section in double; the device's float design moves only the sections its knobs reach.
         template <bool exact = !device>
-        void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
-        void foldKnobs(const std::array<float, knobControls>& knobs) noexcept {
+        void follow(const Table<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
+        void foldKnobs(const Table<float, knobControls>& knobs) noexcept {
             for (size_t output = 0; clip && output < static_cast<size_t>(rows); ++output) {
                 float sum = 0.f;
                 for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
@@ -282,7 +282,7 @@ struct LitePlayer {
                 folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
             }
         }
-        void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
+        void process(float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         [[gnu::noinline]] void clipBass(float* samples, int frames, const std::array<float, chunk>& lows, float drive, float bias,
                                         float level) noexcept;
@@ -293,7 +293,7 @@ struct LitePlayer {
         float lowInputGain = .3f, lowAlpha = .97f, maxAlpha = .99995f;
         float fastAlpha = .65f, slowAlpha = .985f;
         float lowState = 0.f, fastState = 0.f, slowState = 0.f;
-        std::array<float, knobControls> knobs{};
+        Table<float, knobControls> knobs{};
         void process(const float* input, int frames, Signals& signals) noexcept {
             float low = lowState, fast = fastState, slow = slowState;
             const float lowA = std::clamp(lowAlpha, 0.f, maxAlpha), fastA = std::clamp(fastAlpha, 0.f, maxAlpha), slowA = std::clamp(slowAlpha, 0.f, maxAlpha);
@@ -400,7 +400,7 @@ struct LitePlayer {
 // The fit's RBJ sections at the playing rate.
 template <class Real, LiteLimits limits>
 template <bool exact>
-void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControls>& knobs,
+void LitePlayer<Real, limits>::Layer::follow(const Table<float, knobControls>& knobs,
                                              const std::array<float, maxKnobs>& positions) noexcept {
     if constexpr (device)
         for (int index = 0; index < biquadCount; ++index)
@@ -535,7 +535,7 @@ void LitePlayer<Real, limits>::Layer::clipBass(float* samples, int frames, const
 // The inputs before `samples` (the last kernelSize - 1, oldest first) and `samples` in one line, as CMSIS-DSP's FIR state.
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::process(
-    float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
+    float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
     float lowInputGain, float lowAlpha, float maxAlpha) noexcept {
     if (fir) {
         // line[0] only feeds the slide after the last tap.
