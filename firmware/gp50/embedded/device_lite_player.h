@@ -260,6 +260,15 @@ struct LitePlayer {
         std::array<float, 6> row;
         float change, expand, level, gain, saturation;
     };
+    // Swept first-order all-pass stages (mod_player.h mod_phaser_run): every 8 samples each stage's coefficient t from
+    // its table at the LFO's control plus its signal term m (k + q m), as d = p + r t, fb = r (1 - t^2), a = t. row:
+    // the LFO's log2 cycles a sample, centre and swing in table points, the swing's slope over cycles a sample (the
+    // LFO's own low-pass), the dry gain and how far the cycle has moved to its knob's. kfirTaps holds the LFO's cycle,
+    // the four stages' tables, their p, r, k, q, states and signal terms, and the cycle's move.
+    struct Sweep {
+        std::array<float, 6> row;
+        float start, phase, control;
+    };
     // An interpolated delay tap (Clouds' FxEngine, Surge's chorus) on an int16 line of `decimation`-sample means, read
     // before it is written, so the delay stays at least a block. Per block the recorded LFO cycle sets the delay at the
     // block's start phase, glided to from the last one across the block. row: the LFO's log2 cycles a sample, the delay's
@@ -286,6 +295,7 @@ struct LitePlayer {
             std::array<std::array<float, 4>, layerControls> folded{};
             Cell cell;
             Tap tap;
+            Sweep sweep;
         };
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
         float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
@@ -300,7 +310,7 @@ struct LitePlayer {
         // move by its `folded` rows with the input envelopes (sagAmount, sagDecay, sagState) of the first two table clips.
         // A bass tap low-passes its input into signals[0] for a table clip's bass.
         bool knobbed = false, reactive = false, bassTap = false;
-        enum class Part : uint8_t { none, cell, tap } part = Part::none;
+        enum class Part : uint8_t { none, cell, tap, sweep } part = Part::none;
         Real rate = fittedRate;
         Table<Band, maxBiquads> bands{};
         Table<float, knobControls> knobLevelDb{};
@@ -350,6 +360,7 @@ struct LitePlayer {
         [[gnu::noinline]] void clipBass(float* samples, int frames, const std::array<float, chunk>& lows, float drive, float bias,
                                         float level) noexcept;
         void playCell(float* samples, int frames) noexcept;
+        void playSweep(float* samples, int frames) noexcept;
         void tapRead(float* samples, float* dry, int frames) noexcept;
         void tapWrite(float* samples, const float* dry, int frames) noexcept;
         void reset() noexcept;
@@ -571,6 +582,8 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     previous = lowState = sagState = 0.f;
     if (part == Part::cell)
         cell.level = 0.f, cell.gain = 1.f, cell.saturation = cell.row[5];
+    if (part == Part::sweep)
+        sweep.phase = sweep.start, sweep.control = -1.f, std::fill_n(kfirTaps[5].data() + 16, 8, 0.f);
     if (part == Part::tap)
         tap.phase = tap.start, tap.delay = tap.sum = 0.f, tap.write = tap.edges = 0;
 }
@@ -627,6 +640,46 @@ void LitePlayer<Real, limits>::Layer::tapWrite(float* samples, const float* dry,
     }
     line[size] = line[0];
     tap.sum = t.sum, tap.write = t.write, tap.edges = t.edges;
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::playSweep(float* samples, int frames) noexcept {
+    const float *shape = kfirTaps[0].data(), *move = kfirTaps[6].data();
+    float* const k = kfirTaps[5].data();                         // p[4], r[4], k[4], q[4], state[4], m[4]
+    const float at = sweep.phase * 32.f, f = at - static_cast<float>(static_cast<int>(at));
+    const int i = static_cast<int>(at), j = (i + 1) & 31;
+    const float cycles = lite::exp2Approx(sweep.row[0]), swing = sweep.row[2] + sweep.row[3] * cycles;
+    const float low = shape[i] + sweep.row[5] * move[i], high = shape[j] + sweep.row[5] * move[j];
+    const float to = sweep.row[1] + swing * (low + (high - low) * f), from = sweep.control >= 0.f ? sweep.control : to;
+    sweep.phase += static_cast<float>(frames) * cycles;
+    sweep.phase -= static_cast<float>(static_cast<int>(sweep.phase));
+    sweep.control = to;
+    const float glide = (to - from) / static_cast<float>(frames), dry = sweep.row[4];
+    std::array<float, 4> d, fb, a, state;
+    std::copy_n(k + 16, 4, state.begin());
+    for (int start = 0; start < frames; start += 8) {
+        const float control = from + glide * static_cast<float>(start + 1);
+        for (size_t stage = 0; stage < 4; ++stage) {
+            const float m = k[20 + stage], q = std::clamp(control + m * (k[8 + stage] + k[12 + stage] * m), 0.f, 31.f);
+            const int low = std::min(static_cast<int>(q), 30);
+            const float* table = kfirTaps[1 + stage].data();
+            const float t = table[low] + (table[low + 1] - table[low]) * (q - static_cast<float>(low));
+            d[stage] = k[stage] + k[4 + stage] * t, fb[stage] = k[4 + stage] * (1.f - t * t), a[stage] = t;
+        }
+        std::array<float, 4> mid;
+        for (int frame = start; frame < std::min(start + 8, frames); ++frame) {
+            float v = samples[frame];
+            for (size_t stage = 0; stage < 4; ++stage) {
+                const float y = d[stage] * v + state[stage];
+                state[stage] = fb[stage] * v - a[stage] * state[stage];
+                mid[stage] = .5f * (v + y), v = y;
+            }
+            samples[frame] = dry * samples[frame] + v;
+        }
+        for (size_t stage = 0; stage < 4; ++stage)
+            k[20 + stage] = mid[stage];
+    }
+    std::copy_n(state.begin(), 4, k + 16);
 }
 
 // knob_clip moves the cell's level sense (clipDrive) and its output (clipLevel).
@@ -769,6 +822,10 @@ void LitePlayer<Real, limits>::Layer::process(
     }
     if (part == Part::tap) {
         tapWrite(samples, dry.data(), frames);
+        return;
+    }
+    if (part == Part::sweep) {
+        playSweep(samples, frames);
         return;
     }
     if (rail) {

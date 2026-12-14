@@ -133,12 +133,12 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             layer.rows = 0;
         layer.rail = mode == "rail";
         // A gain cell plays after its sections, a delay tap's wet signal through them, if they have any.
-        const bool cell = mode == "cell", tap = mode == "tap";
-        layer.biquad = mode == "biquad" || layer.rail || ((cell || tap) && value["biquad_sections"].isArray());
-        if ((!layer.fir && !layer.clip && !layer.biquad && !cell && !tap) || !next.size(layer.taps, static_cast<size_t>(branches))
+        const bool cell = mode == "cell", tap = mode == "tap", sweep = mode == "sweep";
+        layer.biquad = mode == "biquad" || layer.rail || ((cell || tap || sweep) && value["biquad_sections"].isArray());
+        if ((!layer.fir && !layer.clip && !layer.biquad && !cell && !tap && !sweep) || !next.size(layer.taps, static_cast<size_t>(branches))
             || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0)
             || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows)
-                                                                                                       : tap || cell ? layer.tap.row.size() : 0))
+                                                                                                       : tap || cell || sweep ? layer.tap.row.size() : 0))
             return false;
         const auto& gains = value["branch_gain"];
         const auto& biases = value["branch_bias"];
@@ -301,6 +301,24 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (cell) {
             layer.part = Player::Layer::Part::cell;
             layer.cell.change = number(value["drive_change"], 0.f), layer.cell.expand = number(value["expand"], 0.f);
+        }
+        if (sweep) {
+            // stages: up to four of table (32 points), p, r, k, q; lfo_move: the cycle's move per unit of row 5.
+            const auto &stages = value["stages"], &shape = value["lfo_shape"], &move = value["lfo_move"];
+            if (stages.arrVal.size() > 4 || shape.arrVal.size() != 32 || !next.size(layer.kfirTaps, 7))
+                return false;
+            for (size_t point = 0; point < 32; ++point)
+                layer.kfirTaps[0][point] = number(shape[point], 0.f), layer.kfirTaps[6][point] = number(move[point], 0.f);
+            for (size_t stage = 0; stage < 4; ++stage) {
+                const auto& one = stage < stages.arrVal.size() ? stages[stage] : value["none"];
+                for (size_t point = 0; point < 32 && one["table"].arrVal.size() == 32; ++point)
+                    layer.kfirTaps[1 + stage][point] = number(one["table"][point], 0.f);
+                for (size_t term = 0; term < 4; ++term)
+                    layer.kfirTaps[5][4 * term + stage] = number(one[std::array{"p", "r", "k", "q"}[term]], term == 0 ? 1.f : 0.f);
+            }
+            layer.controlMix[0][0] -= static_cast<float>(std::log2(rate));
+            layer.part = Player::Layer::Part::sweep;
+            layer.sweep.start = number(value["lfo_phase"], 0.f);
         }
         if (tap) {
             // control_mix rows (first column and knob columns): log2 Hz, centre and swing seconds, feedback, dry, wet.

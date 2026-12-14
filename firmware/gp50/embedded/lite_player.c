@@ -37,7 +37,13 @@ typedef struct {
     uint32_t decimation, write, edges;
 } tap_state;
 
-enum { PART_NONE, PART_CELL, PART_TAP };
+/* device_lite_player.h's Sweep */
+typedef struct {
+    float row[6];
+    float start, phase, control;
+} sweep_state;
+
+enum { PART_NONE, PART_CELL, PART_TAP, PART_SWEEP };
 
 typedef struct {
     int branches, kernelSize, biquadCount;
@@ -48,6 +54,7 @@ typedef struct {
         float folded[CONTROLS][4];
         cell_state cell;
         tap_state tap;
+        sweep_state sweep;
     };
     float postClipLowLeak, inputGain, overshootBeta;
     float outputGain, clipShape, clipGateThreshold;
@@ -310,6 +317,10 @@ static void layer_reset(layer* l)
     l->previous = l->lowState = l->sagState = 0.f;
     if (l->part == PART_CELL)
         l->cell.level = 0.f, l->cell.gain = 1.f, l->cell.saturation = l->cell.row[5];
+    if (l->part == PART_SWEEP) {
+        l->sweep.phase = l->sweep.start, l->sweep.control = -1.f;
+        memset(AT(l->kfirTaps, kernel_taps)[5] + 16, 0, 8 * sizeof(float));
+    }
     if (l->part == PART_TAP)
         l->tap.phase = l->tap.start, l->tap.delay = l->tap.sum = 0.f, l->tap.write = l->tap.edges = 0;
 }
@@ -360,6 +371,52 @@ static void layer_tap_write(layer* l, float* restrict samples, const float* rest
     }
     line[size] = line[0];
     l->tap.sum = t.sum, l->tap.write = t.write, l->tap.edges = t.edges;
+}
+
+/* device_lite_player.h's playSweep, the signal terms kept from a group's last sample only (the Andes' cost) */
+static float sweep_pass(float v, const float* d, const float* fb, const float* a, float* state, float* m)
+{
+    for (int stage = 0; stage < 4; ++stage) {
+        const float y = d[stage] * v + state[stage];
+        state[stage] = fb[stage] * v - a[stage] * state[stage];
+        if (m)
+            m[stage] = .5f * (v + y);
+        v = y;
+    }
+    return v;
+}
+
+static void layer_sweep(layer* l, float* restrict samples, int frames)
+{
+    sweep_state* w = &l->sweep;
+    kernel_taps* tables = AT(l->kfirTaps, kernel_taps);
+    float* k = tables[5];
+    const float at = w->phase * 32.f, f = at - (float)(int)at;
+    const int i = (int)at, j = (i + 1) & 31;
+    const float cycles = exp2_approx(w->row[0]), swing = w->row[2] + w->row[3] * cycles;
+    const float low = tables[0][i] + w->row[5] * tables[6][i], high = tables[0][j] + w->row[5] * tables[6][j];
+    const float to = w->row[1] + swing * (low + (high - low) * f), from = w->control >= 0.f ? w->control : to;
+    w->phase += (float)frames * cycles;
+    w->phase -= (float)(int)w->phase;
+    w->control = to;
+    const float glide = (to - from) / (float)frames, dry = w->row[4];
+    float d[4], fb[4], a[4], state[4];
+    memcpy(state, k + 16, sizeof state);
+    for (int start = 0; start < frames; start += 8) {
+        const float control = from + glide * (float)(start + 1);
+        for (int stage = 0; stage < 4; ++stage) {
+            const float m = k[20 + stage], q = clampf(control + m * (k[8 + stage] + k[12 + stage] * m), 0.f, 31.f);
+            const int low = (int)q < 30 ? (int)q : 30;
+            const float* table = tables[1 + stage];
+            const float t = table[low] + (table[low + 1] - table[low]) * (q - (float)low);
+            d[stage] = k[stage] + k[4 + stage] * t, fb[stage] = k[4 + stage] * (1.f - t * t), a[stage] = t;
+        }
+        const int end = start + 8 < frames ? start + 8 : frames;
+        for (int frame = start; frame < end - 1; ++frame)
+            samples[frame] = dry * samples[frame] + sweep_pass(samples[frame], d, fb, a, state, 0);
+        samples[end - 1] = dry * samples[end - 1] + sweep_pass(samples[end - 1], d, fb, a, state, k + 20);
+    }
+    memcpy(k + 16, state, sizeof state);
 }
 
 /* knob_clip moves the cell's level sense (clipDrive) and its output (clipLevel). */
@@ -467,6 +524,10 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
     }
     if (l->part == PART_TAP) {
         layer_tap_write(l, samples, dry, frames);
+        return;
+    }
+    if (l->part == PART_SWEEP) {
+        layer_sweep(l, samples, frames);
         return;
     }
     if (l->rail) {

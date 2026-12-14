@@ -292,6 +292,64 @@ def lfo_and_chips(front):
     return lfo, chips
 
 
+def lfo_rows(lfo, m, rows, units):
+    """the LFO into rows 0 to 2 of a part's control_mix: its rate in log2 Hz, and its swing and its centre's move in
+    `units` of its control volts at the default knobs (the centre's base is the caller's), each knob's moves on that
+    knob's curve, 33 points nearest the recorded ones and exact at the default; returns the knobs and the cycle there"""
+    defaults = [v / 255 for _, v in m['knobs']]
+    at = lambda key: sum(np.interp(defaults[panel], lfo['at'][j], lfo[key][j]) for j, panel in enumerate(lfo['knobs']))
+    rows[0][0], rows[1][0], rows[2][0] = (lfo['rate0'] + at('rate') + np.log(M.FS)) / np.log(2), rows[1][0] + units(at('mean')), units(lfo['swing0'] + at('swing'))
+    knobs = [dict(name=n, default=d, curve=[0., 1.]) for (n, _), d in zip(m['knobs'], defaults)]
+    dense = np.r_[np.linspace(0, 1, 513), [0.] * 200]
+    for j, panel in enumerate(lfo['knobs']):
+        offsets = np.stack([lfo['rate'][j] / np.log(2), units(lfo['mean'][j]), units(lfo['swing'][j])])
+        curve = offsets[np.argmax(np.ptp(offsets, 1) / [1., abs(rows[2][0]), abs(rows[2][0])])]
+        dense[513:] = defaults[panel]
+        hats = np.array([np.interp(dense, np.linspace(0, 1, 33), e) for e in np.eye(33)]).T
+        knobs[panel]['curve'] = list(np.linalg.lstsq(hats, np.interp(dense, lfo['at'][j], curve), rcond=None)[0])
+        for r in range(3):
+            rows[r][3 + panel] = float(np.dot(offsets[r], curve) / max(np.dot(curve, curve), 1e-30))
+    row = lfo['shape_knob'] < len(lfo['knobs'])
+    return knobs, [np.interp(defaults[lfo['knobs'][lfo['shape_knob']]], lfo['at'][lfo['shape_knob']], lfo['shape'][:, n]) if row
+                   else lfo['shape'][0][n] for n in range(M.SHAPE)]
+
+
+def phaser_lite(m, blob, sections=2):
+    """a phaser (mod_phaser, color off, no loop) as the Lite [in, high-pass and out sections balanced to `sections` |
+    swept all-pass stages]: its stage tables at 32 points, their signal terms, the LFO in table points (row 3: the
+    swing's slope over the rate)"""
+    start = 16 + M.HEAD.size + 4 * M.KNOBS + M.LFO_SIZE + M.CHIPS * M.CHIP_SIZE
+    stages = struct.unpack_from('<I', blob, start)[0]
+    points = PHASER_POINTS if stages & 0x100 else M.TABLE
+    f = np.frombuffer(blob, '<f4', 6 + 11 + 3 * M.STAGES + M.CURVE + 16, start + 16).astype(float)
+    lo, hi, (z0, z1, z2) = f[0], f[1], (f[14], f[15], -f[16])
+    nyq, sig_k, sig_q = f[17:21], f[21:25], f[25:29]
+    table = np.frombuffer(blob, '<f4', M.STAGES * points, len(blob) - 4 * M.STAGES * points).reshape(M.STAGES, points).astype(float)
+    units = lambda volts: np.asarray(volts) * 31 / (hi - lo)
+    lfo, _ = lfo_and_chips(blob[16:])
+    rows = [[0., 0., 0.] + [0.] * len(m['knobs']) for _ in range(6)]
+    rows[1][0], rows[4][0] = float(units(lfo['mean0'] - lo)), f[12]
+    knobs, shape = lfo_rows(lfo, m, rows, units)
+    # the swing falls with the rate (the LFO's own low-pass): its move as a slope over cycles a sample, the rows 2 and 3
+    cycles = np.concatenate([np.exp(lfo['rate0'] + lfo['rate'][j]) for j in range(len(lfo['knobs']))])
+    swing = np.concatenate([units(lfo['swing0'] + lfo['swing'][j]) for j in range(len(lfo['knobs']))])
+    if len(cycles):
+        slope, rows[2][0] = np.polyfit(cycles, swing, 1)
+        rows[2][3:], rows[3][0] = [0.] * len(m['knobs']), slope
+    move = np.zeros(M.SHAPE)                                       # the cycle along its knob, on that knob's curve
+    if lfo['shape_knob'] < len(lfo['knobs']):
+        j, panel = lfo['shape_knob'], lfo['knobs'][lfo['shape_knob']]
+        c = np.interp(lfo['at'][j], np.linspace(0, 1, 33), knobs[panel]['curve']) - np.interp(knobs[panel]['default'], np.linspace(0, 1, 33), knobs[panel]['curve'])
+        move, rows[5][3 + panel] = (c @ (lfo['shape'] - np.array(shape))) / max(c @ c, 1e-30), 1.
+    cascade = [sos_of(f[29 + M.CURVE:35 + M.CURVE]), [z0, z0 * z2 + z1, 0., z2, 0.], sos_of(f[37 + M.CURVE:43 + M.CURVE])]
+    return dict(branches=1, kernel_size=1, num_layers=1, knobs=knobs, gain_scale=float(M.HEAD.unpack(blob[16:44])[6] * f[8]), layers=[dict(
+        layer_mode='sweep', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_shape=shape, lfo_phase=lfo['phase'],
+        lfo_move=list(move),
+        biquad_sections=[to_fitted(*q) for q in M.balanced(cascade, 2 * sections)],
+        stages=[dict(table=list(np.interp(np.linspace(0, points - 1, 32), np.arange(points), table[j])), p=.5 + .5 * nyq[j], r=.5 - .5 * nyq[j],
+                     k=sig_k[j] * 31, q=sig_q[j] * 31) for j in range(stages & 0xFF)])])
+
+
 def chorus_lite(m, blob, sections=2):
     """a one-chip chorus as the Lite [delay tap with the chip's LFO | `sections` wet sections]: the step graph linearised at
     the default knobs into dry and wet paths (source, sections, gain, DC), the wet cascade balanced-truncated, the LFO's
@@ -323,24 +381,10 @@ def chorus_lite(m, blob, sections=2):
     period = chip['period'] + chip['slope'] * lfo['mean0']
     retained = 2 ** (-0.1660964 * chip['loss'] * np.sqrt(1e3 * period / M.FS))
     gain = M.HEAD.unpack(front[:28])[6] * retained * (chip['nl'][k + 1] - chip['nl'][k]) * chip['step'] * chip['unit']
-    seconds = lambda volts: chip['cells'] * chip['slope'] * volts / M.FS
-    rows = [[b, 0., 0.] + [0.] * len(defaults) for b in ((lfo['rate0'] + np.log(M.FS)) / np.log(2), (chip['cells'] * period + 1) / M.FS,
-                                                          seconds(lfo['swing0']), 0., M.HEAD.unpack(front[:28])[6] * dry[2] *
-                                                          abs(M.response(dry[1], np.array([2e3 * np.pi / M.FS]))[0]),
-                                                          gain * feed[0][2] * wet[2])]
-    knobs = [dict(name=n, default=d, curve=[0., 1.]) for (n, _), d in zip(m['knobs'], defaults)]
-    dense = np.r_[np.linspace(0, 1, 513), [0.] * 200]
-    for j, panel in enumerate(lfo['knobs']):
-        offsets = np.stack([lfo['rate'][j] / np.log(2), seconds(lfo['mean'][j]), seconds(lfo['swing'][j])])
-        curve = offsets[np.argmax(np.ptp(offsets, 1) / [1., abs(rows[2][0]), abs(rows[2][0])])]
-        dense[513:] = defaults[panel]                            # 33 points nearest the recorded knob, exact at the default
-        hats = np.array([np.interp(dense, np.linspace(0, 1, 33), e) for e in np.eye(33)]).T
-        knobs[panel]['curve'] = list(np.linalg.lstsq(hats, np.interp(dense, lfo['at'][j], curve), rcond=None)[0])
-        for r in range(3):
-            rows[r][3 + panel] = float(np.dot(offsets[r], curve) / max(np.dot(curve, curve), 1e-30))
-    row = lfo['shape_knob'] < len(lfo['knobs'])
-    shape = [np.interp(defaults[lfo['knobs'][lfo['shape_knob']]], lfo['at'][lfo['shape_knob']], lfo['shape'][:, n]) if row
-             else lfo['shape'][0][n] for n in range(M.SHAPE)]
+    seconds = lambda volts: chip['cells'] * chip['slope'] * np.asarray(volts) / M.FS
+    rows = [[b, 0., 0.] + [0.] * len(defaults) for b in (0., (chip['cells'] * period + 1) / M.FS, 0., 0., M.HEAD.unpack(front[:28])[6] * dry[2] *
+                                                          abs(M.response(dry[1], np.array([2e3 * np.pi / M.FS]))[0]), gain * feed[0][2] * wet[2])]
+    knobs, shape = lfo_rows(lfo, m, rows, seconds)
     cascade = feed[0][1] + wet[1]
     return dict(branches=1, kernel_size=1, num_layers=1, knobs=knobs, layers=[dict(
         layer_mode='tap', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_shape=shape, lfo_phase=lfo['phase'],
@@ -396,7 +440,8 @@ def main():
             takes = [take(name, 4 * M.FS // 64 * 64) for name in ('take-143950', 'di-pf300-chords')]
             for m in manifest['models']:
                 blob = (a.src / m['file']).read_bytes()
-                lite = dynamics_lite(m, blob, host, work, takes) if m['kind'] in ('Comp', 'Gate') else chorus_lite(m, blob)
+                lite = (dynamics_lite(m, blob, host, work, takes) if m['kind'] in ('Comp', 'Gate') else
+                        phaser_lite(m, blob) if struct.unpack_from('<I', blob, 16)[0] == 1 else chorus_lite(m, blob))
                 (a.out / 'json' / f'{m["source"]}.json').write_text(json.dumps(lite))
             models = [dict(name=m['source'], picker_name=m['name'], type='dynamics' if m['kind'] in ('Comp', 'Gate') else 'modulation',
                            doc=m.get('doc', '')) for m in manifest['models']]
