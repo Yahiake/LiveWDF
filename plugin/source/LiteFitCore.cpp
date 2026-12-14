@@ -345,7 +345,7 @@ struct Shape {
     bool corners = false;
     int edges = 0;
     bool highShelf = false;
-    int budget = 1;  // times the kind's L-BFGS iterations and Adam steps: at one the distortion and fuzz fits stop far from their best
+    int budget = 1;  // distortion and fuzz fits stop far short of their best at the kind's iterations
 };
 const Shape shapes[] = {
     {"clean", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
