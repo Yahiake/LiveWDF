@@ -549,9 +549,13 @@ def main():
     lites = LITES + (collection_lites(collection) if a.all else [])
     cabs = CABS + ([(cab_name(ir.name), ir.name) for ir in sorted((TREE / 'plugin/assets/ir/cabinet').glob('*.wav'))
                     if ir.name not in {i for _, i in CABS}] if a.all else [])
+    layout = lambda p: struct.unpack_from('<I', (out / 'blobs' / f'{p}.lite').read_bytes(), 8)[0]
+    current = layout(LITES[0][2])
     for _, _, p in lites:
         if p in collection:
             (out / 'blobs' / f'{p}.lite').write_bytes((collection[p]['dir'] / 'blobs' / f'{p}.lite').read_bytes())
+    if stale := [p for _, _, p in lites if layout(p) != current]:
+        sys.exit('exported for another Lite player layout, re-export: ' + ' '.join(stale))
     di = np.fromfile(DI, dtype=np.float32)
     di = resample_poly(di[:48000 * 4], 147, 160).astype(np.float32)
     di = di[:len(di) // 64 * 64]
