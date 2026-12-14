@@ -16,6 +16,13 @@
       "model": {
         "file": "ampeg-b-15n-portaflex-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "ampeg-b-15n-portaflex-whole.json"
+      }
     }
   ],
   "components": [

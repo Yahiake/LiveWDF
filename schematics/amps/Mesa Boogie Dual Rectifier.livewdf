@@ -26,6 +26,13 @@
       "when": {
         "RED": 1
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "mesa-boogie-dual-rectifier-whole.json"
+      }
     }
   ],
   "components": [
