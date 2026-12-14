@@ -515,7 +515,7 @@ void LitePlayer<Real, limits>::Layer::clipBass(float* samples, int frames, const
     const float memory = bend[points], lowBias = bend[points + 1], lowDrive = bend[points + 2];
     const auto segment = [&](float in, int& at) {
         const float q = (in - table.lo) * table.scale;
-        at = table.segment(q);
+        at = std::clamp(static_cast<int>(q), 0, points - 2);
         return q - static_cast<float>(at);
     };
     int at;
@@ -619,7 +619,12 @@ void LitePlayer<Real, limits>::Layer::process(
         for (int frame = 0; sagAmount > 0.f && frame < frames; ++frame)
             sagState = lite::onePole(std::abs(samples[frame]), sagDecay, sagState);
         if (controlMix.size() == 1) {
-            livewdf::lite::clip(table, drive, bias, level, samples, samples, frames);
+            const float a = drive * table.scale, b = (bias - table.lo) * table.scale, zero = table.at(bias) * level;
+            for (int frame = 0; frame < frames; ++frame) {
+                const float q = samples[frame] * a + b;
+                const int at = std::clamp(static_cast<int>(q), 0, points - 2);
+                samples[frame] = (knots[at] + (q - static_cast<float>(at)) * (knots[at + 1] - knots[at])) * level - zero;
+            }
             return;
         }
         clipBass(samples, frames, signals[0], drive, bias, level);

@@ -338,9 +338,13 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
         const int n = (int)table->count;
         const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range);
         const float drive = l->inputGain * l->clipDrive, bias = l->clipBias + l->clipShift, level = l->outputGain * l->clipLevel;
-        const float zero = interpolate(knots, n, (bias + range) * scale);
-        for (int i = 0; i < frames; ++i)
-            samples[i] = (interpolate(knots, n, (samples[i] * drive + bias + range) * scale) - zero) * level;
+        const float a = drive * scale, b = (bias + range) * scale, zero = interpolate(knots, n, b) * level;
+        for (int i = 0; i < frames; ++i) {
+            const float q = samples[i] * a + b;
+            int at = (int)q;
+            at = at < 0 ? 0 : at > n - 2 ? n - 2 : at;
+            samples[i] = (knots[at] + (q - (float)at) * (knots[at + 1] - knots[at])) * level - zero;
+        }
         return;
     }
 
