@@ -106,8 +106,8 @@ int main(void)
 {
     static float in[GP5_BLOCK], out[GP5_BLOCK], left[GP5_BLOCK], right[GP5_BLOCK];
     const float *half = ctl_di + (ctl_di_end - ctl_di) / GP5_BLOCK / 2 * GP5_BLOCK;
-    const lean_wet wets[3] = { { 1, { 70, 90, 150, 255, 255 }, 1, { 60, 70 } }, { 1, { 70, 90, 150, 255, 255 }, 0, { 0 } },
-                               { 0, { 0 }, 0, { 0 } } };
+    const lean_wet wets[3] = { { 1, { 60, 70 } }, { 0, { 0 } }, { 0, { 0 } } };
+    static const uint8_t delay[5] = { 70, 90, 150, 255, 255 };
     uint32_t worst = 0, knob = 0, wet_worst[3] = { 0 }, moved = 0;
     __nds32__mtsr(1u, NDS32_SR_PFM_CTL);
     rig_reset();
@@ -119,6 +119,7 @@ int main(void)
         rig_back(0, out);
         unsigned w = (unsigned)((x - ctl_di) * 3 / (ctl_di_end - ctl_di));
         uint32_t t = GP5_CYCLE_COUNT();
+        if (w < 2u) lean_delay_block(delay, out);
         lean_wet_block(&wets[w], out, left, right);
         t = GP5_CYCLE_COUNT() - t;
         wet_worst[w] = t > wet_worst[w] ? t : wet_worst[w];

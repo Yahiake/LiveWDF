@@ -41,7 +41,7 @@
  * in the link's handler): the DSP misses the run's answer once the handler takes more than about 131k (130.3k answered,
  * 133.4k missed every block); the handler without a run 13.7k with the delay (Mod on) and the hall, 7,104 instructions
  * in the Andes simulator (test/ctl_bench.c), so 1.93 cycles an instruction there; with neither 1,141, the fixed part.
- * A run's instructions times 2.4 (1.8-2.3 measured) plus the delay's, the hall's and the fixed part stay within nine
+ * A run's instructions times 2.4 (1.8-2.3 measured) plus the hall's and the fixed part stay within nine
  * tenths of the 130k. Measured at 32 only. A run holds at most LEAN_OVF_MAX devices of at most LEAN_CTL_ARENA bytes. */
 #define LEAN_CTL_CPI_X10 24u
 /* A mod pedal runs far slower per instruction there: the pedal's handler marks (e9i, e14c) put Small Clone and CE-2 at
@@ -110,7 +110,7 @@ typedef struct {
     uint8_t level;
     uint16_t bpm10;                     /* tap tempo, tenths of a BPM */
     lean_slot slot[LEAN_SLOTS];
-    uint8_t order[LEAN_SLOTS];          /* the slots in signal order; the Hall right after the plain Delay (one feed) */
+    uint8_t order[LEAN_SLOTS];          /* the slots in signal order */
     uint16_t ctl;                       /* bit s: slot s plays on the control CPU (one run in signal order, pack_models.py) */
     lean_assign assign[LEAN_SWITCHES];
 } lean_patch;

@@ -143,7 +143,7 @@ static void ovf_setup(void)
         } else if (d->engine == LEAN_ENGINE_LITE && lite_player_size(d->data, d->bytes) <= sizeof ovf_arena[n])
             ovf[n].lite = lite_player_load(ovf_arena[n], d->data, d->bytes);
         if (d->engine == LEAN_ENGINE_LITE ? !ovf[n].lite : d->engine == LEAN_ENGINE_MOD ? !ovf[n].mod
-            : d->engine != LEAN_ENGINE_CAB && d->engine != LEAN_ENGINE_GATE) continue;
+            : d->engine != LEAN_ENGINE_CAB && d->engine != LEAN_ENGINE_GATE && d->engine != LEAN_ENGINE_DELAY) continue;
         ovf[n].slot = (uint8_t)s;
         for (unsigned k = 0; k < LEAN_KNOBS; k++) ovf_knob(n, k, rig_want.slot[s].knob[k]);
         if (!ovf[n].lite && !ovf[n].mod) { n++; continue; }
@@ -590,7 +590,7 @@ static int slot_plays(unsigned s, unsigned engine)
     return m < lean_model_count && lean_model_table[m].engine == engine && rig_want.slot[s].on;
 }
 
-/* the audio link's interrupt: the feed in, the delay and hall's wet out (rig/lean_wet.c); the
+/* the audio link's interrupt: the feed in, the hall's wet out (rig/lean_wet.c); the
  * run of slots on this CPU on the DSP's block, answered with its tag */
 static void on_block(const int32_t *in, int32_t *out)
 {
@@ -611,13 +611,12 @@ static void on_block(const int32_t *in, int32_t *out)
             if (ovf[i].mod) mod_player_process(ovf[i].mod, y, (int)GP5_BLOCK, ovf_sig);
             else if (ovf[i].lite) lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
             else if (ovf[i].engine == LEAN_ENGINE_CAB) cab_block(&ovf_cab, y, ovf_cab_level * cab_in_gain());
+            else if (ovf[i].engine == LEAN_ENGINE_DELAY) lean_delay_block(ovf[i].knob, y);
             else gate_block(&ovf_gate, y);
         }
         out[GP5_BLOCK] = (int32_t)tag;
     }
-    lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { 0 },
-                   slot_plays(LEAN_REVERB, LEAN_ENGINE_HALL), { rig_want.slot[LEAN_REVERB].knob[0], rig_want.slot[LEAN_REVERB].knob[1] } };
-    memcpy(p.delay, rig_want.slot[LEAN_DELAY].knob, sizeof p.delay);
+    lean_wet p = { slot_plays(LEAN_REVERB, LEAN_ENGINE_HALL), { rig_want.slot[LEAN_REVERB].knob[0], rig_want.slot[LEAN_REVERB].knob[1] } };
     lean_wet_block(&p, (const float *)(const void *)(in + 1), left, right);
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         float l = left[n] * LEAN_WET_Q, r = right[n] * LEAN_WET_Q;

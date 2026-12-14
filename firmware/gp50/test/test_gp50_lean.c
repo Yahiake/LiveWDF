@@ -214,6 +214,7 @@ static void test_budget_refusal(void)
     while (n + 1u < lean_factory_count && strcmp(lean_factory[n].name, "JCM800")) n++;
     lean_patch p = lean_factory[n];                 /* JCM800 preamp, 4x12, delay */
     CHECK(model("JCM800") == p.slot[LEAN_AMP].model);
+    CHECK(lean_patch_place(&p) >> LEAN_DELAY & 1u);  /* the plain Delay is placed like any device: in the run */
     lean_budget_try(&p, LEAN_AMP, model("Champ 5F1"), &fits);
     CHECK(fits);
 }

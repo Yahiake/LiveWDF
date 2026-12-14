@@ -78,7 +78,7 @@ LITES = [
 CABS = [('4x12 Green', 'air-marshall-greenback-sm57.wav'), ('1x12 Deluxe', 'air-deluxe-p12q-sm57.wav'),
         ('2x12 V30', 'air-v30-212-sm57.wav'), ('8x10 Bass', 'air-ampeg-810-md421.wav')]
 # engine, kind, knobs (name, default 0..255), slots until measured (E23: gate, delay; cab 24 sections; hall 6 lines /4)
-# delay and hall run on the control CPU (rig/lean_wet.c): no DSP cost
+# the hall runs on the control CPU (rig/lean_wet.c), the plain Delay in its run (lean_models.c place): no DSP cost
 RIG = [('NS-2 (DSP)', 'Gate', GATE, [('Thresh', 0), ('Decay', 197)], 1875),   # the old gate's level and close, near as the NS-2 goes
        ('Delay', 'Delay', DELAY, [('Mix', 70), ('Fdbk', 90), ('Time', 150), ('Mod', 0), ('Rate', 36)], 0),
        ('Hall', 'Reverb', HALL, [('Mix', 60), ('Decay', 70)], 0)]
@@ -177,12 +177,12 @@ def artist_rigs(models, collection):
             place(named['Delay'], echo) if pedal('delay') is None else place(pedal('delay'), d)
         if x.get('reverb_ir_factory'):
             place(named['Hall'], {'mix': param.get('reverb_mix', 0) / 100})
-        for kind in sorted((k for k in TRIM if KINDS.index(k) in slots and (k != 'Delay' or models[slots[KINDS.index(k)][0]]['engine'] != DELAY)),
-                           key=lambda k: slots[KINDS.index(k)][2]):
+        for kind in sorted((k for k in TRIM if KINDS.index(k) in slots), key=lambda k: slots[KINDS.index(k)][2]):
             if PLACE(slots, order)[1]:
                 break
-            left.append(models[slots.pop(KINDS.index(kind))[0]]['name'] + ' (budget)')
-            if kind == 'Delay':
+            gone = models[slots.pop(KINDS.index(kind))[0]]
+            left.append(gone['name'] + ' (budget)')
+            if kind == 'Delay' and gone['engine'] != DELAY:
                 place(named['Delay'], echo)
         rigs.append((path.stem[:13], slots, order, left))
     return rigs

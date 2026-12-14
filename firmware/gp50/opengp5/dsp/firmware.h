@@ -124,8 +124,8 @@ static const float *ovf_answer(void)
     return y;
 }
 
-/* the feed of the control CPU's delay and hall (rig/lean_wet.c: the rig's output, or the signal at their place in it,
- * lean_rig.c rig_wet_at) goes out with the next exchange, their wet comes back in the one after and is added in the
+/* the feed of the control CPU's hall (rig/lean_wet.c: the rig's output, or the signal at its place in it,
+ * lean_rig.c rig_wet_at) goes out with the next exchange, its wet comes back in the one after and is added in the
  * block after that, LEAN_WET_LEAD samples after its feed: the dry signal untouched, no slot waiting on the wire */
 static void fw_process(const int32_t *in, int32_t *out_left, int32_t *out_right)
 {
