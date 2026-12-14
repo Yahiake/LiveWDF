@@ -405,9 +405,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             phi[static_cast<size_t>(j) + 1] = std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
         return phi;
     };
+    // the hinges past the level are 0, and so are their terms
     const auto add = [&](Sums& sum, const std::array<double, features>& phi, double w, double c) {
-        for (size_t a = 0; a < features; ++a) {
-            for (size_t b = a; b < features; ++b)
+        for (size_t a = 0; a < features && phi[a] != 0; ++a) {
+            for (size_t b = a; b < features && phi[b] != 0; ++b)
                 sum[a * features + b] += w * phi[a] * phi[b];
             sum[features * features + a] += w * phi[a] * c;
         }
@@ -613,10 +614,16 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const auto& run : runs)
         firstWindow.push_back(firstWindow.back() + (run.length - run.start) / run.window);
     std::vector<std::array<double, features>> windowLevels(target.size());
-    const auto calibrated = [&](const Vec& p) {
+    const int gains = pooled(2) ? 9 : 1;
+    // moved >= 0: only that point of the gain table moved, so only the runs between its neighbours play again (DynamicsLight::Law::at)
+    const auto calibrated = [&](const Vec& p, int moved = -1) {
         const auto text = unit(p);
         std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
         parallel(threads, runs.size(), &cancel, [&](size_t t, size_t r) {
+            const double scaled = std::clamp(static_cast<double>(static_cast<float>(runs[r].knob[2])), 0., 1.) * (gains - 1);
+            const int below = std::min(static_cast<int>(scaled), gains - 2);
+            if (moved >= 0 && moved != below && (moved != below + 1 || scaled <= below))
+                return true;
             auto& detector = detectors[t];
             if (!detector) {
                 detector = std::make_unique<DynamicsLight>();
@@ -636,7 +643,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         means = {};
                     if ((s - run.start) % run.window >= run.from) {
                         const auto phi = hinges(level);
-                        for (size_t a = 0; a < features; ++a)
+                        for (size_t a = 0; a < features && phi[a] != 0; ++a)
                             means[a] += phi[a] / static_cast<double>(run.window - run.from);
                     }
                 }
@@ -658,7 +665,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return squares;
     };
-    const int gains = pooled(2) ? 9 : 1;
     const auto expand = [&](const Vec& theta) {
         auto p = fitted;
         p.back() = theta[0];
@@ -689,11 +695,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
     theta = lbfgs([&](const Vec& t, Vec& g) {
         const double f = calibrated(expand(t));
+        const auto levels = windowLevels;
         g.resize(t.size());
         for (size_t d = 0; d < t.size(); ++d) {
             auto q = t;
             q[d] += 1e-3;
-            g[d] = (calibrated(expand(q)) - f) / 1e-3;
+            windowLevels = levels;
+            g[d] = (calibrated(expand(q), gains > 1 && d >= 3 ? static_cast<int>(d) - 3 : -1) - f) / 1e-3;
         }
         return f;
     }, theta, plan.iterations, [](int, double, int) {});
