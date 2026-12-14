@@ -1132,7 +1132,6 @@ struct LiveWDFPluginProcessor::ChunkRun {
             scale = step.scale;
             gainMakeup = step.makeup;
         };
-        // One step at host sample `at`; the left lane's also feeds the probes, the send jack and the fallback tap.
         const auto solveAt = [&](int at, double railAt, double linkIn, double x) {
             if (!p.acSources_.empty()) {
                 for (const auto& ac : p.acSources_)
@@ -1206,7 +1205,6 @@ struct LiveWDFPluginProcessor::ChunkRun {
         }
         return peak;
     }
-    // Both lanes over [from, to), the right on its worker; both replay the control steps logged here first.
     float runStereoChunk(int from, int to) {
         int potRows = 0;
         for (int s = from; s < to; ++s) {
