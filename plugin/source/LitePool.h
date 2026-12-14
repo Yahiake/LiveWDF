@@ -51,16 +51,22 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
 wdf::LiveWDFDocument reload(const wdf::LiveWDFDocument& drawing);
 wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::string, int>& pin);
 // the same at a "part:pin" name, as a Lite's JSON writes it
+std::pair<std::string, int> pinOf(const wdf::LiveWDFDocument& doc, const std::string& partPin);
 wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin);
 
 // prepareLite's dynamics devices (LiteFitDynamics.cpp)
 Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
+// and its gain element's law: a soft 1 kHz tone through the document heldAt each of `grid` volts from `from` across `width`, dB
+std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
+                            const std::atomic<bool>& cancel);
 
 // prepareLite's modulation and delay devices (LiteFitModulation.cpp)
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
+// an oscillator on one gain element: prepared as a bucket-brigade device is, without chips
+bool tremolo(const wdf::LiveWDFDocument& document);
 
 // a biquad from one pole pair's lowpass, bandpass and highpass weights, log2 pole Hz and log Q
 wdf::json::Value mixed(const double* p);
