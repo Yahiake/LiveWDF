@@ -2279,7 +2279,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         break;
                     const double loss = kernel.evaluate(model, pool, first, nullptr);
                     const auto base = groupLoss(model);
-                    const auto pulled = [&](Model m, const std::vector<int>& block) {
+                    const auto pulled = [&](Model m, const std::vector<int>& block, const Batch& on, int iterations) {
                         const double scale = 1e3 / base.back();  // lbfgs stops on a slope below 1e-9, which a converged fit's is
                         Vec x;
                         for (const int k : block)
@@ -2288,12 +2288,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             for (size_t i = 0; i < block.size(); i++)
                                 m.theta[static_cast<size_t>(block[i])] = v[i];
                             Vec all;
-                            const double l = kernel.evaluate(m, pool, groups.back(), &all);
+                            const double l = kernel.evaluate(m, pool, on, &all);
                             g.clear();
                             for (const int k : block)
                                 g.push_back(all[static_cast<size_t>(k)] * scale);
                             return l * scale;
-                        }, x, 4, [](int, double, int) {});
+                        }, x, iterations, [](int, double, int) {});
                         for (size_t i = 0; i < block.size(); i++)
                             m.theta[static_cast<size_t>(block[i])] = x[i];
                         return m;
@@ -2301,14 +2301,14 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     std::map<std::string, Part*> strongest;
                     for (auto& p : parts) {
                         const double neutral = kernel.evaluate(p.m, pool, groups.back(), nullptr);
-                        p.drop = base.back() - kernel.evaluate(pulled(p.m, p.block), pool, groups.back(), nullptr);
+                        p.drop = base.back() - kernel.evaluate(pulled(p.m, p.block, groups.back(), 4), pool, groups.back(), nullptr);
                         log("pull " + p.name + ": slots " + number(p.cost) + " drop " + number(p.drop) + " per slot " + number(p.drop / p.cost) +
                             " neutral shift " + number(neutral - base.back()) + (p.grows ? "" : " (measured only)"));
                         if (!strongest[p.kind] || p.drop > strongest[p.kind]->drop)
                             strongest[p.kind] = &p;
                     }
                     for (const auto& [kind, p] : strongest) {
-                        const auto after = groupLoss(pulled(p->m, p->block));
+                        const auto after = groupLoss(pulled(p->m, p->block, groups.back(), 4));
                         std::string line = "pull by rows, " + p->name + ":";
                         for (size_t g = 0; g < groups.size(); g++)
                             line += std::string(" ") + groupName[g] + " " + number(base[g] - after[g]) + " of " + number(base[g]);
@@ -2325,7 +2325,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     }
                     log("grow " + best->name + ": list loss " + number(loss) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
                     const std::string name = "grown " + best->name;
-                    model = best->m;
+                    // the converged fit sits on its float floor, where L-BFGS on everything finds no step: the new part first
+                    model = pulled(best->m, best->block, first, growIterations);
                     double grown = loss;
                     model.theta = lbfgs([&](const Vec& x, Vec& g) {
                         const double scaled = objective(x, g) * 1e3 / loss;
