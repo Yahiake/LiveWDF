@@ -22,8 +22,11 @@
 #endif
 #define LITE_FIR_TAP(u, k) if ((k) > 0 && (k) < K) LITE_FIR_MAC(s, c[k], w[((u) - (k)) & (R - 1)]);
 #define LITE_FIR_OUT(u, _) if ((u) < R) { float s = c[0] * (w[u] = x[u]); LITE_FIR_16(LITE_FIR_TAP, u) x[u] = 0.f + s * gain; }
-/* Inlined into the player, the 16-tap kernel spills on the Andes core and the rest of the block loop allocates worse. */
-#ifdef __GNUC__
+/* Inlined into the player, the 16-tap kernel spills on the Andes core and the rest of the block loop allocates worse.
+ * The Andes gcc's first scheduling pass hoists every product of a block and spills them (2x the instructions). */
+#ifdef __nds32__
+#define LITE_FIR_NOINLINE __attribute__((noinline, unused, optimize("no-schedule-insns")))
+#elif defined(__GNUC__)
 #define LITE_FIR_NOINLINE __attribute__((noinline, unused))
 #else
 #define LITE_FIR_NOINLINE
