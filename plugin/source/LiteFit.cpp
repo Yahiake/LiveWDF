@@ -2024,10 +2024,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
                     std::iota(knots.begin(), knots.end(), model.layer[l].table);
                     // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
-                    // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection)
+                    // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
+                    // where the clip dominates the sound
+                    const bool scan = pool.category == "overdrive" || pool.category == "distortion" || pool.category == "fuzz" || pool.category == "high gain";
                     Model scanned = model;
                     double best = INFINITY;
-                    for (int db = -12; db <= 48; db += 6) {
+                    for (int db = scan ? -12 : 0; db <= (scan ? 48 : 0); db += 6) {
                         Model m = scanned;
                         m.theta[static_cast<size_t>(m.layer[l].in)] += db * std::numbers::ln10 / 20;
                         m.theta[static_cast<size_t>(m.layer[l].out)] -= db * std::numbers::ln10 / 20;
