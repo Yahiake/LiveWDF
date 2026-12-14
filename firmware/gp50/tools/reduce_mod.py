@@ -248,7 +248,7 @@ def dynamics_lite(m, blob, host, work, takes):
     alone_lite, points = dict(lite, gain_scale=1., num_layers=1, layers=[cell]), np.linspace(0, 1, 9)
     level_take = np.where(np.arange(len(steps)) >= len(steps) // 2, steps, 0.) if expand else takes[0]   # a gate's open steps
     for k in range(len(knobs)):
-        db = [20 * np.log10(np.dot(y, ref) / np.dot(y, y)) for q in points
+        db = [np.clip(10 * np.log10(np.dot(ref, ref) / max(np.dot(y, y), 1e-30)), -24, 24) for q in points   # past it: shape, not level
               for ref, y in [(M.play(host, alone, level_take, moved(k, q), work), lite_play(work, alone_lite, level_take, moved(k, q)))]]
         knob_db = 20 * np.log10(np.maximum(np.interp(grid, np.linspace(0, 1, M.CURVE), gains[k]), 1e-5)) if k in gains else 0
         if k == sense_knob:
