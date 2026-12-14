@@ -47,7 +47,7 @@ std::vector<float> tones(std::initializer_list<std::pair<double, double>> amplit
 }
 
 struct Trace {
-    double rest, steady, low, rise, fall;
+    double rest, steady, low, soft, rise, fall;
     bool fresh;  // the loud burst found the control at rest: a long release still under way makes its rise mean nothing
 };
 }  // namespace
@@ -244,7 +244,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<Trace> measured;
     for (size_t trace = 0; trace < 1 + 5 * knobs.size(); ++trace) {
         const float* c = traces.data() + trace * length;
-        Trace t{median({c + marks[0] + 4800, c + marks[1]}), median({c + marks[4] - 4800, c + marks[4]}), median({c + marks[6] - 4800, c + marks[6]}), 0, 0, false};
+        Trace t{median({c + marks[0] + 4800, c + marks[1]}), median({c + marks[4] - 4800, c + marks[4]}), median({c + marks[6] - 4800, c + marks[6]}),
+                median({c + marks[2] - 4800, c + marks[2]}), 0, 0, false};
         const double span = t.steady - t.rest;
         t.fresh = std::abs(c[marks[3] - 1] - t.rest) < .1 * std::abs(span);
         for (int i = marks[3]; std::abs(span) > 1e-6 && i < marks[4] && t.rise <= 0; ++i)
@@ -274,7 +275,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const bool moves = std::min(std::abs(a.steady - a.rest), std::abs(b.steady - b.rest)) > .05 * swing;
         const auto lg = [&](double u, double v) { return moves ? std::abs(std::log(std::max(u, 2e-5) / std::max(v, 2e-5))) : 0.; };
         // a knob the pool leaves at its default can only set times, from the bursts
-        const std::array<double, lawCount + 1> s{a.fresh && b.fresh ? lg(a.rise, b.rise) : 0, lg(a.fall, b.fall), pooled * std::abs(a.steady - b.steady) / swing * 2,
+        const std::array<double, lawCount + 1> s{a.fresh && b.fresh ? lg(a.rise, b.rise) : 0, lg(a.fall, b.fall), pooled * std::max(std::abs(a.steady - b.steady), std::abs(a.soft - b.soft)) / swing * 2,
                                                  pooled * std::abs((a.low - a.rest) - (b.low - b.rest) - (a.steady - b.steady)) / swing * 2,
                                                  pooled * std::abs(a.rest - b.rest) / swing * 4};
         scored.emplace_back(carried, -std::ranges::max(s), q, s);
@@ -323,8 +324,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         weight[i] = static_cast<float>(std::pow(slopeAt(controlVolts[i]), 2) + .1 * std::pow(10 / span, 2));
     report("fitting the sidechain", .75);
 
-    // the fit: law tables (three points on a knob, else one), the peak frequency (both in logs) and the diode drop by the core's L-BFGS, and per
-    // candidate the control map by sign-constrained weighted least squares
+    // the fit: law tables (three points on a knob, else one), the clip, the peak frequency (all in logs) and the diode drop by the core's L-BFGS, and per
+    // candidate the control map by sign-constrained weighted least squares, from the control Full rests at in silence: the pool holds none
     std::vector<int> first;
     std::vector<double> start;
     double senseTop = 1e-9;
@@ -348,6 +349,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return values;
     };
+    start.push_back(std::log(2.));
     start.push_back(std::log(1000.));
     start.push_back(.1);
     const auto json = [&](const std::vector<double>& p, const std::array<double, features>& map) {
@@ -358,7 +360,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             s << (i ? ", " : "") << '"' << gone[i] << '"';
         s << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
           << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(p[p.size() - 2])
-          << R"(, "q": 0.7}, "clip_volts": 1000, "diode_volts": )" << std::abs(p.back()) << R"(, "diode_sharpness": 20, "quiescent_volts": )" << map[0]
+          << R"(, "q": 0.7}, "clip_volts": )" << std::exp(p[p.size() - 3]) << R"(, "diode_volts": )" << std::abs(p.back()) << R"(, "diode_sharpness": 20, "quiescent_volts": )" << map[0]
           << R"(, "knots": [)";
         for (int j = 0; j < features - 1; ++j)
             s << (j ? ", " : "") << knots[j];
@@ -434,16 +436,14 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto solve = [&](const auto& sum, std::array<double, features>& best) {
         double bestLoss = 1e300;
         for (const double sign : {1., -1.}) {
-            std::array<double, features> map{};
+            std::array<double, features> map{base.rest};
             for (int sweep = 0; sweep < 300; ++sweep)
-                for (size_t a = 0; a < features; ++a) {
+                for (size_t a = 1; a < features; ++a) {
                     double r = sum[features * features + a];
                     for (size_t b = 0; b < features; ++b)
                         r -= b == a ? 0 : sum[std::min(a, b) * features + std::max(a, b)] * map[b];
                     const double diagonal = sum[a * features + a];
-                    map[a] = diagonal > 0 ? r / diagonal : 0;
-                    if (a > 0)
-                        map[a] = sign * std::max(0., sign * map[a]);
+                    map[a] = diagonal > 0 ? sign * std::max(0., sign * r / diagonal) : 0;
                 }
             if (const double loss = error(sum, map); loss < bestLoss)
                 bestLoss = loss, best = map;
