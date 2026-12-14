@@ -1800,6 +1800,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     std::swap(m.theta[static_cast<size_t>(m.layer[l].taps)], m.theta[static_cast<size_t>(m.layer[l].taps + kernelSize - m.tapCount)]);
             }
             m.eqLayer = r.eqLayer;
+            bool later = false;  // a high-gain Lite's second clip starts linear: started as driven as the first, the split scan overdrove it
+            for (size_t l = 0; pool.category == "high gain" && l < layers.size(); l++)
+                if (m.pattern[l] == clip && std::exchange(later, true))
+                    m.theta[static_cast<size_t>(m.layer[l].in)] -= std::log(16.0), m.theta[static_cast<size_t>(m.layer[l].out)] += std::log(16.0);
             return m;
         };
         Model model = fresh(shape);
