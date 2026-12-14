@@ -587,8 +587,9 @@ void lite_player_process(lite_player* p, float* samples, int frames)
         }
         if (p->levelPoints == 0) {
             const float gainScale = p->gainScale, zeroFade = p->zeroFade;
-            for (int frame = 0; frame < n; ++frame)
-                block[frame] = block[frame] * gainScale * zeroFade;
+            if (gainScale != 1.f || zeroFade != 1.f)
+                for (int frame = 0; frame < n; ++frame)
+                    block[frame] = block[frame] * gainScale * zeroFade;
             continue;
         }
         float power = 0.f;
