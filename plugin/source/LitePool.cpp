@@ -116,6 +116,7 @@ struct PoolWorker {
     // the bench's waitForBenchmarkPlan: pump the capture and the worker until the plan is installed
     // an instrument has no input for Preview to compile against, so it plays the solver at once as the bench's instrument audit does
     bool settle(LiveWDFPluginProcessor& p) {
+        p.dynamicsCircuit_ = false;  // the gain-reduction meter's calibration simulates a second engine per load
         if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none || doc.instrument)
             return true;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
