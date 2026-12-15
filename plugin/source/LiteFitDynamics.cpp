@@ -637,8 +637,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto knobsAt = [&](size_t r) { return points[r] < 0 ? at(knobs.size(), 0) : at(lawKnob[2], points[r]); };
     std::vector<float> stairVolts(2 * rows * stairLength);
     jobs.clear();
+    // only the default row's burst is read
     for (size_t r = 0; r < 2 * rows; ++r)
-        jobs.push_back({r < rows ? &controlFull : &senseFull, knobsAt(r % rows), stairs[tone[r % rows]].data(), stairVolts.data() + r * stairLength});
+        jobs.push_back({r < rows ? &controlFull : &senseFull, knobsAt(r % rows), stairs[tone[r % rows]].data(), stairVolts.data() + r * stairLength, nullptr,
+                        r % rows ? steps * stepLength : 0});
     if (!renderJobs(jobs, ids, static_cast<int>(stairLength), threads, callTimers, cancel))
         return result.message = "the staircase did not render", result;
     // a run of Full's sense and control, its means over windows of `window` samples from `start`, each mean over a window's samples from `from`
