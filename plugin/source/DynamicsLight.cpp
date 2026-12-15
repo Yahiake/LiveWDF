@@ -1,5 +1,6 @@
 #include "DynamicsLight.h"
 
+#include "GainLite.h"
 #include "format/Json.h"
 
 #include <algorithm>
@@ -244,7 +245,7 @@ double DynamicsLight::rectify(double input) noexcept {
 }
 
 double DynamicsLight::follow(double rectified) noexcept {
-    level_ += (rectified > level_ ? attackMix_ : releaseMix_) * (rectified - level_);
+    level_ = lite::follow(level_, rectified, attackMix_, releaseMix_);
     double control = quiescent_;
     for (size_t j = 0; j < knots_.size(); ++j) {
         const double width = j + 1 < knots_.size() ? knots_[j + 1] - knots_[j] : 1.e300;
