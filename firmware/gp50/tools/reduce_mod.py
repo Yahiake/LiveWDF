@@ -279,13 +279,14 @@ def lite_play(work, lite, x, knobs):
 def lfo_and_chips(front):
     """the LFO and chip records after the player head and knobs (pack_mod.lfo_record, chip_record)"""
     o = 28 + 4 * M.KNOBS
-    knobs, (count, shape_knob, _) = struct.unpack_from('<3I', front, o), struct.unpack_from('<3I', front, o + 12)
+    knobs, (count, shape_knob, switch) = struct.unpack_from('<3I', front, o), struct.unpack_from('<3I', front, o + 12)
     floats = lambda n, at: np.frombuffer(front, '<f4', n, at).astype(float)
-    at, v = floats(3 * M.GRID, o + 24).reshape(3, M.GRID), floats(9 * M.GRID + 3, o + 24 + 12 * M.GRID)
+    at, v, w = (floats(3 * M.GRID, o + 24).reshape(3, M.GRID), *(floats(9 * M.GRID + 3, o + 24 + 12 * M.GRID + s * (36 * M.GRID + 12)) for s in (0, 1)))
     o += 24 + 12 * M.GRID + 8 * (9 * M.GRID + 3)
     lfo = dict(knobs=knobs[:count], at=at, mean=v[:18].reshape(3, 6), swing=v[18:36].reshape(3, 6), rate=v[36:54].reshape(3, 6),
                mean0=v[54], swing0=v[55], rate0=v[56], shape_knob=shape_knob, shape=floats(M.GRID * M.SHAPE, o).reshape(M.GRID, M.SHAPE),
-               phase=floats(1, o + 4 * M.GRID * M.SHAPE)[0])
+               phase=floats(1, o + 4 * M.GRID * M.SHAPE)[0], switch=switch,      # its second set from the switch knob's half up
+               second=dict(mean=w[:18].reshape(3, 6), swing=w[18:36].reshape(3, 6), rate=w[36:54].reshape(3, 6), mean0=w[54], swing0=w[55], rate0=w[56]))
     o += 4 * M.GRID * M.SHAPE + 8
     chips = []
     for c in range(M.HEAD.unpack(front[:28])[4]):
@@ -307,7 +308,7 @@ def lfo_rows(lfo, m, rows, units):
     dense = np.r_[np.linspace(0, 1, 513), [0.] * 200]
     for j, panel in enumerate(lfo['knobs']):
         offsets = np.stack([lfo['rate'][j] / np.log(2), units(lfo['mean'][j]), units(lfo['swing'][j])])
-        curve = offsets[np.argmax(np.ptp(offsets, 1) / [1., abs(rows[2][0]), abs(rows[2][0])])]
+        curve = offsets[0] if np.ptp(offsets[0]) > .1 else offsets[np.argmax(np.ptp(offsets, 1) / [1., abs(rows[2][0]), abs(rows[2][0])])]
         dense[513:] = defaults[panel]
         hats = np.array([np.interp(dense, np.linspace(0, 1, 33), e) for e in np.eye(33)]).T
         knobs[panel]['curve'] = list(np.linalg.lstsq(hats, np.interp(dense, lfo['at'][j], curve), rcond=None)[0])
@@ -318,40 +319,92 @@ def lfo_rows(lfo, m, rows, units):
                    else lfo['shape'][0][n] for n in range(M.SHAPE)]
 
 
+def lfo_cycle(lfo, knobs):
+    """the LFO's control volts over a cycle (SHAPE points) and its cycles a sample at panel knob positions (mod_lfo_step)"""
+    on = lfo['second'] if lfo['switch'] < len(lfo['knobs']) and knobs[lfo['knobs'][lfo['switch']]] >= .5 else lfo
+    get = lambda key: on[key + '0'] + sum(np.interp(knobs[p], lfo['at'][j], on[key][j]) for j, p in enumerate(lfo['knobs']))
+    s = lfo['shape_knob']
+    shape = lfo['shape'][0] if s >= len(lfo['knobs']) else np.array([np.interp(knobs[lfo['knobs'][s]], lfo['at'][s], c) for c in lfo['shape'].T])
+    return get('mean') + get('swing') * shape, float(np.exp(get('rate')))
+
+
+def lamped(cycle, cycles, attack, release, gamma):
+    """a control cycle through mod_lamp, its light (volts^gamma) lagging per 32 samples, once settled"""
+    if attack <= 0 and release <= 0:
+        return cycle
+    groups = int((M.FS + 2 / cycles) / 32)
+    phase = (np.arange(groups) * 32 + 1) * cycles % 1
+    light, out = 0., np.empty(groups)
+    for i, v in enumerate(np.maximum(np.interp(phase, np.arange(M.SHAPE) / M.SHAPE, cycle, period=1), 1e-9) ** gamma):
+        light = v + (attack if v > light else release) ** 32 * (light - v)
+        out[i] = max(light, 1e-20) ** (1 / gamma)
+    last = slice(groups - int(1 / cycles / 32) - 2, groups)
+    return np.interp(np.arange(M.SHAPE) / M.SHAPE, phase[last], out[last], period=1)
+
+
 def phaser_lite(m, blob, sections=2):
-    """a phaser (mod_phaser, color off, no loop) as the Lite [in, high-pass and out sections balanced to `sections` |
-    swept all-pass stages]: its stage tables at 32 points, their signal terms, the LFO in table points (row 3: the
-    swing's slope over the rate)"""
+    """a phaser (mod_phaser) as the Lite [in and out sections balanced to `sections` | high-pass and swept all-pass
+    stages]: its stage tables at 32 points and signal terms, the loop's gain per colour in knob_clip and the input's as
+    a knob level, the LFO's cycle through its lamp in table points, its centre and swing along the knobs (row 3: the
+    swing's slope over cycles a sample, the LFO's own low-pass and the lamp's lag); its thump is left out"""
     start = 16 + M.HEAD.size + 4 * M.KNOBS + M.LFO_SIZE + M.CHIPS * M.CHIP_SIZE
-    stages = struct.unpack_from('<I', blob, start)[0]
+    stages, tap, color, out_knob = struct.unpack_from('<4I', blob, start)
     points = PHASER_POINTS if stages & 0x100 else M.TABLE
     f = np.frombuffer(blob, '<f4', 6 + 11 + 3 * M.STAGES + M.CURVE + 16, start + 16).astype(float)
-    lo, hi, (z0, z1, z2) = f[0], f[1], (f[14], f[15], -f[16])
+    lo, hi, g, in_gain, dry, out_curve = f[0], f[1], f[6:8], f[8:10], f[12:14], f[29:29 + M.CURVE]
     nyq, sig_k, sig_q = f[17:21], f[21:25], f[25:29]
+    assert tap == stages & 0xFF == M.STAGES, (tap, stages)
     table = np.frombuffer(blob, '<f4', M.STAGES * points, len(blob) - 4 * M.STAGES * points).reshape(M.STAGES, points).astype(float)
     units = lambda volts: np.asarray(volts) * 31 / (hi - lo)
     lfo, _ = lfo_and_chips(blob[16:])
+    defaults, grid = [v / 255 for _, v in m['knobs']], np.linspace(0, 1, 33)
+    on = int(color < M.KNOBS and defaults[color] >= .5)
     rows = [[0., 0., 0.] + [0.] * len(m['knobs']) for _ in range(6)]
-    rows[1][0], rows[4][0] = float(units(lfo['mean0'] - lo)), f[12]
-    knobs, shape = lfo_rows(lfo, m, rows, units)
-    # the swing falls with the rate (the LFO's own low-pass): its move as a slope over cycles a sample, the rows 2 and 3
-    cycles = np.concatenate([np.exp(lfo['rate0'] + lfo['rate'][j]) for j in range(len(lfo['knobs']))])
-    swing = np.concatenate([units(lfo['swing0'] + lfo['swing'][j]) for j in range(len(lfo['knobs']))])
-    if len(cycles):
-        slope, rows[2][0] = np.polyfit(cycles, swing, 1)
-        rows[2][3:], rows[3][0] = [0.] * len(m['knobs']), slope
-    move = np.zeros(M.SHAPE)                                       # the cycle along its knob, on that knob's curve
-    if lfo['shape_knob'] < len(lfo['knobs']):
-        j, panel = lfo['shape_knob'], lfo['knobs'][lfo['shape_knob']]
-        c = np.interp(lfo['at'][j], np.linspace(0, 1, 33), knobs[panel]['curve']) - np.interp(knobs[panel]['default'], np.linspace(0, 1, 33), knobs[panel]['curve'])
-        move, rows[5][3 + panel] = (c @ (lfo['shape'] - np.array(shape))) / max(c @ c, 1e-30), 1.
-    cascade = [sos_of(f[29 + M.CURVE:35 + M.CURVE]), [z0, z0 * z2 + z1, 0., z2, 0.], sos_of(f[37 + M.CURVE:43 + M.CURVE])]
-    return dict(branches=1, kernel_size=1, num_layers=1, knobs=knobs, gain_scale=float(M.HEAD.unpack(blob[16:44])[6] * f[8]), layers=[dict(
-        layer_mode='sweep', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_shape=shape, lfo_phase=lfo['phase'],
-        lfo_move=list(move),
-        biquad_sections=[to_fitted(*q) for q in M.balanced(cascade, 2 * sections)],
-        stages=[dict(table=list(np.interp(np.linspace(0, points - 1, 32), np.arange(points), table[j])), p=.5 + .5 * nyq[j], r=.5 - .5 * nyq[j],
-                     k=sig_k[j] * 31, q=sig_q[j] * 31) for j in range(stages & 0xFF)])])
+    rows[4][0] = dry[on]
+    knobs, _ = lfo_rows(lfo, m, rows, units)
+    moved = lambda k, q: [q if i == k else d for i, d in enumerate(defaults)]
+    def played(knobs_at):
+        cycle, cycles = lfo_cycle(lfo, knobs_at)
+        p = units(lamped(cycle, cycles, *f[2:5]) - lo)
+        return p.mean(), np.ptp(p) / 2, (p - p.mean()) / max(np.ptp(p) / 2, 1e-9), cycles
+    centre, swing, shape, cycles = played(defaults)
+    rows[1][0] = centre
+    offset = lambda k, q: np.interp(q, grid, knobs[k]['curve']) - np.interp(defaults[k], grid, knobs[k]['curve'])
+    features, swings, weights, move = [[1., cycles] + [0.] * len(m['knobs'])], [swing], [10.], np.zeros(M.SHAPE)
+    for j, k in enumerate(lfo['knobs']):
+        at, rated = lfo['at'][j], np.ptp(lfo['rate'][j]) / np.log(2) > .1     # the swing over a rate knob: its slope over cycles
+        cases = [played(moved(k, q)) for q in at]
+        if not np.any(knobs[k]['curve']):                          # a knob that only reshapes the cycle: its swing's move
+            knobs[k]['curve'] = list(np.interp(grid, at, [e[1] / swing - 1 for e in cases]))
+        c = np.array([offset(k, q) for q in at])
+        rows[1][3 + k] = float(c @ np.array([e[0] - centre for e in cases]) / max(c @ c, 1e-30))
+        for q, e in zip(at, cases):
+            features.append([1., e[3]] + [offset(k, q) if i == k and not rated else 0. for i in range(len(m['knobs']))])
+            swings.append(e[1]), weights.append(1.)
+        if j == lfo['shape_knob']:                                 # the cycle along its knob, on that knob's curve
+            move, rows[5][3 + k] = (c @ (np.array([e[2] for e in cases]) - shape)) / max(c @ c, 1e-30), 1.
+    solved = np.linalg.lstsq(np.array(features) * np.array(weights)[:, None], np.array(swings) * weights, rcond=None)[0]
+    rows[2] = [solved[0], 0., 0.] + list(solved[2:])
+    rows[3][0] = solved[1]
+    if color < M.KNOBS:                                            # a switch: its colour from 1/2 up
+        knobs[color]['curve'] = list((grid >= .5).astype(float))
+        rows[4][3 + color] = dry[1] - dry[0]
+        knobs[color]['level_db'] = list(20 * np.log10(np.where(grid >= .5, in_gain[1], in_gain[0]) / in_gain[on]))
+    if out_knob < M.KNOBS:
+        out_at = lambda q: np.interp(q, np.linspace(0, 1, M.CURVE), out_curve)
+        knobs[out_knob]['level_db'] = list(20 * np.log10(np.maximum(out_curve, 1e-3) / out_at(defaults[out_knob])))
+    # the sections in a layer of their own: a knob_clip layer refits its sections from band values these lack
+    sections = dict(layer_mode='biquad', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], biquad_sections=[
+        to_fitted(*q) for q in M.balanced([sos_of(f[29 + M.CURVE:35 + M.CURVE]), sos_of(f[37 + M.CURVE:43 + M.CURVE])], 2 * sections)])
+    layer = dict(layer_mode='sweep', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_shape=list(shape),
+                 lfo_phase=lfo['phase'], lfo_move=list(move), high_pass=list(f[14:16]) + [-f[16]],
+                 stages=[dict(table=list(np.interp(np.linspace(0, points - 1, 32), np.arange(points), table[j])), p=.5 + .5 * nyq[j],
+                              r=.5 - .5 * nyq[j], k=sig_k[j] * 31, q=sig_q[j] * 31) for j in range(M.STAGES)])
+    by_color = (lambda v: [float(v[on])] * 33) if color >= M.KNOBS else (lambda v: list(np.where(grid >= .5, v[1], v[0])))
+    if np.abs(g).max() >= .01:                                     # the loop's gain as clipDrive - 1
+        layer['knob_clip'] = dict(knob=color if color < M.KNOBS else 0, curve=[list(np.log1p(by_color(g))), [0., 0.], [0., 0.]])
+    gain = M.HEAD.unpack(blob[16:44])[6] * in_gain[on] * (np.interp(defaults[out_knob], np.linspace(0, 1, M.CURVE), out_curve) if out_knob < M.KNOBS else 1.)
+    return dict(branches=1, kernel_size=1, num_layers=2, knobs=knobs, gain_scale=float(gain), layers=[sections, layer])
 
 
 def chorus_lite(m, blob, sections=2):

@@ -320,6 +320,7 @@ static void layer_reset(layer* l)
     if (l->part == PART_SWEEP) {
         l->sweep.phase = l->sweep.start, l->sweep.control = -1.f;
         memset(AT(l->kfirTaps, kernel_taps)[5] + 16, 0, 8 * sizeof(float));
+        AT(l->kfirTaps, kernel_taps)[5][27] = 0.f;
     }
     if (l->part == PART_TAP)
         l->tap.phase = l->tap.start, l->tap.delay = l->tap.sum = 0.f, l->tap.write = l->tap.edges = 0;
@@ -386,6 +387,20 @@ static float sweep_pass(float v, const float* d, const float* fb, const float* a
     return v;
 }
 
+/* the loop back from the stages' end (its gain g, solved without delay) and the high-pass h ahead of them */
+static float sweep_high(float v, float g, float loop, float gain, const float* d, const float* state, const float* h, float* high)
+{
+    if (g != 0.f) {
+        float held = *high;
+        for (int stage = 0; stage < 4; ++stage)
+            held = d[stage] * held + state[stage];
+        v += loop * (gain * v + held);
+    }
+    const float in = h[0] * v + *high;
+    *high = h[1] * v - h[2] * *high;
+    return in;
+}
+
 static void layer_sweep(layer* l, float* restrict samples, int frames)
 {
     sweep_state* w = &l->sweep;
@@ -399,8 +414,8 @@ static void layer_sweep(layer* l, float* restrict samples, int frames)
     w->phase += (float)frames * cycles;
     w->phase -= (float)(int)w->phase;
     w->control = to;
-    const float glide = (to - from) / (float)frames, dry = w->row[4];
-    float d[4], fb[4], a[4], state[4];
+    const float glide = (to - from) / (float)frames, dry = w->row[4], g = l->clipDrive - 1.f;
+    float d[4], fb[4], a[4], state[4], high_pass = k[27];
     memcpy(state, k + 16, sizeof state);
     for (int start = 0; start < frames; start += 8) {
         const float control = from + glide * (float)(start + 1);
@@ -411,12 +426,17 @@ static void layer_sweep(layer* l, float* restrict samples, int frames)
             const float t = table[low] + (table[low + 1] - table[low]) * (q - (float)low);
             d[stage] = k[stage] + k[4 + stage] * t, fb[stage] = k[4 + stage] * (1.f - t * t), a[stage] = t;
         }
+        const float gain = k[24] * d[0] * d[1] * d[2] * d[3], loop = g / (1.f - g * gain);
         const int end = start + 8 < frames ? start + 8 : frames;
-        for (int frame = start; frame < end - 1; ++frame)
-            samples[frame] = dry * samples[frame] + sweep_pass(samples[frame], d, fb, a, state, 0);
-        samples[end - 1] = dry * samples[end - 1] + sweep_pass(samples[end - 1], d, fb, a, state, k + 20);
+        for (int frame = start; frame < end - 1; ++frame) {
+            const float in = sweep_high(samples[frame], g, loop, gain, d, state, k + 24, &high_pass);
+            samples[frame] = dry * in + sweep_pass(in, d, fb, a, state, 0);
+        }
+        const float in = sweep_high(samples[end - 1], g, loop, gain, d, state, k + 24, &high_pass);
+        samples[end - 1] = dry * in + sweep_pass(in, d, fb, a, state, k + 20);
     }
     memcpy(k + 16, state, sizeof state);
+    k[27] = high_pass;
 }
 
 /* knob_clip moves the cell's level sense (clipDrive) and its output (clipLevel). */

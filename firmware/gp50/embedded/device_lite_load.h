@@ -316,6 +316,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 for (size_t term = 0; term < 4; ++term)
                     layer.kfirTaps[5][4 * term + stage] = number(one[std::array{"p", "r", "k", "q"}[term]], term == 0 ? 1.f : 0.f);
             }
+            for (size_t term = 0; term < 3; ++term)
+                layer.kfirTaps[5][24 + term] = number(value["high_pass"][term], term == 0 ? 1.f : 0.f);
             layer.controlMix[0][0] -= static_cast<float>(std::log2(rate));
             layer.part = Player::Layer::Part::sweep;
             layer.sweep.start = number(value["lfo_phase"], 0.f);
@@ -340,7 +342,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         }
         if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {
             layer.clipKnob = knobClip["knob"].asInt(-1);
-            if ((!layer.clip && !cell) || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3
+            if ((!layer.clip && !cell && !sweep) || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3
                 || !next.size(layer.clipCurves, 3))
                 return false;
             for (size_t curve = 0; curve < 3; ++curve)
