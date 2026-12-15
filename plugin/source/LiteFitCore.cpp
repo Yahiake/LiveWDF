@@ -227,7 +227,8 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
 void adam(Vec& x, int steps, double rate, const std::function<void(int, Vec&)>& gradientOf) {
     Vec m1(x.size(), 0.0), m2(x.size(), 0.0), g;
     for (int step = 0; step < steps; step++) {
-        const double at = rate * (.05 + .95 * .5 * (1 + std::cos(std::numbers::pi * step / steps)));
+        // a linear warm-up over the first 120 steps: from the L-BFGS point a full first step multiplied the loss up to twentyfold
+        const double at = rate * std::min(1.0, (step + 1) / 120.0) * (.05 + .95 * .5 * (1 + std::cos(std::numbers::pi * step / steps)));
         gradientOf(step, g);
         const double c1 = 1 - std::pow(.9, step + 1), c2 = std::sqrt(1 - std::pow(.999, step + 1));
         for (size_t i = 0; i < g.size(); i++) {
@@ -333,8 +334,34 @@ Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>&)>& 
     };
 }
 
-Setting setting(Kind kind) {
-    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : kind == Kind::delay ? Setting{0, 10, 0} : Setting{128, 60, 300, 256, 16384, 32};
+// The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps,
+// the clip table's segments and the pool's extra rows. Clean, crunch and power from gp50-fast-lite-2026-12-13 (clean-family,
+// crunch-corners, power-coverage).
+namespace {
+struct Shape {
+    std::string_view category;
+    std::vector<std::string> layers;
+    std::vector<int> sections;
+    int taps, table = 8;
+    bool corners = false;
+    int edges = 0;
+    bool highShelf = false;
+};
+const Shape shapes[] = {
+    {"clean", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
+    {"crunch", {"biquad", "clip", "kfir", "biquad"}, {3, 3}, 8, 12, true, 16},
+    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 12, true, 16},
+    {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4, 8, true, 16, true},
+    {"distortion", {"biquad", "clip", "kfir", "clip", "biquad"}, {3, 3}, 8, 8, true, 16, true},
+    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {4, 4}, 8, 12, true, 16, false},
+    {"power", {"biquad", "clip", "biquad"}, {5, 3}, 0, 8, true, 16, true},
+    {"eq", {"biquad", "biquad", "biquad"}, {}, 0},
+    {"whole", {"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, {3, 3, 3}, 8, 12, true, 16},
+};
+}  // namespace
+
+Setting setting(Kind kind, std::string_view category) {
+    Setting s = kind == Kind::dynamics ? Setting{48, 30, 0} : kind == Kind::modulation ? Setting{64, 60, 0} : kind == Kind::voice ? Setting{0, 20, 0} : kind == Kind::delay ? Setting{0, 10, 0} : Setting{128, 240, 1200, 256, 16384, 32};
     if (const char* direct = std::getenv("LIVEWDF_LITE_DIRECT"); direct && *direct) {
         int* list[] = {&s.pieces, &s.iterations, &s.adam, &s.pool, &s.length, &s.batch};
         size_t next = 0;
@@ -362,6 +389,11 @@ Setting setting(Kind kind) {
                 s.taps = std::atoi(item.c_str() + eq + 1);
             }
         }
+    }
+    if (const auto fixed = std::ranges::find(shapes, category, &Shape::category); fixed != std::end(shapes)) {
+        if (s.layers.empty())
+            s.layers = fixed->layers, s.sections = fixed->sections, s.taps = fixed->taps, s.table = fixed->table;
+        s.corners = fixed->corners, s.edges = fixed->edges, s.highShelf = fixed->highShelf;
     }
     return s;
 }

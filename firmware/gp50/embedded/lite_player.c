@@ -79,7 +79,7 @@ struct lite_player {
     float levelCurve[33];
     int levelPoints;
     float levelLowDb, levelSpanDb, levelPower, levelGain;
-    bool loaded, knobsMoved;
+    bool loaded, knobsMoved, envelopeInactive;
     uint32_t arenaBytes, arenaCapacity;
 };
 
@@ -344,8 +344,11 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
         const float spike = l->overshootBeta * maxf(0.f, 1.f + mix[3][3]), bias = rest + (l->biasEnv ? mix[4][3] : 0.f);
         const float hard = shape * maxf(.25f, 1.f + mix[2][3]), b = 1.f + hard * restAbs, restTerm = rest / b;
         const float m0 = mix[0][0], m1 = mix[0][1], m2 = mix[0][2], m3 = mix[0][3];
+        const bool driveMoves = m0 != 0.f || m1 != 0.f || m2 != 0.f;
         for (int frame = 0; frame < frames; ++frame) {
-            const float c = m3 + m0 * signals[0][frame] + m1 * signals[1][frame] + m2 * signals[2][frame];
+            float c = m3;
+            if (driveMoves)
+                c = c + m0 * signals[0][frame] + m1 * signals[1][frame] + m2 * signals[2][frame];
             const float driven = samples[frame] * drive * maxf(.25f, 1.f + c);
             const float spiked = driven + spike * (driven - last);
             last = driven;
@@ -426,7 +429,18 @@ lite_player* lite_player_load(void* memory, const void* blob, size_t bytes)
     if (size == 0)
         return NULL;
     memcpy(memory, (const unsigned char*)blob + sizeof(lite_player_blob_header), size);
-    return memory;
+    lite_player* player = memory;
+    player->envelopeInactive = true;
+    const layer* layers = AT(player->layers, layer);
+    for (int i = 0; i < player->layerCount; ++i) {
+        const layer* l = layers + i;
+        if (!l->clip)
+            continue;
+        player->envelopeInactive &= !l->sag && !l->memory && !l->edge && l->textureAmount <= 1e-3f;
+        for (int row = 0; row < CONTROLS; ++row)
+            player->envelopeInactive &= l->folded[row][0] == 0.f && l->folded[row][1] == 0.f && l->folded[row][2] == 0.f;
+    }
+    return player;
 }
 
 void lite_player_reset(lite_player* p)
@@ -494,7 +508,7 @@ void lite_player_process(lite_player* p, float* samples, int frames)
             svf_process(&p->bandLimit, 1, block, n, 1.f);
         static float input[CHUNK], signals[3][CHUNK];   /* off the control CPU's 4 KB stack, so not reentrant */
         memcpy(input, block, (size_t)n * sizeof *input);
-        {
+        if (!p->envelopeInactive) {
             float low = c->lowState, fast = c->fastState, slow = c->slowState;
             const float lowA = clampf(c->lowAlpha, 0.f, c->maxAlpha), fastA = clampf(c->fastAlpha, 0.f, c->maxAlpha);
             const float slowA = clampf(c->slowAlpha, 0.f, c->maxAlpha), lowInputGain = c->lowInputGain;

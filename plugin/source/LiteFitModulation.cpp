@@ -90,7 +90,8 @@ Array layers(const std::string& specs) {
     return out;
 }
 
-// The all-pass sweep: controlled elements whose control terminal an oscillator drives.
+// The all-pass sweep: controlled elements whose control terminal an oscillator drives. One element alone is a tremolo: a BbdLite
+// without chips, its gain a table over the control (LiteFitDelay.cpp measures and fits it).
 J allPass(const View& v) {
     const auto oscillating = v.oscillating();
     std::vector<std::string> elements;
@@ -102,7 +103,7 @@ J allPass(const View& v) {
     }
     std::ranges::sort(elements);
     elements.erase(std::unique(elements.begin(), elements.end()), elements.end());
-    if (elements.size() < 2)
+    if (elements.empty())
         return {};
     auto lfo = oscillatorSide(v, controls);
     const auto inCut = [&](const std::string& id) { return std::ranges::find(lfo, id) != lfo.end(); };
@@ -125,6 +126,18 @@ J allPass(const View& v) {
         std::erase(lfo, v.parts[m.parts.at("r")].id);
     }
     Object lfoField{{"parts", strings(lfo)}, {"output", output}}, control;
+    if (elements.size() == 1) {
+        const auto step = [](int in, int out, J first, const std::string& specs) {
+            Array chain{std::move(first)};
+            for (auto& l : layers(specs))
+                chain.push_back(std::move(l));
+            chain.push_back(Object{{"gain", numbers({1., 0.})}});
+            return Object{{"in", in}, {"out", out}, {"add", false}, {"layers", chain}};
+        };
+        return J(Object{{"kind", "bbd-lite"}, {"lfo", lfoField}, {"common_volts", 0.}, {"clock_gain", 1.}, {"chips", Array{}}, {"signals", 3}, {"output", 1},
+                        {"steps", Array{step(0, 2, Object{{"gain", numbers({1., 0.})}}, "hp5,id2000,clip"),
+                                        step(2, 1, Object{{"control_gain", numbers({1., 1.})}, {"lo", 0.}, {"hi", 1.}}, "lp7000,hp5")}}});
+    }
     if (!color.empty())
         lfoField["color"] = color;
     // a photocell's conductance lags its lamp: the player lags the control with the cell's own times
@@ -588,8 +601,14 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
 }  // namespace
 
 std::string deriveBbdLite(const wdf::LiveWDFDocument& document) {
-    return bucketBrigade(view(document));
+    const auto v = view(document);
+    if (auto chain = bucketBrigade(v); !chain.empty())
+        return chain;
+    const auto swept = allPass(v);
+    return swept["kind"].asString() == "bbd-lite" ? swept.serialize() : std::string();
 }
+
+bool tremolo(const wdf::LiveWDFDocument& document) { return allPass(view(document))["kind"].asString() == "bbd-lite"; }
 
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log) {

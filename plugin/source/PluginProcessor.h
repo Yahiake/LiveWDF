@@ -627,7 +627,7 @@ private:
     // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
     std::unique_ptr<SuperSimplePowerAmp> preampLeft_ = std::make_unique<SuperSimplePowerAmp>(),
                                          preampRight_ = std::make_unique<SuperSimplePowerAmp>();
-    bool preampLight_ = false, preampStandIn_ = false;
+    bool preampLight_ = false, preampStandIn_ = false, wholeLite_ = false;
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::string litePick_;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
@@ -908,6 +908,7 @@ private:
         BlockRoute route;
     };
     bool prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples, BlockSetup& setup);
+    struct ChunkRun;
     double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;

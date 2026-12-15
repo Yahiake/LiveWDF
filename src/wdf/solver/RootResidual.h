@@ -158,10 +158,8 @@ public:
                 break;
             }
             case DeviceKind::Jfet:
-                stampFet(comp.of<JfetDevice>()[dev.compIndex].model);
-                break;
             case DeviceKind::Mosfet:
-                stampFet(comp.of<MosfetDevice>()[dev.compIndex].model);
+                withFet(comp, dev.kind, dev.compIndex, stampFet);
                 break;
             case DeviceKind::Bjt: {
                 const double vce = vData[o];

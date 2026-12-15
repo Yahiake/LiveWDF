@@ -13,7 +13,7 @@ struct Value;
 
 namespace livewdf::litefit {
 
-enum class Section { device, preamp, power };
+enum class Section { device, preamp, power, whole };
 
 // A piece pool as tools/lite_pool/gen_pool.py draws it, rendered in process; members and starts are what the bench writes out.
 struct PoolRender {
@@ -30,10 +30,11 @@ struct ListPiece {
 // The best `count` training pieces of a kind, the first lines of its order (assets/training/lite-order-<kind>.txt: v3 pieces spread
 // over input level, in van der Corput order so every prefix is spread too); fit experiments: LIVEWDF_LITE_LIST=<file>.
 std::vector<ListPiece> bestPieces(Kind kind, int count);
-// callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; a list renders only its pieces
+// callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; a list renders only its pieces,
+// then the setting's corners and edges (LiteFit.h) on its first pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,
-                const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {});
+                const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {}, const Setting& extra = {}, bool targets = true);
 
 // One render of `samples` through a document (Full, Preview, settled) at a row of knob positions, one per id; an instrument plays midi.
 struct RenderJob {
@@ -50,17 +51,23 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
 wdf::LiveWDFDocument reload(const wdf::LiveWDFDocument& drawing);
 wdf::LiveWDFDocument probeAt(wdf::LiveWDFDocument doc, const std::pair<std::string, int>& pin);
 // the same at a "part:pin" name, as a Lite's JSON writes it
+std::pair<std::string, int> pinOf(const wdf::LiveWDFDocument& doc, const std::string& partPin);
 wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin);
 
 // prepareLite's dynamics devices (LiteFitDynamics.cpp)
 Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
+// and its gain element's law: a soft 1 kHz tone through the document heldAt each of `grid` volts from `from` across `width`, dB
+std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
+                            const std::atomic<bool>& cancel);
 
 // Shared modulation topology discovery and all-pass fitting (LiteFitModulation.cpp).
 std::string deriveBbdLite(const wdf::LiveWDFDocument& document);
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
+// an oscillator on one gain element: prepared as a bucket-brigade device is, without chips
+bool tremolo(const wdf::LiveWDFDocument& document);
 
 // a biquad from one pole pair's lowpass, bandpass and highpass weights, log2 pole Hz and log Q
 wdf::json::Value mixed(const double* p);

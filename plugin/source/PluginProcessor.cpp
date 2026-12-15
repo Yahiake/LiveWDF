@@ -550,11 +550,11 @@ void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool lit
 void LiveWDFPluginProcessor::storeLitePlaying() {
     costLite_.store(litePlaying(), std::memory_order_relaxed);
     const bool amp = liteSwitch_ == liteSwitches[1] && !voiceLoaded_;
-    playingLite_.store(!amp ? int(litePlaying()) : int(powerAmpProfileActive_) | (preampLight_ ? 2 : 0), std::memory_order_relaxed);
+    playingLite_.store(!amp ? int(litePlaying()) : int(powerAmpProfileActive_) | (preampLight_ || wholeLite_ ? 2 : 0), std::memory_order_relaxed);
 }
 
 bool LiveWDFPluginProcessor::litePlaying() const {
-    return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || dynamicsWhole_ || dynamicsControl_ >= 0
+    return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both)) || wholeLite_ || dynamicsWhole_ || dynamicsControl_ >= 0
         || (eqLight_ && eqDerived_) || ((lfoEngine_ || voiceLoaded_) && playsLite());
 }
 
@@ -1405,13 +1405,19 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
             : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
             : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(found->modelFile).loadFileAsString().toStdString();
     };
-    const auto lightJson = modelJson(lightSection);
+    auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4
                                : lightSection->type == "modulation" ? 5 : 1];
     attemptedPowerAmpProfile_ = liteRequested(liteSwitch_);
     attemptedPreampLite_ = preampLiteChoice();
+    // An amp with nothing in its loop plays its whole-amp Lite, where it has one, in place of its preamp and power Lites.
+    const auto whole = std::ranges::find(sections, "amp", &wdf::ProfileSection::type);
+    const bool wholeLite = whole != sections.end() && section == AmpSection::both && !attemptedLoopSplit_ && attemptedPowerAmpProfile_
+        && attemptedPreampLite_ && tremoloSection == sections.end() && doc.sectionSwitchedAsFitted(*whole) && !modelJson(&*whole).empty();
+    if (wholeLite)
+        lightSection = &*whole, lightJson = modelJson(lightSection);
     const bool fitted = lightSection != nullptr
         && (lightSection->fingerprint.empty() || lightSection->fingerprint == doc.sectionFingerprint(*lightSection));
     storeLiteFitted(doc);
@@ -1438,13 +1444,13 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group) {
         for (const auto& member : groups[static_cast<size_t>(group)].members) {
             const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
-            if (part == doc.components.end() || !part->properties.contains("powerAmp")
+            if (part == doc.components.end() || (!wholeLite && !part->properties.contains("powerAmp"))
                 || (lightSection != nullptr && TremoloLite::covers(lightSection->tremolo, *part) && (tremoloSection == sections.end() || newTremolo)))
                 continue;
             const auto position = part->values.find("pos");
             if (const int knob = newLight.knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
                 lightKnobs.emplace_back(knob, apvts_.getRawParameterValue("pot_" + juce::String(group)));
-            else if (position != part->values.end())
+            else if (position != part->values.end() && !wholeLite)
                 profileControlDefaults.emplace_back(group, static_cast<float>(position->second));
             break;
         }
@@ -1461,7 +1467,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     // A preamp Lite the player chose plays before the exact power amp, split at the cut as a loop splits it.
     const bool beforeExactPower = attemptedPreampLite_ == 2 && hasPowerAmp && section == AmpSection::both && !profileActive && slots_[chain::ampSlot];
     const bool preampChosen = device ? attemptedPowerAmpProfile_
-        : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive) || beforeExactPower);
+        : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive && !wholeLite) || beforeExactPower);
     // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late.
     const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive");
     // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
@@ -1894,7 +1900,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         profileLoaded_ = profileLoaded;
         powerAmpProfileControlDefaults_ = std::move(profileControlDefaults);
         liteSectionSwitches_ = attemptedPowerAmpProfile_ ? std::move(coveredSwitches) : std::vector<std::string>{};
-        if (lightSection != nullptr && lightSection->type == "power-amp" && attemptedPowerAmpProfile_)
+        if (lightSection != nullptr && (lightSection->type == "power-amp" || lightSection->type == "amp") && attemptedPowerAmpProfile_)
             liteSectionSwitches_ = lightSection->switches;
         if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
@@ -1902,6 +1908,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         preampLeft_.swap(preamp);
         preampRight_.swap(preampRight);
         preampLight_ = preampLight;
+        wholeLite_ = profileActive && lightSection != nullptr && lightSection->type == "amp";
         preampStandIn_ = preampLoaded && standIn && !preampLight;
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;

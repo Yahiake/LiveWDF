@@ -1,6 +1,7 @@
 #include "wdf/Engine.h"
 
 #include <chrono>
+#include <optional>
 
 namespace wdf {
 
@@ -60,10 +61,16 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     }
     // The route is timed against the generic Preview solve and checked against Fast: the generic Preview
     // solve alone sits near −87 dB of Fast on the MT-2.
-    Engine reference(circuit_, fs_), preview(circuit_, fs_), fast(circuit_, fs_);
-    if (reference.Z_ != Z_ || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
-    reference.prepareCircuitPlan();
-    reference.useRoutes(route::Mode::preview);
+    // a fixed screen takes no timing decision, so the generic solve only plays for the cutoff guards
+    std::optional<Engine> reference;
+    if (!fixedPlanScreen || !crossedCutoffs.empty())
+        reference.emplace(circuit_, fs_);
+    Engine preview(circuit_, fs_), fast(circuit_, fs_);
+    if ((reference && reference->Z_ != Z_) || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
+    if (reference) {
+        reference->prepareCircuitPlan();
+        reference->useRoutes(route::Mode::preview);
+    }
     fast.prepareCircuitPlan();
     fast.useRoutes(route::Mode::fast);
     preview.prepareCircuitPlan();
@@ -75,7 +82,7 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     constexpr int blocks = 24, frames = 32;
     std::array<double, blocks> ratios{};
     std::vector<double> signal(N_), difference(N_);
-    const auto initial = reference.node_;
+    const auto initial = reference ? reference->node_ : fast.node_;
     auto source = dcValues_;
     bool valid = true;
     std::array<std::vector<double>, 3> samples;
@@ -87,11 +94,13 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             const double a = b < 5 ? .008 : 1.2;
             input[i] = b > 18 ? 0.0 : a*(.6*std::sin(2300.*t) + .4*std::sin(38700.*t));
         }
-        double times[2];
+        double times[2]{};
         // Alternate the timed order without charging waveform comparison to a path.
         for (int pass = 0; pass < 2; ++pass) {
             const int mode = (b+pass)%2;
-            Engine& engine = mode ? preview : reference;
+            if (!mode && !reference)
+                continue;
+            Engine& engine = mode ? preview : *reference;
             const auto start = std::chrono::steady_clock::now();
             for (int i = 0; i < frames; ++i) {
                 source[inputSource] = dcValues_[inputSource] + input[i];

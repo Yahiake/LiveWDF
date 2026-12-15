@@ -169,6 +169,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 layer.biquads[static_cast<size_t>(section)].set(moved.b0, moved.b1, moved.b2, moved.a1, moved.a2);
                 auto& band = layer.bands[static_cast<size_t>(section)];
                 const auto type = source["type"].asString("");
+                if (type != "low_cut" && type != "low_shelf" && type != "peak")
+                    return false;
                 band.type = type == "low_cut" ? Band::Type::lowCut : type == "low_shelf" ? Band::Type::lowShelf : Band::Type::peak;
                 band.hz = static_cast<decltype(band.hz)>(source["freq_hz"].asDouble(1000.));
                 band.db = static_cast<decltype(band.db)>(source["gain_db"].asDouble(0.));

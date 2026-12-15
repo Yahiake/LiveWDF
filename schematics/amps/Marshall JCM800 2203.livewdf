@@ -16,6 +16,13 @@
       "model": {
         "file": "marshall-jcm800-2203-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "marshall-jcm800-2203-whole.json"
+      }
     }
   ],
   "components": [

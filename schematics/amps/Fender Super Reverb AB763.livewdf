@@ -23,6 +23,13 @@
           "INTENSITY"
         ]
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "fender-super-reverb-ab763-whole.json"
+      }
     }
   ],
   "components": [
