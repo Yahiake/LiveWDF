@@ -187,20 +187,24 @@ def dynamics_lite(m, blob, host, work, takes):
     else:
         law = words[0][129 if items[0][1] & 0x80 else 0:]          # past a tabled rectifier (table_detector)
         sense_knob, sense = int(law[184]), law[185:185 + M.CURVE]   # the sense knob and its curve, after the laws (mod_dynamics)
-        sense_at = lambda knobs: float(np.interp(knobs[sense_knob], np.linspace(0, 1, M.CURVE), sense)) if sense_knob < M.KNOBS else 1.
+        if sense_knob >= M.KNOBS and law[2] < M.KNOBS:              # else the gain law's knob (a threshold), the same multiplier
+            sense_knob, sense = int(law[2]), law[5 + 2 * 17:5 + 3 * 17]
+        sense_at = lambda knobs: float(np.interp(knobs[sense_knob], np.linspace(0, 1, len(sense)), sense)) if sense_knob < M.KNOBS else 1.
         moved = lambda k, q: [q if i == k else d for i, d in enumerate(defaults)]
-        def fit(cases, free, start, x0):
+        def fit(cases, free, start, x0, gain=None):                # at the base's gain, or none: the best (calibrated after)
             xs, ys = np.stack([c[0] for c in cases]), np.stack([c[2] for c in cases])
             senses = np.array([sense_at(c[1]) for c in cases])
             weights = np.stack([relative if x is steps else np.full(len(x), 1 / np.sqrt(np.mean(y ** 2))) for x, _, y in cases])
+            scale = lambda y: np.sum(y * ys * weights ** 2) / max(np.sum((y * weights) ** 2), 1e-30) if gain is None else gain
             def unpack(v):
                 p = list(start)
                 for i, u in zip(free, v):
                     p[i] = 1 / (1 + np.exp(-u)) if i < 2 else np.exp(min(u, 12.)) if i < 6 else np.tanh(u)
                 return p
-            f = least_squares(lambda v: ((cell_play(xs, unpack(v), senses, expand) - ys) * weights).ravel(), x0, diff_step=1e-3,
+            play = lambda v: cell_play(xs, unpack(v), senses, expand)
+            f = least_squares(lambda v: ((lambda y: (y * scale(y) - ys) * weights)(play(v))).ravel(), x0, diff_step=1e-3,
                               max_nfev=200 if len(free) > 2 else 40)
-            return unpack(f.x)
+            return unpack(f.x), scale(play(f.x))
         positions = sorted({0, .25, .5, defaults[sense_knob], 1} if sense_knob < M.KNOBS else {0})
         # a 1 kHz sine stepped from -80 to 0 dBFS, its error relative to each step's input: the static curve, a gate's closing
         n = len(takes[0]) // 17 // 8 * 8
@@ -208,14 +212,14 @@ def dynamics_lite(m, blob, host, work, takes):
         relative = 1 / np.resize(np.repeat(10 ** (np.arange(-80, 1, 5) / 20) / np.sqrt(2), n), len(takes[0]))
         cases = [(x, moved(sense_knob, q), M.play(host, alone, x, moved(sense_knob, q), work)) for q in positions for x in [*takes, steps]]
         cellular = range(5 if expand else 7)                       # a gate has no drive
-        base = fit(cases, cellular, [0.] * 7, [-9.8, -4., -5. if expand else -9., 3.7, 3., 1.6, -3.5][:len(cellular)])
+        base, base_gain = fit(cases, cellular, [0.] * 7, [-9.8, -4., -5. if expand else -9., 3.7, 3., 1.6, -3.5][:len(cellular)])
         rows, change = [*rates(base[:2]), *base[2:6]], float(base[6])
         lead = {}                                                  # knob: cell values at 0, 1/2, the default, 1
         for k in sorted({int(i) for i in law[:5] if i < M.KNOBS} - {sense_knob}):
             free = sorted({j for law_at, js in zip(law[:5], ([0], [1], [2, 3], [2, 3], [2])) if law_at == k for j in js} & set(cellular))
             x0 = [np.log(base[0] / (1 - base[0])) if j == 0 else np.log(base[1] / (1 - base[1])) if j == 1 else np.log(base[j]) for j in free]
             at = {q: fit([(takes[0][:2 * M.FS // 64 * 64], moved(k, q), M.play(host, alone, takes[0][:2 * M.FS // 64 * 64], moved(k, q), work))],
-                         free, base, x0) for q in (0, .5, 1)}
+                         free, base, x0, base_gain)[0] for q in (0, .5, 1)}
             at[defaults[k]] = base
             lead[k] = {q: [*rates(v[:2]), *v[2:]] for q, v in sorted(at.items())}
         knobs = [dict(name=n, default=d, curve=[0., 1.]) for (n, _), d in zip(m['knobs'], defaults)]
@@ -243,7 +247,7 @@ def dynamics_lite(m, blob, host, work, takes):
         return lite
     # the level along each knob against the dynamics layer alone: the sense knob's in its knob_clip, the rest as knob levels
     if sense_knob < M.KNOBS:
-        cell['knob_clip'] = dict(knob=sense_knob, curve=[list(np.log(np.maximum(np.interp(grid, np.linspace(0, 1, M.CURVE), sense), 1e-9))),
+        cell['knob_clip'] = dict(knob=sense_knob, curve=[list(np.log(np.maximum(np.interp(grid, np.linspace(0, 1, len(sense)), sense), 1e-9))),
                                                           [0., 0.], [0.] * 33])
     alone_lite, points = dict(lite, gain_scale=1., num_layers=1, layers=[cell]), np.linspace(0, 1, 9)
     level_take = np.where(np.arange(len(steps)) >= len(steps) // 2, steps, 0.) if expand else takes[0]   # a gate's open steps
