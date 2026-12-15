@@ -157,24 +157,26 @@ std::string bucketBrigade(const View& v) {
     for (const auto& m : chipRule)
         chips[static_cast<size_t>(m.parts.at("chip"))] = true;
     // in signal order: the next chip is the one the previous chip's output reaches first
-    std::vector<Match> chain, todo;
+    std::vector<Match> chain, todo, unreached;
     const auto fromIn = v.reach(v.in, chips);
     for (const auto& m : chipRule)
-        (fromIn[m.nets.at("in")] >= 0 ? todo : chain).push_back(m);
-    for (auto unreached = std::exchange(chain, {}); !todo.empty();) {
+        (fromIn[m.nets.at("in")] >= 0 ? todo : unreached).push_back(m);
+    while (!todo.empty()) {
         const auto from = chain.empty() ? fromIn : v.reach(chain.back().nets.at("out"), chips);
         const auto next = std::ranges::min_element(todo, {}, [&](const Match& m) { const int d = from[m.nets.at("in")]; return d < 0 ? 1 << 30 : d; });
         chain.push_back(*next);
         todo.erase(next);
-        if (todo.empty())
-            chain.insert(chain.end(), unreached.begin(), unreached.end());
     }
+    chain.insert(chain.end(), unreached.begin(), unreached.end());
     std::vector<int> clocks;
     for (const auto& m : chain)
         clocks.push_back(m.nets.at("clock"));
     std::ranges::sort(clocks);
     clocks.erase(std::unique(clocks.begin(), clocks.end()), clocks.end());
     const auto lfo = oscillatorSide(v, clocks);
+    const auto clock = v.pinOn(clocks.front(), indices(v, lfo));
+    if (clock.empty())
+        return {};
     const int firstIn = chain.front().nets.at("in"), lastOut = chain.back().nets.at("out"), n = static_cast<int>(chain.size()) - 1;
     std::vector<int> afterOrder;
     const auto afterChip = v.reach(lastOut, chips, -1, &afterOrder);
@@ -281,7 +283,7 @@ std::string bucketBrigade(const View& v) {
         }
     }
     std::ranges::sort(chipList, {}, [](const J& c) { return c["in"].asDouble(); });
-    return J(Object{{"kind", "bbd-lite"}, {"lfo", Object{{"parts", strings(lfo)}, {"output", v.pinOn(clocks[0], indices(v, lfo))}}},
+    return J(Object{{"kind", "bbd-lite"}, {"lfo", Object{{"parts", strings(lfo)}, {"output", clock}}},
                     {"common_volts", 0.}, {"clock_gain", 1.}, {"chips", chipList}, {"signals", scratch + 1}, {"output", signal("y")}, {"steps", steps}})
         .serialize();
 }
@@ -598,25 +600,23 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
 
 }  // namespace
 
+std::string deriveBbdLite(const wdf::LiveWDFDocument& document) {
+    const auto v = view(document);
+    if (auto chain = bucketBrigade(v); !chain.empty())
+        return chain;
+    const auto swept = allPass(v);
+    return swept["kind"].asString() == "bbd-lite" ? swept.serialize() : std::string();
+}
+
 bool tremolo(const wdf::LiveWDFDocument& document) { return allPass(view(document))["kind"].asString() == "bbd-lite"; }
 
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log) {
     Result result;
-    const auto v = view(document);
-    result.profileJson = bucketBrigade(v);
-    const auto swept = allPass(v);
-    if (result.profileJson.empty() && swept["kind"].asString() == "bbd-lite")
-        result.profileJson = swept.serialize();
-    if (!result.profileJson.empty()) {
-        if (log)
-            log("structure only: the numbers are starts, not fitted yet");
-        result.outcome = Result::Outcome::ok;
-        return result;
-    }
+    const auto swept = allPass(view(document));
     if (swept.objVal.empty()) {
         result.outcome = Result::Outcome::failed;
-        result.message = "no swept stages or bucket-brigade chain in the circuit";
+        result.message = "no swept stages in the circuit";
         return result;
     }
     return fitAllPass(document, swept, pool, threads, callTimers, cancel, report, log);

@@ -62,7 +62,8 @@ Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::Prof
 std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
                             const std::atomic<bool>& cancel);
 
-// prepareLite's modulation and delay devices (LiteFitModulation.cpp)
+// Shared modulation topology discovery and all-pass fitting (LiteFitModulation.cpp).
+std::string deriveBbdLite(const wdf::LiveWDFDocument& document);
 Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
 // an oscillator on one gain element: prepared as a bucket-brigade device is, without chips
