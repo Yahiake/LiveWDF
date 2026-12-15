@@ -327,11 +327,21 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             auto& line = reinterpret_cast<LiteSpan<float, 1 << 15>&>(layer.history);
             const int decimation = value["decimation"].asInt(1);
             const auto& shape = value["lfo_shape"];
-            if (decimation < 1 || shape.arrVal.size() != 32 || !next.size(layer.kfirTaps, 1)
+            const auto& compander = value["compander"].arrVal;
+            if (decimation < 1 || shape.arrVal.size() != 32 || !next.size(layer.kfirTaps, compander.empty() ? 1 : 2)
+                || (!compander.empty() && compander.size() != 2)
                 || !next.size(line, static_cast<size_t>(std::ceil(number(value["line_seconds"], 0.f) * rate / decimation) + 3) / 2))
                 return false;
             for (size_t point = 0; point < 32; ++point)
                 layer.kfirTaps[0][point] = number(shape[point], 0.f);
+            // per stage k, e0, gamma, the detector's seconds (a mix at the compressor's line rate or the expander's
+            // sample rate) and its gain on the line's 2^14 or the wet's 2^29
+            for (size_t stage = 0; stage < compander.size(); ++stage) {
+                for (size_t term = 0; term < 5; ++term)
+                    layer.kfirTaps[1][5 * stage + term] = number(compander[stage][term], 0.f);
+                layer.kfirTaps[1][5 * stage + 3] = static_cast<float>(-std::expm1(-(stage ? 1. : decimation) / (layer.kfirTaps[1][5 * stage + 3] * rate)));
+                layer.kfirTaps[1][5 * stage + 4] *= stage ? 0x1p-29f : 0x1p-14f;
+            }
             layer.controlMix[0][0] -= static_cast<float>(std::log2(rate));
             for (size_t row : {1, 2, 3, 5})
                 for (auto& entry : layer.controlMix[row])

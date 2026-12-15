@@ -90,6 +90,13 @@ inline float exp2Approx(float t) noexcept {
     return power * std::bit_cast<float>((whole + 127) << 23);
 }
 
+// log2 x for a normal x > 0: the exponent plus a degree-6 fit of log2 on [1, 2) (mod_player.h's mod_log2).
+inline float log2Approx(float x) noexcept {
+    const int bits = std::bit_cast<int>(x);
+    const float m = std::bit_cast<float>((bits & 0x7FFFFF) | 0x3F800000) - 1.f;
+    return static_cast<float>((bits >> 23) - 127) + m * (1.4425449f + m * (-.7181452f + m * (.4575485f + m * (-.2779042f + m * (.1217970f + m * -.0258411f)))));
+}
+
 // The sigmoid as 1/2 + tanh(x/2)/2 with JUCE's [7/6] Pade tanh (dsp::FastMathApproximations), clamped where it reaches 1:
 // within 4.8e-5 everywhere (|tanh| stays below 1 up to the clamp), one division and no exp.
 inline float sigmoidPade(float value) noexcept {
@@ -274,11 +281,15 @@ struct LitePlayer {
     // An interpolated delay tap (Clouds' FxEngine, Surge's chorus) on an int16 line of `decimation`-sample means, read
     // before it is written, so the delay stays at least a block. Per block the recorded LFO cycle sets the delay at the
     // block's start phase, glided to from the last one across the block. row: the LFO's log2 cycles a sample, the delay's
-    // centre and swing in samples, the feedback, dry and wet gains at the knobs (follow).
+    // centre and swing in samples, the feedback, dry and wet gains at the knobs (follow). A BBD's compander
+    // (mod_player.h's MOD_COMPANDER) is kfirTaps[1]: k, e0, gamma, the detector's mix and gain of the compressor, which
+    // runs on the line's samples and detects its own output, then the expander's, which runs on the line's output ahead
+    // of the sections and detects it; gain = k (level + e0)^gamma, the expander's taken every four samples.
     struct Tap {
         std::array<float, 6> row;
         float start, phase, delay, sum;
         uint32_t decimation, write, edges;
+        float squeeze, swell, swellGain;
     };
 
     struct Layer {
@@ -587,7 +598,7 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     if (part == Part::sweep)
         sweep.phase = sweep.start, sweep.control = -1.f, std::fill_n(kfirTaps[5].data() + 16, 8, 0.f), kfirTaps[5][27] = 0.f;
     if (part == Part::tap)
-        tap.phase = tap.start, tap.delay = tap.sum = 0.f, tap.write = tap.edges = 0;
+        tap.phase = tap.start, tap.delay = tap.sum = tap.squeeze = tap.swell = tap.swellGain = 0.f, tap.write = tap.edges = 0;
 }
 
 // The tap reads its line into samples for the layer's sections and keeps the input in dry; tapWrite then mixes the two
@@ -618,6 +629,17 @@ void LitePlayer<Real, limits>::Layer::tapRead(float* samples, float* dry, int fr
         position += step;
         position = position >= end ? position - end : position;
     }
+    if (kfirTaps.size() > 1) {
+        const float *c = kfirTaps[1].data() + 5, k = c[0], e0 = c[1], gamma = c[2], mix = c[3], detect = c[4];
+        float swell = tap.swell, gain = tap.swellGain;
+        for (int frame = 0; frame < frames; ++frame) {
+            swell += mix * (detect * std::fabs(samples[frame]) - swell);
+            if (!(frame & 3))
+                gain = k * lite::exp2Approx(gamma * lite::log2Approx(swell + e0));
+            samples[frame] *= gain;
+        }
+        tap.swell = swell, tap.swellGain = gain;
+    }
 }
 
 template <class Real, LiteLimits limits>
@@ -625,23 +647,28 @@ void LitePlayer<Real, limits>::Layer::tapWrite(float* samples, const float* dry,
     Tap t = tap;
     int16_t* line = reinterpret_cast<int16_t*>(history.data());
     const uint32_t size = 2 * static_cast<uint32_t>(history.size()) - 1;
-    const float put = 16384.f / static_cast<float>(t.decimation);
+    const float put = 16384.f / static_cast<float>(t.decimation), *c = kfirTaps.size() > 1 ? kfirTaps[1].data() : nullptr;
     for (int frame = 0; frame < frames; ++frame) {
         const float x = dry[frame], w = samples[frame];
         samples[frame] = t.row[4] * x + t.row[5] * w;
         t.sum += x + t.row[3] * w;
         if (++t.edges < t.decimation)
             continue;
+        float v = t.sum * put;
+        if (c) {
+            v *= c[0] * lite::exp2Approx(c[2] * lite::log2Approx(t.squeeze + c[1]));
+            t.squeeze += c[3] * (c[4] * std::fabs(v) - t.squeeze);
+        }
 #ifdef __ARM_FEATURE_SAT
-        line[t.write] = static_cast<int16_t>(__ssat(static_cast<int>(t.sum * put), 16));
+        line[t.write] = static_cast<int16_t>(__ssat(static_cast<int>(v), 16));
 #else
-        line[t.write] = static_cast<int16_t>(std::clamp(static_cast<int>(t.sum * put), -32768, 32767));
+        line[t.write] = static_cast<int16_t>(std::clamp(static_cast<int>(v), -32768, 32767));
 #endif
         t.write = t.write + 1 == size ? 0 : t.write + 1;
         t.sum = 0.f, t.edges = 0;
     }
     line[size] = line[0];
-    tap.sum = t.sum, tap.write = t.write, tap.edges = t.edges;
+    tap.sum = t.sum, tap.squeeze = t.squeeze, tap.write = t.write, tap.edges = t.edges;
 }
 
 template <class Real, LiteLimits limits>

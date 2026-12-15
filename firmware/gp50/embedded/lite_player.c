@@ -35,6 +35,7 @@ typedef struct {
     float row[6];
     float start, phase, delay, sum;
     uint32_t decimation, write, edges;
+    float squeeze, swell, swell_gain;
 } tap_state;
 
 /* device_lite_player.h's Sweep */
@@ -116,6 +117,17 @@ static float maxf(float a, float b) { return a < b ? b : a; }
 static float minf(float a, float b) { return b < a ? b : a; }
 static float smooth_abs(float v) { return sqrtf(v * v + 1.e-6f); }
 static float one_pole(float input, float alpha, float* state) { return *state = alpha * *state + (1.f - alpha) * input; }
+
+static float log2_approx(float x)
+{
+    int32_t bits;
+    float m;
+    memcpy(&bits, &x, sizeof bits);
+    const int32_t mantissa = (bits & 0x7FFFFF) | 0x3F800000;
+    memcpy(&m, &mantissa, sizeof m);
+    m -= 1.f;
+    return (float)((bits >> 23) - 127) + m * (1.4425449f + m * (-.7181452f + m * (.4575485f + m * (-.2779042f + m * (.1217970f + m * -.0258411f)))));
+}
 
 static float exp2_approx(float t)
 {
@@ -323,7 +335,7 @@ static void layer_reset(layer* l)
         AT(l->kfirTaps, kernel_taps)[5][27] = 0.f;
     }
     if (l->part == PART_TAP)
-        l->tap.phase = l->tap.start, l->tap.delay = l->tap.sum = 0.f, l->tap.write = l->tap.edges = 0;
+        l->tap.phase = l->tap.start, l->tap.delay = l->tap.sum = l->tap.squeeze = l->tap.swell = l->tap.swell_gain = 0.f, l->tap.write = l->tap.edges = 0;
 }
 
 /* device_lite_player.h's tapRead and tapWrite */
@@ -351,6 +363,17 @@ static void layer_tap_read(layer* l, float* restrict samples, float* restrict dr
         position += step;
         position = position >= end ? position - end : position;
     }
+    if (l->kfirTaps.count > 1) {
+        const float *c = AT(l->kfirTaps, kernel_taps)[1] + 5, k = c[0], e0 = c[1], gamma = c[2], mix = c[3], detect = c[4];
+        float swell = t->swell, gain = t->swell_gain;
+        for (int frame = 0; frame < frames; ++frame) {
+            swell += mix * (detect * fabsf(samples[frame]) - swell);
+            if (!(frame & 3))
+                gain = k * exp2_approx(gamma * log2_approx(swell + e0));
+            samples[frame] *= gain;
+        }
+        t->swell = swell, t->swell_gain = gain;
+    }
 }
 
 static void layer_tap_write(layer* l, float* restrict samples, const float* restrict dry, int frames)
@@ -358,20 +381,25 @@ static void layer_tap_write(layer* l, float* restrict samples, const float* rest
     tap_state t = l->tap;
     int16_t* line = AT(l->history, int16_t);
     const uint32_t size = 2u * l->history.count - 1u;
-    const float put = 16384.f / (float)t.decimation;
+    const float put = 16384.f / (float)t.decimation, *c = l->kfirTaps.count > 1 ? AT(l->kfirTaps, kernel_taps)[1] : 0;
     for (int frame = 0; frame < frames; ++frame) {
         const float x = dry[frame], w = samples[frame];
         samples[frame] = t.row[4] * x + t.row[5] * w;
         t.sum += x + t.row[3] * w;
         if (++t.edges < t.decimation)
             continue;
-        const int v = (int)(t.sum * put);
+        float u = t.sum * put;
+        if (c) {
+            u *= c[0] * exp2_approx(c[2] * log2_approx(t.squeeze + c[1]));
+            t.squeeze += c[3] * (c[4] * fabsf(u) - t.squeeze);
+        }
+        const int v = (int)u;
         line[t.write] = (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
         t.write = t.write + 1 == size ? 0 : t.write + 1;
         t.sum = 0.f, t.edges = 0;
     }
     line[size] = line[0];
-    l->tap.sum = t.sum, l->tap.write = t.write, l->tap.edges = t.edges;
+    l->tap.sum = t.sum, l->tap.squeeze = t.squeeze, l->tap.write = t.write, l->tap.edges = t.edges;
 }
 
 /* device_lite_player.h's playSweep, the signal terms kept from a group's last sample only (the Andes' cost) */

@@ -308,7 +308,7 @@ def lfo_rows(lfo, m, rows, units):
     dense = np.r_[np.linspace(0, 1, 513), [0.] * 200]
     for j, panel in enumerate(lfo['knobs']):
         offsets = np.stack([lfo['rate'][j] / np.log(2), units(lfo['mean'][j]), units(lfo['swing'][j])])
-        curve = offsets[0] if np.ptp(offsets[0]) > .1 else offsets[np.argmax(np.ptp(offsets, 1) / [1., abs(rows[2][0]), abs(rows[2][0])])]
+        curve = offsets[0] if np.ptp(offsets[0]) > .1 else offsets[np.argmax(np.ptp(offsets, 1) / np.maximum([1., abs(rows[2][0]), abs(rows[2][0])], 1e-9))]
         dense[513:] = defaults[panel]
         hats = np.array([np.interp(dense, np.linspace(0, 1, 33), e) for e in np.eye(33)]).T
         knobs[panel]['curve'] = list(np.linalg.lstsq(hats, np.interp(dense, lfo['at'][j], curve), rcond=None)[0])
@@ -407,33 +407,47 @@ def phaser_lite(m, blob, sections=2):
     return dict(branches=1, kernel_size=1, num_layers=2, knobs=knobs, gain_scale=float(gain), layers=[sections, layer])
 
 
+def linear_paths(m, blob):
+    """a one-chip step graph linearised at the default knobs into terms (source: 0 the input, 1 the chip's output;
+    sections, gain, DC, the knob it passes) of the output and of the chip's input, a compander at unit gain; also the
+    LFO, the chip, the knobs' curves and each compander's (aux, words, terms at its input)"""
+    defaults = [v / 255 for _, v in m['knobs']]
+    head, front, steps = parse(blob)
+    lfo, (chip,) = lfo_and_chips(front)
+    sig = {0: [(0, [], 1., 0., None)], chip['cout']: [(1, [], 1., 0., None)]}
+    for n, (step, items) in enumerate(steps + steps):              # twice: a signal read before it is written is last block's
+        curves, companders = ({}, []) if n % len(steps) == 0 else (curves, companders)
+        if step[2] < M.CHIPS:
+            feed = sig[chip['cin']]
+            continue
+        terms = sig.get(step[0], [])
+        for item in items:
+            kind, w = struct.unpack_from('<I', item)[0], np.frombuffer(item[4:], '<f4').astype(float)
+            curves.update({(kind >> 8) & 0xFF: w} if kind & 0xFF == M.KNOB else {})
+            companders += [((kind >> 8) & 0xFF, w, terms)] if kind & 0xFF == M.COMPANDER else []
+            if kind & 0xFF == M.BIQUAD:
+                q = sos_of(w[:6])
+                terms = [(src, sec + [q], g, dc * sum(q[:3]) / (1 + sum(q[3:])), knob) for src, sec, g, dc, knob in terms]
+                continue
+            clip = lambda u: w[2] * (u / (1 + np.sqrt(u * u + 1e-6)) - w[3])
+            for src, sec, g, dc, _ in terms[:1] if kind & 0xFF == M.CLIP else []:
+                slope = (clip(w[0] * dc + w[1] + 1e-4) - clip(w[0] * dc + w[1] - 1e-4)) / 2e-4 * w[0]
+            slope, at = {M.CLIP: lambda: (slope, lambda dc: clip(w[0] * dc + w[1])), M.GAIN: lambda: (w[0], lambda dc: w[0] * dc + w[1]),
+                         M.KNOB: lambda: (np.interp(defaults[(kind >> 8) & 0xFF], np.linspace(0, 1, M.CURVE), w), None),
+                         M.COMPANDER: lambda: (1., lambda dc: dc)}[kind & 0xFF]()
+            terms = [(src, sec, g * slope, at(dc) if at else dc * slope, (kind >> 8) & 0xFF if kind & 0xFF == M.KNOB else knob)
+                     for src, sec, g, dc, knob in terms]
+        sig[step[1]] = (sig.get(step[1], []) if step[3] & 1 else []) + terms
+    return head, front, lfo, chip, sig[M.HEAD.unpack(front[:28])[2]], feed, curves, companders
+
+
 def chorus_lite(m, blob, sections=2):
     """a one-chip chorus as the Lite [delay tap with the chip's LFO | `sections` wet sections]: the step graph linearised at
     the default knobs into dry and wet paths (source, sections, gain, DC), the wet cascade balanced-truncated, the LFO's
     rate, centre and swing per knob as knob curves exact at the defaults"""
     defaults = [v / 255 for _, v in m['knobs']]
-    head, front, steps = parse(blob)
-    lfo, (chip,) = lfo_and_chips(front)
-    sig, feed = {0: [(0, [], 1., 0.)], chip['cout']: [(1, [], 1., 0.)]}, None
-    for step, items in steps:
-        if step[2] < M.CHIPS:
-            feed = sig[chip['cin']]
-            continue
-        terms = sig[step[0]]
-        for item in items:
-            kind, w = struct.unpack_from('<I', item)[0], np.frombuffer(item[4:], '<f4').astype(float)
-            if kind & 0xFF == M.BIQUAD:
-                q = sos_of(w[:6])
-                terms = [(src, sec + [q], g, dc * sum(q[:3]) / (1 + sum(q[3:]))) for src, sec, g, dc in terms]
-                continue
-            clip = lambda u: w[2] * (u / (1 + np.sqrt(u * u + 1e-6)) - w[3])
-            for src, sec, g, dc in terms[:1] if kind & 0xFF == M.CLIP else []:
-                slope = (clip(w[0] * dc + w[1] + 1e-4) - clip(w[0] * dc + w[1] - 1e-4)) / 2e-4 * w[0]
-            slope, at = {M.CLIP: lambda: (slope, lambda dc: clip(w[0] * dc + w[1])), M.GAIN: lambda: (w[0], lambda dc: w[0] * dc + w[1]),
-                         M.KNOB: lambda: (np.interp(defaults[(kind >> 8) & 0xFF], np.linspace(0, 1, M.CURVE), w), None)}[kind & 0xFF]()
-            terms = [(src, sec, g * slope, at(dc) if at else dc * slope) for src, sec, g, dc in terms]
-        sig[step[1]] = (sig.get(step[1], []) if step[3] & 1 else []) + terms
-    (dry,), (wet,) = ([t for t in sig[M.HEAD.unpack(front[:28])[2]] if t[0] == src] for src in (0, 1))
+    head, front, lfo, chip, out, feed = linear_paths(m, blob)[:6]
+    (dry,), (wet,) = ([t for t in out if t[0] == src] for src in (0, 1))
     k = int((sum(t[3] for t in feed) - chip['lo']) * chip['step'])
     period = chip['period'] + chip['slope'] * lfo['mean0']
     retained = 2 ** (-0.1660964 * chip['loss'] * np.sqrt(1e3 * period / M.FS))
@@ -447,6 +461,42 @@ def chorus_lite(m, blob, sections=2):
         layer_mode='tap', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_shape=shape, lfo_phase=lfo['phase'],
         biquad_sections=[to_fitted(*q) for q in (M.balanced(cascade, 2 * sections) if len(cascade) > sections else cascade)],
         line_seconds=rows[1][0] + 3 * abs(rows[2][0]) + 128 / M.FS, decimation=1, line_scale=16000.)])
+
+
+def bbd_lite(m, blob, sections=3):
+    """a one-chip analog delay as the Lite [delay tap | the loop's sections balanced to `sections`, its compander]: the
+    line's Nyquist rate 1.75 times the first repeat's -3 dB bandwidth, the graph linearised at the default knobs, the
+    repeats through the loop's sections once a pass and the first repeat's other filtering as a gain (within a dB or
+    two for the DM-2), the compressor run on the line's samples and the expander on its output ahead of the sections
+    (k, e0, gamma, the detector's time constant and gain), each at the level its detector sees in the device"""
+    defaults = [v / 255 for _, v in m['knobs']]
+    head, front, lfo, chip, out, feed, curves, companders = linear_paths(m, blob)
+    (dry,), (wet,), (into,), (loop,) = ([t for t in terms if t[0] == src] for terms, src in ((out, 0), (out, 1), (feed, 0), (feed, 1)))
+    k = int((into[3] - chip['lo']) * chip['step'])
+    period = chip['period'] + chip['slope'] * lfo['mean0']
+    gain = 2 ** (-0.1660964 * chip['loss'] * np.sqrt(1e3 * period / M.FS)) * (chip['nl'][k + 1] - chip['nl'][k]) * chip['step'] * chip['unit']
+    at = lambda sec, g=1.: g * M.response(sec, np.array([2e3 * np.pi / M.FS]))[0] if sec else complex(g)
+    looped = M.balanced(loop[1], 2 * sections) if len(loop[1]) > sections else loop[1]
+    band = np.geomspace(100, M.FS / 2, 400)
+    first = 20 * np.log10(np.abs(M.response(into[1] + wet[1], 2 * np.pi * band / M.FS)))
+    decimation = int(M.FS / (3.5 * band[np.argmax(first)::][np.argmax(first[np.argmax(first):] < first.max() - 3)]))
+    rows = [[b, 0., 0.] + [0.] * len(defaults) for b in (0., (chip['cells'] * period + 1) / M.FS, 0., gain * loop[2],
+                                                          M.HEAD.unpack(front[:28])[6] * at(dry[1], dry[2]).real,
+                                                          M.HEAD.unpack(front[:28])[6] * gain * (at(into[1] + wet[1], into[2] * wet[2]) / at(looped)).real)]
+    knobs, shape = lfo_rows(lfo, m, rows, lambda volts: chip['cells'] * chip['slope'] * np.asarray(volts) / M.FS)
+    for row, term in ((3, loop), (5, wet)):                     # the feedback's and the wet's knob
+        knobs[term[4]]['curve'] = list(rows[row][0] * curves[term[4]] / np.interp(defaults[term[4]], np.linspace(0, 1, M.CURVE), curves[term[4]]))
+        rows[row][3 + term[4]] = 1.
+    longest = max(rows[1][0] + rows[1][3 + j] * (np.array(knobs[j]['curve']) - np.interp(defaults[j], np.linspace(0, 1, len(knobs[j]['curve'])), knobs[j]['curve'])).max()
+                  for j in lfo['knobs'])
+    compander = []
+    for aux, w, terms in sorted(companders, key=lambda c: -c[0]):   # the compressor, on its own output, then the expander
+        seen = abs(at(*terms[0][1:3])) if aux & 1 else abs(at(terms[0][1], terms[0][2] * gain) * at(into[1], into[2]))
+        compander.append([float(w[8]), float(w[9]), float(w[10]), float(-1 / (M.FS * np.log1p(-w[7]))), float(w[6] * seen)])
+    return dict(branches=1, kernel_size=1, num_layers=1, knobs=knobs, layers=[dict(
+        layer_mode='tap', branch_gain=[1.], branch_bias=[0.], fir_taps=[[1.]], control_mix=rows, lfo_shape=shape, lfo_phase=lfo['phase'],
+        biquad_sections=[to_fitted(*q) for q in looped], line_seconds=longest + 128 / M.FS, decimation=decimation, line_scale=16000.,
+        compander=compander)])
 
 
 def delay_lite(decimation=5):
@@ -498,9 +548,11 @@ def main():
             for m in manifest['models']:
                 blob = (a.src / m['file']).read_bytes()
                 lite = (dynamics_lite(m, blob, host, work, takes) if m['kind'] in ('Comp', 'Gate') else
-                        phaser_lite(m, blob) if struct.unpack_from('<I', blob, 16)[0] == 1 else chorus_lite(m, blob))
+                        phaser_lite(m, blob) if struct.unpack_from('<I', blob, 16)[0] == 1 else
+                        bbd_lite(m, blob) if m['kind'] == 'Delay' else chorus_lite(m, blob))
                 (a.out / 'json' / f'{m["source"]}.json').write_text(json.dumps(lite))
-            models = [dict(name=m['source'], picker_name=m['name'], type='dynamics' if m['kind'] in ('Comp', 'Gate') else 'modulation',
+            models = [dict(name=m['source'], picker_name=m['name'], type='dynamics' if m['kind'] in ('Comp', 'Gate') else
+                           'delay' if m['kind'] == 'Delay' else 'modulation',
                            doc=m.get('doc', '')) for m in manifest['models']]
             if a.delay:
                 (a.out / 'json' / 'delay.json').write_text(json.dumps(delay_lite()))
