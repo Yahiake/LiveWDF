@@ -8,16 +8,31 @@
 #include "wdf/EngineCompile.h"
 
 #include <optional>
+#include <span>
 
 namespace wdf {
+
+struct ExactSection;
 
 class EngineStep : public EngineCompile {
 public:
     bool hasCompiledOptical() const noexcept { return sharedLamps_; }
-    void useCompiledOptical(bool enabled) noexcept { compiledOptical_ = enabled && sharedLamps_; }
+    /// Play `routes` (the plugin passes `route::forMode(mode)`) under `route::policy(mode)`.
+    void useRoutes(route::Mode mode, unsigned routes) {
+        const unsigned changed = routes ^ routes_;
+        mode_ = mode;
+        policy_ = route::policy(mode);
+        routes_ = routes;
+        if (changed & route::junction) loadedJunction_.seed = true;
+        if (changed & route::closed) refreshRootGroups();
+    }
+    void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    route::Mode mode() const noexcept { return mode_; }
+    unsigned routes() const noexcept { return routes_; }
 
     /// Seed the reactive states so sample 1 reproduces the DC operating point.
     void reset() {
+        prepareHeldRails();
         resetPreviewState();
         std::vector<double> node, rootV;
         const bool haveDc =
@@ -26,7 +41,7 @@ public:
         if (haveDc && (!photoresistors_.empty() || !vcas_.empty() || !otas_.empty())) {
             // Seed the controllers from their DC operating point, then settle
             // the signal path at those initial control settings.
-            for (const auto& photo : photoresistors_)
+            for (auto& photo : photoresistors_)
                 ctrlResValues_[photo.index] = 1.0 / photoTargetConductance(
                     photo, node, dcValues_.data(), dcValues_.size());
             updateVcas(node, dcValues_.data(), dcValues_.size());
@@ -47,16 +62,6 @@ public:
             } else {
                 node.assign(static_cast<size_t>(N_), 0.0);
                 rootV.assign(static_cast<size_t>(K_), 0.0);
-            }
-        } else if (bucketBrigades_.empty() && rmsDetectors_.empty()) {
-            std::vector<double> biasNode;
-            if (solveNetworkBias(biasNode)) {
-                for (int n = 0; n < N_; ++n) {
-                    if (std::abs(node[static_cast<size_t>(n)]) < 1e-9 &&
-                        std::abs(biasNode[static_cast<size_t>(n)]) > 1e-3) {
-                        node[static_cast<size_t>(n)] = biasNode[static_cast<size_t>(n)];
-                    }
-                }
             }
         }
         for (std::size_t i = 0; i < bucketBrigades_.size(); ++i) {
@@ -152,33 +157,69 @@ public:
                 indState_[static_cast<size_t>(grp.indIndices[r])] = a;
             }
         }
+        resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
+        if (!haveDc) {
+            // An oscillator has no stable DC point. Run it silently for two
+            // seconds so its coupling capacitors start where the running circuit has them.
+            // Stop before a stalled settle re-anchors: without a DC point that re-anchor is this reset again.
+            const std::vector<double> sources = dcValues_;
+            for (long n = static_cast<long>(2.0 / T_); n > 0 && consecutiveStateRejects_ < 8; --n)
+                step(sources);
+        }
     }
 
     static constexpr int kDefaultMaxIterations = 60;
     static constexpr double kDefaultTolerance = 1e-9;
     static constexpr double kFastLiveTolerance = 1e-7;
+    // Preview stops Newton at 20 µV: less work on hard picks, and the difference from a strict stop is silent by ear.
+    static constexpr double kPreviewTolerance = 2e-5;
+    // A plan tangent left from another operating point lets every sample stop just inside the tolerance, so a closed gate keeps leaking.
+    static constexpr int kPlanTangentPeriod = 64;
 
     /// Prepare the nonlinear root preview at the current operating point off the audio thread.
     bool prepareLoadedJunctionPreview(size_t inputSource = size_t(-1), bool screenBenefit = true);
-    void useLoadedJunctionPreview(bool enabled) noexcept {
-        if (loadedJunctionEnabled_ != enabled) loadedJunction_.seed = true;
-        loadedJunctionEnabled_ = enabled;
-    }
+    const char* declineReason_ = "";
+    bool decline(const char* reason) noexcept { declineReason_ = reason; return false; }
     long long affineNodePreviewHits() const noexcept { return affineNodeHits_; }
     bool hasLoadedJunctionPreview() const noexcept;
     long long loadedJunctionAttempts() const noexcept { return loadedJunctionAttempts_; }
     long long loadedJunctionHits() const noexcept { return loadedJunctionHits_; }
 
     void prepareCircuitPlan();
-    void useCircuitPlan(bool enabled) noexcept { circuitPlanEnabled_ = enabled; }
-    void useTriodePreview(bool enabled) noexcept { triodePreviewEnabled_ = enabled; }
+    /// The plain Ebers-Moll law scaled at the bias point, played in Fast and Preview; Accurate keeps the full cards.
+    void preparePlainBjts();
+    void prepareSlowLag();
+    void prepareLampReplay(bool quick = false);
+    void stepLampReplay();
+    void foldLamp();
+    void copyStateFrom(const EngineStep& other) {
+        capState_ = other.capState_;
+        indState_ = other.indState_;
+        vv_ = other.vv_;
+        ii_ = other.ii_;
+        vvPrev_ = other.vvPrev_;
+        vvPrev2_ = other.vvPrev2_;
+        triodeDomainPin_ = other.triodeDomainPin_;
+        gridLag_ = other.gridLag_;
+        ctrlResValues_ = other.ctrlResValues_;
+        opAmpVp_ = other.opAmpVp_;
+        for (size_t p = 0; p < photoresistors_.size(); ++p) {
+            photoresistors_[p].illumination = other.photoresistors_[p].illumination;
+            photoresistors_[p].lit = other.photoresistors_[p].lit;
+        }
+        for (size_t h = 0; h < heldRails_.size(); ++h) {
+            heldRails_[h].volts = other.heldRails_[h].volts;
+            heldRails_[h].current = other.heldRails_[h].current;
+            heldRails_[h].total = other.heldRails_[h].total;
+        }
+    }
+    bool slowLagActive() const noexcept {
+        return plays(route::lag) && lagCount_ > 1 && lagRevision_ == linearRebuilds() && blockCount_ > 1;
+    }
     long long triodePreviewHits() const noexcept { return triodePreviewHits_; }
     bool circuitPlanPrepared() const noexcept { return circuitPlanRevision_ == linearRebuilds(); }
-    bool hasLinearDrivePlan() const noexcept {
-        return circuitPlanRevision_ == linearRebuilds() && !driveCoefficients_.empty();
-    }
     bool hasPackedDrivePlan() const noexcept {
         return packedDrive_.revision == linearRebuilds();
     }
@@ -205,6 +246,60 @@ public:
                                     double tol = kDefaultTolerance);
 
 protected:
+    // A held capacitor's current is what the elements at its `a` node and the other held capacitors there carry into
+    // that node; the explicit step is stable because T/RC stays far below one on supply filter chains.
+    struct HeldRail {
+        size_t source;
+        double farads, volts, current = 0.0, total = 0.0;
+        std::vector<std::pair<int, double>> ports = {}, rails = {};  // index, +1 where it carries current into the node
+    };
+    std::vector<HeldRail> heldRails_;
+    std::vector<double> heldSources_;
+
+    void prepareHeldRails() {
+        heldRails_.clear();
+        for (size_t s = 0; s < circuit_.src.size(); ++s)
+            if (circuit_.src[s].heldFarads > 0.0)
+                heldRails_.push_back({s, circuit_.src[s].heldFarads, circuit_.src[s].dc});
+        const int nRes = static_cast<int>(circuit_.res.size()), nCap = static_cast<int>(circuit_.cap.size());
+        for (auto& h : heldRails_) {
+            const auto& node = circuit_.src[h.source].a;
+            const auto attach = [&](auto& list, int index, const std::string& a, const std::string& b) {
+                if (a != b && (a == node || b == node)) list.emplace_back(index, b == node ? 1.0 : -1.0);
+            };
+            for (int k = 0; k < nRes; ++k) attach(h.ports, k, circuit_.res[size_t(k)].a, circuit_.res[size_t(k)].b);
+            for (int k = 0; k < nCap; ++k) attach(h.ports, nRes + k, circuit_.cap[size_t(k)].a, circuit_.cap[size_t(k)].b);
+            for (int k = 0; k < static_cast<int>(circuit_.ind.size()); ++k)
+                if (std::ranges::none_of(net_.coupledGroups, [&](const auto& g) { return std::ranges::count(g.indIndices, k); }))
+                    attach(h.ports, nRes + nCap + k, circuit_.ind[size_t(k)].a, circuit_.ind[size_t(k)].b);
+            for (size_t t = 0; t < heldRails_.size(); ++t)
+                if (&heldRails_[t] != &h)
+                    attach(h.rails, int(t), circuit_.src[heldRails_[t].source].a, circuit_.src[heldRails_[t].source].b);
+        }
+    }
+
+    void stepHeldRails() noexcept {
+        for (auto& h : heldRails_) {
+            h.current = 0.0;
+            for (const auto& [j, sign] : h.ports) {
+                const auto u = static_cast<size_t>(j);
+                double v = (net_.epA[u] >= 0 ? node_[size_t(net_.epA[u])] : 0.0) -
+                           (net_.epB[u] >= 0 ? node_[size_t(net_.epB[u])] : 0.0) + eoff_[u];
+                if (net_.capOf[u] >= 0) v -= capState_[size_t(net_.capOf[u])];
+                if (net_.indOf[u] >= 0) v += indState_[size_t(net_.indOf[u])];
+                h.current += sign * net_.eG[u] * v;
+            }
+            h.total = h.current;
+        }
+        // Stacked capacitors pass their current on; one pass per capacitor in the deepest stack.
+        for (size_t pass = 1; pass < heldRails_.size(); ++pass)
+            for (auto& h : heldRails_) {
+                h.total = h.current;
+                for (const auto& [t, sign] : h.rails) h.total += sign * heldRails_[size_t(t)].total;
+            }
+        for (auto& h : heldRails_) h.volts += T_ * h.total / h.farads;
+    }
+
     void resetPreviewState() {
         resetAffineMotion();
         loadedJunction_.seed = true;
@@ -217,16 +312,8 @@ protected:
     }
 
     void resetSolverHistory() {
-        // A reset starts a new solve history: the runtime gate's evidence from
-        // the old history would describe a different operating point.
-        runtimeGateCooldown_ = runtimeBlockEnabled_ ? 1 : 0;
         blockFallbackCooldown_ = 0;
         triodePreviewCooldown_ = 0;
-        jointLastIters_ = 0;
-        jointLastTrials_ = 0;
-        runtimeBlockUsed_ = false;
-        runtimeBlockCount_ = 0;
-        runtimePartition_ = nullptr;
     }
 
     // For a fixed netlist and sample rate these DC states depend only on
@@ -265,8 +352,10 @@ protected:
     }
 
     void recoverOperatingPoint() {
-        if (!loadedJunctionEnabled_ || !hasRecoveryState()) {
+        if (!policy_.storedRecovery || !hasRecoveryState()) {
+            ownDcStartOnly_ = true;
             reset();
+            ownDcStartOnly_ = false;
             return;
         }
         resetPreviewState();
@@ -313,7 +402,52 @@ protected:
     AffineNodePlan affineNodes_;
     long long affineNodeHits_ = 0;
     bool tryTriodePreview() noexcept;
-    bool triodePreviewEnabled_ = false;
+    bool seedOtherRails() noexcept;
+
+    // An instrument's comparators, each a latch outside Newton: held at its rail within a mode, its flip located
+    // inside the sample, and the sample split there; between flip and rail it follows its own law (EngineStep.cpp).
+    struct SwitchLatch {
+        size_t amp, port;
+        int dir, dirFrom;
+        bool moving, movingFrom;
+        double g;
+    };
+    std::vector<SwitchLatch> latches_;
+    std::vector<int> capPorts_;
+    std::vector<double> capVolts_, capFrom_, capPrior_, spanVolts_, spanAmps_, spanVp_, spanVv_, spanIi_, vpFrom_;
+    double spanTau_ = 0.0, transferTau_ = 0.0;
+    bool split_ = false;
+    void detectSwitchLatches();
+    void resetSwitchLatches() noexcept;
+    // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).
+    friend struct ExactSection;
+    // Owns the section and copies it with the engine.
+    struct ExactSectionPtr {
+        ExactSection* section = nullptr;
+        ExactSectionPtr() = default;
+        ExactSectionPtr(const ExactSectionPtr& other);
+        ExactSectionPtr& operator=(const ExactSectionPtr& other);
+        ~ExactSectionPtr();
+        ExactSection* operator->() const noexcept { return section; }
+        explicit operator bool() const noexcept { return section != nullptr; }
+    };
+    ExactSectionPtr exact_;
+    void detectExactSection();
+    void resetExactSection() noexcept;
+    bool stepExactSection();
+    bool atRail(const SwitchLatch& latch, double vp) const noexcept;
+    double latchDrive(const SwitchLatch& latch) const noexcept {
+        return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
+    }
+    void setStepLength(double tau);
+    bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
+    void commitSpan();
+    void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);
+    const std::vector<double>& finishLatchedStep(const double* sourceValues, size_t sourceCount,
+                                                 std::chrono::steady_clock::time_point phaseTime);
+    void assembleDrive() noexcept;
+    void openCircuitVoltages(bool adjustedTransfer) noexcept;
+    void reconstructNodes(bool adjustedTransfer) noexcept;
     int triodePreviewCooldown_ = 0;
     long long triodePreviewHits_ = 0;
 
@@ -323,7 +457,7 @@ protected:
     const std::vector<double>& finishStep(const double* sourceValues, size_t sourceCount,
                                           std::chrono::steady_clock::time_point phaseTime);
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
-    LoadedJunctionPlan loadedJunction_;
+    LoadedJunctionPlan loadedJunction_, railedJunction_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
     bool tryLoadedJunctionRoot() noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
@@ -348,8 +482,8 @@ protected:
     long long affineRootAttempts_ = 0, affineRootHits_ = 0;
     int affineRootCooldown_ = 0, affineRootRetry_ = 8;
     bool factorCircuitTangent(const std::vector<double>& jacobian) noexcept;
-    bool tryCompiledRoot(double tolerance) noexcept;
-    bool applyCompiledDrive(const double* sources, size_t count) noexcept;
+    bool tryCompiledRoot(int maxIter, double tolerance) noexcept;
+    bool solveRootByRoute(int maxIter, double tol) noexcept;
     struct PackedDrive {
         long long revision = -1;
         std::vector<detail::DrivePanel> panels;
@@ -359,11 +493,10 @@ protected:
     };
     PackedDrive packedDrive_;
     void preparePackedDrive();
-    std::vector<double> driveCoefficients_, driveInputs_, rootFactors_, circuitResidualColumns_;
+    std::vector<double> rootFactors_, circuitResidualColumns_;
     std::vector<int> rootPivots_;
-    long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0;
+    long long circuitPlanRevision_ = -1, circuitPlanAttempts_ = 0, circuitPlanHits_ = 0, circuitPlanSamples_ = 0;
     int circuitPlanCooldown_ = 0, circuitPlanRetry_ = 8;
-    bool circuitPlanEnabled_ = false;
     void resetControlledDevices() {
         for (const auto& photo : photoresistors_)
             ctrlResValues_[photo.index] = circuit_.ctrlRes[photo.index].initialOhms;
@@ -414,12 +547,21 @@ protected:
             state.senseOffset.eval(sources, sourceCount);
     }
 
-    double photoTargetConductance(const PhotoresistorState& state,
+    static double latchedPhotoVolts(PhotoresistorState& state, const PhotoresistorControl& control,
+                                    double volts) {
+        if (control.strikeVolts <= 0.0)
+            return volts;
+        state.lit = volts >= control.strikeVolts || (state.lit && volts > control.extinguishVolts);
+        return state.lit ? control.referenceVolts : 0.0;
+    }
+
+    double photoTargetConductance(PhotoresistorState& state,
                                   const std::vector<double>& nodes,
                                   const double* sources, size_t sourceCount) const {
         const auto& ctrl = circuit_.ctrlRes[state.index];
-        return ctrl.photo->targetConductance(photoSenseVoltage(state, nodes, sources, sourceCount),
-                                             ctrl.initialOhms);
+        return ctrl.photo->targetConductance(
+            latchedPhotoVolts(state, *ctrl.photo, photoSenseVoltage(state, nodes, sources, sourceCount)),
+            ctrl.initialOhms);
     }
 
     /// A sample may only commit reactive state after a verified solve.

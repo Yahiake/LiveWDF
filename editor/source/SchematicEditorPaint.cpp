@@ -70,8 +70,8 @@ wdf::SchematicComponent SchematicEditor::partWithLiveState(
         if (const auto it = livePotPositions_.find(part.id); it != livePotPositions_.end())
             live.values["pos"] = it->second;
     } else if (part.type == "switch_res") {
-        if (const auto it = liveSwitchThrowsB_.find(part.id); it != liveSwitchThrowsB_.end())
-            live.properties["select"] = it->second ? "1" : "0";
+        if (const auto it = liveSwitchPositions_.find(part.id); it != liveSwitchPositions_.end())
+            live.properties["select"] = std::to_string(it->second);
     }
 
     return live;
@@ -310,6 +310,15 @@ void SchematicEditor::paint(juce::Graphics& g) {
     paintInFlight(g);
     paintSignalFlow(g);
     paintProbes(g);
+
+    // The plugin's read-only embed takes no keys and cannot zoom, so it shows no zoom.
+    if (!getWantsKeyboardFocus())
+        return;
+
+    g.setColour(valueColour());
+    g.setFont(Fonts::mono(11.0f));
+    g.drawText(juce::String(juce::roundToInt(view_.gridSize / kUnitGridSize * 100.0f)) + "%",
+               getLocalBounds().reduced(6).removeFromBottom(14), juce::Justification::bottomRight);
 }
 
 } // namespace livewdf::editor

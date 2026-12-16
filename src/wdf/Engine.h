@@ -26,6 +26,10 @@
 
 namespace wdf {
 
+// 1 (pool renders, or LIVEWDF_PLAN_SCREEN=first) takes a faster plan whenever it plays as the exact one does, 2 (=second)
+// never; 0 races them on CPU time, which load can swing, so two renders of a piece may play different plans. Per thread.
+extern thread_local int fixedPlanScreen;
+
 class Engine : public EngineStep {
     static constexpr size_t planLimit = 5;
 public:
@@ -36,17 +40,30 @@ public:
     /// with the plate-only law.
     Engine(const Circuit& circuit, double fs, bool gridCurrent = true)
         : EngineStep(circuit, fs, gridCurrent), gridCurrent_(gridCurrent) {
-        if (!rebuildLinear() &&
-            (!embedOpAmpOutputResistance() || !rebuildLinear()))
+        if (!rebuildLinear() && !(embedOpAmpOutputResistance() && rebuildLinear()) &&
+            !(keepFloatingNodes() && rebuildLinear()))
             throw std::runtime_error("rootTransfer failed (singular linear network)");
+        detectSwitchLatches();
         allocateBuffers();
         reset();
+        if (consecutiveStateRejects_ >= 8)
+            throw std::runtime_error("no DC operating point, and the circuit does not start from its network bias: the solve fails at node " +
+                                     nodeNames().at(static_cast<size_t>(lastRejectNodeIndex_)));
+        preparePlainBjts();
     }
 
     void reset() {
         if (bipolarPreview_) resetBipolarPreviewHistory();
         EngineStep::reset();
     }
+
+    /// A bipolar Preview that stops playing hands its state back at once; while it plays, `stepOutputOnly` solves the output alone.
+    void useRoutes(route::Mode mode, unsigned routes) {
+        EngineStep::useRoutes(mode, routes);
+        if (!plays(route::bipolar)) releaseBipolarPreview();
+    }
+    void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
+    bool stepOutputOnly(double in, double& out) noexcept { return plays(route::bipolar) && stepBipolarPreview(in, out); }
 
     const std::vector<double>& step(const std::vector<double>& sources,
                                     int maxIter = kDefaultMaxIterations, double tol = kDefaultTolerance) {
@@ -94,7 +111,7 @@ public:
         Circuit circuit_;
         double rate_ = 0.0;
         size_t input_ = 0;
-        bool gridCurrent_ = true;
+        bool gridCurrent_ = true, holds_ = false;
         long long revision_ = 0;
         std::vector<double> transfer_;
         std::vector<NewtonBlock> plans_;
@@ -102,7 +119,6 @@ public:
 
     std::optional<MixedAffineSetup> captureMixedAffineSetup(size_t inputSource) const;
     bool installMixedAffineSetup(MixedAffineSetup& setup);
-    void useMixedAffineReduction(bool enabled) noexcept { mixedAffineEnabled_ = enabled; }
 
     long long mixedAffineRevision() const noexcept { return mixedAffineRevision_; }
     long long mixedAffineAttempts() const { return mixedAffineAttempts_; }
@@ -110,15 +126,20 @@ public:
 
     class LiveTransferSetup {
     public:
-        explicit LiveTransferSetup(const Circuit& circuit) : circuit_(circuit) {}
+        explicit LiveTransferSetup(const Circuit& circuit)
+            : circuit_(foldDiodeStacks(circuit)), capState_(circuit.cap.size()), indState_(circuit.ind.size()) {}
         /// Create the other channel's snapshot from this same base circuit.
         LiveTransferSetup makePeer();
-        void build(size_t inputSource, bool prepareAffine);
-        void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                    double requestedPeak = 1.2, bool allowPad = false);
+        /// Reads mixed (only with a transfer to adjust) and lag from `routes`; prepareRoutes keeps a lag prepared here.
+        void build(size_t inputSource, unsigned routes = 0);
+        /// Prepare the routes in `routes` from the DC point; a masked-off route is not prepared.
+        void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
+                           double requestedPeak = 1.2, bool allowPad = false,
+                           const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
         /// Prepare both channels. True means they share a qualification and own separate playback state.
         bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
                                         bool allowOutputOnly, double requestedPeak, bool allowPad);
+        bool needsLampRefinement() const noexcept;
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);
 
@@ -127,10 +148,13 @@ public:
         const Engine* owner_ = nullptr;
         Circuit circuit_;
         double rate_ = 0.0;
-        bool gridCurrent_ = true, planOnly_ = false, compiledPreview_ = false;
+        bool gridCurrent_ = true, planOnly_ = false;
+        unsigned routes_ = 0;
         std::array<unsigned, planLimit> affineMasks_{};
         size_t maskCount_ = 0;
         long long linearRevision_ = 0, controlRevision_ = 0, affineRevision_ = 0;
+        bool refreshLamp_ = false;
+        std::vector<double> capState_, indState_;
         std::unique_ptr<Engine> prepared_;
         struct BaseCircuitIdentity {};
         std::shared_ptr<const BaseCircuitIdentity> baseCircuit_;
@@ -140,8 +164,9 @@ public:
     /// original circuit. Build on a worker; installation keeps live DSP state.
     /// planOnly snapshots an unadjusted transfer and installs just its solver plan.
     bool captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly = false) const noexcept;
-    void prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                double requestedPeak = 1.2, bool allowPad = false);
+    void prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly = false,
+                       double requestedPeak = 1.2, bool allowPad = false, bool quickLamp = false,
+                       const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
     bool canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept;
     bool installLiveTransferSetup(LiveTransferSetup& setup) noexcept;
 
@@ -154,9 +179,12 @@ private:
     void copyBipolarPreviewFrom(const Engine& source);
     struct BipolarPreview;
     std::shared_ptr<BipolarPreview> bipolarPreview_;
+    int mixedAffineBlock() const noexcept;
     bool canPrepareMixedAffineReduction(size_t inputSource) const noexcept;
     void compileMixedAffinePlans(std::span<const unsigned> masks);
-    std::vector<std::pair<unsigned, int>> measureAffineSlopes(size_t inputSource, double peakVolts);
+    std::vector<std::pair<unsigned, int>> measureAffineSlopes(size_t inputSource, double peakVolts,
+                                                            double tol = kDefaultTolerance,
+                                                            long long* evaluations = nullptr);
 };
 
 }  // namespace wdf

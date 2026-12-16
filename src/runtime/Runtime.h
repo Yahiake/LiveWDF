@@ -33,9 +33,6 @@ namespace livewdf::runtime {
 struct RuntimeConfig {
     double sampleRate = 48000.0;
     int maxBlockSize = 512;
-    /// Experimental runtime active-set partition. Off by default: the static
-    /// block solve is the reference behavior.
-    bool enableRuntimeBlockSolver = false;
     /// Per-unit component spread. Disabled by default, so the compiled circuit
     /// is bit-identical; a different seed per channel decorrelates stereo.
     wdf::ComponentTolerance tolerance;
@@ -64,9 +61,6 @@ struct RuntimeDiagnostics {
     /// The static block solve fell back to the joint Newton on the last sample.
     bool lastBlockFallback = false;
     long long blockFallbacks = 0;
-
-    /// The experimental runtime partition drove the last sample.
-    bool lastBlockUsed = false;
 
     /// How many times the linear transfer has been re-derived (a pot or
     /// resistor move). A no-op control write must not increment this.

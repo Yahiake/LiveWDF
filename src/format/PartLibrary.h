@@ -33,6 +33,7 @@
 // palette *panel* that displays it lives in `PartPalettePanel.h`.
 
 #include "format/LiveWDFFile.h"
+#include "format/PartModels.h"
 
 #include <string>
 #include <vector>
@@ -122,7 +123,9 @@ struct PartSpec {
     /// What the palette row should say: the model for a variant, the family
     /// label otherwise. `label` itself stays the family name, because other
     /// callers (inspector titles, error sentences) want "Triode", not "12AX7".
-    std::string paletteLabel() const { return model.empty() ? label : model; }
+    std::string paletteLabel() const {
+        return model.empty() ? label : choiceDisplayText(modelProperty, model);
+    }
 };
 
 /// Category node for the hierarchical palette. This is JUCE-free data.
@@ -195,6 +198,9 @@ int rotateSide(int side, int quarterTurns);
 /// a reference into a table built once: the frame of a type does not depend on
 /// where the part is placed, and nothing here may recompute it per call.
 const std::vector<PinOffsetSpec>& pinFrame(const std::string& type);
+
+const std::vector<std::string>& partPins(const wdf::SchematicComponent& part);
+const std::vector<PinOffsetSpec>& pinFrame(const wdf::SchematicComponent& part);
 
 /// The canvas point pin `pinIndex` of `part` is drawn at: the frame above,
 /// mirrored in the part's own frame first and then turned, which is Celine's

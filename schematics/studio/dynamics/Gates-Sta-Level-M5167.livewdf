@@ -1,4 +1,5 @@
 {
+  "powerAmpProfile": "gates-sta-level-m5167.json",
   "version": 3,
   "name": "Gates Sta-Level M5167",
   "category": "Dynamics",
@@ -38,7 +39,8 @@
       "type": "pot",
       "properties": {
         "label": "Input",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C-19530: R1A/B dual 100K on T1 secondary; model 10K is a source-level single-ended equivalent, left"
       },
       "values": {
         "totalR": 10000,
@@ -678,8 +680,10 @@
       "id": "R41",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "label": "Balance",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal: C-19530 R41 100 ohm output balance, matches"
       },
       "values": {
         "totalR": 100,
@@ -805,7 +809,8 @@
       "type": "pot",
       "properties": {
         "label": "Output",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "C-19530: output H-pad with R27 1K variable shunt; 5K single-ended equivalent, synthesized, left"
       },
       "values": {
         "totalR": 5000,
@@ -841,7 +846,7 @@
       "values": {
         "externalMinOhms": 600,
         "externalMaxOhms": 100000,
-        "fullScaleVolts": 12.483256
+        "fullScaleVolts": 12.404317
       },
       "visual": {
         "x": 265,
@@ -1314,6 +1319,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

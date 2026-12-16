@@ -1,35 +1,212 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_devices/juce_audio_devices.h>
 #include <juce_dsp/juce_dsp.h>
 #include "wdf/Engine.h"
 #include "dsp/HalfBandOversampler.h"
+#include "Leslie.h"
+#include "NoiseGate.h"
 #include "OutputEffects.h"
+#include "BlockWorker.h"
+#include "RealtimeHint.h"
+#include "KeepAwake.h"
+#include "CpuMeter.h"
+#include "EqLight.h"
+#include "LiteAdapt.h"
+#include "BbdLite.h"
+#include "ModulationLite.h"
+#include "SectionModel.h"
+#include "TremoloLite.h"
+#include "VoiceLite.h"
 #include "format/LiveWDFFile.h"
+#include "format/MidiCv.h"
 #include "format/ControlGroups.h"
 #include "format/PortImpedance.h"
+#include "format/Unit.h"
 #include "gui/DualOscilloscope.h"
+#include "ChainSlots.h"
 
 #include <array>
 #include <atomic>
 #include <future>
+#include <limits>
 #include <mutex>
+#include <optional>
 #include <memory>
 #include <map>
 #include <string>
 
 namespace livewdf {
+namespace litefit { struct PoolWorker; }
+
+/// The standalone's MIDI inputs and computer keyboard, played at the start of the next block: no wait for a block's
+/// worth of spreading as JUCE's MidiMessageCollector does. One single-producer queue per source.
+struct LiveMidi final : juce::MidiInputCallback {
+    struct Fifo {
+        struct Event { juce::uint8 bytes[3], size; };
+        juce::AbstractFifo fifo{512};
+        std::array<Event, 512> events{};
+        void push(const juce::MidiMessage& message) noexcept {
+            if (message.getRawDataSize() <= 3)
+                fifo.write(1).forEach([&](int i) {
+                    auto& event = events[static_cast<size_t>(i)];
+                    event.size = static_cast<juce::uint8>(message.getRawDataSize());
+                    std::copy_n(message.getRawData(), event.size, event.bytes);
+                });
+        }
+        void playAtStart(juce::MidiBuffer& buffer) noexcept {
+            fifo.read(fifo.getNumReady()).forEach([&](int i) {
+                const auto& event = events[static_cast<size_t>(i)];
+                buffer.addEvent(event.bytes, event.size, 0);
+            });
+        }
+    };
+    Fifo inputs, keys;
+    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override { inputs.push(message); }
+};
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
+    enum class AmpSection { preamp, powerAmp, both };
+
+    long long profileFallbacks() const noexcept { return profileFallbacks_; }
+    /// Aborted samples of the amp's engines, the exact amp's rejects and recoveries, blocks with a helper cut and
+    /// blocks the preamp Lite fed the power Lite, read between callbacks.
+    std::array<long long, 5> engineWork() const noexcept {
+        long long aborts = 0;
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get()})
+            aborts += engine ? engine->abortCount() : 0;
+        return {aborts, leftEngine_ ? leftEngine_->stateRejectCount() : 0, leftEngine_ ? leftEngine_->recoveryCount() : 0,
+                helperCuts_, liteChainBlocks_};
+    }
+    /// Samples this circuit played past its block's work cap, read between callbacks.
+    long long cappedSamples() const noexcept {
+        long long capped = 0;
+        for (const auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get()})
+            capped += engine ? engine->cappedCount() : 0;
+        return capped;
+    }
+    std::chrono::steady_clock::time_point lastCutoff() const noexcept { return lastCutoff_; }
+    /// Where the amp's last block spent its time past the cutoff, ns. Read between callbacks.
+    struct PastCutoff {
+        long long solve = 0, standby = 0, handoff = 0, lite = 0, wake = 0;
+        int handoffs = 0;
+        std::chrono::steady_clock::time_point ampDone{};
+    };
+    const PastCutoff& pastCutoff() const noexcept { return pastCutoff_; }
+    // The samples the stand-in has played so far, and of them while the exact amp was missing.
+    // Waits past the cutoff by site, ns so far: the standby join, the take-over of a claimed chain stage and a chain
+    // helper's spin between chunks.
+    std::array<std::atomic<long long>, 3> waitNs_{};
+    long long standbyBusyBlocks() const noexcept { return standbyBusyBlocks_; }
+    std::array<long long, 2> standInLog() const noexcept { return {standInSamples_, coverSamples_}; }
+    /// Blocks in which the audio thread took over a stage of a job not yet claimed, and of a claimed one (past the cutoff).
+    std::array<long long, 2> chainTakeovers() const noexcept { return chainTakeovers_; }
+    /// Pipelined blocks per thread count; the plan no longer changes during play.
+    std::pair<std::array<long long, 8>, long long> chainPlans() const noexcept { return {planThreadBlocks_, 0}; }
+    /// The output effects' time in the last block, when the circuits before them were done, and what the cutoff keeps for them.
+    std::array<double, 3> outputTimes() const noexcept {
+        return {outputBlockNs_ * 1e-3, chainDoneNs_ * 1e-3, (outputSampleCost_.load(std::memory_order_relaxed) * hostBlock_ + kOutputReserve) * 1e6};
+    }
+    std::array<long long, 2> helperJobTimes() const noexcept {
+        const auto right = rightWorker_.jobTimes(), standby = standbyWorker_.jobTimes();
+        return {right[0] + standby[0], right[1] + standby[1]};
+    }
+    CpuMeter& cpuMeter() noexcept { return cpu_; }
+    /// This circuit's live share of a block, the worst since the last read, and its budget from the table.
+    struct Load { float level, peak, budget; };
+    Load takeLoad() noexcept {
+        return {liveLoad_.load(std::memory_order_relaxed), livePeak_.exchange(0.f, std::memory_order_relaxed),
+                liveBudget_.load(std::memory_order_relaxed)};
+    }
     /// The APVTS layout is fixed when the processor is constructed, so this is
     /// the ceiling on how many document pot groups can get a knob. A document
     /// with more groups than this still loads and plays -- the extra groups
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
 
-    LiveWDFPluginProcessor();
+    explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
+
+    /// The circuit in chain slot `index`; the processor itself plays the amp.
+    LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
+    bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
+    int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
+    bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
+    /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost and its core's speed.
+    /// A planned thread: its table cost and a candidate's own part of it, its core's speed factor and its share of a block.
+    struct Thread {
+        juce::String title; double us = 0, candidateUs = 0; bool candidate = false; double factor = 1, budgetUs = 0;
+        /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
+        float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
+    };
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
+    /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
+    juce::String overloaded(const std::vector<Thread>& threads) const;
+    /// One Lite switch per kind of device, each Full, Auto or Lite.
+    static constexpr const char* liteSwitches[] = {"lite_preamp", "lite_power_amp", "lite_eqs", "lite_dynamics", "lite_drives",
+                                                    "lite_modulation"};
+    bool liteRequested(const char* liteSwitch) const;
+    bool playsLite() const { return liteRequested(liteSwitch_); }
+    /// This block's Full (0), Auto (1) or Lite (2), with `preamp` an amp's preamp; message thread writes.
+    long blockLite(bool preamp) const;
+    void setBlockLite(bool preamp, int choice);
+    bool storeLiteFitted(const wdf::LiveWDFDocument& doc);
+    /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
+    int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
+    /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
+    int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
+    bool litePlaying() const;
+    int preampLiteChoice() const;
+    /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
+    double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
+    void clearCircuit();
+    /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
+    juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
+    juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
+    chain::Order chainOrder() const noexcept { return chain::unpack(chainOrder_.load(std::memory_order_relaxed)); }
+    void setChainOrder(const chain::Order& order) noexcept {
+        if (chain::valid(order)) {
+            chainOrder_.store(chain::pack(order), std::memory_order_relaxed);
+            chainChanged_ = true;
+        }
+    }
+    void setNonRealtime(bool nonRealtime) noexcept override;
+
+    /// A device's input jacks as printed on it, its main input first; a detector jack feeds its detector, and only that
+    /// unless it is the main input.
+    struct Jack { juce::String name, switchName; bool detector = false; };
+    std::vector<Jack> inputJacks() const;
+    /// A device's output jack besides its main output, as printed on it; empty when it has none.
+    juce::String sendJack() const;
+    /// A cable into a slot's input jack, from the rig input, the host's sidechain bus, a circuit slot's output or a slot's
+    /// send jack, numbered from `sendSource` on.
+    static constexpr int rigInput = -1, hostSidechain = -2, sendSource = chain::sendSource;
+    struct Cable {
+        int from, to;
+        juce::String jack;
+        bool operator==(const Cable&) const = default;
+    };
+    std::vector<Cable> cables() const {
+        const std::lock_guard lock(cablesMutex_);
+        return cables_;
+    }
+    void setCables(std::vector<Cable> cables) {
+        {
+            const std::lock_guard lock(cablesMutex_);
+            cables_ = std::move(cables);
+        }
+        routeCables();
+    }
+    /// Whether a cable plays in this order: its source has to play before its target does.
+    bool cablePlays(const Cable& cable, const chain::Order& order) const;
+    /// One cable per jack, plugged or pulled. A send into a device's input, or a device into its loop's return, moves the
+    /// device into that loop instead; pulling one of the loop's cables moves it out.
+    void plug(int to, const juce::String& jack, std::optional<int> from);
+    /// The cables a loop is drawn with, which the order holds: its send into its first device, its last into the return.
+    std::vector<Cable> loopCables() const;
+    bool sidechainBusEnabled() const { return getBusCount(true) > 1 && getBus(true, 1)->isEnabled(); }
 
     // -------------------------------------------------------------------------
     // AudioProcessor Overrides
@@ -39,12 +216,13 @@ public:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
+    void audioWorkgroupContextChanged(const juce::AudioWorkgroup& workgroup) override { BlockWorker::callerWorkgroup() = workgroup; }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "LiveWDF"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return chain::synth; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override;
@@ -59,6 +237,43 @@ public:
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
+    /// The phone plays one way whatever a rig saved: instrument input, mono, 1x, Preview.
+#if JUCE_ANDROID
+    static constexpr bool phoneSettings = true;
+#else
+    static constexpr bool phoneSettings = false;
+#endif
+    void forcePhoneSettings();
+    /// A rig preset is a saved state that sets the chain and leaves the player's own settings as they are. A factory
+    /// one names its circuits by file under the factory folder (`amp_file`, ...) and its knobs by label, 0 to 10.
+    bool loadRigPreset(const juce::XmlElement& preset);
+    /// The card name a factory circuit saved as `name` (its file name without extension) is now under.
+    static juce::String mergedCircuitName(const juce::String& name);
+    /// Rig presets one click away. Each is built whole beside the chain ahead of time, so a switch never builds
+    /// on the audio thread. Message thread only.
+    static constexpr int kQuickRigs = 4;
+    juce::File quickRigFile(int index) const { return quickRigs_[static_cast<size_t>(index)].file; }
+    int activeQuickRig() const noexcept { return activeRig_; }
+    /// The rig the editor shows: a quick switch's stand-in until this chain has loaded it. Message thread only.
+    LiveWDFPluginProcessor& shown() noexcept {
+        const auto swap = swap_.load(std::memory_order_acquire);
+        return swap == Swap::toStandIn || swap == Swap::committing ? *standIn_ : *this;
+    }
+    void selectQuickRig(int index);
+    void assignQuickRig(int index, const juce::File& file);
+    std::function<bool()> rigPresetLoad(const juce::File& file) {
+        return [this, file] {
+            const auto preset = juce::parseXML(file);
+            // Kept in the state, so a session reopens with the preset's name.
+            if (preset != nullptr)
+                preset->setAttribute("preset", file.getFileNameWithoutExtension());
+            return preset != nullptr && loadRigPreset(*preset);
+        };
+    }
+    /// Runs a load on a worker so only its install touches the message thread; `done` gets the result there. A newer
+    /// request replaces one still waiting. Message thread only, and the timers skip their work while a load runs.
+    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {});
+    bool loading() const noexcept { return loading_.valid(); }
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
     bool selectFactoryOutputImpulse(bool reverb, juce::StringRef id);
@@ -86,6 +301,7 @@ public:
     /// network" says the solver gave up and not why; this says which part is
     /// joined to nothing, which is a thing the user can go and fix.
     const std::string& lastError() const noexcept { return lastError_; }
+    double eqGyratorRatio() const noexcept { return eqGyratorRatio_.load(std::memory_order_relaxed); }
 
     /// Re-read the file the circuit came from and rebuild the engine from it.
     ///
@@ -123,16 +339,18 @@ public:
     /// `pot_0`, `pot_1`, ... parameters and survives a reload.
     std::vector<wdf::LiveControlGroup> getPotGroups() const;
 
-    /// The SPDTs grouped by their visible name. One entry is one switch, and
+    /// The selector switches grouped by their visible name. One entry is one switch, and
     /// every member is thrown together.
     std::vector<wdf::LiveControlGroup> getSwitchGroups() const;
 
     /// The throw of switch group `index`: true for B, false for A.
     bool getSwitchGroupB(int index) const;
+    int getSwitchGroupPosition(int index) const;
+    int getSwitchGroupThrowCount(int index) const;
 
-    /// Throw every SPDT in group `index`. The two resistor branches are written
-    /// immediately; the document is updated too so the state survives a save.
+    /// Move every switch in group `index`; the document follows for state saves.
     void setSwitchGroupB(int index, bool throwB);
+    void setSwitchGroupPosition(int index, int position);
 
     /// Live positions for the schematic overlay, keyed by component id.
     ///
@@ -142,58 +360,247 @@ public:
     /// what the file said, while the param is where the user put the knob.
     std::map<std::string, double> getLivePotPositions() const;
     std::map<std::string, bool> getLiveSwitchStates() const;
+    std::map<std::string, int> getLiveSwitchPositions() const;
 
     std::map<std::string, double> getLiveProbeVoltages() const;
     float getLiveSignalActivity() const noexcept { return signalActivity_.load(std::memory_order_relaxed); }
 
+    /// Compression in dB (0 or below) of a dynamics circuit: VU-averaged, and as the level followers read it now.
+    bool showsGainReduction() const noexcept { return dynamicsCircuit_.load(std::memory_order_relaxed); }
+    float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
+    float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
+
     bool compiledPreviewRequested() const;
+    enum class MainsSupply { drawn, sagging, stiff };
+    MainsSupply mainsSupplyRequested() const;
 
     /// The rate the host handed to `prepareToPlay`. This is the rate the
     /// engine is compiled at (times the oversampling factor), which is the one
     /// the editor's scope must use for its timebase.
     double getHostSampleRate() const noexcept { return sampleRate_; }
     double getCircuitOutputFullScaleVolts() const noexcept { return outputFullScaleVolts_.load(std::memory_order_relaxed); }
+    bool outputAtSpeakerLevel() const noexcept { return outputAtSpeakerLevel_.load(std::memory_order_relaxed); }
+    bool makeupOffered() const noexcept { return makeupOffered_.load(std::memory_order_relaxed); }
+    /// The last circuit already ends level matched, so its Level match has nothing to add.
+    bool endsLevelMatched() const noexcept { return lastInChain_ && !afterAmp_; }
 
     const ScopeAudioBuffer& getInputScopeBuffer() const noexcept { return inputScopeBuffer_; }
     const ScopeAudioBuffer& getOutputScopeBuffer() const noexcept { return outputScopeBuffer_; }
+    const ScopeAudioBuffer& getTunerInput() const noexcept { return tunerInput_; }
+    /// While open the DI input feeds the tuner and the output fades to silence, as a pedal tuner does.
+    void setTunerOpen(bool open) noexcept { tunerOpen_.store(open, std::memory_order_relaxed); }
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts_; }
+    LiveMidi liveMidi;
+    std::function<void(int place, const juce::AudioBuffer<float>&)> unitTap_; // the chain levels bench reads each place's output
+    bool timedFallback_ = true; // an offline or unpaced render turns it off so no wall-clock limit decides what it hears
+    bool waitsForTails() const noexcept { return isNonRealtime() || !(host_ ? host_ : this)->timedFallback_; }
+    std::function<bool(int sample)> forcedFallback_; // a test misses at the host block's samples it returns true for, never on the clock
+    std::function<bool(int sample)> forcedAbort_; // a test aborts the exact amp's solve at the host block's samples it returns true for
+    LiteAdapt::Layers adaptLayers_ = LiteAdapt::Layers::all; // a test sets it before loading
+    /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
+    void setUnits(const wdf::Unit& left, const wdf::Unit& right);
+    std::array<wdf::Unit, 2> units() const;
+    /// Whether the device grades any part, so a unit can differ from Ideal.
+    bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
+    bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
+    bool ownAffineWorker_ = false; // a pool render runs a processor per core, each preparing its plans without queueing for the shared worker
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
     friend bool waitForBenchmarkPlan(LiveWDFPluginProcessor&, juce::AudioBuffer<float>&,
-                                     juce::MidiBuffer&, bool preview);
+                                     juce::MidiBuffer&, bool preview, bool report);
+    friend struct LikeApp;
+    friend struct litefit::PoolWorker;
+    friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
+    friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
+    friend bool checkLiteFittedSwitch(const juce::File& ampFile);
+    friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
+    friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
+    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
+    friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
+    friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
+    friend bool checkModulationLite(const juce::File& pedalFile);
+    friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
+    friend bool checkGainReduction(const juce::File& file);
+    friend bool checkHeldMidi(const juce::File& voice);
+    friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
+    friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
     const std::atomic<float>* cabinetEnabled_ = apvts_.getRawParameterValue("cab_enabled");
-    const std::atomic<float>* echoLevel_ = apvts_.getRawParameterValue("echo_mix");
+    const std::atomic<float>* cabinetAdjustOn_ = apvts_.getRawParameterValue("cab_adjust_on");
+    const std::atomic<float>* cabinetTightness_ = apvts_.getRawParameterValue("cab_tightness");
+    const std::atomic<float>* cabinetTransparency_ = apvts_.getRawParameterValue("cab_transparency");
     const std::atomic<float>* reverbLevel_ = apvts_.getRawParameterValue("reverb_mix");
-    const std::atomic<float>* echoDelay_ = apvts_.getRawParameterValue("echo_delay");
-    const std::atomic<float>* echoFeedback_ = apvts_.getRawParameterValue("echo_feedback");
     const std::atomic<float>* reverbSize_ = apvts_.getRawParameterValue("reverb_size");
     const std::atomic<float>* reverbPreDelay_ = apvts_.getRawParameterValue("reverb_predelay");
+    // -10 dBV RMS at -18 dBFS.
+    static constexpr double pedalVoltsPerFullScale = 0.3162 * 1.4142 * 7.943;
+    const std::atomic<float>* mix_ = apvts_.getRawParameterValue("mix");
+    const std::atomic<float>* ampMakeUp_ = apvts_.getRawParameterValue("amp_make_up");
+    float ampMakeUpGain_ = 1.f;
+    void applyAmpMakeUp(juce::AudioBuffer<float>& buffer) noexcept;
     OutputEffects::Settings outputEffectSettings() const noexcept;
-    void processOutputEffects(juce::dsp::AudioBlock<float>) noexcept;
+    void processOutputEffects(juce::AudioBuffer<float>&) noexcept;
+    void finishOutput(juce::AudioBuffer<float>&, int from) noexcept;
+    double cutoffShare(int blockSamples) const noexcept;
+    double unitCutoffShare(int blockSamples, bool liteStandIn) noexcept;
+
+    LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
+    LiveWDFPluginProcessor* host_ = nullptr;
+    KeepAwake keepAwake_;
+    juce::String slotPrefix_;
+    const std::atomic<float>* slotBypass_ = nullptr;
+    const std::atomic<float>* slotMakeup_ = nullptr;
+    // The amp's entry is its power section, played on its own while the effects loop holds a block.
+    std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
+    std::vector<Cable> cables_;
+    mutable std::mutex cablesMutex_; // the host may save or restore its state off the message thread
+    void routeCables();
+    // A loop's ends as order places, its send's and its return's, and the jack its return comes in on.
+    struct Loop { int from, to; juce::String returnJack; };
+    std::optional<Loop> loopOf(int owner, const chain::Order& order, const std::vector<Cable>& cables) const;
+    void loopJacks(juce::AudioBuffer<float>& buffer, bool send) noexcept;
+    // A tap per cable source, the rig input, the sidechain bus, each circuit slot's output, then each slot's send.
+    std::array<std::vector<float>, 2 + 2 * chain::circuitSlots.size()> taps_;
+    const float* sidechain_ = nullptr;
+    static constexpr size_t kJacks = 3;
+    // Set by the host: the tap each input jack reads plus one, a byte each, and in the top byte the jack the chain feeds.
+    // The amp's power section: the tap its input reads plus one, and in the next byte whether its Loop Send is cabled and
+    // whether the tap is a cable into Power Amp In.
+    std::atomic<std::uint32_t> feeds_{0};
+    static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
+    std::array<int, kJacks> jackSources_{-1, -1, -1};
+    wdf::MidiCv midiCv_;
+    // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
+    struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
+    std::array<HeldMidi, 512> heldMidi_{};
+    size_t heldMidiCount_ = 0;
+    // LIVEWDF_SMOKE_NOTE: the smoke test has no MIDI device on Linux, so each loaded instrument holds middle C.
+    bool smokeNote_ = false;
+    // This chunk's cable audio per input jack, from where this slot is in the block.
+    std::array<const float*, kJacks> feed_{};
+    int blockAt_ = 0;
+    // The send jack's node, the tap it writes this chunk to, and its running DC, which the cable leaves behind.
+    int sendNode_ = -1;
+    float* send_ = nullptr;
+    double sendDc_ = 0.;
+    std::atomic<bool> hasCircuit_{false};
+    // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
+    enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
+    std::atomic<Dsp> dsp_{Dsp::none};
+    bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
+    Leslie leslie_;
+    NoiseGate noiseGate_;
+    std::array<const std::atomic<float>*, 8> dspKnobs_{};
+    int slotIndex_ = chain::ampSlot;
+    std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
+    // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
+    std::atomic<bool> costLite_{false};
+    std::atomic<int> liteFitted_{0}, playingLite_{0};
+    void storeLitePlaying();
+    // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
+    std::atomic<int> learnedUs_{0};
+    void setCost(std::string_view name, int factor = 1, bool liteInEngine = false) noexcept;
+    // The budget is checked only when the chain changes.
+    std::atomic<bool> chainChanged_{true};
+    bool calibrating_ = false;
+    static int helperThreads() noexcept;
+    bool firstInChain_ = true, lastInChain_ = true;
+    juce::MidiBuffer slotMidi_;
+    bool slotPlaying(int index) const noexcept;
+    bool unitPlaying(int unit) const noexcept;
+    bool loopHas(const chain::Order& order, bool playing) const noexcept;
+    bool powerAmpIn() const noexcept;
+    void arrangeChain() noexcept;
+    void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
+    void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
+    std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
+    // This block's order and the places in it, set by the audio thread before the chain plays.
+    chain::Order order_ = chain::defaultOrder;
+    int ampAt_ = chain::ampSlot, cabAt_ = chain::cabUnit, gainAt_ = -1;
+    bool trimBeforeAmp_ = false;
+    float postGain_ = 1.0f;
+    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
+    bool afterAmp_ = false;
+    double afterAmpVolts_ = 0.;
+    std::atomic<float> liveLoad_{0}, livePeak_{0}, liveBudget_{0}, recentPeak_{0};
+    unsigned overUnits_ = 0;
+    int overTicks_ = 0;
+    void splitOverloadedThread();
+    long long busyNs_ = 0, tailBusyNs_ = 0;
+    std::array<long long, 8> planThreadBlocks_{};
+    bool pipelinedBlock_ = false;
+    chain::LitePlan litePlan_;
+    std::atomic<bool> liteReplan_{false};
+    void publishLoads(long long callbackNs) noexcept;
+    // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
+    std::atomic<std::int64_t> blockStartNs_{0};
+    bool profileLoaded_ = false;
+    int splitSettle_ = 0;
+    float splitLightMix_ = 0.f;
+    std::mutex tailMutex_;
+    void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
+    void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
+    void syncSlotSettings();
+
+    struct QuickRig { juce::File file, built; std::unique_ptr<LiveWDFPluginProcessor> processor; std::future<std::unique_ptr<LiveWDFPluginProcessor>> building; };
+    std::array<QuickRig, kQuickRigs> quickRigs_;
+    int activeRig_ = -1, requestedRig_ = -1, commitTicks_ = 0;
+    bool quickRig_ = false;
+    // A switch plays the chosen rig beside this chain, loads it here while that one plays alone, then hands back.
+    enum class Swap { idle, toStandIn, committing, toHost };
+    std::atomic<Swap> swap_{Swap::idle};
+    // The rig fading out towards the stand-in, and alone while committing; only the audio thread moves it on.
+    LiveWDFPluginProcessor *standIn_ = nullptr, *from_ = nullptr;
+    int swapSamples_ = 0;
+    float tailGain_ = 1.f;
+    std::atomic<bool> hurry_{false};
+    bool inSwap_ = false;
+    juce::AudioBuffer<float> swapBuffer_;
+    void playSwap(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
+    void ringOut(juce::AudioBuffer<float>& buffer) noexcept;
+    void serviceQuickRigs();
+    bool quickRigReady(const QuickRig& rig) const;
+    void startQuickRig();
+    static void copyParameters(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to, bool chain, bool player);
+    void copyRigSettings(LiveWDFPluginProcessor& from, LiveWDFPluginProcessor& to);
+    juce::File activeRigFile() const { return activeRig_ >= 0 ? quickRigFile(activeRig_) : juce::File(); }
+    std::future<bool> loading_;
+    std::function<void(bool)> loadDone_;
+    std::optional<std::pair<std::function<bool()>, std::function<void(bool)>>> nextLoad_;
+    bool finishLoad();
+    void runTimers(bool run);
+    bool settling() const;
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler4x_;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler8x_;
     int attemptedOversamplingChoice_ = 0;
+    static constexpr std::array<int, 6> kOversamplingFactors{1, 2, 4, 8, 2, 4};
     bool attemptedGridCurrent_ = true;
-    std::optional<bool> powerAmpEnabled_;
+    bool attemptedPowerAmpProfile_ = true;
+    int attemptedPreampLite_ = 1;
+    const char* liteSwitch_ = liteSwitches[1];
+    std::optional<AmpSection> ampSection_;
     std::optional<bool> previewPentodePairs_;
+    std::optional<MainsSupply> mainsSupply_;
     int currentOversamplingFactor_ = 1;
     bool useHalfBand_ = false;
     bool oversamplersPrepared_ = false;
     wdf::HalfBandOversampler halfBandOversamplerL_{wdf::OversamplingFactor::X1};
     wdf::HalfBandOversampler halfBandOversamplerR_{wdf::OversamplingFactor::X1};
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Thiran> halfBandPadding_{2};
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Thiran> standInDelay_{64};
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Thiran> cutDelay_{64};
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> dryDelay_{32};
     std::atomic<int> processingLatencySamples_{0};
     int dryDelaySamples_ = 0;
@@ -207,8 +614,81 @@ private:
     // Serialises loads from the timer, a bounce, prepareToPlay and the host state; recursive so a caller can hold it across its load.
     mutable std::recursive_mutex loadMutex_;
     mutable std::mutex engineMutex_;
+    int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
+    std::unique_ptr<SectionModel> lightLeft_ = std::make_unique<SectionModel>(), lightRight_ = std::make_unique<SectionModel>();
+    int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
+    bool dynamicsWhole_ = false;
+    bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
+    bool powerAmpProfileAvailable_ = false;
+    std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
+    std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
+    // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
+    std::unique_ptr<SuperSimplePowerAmp> preampLeft_ = std::make_unique<SuperSimplePowerAmp>(),
+                                         preampRight_ = std::make_unique<SuperSimplePowerAmp>();
+    bool preampLight_ = false, preampStandIn_ = false, wholeLite_ = false;
+    std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
+    std::string litePick_;
+    std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
+    // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
+    // and takes over spans the exact solve rejects or is about to miss the deadline in.
+    static constexpr int kFallbackCheck = 16;
+    static constexpr double kOutputReserve = 150e-6; // the output effects' slow blocks over their running mean
+    static constexpr double kFallbackBudget = .75, kFallbackFadeIn = .005, kFallbackHold = .05, kFallbackFadeOut = .01;
+    static constexpr double kCutGainDecay = 1. - 1. / 128; // long enough that a low note's phase shift averages out
+    juce::AudioBuffer<float> profileFallback_;
+    int powerAmpTapIndex_ = -1;
+    // The preamp alone with its stand-in load, as the profile learned it: it feeds the profile while the
+    // exact power section is skipped, since the full circuit's cut then sees a frozen load.
+    std::unique_ptr<wdf::Engine> standbyEngine_;
+    std::vector<double> svStandby_;
+    int standbyIn_ = -1, standbyOut_ = -1;
+    double standbyTapGain_ = 1., standbyDc_ = 0.;
+    juce::AudioBuffer<float> standbyTap_;
+    int standbyLiteHold_ = 0;
+    float standbyLitePhase_ = 0.f;
+    std::vector<std::pair<int, int>> standbyPots_, standbyVarRes_;
+    std::vector<std::pair<int, double>> standbyPotValues_, standbyVarResValues_;
+    // The preamp cut's supply rails sag with the power section's output, as the whole amp's shared supply does.
+    struct RailFollow {
+        size_t source;
+        double rest, voltsPerPower, attack, release, smoothing, volts, from, follower = 0., power = 0.;
+    };
+    std::vector<RailFollow> railFollow_;
+    double railSum_ = 0.;
+    int railCount_ = 0;
+    void followRail(const float* out, int numSamples) noexcept;
+    std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
+    double fallbackTapDc_ = 0.;
+    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
+    float fallbackPhase_ = 0.f;
+    std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
+    int fallbackHold_ = 0;
+    std::atomic<bool> fallbackDelayed_{false};
+    float calibrationFade_ = 1.f;
+    void prepare(double sampleRate, int samplesPerBlock);
+    std::optional<std::pair<double, int>> pendingPrepare_;
+    std::atomic<bool> playedSincePrepare_{false};
+    bool reopenDevice_ = false;
+    int silentTicks_ = 0, reopens_ = 0;
+    std::atomic<bool> preparing_{false};
+    std::atomic<bool> tunerOpen_{false};
+    float tunerGain_ = 1.f;
+    ScopeAudioBuffer tunerInput_;
+    long long profileFallbacks_ = 0;
+    long long helperCuts_ = 0, liteChainBlocks_ = 0;
+    std::array<long long, 2> chainTakeovers_{};
+    std::atomic<double> outputSampleCost_{0.}; // helpers read it for their cutoff
+    long long outputBlockNs_ = 0, chainDoneNs_ = 0;
+    std::chrono::steady_clock::time_point lastCutoff_{};
+    PastCutoff pastCutoff_;
+    double liteReserve_ = 0.; // seconds of Lite work past the cutoff in a block, decaying peak
+    long long standInSamples_ = 0, coverSamples_ = 0;
+    bool fallbackMissed_ = false;
+    double fallbackSampleCost_ = 0., rightSampleCost_ = 0.;
+    double engineOutputFullScaleVolts_ = 1.0;
+    std::atomic<bool> makeupOffered_{false};
     unsigned long long engineGeneration_ = 0;
 
     struct AffineKey {
@@ -224,6 +704,8 @@ private:
     };
     std::optional<AffineKey> observedAffineKey_, requestedAffineKey_;
     std::optional<AffineResult> readyAffine_;
+    std::atomic_flag ownAffineWorkerBusy_;
+    std::atomic_flag& affineWorker() noexcept;
     std::future<AffineResult> affineJob_;
     using TransferRevision = std::array<long long, 5>; // transfer, controls, channel affine plans, preview request
     struct SettledTransfer {
@@ -236,11 +718,13 @@ private:
         bool stereo = false;
         bool compilePreview = false;
     };
+    std::pair<unsigned long long, long long> exactRoutesPrepared_{~0ull, -1};
     std::future<SettledTransfer> settledTransferJob_;
     std::atomic<SettledTransfer*> pendingSettledTransfer_{nullptr}, retiredSettledTransfer_{nullptr};
     bool settledTransferPublished_ = false;
     bool initialTransferPending_ = false;
     bool previewPrepared_ = false; // eligibility was evaluated for these control/transfer revisions
+    int previewLoadOverruns_ = 0;
     long long previewLinearRevision_ = -1, previewControlRevision_ = -1;
     bool outputOnlyPreviewAllowed_ = false;
     // The timer can service an idle engine directly. During playback the
@@ -281,6 +765,9 @@ private:
 
     int inSourceIndex_ = -1;
     int outNodeIndex_ = -1;
+    /// A linked stereo unit's right input and output in its one engine, or -1.
+    int linkIn_ = -1, linkOut_ = -1;
+    bool attemptedStereoLink_ = false;
 
     /// The voltage the circuit makes at its output when the input is at full
     /// scale, read off the Output terminal.
@@ -292,8 +779,11 @@ private:
     /// the Output terminal, and the circuit is not changed, only scaled.
     ///
     /// 1 when the document has not said, which scales nothing.
-    std::atomic<double> outputFullScaleVolts_{1.0};
+    std::atomic<double> outputFullScaleVolts_{1.0}, outputFastTrim_{1.0}, outputPreviewTrim_{1.0};
+    std::atomic<double> previewTolerance_{wdf::Engine::kPreviewTolerance};
+    std::atomic<bool> outputAtSpeakerLevel_{false};
     std::atomic<double> inputVoltsPerFullScale_{1.0};
+    std::atomic<double> previewPeakVolts_{2.0};
     double previewPadScale_ = 1.;
     double previewPadOutputBias_ = 0.;
     juce::SmoothedValue<double> previewPadGain_{1.};
@@ -307,12 +797,19 @@ private:
     std::vector<double> svLeft_;
     std::vector<double> svRight_;
     juce::AudioBuffer<float> dryBuffer_;
+    juce::AudioBuffer<float> cutInput_;
+    double cutGain_ = 0.;
+    std::array<double, 3> cutSums_{};
+    std::array<float, 2> cutEnd_{}, cutOffset_{};
+    int cutFade_ = 0, cutEased_ = 0;
+    unsigned long long cutFor_ = ~0ull;
+    long long cutSamples_ = 0;
 
     /// Live controls, grouped by label. Built when a document is loaded and
     /// read while the engine lock is held.
     std::vector<wdf::LiveControlGroup> potGroupsInCircuit_;
     std::vector<wdf::LiveControlGroup> switchGroupsInCircuit_;
-    std::vector<bool> switchGroupStates_;   // parallel to switchGroupsInCircuit_
+    std::vector<int> switchGroupStates_;   // parallel to switchGroupsInCircuit_
 
     /// Engine indices of every grouped member, resolved at load, and the
     /// per-block batch built from them (reserved at load, so no allocation).
@@ -320,10 +817,11 @@ private:
         const std::atomic<float>* knob = nullptr;
         juce::SmoothedValue<double> position;
         const wdf::PortImpedanceRange* impedance = nullptr;
+        std::vector<double> stops;
         double targetPosition() const;
     };
     struct PotTarget { int group; int index; bool varRes; };
-    struct SwitchTarget { size_t group; int resA; int resB; };
+    struct SwitchTarget { size_t group; std::vector<int> resistors; };
     static constexpr size_t numPorts = 2;
     static constexpr std::array<const char*, numPorts> portParameterIds{"source_impedance", "load_impedance"};
     struct PortControl {
@@ -338,10 +836,130 @@ private:
     int potControlCount_ = 0;
     int samplesUntilPotUpdate_ = 0;
     bool potsMoving_ = false;
+    bool rightIdle_ = false, rightStale_ = false, rightFollowsLeft_ = false;
+    mutable std::mutex unitsMutex_;
+    std::array<wdf::Unit, 2> units_, playingUnits_; // asked for, and loaded under the load lock
+    std::atomic<bool> unitsChanged_{false};
+    std::atomic<bool> unitsOffered_{false};
+    bool unitsFolded_ = false, unitsSplit_ = false; // the last load: mono played the left unit on both engines; the engines play different units
+    static bool unitsDiffer(const std::array<wdf::Unit, 2>& units) { return units[0].toJson() != units[1].toJson(); }
     std::atomic<bool> liveControlUpdateFailed_{false};
+    std::atomic<bool> gatedSwitchChanged_{false};
+    // A circuit whose cards differ per mode rebuilds on a mode switch.
+    bool modeTerms_ = false;
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
+    // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
+    // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
+    ModulationLite modulation_, modulationRight_;
+    BbdLite bbd_, bbdRight_;
+    std::unique_ptr<TremoloLite> tremolo_;
+    std::unique_ptr<wdf::Engine> lfoEngine_;
+    std::vector<double> lfoSources_;
+    int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;
+    std::vector<std::pair<int, int>> lfoPots_;
+    std::vector<SwitchTarget> lfoSwitches_;
+    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;
+    std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
+    // A synth's voice Lite takes the modulation Lite's place: it plays the same MIDI CV as Full every block.
+    livewdf::voicelite::Voice voiceLite_;
+    bool voiceLoaded_ = false;
+    std::vector<double> voiceVolts_;
+    std::vector<float> voiceVelocity_;
+    double modulationMix_ = 0.;
+    int fullWarm_ = 0;
+    bool fullPaused_ = false, shadowStarted_ = false;
+
+    /// Stereo runs the right engine on `rightWorker_`; both engines replay the
+    /// same control steps, logged before the block, at the same sample index.
+    struct ControlStep { double scale, makeup; bool retry; int potRow; };
+    static constexpr int kControlChunk = 1024;
+    std::array<ControlStep, kControlChunk> controlLog_;
+    std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
+    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
+    BlockWorker rightWorker_;
+    struct OutputSample {
+        double volts;
+        const std::vector<double>* nodes;
+    };
+    struct StepSettings { int in, out; double tolerance; };
+    OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
+    void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
+                    const ControlStep& step, const decltype(potLog_)& log) noexcept;
+    // Which engines and Lites play a block, decided once at its start.
+    struct BlockRoute {
+        bool profileOnly, lightOnly, modulationLite, modulationPlays, linked, lanesShared, processStereo;
+    };
+    BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo) const noexcept;
+    // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
+    struct BlockSetup {
+        bool fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
+        float outputGain, wetMix, outputScale, dryMix;
+        double presetInput, inputScale, inputPower, solveTolerance;
+        int inIdx;
+        size_t cabledCount = 0;
+        std::array<std::pair<size_t, const float*>, kJacks> cabled{};
+        std::span<const wdf::MidiCv::Port> cvPorts;
+        std::unique_lock<std::mutex> lock;
+        juce::dsp::Oversampling<float>* activeOversampler;
+        juce::dsp::AudioBlock<float> block;
+        std::chrono::steady_clock::time_point solveStart;
+        BlockRoute route;
+    };
+    bool prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples, BlockSetup& setup);
+    struct ChunkRun;
+    double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
+    void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
+                       int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
+    void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
+    void publishProbes(const OutputSample& last, int outIdx) noexcept;
+    // Audio thread: the timer holds the engine for microseconds, a load for much longer, so wait out only the first
+    // instead of playing the block dry.
+    std::unique_lock<std::mutex> tryLockEngine() const noexcept {
+        std::unique_lock lock(engineMutex_, std::defer_lock);
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(20);
+             !lock.try_lock() && std::chrono::steady_clock::now() < until;) {}
+        return lock;
+    }
+    // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
+    std::unique_lock<std::mutex> lockEngines() noexcept {
+        std::unique_lock lock(engineMutex_);
+        waitStandby();
+        return lock;
+    }
+    // The standby preamp's block, owned here so a step still running past the cutoff finishes on its own: it reads
+    // standbyTap_ channel 2, writes channel 3 and counts the samples it has published.
+    struct StandbyJob {
+        LiveWDFPluginProcessor* p = nullptr;
+        double scale = 0., inScale = 0., tolerance = 0.;
+        int samples = 0;
+        bool moved = false;
+        std::vector<std::pair<double, double>> rails; // each followed rail's start and end over the block
+        std::atomic<int> done{0};
+        void operator()() noexcept { p->runStandby(); }
+    } standbyJob_{this};
+    void runStandby() noexcept;
+    // A standby the audio thread did not wait for, and blocks it was still running at their start.
+    bool standbyBusy_ = false;
+    long long standbyBusyBlocks_ = 0;
+    void waitStandby() noexcept {
+        if (std::exchange(standbyBusy_, false))
+            standbyWorker_.join();
+    }
+    // Solves the standby preamp from the block's input beside the main solve.
+    BlockWorker standbyWorker_;
+    static constexpr int PIPELINE_CHUNK = 16;
+    std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail
+    std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
+    bool pipelineChunk_ = false;
+    CpuMeter cpu_;
+    // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
+    void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
+    int hostBlock_ = 0;
+    void (*chainStall_)(int stage, int from, bool claimed) = nullptr; // the takeover checks delay workers with it
+    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
 
     /// A source that is running an AC signal: which source, how big, how fast.
     ///
@@ -356,6 +974,8 @@ private:
     };
     std::vector<AcSource> acSources_;
     std::vector<AcSource> acCurrentSources_;
+    std::vector<AcSource> lfoAc_;
+    std::vector<double> lfoBaseSources_;
 
     /// The sample counter the AC sources' phase is counted from, and the rate
     /// they are counted at -- the *oversampled* rate, because that is the rate
@@ -370,6 +990,35 @@ private:
     std::vector<double> probeVoltages_;
     std::atomic<float> signalActivity_ { 0.0f };
 
+    /// Gain reduction: level followers on the circuit's input and output, against
+    /// the circuit's gain at a quiet tone that a worker measures for the current knobs.
+    std::atomic<bool> dynamicsCircuit_{false};
+    std::atomic<bool> gainReductionHeld_{false};
+    std::atomic<double> playedInputScale_{1.0};
+    bool gate_ = false;
+    std::atomic<float> gainReductionDb_{0.f}, instantGainReductionDb_{0.f};
+    std::atomic<double> staticGainDb_{std::numeric_limits<double>::quiet_NaN()};
+    std::array<double, 2> grInputFilter_{}, grOutputFilter_{};
+    double grInputPower_ = 0., grOutputPower_ = 0., grVuDb_ = 0.;
+    struct StaticGain { std::vector<double> key; double db; };
+    std::future<StaticGain> staticGainJob_;
+    std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
+    void measureStaticGain();
+    std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
+                                     std::vector<std::pair<int, double>>& resistors) const;
+    void deriveEqLight(bool wait);
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; };
+    std::future<EqDerivation> eqJob_;
+    EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
+    // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
+    bool eqLight_ = false, eqDerived_ = false, warpCorrected_ = false;
+    double eqRate_ = 0.;
+    std::vector<std::string> eqSeries_;
+    std::vector<double> eqDerivedKey_;
+    std::atomic<double> eqGyratorRatio_{0.};
+    void applyCabinetShape();
+    void updateGainReduction(double inputPower, double outputPower, double voltsRatio, int samples) noexcept;
+
     // Circular buffers for dual-trace oscilloscope
     ScopeAudioBuffer inputScopeBuffer_;
     ScopeAudioBuffer outputScopeBuffer_;
@@ -377,9 +1026,27 @@ private:
     double sampleRate_ = 48000.0;
     int samplesPerBlock_ = 512;
 
-    bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters);
+    bool loadCircuitDocument(const wdf::LiveWDFDocument& doc, bool initializePotParameters, bool readyBeforeSwap = false);
+    // The Lites a load plays and keeps loaded, with their knobs, for the section the player chose.
+    struct LiteChoice {
+        std::unique_ptr<SectionModel> light;
+        std::unique_ptr<SuperSimplePowerAmp> preamp;
+        std::unique_ptr<TremoloLite> tremolo;
+        const wdf::ProfileSection* lightSection;
+        std::vector<wdf::ProfileSection>::const_iterator preampSection;
+        std::string lightJson;
+        bool device, fitted, lightLoaded, profileLoaded, profileAvailable, profileActive;
+        std::vector<std::pair<int, float>> profileControlDefaults;
+        std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
+        bool beforeExactPower, standIn, preampLoaded, preampLight;
+    };
+    LiteChoice chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
+                           std::vector<wdf::ProfileSection>::const_iterator tremoloSection,
+                           const std::vector<wdf::LiveControlGroup>& groups, AmpSection section, bool hasPowerAmp,
+                           bool initializePotParameters);
     bool shouldForceAccurate() const;
-    int effectiveOversamplingChoice() const;
+    bool powerAmpProfileControlsAtDefaults() const;
+    int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
     void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
     void timerCallback() override;
     void prepareFastLiveAffine(long long audioRevision);
@@ -387,8 +1054,9 @@ private:
     void captureSettledTransferIfRequested() noexcept;
     void applySettledLiveTransfer(bool stereo) noexcept;
     void readLivePotTargets(int rampSamples);
-    void advanceLivePots();
+    bool advanceLivePots();
     void applyLiveControlsToEngines(bool pots, bool switches);
+    void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets) const;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,

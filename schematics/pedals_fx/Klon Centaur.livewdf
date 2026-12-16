@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "klon-centaur.json"
+      }
+    }
+  ],
   "author": "LiveWDF User",
   "category": "Custom",
   "components": [
@@ -204,7 +213,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -232,7 +243,8 @@
       "id": "POT1",
       "properties": {
         "label": "GAIN",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009 S698 trace: P1B 100kB, wiper to Vb, CW toward R10 2k leg = more gain; ok"
       },
       "type": "pot",
       "values": {
@@ -320,7 +332,8 @@
       "id": "POT2",
       "properties": {
         "label": "GAIN",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009: P1A 100kB gang, CW wiper toward Vb = less clean blend; ok"
       },
       "type": "pot",
       "values": {
@@ -406,7 +419,9 @@
     },
     {
       "id": "C9",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -447,7 +462,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {
@@ -463,7 +479,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {
@@ -490,7 +507,9 @@
     },
     {
       "id": "C10",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -721,7 +740,8 @@
       "id": "POT3",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009: P2 10kB treble, CW toward R21 1k8 = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -838,7 +858,9 @@
     },
     {
       "id": "C15",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -868,7 +890,8 @@
       "id": "POT4",
       "properties": {
         "label": "OUTPUT",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Chittum 2009: P3 10kB output, CW toward signal = louder; ok"
       },
       "type": "pot",
       "values": {
@@ -938,7 +961,9 @@
     },
     {
       "id": "C16",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -1038,6 +1063,11 @@
     "outputNode": "out"
   },
   "name": "Klon Centaur",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

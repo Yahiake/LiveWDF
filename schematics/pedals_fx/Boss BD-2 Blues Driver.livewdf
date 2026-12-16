@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-bd-2-blues-driver.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Overdrive",
   "components": [
@@ -88,7 +97,9 @@
     },
     {
       "id": "C15",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -314,12 +325,14 @@
       "id": "VR1A",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 250KA gang (Alps RK097 part, taken as 15A track), taperMid .15 added, pos remapped to same R; rheostat lug1-wiper, CW = more gain"
       },
       "type": "varres",
       "values": {
         "maxR": 250000.0,
-        "pos": 0.55
+        "pos": 0.6112525476623536,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -344,7 +357,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -373,7 +388,8 @@
     {
       "id": "Q6",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -400,7 +416,9 @@
     },
     {
       "id": "C12",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -527,7 +545,8 @@
     {
       "id": "D7",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -541,7 +560,8 @@
     {
       "id": "D8",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -555,7 +575,8 @@
     {
       "id": "D9",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -569,7 +590,8 @@
     {
       "id": "D10",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -750,7 +772,9 @@
     },
     {
       "id": "C24",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -780,12 +804,14 @@
       "id": "VR1B",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 250KA gang second section, same as VR1A: taperMid .15, pos remapped, CW = more gain"
       },
       "type": "varres",
       "values": {
         "maxR": 250000.0,
-        "pos": 0.55
+        "pos": 0.6112525476623536,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -868,7 +894,8 @@
       "id": "VR2",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Boss Feb 1995 notes: 10KB linear, lug3 = C100 treble side, CW = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -900,11 +927,13 @@
       "id": "VR3",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss Feb 1995 notes: 100KA level (Alps RK097), taperMid .15 added, pos remapped to same R; lug3 = tone wiper, CW = louder"
       },
       "type": "pot",
       "values": {
-        "pos": 0.27,
+        "pos": 0.4288111805238074,
+        "taperMid": 0.15,
         "totalR": 100000.0
       },
       "visual": {
@@ -962,7 +991,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -976,7 +1006,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1046,7 +1077,8 @@
     {
       "id": "Q7",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1101,7 +1133,9 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1157,7 +1191,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1186,7 +1222,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1213,7 +1250,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1548,6 +1587,12 @@
   },
   "name": "Boss BD-2 Blues Driver",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

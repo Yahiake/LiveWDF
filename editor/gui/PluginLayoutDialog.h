@@ -1,6 +1,7 @@
 #pragma once
 
-#include <juce_gui_basics/juce_gui_basics.h>
+#include "ModalCard.h"
+#include "format/ControlGroups.h"
 #include "format/Document.h"
 
 #include <functional>
@@ -9,7 +10,7 @@
 
 namespace livewdf::editor {
 
-class PluginLayoutDialog : public juce::Component, public juce::ListBoxModel {
+class PluginLayoutDialog : public ModalCard {
 public:
     explicit PluginLayoutDialog(const wdf::LiveWDFDocument& doc);
     ~PluginLayoutDialog() override = default;
@@ -19,12 +20,6 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
-    bool keyPressed(const juce::KeyPress& key) override;
-    void mouseDown(const juce::MouseEvent& e) override;
-
-    // ListBoxModel interface
-    int getNumRows() override;
-    void paintListBoxItem(int rowNumber, juce::Graphics& g, int width, int height, bool rowIsSelected) override;
 
     struct Item {
         std::string name;
@@ -32,31 +27,26 @@ public:
     };
 
 private:
-    std::vector<Item> pots_;
-    std::vector<Item> switches_;
+    // One reorderable list: the pots or the switches.
+    struct Column : juce::ListBoxModel {
+        std::vector<Item> items;
+        juce::ListBox list;
+        juce::TextButton up { "^ UP" };
+        juce::TextButton down { "v DOWN" };
 
-    juce::ListBox potList_;
-    juce::ListBox switchList_;
+        void fill(const std::vector<wdf::LiveControlGroup>& groups);
+        void move(int delta);
+        std::vector<std::string> order() const;
+        void place(int x, int y, int width, int height);
+        int getNumRows() override { return static_cast<int>(items.size()); }
+        void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool sel) override;
+    };
 
-    juce::TextButton potUpBtn_ { "^ UP" };
-    juce::TextButton potDownBtn_ { "v DOWN" };
-
-    juce::TextButton switchUpBtn_ { "^ UP" };
-    juce::TextButton switchDownBtn_ { "v DOWN" };
-
+    Column pots_;
+    Column switches_;
     juce::TextButton applyBtn_ { "APPLY LAYOUT" };
     juce::TextButton resetBtn_ { "RESET DEFAULT" };
     juce::TextButton closeBtn_ { "CANCEL" };
-
-    juce::Rectangle<int> cardBounds_;
-
-    // Helper model for switch list box
-    struct SwitchListModel : public juce::ListBoxModel {
-        PluginLayoutDialog& owner;
-        explicit SwitchListModel(PluginLayoutDialog& o) : owner(o) {}
-        int getNumRows() override { return static_cast<int>(owner.switches_.size()); }
-        void paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool sel) override;
-    } switchModel_ { *this };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginLayoutDialog)
 };

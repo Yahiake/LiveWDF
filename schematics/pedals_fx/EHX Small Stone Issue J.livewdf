@@ -1,4 +1,14 @@
 {
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "fingerprint": "04d06a168b07d6e1",
+      "model": {
+        "file": "ehx-small-stone-issue-j.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Phaser",
   "components": [
@@ -155,7 +165,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -389,7 +400,8 @@
     {
       "id": "IC1_Q1",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -403,7 +415,8 @@
     {
       "id": "IC1_Q2",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -567,7 +580,8 @@
     {
       "id": "IC2_Q1",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -581,7 +595,8 @@
     {
       "id": "IC2_Q2",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -745,7 +760,8 @@
     {
       "id": "IC3_Q1",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -759,7 +775,8 @@
     {
       "id": "IC3_Q2",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -923,7 +940,8 @@
     {
       "id": "IC4_Q1",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -937,7 +955,8 @@
     {
       "id": "IC4_Q2",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1060,7 +1079,8 @@
       "id": "SW1",
       "properties": {
         "label": "Effect / Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Effect|Bypass"
       },
       "type": "switch_res",
       "values": {},
@@ -1089,7 +1109,8 @@
       "id": "SW2A",
       "properties": {
         "label": "Color",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1311,11 +1332,14 @@
       "id": "Rate",
       "properties": {
         "label": "Rate",
-        "taper": "Log"
+        "taper": "RevLog",
+        "taperNote": "GGG Issue J redraw prints 1M without letter, EC4800 redraw prints 1M/R.LOG and Aion Sunstone 1MC: chose C (alt: drawing silent); Log -> RevLog taperMid .15, same lugs, pos .895 -> .42 keeps 239k; 0.19/0.33/1.06/3.4/5.9 Hz at 0/.25/.5/.75/1 (was 0.19..0.37 Hz over 3/4 of travel), CW = faster",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.895,
+        "pos": 0.42002147279409763,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
@@ -1457,7 +1481,8 @@
       "id": "SW2B",
       "properties": {
         "label": "Color",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1510,6 +1535,9 @@
   },
   "name": "EHX Small Stone Issue J",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

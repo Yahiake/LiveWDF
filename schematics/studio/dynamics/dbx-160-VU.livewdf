@@ -2,6 +2,7 @@
   "version": 3,
   "name": "dbx 160 VU",
   "category": "Dynamics",
+  "powerAmpProfile": "dbx-160-vu.json",
   "author": "LiveWDF",
   "description": "Original dbx 160 VU, factory 160/161 M1 VCA 200 and M2 RMS 209 bill of materials. The 200 uses the complementary transistor-pair transfer of dbx drawing 110557 at fixed nominal supplies. Pi and No receive the gain command, Ni is grounded and Po takes the centered R25/R28 symmetry trim. The 209 is a calibrated current-input terminal model with negative log output and 22 \u00b5F timing, anchored at 1.228 Vrms, 100 Hz. OA3 output is \u221211 mV at that point. The patent-derived RMS averaging law and 120 dB/s release rate govern the detector. Internal 209 transistor values, amplifier and meter trim offsets, the muting circuit and thermal drift are omitted. The threshold/ratio stage is a hard-knee equivalent, the input cold lead is grounded, and the output sees 10 k\u03a9.",
   "io": {
@@ -452,7 +453,8 @@
       "id": "CR14",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -466,7 +468,8 @@
       "id": "CR16",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -812,7 +815,8 @@
       "type": "pot",
       "properties": {
         "label": "Threshold",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "160 manual: fully CW = 3 V (highest); model pos 1 = high threshold end, matches; Linear DC pot kept"
       },
       "values": {
         "totalR": 10000,
@@ -917,7 +921,8 @@
       "type": "pot",
       "properties": {
         "label": "Ratio",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "160 manual: CCW = 1:1, model pos 0 grounds the drive, matches; Linear kept"
       },
       "values": {
         "totalR": 100000,
@@ -947,7 +952,8 @@
       "type": "pot",
       "properties": {
         "label": "Output Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "160 manual: \u00b120 dB, 0 dB at 12 o'clock; Linear DC command, bench pos up = more gain, matches"
       },
       "values": {
         "totalR": 20000,
@@ -1219,6 +1225,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

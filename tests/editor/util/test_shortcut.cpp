@@ -28,7 +28,7 @@ namespace {
 /// character, and the text character is what the layout produced.
 juce::KeyPress press(char letter, bool withCommand = false) {
     const auto code = static_cast<int>(static_cast<juce::juce_wchar>(letter));
-    const auto mods = withCommand ? juce::ModifierKeys::ctrlModifier
+    const auto mods = withCommand ? juce::ModifierKeys::commandModifier
                                    : juce::ModifierKeys();
 
     return juce::KeyPress(code, mods, static_cast<juce::juce_wchar>(letter));
@@ -133,7 +133,7 @@ TEST_CASE("Every assigned part family shortcut arms a palette part", "[shortcut]
     // "A" arms the ideal op-amp. Real op-amps and these specialist devices
     // are placed from the palette without taking an editor shortcut.
     const std::set<std::string> keyboardless = {
-        "opamp", "photores", "dbx209", "rmsdet", "bbd", "vca", "dbx200", "that2180", "ca3080"
+        "opamp", "net_label", "photores", "dbx209", "rmsdet", "bbd", "vca", "dbx200", "that2180", "ca3080", "ne570", "lm386"
     };
     std::set<std::string> expected = allTypes;
     for (const auto& type : keyboardless) {

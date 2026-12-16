@@ -2,9 +2,7 @@
 #include "CircuitSession.h"
 #include "DiagLog.h"
 #include "ElementAccess.h"
-#include "devices/Jfet.h"
-#include "devices/Mosfet.h"
-#include "devices/MosfetPresets.h"
+#include "format/DeviceParts.h"
 #include "format/TransistorPolarity.h"
 #include "format/PartLibrary.h"
 #include "format/PartModels.h"
@@ -18,6 +16,33 @@
 namespace livewdf::editor {
 
 namespace {
+
+std::vector<wdf::SchematicComponent>::iterator findById(std::vector<wdf::SchematicComponent>& parts,
+                                                        const std::string& id) {
+    return std::find_if(parts.begin(), parts.end(),
+                        [&](const wdf::SchematicComponent& c) { return c.id == id; });
+}
+
+/// Cut `order` down to those of `keys` it already holds, in the order of `keys`.
+void keepOnly(std::vector<std::string>& order, std::initializer_list<const char*> keys) {
+    std::vector<std::string> kept;
+    for (const std::string key : keys)
+        if (std::find(order.begin(), order.end(), key) != order.end())
+            kept.push_back(key);
+    order = std::move(kept);
+}
+
+enum AmpSection { bothModes = 1, powerAmpOnly, preampOnly };
+
+AmpSection ampSectionOf(const wdf::SchematicComponent& part) {
+    if (wdf::componentProperty(part, "powerAmp") == "1") return powerAmpOnly;
+    if (wdf::componentProperty(part, "preampOnly") == "1") return preampOnly;
+    return bothModes;
+}
+
+bool canSetAmpSection(const wdf::SchematicComponent& part) {
+    return part.type != "in" && part.type != "out";
+}
 
 /// A combo box in the inspector's colours: the same dark ground as a text
 /// field, the same accent for the open list.
@@ -137,8 +162,7 @@ InspectorPanel::InspectorPanel() {
     addAndMakeVisible(removeButton_);
     removeButton_.onClick = [this] {
         if (!doc_ || id_.empty()) return;
-        auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                               [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+        auto it = findById(doc_->components, id_);
         if (it != doc_->components.end()) {
             doc_->components.erase(it);
             setTarget(doc_, "");
@@ -150,7 +174,8 @@ InspectorPanel::InspectorPanel() {
 }
 
 
-void InspectorPanel::setTarget(wdf::LiveWDFDocument* doc, const std::string& id) {
+void InspectorPanel::setTarget(wdf::LiveWDFDocument* doc, const std::string& id,
+                               const std::vector<std::string>& selectedParts) {
     // Selecting a *different* part should start at the top. A rebuild caused by
     // editing the part that is already selected (the host re-targets it after a
     // model change) should not jump away from the row the user is using.
@@ -159,6 +184,9 @@ void InspectorPanel::setTarget(wdf::LiveWDFDocument* doc, const std::string& id)
     if (!sameTarget) cancelOutputCalibration();
     doc_ = doc;
     id_ = id;
+    selectedParts_ = selectedParts;
+    if (selectedParts_.empty() && !id_.empty())
+        selectedParts_.push_back(id_);
     wire_ = {};          // a part target and a wire target are mutually exclusive
     rebuild();
 
@@ -172,6 +200,7 @@ void InspectorPanel::setWireTarget(const WireInfo& wire) {
     cancelOutputCalibration();
     doc_ = nullptr;
     id_.clear();
+    selectedParts_.clear();
     wire_ = wire;
     rebuild();
     viewport_.setViewPosition(0, 0);
@@ -208,7 +237,22 @@ void InspectorPanel::rebuild() {
     // So every rebuild freed the button and then put the freed pointer back
     // into the panel.
     juce::OwnedArray<juce::Label> labels;
+    const auto addCaption = [&](const juce::String& text) {
+        auto* caption = labels.add(new juce::Label({}, text));
+        caption->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
+        caption->setFont(Fonts::semiBold(11.5f));
+        content_.addAndMakeVisible(caption);
+        return caption;
+    };
     juce::OwnedArray<juce::Component> editors;
+    const auto addField = [&](juce::TextEditor* field) {
+        field->setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xFF161A22));
+        field->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
+        field->setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());
+        field->setColour(juce::TextEditor::highlightColourId, glow::getColourElectrical().withAlpha(0.35f));
+        content_.addAndMakeVisible(field);
+        editors.add(field);
+    };
 
     addAndMakeVisible(removeButton_);
 
@@ -226,8 +270,7 @@ void InspectorPanel::rebuild() {
         return;
     }
 
-    auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                           [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+    auto it = findById(doc_->components, id_);
     if (it == doc_->components.end()) {
         labels_ = std::move(labels);
         editors_ = std::move(editors);
@@ -255,10 +298,7 @@ void InspectorPanel::rebuild() {
     const auto addInfoRow = [&](const juce::String& caption,
                                 const juce::String& value,
                                 const juce::String& tooltip) {
-        auto* lab = labels.add(new juce::Label({}, caption + ":"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption(caption + ":");
 
         auto* info = new juce::Label({}, value);
         info->setFont(Fonts::monoSemiBold(13.0f));
@@ -283,33 +323,26 @@ void InspectorPanel::rebuild() {
     // legal and means "use the id"; the faint text is the id it will fall back
     // to, not a value written into the file.
     {
-        auto* lab = labels.add(new juce::Label({}, "Label:"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        const bool netLabel = comp.type == "net_label";
+        const char* key = netLabel ? "name" : "label";
+        addCaption(netLabel ? "Name:" : "Label:");
 
         auto* ed = new juce::TextEditor();
         ed->setFont(Fonts::monoSemiBold(13.5f));
-        const auto labelIt = comp.properties.find("label");
+        const auto labelIt = comp.properties.find(key);
         ed->setText(labelIt != comp.properties.end() ? juce::String(labelIt->second)
                                                      : juce::String(),
                     false);
         ed->setTextToShowWhenEmpty(juce::String(comp.id),
                                    glow::getColourBorder());
         ed->setSelectAllWhenFocused(true);
-        ed->setTooltip("The name shown on the sheet. Blank uses the part id.");
-        ed->setColour(juce::TextEditor::backgroundColourId,
-                      juce::Colour(0xFF161A22));
-        ed->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
-        ed->setColour(juce::TextEditor::outlineColourId,
-                      glow::getColourBorder());
-        ed->setColour(juce::TextEditor::highlightColourId,
-                      glow::getColourElectrical().withAlpha(0.35f));
-        content_.addAndMakeVisible(ed);
-        editors.add(ed);
+        ed->setTooltip(netLabel
+            ? "Case-sensitive net name. Ground, in, and out are reserved."
+            : "The name shown on the sheet. Blank uses the part id.");
+        addField(ed);
 
-        ed->onReturnKey = [this, ed] { commitEdit("label", ed->getText()); };
-        ed->onFocusLost = [this, ed] { commitEdit("label", ed->getText()); };
+        ed->onReturnKey = [this, ed, key] { commitEdit(key, ed->getText()); };
+        ed->onFocusLost = [this, ed, key] { commitEdit(key, ed->getText()); };
 
         ++row;
     }
@@ -353,17 +386,15 @@ void InspectorPanel::rebuild() {
     for (const std::string& key : propertyOrder) {
         const std::string& val = comp.properties.at(key);
         // The name has its own row above.
-        if (key == "label")
+        if (key == "label" || (comp.type == "net_label" && key == "name") ||
+            key == "powerAmp" || key == "preampOnly" || key == "preampTap")
             continue;
 
         // The throw already has its own row above.
-        if (comp.type == "switch_res" && key == "select")
+        if (comp.type == "switch_res" && (key == "select" || key == "throws"))
             continue;
 
-        auto* lab = labels.add(new juce::Label({}, propertyLabel(key) + ":"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption(propertyLabel(key) + ":");
 
         // A property with a fixed list of choices -- a device name, a taper --
         // gets a **picker**, not a text box. The list is the point: the user
@@ -376,7 +407,7 @@ void InspectorPanel::rebuild() {
         if (!choices.empty()) {
             auto* box = new juce::ComboBox();
             for (const auto& choice : choices)
-                box->addItem(choice, box->getNumItems() + 1);
+                box->addItem(choiceDisplayText(key, choice), box->getNumItems() + 1);
 
             // The part's current value is shown if it is in the list; if it is
             // not -- a hand-edited file, or a model this build does not carry --
@@ -437,12 +468,7 @@ void InspectorPanel::rebuild() {
                 ed->setTooltip("Display label only. Which net this source feeds is "
                                "decided by the drawing: the wire drawn to its pin. "
                                "A DC rail's voltage is between that net and ground.");
-            ed->setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xFF161A22));
-            ed->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
-            ed->setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());
-            ed->setColour(juce::TextEditor::highlightColourId, glow::getColourElectrical().withAlpha(0.35f));
-            content_.addAndMakeVisible(ed);
-            editors.add(ed);
+            addField(ed);
 
             const std::string captured = key;
             ed->onFocusLost = [ed, this, captured] { commitEdit(captured, ed->getText()); };
@@ -482,6 +508,7 @@ void InspectorPanel::rebuild() {
             order.push_back(k);
     for (const auto& [k, v] : comp.values)
         if (!(comp.type == "in" && k == "fullScaleVolts") && k != "externalDefaultOhms" &&
+            k != "preampFullScaleVolts" && k != "offerLevelMatch" &&
             k != primary && std::find(order.begin(), order.end(), k) == order.end())
             order.push_back(k);
 
@@ -508,14 +535,7 @@ void InspectorPanel::rebuild() {
     // is not. Older saved files may say just `Manual`, so recognize both spellings.
     if (comp.type == "transformer" || comp.type == "transformer_ct") {
         if (!transformerCardIsManual(comp)) {
-            std::vector<std::string> visible;
-            for (const std::string& key : {"turnsPrimary", "turnsSecondary", "Lm", "leakage",
-                                           "dcrPrimary", "dcrSecondary", "cp", "rc"}) {
-                if ((key == "turnsPrimary" || key == "turnsSecondary") &&
-                    std::find(order.begin(), order.end(), key) != order.end())
-                    visible.push_back(key);
-            }
-            order = std::move(visible);
+            keepOnly(order, {"turnsPrimary", "turnsSecondary"});
         }
     }
 
@@ -527,11 +547,7 @@ void InspectorPanel::rebuild() {
     // are read and kept so the file round-trips), but they are not offered here,
     // because a row the engine ignores is a control that does nothing.
     if (comp.type == "bjt") {
-        std::vector<std::string> em;
-        for (const std::string& key : {"is", "bf", "br", "nf", "nr"})
-            if (std::find(order.begin(), order.end(), key) != order.end())
-                em.push_back(key);
-        order = std::move(em);
+        keepOnly(order, {"is", "bf", "br", "nf", "nr"});
     }
 
     // **A triode offers its three quadric coefficients only when Custom.**
@@ -539,40 +555,23 @@ void InspectorPanel::rebuild() {
     // When "Custom" is chosen, the user provides kP2, kPg, kP.
     if (comp.type == "triode") {
         const std::string model = wdf::componentProperty(comp, "model", "12AX7");
-        if (model == "Custom") {
-            std::vector<std::string> quadric;
-            for (const std::string& key : {"kp2", "kpg", "kp"})
-                if (std::find(order.begin(), order.end(), key) != order.end())
-                    quadric.push_back(key);
-            order = std::move(quadric);
-        } else {
+        if (model == "Custom")
+            keepOnly(order, {"kp2", "kpg", "kp"});
+        else
             order.clear();
-        }
     }
 
-    // **A pentode offers its Koren parameters only when Custom.**
-    // The named pentodes are fixed table entries; the parameters are not editable.
-    // When "Custom" is chosen, the user provides the 11 law parameters.
-    if (comp.type == "pentode") {
-        const std::string model = wdf::componentProperty(comp, "model", "EL34");
-        if (model == "Custom") {
-            std::vector<std::string> koren;
-            for (const std::string& key : {"mu", "ex", "kg1", "kg2", "kp", "kvb",
-                                            "vg2", "vmax", "count", "gridis", "gridvt"})
-                if (std::find(order.begin(), order.end(), key) != order.end())
-                    koren.push_back(key);
-            order = std::move(koren);
-        } else {
-            order.clear();
-        }
-    }
+    // **A pentode is its card**, with no parameters to edit.
+    if (comp.type == "pentode")
+        order.clear();
 
+
+    if (comp.properties.count("preampTap"))
+        order.push_back("preampFullScaleVolts");
 
     for (const auto& key : order) {
-        auto* lab = labels.add(new juce::Label({}, juce::String(valueKeyLabel(key)) + ":"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        const auto caption = key == "preampFullScaleVolts" ? "Preamp output full scale (V)" : valueKeyLabel(key);
+        addCaption(juce::String(caption) + ":");
         auto* ed = new juce::TextEditor();
         ed->setFont(Fonts::monoSemiBold(13.5f));
 
@@ -598,12 +597,7 @@ void InspectorPanel::rebuild() {
                                             : formatValue(raw, "")),
                     false);
         ed->setSelectAllWhenFocused(true);
-        ed->setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xFF161A22));
-        ed->setColour(juce::TextEditor::textColourId, glow::getColourHighlight());
-        ed->setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());
-        ed->setColour(juce::TextEditor::highlightColourId, glow::getColourElectrical().withAlpha(0.35f));
-        content_.addAndMakeVisible(ed);
-        editors.add(ed);
+        addField(ed);
 
         // Capture the key by value: the vector is rebuilt often, and a dangling
         // reference here would write to the wrong field after an edit.
@@ -638,6 +632,19 @@ void InspectorPanel::rebuild() {
         calibrationLabel_ = label;
         refreshCalibrationControls();
         editors.add(button);
+
+        // The Rig offers a Level match switch on a device that plays far off its level match and has no level knob.
+        content_.addAndMakeVisible(labels.add(new juce::Label({}, "Offer level match:")));
+        auto* offer = new juce::ToggleButton();
+        const auto stored = comp.values.find("offerLevelMatch");
+        offer->setToggleState(stored != comp.values.end() && stored->second > 0.5, juce::dontSendNotification);
+        offer->onClick = [this, offer] {
+            if (auto out = std::ranges::find(doc_->components, id_, &wdf::SchematicComponent::id); out != doc_->components.end())
+                out->values.try_emplace("offerLevelMatch", 0.);
+            commitEdit("offerLevelMatch", offer->getToggleState() ? "1" : "0");
+        };
+        content_.addAndMakeVisible(offer);
+        editors.add(offer);
     }
 
     // **The SPDT throw is an intrinsic control, not a generic property field.**
@@ -645,44 +652,142 @@ void InspectorPanel::rebuild() {
     // `select`: both the converter and the artwork treat a missing value as
     // throw A, so the inspector must not silently offer no way to change it.
     if (comp.type == "switch_res") {
-        const bool throwB = wdf::switchResSelectsB(comp);
+        const int throws = wdf::switchResThrowCount(comp);
+        const int position = wdf::switchResPosition(comp);
 
-        auto* lab = labels.add(new juce::Label({}, "Position:"));
-        lab->setColour(juce::Label::textColourId, glow::getColourTextSecondary());
-        lab->setFont(Fonts::semiBold(11.5f));
-        content_.addAndMakeVisible(lab);
+        addCaption("Throws:");
 
-        auto* btn = new juce::TextButton(throwB ? "Throw B" : "Throw A");
-        btn->setClickingTogglesState(true);
-        btn->setToggleState(throwB, juce::dontSendNotification);
-        btn->setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF161A22));
-        btn->setColour(juce::TextButton::textColourOffId, glow::getColourHighlight());
-        content_.addAndMakeVisible(*btn);
-        editors.add(btn);
+        auto* throwsBox = new juce::ComboBox();
+        stylePicker(*throwsBox);
+        for (int count = wdf::kMinSwitchThrows; count <= wdf::kMaxSwitchThrows; ++count)
+            throwsBox->addItem(juce::String(count), count - wdf::kMinSwitchThrows + 1);
+        throwsBox->setSelectedId(throws - wdf::kMinSwitchThrows + 1, juce::dontSendNotification);
+        throwsBox->onChange = [this, throwsBox] { commitEdit("throws", throwsBox->getText()); };
+        content_.addAndMakeVisible(throwsBox);
+        editors.add(throwsBox);
+        ++row;
 
-        // Read the document at click time. Capturing the value that was on
-        // screen when the panel was built makes a second click write the same
-        // value again, because the host's rebuild is deferred.
-        btn->onClick = [this, btn] {
-            if (!doc_ || id_.empty())
-                return;
+        addCaption("Position:");
 
-            auto sw = std::find_if(doc_->components.begin(), doc_->components.end(),
-                                   [&](const wdf::SchematicComponent& c) { return c.id == id_; });
-            if (sw == doc_->components.end() || sw->type != "switch_res")
-                return;
+        if (throws == 2) {
+            const bool throwB = position == 1;
+            auto* btn = new juce::TextButton(throwB ? "Throw B" : "Throw A");
+            btn->setClickingTogglesState(true);
+            btn->setToggleState(throwB, juce::dontSendNotification);
+            btn->setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF161A22));
+            btn->setColour(juce::TextButton::textColourOffId, glow::getColourHighlight());
+            content_.addAndMakeVisible(*btn);
+            editors.add(btn);
 
-            const bool onB = wdf::switchResSelectsB(*sw);
-            commitEdit("select", juce::String(onB ? "0" : "1"));
-
-            // Keep the button honest even when no host callback rebuilds the
-            // panel (the tests drive `onClick` directly), and so a second click
-            // reads the new state rather than the old one.
-            btn->setButtonText(onB ? "Throw A" : "Throw B");
-            btn->setToggleState(!onB, juce::dontSendNotification);
-        };
+            btn->onClick = [this, btn] {
+                if (!doc_ || id_.empty())
+                    return;
+                auto sw = std::ranges::find(doc_->components, id_, &wdf::SchematicComponent::id);
+                if (sw == doc_->components.end() || sw->type != "switch_res")
+                    return;
+                const bool onB = wdf::switchResSelectsB(*sw);
+                commitEdit("select", juce::String(onB ? "0" : "1"));
+                btn->setButtonText(onB ? "Throw A" : "Throw B");
+                btn->setToggleState(!onB, juce::dontSendNotification);
+            };
+        } else {
+            auto* box = new juce::ComboBox();
+            stylePicker(*box);
+            for (int i = 0; i < throws; ++i)
+                box->addItem("Throw " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + i)), i + 1);
+            box->setSelectedId(position + 1, juce::dontSendNotification);
+            box->onChange = [this, box] { commitEdit("select", juce::String(box->getSelectedItemIndex())); };
+            content_.addAndMakeVisible(box);
+            editors.add(box);
+        }
 
         ++row;
+    }
+
+    const auto addSplitPicker = [&](const juce::String& caption, const juce::String& tooltip) {
+        addCaption(caption + ":");
+        auto* box = new juce::ComboBox();
+        stylePicker(*box);
+        box->setTooltip(tooltip);
+        content_.addAndMakeVisible(box);
+        editors.add(box);
+        return box;
+    };
+
+    const auto inSelection = [this](const wdf::SchematicComponent& part) {
+        return canSetAmpSection(part) && std::ranges::find(selectedParts_, part.id) != selectedParts_.end();
+    };
+    const auto firstPart = std::ranges::find_if(doc_->components, inSelection);
+    if (firstPart != doc_->components.end()) {
+        const auto section = ampSectionOf(*firstPart);
+        const bool mixed = std::ranges::any_of(doc_->components, [&](const auto& part) {
+            return inSelection(part) && ampSectionOf(part) != section;
+        });
+        const bool includesGround = std::ranges::any_of(doc_->components, [&](const auto& part) {
+            return part.type == "gnd" && inSelection(part);
+        });
+        auto* box = addSplitPicker("Amp section", "Set which playback modes include the selected parts.");
+        box->addItem("Both modes", bothModes);
+        box->addItem("Power amp only", powerAmpOnly);
+        box->addItem("Preamp only", preampOnly);
+        box->setItemEnabled(preampOnly, !includesGround);
+        box->setTextWhenNothingSelected("Mixed");
+        box->setSelectedId(mixed ? 0 : section, juce::dontSendNotification);
+        box->onChange = [this, box, inSelection] {
+            const int section = box->getSelectedId();
+            if (section == 0) return;
+            bool changed = false;
+            for (auto& part : doc_->components) {
+                if (!inSelection(part) || ampSectionOf(part) == section) continue;
+                part.properties.erase("powerAmp");
+                part.properties.erase("preampOnly");
+                if (section == powerAmpOnly) {
+                    part.properties["powerAmp"] = "1";
+                    part.properties.erase("preampTap");
+                    part.values.erase("preampFullScaleVolts");
+                } else if (section == preampOnly) {
+                    part.properties["preampOnly"] = "1";
+                }
+                changed = true;
+            }
+            if (changed) notifyChanged();
+        };
+    }
+
+    if (selectedParts_.size() == 1 && canSetAmpSection(comp) && ampSectionOf(comp) != powerAmpOnly) {
+        std::vector<std::string> pins{std::string()};
+        if (findPart(comp.type) != nullptr) {
+            for (const auto& pin : partPins(comp)) {
+                const auto net = comp.pins.find(pin);
+                if (net != comp.pins.end() && !net->second.empty() && net->second != doc_->groundNode)
+                    pins.push_back(pin);
+            }
+        }
+        const auto oldTap = wdf::componentProperty(comp, "preampTap");
+        if (pins.size() > 1 || !oldTap.empty()) {
+            auto* box = addSplitPicker("Preamp output pin", "Use this pin as the output when Power Amp is off.");
+            box->addItem("None", 1);
+            for (size_t i = 1; i < pins.size(); ++i)
+                box->addItem(juce::String(pins[i]), static_cast<int>(i + 1));
+            const auto selected = std::ranges::find(pins, oldTap);
+            box->setSelectedId(selected == pins.end() ? 0 : static_cast<int>(selected - pins.begin() + 1),
+                               juce::dontSendNotification);
+            box->onChange = [this, box, pins = std::move(pins)] {
+                const int choice = box->getSelectedId();
+                if (choice == 0) return;
+                const auto& pin = pins[static_cast<size_t>(choice - 1)];
+                auto tap = std::ranges::find(doc_->components, id_, &wdf::SchematicComponent::id);
+                if (tap == doc_->components.end() || wdf::componentProperty(*tap, "preampTap") == pin) return;
+
+                for (auto& part : doc_->components) {
+                    if ((&part == &*tap || !pin.empty()) && part.properties.erase("preampTap") != 0)
+                        part.values.erase("preampFullScaleVolts");
+                }
+                if (!pin.empty())
+                    tap->properties["preampTap"] = pin;
+                notifyChanged();
+            };
+        }
     }
 
     // The swap. Everything above built into locals, so a rebuild that was
@@ -726,8 +831,7 @@ void InspectorPanel::commitPicker(const std::string& key, juce::ComboBox& box) {
     // story attached instead of a guess.
     diagLog("picker: change '" + key + "' -> '" + text.toStdString() + "'");
 
-    // The picker shows "On"/"Off" for grid conduction; the file stores
-    // "true"/"false". Every other choice is stored exactly as shown.
+    // The picker shows "1N746 (3.3 V)" for a zener; the file stores "1N746".
     commitEdit(key, juce::String(choiceStorageText(key, text.toStdString())));
 
     // Did the widget survive its own callback? If the panel rebuilt inside the
@@ -744,8 +848,7 @@ void InspectorPanel::quickValueEdit(const juce::String& text) {
     if (!doc_ || id_.empty())
         return;
 
-    auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                           [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+    auto it = findById(doc_->components, id_);
     if (it == doc_->components.end())
         return;
 
@@ -762,8 +865,7 @@ void InspectorPanel::quickValueEdit(const juce::String& text) {
 
 void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::String& text) {
     if (!doc_ || id_.empty()) return;
-    auto it = std::find_if(doc_->components.begin(), doc_->components.end(),
-                           [&](const wdf::SchematicComponent& c) { return c.id == id_; });
+    auto it = findById(doc_->components, id_);
     if (it == doc_->components.end()) return;
 
     // Decide value vs property by asking which map already has the key; this
@@ -773,6 +875,7 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
     const std::string key = peakInput ? "referenceMillivoltsRms" : displayedKey;
     const bool inputReference = it->type == "in" && key == "referenceMillivoltsRms";
     const bool outputReference = it->type == "out" && key == "fullScaleVolts";
+    const bool preampReference = key == "preampFullScaleVolts" && it->properties.count("preampTap") != 0;
     if (key == "previewPadDb" && doc_->terminal("in") == &*it) {
         bool ok = false;
         const double db = parseValue(text.toStdString(), &ok);
@@ -780,7 +883,17 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
             text == juce::String(formatValue(doc_->previewPadDb, "")) || db == doc_->previewPadDb)
             return;
         doc_->previewPadDb = db;
-    } else if (it->values.count(key) || inputReference || outputReference) {
+    } else if (it->type == "switch_res" && key == "throws") {
+        const int count = std::clamp(text.getIntValue(), wdf::kMinSwitchThrows,
+                                     wdf::kMaxSwitchThrows);
+        if (count == wdf::switchResThrowCount(*it))
+            return;
+        if (count == wdf::kMinSwitchThrows)
+            it->properties.erase("throws");
+        else
+            it->properties["throws"] = std::to_string(count);
+        it->properties["select"] = std::to_string(std::min(wdf::switchResPosition(*it), count - 1));
+    } else if (it->values.count(key) || inputReference || outputReference || preampReference) {
         const bool isPotValue =
             (key == primaryValueKey(it->type) && it->properties.count("taper") != 0);
 
@@ -812,7 +925,7 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
                 if (text == juce::String(formatValue(wdf::LiveWDFDocument::inputVoltsPerFullScale(*it), ""))) return;
                 value *= wdf::LiveWDFDocument::kReferenceMillivolts;
             }
-            if (!ok || ((inputReference || outputReference)
+            if (!ok || ((inputReference || outputReference || preampReference)
                         && (!std::isfinite(value) || value <= 0.)))
                 return;
 
@@ -835,7 +948,7 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
                 const double original = stored != it->values.end() ? stored->second : wdf::LiveWDFDocument::kReferenceMillivolts;
                 if (text == juce::String(formatValue(original, ""))) return;
             }
-            if (outputReference) {
+            if (outputReference || preampReference) {
                 const double original = stored == it->values.end() ? 1. : stored->second;
                 if (value == original || text == juce::String(formatValue(original, ""))) return;
             }
@@ -901,46 +1014,9 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
 
         // When selecting a named preset/model, load its nominal parameters back
         // into the editable values so the user starts from the preset.
-        if ((key == "model" && it->type == "jfet") || (key == "preset" && it->type == "mosfet") ||
-            (key == "model" && it->type == "bjt")) {
+        if (key == wdf::cardKey(it->type)) {
             const std::string presetName = text.toStdString();
-            if (it->type == "jfet") {
-                const auto* jm = wdf::findJfetByName(presetName.c_str());
-                if (jm) {
-                    const auto& p = jm->model.p;
-                    it->properties[wdf::kPolarityProperty] =
-                        p.pChannel ? wdf::kPChannel : wdf::kNChannel;
-                    it->values["beta"] = p.Is0 / (p.Vp * p.Vp);
-                    it->values["vto"] = p.Vp;
-                    it->values["lambda"] = p.lambda;
-                    it->values["rd"] = p.rd;
-                    it->values["rs"] = p.rs;
-                    it->values["cgs"] = p.cgs;
-                    it->values["cgd"] = p.cgd;
-                    it->values["cds"] = p.cds;
-                }
-            } else if (it->type == "mosfet") {
-                if (const auto* preset = wdf::findMosfetPreset(presetName)) {
-                    it->properties[wdf::kPolarityProperty] =
-                        preset->pChannel ? wdf::kPChannel : wdf::kNChannel;
-                    it->values["k"] = preset->K;
-                    it->values["vth"] = preset->Vth;
-                    it->values["lambda"] = preset->lambda;
-                }
-            } else if (it->type == "bjt") {
-                // Only the Ebers-Moll parameters are reloaded. The Gummel-Poon
-                // fields a legacy file carries stay untouched in the document
-                // as backend data -- the law never reads them -- so choosing a
-                // card cannot invent rows the inspector would not show.
-                if (const auto* entry = wdf::findBjtByName(presetName.c_str())) {
-                    const auto& m = entry->model;
-                    it->values["is"] = m.Is;
-                    it->values["bf"] = m.Bf;
-                    it->values["br"] = m.Br;
-                    it->values["nf"] = m.Nf;
-                    it->values["nr"] = m.Nr;
-                }
-            }
+            wdf::applyCard(*it, presetName);
         }
 
         // A transformer reloads nothing by name: its card is a *rule* over the
@@ -956,43 +1032,49 @@ void InspectorPanel::commitEdit(const std::string& displayedKey, const juce::Str
         // not keep its N-channel name while conducting as a P-channel part.
         // The parameter values stay exactly as they are, so this is a polarity
         // edit, not a model reload.
-        if (key == wdf::kPolarityProperty &&
-            (it->type == "jfet" || it->type == "mosfet")) {
+        if (key == wdf::kPolarityProperty && wdf::Devices::visit(it->type, [](auto) {})) {
             const bool pChannel = text.toStdString() == wdf::kPChannel;
-            const char* identityKey = it->type == "jfet" ? "model" : "preset";
+            const std::string identityKey(wdf::cardKey(it->type));
             const auto identity = it->properties.find(identityKey);
             bool matches = false;
-            if (identity != it->properties.end()) {
-                if (it->type == "jfet") {
-                    if (const auto* card = wdf::findJfetByName(identity->second.c_str()))
-                        matches = card->model.p.pChannel == pChannel;
-                } else {
-                    if (const auto* card = wdf::findMosfetPreset(identity->second))
-                        matches = card->pChannel == pChannel;
-                }
-            }
+            if (identity != it->properties.end())
+                wdf::Devices::visit(it->type, [&](auto d) {
+                    const auto card = decltype(d)::card(identity->second);
+                    matches = card && decltype(d)::pType(*card) == pChannel;
+                });
             if (!matches)
                 it->properties[identityKey] = "Custom";
         }
 
-        // **Ganging.** switch_res parts that share a `label` are one changeover:
-        // flipping one flips them all, exactly like a hardware ganged switch.
-        if (it->type == "switch_res" && key == "select") {
-            const std::string myLabel = it->properties.count("label") ? it->properties["label"] : std::string();
-            if (!myLabel.empty()) {
-                for (auto& other : doc_->components) {
-                    if (other.id == it->id)
-                        continue;
-                    if (other.type != "switch_res")
-                        continue;
-                    if (other.properties.count("label") == 0 || other.properties["label"] != myLabel)
-                        continue;
-                    other.properties["select"] = text.toStdString();
+    }
+
+    if (it->type == "switch_res" && (key == "select" || key == "throws")) {
+        const auto label = it->properties.find("label");
+        if (label != it->properties.end() && !label->second.empty()) {
+            const int count = wdf::switchResThrowCount(*it);
+            for (auto& other : doc_->components) {
+                if (other.id == it->id || other.type != "switch_res")
+                    continue;
+                const auto otherLabel = other.properties.find("label");
+                if (otherLabel == other.properties.end() || otherLabel->second != label->second)
+                    continue;
+                if (key == "throws") {
+                    if (count == wdf::kMinSwitchThrows)
+                        other.properties.erase("throws");
+                    else
+                        other.properties["throws"] = std::to_string(count);
                 }
+                other.properties["select"] = std::to_string(std::clamp(
+                    key == "select" ? text.getIntValue() : wdf::switchResPosition(other),
+                    0, count - 1));
             }
         }
     }
 
+    notifyChanged();
+}
+
+void InspectorPanel::notifyChanged() {
     if (onChanged) {
         // **Deferred, and deliberately so.**
         //

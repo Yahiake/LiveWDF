@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "spl-transient-designer-9842-det-model.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Dynamics",
   "components": [
@@ -578,7 +587,8 @@
       "id": "ATK",
       "properties": {
         "label": "Attack",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "SPL 9842 manual: bipolar ±15 dB centre control; functional 10K equivalent, left"
       },
       "type": "pot",
       "values": {
@@ -648,7 +658,8 @@
       "id": "SUS",
       "properties": {
         "label": "Sustain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "SPL 9842 manual: bipolar ±24 dB centre control; functional 10K equivalent, left"
       },
       "type": "pot",
       "values": {
@@ -948,6 +959,9 @@
   },
   "name": "SPL Transient Designer 9842 DET Model",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

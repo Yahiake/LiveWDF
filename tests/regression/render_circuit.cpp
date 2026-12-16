@@ -1,6 +1,7 @@
 #include "format/AcSource.h"
 #include "format/ControlGroups.h"
 #include "format/LiveWDFFile.h"
+#include "format/MainsSupply.h"
 #include "format/PortImpedance.h"
 #include "spice/SpiceExport.h"
 #include "wdf/Engine.h"
@@ -23,7 +24,7 @@
 
 namespace {
 using wdf::json::Value;
-constexpr double sampleRate = 48000.0;
+double sampleRate = 48000.0;
 constexpr size_t blockSize = 128;
 
 Value readJson(const std::filesystem::path& path) {
@@ -50,7 +51,8 @@ void setDocumentControls(wdf::LiveWDFDocument& document, const Value& selections
             auto component = std::ranges::find(document.components, member.id, &wdf::SchematicComponent::id);
             if (component == document.components.end()) throw std::runtime_error("Missing control member " + member.id);
             if (switches)
-                component->properties["select"] = selection.asInt() ? "1" : "0";
+                component->properties["select"] = std::to_string(std::clamp(
+                    selection.asInt(), 0, wdf::switchResThrowCount(*component) - 1));
             else
                 component->values["pos"] = selection.asDouble();
         }
@@ -66,7 +68,8 @@ void moveControls(wdf::Engine& engine, const std::vector<wdf::LiveControlGroup>&
         for (const auto& member : group->members) {
             if (member.type == "pot") {
                 const int index = engine.potIndexByName(member.id);
-                if (index < 0) throw std::runtime_error("Missing live pot " + member.id);
+                // A member switched out by its enabledBy gate is not in the engine.
+                if (index < 0) continue;
                 pots.emplace_back(index, position.asDouble());
             } else {
                 const int index = engine.varResIndexByName(member.id);
@@ -88,14 +91,14 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     const bool planOnly = !engine.hasAdjustedLiveTransfer();
     if (!engine.captureLiveTransferSetup(setup, planOnly) || !peer.captureLiveTransferSetup(peerSetup, planOnly))
         throw std::runtime_error("Cannot capture Preview preparation");
-    setup.build(input, !planOnly);
-    peerSetup.build(input, !planOnly);
+    setup.build(input, wdf::route::mixed);
+    peerSetup.build(input, wdf::route::mixed);
     setup.screenCircuitPlan(peerSetup, input, output);
-    if (compiled) setup.prepareCompiledPreview(input, output, outputOnly, peak, allowPad);
+    if (compiled) setup.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), outputOnly, peak, allowPad);
     if (!engine.installLiveTransferSetup(setup)) throw std::runtime_error("Cannot install Preview preparation");
-    engine.useCircuitPlan(true);
-    engine.useCompiledOptical(compiled);
-    engine.useLoadedJunctionPreview(compiled);
+    using Mode = wdf::route::Mode;
+    engine.useRoutes(compiled ? Mode::previewLive : Mode::accurate,
+                     compiled ? wdf::route::forMode(Mode::previewLive) : engine.routes() | wdf::route::plan | wdf::route::optical);
 }
 
 void swapWaveBytes(std::vector<double>& wave) {
@@ -121,17 +124,19 @@ std::vector<double> readWave(const std::filesystem::path& path) {
 
 void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& document,
                 const Value& configuration, const std::filesystem::path& prefix) {
-    circuit.src[input].sin.clear();
-    circuit.src[input].ac = 1.0;
     const bool transient = configuration["analysis"].asString() == "transient";
     const double frequency = configuration["frequency"].asDouble(1000.0);
-    if (transient) {
+    if (input < circuit.src.size()) {
+        circuit.src[input].sin.clear();
+        circuit.src[input].ac = 1.0;
+    }
+    if (transient && input < circuit.src.size()) {
         circuit.src[input].ac = 0.0;
         circuit.src[input].sin = {circuit.src[input].dc, configuration["amplitude"].asDouble(), frequency};
     }
     const auto exported = wdf::spiceExport(circuit, sampleRate, 0.0);
     if (!exported.ok) throw std::runtime_error(exported.diagnostics);
-    if (!circuit.bucketBrigades.empty() || !circuit.ctrlRes.empty() || !circuit.rmsDetectors.empty())
+    if (!circuit.bucketBrigades.empty() || std::ranges::any_of(circuit.ctrlRes, [](const auto& r) { return !r.ota; }) || !circuit.rmsDetectors.empty())
         throw std::runtime_error("A saved SPICE reference requires supported time-domain devices");
     const auto control = exported.netlist.find(".control");
     if (control == std::string::npos) throw std::runtime_error("Export has no analysis block");
@@ -153,6 +158,7 @@ void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& 
 int main(int argc, char** argv) try {
     if (argc != 5) throw std::runtime_error("render_circuit configuration.json accurate|fast|preview output-prefix render|export");
     const Value configuration = readJson(argv[1]);
+    sampleRate = configuration["sample_rate"].asDouble(48000.0);
     const std::string mode = argv[2];
     const bool accurate = mode == "accurate", preview = mode == "preview";
     if (!accurate && !preview && mode != "fast") throw std::runtime_error("Unknown mode");
@@ -160,11 +166,23 @@ int main(int argc, char** argv) try {
     wdf::LiveWDFDocument document;
     std::string error;
     if (!document.loadFromFile(configuration["circuit"].asString(), error)) throw std::runtime_error(error);
-    setDocumentControls(document, configuration["positions"], false);
+    if (const auto cut = configuration["cut"].asString(); !cut.empty()) {
+        wdf::LiveWDFDocument section;
+        if (!(cut == "power" ? document.makePowerAmpDocument(section, error) : document.makePreampDocument(section, error)))
+            throw std::runtime_error(error);
+        document = std::move(section);
+    }
     setDocumentControls(document, configuration["switches"], true);
-    const auto circuit = wdf::circuitWithPortImpedances(document);
+    const auto defaults = document;
+    setDocumentControls(document, configuration["positions"], false);
+    auto circuit = wdf::circuitWithPortImpedances(document);
+    if (!accurate) {
+        wdf::replaceMainsSupplies(circuit, defaults, sampleRate, preview);
+        circuit.useLinearOutputs();
+    }
+    // An instrument has no audio input; its sources are played through "drive".
     const auto source = std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name);
-    if (source == circuit.src.end()) throw std::runtime_error("Circuit has no audio input");
+    if (source == circuit.src.end() && !(accurate && document.instrument)) throw std::runtime_error("Circuit has no audio input");
     const auto input = static_cast<size_t>(source - circuit.src.begin());
     if (std::string(argv[4]) == "export") {
         exportDeck(circuit, input, document, configuration, prefix);
@@ -176,15 +194,32 @@ int main(int argc, char** argv) try {
         for (double& sample : wave) sample *= document.inputVoltsPerFullScale();
     }
     wdf::Engine engine(circuit, sampleRate);
+    engine.setUnboundedRetry(true);
     const int output = engine.nodeIndex(document.outputNet());
     if (output < 0) throw std::runtime_error("Circuit has no audio output");
     engine.prepareLiveControls();
-    const auto settings = document.sourceAcSettings();
+    // "record": ["part" or "part:pin"] writes those nets per sample to <prefix>.nodes.f64, interleaved;
+    // "drive": {"source part": "volts.f64"} plays a recorded waveform into that source, e.g. a supply rail.
+    std::vector<int> recorded;
+    for (const auto& name : configuration["record"].arrVal) {
+        const auto id = name.asString(), part = id.substr(0, id.rfind(':'));
+        const auto found = std::ranges::find(document.components, part, &wdf::SchematicComponent::id);
+        if (found == document.components.end() || found->pins.empty()) throw std::runtime_error("Cannot record " + id);
+        recorded.push_back(engine.nodeIndex(part == id ? found->pins.begin()->second : found->pins.at(id.substr(part.size() + 1))));
+        if (recorded.back() < 0) throw std::runtime_error("Cannot record " + id);
+    }
+    std::vector<std::pair<size_t, std::vector<double>>> driven;
+    for (const auto& [id, path] : configuration["drive"].objVal) {
+        const auto drivenSource = std::ranges::find(circuit.src, id, &wdf::Src::name);
+        if (drivenSource == circuit.src.end()) throw std::runtime_error("Cannot drive " + id);
+        driven.emplace_back(static_cast<size_t>(drivenSource - circuit.src.begin()), readWave(path.asString()));
+    }
+    const auto settings = document.sourceAcSettings(circuit);
     const auto groups = wdf::potControlGroups(document);
     std::vector<size_t> oscillators;
     for (size_t i = 0; i < settings.size(); ++i)
         if (settings[i].ac != 0.0 && settings[i].freq != 0.0) oscillators.push_back(i);
-    const bool outputOnly = oscillators.empty() && std::ranges::all_of(document.allProbes(), [&](const auto& probe) {
+    const bool outputOnly = oscillators.empty() && recorded.empty() && driven.empty() && std::ranges::all_of(document.allProbes(), [&](const auto& probe) {
         const int node = engine.nodeIndex(probe.second);
         return node < 0 || node == output;
     });
@@ -192,31 +227,39 @@ int main(int argc, char** argv) try {
         engine.prepareMixedAffineReduction(input);
         prepareFast(engine, circuit, input, output, preview, outputOnly,
                     document.previewPeakVolts(), document.allowPreviewInputPad);
-        engine.useMixedAffineReduction(true);
+        engine.useRoutes(engine.mode(), engine.routes() | wdf::route::mixed);
     }
-    const auto initial = engine.dcValues();
+    auto initial = engine.dcValues();
+    for (const auto& source : circuit.isrc)
+        initial.push_back(source.dc);
     auto values = initial;
     const double tolerance = accurate ? wdf::Engine::kDefaultTolerance : wdf::Engine::kFastLiveTolerance;
     const bool bipolarAllowed = preview && outputOnly;
     long long iterations = 0, evaluations = 0, trials = 0, bipolar = 0;
+    const int warmup = configuration["warmup"].asInt(1024);
+    std::vector<double> nodes;
     const auto step = [&](double value, long long sample, bool count) {
         for (const size_t i : oscillators)
             values[i] = wdf::sourceValueAt(initial[i], settings[i].ac, settings[i].freq, sampleRate, sample);
-        values[input] = value;
+        for (const auto& [i, wave] : driven)
+            values[i] = wave[std::min<size_t>(std::max<long long>(sample - warmup, 0), wave.size() - 1)];
+        if (input < circuit.src.size()) values[input] = value;
         double result;
         if (bipolarAllowed && engine.stepBipolarPreview(value, result)) {
             if (count) ++bipolar;
             return result;
         }
-        result = engine.step(values, wdf::Engine::kDefaultMaxIterations, tolerance)[output];
+        const auto& solved = engine.step(values, wdf::Engine::kDefaultMaxIterations, tolerance);
+        result = solved[output];
         if (count) {
+            for (const int node : recorded)
+                nodes.push_back(solved[static_cast<size_t>(node)]);
             iterations += engine.newtonIterations();
             evaluations += engine.deviceEvaluations();
             trials += engine.lineSearchTrials();
         }
         return result;
     };
-    const int warmup = configuration["warmup"].asInt(1024);
     for (int n = 0; n < warmup; ++n) step(0.0, n, false);
     const auto rejectedBefore = engine.stateRejectCount();
     const auto loadedBefore = engine.loadedJunctionHits(), affineBefore = engine.affineRootHits(), planBefore = engine.circuitPlanHits();
@@ -264,6 +307,12 @@ int main(int argc, char** argv) try {
     swapWaveBytes(rendered);
     audio.write(reinterpret_cast<const char*>(rendered.data()), rendered.size() * sizeof(double));
     if (!audio) throw std::runtime_error("Cannot write rendered waveform");
+    if (!recorded.empty()) {
+        std::ofstream file(prefix.string() + ".nodes.f64", std::ios::binary);
+        swapWaveBytes(nodes);
+        if (!file.write(reinterpret_cast<const char*>(nodes.data()), nodes.size() * sizeof(double)))
+            throw std::runtime_error("Cannot write recorded nodes");
+    }
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

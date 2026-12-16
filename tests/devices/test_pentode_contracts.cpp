@@ -7,6 +7,7 @@
 #include "devices/Pentode.h"
 #include "spice/MatchedPentodes.h"
 #include "wdf/Engine.h"
+#include "wdf/solver/PentodePlatePair.h"
 
 // Property guards for the Reefman pentode constitutive evaluator.
 // The solver trusts these analytic derivatives; this test checks them against
@@ -79,9 +80,9 @@ TEST_CASE("pentode analytic derivatives match central differences", "[pentodecon
                 m.knee = knee == 0 ? wdf::PentodeKneeType::DerkD
                                    : wdf::PentodeKneeType::DerkE;
                 m.secondaryEmission = se;
-                for (double vgk : {-0.2, 0.0, 0.15}) {
-                    for (double vsk : {50.0, 150.0}) {
-                        for (double vpk : {20.0, 100.0, 300.0}) {
+                for (double vgk : {-40.0, -14.0, -0.2, 0.0, 0.15}) {
+                    for (double vsk : {50.0, 150.0, 250.0}) {
+                        for (double vpk : {5.0, 20.0, 100.0, 300.0, 390.0}) {
                             const auto c = m.eval(vgk, vsk, vpk);
                             REQUIRE(std::isfinite(c.ip));
                             REQUIRE(std::isfinite(c.is));
@@ -94,17 +95,6 @@ TEST_CASE("pentode analytic derivatives match central differences", "[pentodecon
             }
         }
     }
-}
-
-TEST_CASE("pentode matched-pair count scales all currents and derivatives", "[pentodecontracts]") {
-    const auto single = wdf::ReefmanPentode::el34().eval(-0.1, 120.0, 250.0);
-    auto pair = wdf::ReefmanPentode::el34(2.0);
-    const auto doubled = pair.eval(-0.1, 120.0, 250.0);
-    REQUIRE(doubled.ip == Approx(2.0 * single.ip));
-    REQUIRE(doubled.is == Approx(2.0 * single.is));
-    REQUIRE(doubled.ig == Approx(2.0 * single.ig));
-    REQUIRE(doubled.dip_dvgk == Approx(2.0 * single.dip_dvgk));
-    REQUIRE(doubled.dig_dvgk == Approx(2.0 * single.dig_dvgk));
 }
 
 TEST_CASE("matched pentode branches preserve the plate and both sets of probe voltages", "[pentodecontracts]") {
@@ -163,5 +153,30 @@ TEST_CASE("matched pentode branches preserve the plate and both sets of probe vo
     SECTION("different model cards") {
         circuit.pent.back().model.reefman.kp += 0.01;
         REQUIRE(wdf::collapseMatchedPentodes(circuit) == 0);
+    }
+}
+
+TEST_CASE("coupled DerkD plates recover both voltages across cutoff", "[pentodecontracts]") {
+    constexpr double z11 = 3100., z22 = 2800.;
+    const auto& left = wdf::k6L6GCPair;
+    const auto& right = wdf::kEL34Pair;
+    const double trial1[] = {-5., -24., 430.}, trial2[] = {210., -32., 450.};
+    wdf::solver::DerkDPlate law1, law2;
+    REQUIRE(law1.at(left, trial1, left.eval(trial1[1], trial1[2], trial1[0]).is));
+    REQUIRE(law2.at(right, trial2, right.eval(trial2[1], trial2[2], trial2[0]).is));
+    for (double mutual : {-1300., 800.}) {
+        for (double plate1 : {-80., 0., 15., 400.}) {
+            for (double plate2 : {-50., 3., 180., 700.}) {
+                CAPTURE(mutual, plate1, plate2);
+                const double i1 = left.eval(trial1[1], trial1[2], plate1).ip;
+                const double i2 = right.eval(trial2[1], trial2[2], plate2).ip;
+                double v1, v2;
+                REQUIRE(wdf::solver::solvePentodePlatePair(law1, law2,
+                    plate1 + z11 * i1 + mutual * i2, plate2 + mutual * i1 + z22 * i2,
+                    z11, z22, mutual, v1, v2));
+                REQUIRE(std::abs(v1 - plate1) < 1e-7);
+                REQUIRE(std::abs(v2 - plate2) < 1e-7);
+            }
+        }
     }
 }

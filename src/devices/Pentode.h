@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-
+#include <optional>
 #include <string>
 
 #include "devices/Triode.h"
@@ -17,6 +17,11 @@ struct PentodeCurrents {
     double dig_dvgk = 0.0;                                    // dIg/dVsk = dIg/dVpk = 0
     double dis_dvgk = 0.0, dis_dvsk = 0.0, dis_dvpk = 0.0;
     double dip_dvgk = 0.0, dip_dvsk = 0.0, dip_dvpk = 0.0;
+
+    void scale(double k) noexcept {
+        for (double* x : {&ig, &is, &ip, &dig_dvgk, &dis_dvgk, &dis_dvsk, &dis_dvpk, &dip_dvgk, &dip_dvsk, &dip_dvpk})
+            *x *= k;
+    }
 };
 
 /// Knee formulation for the Reefman pentode model.
@@ -24,6 +29,75 @@ enum class PentodeKneeType {
     DerkD,  ///< Tier 2A: rational knee, kappa = 1 / (1 + beta * Vp)
     DerkE   ///< Tier 2B: exponential knee, kappa = exp(-(beta * Vp)^1.5)
 };
+
+/// Emission as a sum of squared hinges of (Vgk + av*Vsk - knot), split between
+/// plate and screen by the knee K = 1/(1 + beta*Vpk):
+///   Ip = E*(plate*(1 - K) + lambda*Vpk),  Is = E*(rho + sigma*K).
+/// The fits conduct a little at zero screen voltage, so E fades out below
+/// about screenFade volts instead of stepping to zero at Vsk = 0.
+struct QuadricEmission {
+    static constexpr double screenFade = 4.0;
+    double av[5], knot[5], coef[5];
+    double beta, plate, lambda, rho, sigma;
+
+    double screenShare(double vpk) const noexcept { return rho + sigma / (1.0 + beta * vpk); }
+
+    void currents(double vgk, double vsk, double vpk, PentodeCurrents& c) const noexcept {
+        double e = 0.0, eg = 0.0, es = 0.0;
+        for (int j = 0; j < 5; ++j) {
+            const double h = vgk + av[j] * vsk - knot[j];
+            if (h > 0.0) {
+                e += coef[j] * h * h;
+                eg += 2.0 * coef[j] * h;
+                es += 2.0 * coef[j] * av[j] * h;
+            }
+        }
+        const double d = vsk * vsk + screenFade * screenFade, fade = vsk * vsk / d;
+        es = es * fade + e * 2.0 * vsk * screenFade * screenFade / (d * d);
+        e *= fade;
+        eg *= fade;
+        if (vpk < 0.0) {
+            // With the plate below the cathode the screen keeps its Vpk = 0 current.
+            c.is = e * (rho + sigma);
+            c.dis_dvgk = eg * (rho + sigma);
+            c.dis_dvsk = es * (rho + sigma);
+            return;
+        }
+        const double k = 1.0 / (1.0 + beta * vpk), dk = -beta * k * k;
+        const double toPlate = plate * (1.0 - k) + lambda * vpk, toScreen = rho + sigma * k;
+        c.ip = e * toPlate;
+        c.dip_dvgk = eg * toPlate;
+        c.dip_dvsk = es * toPlate;
+        c.dip_dvpk = e * (lambda - plate * dk);
+        c.is = e * toScreen;
+        c.dis_dvgk = eg * toScreen;
+        c.dis_dvsk = es * toScreen;
+        c.dis_dvpk = e * sigma * dk;
+    }
+};
+
+// Fitted emission laws for the Reefman cards below.
+// Regenerate with gen_table.py from the coefficient JSON files.
+inline constexpr QuadricEmission kQuadricEL34{
+    {0.14941715565, 0.116693513724, 0.0899492817556, 0.169916903759, 0.0707959155439},
+    {-4.57832099533, -3.23528010883, -4.80749734689, -3.16789655526, -11.5090101715},
+    {2.06472547436e-05, 4.23025346972e-05, 0.000173284856326, 2.34779823681e-06, 8.68713032692e-05},
+    0.036799799546, 1.0, 0.000295976411557, 0.110476548186, 0.358758320581};
+inline constexpr QuadricEmission kQuadric6L6GC{
+    {0.372459360661, 0.105362788647, 0.0368435498852, 0.0661503846848, 0.00500000000126},
+    {24.9999995649, -11.5033736576, -12.0548484009, 24.888132515, -2.58337583801},
+    {2.89314279738e-06, 0.000105123050115, 3.5453144483e-05, 0.0074594868438, 0.000742684157285},
+    0.0548896189473, 1.0, 0.000380824543824, 0.0379148763953, 0.492122847629};
+inline constexpr QuadricEmission kQuadric6V6S{
+    {0.00764425794421, 0.0839000976494, 0.205935970485, 0.0838937728185, 0.005},
+    {3.10266014067, -14.8216633914, 24.9999751576, -14.8730522558, -8.69030854282},
+    {1.99455071527e-10, 8.42717386662e-05, 2.41144751575e-05, 3.16340767724e-07, 0.000298499591498},
+    0.0319817275545, 1.0, 1.0000000004e-08, 0.0746126498141, 0.128582259592};
+inline constexpr QuadricEmission kQuadricEL84{
+    {0.0802605856634, 0.0463062545068, 0.0463055516673, 0.289759357059, 0.0533810557305},
+    {-5.05629683209, -2.7291021716, -2.72875014889, -6.40017065866, 12.0776429208},
+    {3.93132957874e-05, 0.000106445691762, 0.000723584846296, 4.70266097957e-07, 0.0141649647812},
+    0.0251735084996, 1.0, 1.0275852483e-08, 0.0832737856482, 0.113807551263};
 
 /// Clean, self-contained constitutive evaluator for the Reefman pentode model
 /// (incorporating Derk D and Derk E knees and optional secondary emission).
@@ -59,7 +133,14 @@ struct ReefmanPentode {
     // Count / matched-pair scaling
     double count = 1.0;
 
+    const QuadricEmission* quadric = nullptr;
+
     bool operator==(const ReefmanPentode&) const = default;
+
+    /// The active plate/screen split; Reefman's is exact for DerkD without secondary emission.
+    QuadricEmission split() const noexcept {
+        return quadric ? *quadric : QuadricEmission{{}, {}, {}, beta, 1.0 / kg1 - 1.0 / kg2, a / kg1, 1.0 / kg2, alpha_s / kg2};
+    }
 
     static ReefmanPentode el34(double count = 1.0) noexcept {
         ReefmanPentode r;
@@ -79,6 +160,7 @@ struct ReefmanPentode {
         r.wv = 64.0;
         r.knee = PentodeKneeType::DerkD;
         r.secondaryEmission = false;
+        r.quadric = &kQuadricEL34;
         r.count = count;
         return r;
     }
@@ -101,6 +183,7 @@ struct ReefmanPentode {
         r.wv = -5.0;
         r.knee = PentodeKneeType::DerkD;
         r.secondaryEmission = false;
+        r.quadric = &kQuadric6L6GC;
         r.count = count;
         return r;
     }
@@ -123,6 +206,7 @@ struct ReefmanPentode {
         r.wv = 58.0;
         r.knee = PentodeKneeType::DerkD;
         r.secondaryEmission = false;
+        r.quadric = &kQuadricEL84;
         r.count = count;
         return r;
     }
@@ -145,6 +229,7 @@ struct ReefmanPentode {
         r.wv = 18.0;
         r.knee = PentodeKneeType::DerkD;
         r.secondaryEmission = false;
+        r.quadric = &kQuadric6V6S;
         r.count = count;
         return r;
     }
@@ -193,6 +278,12 @@ struct ReefmanPentode {
     PentodeCurrents eval(double vgk, double vsk, double vpk) const noexcept {
         PentodeCurrents c;
         evalGrid(vgk, c.ig, c.dig_dvgk);
+        if (quadric) {
+            if (vsk > 0.0)
+                quadric->currents(vgk, vsk, vpk, c);
+            c.scale(count);
+            return c;
+        }
 
         if (!isSupported(vgk, vsk, vpk)) {
             if (count != 1.0) {
@@ -308,6 +399,11 @@ struct ReefmanPentode {
     /// Value-only evaluation for currents (in Amperes).
     void evalCurrents(double vgk, double vsk, double vpk,
                       double& ig, double& is, double& ip) const noexcept {
+        if (quadric) {
+            const auto c = eval(vgk, vsk, vpk);
+            ig = c.ig, is = c.is, ip = c.ip;
+            return;
+        }
         double dummy_dig = 0.0;
         evalGrid(vgk, ig, dummy_dig);
 
@@ -436,42 +532,6 @@ struct KorenPentode {
         k.kg2 = 4200.0;
         k.kp = 60.0;
         k.kvb = 24.0;
-        k.count = count;
-        return k;
-    }
-
-    static KorenPentode sixL6GC(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 8.7;
-        k.ex = 1.35;
-        k.kg1 = 1460.0;
-        k.kg2 = 4500.0;
-        k.kp = 48.0;
-        k.kvb = 12.0;
-        k.count = count;
-        return k;
-    }
-
-    static KorenPentode el84(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 19.0;
-        k.ex = 1.35;
-        k.kg1 = 500.0;
-        k.kg2 = 4200.0;
-        k.kp = 60.0;
-        k.kvb = 24.0;
-        k.count = count;
-        return k;
-    }
-
-    static KorenPentode sixV6S(double count = 1.0) noexcept {
-        KorenPentode k;
-        k.mu = 12.0;
-        k.ex = 1.30;
-        k.kg1 = 800.0;
-        k.kg2 = 4500.0;
-        k.kp = 50.0;
-        k.kvb = 25.0;
         k.count = count;
         return k;
     }
@@ -612,15 +672,6 @@ struct Pentode {
     KorenPentode koren = KorenPentode::el34();
     double count = 1.0;
 
-    // Metadata fields for document round-trip
-    double mu = 11.0, ex = 1.35, kg1 = 650.0, kg2 = 4200.0, kp = 60.0, kvb = 24.0;
-    double kvb2 = 18.0;
-    double vg2 = 470.0;
-    double rp = 15000.0;
-    double v_max = 500.0;
-    double grid_is = 1e-9;
-    double grid_vt = 0.025;
-
     bool operator==(const Pentode&) const = default;
 
     static Pentode makeReefman(const ReefmanPentode& r) {
@@ -638,17 +689,6 @@ struct Pentode {
         p.useReefman = false;
         p.koren = k;
         p.count = k.count;
-        p.mu = k.mu; p.ex = k.ex; p.kg1 = k.kg1; p.kg2 = k.kg2; p.kp = k.kp; p.kvb = k.kvb;
-        return p;
-    }
-
-    static Pentode makeKorenFromParams(double mu, double ex, double kg1, double kg2, double kp,
-                              double kvb, double kvb2 = 18.0, double vg2 = 470.0, double rp = 15000.0,
-                              double v_max = 500.0, double count = 1.0) {
-        KorenPentode k;
-        k.mu = mu; k.ex = ex; k.kg1 = kg1; k.kg2 = kg2; k.kp = kp; k.kvb = kvb; k.count = count;
-        Pentode p = makeKoren(k);
-        p.kvb2 = kvb2; p.vg2 = vg2; p.rp = rp; p.v_max = v_max;
         return p;
     }
 
@@ -695,13 +735,7 @@ inline const Pentode kKT66 = Pentode::makeReefman(ReefmanPentode::kt66(1.0));
 /// KT77: Reefman DerkD power pentode model (EL34 parameters).
 inline const Pentode kKT77 = Pentode::makeReefman(ReefmanPentode::kt77(1.0));
 
-/// Koren power pentodes (authentic 3-port model with active screen conduction)
-inline const Pentode kKorenEL34 = Pentode::makeKoren(KorenPentode::el34(1.0));
-inline const Pentode kKorenEL34Pair = Pentode::makeKoren(KorenPentode::el34(2.0));
-inline const Pentode kKoren6L6GC = Pentode::makeKoren(KorenPentode::sixL6GC(1.0));
-inline const Pentode kKoren6L6GCPair = Pentode::makeKoren(KorenPentode::sixL6GC(2.0));
-inline const Pentode kKorenEL84 = Pentode::makeKoren(KorenPentode::el84(1.0));
-inline const Pentode kKoren6V6S = Pentode::makeKoren(KorenPentode::sixV6S(1.0));
+/// Koren power pentode (authentic 3-port model with active screen conduction)
 inline const Pentode kKoren6550 = Pentode::makeKoren(KorenPentode::six550(1.0));
 
 /// Philips EF86 transfer fit at its 250 V plate and 140 V screen reference.
@@ -734,12 +768,6 @@ inline const NamedPentode kPentodeTable[] = {
     {"6V6SPAIR", &k6V6SPair},
     {"KT66", &kKT66},
     {"KT77", &kKT77},
-    {"KOREN-EL34", &kKorenEL34},
-    {"KOREN-EL34PAIR", &kKorenEL34Pair},
-    {"KOREN-6L6GC", &kKoren6L6GC},
-    {"KOREN-6L6GCPAIR", &kKoren6L6GCPair},
-    {"KOREN-EL84", &kKorenEL84},
-    {"KOREN-6V6S", &kKoren6V6S},
     {"KOREN-6550", &kKoren6550},
     {"EF86", &kEF86},
     {"6AS6", &k6AS6},
@@ -767,5 +795,42 @@ inline const Pentode* findPentodeByName(const std::string& name) {
     }
     return nullptr;
 }
+
+/// One power pentode tube (e.g. EL34, 6L6GC, EL84, 6V6S, KT66, KT77).
+/// Terminals: plate p, screen grid s, control grid g, cathode k.
+struct Pent {
+    std::string p, s, g, k;
+    Pentode model;
+    std::string name;
+};
+
+struct PentodeDevice {
+    static constexpr std::string_view type = "pentode", cardKey = "model", defaultCard = "EL34";
+    static constexpr std::array<std::string_view, 4> pins{"plate", "screen", "grid", "cathode"};
+    using Model = Pentode;
+    using Element = Pent;
+    static std::array<PortPins, 3> rootPorts(const Pent& e) { return {{{e.p, e.k}, {e.g, e.k}, {e.s, e.k}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid, Swing::Plate};
+    static constexpr std::string_view prefix = "P";
+    static FlowPins flow(const Pent& e, const auto& isRail) { return commonFlow(e.g, {e.p, e.s}, e.k, isRail); }
+    static std::array<std::string_view, 4> nodes(const Pent& e) { return {e.p, e.s, e.g, e.k}; }
+    static constexpr std::array active{0, 1, 2};
+    static constexpr bool scalarClosedForm = false;
+    // A pentode is its card; it has no values a part overrides.
+    using Values = Pentode;
+    static constexpr std::array<Param<Values>, 0> params{};
+    static inline const auto& cards = kPentodeTable;
+    static std::optional<Model> card(std::string_view name) {
+        const Pentode* p = findPentodeByName(std::string(name));
+        return p ? std::optional<Model>(*p) : std::nullopt;
+    }
+    static Values values(const Model& m) { return m; }
+    static Model model(const Values& v, bool) { return v; }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addPentode(pin[0], pin[1], pin[2], pin[3], m, name);
+    }
+};
 
 }  // namespace wdf

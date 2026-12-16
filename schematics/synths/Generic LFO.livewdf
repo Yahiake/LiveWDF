@@ -1,0 +1,432 @@
+{
+  "version": 3,
+  "name": "Generic LFO",
+  "category": "Synth",
+  "author": "LiveWDF",
+  "description": "Generic LFO module (not a factory circuit): op-amp integrator and Schmitt trigger, triangle and square outputs, RATE 1M log rheostat.",
+  "io": {
+    "inputNode": "in",
+    "outputNode": "out",
+    "groundNode": "0"
+  },
+  "components": [
+    {
+      "id": "U1",
+      "type": "opamp",
+      "values": {},
+      "properties": {
+        "model": "LM741"
+      },
+      "visual": {
+        "x": 8,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N1",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tri"
+      },
+      "visual": {
+        "x": 13,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N2",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "intn"
+      },
+      "visual": {
+        "x": 7,
+        "y": 5,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G3",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 5,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V4",
+      "type": "rail",
+      "values": {
+        "dc": 15.0
+      },
+      "properties": {
+        "label": "+15"
+      },
+      "visual": {
+        "x": 8,
+        "y": 3,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V5",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 8,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C1",
+      "type": "cap",
+      "values": {
+        "value": 1e-06
+      },
+      "properties": {},
+      "visual": {
+        "x": 22,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N3",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tri"
+      },
+      "visual": {
+        "x": 24,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N4",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "intn"
+      },
+      "visual": {
+        "x": 24,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RATE",
+      "type": "varres",
+      "values": {
+        "maxR": 1000000.0,
+        "pos": 0.5
+      },
+      "properties": {
+        "label": "LFO Rate",
+        "taper": "Log"
+      },
+      "visual": {
+        "x": 36,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N5",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sq"
+      },
+      "visual": {
+        "x": 38,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N6",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ratem"
+      },
+      "visual": {
+        "x": 38,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R1",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 50,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N7",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "ratem"
+      },
+      "visual": {
+        "x": 52,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N8",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "intn"
+      },
+      "visual": {
+        "x": 52,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U2",
+      "type": "opamp",
+      "values": {},
+      "properties": {
+        "model": "LM741"
+      },
+      "visual": {
+        "x": 64,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N9",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sq"
+      },
+      "visual": {
+        "x": 69,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G17",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 61,
+        "y": 7,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N10",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "schp"
+      },
+      "visual": {
+        "x": 63,
+        "y": 7,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V19",
+      "type": "rail",
+      "values": {
+        "dc": 15.0
+      },
+      "properties": {
+        "label": "+15"
+      },
+      "visual": {
+        "x": 64,
+        "y": 3,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V20",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 64,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R2",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 78,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N11",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tri"
+      },
+      "visual": {
+        "x": 80,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N12",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "schp"
+      },
+      "visual": {
+        "x": 80,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R3",
+      "type": "res",
+      "values": {
+        "value": 20000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 92,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N13",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "sq"
+      },
+      "visual": {
+        "x": 94,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N14",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "schp"
+      },
+      "visual": {
+        "x": 94,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "OUT1",
+      "type": "out",
+      "values": {
+        "fullScaleVolts": 2.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 106,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N15",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "tri"
+      },
+      "visual": {
+        "x": 106,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    }
+  ],
+  "wires": [],
+  "layout": {
+    "pots": []
+  }
+}

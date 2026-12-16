@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Dynamics",
+  "powerAmpProfile": "dan-armstrong-orange-squeezer.json",
   "components": [
     {
       "id": "IN1",
@@ -130,7 +131,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -144,7 +147,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -159,8 +164,10 @@
     {
       "id": "VR1",
       "properties": {
+        "internal": "true",
         "label": "Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2012 drawing: 10k output trimmer R13, internal; the real unit has no user controls"
       },
       "type": "pot",
       "values": {
@@ -303,7 +310,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -318,8 +327,10 @@
     {
       "id": "VR2",
       "properties": {
+        "internal": "true",
         "label": "Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "GGG 2012 / DryBell DM1044: 10k bias trimmer R7, internal trim"
       },
       "type": "pot",
       "values": {
@@ -416,7 +427,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -443,7 +455,9 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -485,12 +499,16 @@
   "inputNode": "in",
   "layout": {
     "pots": [
-      "Volume",
       "Bias"
     ]
   },
   "name": "Dan Armstrong Orange Squeezer",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

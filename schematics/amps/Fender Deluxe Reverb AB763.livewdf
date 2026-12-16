@@ -1,6 +1,37 @@
 {
   "author": "LiveWDF",
-  "category": "Amps",
+  "category": "Amps / Clean",
+  "powerAmpProfile": "fender-deluxe-reverb-ab763.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "fender-deluxe-reverb-ab763.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "fender-deluxe-reverb-ab763-preamp.json"
+      },
+      "tremolo": {
+        "switch": "VIBRATO",
+        "gain": "LDR",
+        "parts": [
+          "INTENSITY"
+        ]
+      }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "fender-deluxe-reverb-ab763-whole.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -50,10 +81,16 @@
     },
     {
       "id": "B+",
-      "properties": {},
+      "properties": {
+        "preampOnly": "1"
+      },
       "type": "rail",
       "values": {
-        "dc": 252
+        "dc": 291.9,
+        "sagAttack": 0.2,
+        "sagRelease": 0.1,
+        "sagSmoothing": 0.2,
+        "voltsPerPower": 0.0513
       },
       "visual": {
         "flipped": false,
@@ -65,7 +102,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -106,7 +144,9 @@
     },
     {
       "id": "CKV1A",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -121,7 +161,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -162,7 +203,9 @@
     },
     {
       "id": "CKV1B",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -234,12 +277,14 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper to Volume top; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 250000.0
+        "pos": 0.642814804918707,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -252,12 +297,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 250K-A, wiper tied to CCW lug; no maker printed, Fender used CTS whose A is 10% (alt 15%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 250000.0
+        "pos": 0.6709491721150846,
+        "totalR": 250000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": true,
@@ -284,12 +331,15 @@
       "id": "VOLUME",
       "properties": {
         "label": "VOLUME",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "AB763 drawing: 1M-A; no maker printed, Fender used CTS whose A is 10% (alt 15%)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.43,
-        "totalR": 1000000.0
+        "pos": 0.601630302701863,
+        "totalR": 1000000.0,
+        "taperMid": 0.1
       },
       "visual": {
         "flipped": false,
@@ -316,7 +366,8 @@
       "id": "VIdle",
       "properties": {
         "label": "Idle channel",
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -372,7 +423,8 @@
     {
       "id": "RREV",
       "properties": {
-        "label": "Reverb send load"
+        "label": "Reverb send load",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -416,7 +468,8 @@
     {
       "id": "RRETURN",
       "properties": {
-        "label": "Dry reverb return"
+        "label": "Dry reverb return",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -432,7 +485,8 @@
     {
       "id": "RTREM",
       "properties": {
-        "label": "Tremolo off load"
+        "label": "Tremolo off load",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -448,7 +502,8 @@
     {
       "id": "V4B",
       "properties": {
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -489,7 +544,9 @@
     },
     {
       "id": "CKV4B",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -505,7 +562,8 @@
       "id": "V4A",
       "properties": {
         "label": "Reverb return idle",
-        "model": "7025"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -532,9 +590,7 @@
     },
     {
       "id": "COUT",
-      "properties": {
-        "preampOnly": "1"
-      },
+      "properties": {},
       "type": "cap",
       "values": {
         "value": 1e-07
@@ -548,9 +604,7 @@
     },
     {
       "id": "ROUT",
-      "properties": {
-        "preampOnly": "1"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 220000.0
@@ -563,15 +617,588 @@
       }
     },
     {
+      "id": "CNORM",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 100,
+        "y": 66
+      }
+    },
+    {
+      "id": "RNORM",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 108,
+        "y": 66
+      }
+    },
+    {
+      "id": "INTENSITY",
+      "properties": {
+        "label": "Intensity",
+        "taper": "RevLog",
+        "taperNote": "AB763 drawing: 50K-RA, one lug to ground; CTS reverse track 10% (alt 15%)"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.35718519508129287,
+        "totalR": 50000.0,
+        "taperMid": 0.1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 162,
+        "y": 58
+      }
+    },
+    {
+      "id": "GND intensity",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 162,
+        "y": 64
+      }
+    },
+    {
+      "id": "VIBRATO",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Vibrato",
+        "select": "0",
+        "steps": "Off|On"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 164,
+        "y": 22
+      }
+    },
+    {
+      "id": "GND vibrato pedal",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 166,
+        "y": 24
+      }
+    },
+    {
+      "id": "R osc grid feed",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 170,
+        "y": 18
+      }
+    },
+    {
+      "id": "R osc grid leak",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 1000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 171,
+        "y": 30
+      }
+    },
+    {
+      "id": "C osc grid",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 174,
+        "y": 22
+      }
+    },
+    {
+      "id": "C osc ladder",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "initialVolts": -35.0,
+        "value": 1e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 176,
+        "y": 18
+      }
+    },
+    {
+      "id": "C osc plate",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 184,
+        "y": 22
+      }
+    },
+    {
+      "id": "SPEED",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Speed",
+        "taper": "RevLog",
+        "taperNote": "AB763 drawing: 3M-RA; CTS reverse track 10% (alt 15%)",
+        "tol": "30% unif"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.35718519508129287,
+        "totalR": 3000000.0,
+        "taperMid": 0.1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 180,
+        "y": 27
+      }
+    },
+    {
+      "id": "R speed",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 180,
+        "y": 33
+      }
+    },
+    {
+      "id": "GND speed",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 180,
+        "y": 39
+      }
+    },
+    {
+      "id": "B+ tremolo",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "preampOnly": "1"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 411.7
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 215,
+        "y": 5
+      }
+    },
+    {
+      "id": "R osc plate",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 190,
+        "y": 15
+      }
+    },
+    {
+      "id": "V3A",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Tremolo oscillator",
+        "model": "12AX7",
+        "tol": "30% gauss3"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 190,
+        "y": 30
+      }
+    },
+    {
+      "id": "R osc cathode",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 2700
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 190,
+        "y": 39
+      }
+    },
+    {
+      "id": "C osc cathode",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 195,
+        "y": 39
+      }
+    },
+    {
+      "id": "GND osc cathode",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 190,
+        "y": 45
+      }
+    },
+    {
+      "id": "R driver plate",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 205,
+        "y": 15
+      }
+    },
+    {
+      "id": "V3B",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Tremolo driver",
+        "model": "12AX7",
+        "tol": "30% gauss3"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 205,
+        "y": 30
+      }
+    },
+    {
+      "id": "R driver cathode",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 205,
+        "y": 39
+      }
+    },
+    {
+      "id": "C driver cathode",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-05
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 210,
+        "y": 39
+      }
+    },
+    {
+      "id": "GND driver cathode",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 205,
+        "y": 45
+      }
+    },
+    {
+      "id": "R neon",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 215,
+        "y": 12
+      }
+    },
+    {
+      "id": "NE maintain",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Neon maintaining voltage"
+      },
+      "type": "src",
+      "values": {
+        "dc": 58.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 236,
+        "y": 20
+      }
+    },
+    {
+      "id": "NE neon",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Neon conduction",
+        "model": "Custom"
+      },
+      "type": "diode",
+      "values": {
+        "bv": 0.0,
+        "ibv": 0.001,
+        "isat": 1e-14,
+        "n": 1.0,
+        "rs": 0.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 236,
+        "y": 26
+      }
+    },
+    {
+      "id": "NE glow",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Neon strike and extinction"
+      },
+      "type": "photores",
+      "values": {
+        "attackSeconds": 1e-05,
+        "brightOhms": 100.0,
+        "darkOhms": 10000000.0,
+        "extinguishVolts": 58.5,
+        "gamma": 1.0,
+        "referenceVolts": 1.0,
+        "releaseSeconds": 1e-05,
+        "strikeVolts": 89.9
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 240,
+        "y": 32
+      }
+    },
+    {
+      "id": "NE strike excess",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Neon strike excess"
+      },
+      "type": "src",
+      "values": {
+        "dc": 32.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 248,
+        "y": 32
+      }
+    },
+    {
+      "id": "NE strike",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "label": "Neon strike conduction",
+        "model": "Custom"
+      },
+      "type": "diode",
+      "values": {
+        "bv": 0.0,
+        "ibv": 0.001,
+        "isat": 1e-14,
+        "n": 1.0,
+        "rs": 0.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 248,
+        "y": 38
+      }
+    },
+    {
+      "id": "R neon leakage",
+      "properties": {
+        "enabledBy": "VIBRATO",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 252,
+        "y": 36
+      }
+    },
+    {
+      "id": "LDR",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "photores",
+      "values": {
+        "attackSeconds": 0.01,
+        "brightOhms": 1000.0,
+        "darkOhms": 10000000.0,
+        "gamma": 0.7,
+        "referenceVolts": 40.0,
+        "releaseSeconds": 0.02
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 222,
+        "y": 14
+      }
+    },
+    {
+      "id": "GND LDR",
+      "properties": {
+        "enabledBy": "VIBRATO"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 225,
+        "y": 20
+      }
+    },
+    {
       "id": "RL",
       "properties": {
         "label": "Preamp bypass load",
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
-        "preampFullScaleVolts": 61.80259,
+        "fullCircuitTapGain": 1.2303,
+        "preampFullScaleVolts": 22.816972,
         "value": 470000.0
       },
       "visual": {
@@ -586,7 +1213,10 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 247.87868
+        "fastTrim": 1.0025642,
+        "fullScaleVolts": 167.5953,
+        "powerAmpFullScaleVolts": 139.75442,
+        "previewTrim": 1.0013829
       },
       "visual": {
         "flipped": true,
@@ -810,22 +1440,6 @@
       }
     },
     {
-      "id": "PA PI Supply",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 325
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 118,
-        "y": 113
-      }
-    },
-    {
       "id": "PA PI Plate A",
       "properties": {
         "powerAmp": "1"
@@ -981,22 +1595,6 @@
         "rotation": 0,
         "x": 143,
         "y": 132
-      }
-    },
-    {
-      "id": "PA Grid Bias",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": -35
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 102,
-        "y": 117
       }
     },
     {
@@ -1190,45 +1788,17 @@
       }
     },
     {
-      "id": "PA Anode Supply",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 420
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 55,
-        "y": 108
-      }
-    },
-    {
-      "id": "PA Screen Supply",
-      "properties": {
-        "powerAmp": "1"
-      },
-      "type": "rail",
-      "values": {
-        "dc": 415
-      },
-      "visual": {
-        "flipped": true,
-        "rotation": 0,
-        "x": 32,
-        "y": 77
-      }
-    },
-    {
       "id": "PA Output Transformer",
       "properties": {
-        "model": "Real — Auto",
+        "model": "Real — Manual",
         "powerAmp": "1"
       },
       "type": "transformer_ct",
       "values": {
+        "Lm": 64.1,
+        "dcrPrimary": 428.0,
+        "dcrSecondary": 0.41,
+        "leakage": 0.006770358,
         "turnsPrimary": 28.722813232690143,
         "turnsSecondary": 1.0
       },
@@ -1242,17 +1812,148 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
-        "value": 8
+        "value": 6.5
       },
       "visual": {
-        "flipped": true,
+        "flipped": false,
         "rotation": 0,
-        "x": 29,
+        "x": 13,
+        "y": 116
+      }
+    },
+    {
+      "id": "PA Speaker Coil L1",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "ind",
+      "values": {
+        "value": 0.0004593
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 13,
         "y": 120
+      }
+    },
+    {
+      "id": "PA Speaker Coil R1",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 53.44
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 120
+      }
+    },
+    {
+      "id": "PA Speaker Coil L2",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "ind",
+      "values": {
+        "value": 0.001272
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 13,
+        "y": 124
+      }
+    },
+    {
+      "id": "PA Speaker Coil R2",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 7.31
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 124
+      }
+    },
+    {
+      "id": "PA Speaker Resonance L",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "ind",
+      "values": {
+        "value": 0.008797
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 13,
+        "y": 128
+      }
+    },
+    {
+      "id": "PA Speaker Resonance R",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 43.4
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 128
+      }
+    },
+    {
+      "id": "PA Speaker Resonance C",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "cap",
+      "values": {
+        "value": 0.0002296
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 128
+      }
+    },
+    {
+      "id": "PA Speaker Ground",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 13,
+        "y": 132
       }
     },
     {
@@ -1284,9 +1985,403 @@
         "x": 137,
         "y": 71
       }
+    },
+    {
+      "id": "TR1 HV half A",
+      "properties": {
+        "mode": "AC",
+        "label": "125P23B 330 VAC half, 60 Hz",
+        "powerAmp": "1"
+      },
+      "type": "src",
+      "values": {
+        "ac": 466.6904755831214,
+        "freq": 60
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 268,
+        "y": 8
+      }
+    },
+    {
+      "id": "TR1 HV half A resistance",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 84.1
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 272,
+        "y": 8
+      }
+    },
+    {
+      "id": "TR1 HV bias tap",
+      "properties": {
+        "mode": "AC",
+        "label": "125P23B 50 VAC bias tap",
+        "powerAmp": "1"
+      },
+      "type": "src",
+      "values": {
+        "ac": -70.71067811865476,
+        "freq": 60
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 276,
+        "y": 78
+      }
+    },
+    {
+      "id": "TR1 HV bias tap resistance",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 12.75
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 280,
+        "y": 88
+      }
+    },
+    {
+      "id": "TR1 HV half B",
+      "properties": {
+        "mode": "AC",
+        "label": "125P23B 330 VAC half above the bias tap",
+        "powerAmp": "1"
+      },
+      "type": "src",
+      "values": {
+        "ac": -395.9797974644666,
+        "freq": 60
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 284,
+        "y": 98
+      }
+    },
+    {
+      "id": "TR1 HV half B resistance",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 71.39
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 288,
+        "y": 108
+      }
+    },
+    {
+      "id": "GZ34 plate A",
+      "properties": {
+        "model": "GZ34",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 292,
+        "y": 18
+      }
+    },
+    {
+      "id": "GZ34 plate B",
+      "properties": {
+        "model": "GZ34",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 296,
+        "y": 28
+      }
+    },
+    {
+      "id": "16uF reservoir 1",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 415.8
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 300,
+        "y": 28
+      }
+    },
+    {
+      "id": "16uF reservoir 2",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 415.8
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 304,
+        "y": 28
+      }
+    },
+    {
+      "id": "TR2 choke",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "ind",
+      "values": {
+        "value": 4.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 308,
+        "y": 28
+      }
+    },
+    {
+      "id": "TR2 choke resistance",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "0"
+      },
+      "type": "res",
+      "values": {
+        "value": 167.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 312,
+        "y": 38
+      }
+    },
+    {
+      "id": "16uF filter B",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 414.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 316,
+        "y": 48
+      }
+    },
+    {
+      "id": "10K B to C",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 320,
+        "y": 48
+      }
+    },
+    {
+      "id": "16uF filter C",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 335.7
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 324,
+        "y": 58
+      }
+    },
+    {
+      "id": "10K C to D",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 328,
+        "y": 58
+      }
+    },
+    {
+      "id": "16uF filter D",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1.6e-05,
+        "initialVolts": 293.3
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 332,
+        "y": 68
+      }
+    },
+    {
+      "id": "470 bias feed",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 470.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 336,
+        "y": 98
+      }
+    },
+    {
+      "id": "Bias rectifier",
+      "properties": {
+        "model": "1N4007",
+        "powerAmp": "1"
+      },
+      "type": "diode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 340,
+        "y": 128
+      }
+    },
+    {
+      "id": "25uF bias reservoir",
+      "properties": {
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.5e-05,
+        "initialVolts": 58.7
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 344,
+        "y": 78
+      }
+    },
+    {
+      "id": "Bias pot",
+      "properties": {
+        "calibrate": "grid -35 ±20% at Bias pot.wiper",
+        "internal": "true",
+        "label": "Bias",
+        "powerAmp": "1",
+        "taper": "Linear",
+        "taperNote": "AB763 10K-L bias pot, set to the 8.1K / 1.9K split as drawn"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.19,
+        "totalR": 10000.0
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 348,
+        "y": 138
+      }
+    },
+    {
+      "id": "10K bias divider",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 356,
+        "y": 78
+      }
+    },
+    {
+      "id": "Supply ground",
+      "properties": {
+        "powerAmp": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 360,
+        "y": 75
+      }
     }
   ],
-  "description": "Black-panel Deluxe Reverb dry Vibrato channel, high input, 47 pF volume bright cap and reverb mixer recovery triode. The dry Vibrato path feeds the AB763 12AT7 phase inverter, fixed-bias 6V6 pair and 8 Ω speaker output.",
+  "description": "Black-panel Deluxe Reverb dry Vibrato channel, high input, 47 pF volume bright cap and reverb mixer recovery triode. The dry Vibrato path feeds the AB763 12AT7 phase inverter, fixed-bias 6V6 pair and an 8 Ω Jensen C12N.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1300,8 +2395,757 @@
     ]
   },
   "name": "Fender Deluxe Reverb AB763",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
+    {
+      "points": [
+        {
+          "x": 215,
+          "y": 18
+        },
+        {
+          "x": 215,
+          "y": 19
+        },
+        {
+          "x": 236,
+          "y": 19
+        },
+        {
+          "x": 236,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 236,
+          "y": 22
+        },
+        {
+          "x": 236,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 236,
+          "y": 28
+        },
+        {
+          "x": 236,
+          "y": 29
+        },
+        {
+          "x": 248,
+          "y": 29
+        },
+        {
+          "x": 248,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 243,
+          "y": 30
+        },
+        {
+          "x": 243,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 248,
+          "y": 34
+        },
+        {
+          "x": 248,
+          "y": 36
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 205,
+          "y": 26
+        },
+        {
+          "x": 233,
+          "y": 26
+        },
+        {
+          "x": 233,
+          "y": 44
+        },
+        {
+          "x": 248,
+          "y": 44
+        },
+        {
+          "x": 248,
+          "y": 40
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 243,
+          "y": 34
+        },
+        {
+          "x": 243,
+          "y": 44
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 237,
+          "y": 34
+        },
+        {
+          "x": 237,
+          "y": 36
+        },
+        {
+          "x": 233,
+          "y": 36
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 237,
+          "y": 30
+        },
+        {
+          "x": 239,
+          "y": 30
+        },
+        {
+          "x": 239,
+          "y": 19
+        },
+        {
+          "x": 236,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 252,
+          "y": 34
+        },
+        {
+          "x": 252,
+          "y": 29
+        },
+        {
+          "x": 248,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 252,
+          "y": 38
+        },
+        {
+          "x": 252,
+          "y": 44
+        },
+        {
+          "x": 248,
+          "y": 44
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 164,
+          "y": 24
+        },
+        {
+          "x": 164,
+          "y": 26
+        },
+        {
+          "x": 168,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 165,
+          "y": 20
+        },
+        {
+          "x": 166,
+          "y": 20
+        },
+        {
+          "x": 166,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 168,
+          "y": 18
+        },
+        {
+          "x": 168,
+          "y": 32
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 172,
+          "y": 18
+        },
+        {
+          "x": 174,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 174,
+          "y": 18
+        },
+        {
+          "x": 174,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 174,
+          "y": 24
+        },
+        {
+          "x": 174,
+          "y": 30
+        },
+        {
+          "x": 187,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 173,
+          "y": 30
+        },
+        {
+          "x": 174,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 169,
+          "y": 30
+        },
+        {
+          "x": 168,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 178,
+          "y": 18
+        },
+        {
+          "x": 182,
+          "y": 18
+        },
+        {
+          "x": 182,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 186,
+          "y": 22
+        },
+        {
+          "x": 190,
+          "y": 22
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 182,
+          "y": 22
+        },
+        {
+          "x": 180,
+          "y": 22
+        },
+        {
+          "x": 180,
+          "y": 25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 183,
+          "y": 27
+        },
+        {
+          "x": 183,
+          "y": 29
+        },
+        {
+          "x": 180,
+          "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 180,
+          "y": 29
+        },
+        {
+          "x": 180,
+          "y": 31
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 180,
+          "y": 35
+        },
+        {
+          "x": 180,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 190,
+          "y": 13
+        },
+        {
+          "x": 190,
+          "y": 5
+        },
+        {
+          "x": 215,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 190,
+          "y": 17
+        },
+        {
+          "x": 190,
+          "y": 27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 190,
+          "y": 33
+        },
+        {
+          "x": 190,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 190,
+          "y": 41
+        },
+        {
+          "x": 190,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 190,
+          "y": 35
+        },
+        {
+          "x": 195,
+          "y": 35
+        },
+        {
+          "x": 195,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 195,
+          "y": 41
+        },
+        {
+          "x": 195,
+          "y": 43
+        },
+        {
+          "x": 190,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 174,
+          "y": 18
+        },
+        {
+          "x": 174,
+          "y": 12
+        },
+        {
+          "x": 200,
+          "y": 12
+        },
+        {
+          "x": 200,
+          "y": 30
+        },
+        {
+          "x": 202,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 205,
+          "y": 13
+        },
+        {
+          "x": 205,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 205,
+          "y": 17
+        },
+        {
+          "x": 205,
+          "y": 27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 205,
+          "y": 33
+        },
+        {
+          "x": 205,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 205,
+          "y": 41
+        },
+        {
+          "x": 205,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 205,
+          "y": 35
+        },
+        {
+          "x": 210,
+          "y": 35
+        },
+        {
+          "x": 210,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 210,
+          "y": 41
+        },
+        {
+          "x": 210,
+          "y": 43
+        },
+        {
+          "x": 205,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 215,
+          "y": 5
+        },
+        {
+          "x": 215,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 215,
+          "y": 14
+        },
+        {
+          "x": 215,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 219,
+          "y": 12
+        },
+        {
+          "x": 217,
+          "y": 12
+        },
+        {
+          "x": 217,
+          "y": 10
+        },
+        {
+          "x": 215,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 219,
+          "y": 16
+        },
+        {
+          "x": 217,
+          "y": 16
+        },
+        {
+          "x": 217,
+          "y": 14
+        },
+        {
+          "x": 215,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 165,
+          "y": 58
+        },
+        {
+          "x": 230,
+          "y": 58
+        },
+        {
+          "x": 230,
+          "y": 12
+        },
+        {
+          "x": 225,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 225,
+          "y": 16
+        },
+        {
+          "x": 225,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 70,
+          "y": 40
+        },
+        {
+          "x": 78,
+          "y": 40
+        },
+        {
+          "x": 78,
+          "y": 66
+        },
+        {
+          "x": 98,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 102,
+          "y": 66
+        },
+        {
+          "x": 106,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 110,
+          "y": 66
+        },
+        {
+          "x": 150,
+          "y": 66
+        },
+        {
+          "x": 150,
+          "y": 17
+        },
+        {
+          "x": 148,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 133,
+          "y": 17
+        },
+        {
+          "x": 133,
+          "y": 62
+        },
+        {
+          "x": 160,
+          "y": 62
+        },
+        {
+          "x": 160,
+          "y": 56
+        },
+        {
+          "x": 162,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 162,
+          "y": 60
+        },
+        {
+          "x": 162,
+          "y": 62
+        }
+      ]
+    },
     {
       "points": [
         {
@@ -2225,11 +4069,11 @@
     {
       "points": [
         {
-          "x": 122,
+          "x": 148,
           "y": 17
         },
         {
-          "x": 122,
+          "x": 148,
           "y": 3
         },
         {
@@ -2858,30 +4702,6 @@
       "points": [
         {
           "x": 29,
-          "y": 111
-        },
-        {
-          "x": 29,
-          "y": 118
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 29,
-          "y": 122
-        },
-        {
-          "x": 29,
-          "y": 124
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 29,
           "y": 122
         },
         {
@@ -2963,6 +4783,958 @@
         {
           "x": 23,
           "y": 111
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 111
+        },
+        {
+          "x": 23,
+          "y": 114
+        },
+        {
+          "x": 13,
+          "y": 114
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 118
+        },
+        {
+          "x": 16,
+          "y": 118
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 122
+        },
+        {
+          "x": 16,
+          "y": 122
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 126
+        },
+        {
+          "x": 16,
+          "y": 126
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 16,
+          "y": 126
+        },
+        {
+          "x": 19,
+          "y": 126
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 130
+        },
+        {
+          "x": 16,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 16,
+          "y": 130
+        },
+        {
+          "x": 19,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 268,
+          "y": 3
+        },
+        {
+          "x": 268,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 268,
+          "y": 10
+        },
+        {
+          "x": 268,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 272,
+          "y": 3
+        },
+        {
+          "x": 272,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 272,
+          "y": 10
+        },
+        {
+          "x": 272,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 276,
+          "y": 73
+        },
+        {
+          "x": 276,
+          "y": 76
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 276,
+          "y": 80
+        },
+        {
+          "x": 276,
+          "y": 83
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 280,
+          "y": 83
+        },
+        {
+          "x": 280,
+          "y": 86
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 280,
+          "y": 90
+        },
+        {
+          "x": 280,
+          "y": 93
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 284,
+          "y": 93
+        },
+        {
+          "x": 284,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 284,
+          "y": 100
+        },
+        {
+          "x": 284,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 288,
+          "y": 103
+        },
+        {
+          "x": 288,
+          "y": 106
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 288,
+          "y": 110
+        },
+        {
+          "x": 288,
+          "y": 113
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 292,
+          "y": 13
+        },
+        {
+          "x": 292,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 292,
+          "y": 20
+        },
+        {
+          "x": 292,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 296,
+          "y": 23
+        },
+        {
+          "x": 296,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 296,
+          "y": 30
+        },
+        {
+          "x": 296,
+          "y": 113
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 300,
+          "y": 23
+        },
+        {
+          "x": 300,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 300,
+          "y": 30
+        },
+        {
+          "x": 300,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 304,
+          "y": 23
+        },
+        {
+          "x": 304,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 304,
+          "y": 30
+        },
+        {
+          "x": 304,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 308,
+          "y": 23
+        },
+        {
+          "x": 308,
+          "y": 26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 308,
+          "y": 30
+        },
+        {
+          "x": 308,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 312,
+          "y": 33
+        },
+        {
+          "x": 312,
+          "y": 36
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 312,
+          "y": 40
+        },
+        {
+          "x": 312,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 316,
+          "y": 43
+        },
+        {
+          "x": 316,
+          "y": 46
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 316,
+          "y": 50
+        },
+        {
+          "x": 316,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 320,
+          "y": 43
+        },
+        {
+          "x": 320,
+          "y": 46
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 320,
+          "y": 50
+        },
+        {
+          "x": 320,
+          "y": 53
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 324,
+          "y": 53
+        },
+        {
+          "x": 324,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 324,
+          "y": 60
+        },
+        {
+          "x": 324,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 328,
+          "y": 53
+        },
+        {
+          "x": 328,
+          "y": 56
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 328,
+          "y": 60
+        },
+        {
+          "x": 328,
+          "y": 63
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 332,
+          "y": 63
+        },
+        {
+          "x": 332,
+          "y": 66
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 332,
+          "y": 70
+        },
+        {
+          "x": 332,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 336,
+          "y": 93
+        },
+        {
+          "x": 336,
+          "y": 96
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 336,
+          "y": 100
+        },
+        {
+          "x": 336,
+          "y": 123
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 340,
+          "y": 123
+        },
+        {
+          "x": 340,
+          "y": 126
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 340,
+          "y": 130
+        },
+        {
+          "x": 340,
+          "y": 133
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 344,
+          "y": 73
+        },
+        {
+          "x": 344,
+          "y": 76
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 344,
+          "y": 80
+        },
+        {
+          "x": 344,
+          "y": 133
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 348,
+          "y": 133
+        },
+        {
+          "x": 348,
+          "y": 136
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 348,
+          "y": 140
+        },
+        {
+          "x": 356,
+          "y": 140
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 345,
+          "y": 138
+        },
+        {
+          "x": 345,
+          "y": 143
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 356,
+          "y": 73
+        },
+        {
+          "x": 356,
+          "y": 76
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 356,
+          "y": 80
+        },
+        {
+          "x": 356,
+          "y": 153
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 3
+        },
+        {
+          "x": 360,
+          "y": 3
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 13
+        },
+        {
+          "x": 360,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 23
+        },
+        {
+          "x": 360,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 33
+        },
+        {
+          "x": 360,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 43
+        },
+        {
+          "x": 360,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 53
+        },
+        {
+          "x": 360,
+          "y": 53
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 63
+        },
+        {
+          "x": 360,
+          "y": 63
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 73
+        },
+        {
+          "x": 360,
+          "y": 73
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 83
+        },
+        {
+          "x": 360,
+          "y": 83
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 93
+        },
+        {
+          "x": 360,
+          "y": 93
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 103
+        },
+        {
+          "x": 360,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 113
+        },
+        {
+          "x": 360,
+          "y": 113
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 123
+        },
+        {
+          "x": 360,
+          "y": 123
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 133
+        },
+        {
+          "x": 360,
+          "y": 133
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 143
+        },
+        {
+          "x": 360,
+          "y": 143
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 153
+        },
+        {
+          "x": 360,
+          "y": 153
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 23
+        },
+        {
+          "x": 262,
+          "y": 23
+        },
+        {
+          "x": 262,
+          "y": 108
+        },
+        {
+          "x": 55,
+          "y": 108
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 43
+        },
+        {
+          "x": 261,
+          "y": 43
+        },
+        {
+          "x": 261,
+          "y": 80
+        },
+        {
+          "x": 74,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 43
+        },
+        {
+          "x": 260,
+          "y": 43
+        },
+        {
+          "x": 220,
+          "y": 43
+        },
+        {
+          "x": 220,
+          "y": 12
+        },
+        {
+          "x": 219,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 53
+        },
+        {
+          "x": 259,
+          "y": 53
+        },
+        {
+          "x": 259,
+          "y": 98
+        },
+        {
+          "x": 118,
+          "y": 98
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 63
+        },
+        {
+          "x": 258,
+          "y": 63
+        },
+        {
+          "x": 119,
+          "y": 63
+        },
+        {
+          "x": 119,
+          "y": 35
+        },
+        {
+          "x": 118,
+          "y": 35
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 264,
+          "y": 143
+        },
+        {
+          "x": 257,
+          "y": 143
+        },
+        {
+          "x": 104,
+          "y": 143
+        },
+        {
+          "x": 104,
+          "y": 124
+        },
+        {
+          "x": 103,
+          "y": 124
         }
       ]
     }

@@ -1,6 +1,15 @@
 {
   "author": "LiveWDF",
   "category": "Delay",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "mxr-carbon-copy-analog-delay.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "V1",
@@ -50,7 +59,9 @@
     },
     {
       "id": "C010",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -90,7 +101,9 @@
     },
     {
       "id": "C008",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -156,7 +169,9 @@
     },
     {
       "id": "C009",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -222,7 +237,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -305,7 +322,8 @@
     {
       "id": "Q8",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -344,7 +362,9 @@
     },
     {
       "id": "C038",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -443,7 +463,9 @@
     },
     {
       "id": "C030",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -471,7 +493,9 @@
     },
     {
       "id": "C017",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -584,7 +608,9 @@
     },
     {
       "id": "C029",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -598,7 +624,9 @@
     },
     {
       "id": "C024",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -869,7 +897,8 @@
     {
       "id": "Q7",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -908,7 +937,9 @@
     },
     {
       "id": "C021",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -937,8 +968,10 @@
     {
       "id": "VRT5",
       "properties": {
+        "internal": "true",
         "label": "BBD 1 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR5 50k BBD 1 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -966,7 +999,9 @@
     },
     {
       "id": "C039",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1004,7 +1039,11 @@
         "outputBias": 3.4,
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
-        "stages": 2048
+        "stages": 2048,
+        "transferLoss": 0.000135,
+        "kneeWidth": 0.36,
+        "evenOrder": 0.057,
+        "slowClockLossDb": 0
       },
       "visual": {
         "flipped": false,
@@ -1093,7 +1132,9 @@
     },
     {
       "id": "C022",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1122,8 +1163,10 @@
     {
       "id": "VRT7",
       "properties": {
+        "internal": "true",
         "label": "BBD 2 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR7 50k BBD 2 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1151,7 +1194,9 @@
     },
     {
       "id": "C040",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1189,7 +1234,11 @@
         "outputBias": 3.4,
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
-        "stages": 2048
+        "stages": 2048,
+        "transferLoss": 0.000135,
+        "kneeWidth": 0.36,
+        "evenOrder": 0.057,
+        "slowClockLossDb": 0
       },
       "visual": {
         "flipped": false,
@@ -1278,7 +1327,9 @@
     },
     {
       "id": "C027",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1307,8 +1358,10 @@
     {
       "id": "VRT9",
       "properties": {
+        "internal": "true",
         "label": "BBD 3 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR9 50k BBD 3 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1336,7 +1389,9 @@
     },
     {
       "id": "C043",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1374,7 +1429,11 @@
         "outputBias": 3.4,
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
-        "stages": 2048
+        "stages": 2048,
+        "transferLoss": 0.000135,
+        "kneeWidth": 0.36,
+        "evenOrder": 0.057,
+        "slowClockLossDb": 0
       },
       "visual": {
         "flipped": false,
@@ -1463,7 +1522,9 @@
     },
     {
       "id": "C044",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1492,8 +1553,10 @@
     {
       "id": "VRT11",
       "properties": {
+        "internal": "true",
         "label": "BBD 4 Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR11 50k BBD 4 bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -1521,7 +1584,9 @@
     },
     {
       "id": "C046",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1559,7 +1624,11 @@
         "outputBias": 3.4,
         "outputOhms": 2600,
         "periodMicrosecondsPerVolt": 142.17272,
-        "stages": 2048
+        "stages": 2048,
+        "transferLoss": 0.000135,
+        "kneeWidth": 0.36,
+        "evenOrder": 0.057,
+        "slowClockLossDb": 0
       },
       "visual": {
         "flipped": false,
@@ -1757,7 +1826,8 @@
     {
       "id": "Q14",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1865,7 +1935,8 @@
     {
       "id": "Q9",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1904,7 +1975,9 @@
     },
     {
       "id": "C041",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1919,8 +1992,10 @@
     {
       "id": "VRT8",
       "properties": {
+        "internal": "true",
         "label": "Expander Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR8 10k expander gain, internal trim (calibrated near CW; trace page says 2-3 oclock)"
       },
       "type": "pot",
       "values": {
@@ -2046,7 +2121,9 @@
     },
     {
       "id": "C023",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -2193,7 +2270,9 @@
     },
     {
       "id": "C016",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2209,7 +2288,8 @@
       "id": "VR1",
       "properties": {
         "label": "Mix",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "kanengomibako trace Rev D3: VR1 100kB Mix, wiper to output mixer, CW = more wet"
       },
       "type": "pot",
       "values": {
@@ -2239,7 +2319,8 @@
       "id": "VR2",
       "properties": {
         "label": "Regen",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "kanengomibako trace Rev D3: VR2 100kB Regen, wiper to feedback, CW = more repeats"
       },
       "type": "pot",
       "values": {
@@ -2267,7 +2348,9 @@
     },
     {
       "id": "C019",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2394,7 +2477,9 @@
     },
     {
       "id": "C007",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2437,7 +2522,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.93321046
+        "fullScaleVolts": 0.91905285
       },
       "visual": {
         "flipped": false,
@@ -2488,7 +2573,9 @@
     },
     {
       "id": "C001",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -2572,8 +2659,11 @@
     {
       "id": "VRT1",
       "properties": {
+        "internal": "true",
         "label": "Mod Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "trace TR1 500k Speed trim; model value 4.2M RevLog is the calibrated RC-relaxation equivalent, internal trim, left",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -2604,7 +2694,8 @@
     {
       "id": "C1112",
       "properties": {
-        "label": "4.7\u00b5 + 4.7\u00b5"
+        "label": "4.7µ + 4.7µ",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2678,8 +2769,10 @@
     {
       "id": "VRT2",
       "properties": {
+        "internal": "true",
         "label": "Mod Width",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "trace TR2 100k Width trim, internal trim"
       },
       "type": "pot",
       "values": {
@@ -2696,7 +2789,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -2749,7 +2843,9 @@
     },
     {
       "id": "C003",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -2778,7 +2874,9 @@
     },
     {
       "id": "C012",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2820,7 +2918,8 @@
       "id": "SW1B",
       "properties": {
         "label": "Mod",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2889,7 +2988,8 @@
       "id": "VR3",
       "properties": {
         "label": "Delay",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "kanengomibako trace Rev D3: VR3 100kB Delay in 4047 RC (near linear in R); model period linear in pos, 20 ms at 0 to 602 ms at 1, spec 20-600 ms; CW = longer"
       },
       "type": "pot",
       "values": {
@@ -3015,6 +3115,11 @@
     ]
   },
   "name": "MXR Carbon Copy Analog Delay",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

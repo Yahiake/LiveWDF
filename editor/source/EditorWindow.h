@@ -15,6 +15,7 @@
 // show the drawn circuit doing something, not to be a DAW meter.
 
 #include "CircuitSession.h"
+#include "EditorAudio.h"
 #include "InspectorPanel.h"
 #include "MessageConsole.h"
 #include "NodeTablePanel.h"
@@ -424,6 +425,7 @@ private:
         InspectorPanel inspector_;
         NodeTablePanel nodeTable_;
         ScopeView scope_;
+        EditorAudio audio_;
         TabBar tabBar_;
 
         /// The dropdown preset library and its click-away catcher.

@@ -1,4 +1,5 @@
 {
+  "powerAmpProfile": "bbe-482i-sonic-maximizer-channel-b.json",
   "author": "LiveWDF",
   "category": "Enhancement",
   "components": [
@@ -32,7 +33,9 @@
     },
     {
       "id": "C18",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -298,7 +301,8 @@
       "id": "VR4",
       "properties": {
         "label": "Lo Contour",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Farrand drawing: VR4 50KB Lo Contour rheostat, CW less R = more contour; Linear matches"
       },
       "type": "pot",
       "values": {
@@ -406,7 +410,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -828,7 +834,8 @@
       "id": "VR3",
       "properties": {
         "label": "Process",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Farrand drawing: VR3 50KB Process rheostat, CW less R = more process; Linear matches"
       },
       "type": "pot",
       "values": {
@@ -889,7 +896,9 @@
     },
     {
       "id": "C20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -1103,6 +1112,11 @@
   },
   "name": "BBE 482i Sonic Maximizer Channel B",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

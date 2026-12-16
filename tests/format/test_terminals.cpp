@@ -27,6 +27,7 @@
 
 #include "format/LiveWDFFile.h"
 #include "format/PortImpedance.h"
+#include "support/Part.h"
 
 #include <limits>
 #include <string>
@@ -37,11 +38,7 @@ namespace {
 wdf::LiveWDFDocument terminalDocument(double fullScaleVolts = 1.0) {
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent in;
-    in.id = "IN1";
-    in.type = "in";
-    in.pins = {{"sig", "audio"}};
-    doc.components.push_back(in);
+    doc.components.push_back(part("IN1", "in", {{"sig", "audio"}}));
 
     wdf::SchematicComponent res;
     res.id = "R1";
@@ -50,12 +47,7 @@ wdf::LiveWDFDocument terminalDocument(double fullScaleVolts = 1.0) {
     res.values = {{"value", 1000.0}};
     doc.components.push_back(res);
 
-    wdf::SchematicComponent out;
-    out.id = "OUT1";
-    out.type = "out";
-    out.pins = {{"sig", "out"}};
-    out.values = {{"fullScaleVolts", fullScaleVolts}};
-    doc.components.push_back(out);
+    doc.components.push_back(part("OUT1", "out", {{"sig", "out"}}, {{"fullScaleVolts", fullScaleVolts}}));
 
     return doc;
 }
@@ -194,8 +186,9 @@ TEST_CASE("Manual Preview pad is optional, bounded and independent of automatic 
         CHECK(loaded.previewPadDb == db);
         CHECK_FALSE(loaded.allowPreviewInputPad);
     }
+    const auto unpadded = terminalDocument().toJson();
     for (const std::string value : {"0", "-1", "25", "\"12\""}) {
-        REQUIRE(wdf::LiveWDFDocument::fromJson("{\"version\":3,\"previewPadDb\":" + value + "}", loaded, error));
+        REQUIRE(wdf::LiveWDFDocument::fromJson("{\"previewPadDb\":" + value + "," + unpadded.substr(1), loaded, error));
         CHECK(loaded.previewPadDb == 0.);
     }
     doc.previewPadDb = std::numeric_limits<double>::infinity();
@@ -230,4 +223,24 @@ TEST_CASE("External impedance ranges are optional per terminal and round-trip in
     CHECK(wdf::portImpedanceRange(doc, true)->defaultPosition == 0.);
     values["externalMaxOhms"] = 50.;
     CHECK_FALSE(wdf::portImpedanceRange(doc, true));
+}
+
+TEST_CASE("A legacy amp reads as its power section and drawn sections survive a save") {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    REQUIRE(wdf::LiveWDFDocument::loadFromFile("schematics/amps/Fender Twin Reverb AB763.livewdf", doc, error));
+    doc.profileSections.clear();
+    const auto legacy = doc.sections();
+    REQUIRE(legacy.size() == 2);
+    CHECK(legacy[0].type == "power-amp");
+    CHECK((legacy[1].type == "preamp" && legacy[1].detected));
+    CHECK(legacy[0].modelFile == doc.powerAmpProfile);
+    CHECK(legacy[0].ports[0].part == doc.preampTap()->id);
+    CHECK(doc.toJson().find("profileSections") == std::string::npos);
+
+    doc.profileSections = {{"eq", "eq", {{"in", "IN1", "out"}}, {"R1"}, "", "{}", "0f1e2d3c4b5a6978"}};
+    wdf::LiveWDFDocument back;
+    REQUIRE(wdf::LiveWDFDocument::fromJson(doc.toJson(), back, error));
+    CHECK(back.toJson() == doc.toJson());
+    CHECK(back.sections()[0].modelInline == "{}");
 }

@@ -1,0 +1,4 @@
+<Parameters livewdf_file="amps/Fender Twin Reverb AB763.livewdf">
+  <PARAM id="stereo" value="1"/>
+  <Parameters slot="modulation" livewdf_file="pedals_fx/Boss CE-2 Chorus.livewdf"/>
+</Parameters>

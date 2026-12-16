@@ -61,6 +61,8 @@ inline juce::Colour getColourCursorMark()       { return getColourAccent(); }
 inline juce::Colour getColourPending()          { return getColourWarning(); }
 inline juce::Colour getColourGridMinor()        { return juce::Colour (0xff1f242d); }
 inline juce::Colour getColourGridMajor()        { return juce::Colour (0xff2a313d); }
+
+// A share of a time budget, as the CPU meter colours it.
 inline juce::Colour getColourInsetBackground()  { return getColourBackground(); }
 inline juce::Colour getColourHeaderBackground() { return getColourBackground(); }
 inline juce::Colour getColourHeaderText()       { return getColourTextPrimary(); }

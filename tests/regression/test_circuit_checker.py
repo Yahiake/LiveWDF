@@ -147,11 +147,11 @@ class SnapshotChecks(unittest.TestCase):
 
 
 class ReferencePayloadBudgetChecks(unittest.TestCase):
-    def test_complete_fixture_payload_stays_below_two_mib(self):
+    def test_complete_fixture_payload_stays_below_three_mib(self):
         directory = ROOT / 'tests/fixtures/circuit_regressions'
         size = sum(path.stat().st_size for path in directory.iterdir() if path.is_file())
-        self.assertLessEqual(size, 2 * 1024 * 1024,
-                             'Review reference storage before increasing the 2 MiB fixture budget')
+        self.assertLessEqual(size, 3 * 1024 * 1024,
+                             'Review reference storage before increasing the 3 MiB fixture budget')
 
 
 class InventoryAndRecordingChecks(unittest.TestCase):

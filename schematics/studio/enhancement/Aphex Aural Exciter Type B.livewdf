@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "aphex-aural-exciter-type-b.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Enhancement",
   "components": [
@@ -18,7 +27,9 @@
     },
     {
       "id": "C101",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -205,7 +216,9 @@
     },
     {
       "id": "C116",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -247,7 +260,9 @@
     },
     {
       "id": "C117",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -348,7 +363,9 @@
     },
     {
       "id": "C106",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -364,7 +381,8 @@
       "id": "VR101",
       "properties": {
         "label": "Drive",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Type B schematic not local (catalogue only); 47K Drive RevLog, no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -410,7 +428,8 @@
       "id": "VR102A",
       "properties": {
         "label": "Tune",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Type B dual Tune 47K, ganged with VR102B; schematic not local, RevLog no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -456,7 +475,8 @@
       "id": "VR102B",
       "properties": {
         "label": "Tune",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "ganged with VR102A; schematic not local, RevLog no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -531,7 +551,9 @@
     },
     {
       "id": "C110",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -614,7 +636,8 @@
     {
       "id": "D103A",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -628,7 +651,8 @@
     {
       "id": "D103B",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -937,7 +961,9 @@
     },
     {
       "id": "C115",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -953,7 +979,8 @@
       "id": "VR103",
       "properties": {
         "label": "Mix",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Type B Mix 10K; schematic not local, Log no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -969,7 +996,9 @@
     },
     {
       "id": "C104",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -1238,6 +1267,11 @@
   },
   "name": "Aphex Aural Exciter Type B",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

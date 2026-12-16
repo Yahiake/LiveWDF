@@ -88,7 +88,7 @@ void requireBlockParity(const char* label, wdf::Circuit (*build)()) {
     CAPTURE(label);
     REQUIRE(fast.blockRoots());
     REQUIRE(fast.rootBlockCount() >= 3);
-    REQUIRE(slow.setExplicitRoots(false));
+    slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(slow.blockRoots());
 
     fast.reset();
@@ -201,13 +201,47 @@ TEST_CASE("prepared affine regions preserve a coupled root through clipping and 
     REQUIRE(current);
     current->build();
     REQUIRE(reduced.installMixedAffineSetup(*current));
-    reduced.useMixedAffineReduction(false);
+    reduced.useRoutes(reduced.mode(), reduced.routes() & ~wdf::route::mixed);
     verify(3500, 3750);
     CHECK(reduced.mixedAffineAttempts() == attempts);
 
-    reduced.useMixedAffineReduction(true);
+    reduced.useRoutes(reduced.mode(), reduced.routes() | wdf::route::mixed);
     verify(3750, 4000);
     CHECK(reduced.mixedAffineAttempts() > attempts);
+}
+
+TEST_CASE("prepared affine regions reduce one block of a two-block Preview root",
+          "[engine][blocksolve][affine]") {
+    auto model = wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072);
+    model.setVRails(7.0, 7.0);
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.0);
+    c.addRes("in", "sum", 10e3);
+    c.addRes("out", "sum", 100e3);
+    c.addOpAmp("out", "sum", "0", "0", "0", model, "U1");
+    c.addDiode("out", "sum", wdf::DiodeModel(1e-11, 2.0, 10.0), "D1");
+    c.addDiode("sum", "out", wdf::DiodeModel(1e-11, 2.0, 10.0), "D2");
+    c.addRes("out", "load", 1e3);
+    c.addDiode("load", "0", wdf::DiodeModel(1e-11, 2.0, 10.0), "D3");
+    c.addOpAmp("buffer", "buffer", "load", "0", "0", model, "U2");
+    c.addRes("buffer", "0", 10e3);
+
+    wdf::Engine full(c, kFs);
+    wdf::Engine reduced(c, kFs);
+    REQUIRE(reduced.rootBlockCount() == 2);
+    REQUIRE(reduced.prepareMixedAffineReduction(0) > 0);
+    reduced.useRoutes(wdf::route::Mode::preview);
+    std::vector<double> input(1);
+    double peakDifference = 0.0;
+    for (int n = 0; n < 3000; ++n) {
+        input[0] = (n < 1000 ? 0.02 : (n < 2500 ? 2.0 : 0.35)) * sine(1.0, n);
+        const auto& expected = full.step(input);
+        const auto& actual = reduced.step(input);
+        for (size_t node = 0; node < expected.size(); ++node)
+            peakDifference = std::max(peakDifference, std::abs(expected[node] - actual[node]));
+    }
+    CHECK(peakDifference < 1e-7);
+    CHECK(reduced.mixedAffineAccepted() > 0);
 }
 
 TEST_CASE("block solve stands down where the joint Newton measured no win",
@@ -220,56 +254,6 @@ TEST_CASE("block solve stands down where the joint Newton measured no win",
     REQUIRE(e2.rootBlockCount() == 2);
     REQUIRE_FALSE(e2.blockRoots());
     REQUIRE_FALSE(e2.explicitRoots());
-}
-
-TEST_CASE("runtime active-set block solve matches joint Newton",
-          "[blocksolve][runtime]") {
-    // The static partition does not pay here (one non-scalar block, one
-    // scalar-capable block), so the runtime partition is the path that has to
-    // reproduce the reference solve on its own.
-    const wdf::Circuit circuit = sharedCathodePairAndOneDiode();
-    wdf::Engine fast(circuit, kFs);
-    wdf::Engine slow(circuit, kFs);
-    REQUIRE(fast.setRuntimeBlockSolver(true));
-    REQUIRE_FALSE(fast.blockRoots());
-    REQUIRE_FALSE(slow.blockRoots());
-
-    fast.reset();
-    slow.reset();
-
-    std::vector<double> sv(circuit.src.size(), 0.0);
-    for (size_t i = 0; i < circuit.src.size(); ++i)
-        sv[i] = circuit.src[i].dc;
-
-    // Zero input: the runtime graph splits the pair from the diode, so it must
-    // be the block pass that runs.
-    fast.step(sv);
-    slow.step(sv);
-    REQUIRE(fast.lastRuntimeBlockUsed());
-    REQUIRE(fast.runtimeBlockCount() == 2);
-
-    double worst = 0.0;
-    for (int n = 0; n < 4800; ++n) {
-        for (size_t i = 0; i < circuit.src.size(); ++i)
-            sv[i] = circuit.src[i].dc;
-        for (size_t i = 0; i < circuit.src.size(); ++i)
-            if (circuit.src[i].dc == 0.0)
-                sv[i] = sine(0.25, n);
-
-        const std::vector<double>& a = fast.step(sv);
-        const std::vector<double>& b = slow.step(sv);
-        REQUIRE(a.size() == b.size());
-        for (size_t i = 0; i < a.size(); ++i)
-            worst = std::max(worst, std::abs(a[i] - b[i]));
-    }
-    CAPTURE(worst, fast.runtimeBlockCount(), fast.runtimeBlockFallbackCount(),
-            fast.lastBlockResidual());
-    WARN("runtime block: max node diff="
-         << worst << " V, fallbacks=" << fast.runtimeBlockFallbackCount()
-         << ", last residual=" << fast.lastBlockResidual());
-    REQUIRE(worst < 1e-8);
-    REQUIRE(fast.lastConverged());
-    REQUIRE(fast.lastResidual() < 1e-9);
 }
 
 TEST_CASE("block solver falls back when the static graph is stale",
@@ -320,7 +304,7 @@ TEST_CASE("block solver falls back when the static graph is stale",
     CAPTURE(worst, block.lastResidual(), joint.lastResidual());
     REQUIRE(worst < 1e-8);
 
-    REQUIRE(block.setExplicitRoots(false));
+    block.useRoutes(block.mode(), block.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(block.blockRoots());
     block.step(sv);
     REQUIRE(block.blockFallbackCount() == 1);
@@ -335,29 +319,21 @@ public:
     void setMode(int mode) {
         reset();
         if (mode == 1) {
-            // Mode 1: Prediction-enabled block solving (relaxSweeps = 0, gridLag active)
-            explicitRootsAllowed_ = true;
+            // Mode 1: Prediction-enabled block solving (gridLag active)
+            routes_ |= wdf::route::closed;
             explicitRootsActive_ = false;
-            fineBlockSolver_ = false;
         } else if (mode == 2) {
             // Mode 2: Prediction-disabled block solving (gridLag cleared)
-            explicitRootsAllowed_ = true;
+            routes_ |= wdf::route::closed;
             explicitRootsActive_ = false;
-            fineBlockSolver_ = false;
             gridLag_.clear();
         } else if (mode == 3) {
-            // Mode 3: Block solving with relaxation sweeps (6 sweeps)
-            explicitRootsAllowed_ = true;
-            explicitRootsActive_ = false;
-            fineBlockSolver_ = true;
+            // Mode 3: Full joint Newton reference
+            useRoutes(mode_, routes_ & ~wdf::route::closed);
         } else if (mode == 4) {
-            // Mode 4: Full joint Newton reference
-            setExplicitRoots(false);
-        } else if (mode == 5) {
-            // Mode 5: The unmodified explicit closed-form path.
-            explicitRootsAllowed_ = true;
+            // Mode 4: The unmodified explicit closed-form path.
+            routes_ |= wdf::route::closed;
             explicitRootsActive_ = true;
-            fineBlockSolver_ = false;
         }
     }
 
@@ -382,7 +358,7 @@ public:
                 const int o = dev.portBase;
                 const double vpk = vv_[static_cast<size_t>(o)];
                 const double vgint = vv_[static_cast<size_t>(o + 2)];
-                const auto& model = comp_.tri[dev.compIndex].model;
+                const auto& model = comp_.of<wdf::TriodeDevice>()[dev.compIndex].model;
 
                 auto cur = model.evaluateQuadric(vgint, vpk);
                 double dummySlope = 0.0;
@@ -453,7 +429,7 @@ TEST_CASE("phase2a finite unconverged solve cannot commit reactive state",
           "[phase2a][state]") {
     const wdf::Circuit circuit = lwdf_test::diodeClipper();
     StateGuardProbe engine(circuit, kFs);
-    REQUIRE(engine.setExplicitRoots(false));
+    engine.useRoutes(engine.mode(), engine.routes() & ~wdf::route::closed);
     engine.reset();
 
     std::vector<double> sv(circuit.src.size(), 0.0);
@@ -497,7 +473,7 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation",
     constexpr int warm = 200;
     constexpr int samples = 2400;
 
-    for (int mode = 1; mode <= 5; ++mode) {
+    for (int mode = 1; mode <= 4; ++mode) {
         CascadeAuditProbe probe(circuit, kFs);
         probe.setMode(mode);
 
@@ -575,7 +551,7 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
 
         const wdf::Circuit circuit = (*tc.build)();
 
-        for (int mode = 1; mode <= 4; ++mode) {
+        for (int mode = 1; mode <= 3; ++mode) {
             CascadeAuditProbe probe(circuit, kFs);
             probe.setMode(mode);
             const bool engaged = probe.blockRootsEngaged();
@@ -621,9 +597,9 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
             REQUIRE(rejected == unconverged);
         }
     }
-    // The anti-parallel diode pair engages the block path on modes 1-3; the
+    // The anti-parallel diode pair engages the block path on modes 1-2; the
     // dedicated multi-block fixture below adds the shared-cathode-pair re-solve.
-    REQUIRE(blockEngagements >= 3);
+    REQUIRE(blockEngagements >= 2);
 
     // The genuine multi-device, multi-block re-solve: a shared-cathode pair
     // (one two-device block, non-scalar) plus two independent diodes gives
@@ -633,9 +609,9 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
     // have this shape.
     {
         const wdf::Circuit multi = sharedCathodePairAndDiodes();
-        // Modes 1-3 are the block-solve modes; mode 4 is the joint-Newton
+        // Modes 1-2 are the block-solve modes; mode 3 is the joint-Newton
         // reference, which deliberately does not engage the block path.
-        for (int mode = 1; mode <= 3; ++mode) {
+        for (int mode = 1; mode <= 2; ++mode) {
             CascadeAuditProbe probe(multi, kFs);
             probe.setMode(mode);
             // Force the multi-block path: assert the fixture actually engages
@@ -681,14 +657,10 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
     }
 }
 
-TEST_CASE("two-stage cascade grid conduction convergence investigation", "[reproduce][grid]") {
+TEST_CASE("two-stage cascade grid conduction convergence", "[reproduce][grid]") {
     const wdf::Circuit circuit = lwdf_test::twoStageCascade();
 
-    std::printf("\n=== Two-Stage Cascade Grid Conduction Investigation ===\n");
-    std::printf("%-5s %-5s %-9s %-10s %-12s %-14s %-14s %-5s %-5s\n",
-                "Mode", "Smp", "Vin(V)", "Vgk2(V)", "Ig2(A)", "EngineResid", "TrueResid(V)", "Conv", "Cmt");
-
-    for (int mode = 1; mode <= 4; ++mode) {
+    for (int mode = 1; mode <= 3; ++mode) {
         CascadeAuditProbe probe(circuit, kFs);
         probe.setMode(mode);
 
@@ -715,13 +687,6 @@ TEST_CASE("two-stage cascade grid conduction convergence investigation", "[repro
             const double trueResid = probe.computePhysicalResidual(F, iAct);
             const double engResid = probe.lastResidual();
             const bool engConv = probe.lastConverged();
-            const double vgk2 = probe.rootVoltages()[5];
-            const double ig2 = iAct[5];
-
-            std::printf("%-5d %-5d %-9.2f %-10.4f %-12.4e %-14.4e %-14.4e %-5s %-5s\n",
-                        mode, n, sv[0], vgk2, ig2, engResid, trueResid,
-                        engConv ? "T" : "F", stateCommitted ? "Y" : "N");
-
             // Integrity assertions:
             // 1. Residual must never be NaN
             REQUIRE_FALSE(std::isnan(engResid));
@@ -770,4 +735,44 @@ TEST_CASE("nodes with common root currents retain the scalar transfer", "[engine
         REQUIRE(engine.lastConverged());
         CHECK(engine.scalarDifference() < 1e-12);
     }
+}
+
+TEST_CASE("Preview refuses a late supply read that closes around the forward gain",
+          "[blocksolve][preview]") {
+    struct Probe : wdf::Engine {
+        using Engine::Engine;
+        int blocks() const { return lagCount_; }
+        size_t late() const {
+            size_t n = 0;
+            for (const auto& b : lagBlocks_)
+                n += b.lagged.size();
+            return n;
+        }
+    };
+    const bool decoupled = GENERATE(false, true);
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.0);
+    c.addSrc("e", "0", 300.0);
+    c.addRes("e", "b", 1e3);
+    c.addCap("b", "0", 47e-6);
+    for (int s = 0; s < 4; ++s) {
+        const std::string n = std::to_string(s), supply = decoupled ? "b" + n : "b";
+        if (decoupled) {
+            c.addRes("b", supply, 47e3);
+            c.addCap(supply, "0", 22e-6);
+        }
+        c.addRes(s ? "c" + std::to_string(s - 1) : "in", "g" + n, 68e3);
+        c.addRes("g" + n, "0", 1e6);
+        c.addRes(supply, "p" + n, s < 3 ? 100e3 : 5e3);
+        c.addCap("p" + n, "c" + n, 22e-9);
+        c.addRes("k" + n, "0", 1.5e3);
+        c.addCap("k" + n, "0", 25e-6);
+        c.addTri("g" + n, "p" + n, "k" + n, "g" + n, lwdf_test::gridlessQuadric());
+    }
+    c.addRes("c3", "0", 1e6);
+    Probe preview(c, kFs);
+    preview.prepareRoutes(0, preview.nodeIndex("c3"), wdf::route::forMode(wdf::route::Mode::previewLive), false, 1.0, false);
+    CAPTURE(decoupled, preview.late(), preview.blocks());
+    REQUIRE((preview.late() > 0) == decoupled);
+    REQUIRE((preview.blocks() > 1) == decoupled);
 }

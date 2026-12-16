@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "trident-a-range-1038-four-band-eq-ed3001.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "EQ",
   "components": [
@@ -76,7 +85,8 @@
       "id": "VR3",
       "properties": {
         "label": "Low shelf",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 100K B; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -523,7 +533,8 @@
       "id": "VR2",
       "properties": {
         "label": "High shelf",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 100K B; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -569,7 +580,9 @@
     },
     {
       "id": "C25",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -698,7 +711,9 @@
     },
     {
       "id": "C23",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -759,7 +774,9 @@
     },
     {
       "id": "C22",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -799,7 +816,9 @@
     },
     {
       "id": "C94",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -871,7 +890,8 @@
       "id": "VR4",
       "properties": {
         "label": "Low mid",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 10K B; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -889,7 +909,8 @@
       "id": "VR1",
       "properties": {
         "label": "High mid",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "ED3001 (not local) / A-Range manual: centre-detent boost/cut fader 10K B; Linear kept"
       },
       "type": "pot",
       "values": {
@@ -1305,7 +1326,9 @@
     },
     {
       "id": "C42",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -1434,7 +1457,9 @@
     },
     {
       "id": "C44",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -1481,7 +1506,9 @@
     },
     {
       "id": "C45",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1535,7 +1562,9 @@
     },
     {
       "id": "C46",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1598,6 +1627,12 @@
     "pots": []
   },
   "name": "Trident A-Range 1038 Four-Band EQ ED3001",
+  "oversampling": 4,
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

@@ -1,10 +1,13 @@
 {
   "author": "LiveWDF",
   "category": "Dynamics",
+  "powerAmpProfile": "boss-ns-2-noise-suppressor.json",
   "components": [
     {
       "id": "IN1",
-      "properties": {},
+      "properties": {
+        "detector": "true"
+      },
       "type": "in",
       "values": {
         "referenceMillivoltsRms": 77.5
@@ -141,17 +144,60 @@
     {
       "id": "Return_Normal",
       "properties": {
-        "label": "Return link"
+        "label": "Return link",
+        "select": "0",
+        "steps": "Normalled|Plugged"
       },
-      "type": "res",
-      "values": {
-        "value": 1
-      },
+      "type": "switch_res",
+      "values": {},
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 43,
-        "y": 29
+        "rotation": 0,
+        "x": 46,
+        "y": 27
+      }
+    },
+    {
+      "id": "RETURN",
+      "properties": {
+        "jack": "Return",
+        "label": "Return Jack",
+        "switch": "Return link"
+      },
+      "type": "src",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 52,
+        "y": 20
+      }
+    },
+    {
+      "id": "G_ReturnJack",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 52,
+        "y": 26
+      }
+    },
+    {
+      "id": "SEND",
+      "properties": {
+        "jack": "Send",
+        "label": "Send Jack"
+      },
+      "type": "scope",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 38,
+        "y": 20
       }
     },
     {
@@ -199,7 +245,8 @@
     {
       "id": "Q4",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -420,7 +467,8 @@
     {
       "id": "Q9",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -516,13 +564,15 @@
     {
       "id": "SW1",
       "properties": {
-        "label": "Noise Reduction",
-        "select": "1"
+        "label": "Mode",
+        "select": "0",
+        "steps": "Reduction|Mute",
+        "toggles": "SW1|SW2"
       },
       "type": "switch_res",
       "values": {},
       "visual": {
-        "flipped": false,
+        "flipped": true,
         "rotation": 0,
         "x": 183,
         "y": 23
@@ -545,8 +595,10 @@
     {
       "id": "SW2",
       "properties": {
-        "label": "Mute",
-        "select": "0"
+        "label": "Mode",
+        "select": "0",
+        "steps": "Reduction|Mute",
+        "toggles": "SW1|SW2"
       },
       "type": "switch_res",
       "values": {},
@@ -588,7 +640,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -724,7 +777,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -941,11 +995,14 @@
       "id": "VR1",
       "properties": {
         "label": "Threshold",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Boss NS-2 ET 7510452000: 1MC Threshold rheostat in IC2a gain, real C track (taperMid .15), CW = less gain = higher threshold; pos remapped to same R",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.96,
+        "pos": 0.8274,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
@@ -1099,7 +1156,8 @@
       "id": "D_rect_Pos",
       "properties": {
         "label": "Rect. +",
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1114,7 +1172,8 @@
       "id": "D_rect_Neg",
       "properties": {
         "label": "Rect. -",
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1182,7 +1241,8 @@
     {
       "id": "D_control_Max",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1197,11 +1257,13 @@
       "id": "VR2",
       "properties": {
         "label": "Decay",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Boss NS-2 ET 7510452000: 250KA Decay rheostat on C19 release, real A track (taperMid .15), CW = more R = longer decay; pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.42,
+        "pos": 0.5317,
+        "taperMid": 0.15,
         "totalR": 250000.0
       },
       "visual": {
@@ -1286,7 +1348,7 @@
       }
     }
   ],
-  "description": "Based on ET board 7510452000. Component-level Return emphasis, M5207L01 gain and output path; equivalent analog full-wave peak detector and release using the original Threshold network, 4.7 uF hold and Decay range. Return_Normal represents the normalled jack contact. The plugin provides a single audio input.",
+  "description": "Based on ET board 7510452000. Component-level Return emphasis, M5207L01 gain and output path; equivalent analog full-wave peak detector and release using the original Threshold network, 4.7 uF hold and Decay range. Return_Normal is the Return jack's normalled contact, opened by a plug in Return.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1298,11 +1360,13 @@
       "Decay"
     ],
     "switches": [
-      "Noise Reduction",
-      "Mute"
+      "Mode"
     ]
   },
   "name": "Boss NS-2 Noise Suppressor",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
@@ -1524,8 +1588,80 @@
           "y": 29
         },
         {
-          "x": 45,
+          "x": 46,
           "y": 29
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 41,
+          "y": 29
+        },
+        {
+          "x": 41,
+          "y": 20
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 41,
+          "y": 20
+        },
+        {
+          "x": 45,
+          "y": 20
+        },
+        {
+          "x": 45,
+          "y": 25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 47,
+          "y": 25
+        },
+        {
+          "x": 47,
+          "y": 16
+        },
+        {
+          "x": 52,
+          "y": 16
+        },
+        {
+          "x": 52,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 52,
+          "y": 22
+        },
+        {
+          "x": 52,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 38,
+          "y": 24
+        },
+        {
+          "x": 36,
+          "y": 24
         }
       ]
     },

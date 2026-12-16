@@ -1,0 +1,23 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace livewdf::editor::DevicePicture {
+
+/// Draws the device a factory circuit models into `area`. Output blocks name their kind first:
+/// "Cabinet: <impulse>", "Reverb: <impulse>". Message thread only; cached per name and size.
+void draw(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& deviceName);
+
+/// The rig's own DSP devices carry " (DSP)" in their file names; shown names drop it for a small DSP tag.
+bool isDsp(const juce::String& deviceName);
+juce::String shownName(const juce::String& deviceName);
+float dspTagWidth(const juce::Font& font);
+/// The tag beside text in `font`, its left edge at `x`, centred on `centreY`.
+void drawDspTag(juce::Graphics& g, float x, float centreY, const juce::Font& font);
+
+/// A name on up to `maxLines` lines broken between words, at the largest size down to 9 that fits, so no word is ever
+/// split, a DSP device's tag after its last word; what still does not fit ends in an ellipsis.
+void drawName(juce::Graphics& g, const juce::String& deviceName, juce::Rectangle<float> area, float size, int maxLines,
+              juce::Justification justification);
+
+}  // namespace livewdf::editor::DevicePicture

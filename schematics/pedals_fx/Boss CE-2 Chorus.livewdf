@@ -4,6 +4,15 @@
   "author": "LiveWDF",
   "version": 3,
   "description": "ET-50B CE-2 engaged circuit from the Boss service notes. Includes the original pre/de-emphasis and anti-alias/reconstruction filters, TL022 rate/depth oscillator, dry/wet summing and a clocked 1024-stage MN3007 model. The MN3101 is a calibrated clock-period approximation from Q4's divided control voltage; clock feedthrough, electronic bypass and power conditioning are omitted. The comparator has simulation compensation and the integrator is seeded at startup.",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "boss-ce-2-chorus.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "BBD_Bias",
@@ -13,7 +22,9 @@
         "pos": 0.5
       },
       "properties": {
-        "taper": "Linear"
+        "internal": "true",
+        "taper": "Linear",
+        "taperNote": "CE-2 service notes ET-50B: VR3 10KB between R27/R28 4k7, BBD bias, internal trim"
       },
       "visual": {
         "x": 20,
@@ -149,7 +160,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 42,
@@ -494,7 +506,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 155,
@@ -568,7 +581,11 @@
         "outputBias": -0.72,
         "inputSwing": 1.15,
         "outputOhms": 5200,
-        "gain": 1.0
+        "gain": 1.0,
+        "transferLoss": 3.4e-05,
+        "kneeWidth": 0.077,
+        "evenOrder": 0.017,
+        "slowClockLossDb": 1.0
       },
       "properties": {},
       "visual": {
@@ -747,7 +764,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 243,
@@ -1009,7 +1027,7 @@
       "id": "OUT1",
       "type": "out",
       "values": {
-        "fullScaleVolts": 1.0230217
+        "fullScaleVolts": 1.0080351
       },
       "properties": {},
       "visual": {
@@ -1235,7 +1253,8 @@
         "pos": 0.45
       },
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "CE-2 service notes: EVH8MA218B15 100KB linear divider, comparator out (lug 8) to R31 10k (lug 6), wiper via R32 1M to integrator; 0.32/1.13/1.94/2.75/3.56 Hz at 0/.25/.5/.75/1, CW = faster"
       },
       "visual": {
         "x": 83,
@@ -1295,7 +1314,8 @@
         "pos": 0.55
       },
       "properties": {
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "CE-2 service notes: EVH8MA218B15 100KB linear divider, triangle (lug 11) to bias (lug 7), wiper via R35 to Q4, CW = more depth"
       },
       "visual": {
         "x": 132,
@@ -1349,7 +1369,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 158,
@@ -1413,6 +1434,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

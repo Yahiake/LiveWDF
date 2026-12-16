@@ -16,6 +16,8 @@
 
 #include <array>
 #include <functional>
+#include <memory>
+#include <utility>
 #include <vector>
 
 namespace livewdf::editor {
@@ -33,6 +35,7 @@ public:
     void setBrowseOrder(Order order);
     void setName(const juce::String& name);
     void setBounds(juce::Rectangle<int> bounds);
+    int buttonWidth = 24;
 
     std::function<void(const juce::File&)> onPresetChosen;
 
@@ -53,10 +56,11 @@ private:
 };
 
 class PresetLibraryPanel : public juce::Component,
+                           public juce::TooltipClient,
                            private juce::ListBoxModel {
 public:
     enum class Mode { Editor, Factory };
-    enum class Scope { All, Featured, User, Pedals, Studio, Amps, Other };
+    enum class Scope { All, Featured, User, Pedals, Studio, Amps, Synths, Other };
 
     struct View {
         Scope scope = Scope::All;
@@ -65,6 +69,7 @@ public:
     };
 
     explicit PresetLibraryPanel(Mode mode = Mode::Editor);
+    ~PresetLibraryPanel() override;
 
     /// The folder to list. An empty or missing folder still shows the built-in
     /// rows, plus a way to choose a real one.
@@ -101,6 +106,8 @@ public:
 
     /// What clicking a row does.
     void chooseRow(int row);
+    /// What hovering or touching a card does: the CPU strip shows the chain with it.
+    void setHovered(int row);
 
     std::function<void()> onNewSheet;
     std::function<void()> onStarterChosen;
@@ -108,6 +115,31 @@ public:
     std::function<void()> onChooseFolder;
     std::function<void()> onSaveCurrent;
     std::function<void()> onDismiss;
+    /// Factory mode: the first row opens a file chooser, as the host's own load button does.
+    std::function<void()> onLoadFile;
+    /// Limits the list to the files this accepts; set before the folder.
+    std::function<bool(const juce::File&)> accepts;
+    /// Factory cards' weight bars: a circuit's share of its core's budget on Lite, then on Full; a Lite section only with `hasLite`.
+    std::function<std::array<float, 2>(const juce::File&)> cost;
+    std::function<bool(const juce::File&)> hasLite;
+    /// Whether the current card's circuit plays its Lite; the playing section is outlined.
+    bool liteMode = false;
+    /// Whether an amp fits this chain only on Light; its card says so.
+    std::function<bool(const juce::File&)> lightOnly;
+    /// Each core's load with this circuit in place of the slot's, or as it is now for none, and the circuit's own part.
+    struct Bar { juce::String title; float load, own; };
+    using Load = std::vector<Bar>;
+    std::function<Load(const juce::File*)> chainLoad;
+    /// Whether a file is a featured pick; without it the factory's own flag counts.
+    std::function<bool(const juce::File&)> featured;
+    /// Whether a file may crackle on this computer; such files are listed last, still selectable.
+    std::function<bool(const juce::File&)> overBudget;
+    /// Words after a file's name, such as "(experimental)".
+    std::function<juce::String(const juce::File&)> note;
+    /// Cards get a star, and starred ones list first; the user's stars are kept per key (the rig's slot). Set before the folder.
+    juce::String favouritesKey;
+    /// The name a star saved under a card's old name now belongs to.
+    std::function<juce::String(const juce::String&)> renamed;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -115,7 +147,7 @@ public:
 
 private:
     static constexpr std::array kScopes{
-        Scope::All, Scope::Amps, Scope::Pedals, Scope::Studio, Scope::Featured, Scope::User
+        Scope::All, Scope::Amps, Scope::Pedals, Scope::Studio, Scope::Synths, Scope::Featured, Scope::User
     };
 
     enum class Kind {
@@ -127,6 +159,7 @@ private:
         ChooseFolder,
         SaveCurrent,
         OpenFactoryFolder,
+        LoadFile,
     };
 
     struct Entry {
@@ -143,7 +176,17 @@ private:
     void paintListBoxItem(int row, juce::Graphics& g, int width, int height,
                           bool selected) override;
     void listBoxItemClicked(int row, const juce::MouseEvent& e) override;
+    juce::String getTooltipForRow(int row) override;
+    juce::String getTooltip() override;
     void returnKeyPressed(int lastRowSelected) override;
+
+    class Grid;
+    void paintCard(juce::Graphics& g, int row, juce::Rectangle<int> area);
+    void paintIcon(juce::Graphics& g, const Entry& entry, juce::Rectangle<float> area);
+    juce::File favouritesFile() const;
+    bool favourite(const Entry& entry) const { return favourites_.contains(entry.file.getFileNameWithoutExtension()); }
+    void toggleFavourite(int row);
+    bool cardsShown() const { return mode_ == Mode::Factory; }
 
     void rebuild();
     void selectScope(Scope scope);
@@ -162,11 +205,17 @@ private:
 
     std::vector<Entry> files_;
     std::vector<Entry> shown_;
+    juce::StringArray favourites_;
 
     juce::TextEditor search_;
     juce::ComboBox effectSelector_;
     std::array<juce::TextButton, kScopes.size()> scopeButtons_;
     juce::ListBox list_{"preset library", nullptr};
+    // Factory mode: a wrapping grid of cards in place of the list, which stays as the phone-width fallback.
+    juce::Viewport viewport_;
+    std::unique_ptr<Grid> grid_;
+    juce::Rectangle<int> budgetBounds_;
+    int hovered_ = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PresetLibraryPanel)
 };

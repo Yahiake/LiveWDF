@@ -1,6 +1,30 @@
 {
   "author": "LiveWDF",
-  "category": "Amp",
+  "category": "Amps / Clean",
+  "powerAmpProfile": "vox-ac15-no-3-ef86-normal.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "vox-ac15-no-3-ef86-normal.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "vox-ac15-no-3-ef86-normal-preamp.json"
+      }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "vox-ac15-no-3-ef86-normal-whole.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -51,9 +75,9 @@
       },
       "visual": {
         "flipped": false,
-        "rotation": 270,
-        "x": 12,
-        "y": 23
+        "rotation": 0,
+        "x": 4,
+        "y": 87
       }
     },
     {
@@ -251,7 +275,9 @@
     {
       "id": "Brilliance",
       "properties": {
-        "select": "0"
+        "select": "0",
+        "label": "Brilliance",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -291,12 +317,14 @@
     {
       "id": "Volume",
       "properties": {
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "OA/031: VR1 500K LOG, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.72,
-        "totalR": 500000.0
+        "pos": 0.7133124128363817,
+        "totalR": 500000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -366,7 +394,8 @@
       "id": "PI-A",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -383,7 +412,8 @@
       "id": "PI-B",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -796,16 +826,18 @@
       "id": "Cut",
       "properties": {
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Log",
+        "taperNote": "OA/031: VR3 250K LOG rheostat, lugs unreadable; CW = more cut kept, no maker, 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.68,
-        "totalR": 250000.0
+        "pos": 0.6343739854761985,
+        "totalR": 250000.0,
+        "taperMid": 0.15
       },
       "visual": {
-        "flipped": true,
-        "rotation": 0,
+        "flipped": false,
+        "rotation": 180,
         "x": 126,
         "y": 37
       }
@@ -829,13 +861,17 @@
     {
       "id": "OT1",
       "properties": {
-        "model": "Real — Auto",
+        "model": "Real — Manual",
         "powerAmp": "1"
       },
       "type": "transformer_ct",
       "values": {
+        "Lm": 34.8,
+        "dcrPrimary": 372.9,
+        "dcrSecondary": 0.48,
+        "leakage": 0.009061179,
         "turnsPrimary": 31.622776601683793,
-        "turnsSecondary": 1
+        "turnsSecondary": 1.0
       },
       "visual": {
         "flipped": false,
@@ -879,7 +915,10 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 207.47846
+        "fullScaleVolts": 224.16828,
+        "powerAmpFullScaleVolts": 216.14126,
+        "fastTrim": 1.0,
+        "previewTrim": 1.0
       },
       "visual": {
         "flipped": false,
@@ -887,9 +926,209 @@
         "x": 191,
         "y": 34
       }
+    },
+    {
+      "id": "NET AC15 hi 1",
+      "properties": {
+        "name": "AC15 hi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC15 grid 2",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 89
+      }
+    },
+    {
+      "id": "NET AC15 grid 3",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 16,
+        "y": 23
+      }
+    },
+    {
+      "id": "INPUT",
+      "properties": {
+        "label": "Input",
+        "select": "0",
+        "steps": "High|Low"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 18,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET AC15 plug 4",
+      "properties": {
+        "name": "AC15 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 89
+      }
+    },
+    {
+      "id": "NET AC15 hi 5",
+      "properties": {
+        "name": "AC15 hi"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 19,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC15 lo 6",
+      "properties": {
+        "name": "AC15 lo"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 21,
+        "y": 85
+      }
+    },
+    {
+      "id": "R Low series",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 32,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET AC15 lo 7",
+      "properties": {
+        "name": "AC15 lo"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 85
+      }
+    },
+    {
+      "id": "NET AC15 grid 8",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 89
+      }
+    },
+    {
+      "id": "R Low shunt",
+      "properties": {
+        "enabledBy": "INPUT"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 87
+      }
+    },
+    {
+      "id": "NET AC15 grid 9",
+      "properties": {
+        "name": "AC15 grid"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 48,
+        "y": 85
+      }
+    },
+    {
+      "id": "GND ch10",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 91
+      }
+    },
+    {
+      "id": "NET AC15 plug 1",
+      "properties": {
+        "name": "AC15 plug"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 23
+      }
     }
   ],
-  "description": "Jennings OA/031 EF86 Normal channel, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Fixed rectified supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp.",
+  "description": "Jennings OA/031 EF86 Normal channel, ECC83 long-tail phase splitter, Cut control and cathode-biased EL84 output stage. Fixed rectified supply, estimated transformer parasitics and resistive speaker load. Power Amp off uses the calibrated preamp. Input picks Normal jack 1 (High, default) or 2 (Low).",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -902,6 +1141,9 @@
     ]
   },
   "name": "Vox AC15 No. 3 - EF86 Normal",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

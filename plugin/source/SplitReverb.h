@@ -15,6 +15,7 @@ public:
     // Replaces wet with convolution only, starting at the IR's first sample.
     // Offline processing takes ownership of the late engine between jobs.
     void process(juce::dsp::AudioBlock<float> wet, bool offline) noexcept;
+    static uint64_t droppedLateChunks() noexcept; // late-tail chunks not ready when due, all instances
 
 private:
     struct Impl;

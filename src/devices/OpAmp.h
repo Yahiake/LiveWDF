@@ -33,8 +33,11 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "devices/Diode.h"
 #include "devices/PowerSupply.h"
@@ -60,10 +63,6 @@ enum class OpAmpType {
     Mc33174,
     Mc33179,
     Ba728N,
-    Rc4558ClassAB,
-    Njm4558ClassAB,
-    Tl082ClassAB,
-    Lm741ClassAB,
     Tl061,
     Op275,
     Api2520,
@@ -74,94 +73,45 @@ enum class OpAmpType {
     DiscreteClassAB,
 };
 
+/// Every card the editor offers, spelled the way the part is printed on a package.
+/// `Generic` is absent: the editor's unnamed card is the ideal op-amp, a separate
+/// part type, and documents that still name `Generic` resolve to it below.
+inline constexpr struct OpAmpCard {
+    std::string_view name;
+    OpAmpType type;
+} kOpAmpCards[] = {
+    {"TL071", OpAmpType::Tl071},     {"TL072", OpAmpType::Tl072},     {"TL082", OpAmpType::Tl082},
+    {"JRC4558", OpAmpType::Jrc4558}, {"RC4558", OpAmpType::Rc4558},   {"LM308", OpAmpType::Lm308},
+    {"LM741", OpAmpType::Lm741},     {"NE5532", OpAmpType::Ne5532},   {"CA3080", OpAmpType::Ca3080},
+    {"OP07", OpAmpType::Op07},       {"M5218AL", OpAmpType::M5218Al}, {"TL022", OpAmpType::Tl022},
+    {"MC33174", OpAmpType::Mc33174}, {"MC33179", OpAmpType::Mc33179}, {"BA728N", OpAmpType::Ba728N},
+    {"TL061", OpAmpType::Tl061},     {"OP275", OpAmpType::Op275},     {"API2520", OpAmpType::Api2520},
+    {"LM324", OpAmpType::Lm324},     {"MCI2001", OpAmpType::Mci2001}, {"LM358", OpAmpType::Lm358},
+    {"TBA820M", OpAmpType::Tba820M}, {"Discrete Class-AB", OpAmpType::DiscreteClassAB}};
+
+/// The card a document names, in any case or second-source spelling; anything else is `Generic`.
 inline OpAmpType opAmpTypeFromString(std::string_view name) {
-    std::string lower(name);
-    std::transform(lower.begin(), lower.end(), lower.begin(),
-                   [](unsigned char c) { return static_cast<char>(::tolower(c)); });
-    if (lower == "generic") return OpAmpType::Generic;
-    if (lower == "tl071") return OpAmpType::Tl071;
-    if (lower == "tl072") return OpAmpType::Tl072;
-    if (lower == "tl082") return OpAmpType::Tl082;
-    if (lower == "jrc4558" || lower == "4558") return OpAmpType::Jrc4558;
-    if (lower == "rc4558") return OpAmpType::Rc4558;
-    if (lower == "lm308" || lower == "lm308n") return OpAmpType::Lm308;
-    if (lower == "lm741" || lower == "ua741") return OpAmpType::Lm741;
-    if (lower == "ne5532" || lower == "njm5532" || lower == "5532") return OpAmpType::Ne5532;
-    if (lower == "ca3080" || lower == "lm3080") return OpAmpType::Ca3080;
-    if (lower == "op07" || lower == "op07c") return OpAmpType::Op07;
-    if (lower == "op275") return OpAmpType::Op275;
-    if (lower == "mci2001" || lower == "mci-2001") return OpAmpType::Mci2001;
-    if (lower == "api2520") return OpAmpType::Api2520;
-    if (lower == "lm358") return OpAmpType::Lm358;
-    if (lower == "tba820m") return OpAmpType::Tba820M;
-    if (lower == "discrete class-ab") return OpAmpType::DiscreteClassAB;
-    if (lower == "lm324" || lower == "lm324-n") return OpAmpType::Lm324;
-    if (lower == "m5218al" || lower == "m5218a" || lower == "m5218ap" || lower == "m5218afp")
-        return OpAmpType::M5218Al;
-    if (lower == "tl022" || lower == "tl022c") return OpAmpType::Tl022;
-    if (lower == "mc33174") return OpAmpType::Mc33174;
-    if (lower == "mc33179") return OpAmpType::Mc33179;
-    if (lower == "ba728n" || lower == "ba728" || lower == "ba728f") return OpAmpType::Ba728N;
-    if (lower == "rc4558-class-ab") return OpAmpType::Rc4558ClassAB;
-    if (lower == "njm4558-class-ab") return OpAmpType::Njm4558ClassAB;
-    if (lower == "tl082-class-ab") return OpAmpType::Tl082ClassAB;
-    if (lower == "lm741-class-ab") return OpAmpType::Lm741ClassAB;
-    if (lower == "tl061" || lower == "tl061c") return OpAmpType::Tl061;
+    const auto lower = [](std::string_view s) {
+        std::string out(s);
+        std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return out;
+    };
+    static constexpr std::pair<std::string_view, OpAmpType> kAliases[] = {
+        {"njm4558", OpAmpType::Jrc4558}, {"4558", OpAmpType::Jrc4558},   {"lm308n", OpAmpType::Lm308},
+        {"ua741", OpAmpType::Lm741},     {"njm5532", OpAmpType::Ne5532}, {"5532", OpAmpType::Ne5532},
+        {"lm3080", OpAmpType::Ca3080},   {"op07c", OpAmpType::Op07},     {"mci-2001", OpAmpType::Mci2001},
+        {"lm324-n", OpAmpType::Lm324},   {"m5218a", OpAmpType::M5218Al}, {"m5218ap", OpAmpType::M5218Al},
+        {"m5218afp", OpAmpType::M5218Al}, {"tl022c", OpAmpType::Tl022},  {"ba728", OpAmpType::Ba728N},
+        {"ba728f", OpAmpType::Ba728N},   {"tl061c", OpAmpType::Tl061}};
+    const std::string key = lower(name);
+    for (const auto& [alias, type] : kAliases)
+        if (key == alias)
+            return type;
+    for (const auto& card : kOpAmpCards)
+        if (key == lower(card.name))
+            return card.type;
     return OpAmpType::Generic;
 }
-
-inline const char* opAmpTypeName(OpAmpType type) {
-    switch (type) {
-        case OpAmpType::Generic: return "Generic";
-        case OpAmpType::Tl071: return "TL071";
-        case OpAmpType::Tl072: return "TL072";
-        case OpAmpType::Tl082: return "TL082";
-        case OpAmpType::Jrc4558: return "JRC4558";
-        case OpAmpType::Rc4558: return "RC4558";
-        case OpAmpType::Lm308: return "LM308";
-        case OpAmpType::Lm741: return "LM741";
-        case OpAmpType::Ne5532: return "NE5532";
-        case OpAmpType::Ca3080: return "CA3080";
-        case OpAmpType::Op07: return "OP07";
-        case OpAmpType::Op275: return "OP275";
-        case OpAmpType::Mci2001: return "MCI2001";
-        case OpAmpType::Api2520: return "API2520";
-        case OpAmpType::Lm324: return "LM324";
-        case OpAmpType::Lm358: return "LM358";
-        case OpAmpType::Tba820M: return "TBA820M";
-        case OpAmpType::DiscreteClassAB: return "Discrete Class-AB";
-        case OpAmpType::M5218Al: return "M5218AL";
-        case OpAmpType::Tl022: return "TL022";
-        case OpAmpType::Mc33174: return "MC33174";
-        case OpAmpType::Mc33179: return "MC33179";
-        case OpAmpType::Ba728N: return "BA728N";
-        case OpAmpType::Rc4558ClassAB: return "RC4558-Class-AB";
-        case OpAmpType::Njm4558ClassAB: return "NJM4558-Class-AB";
-        case OpAmpType::Tl082ClassAB: return "TL082-Class-AB";
-        case OpAmpType::Lm741ClassAB: return "LM741-Class-AB";
-        case OpAmpType::Tl061: return "TL061";
-    }
-    return "Generic";
-}
-
-/// Every canonical model name, in the order the editor offers them. One table,
-/// so a picker entry cannot name a card `opAmpTypeFromString` does not resolve.
-/// Spelled the way the parts are printed on a package: these are part numbers,
-/// not identifiers, and lower-case "tl072" read like a typo beside "2N7000".
-///
-/// **`Generic` is deliberately absent.** It used to open this list, but the
-/// editor's unnamed card is now the ideal op-amp -- a separate part type with
-/// no supply pins, not a model row. The enum keeps `Generic` (and
-/// `opAmpTypeFromString` still resolves "Generic") so documents written when
-/// it was offered keep compiling; the picker simply no longer offers it.
-inline constexpr const char* kOpAmpTypeNames[] = {
-    "TL071", "TL072", "TL082", "JRC4558", "RC4558",
-    "LM308", "LM741", "NE5532", "CA3080", "OP07",
-    "M5218AL", "TL022", "MC33174", "MC33179", "BA728N",
-    "RC4558-Class-AB", "NJM4558-Class-AB", "TL082-Class-AB", "LM741-Class-AB", "TL061", "OP275", "API2520",
-    "LM324", "MCI2001", "LM358", "TBA820M", "Discrete Class-AB"};
-inline constexpr int kNumOpAmpTypes =
-    static_cast<int>(sizeof(kOpAmpTypeNames) / sizeof(kOpAmpTypeNames[0]));
 
 /// Absolute maximum supply voltage (V) for the package, not an operating point.
 inline double opAmpSupplyMax(OpAmpType type) {
@@ -208,6 +158,8 @@ struct OpAmpModel {
     double vRailPos = 12.0;
     /// Maximum negative output swing below zero (V).
     double vRailNeg = 12.0;
+    /// Symmetric supply the swing above is specified on (V).
+    double supplyVolts = 15.0;
     /// Output impedance (ohm). 50-200 ohm for a voltage-feedback op-amp.
     double outputImpedance = 75.0;
     /// Output stage capacitance (F). Carried for model fidelity and future
@@ -220,12 +172,16 @@ struct OpAmpModel {
     ///   v < 0: -vRailNeg * tanh(-v / vRailNeg)
     /// providing continuous derivatives everywhere and natural analog warmth.
     bool softRails = false;
+    /// The swing keeps its margin to `supplyVolts` on the DC its vcc/vee pins
+    /// see once the circuit is built; false when a part sets its rails.
+    bool followsSupply = true;
     /// Solver-only state on an Engine's private model copy: the linear
-    /// output conductance is already present in the passive network.
+    /// output conductance is already present in the passive network. A
+    /// class-AB stage has its idle conductance there and subtracts it again.
     bool outputResistanceEmbedded = false;
 
     double outputVoltageWeight() const noexcept {
-        return outputResistanceEmbedded ? 0.0 : 1.0;
+        return outputResistanceEmbedded && !hasClassABOutput() ? 0.0 : 1.0;
     }
 
     double sourceVoltageFromSolverCurrent(double voltage, double current) const noexcept {
@@ -262,27 +218,7 @@ struct OpAmpModel {
                 m.slewRate = 13.0;
                 m.outputImpedance = 75.0;
                 m.outputCapacitance = 20e-12;
-                break;
-            case OpAmpType::Tl082:
-                m.openLoopGain = 200000.0;
-                m.gbw = 4.0e6;
-                m.slewRate = 13.0;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
-                break;
-            case OpAmpType::Jrc4558:
-                m.openLoopGain = 100000.0;
-                m.gbw = 3.0e6;
-                m.slewRate = 1.7;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
-                break;
-            case OpAmpType::Rc4558:
-                m.openLoopGain = 100000.0;
-                m.gbw = 3.0e6;
-                m.slewRate = 1.5;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
+                m.setVMax(13.5);  // typical at ±15 V into 10 kΩ, TI SLOS080W p.15
                 break;
             case OpAmpType::Lm308:
                 m.openLoopGain = 300000.0;
@@ -290,13 +226,7 @@ struct OpAmpModel {
                 m.slewRate = 0.3;
                 m.outputImpedance = 200.0;
                 m.outputCapacitance = 30e-12;
-                break;
-            case OpAmpType::Lm741:
-                m.openLoopGain = 200000.0;
-                m.gbw = 1.0e6;
-                m.slewRate = 0.5;
-                m.outputImpedance = 75.0;
-                m.outputCapacitance = 20e-12;
+                m.setVMax(14.0);  // typical at ±15 V into 10 kΩ, National LM308 p.2
                 break;
             case OpAmpType::Ne5532:
                 m.openLoopGain = 100000.0;
@@ -327,6 +257,7 @@ struct OpAmpModel {
                 m.slewRate = 2.3;
                 // Correct the measured loaded swing for the model's estimated Ro.
                 m.vRailPos = m.vRailNeg = 17.36 * (1.0 + m.outputImpedance / 600.0);
+                m.supplyVolts = 24.0;
                 break;
             case OpAmpType::Api2520:
                 // API's 2520 data sheet gives >110 dB, 50 MHz and a 40 kHz
@@ -383,6 +314,7 @@ struct OpAmpModel {
                 m.openLoopGain = 316227.766;
                 m.gbw = 7.0e6;
                 m.slewRate = 3.0;
+                m.setVMax(14.0);  // typical at ±15 V into 10 kΩ, data sheet p.2
                 break;
             case OpAmpType::Tl022:
                 // TI TL022C datasheet, typical values at ±15 V and 25 °C.
@@ -390,6 +322,7 @@ struct OpAmpModel {
                 m.openLoopGain = 10000.0;
                 m.gbw = 0.5e6;
                 m.slewRate = 0.5;
+                m.setVMax(13.0);  // 26 V p-p typical at ±15 V into 10 kΩ, TI SLOS076 p.3
                 break;
             case OpAmpType::Mc33174:
                 // onsemi MC33171/72/74 datasheet: 500 V/mV large-signal gain.
@@ -397,6 +330,7 @@ struct OpAmpModel {
                 m.openLoopGain = 500000.0;
                 m.gbw = 1.8e6;
                 m.slewRate = 2.1;
+                m.setVMax(14.2);  // typical at ±15 V into 10 kΩ, onsemi MC33171 p.3
                 break;
             case OpAmpType::Mc33179:
                 // onsemi MC33178/79 datasheet, typical values at ±15 V.
@@ -416,25 +350,25 @@ struct OpAmpModel {
             // rc4558.lib, tl082.lib and ua741.lib. The rail bounds below
             // assume ±15 V; the schematic can set different bounds.
             // https://github.com/jopdorp/MiSTer-Discrete/tree/692e777112e4a3c05a17578d9cfda1ecbc9b98d6/circuits/parts
-            case OpAmpType::Rc4558ClassAB:
+            case OpAmpType::Rc4558:
                 m.openLoopGain = 300000.0;
                 m.gbw = 3.0e6;
                 m.slewRate = 1.7;
                 m.setClassABOutput(25e-3, 6e-8, 1.9);
                 break;
-            case OpAmpType::Njm4558ClassAB:
+            case OpAmpType::Jrc4558:
                 m.openLoopGain = 100000.0;
                 m.gbw = 3.0e6;
                 m.slewRate = 1.0;
                 m.setClassABOutput(25e-3, 6e-8, 1.9);
                 break;
-            case OpAmpType::Tl082ClassAB:
+            case OpAmpType::Tl082:
                 m.openLoopGain = 200000.0;
                 m.gbw = 3.0e6;
                 m.slewRate = 13.0;
                 m.setClassABOutput(26e-3, 5.8e-8, 1.44);
                 break;
-            case OpAmpType::Lm741ClassAB:
+            case OpAmpType::Lm741:
                 m.openLoopGain = 200000.0;
                 m.gbw = 1.0e6;
                 m.slewRate = 0.5;
@@ -448,6 +382,7 @@ struct OpAmpModel {
                 m.slewRate = 1.0;
                 m.outputImpedance = 0.3;
                 m.setVMax(3.6);
+                m.supplyVolts = 4.5;
                 break;
             case OpAmpType::DiscreteClassAB:
                 // Closed-loop power-stage equivalents use their own feedback
@@ -463,6 +398,7 @@ struct OpAmpModel {
                 m.openLoopGain = 6000.0;
                 m.gbw = 1.0e6;
                 m.slewRate = 3.5;
+                m.setVMax(13.5);  // typical at ±15 V into 10 kΩ, TI SLOS078N p.8
                 break;
         }
         return m;
@@ -481,6 +417,13 @@ struct OpAmpModel {
     }
 
     bool hasClassABOutput() const noexcept { return outputCurrentLimit > 0.0; }
+
+    /// The card on the linear output law its class-AB stage has at idle.
+    OpAmpModel linearOutput() const noexcept {
+        auto model = *this;
+        model.outputCurrentLimit = 0.0;
+        return model;
+    }
 
     /// Smallest voltage error that gives the specified Class AB current.
     /// This inverts the same symmetric steering fractions as outputCurrent.
@@ -690,13 +633,6 @@ struct OpAmpRoot {
 
     OpAmpRoot() { configure(); }
     explicit OpAmpRoot(const OpAmpModel& m) : model(m) { configure(); }
-
-    static OpAmpRoot unityGain(const OpAmpModel& m) {
-        OpAmpRoot r(m);
-        r.mode = OpAmpMode::NonInverting;
-        r.gain = 1.0;
-        return r;
-    }
     static OpAmpRoot inverting(const OpAmpModel& m, double g) {
         OpAmpRoot r(m);
         r.mode = OpAmpMode::Inverting;
@@ -783,18 +719,6 @@ struct OpAmpRoot {
         vOut = model.applyRails(vOut);
         vOut = fx.slewStep(vOut);
         return 2.0 * vOut - a;
-    }
-
-    /// Voltage-source value for a diode-pair stage driven by this op-amp:
-    /// gain, GBW rolloff, rail clamp and slew, but no soft clipping because
-    /// the diode NR solver performs the clipping. Mirrors PedalKernel's
-    /// `compute_vs_voltage`.
-    double computeVsVoltage(double input) {
-        double vOut = gain * input;
-        vOut = fx.gbwStep(vOut);
-        vOut = model.applyRails(vOut);
-        vOut = fx.slewStep(vOut);
-        return vOut;
     }
 
     void reset() {
@@ -897,6 +821,74 @@ struct OpAmpEngineLaw {
     /// Maximum source-voltage change per sample from the slew rate (V/us).
     static double maxDv(const OpAmpModel& model, double sampleRate) {
         return model.slewRate * 1.0e6 / sampleRate;
+    }
+};
+
+/// Operational Amplifier (Op-Amp) model.
+/// Pins: out, neg (inverting input), pos (non-inverting input), vcc, vee (supply rails)
+struct OpAmp {
+    std::string out, neg, pos, vcc, vee;
+    OpAmpModel model;
+    std::string name;
+};
+
+// Every port is referenced to ground and solved: the output current drives the
+// feedback network, and the two zero input currents pin the input voltages.
+struct OpAmpDevice {
+    static constexpr std::string_view type = "opamp", cardKey = "model", defaultCard = "TL072";
+    static constexpr std::array<std::string_view, 5> pins{"out", "neg", "pos", "vcc", "vee"};
+    using Model = OpAmpModel;
+    using Element = OpAmp;
+    static std::array<PortPins, 3> rootPorts(const OpAmp& e) { return {{{e.out, "0"}, {e.pos, "0"}, {e.neg, "0"}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid, Swing::Grid};
+    static constexpr std::string_view prefix = "U";
+    static FlowPins flow(const OpAmp& e, const auto& isRail) {
+        FlowPins f{{}, {e.out}, true};
+        for (const auto& input : {e.pos, e.neg})
+            if (!isRail(input) && input != e.out)
+                f.in.push_back(input);
+        return f;
+    }
+    static std::array<std::string_view, 5> nodes(const OpAmp& e) { return {e.out, e.neg, e.pos, e.vcc, e.vee}; }
+    static constexpr std::array active{0, 1, 2};
+    static constexpr bool scalarClosedForm = false;
+
+    // NaN is unset. A part gives its rails as signed bounds, or as the two swing
+    // magnitudes older files write; with neither, the swing follows the supply.
+    static constexpr double kUnset = std::numeric_limits<double>::quiet_NaN();
+    struct Values {
+        OpAmpType type = OpAmpType::Generic;
+        double railLow = kUnset, railHigh = kUnset, swingPos = kUnset, swingNeg = kUnset;
+    };
+    static constexpr Param<Values> params[] = {
+        {"vRailMin", "Rail low", "V", kUnset, false, &Values::railLow, true},
+        {"vRailMax", "Rail high", "V", kUnset, false, &Values::railHigh, true},
+        {"vRailPos", "Swing +", "V", kUnset, false, &Values::swingPos, true},
+        {"vRailNeg", "Swing -", "V", kUnset, false, &Values::swingNeg, true},
+    };
+    static constexpr const auto& cards = kOpAmpCards;
+    static std::optional<Model> card(std::string_view name) { return Model::fromType(opAmpTypeFromString(name)); }
+    static Values values(const Model& m) noexcept { return {m.type}; }
+    static Model model(const Values& v, bool) {
+        auto m = Model::fromType(v.type);
+        if (!std::isnan(v.railLow) || !std::isnan(v.railHigh)) {
+            const double low = std::isnan(v.railLow) ? m.railLow() : v.railLow;
+            const double high = std::isnan(v.railHigh) ? m.railHigh() : v.railHigh;
+            if (!std::isfinite(low) || !std::isfinite(high) || low > high)
+                throw std::runtime_error("op-amp rail bounds are invalid");
+            m.setVRailBounds(low, high);
+        } else if (!std::isnan(v.swingPos) && !std::isnan(v.swingNeg)) {
+            m.setVRails(v.swingPos, v.swingNeg);
+        } else {
+            return m;
+        }
+        m.followsSupply = false;
+        return m;
+    }
+    static bool pType(const Model&) noexcept { return false; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addOpAmp(pin[0], pin[1], pin[2], pin[3], pin[4], m, name);
     }
 };
 

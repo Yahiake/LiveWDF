@@ -1,0 +1,19 @@
+# looper and tuner on the rig (tools/simulate.py --gp50)
+1.0  foot down
+1.02 fs2 down
+2.2  foot up
+2.2  fs2 up
+2.3  shot gp50rig-looper-empty
+2.5  foot
+4.0  shot gp50rig-looper-record
+5.5  foot
+6.5  shot gp50rig-looper-play
+7.0  foot down
+7.02 fs2 down
+8.2  foot up
+8.2  fs2 up
+8.5  foot down
+8.52 fs2 down
+8.7  foot up
+8.7  fs2 up
+9.2  shot gp50rig-tuner

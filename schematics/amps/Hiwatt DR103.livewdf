@@ -1,6 +1,30 @@
 {
   "author": "LiveWDF",
-  "category": "Amps",
+  "category": "Amps / Crunch",
+  "powerAmpProfile": "hiwatt-dr103.json",
+  "profileSections": [
+    {
+      "id": "power",
+      "type": "power-amp",
+      "model": {
+        "file": "hiwatt-dr103.json"
+      }
+    },
+    {
+      "id": "preamp",
+      "type": "preamp",
+      "model": {
+        "file": "hiwatt-dr103-preamp.json"
+      }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "hiwatt-dr103-whole.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -79,7 +103,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "ECC83"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -136,12 +161,14 @@
       "id": "GAIN",
       "properties": {
         "label": "Normal Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "DR103 sheet 10: Normal volume 470K log; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.55,
-        "totalR": 470000.0
+        "pos": 0.6112525476623536,
+        "totalR": 470000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -167,7 +194,7 @@
     {
       "id": "RBRILL",
       "properties": {
-        "label": "Brilliant input load"
+        "label": "Brilliant mix"
       },
       "type": "res",
       "values": {
@@ -183,7 +210,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "ECC83"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -338,7 +366,8 @@
       "id": "TREBLE",
       "properties": {
         "label": "TREBLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 220K lin"
       },
       "type": "pot",
       "values": {
@@ -356,7 +385,8 @@
       "id": "MIDDLE",
       "properties": {
         "label": "MIDDLE",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 100K lin, wiper tied to top lug"
       },
       "type": "pot",
       "values": {
@@ -388,12 +418,14 @@
       "id": "BASS",
       "properties": {
         "label": "BASS",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "DR103 sheet 10: 470K log, wiper tied to top lug; no maker printed, 15% (alt 10%)"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 470000.0
+        "pos": 0.5811999894823117,
+        "totalR": 470000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -406,12 +438,15 @@
       "id": "MASTER",
       "properties": {
         "label": "Master Volume",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 220K lin",
+        "preampTap": "wiper"
       },
       "type": "pot",
       "values": {
         "pos": 0.5,
-        "totalR": 220000.0
+        "totalR": 220000.0,
+        "preampFullScaleVolts": 6.2940519
       },
       "visual": {
         "flipped": false,
@@ -423,7 +458,9 @@
     {
       "id": "V3A",
       "properties": {
-        "model": "ECC83"
+        "model": "12AX7",
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -436,7 +473,9 @@
     },
     {
       "id": "RPV3A",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -450,7 +489,9 @@
     },
     {
       "id": "RKV3A",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -464,7 +505,9 @@
     },
     {
       "id": "CKV3A",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -478,7 +521,9 @@
     },
     {
       "id": "COUT",
-      "properties": {},
+      "properties": {
+        "powerAmp": "1"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-08
@@ -491,30 +536,11 @@
       }
     },
     {
-      "id": "RL",
-      "properties": {
-        "label": "Preamp bypass load",
-        "preampOnly": "1",
-        "preampTap": "a"
-      },
-      "type": "res",
-      "values": {
-        "preampFullScaleVolts": 117.28186,
-        "value": 100000.0
-      },
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 144,
-        "y": 24
-      }
-    },
-    {
       "id": "OUT1",
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 433.29661
+        "fullScaleVolts": 338.75571
       },
       "visual": {
         "flipped": true,
@@ -557,18 +583,6 @@
         "rotation": 0,
         "x": 37,
         "y": 26
-      }
-    },
-    {
-      "id": "GND38",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 50,
-        "y": 35
       }
     },
     {
@@ -653,18 +667,6 @@
         "rotation": 0,
         "x": 127,
         "y": 35
-      }
-    },
-    {
-      "id": "GND46",
-      "properties": {},
-      "type": "gnd",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 144,
-        "y": 30
       }
     },
     {
@@ -815,7 +817,8 @@
       "id": "PA V3B Reference",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -973,7 +976,8 @@
       "properties": {
         "label": "Presence",
         "powerAmp": "1",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DR103 sheet 10: 100K lin, 100 nF to feedback node"
       },
       "type": "pot",
       "values": {
@@ -981,8 +985,8 @@
         "totalR": 100000.0
       },
       "visual": {
-        "flipped": false,
-        "rotation": 90,
+        "flipped": true,
+        "rotation": 270,
         "x": 141,
         "y": 142
       }
@@ -1416,11 +1420,15 @@
     {
       "id": "PA Output Transformer",
       "properties": {
-        "model": "Real — Auto",
+        "model": "Real — Manual",
         "powerAmp": "1"
       },
       "type": "transformer_ct",
       "values": {
+        "Lm": 13.18,
+        "dcrPrimary": 32.86,
+        "dcrSecondary": 0.32,
+        "leakage": 0.004102843,
         "turnsPrimary": 10.458250331675945,
         "turnsSecondary": 1.0
       },
@@ -1522,9 +1530,223 @@
         "x": 123,
         "y": 165
       }
+    },
+    {
+      "id": "NL brilliant mix",
+      "properties": {
+        "name": "MIX"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 52,
+        "y": 33
+      }
+    },
+    {
+      "id": "NL input",
+      "properties": {
+        "name": "INPUT"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 4,
+        "y": 20
+      }
+    },
+    {
+      "id": "NL B1+",
+      "properties": {
+        "name": "B1PLUS"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 3
+      }
+    },
+    {
+      "id": "Brilliant input",
+      "properties": {
+        "name": "INPUT"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 172,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant grid stopper",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 34000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 172,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant V",
+      "properties": {
+        "model": "12AX7",
+        "label": "V1B",
+        "tol": "30% gauss3"
+      },
+      "type": "triode",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant plate load",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 220000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 13
+      }
+    },
+    {
+      "id": "Brilliant supply",
+      "properties": {
+        "name": "B1PLUS"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 179,
+        "y": 11
+      }
+    },
+    {
+      "id": "Brilliant cathode",
+      "properties": {},
+      "type": "res",
+      "values": {
+        "value": 2200.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 26
+      }
+    },
+    {
+      "id": "Brilliant cathode bypass",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 4.7e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 180,
+        "y": 26
+      }
+    },
+    {
+      "id": "Brilliant GND cathode",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 177,
+        "y": 30
+      }
+    },
+    {
+      "id": "Brilliant coupling",
+      "properties": {},
+      "type": "cap",
+      "values": {
+        "value": 1e-09
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 270,
+        "x": 182,
+        "y": 16
+      }
+    },
+    {
+      "id": "BRILLIANT",
+      "properties": {
+        "label": "Brilliant Volume",
+        "taper": "Log",
+        "taperNote": "DR103 sheet 10: Brilliant volume 470K log; no maker printed, 15% (alt 10%)"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.0,
+        "totalR": 470000.0,
+        "taperMid": 0.15
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 187,
+        "y": 20
+      }
+    },
+    {
+      "id": "Brilliant GND volume",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 187,
+        "y": 24
+      }
+    },
+    {
+      "id": "Brilliant mix",
+      "properties": {
+        "name": "MIX"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 192,
+        "y": 20
+      }
     }
   ],
-  "description": "Four-input DR103 Normal high path with the plate-driven three-band stack, master volume and V3A stage. The Audio Brothers 1975-circuit reissue uses the ECC81 phase inverter, matched EL34 quartet, 16 Ω output and original feedback and Presence network.",
+  "description": "Four-input DR103 Normal high path, the Brilliant channel linked to the same input, with the plate-driven three-band stack, master volume and V3A stage. The Audio Brothers 1975-circuit reissue uses the ECC81 phase inverter, matched EL34 quartet, 16 Ω output and original feedback and Presence network.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1541,6 +1763,11 @@
     ]
   },
   "name": "Hiwatt DR103",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {
@@ -1672,18 +1899,6 @@
         {
           "x": 127,
           "y": 31
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 144,
-          "y": 28
-        },
-        {
-          "x": 144,
-          "y": 26
         }
       ]
     },
@@ -2119,18 +2334,6 @@
         },
         {
           "x": 133,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 144,
-          "y": 22
-        },
-        {
-          "x": 144,
           "y": 17
         }
       ]
@@ -3512,6 +3715,82 @@
         {
           "x": 23,
           "y": 111
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 15
+        },
+        {
+          "x": 177,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 16
+        },
+        {
+          "x": 180,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 23
+        },
+        {
+          "x": 177,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 24
+        },
+        {
+          "x": 180,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 177,
+          "y": 28
+        },
+        {
+          "x": 180,
+          "y": 28
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 184,
+          "y": 16
+        },
+        {
+          "x": 187,
+          "y": 16
+        },
+        {
+          "x": 187,
+          "y": 18
         }
       ]
     }

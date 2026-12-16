@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "roger-mayer-octavia-transistor.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Fuzz",
   "components": [
@@ -91,7 +100,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -147,7 +158,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -163,11 +176,13 @@
       "id": "RV1",
       "properties": {
         "label": "Drive",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Mayer redraw per Swell Amps: 10k reverse audio Drive rheostat, real C track (taperMid .15), CW = less R = more gain, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.2,
+        "pos": 0.23525726270267866,
+        "taperMid": 0.15,
         "totalR": 10000.0
       },
       "visual": {
@@ -236,7 +251,8 @@
     {
       "id": "Q2a",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -256,7 +272,8 @@
     {
       "id": "Q2b",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -374,7 +391,8 @@
     {
       "id": "Q3a",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -394,7 +412,8 @@
     {
       "id": "Q3b",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -455,7 +474,9 @@
     },
     {
       "id": "C8",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -484,7 +505,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -497,7 +519,9 @@
     },
     {
       "id": "C9",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -526,7 +550,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -569,11 +594,14 @@
       "id": "RV2",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Mayer redraw per Swell Amps: 1M audio Volume, real A track (taperMid .15), CW = louder, pos remapped to same R",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.7,
+        "pos": 0.7010146016115129,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
@@ -628,7 +656,8 @@
     {
       "id": "Q4a",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -648,7 +677,8 @@
     {
       "id": "Q4b",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -965,6 +995,11 @@
   },
   "name": "Roger Mayer Octavia Transistor",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

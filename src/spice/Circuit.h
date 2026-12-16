@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -43,7 +44,61 @@ enum class PotTaper {
     Linear,
     Log,
     RevLog,
+    W,
 };
+
+inline PotTaper potTaperNamed(const std::string& name) noexcept {
+    return name == "Log" ? PotTaper::Log : name == "RevLog" ? PotTaper::RevLog : name == "W" ? PotTaper::W : PotTaper::Linear;
+}
+
+/// A maker's audio taper, fitted to the Taiwan Alpha 10A and 15A track curves.
+inline constexpr double kMakerTaperShape = 1.78;
+inline double makerAudioTaper(double p, double mid) noexcept {
+    if (p <= 0.0) return 0.0;
+    if (p >= 1.0) return 1.0;
+    const double travelOdds = std::pow(p / (1.0 - p), kMakerTaperShape);
+    return mid * travelOdds / (1.0 - mid + mid * travelOdds);
+}
+
+/// The fraction of the track a taper puts behind the wiper at a rotation.
+inline double taperFraction(double pos, PotTaper taper, double mid) noexcept {
+    const double p = std::clamp(pos, 0.0, 1.0);
+    const auto audio = [mid](double x) { return mid > 0.0 ? makerAudioTaper(x, mid) : (std::pow(10.0, x) - 1.0) / 9.0; };
+    switch (taper) {
+        case PotTaper::Log:
+            return audio(p);
+        case PotTaper::RevLog:
+            return 1.0 - audio(1.0 - p);
+        // A boost/cut track: reverse audio up to the centre, audio after it, so the knob is fine around flat.
+        case PotTaper::W:
+            return p < 0.5 ? 0.5 - 0.5 * audio(1.0 - 2.0 * p) : 0.5 + 0.5 * audio(2.0 * p - 1.0);
+        case PotTaper::Linear:
+            break;
+    }
+    return p;
+}
+
+/// taperFraction's inverse: the rotation at which a taper puts `fraction` of the track behind the wiper.
+inline double taperPosition(double fraction, PotTaper taper, double mid) noexcept {
+    const double r = std::clamp(fraction, 0.0, 1.0);
+    const auto audio = [mid](double y) {
+        if (mid <= 0.0) return std::log10(1.0 + 9.0 * y);
+        if (y <= 0.0 || y >= 1.0) return y;
+        const double travelOdds = std::pow(y * (1.0 - mid) / ((1.0 - y) * mid), 1.0 / kMakerTaperShape);
+        return travelOdds / (1.0 + travelOdds);
+    };
+    switch (taper) {
+        case PotTaper::Log:
+            return audio(r);
+        case PotTaper::RevLog:
+            return 1.0 - audio(1.0 - r);
+        case PotTaper::W:
+            return r < 0.5 ? 0.5 - 0.5 * audio(1.0 - 2.0 * r) : 0.5 + 0.5 * audio(2.0 * r - 1.0);
+        case PotTaper::Linear:
+            break;
+    }
+    return r;
+}
 
 /// 3-terminal potentiometer (LiveWDF Phase 1e addition).
 ///
@@ -59,25 +114,32 @@ struct Pot {
     double position = 0.5;
     PotTaper taper = PotTaper::Linear;
     std::string name;
+    double taperMid = 0.0;  // fraction at half rotation of a Log/RevLog track; 0 keeps (10^p - 1)/9
+    std::string tap;        // a fourth terminal fixed on the track, `tapAt` of the way up from `n2`
+    double tapAt = 0.0;
 
     /// Calculate the two resistance values (r1 between n1 and wiper, r2 between wiper and n2)
     /// for a given position and taper, with epsilon clamping to keep conductances finite.
-    static std::pair<double, double> resistances(double totalR, double pos, PotTaper t) noexcept {
-        double p = std::clamp(pos, 0.0, 1.0);
-        double r = p;
-        switch (t) {
-            case PotTaper::Linear:
-                r = p;
-                break;
-            case PotTaper::Log:
-                r = (std::pow(10.0, p) - 1.0) / 9.0;
-                break;
-            case PotTaper::RevLog:
-                r = 1.0 - (std::pow(10.0, 1.0 - p) - 1.0) / 9.0;
-                break;
-        }
-        r = std::clamp(r, kEps, 1.0 - kEps);
+    static std::pair<double, double> resistances(double totalR, double pos, PotTaper t,
+                                                 double mid = 0.0) noexcept {
+        const double r = std::clamp(taperFraction(pos, t, mid), kEps, 1.0 - kEps);
         return {(1.0 - r) * totalR, r * totalR};
+    }
+
+    int segmentCount() const noexcept { return tap.empty() ? 2 : 5; }
+    std::string segmentName(int k) const { return name + "_" + std::to_string(k + 1); }
+
+    /// The backing resistors' values. A tapped track has five: n1-wiper, wiper-n2, n1-tap, tap-n2,
+    /// wiper-tap. The wiper passes the tap, so which pairs touch changes; keeping all five fixes the
+    /// topology, and the pairs not touching are left open.
+    std::array<double, 5> segments() const noexcept {
+        const double R = totalResistance;
+        const auto [r1, r2] = resistances(R, position, taper, taperMid);
+        if (tap.empty()) return {r1, r2};
+        const double r = r2 / R;
+        const double open = R * 1e6, gap = std::max(std::abs(r - tapAt), kEps) * R;
+        if (r >= tapAt) return {r1, open, open, tapAt * R, gap};
+        return {open, r2, (1.0 - tapAt) * R, open, gap};
     }
 };
 
@@ -91,22 +153,10 @@ struct VarRes {
     double position = 0.5;
     PotTaper taper = PotTaper::Linear;
     std::string name;
+    double taperMid = 0.0;
 
-    static double resistance(double maxR, double pos, PotTaper taper) {
-        double p = std::clamp(pos, 0.0, 1.0);
-        double r = p;
-        switch (taper) {
-            case PotTaper::Linear:
-                r = p;
-                break;
-            case PotTaper::Log:
-                r = (std::pow(10.0, p) - 1.0) / 9.0;
-                break;
-            case PotTaper::RevLog:
-                r = 1.0 - (std::pow(10.0, 1.0 - p) - 1.0) / 9.0;
-                break;
-        }
-        r = std::clamp(r, kEps, 1.0);
+    static double resistance(double maxR, double pos, PotTaper taper, double mid = 0.0) {
+        const double r = std::clamp(taperFraction(pos, taper, mid), kEps, 1.0);
         return r * maxR;
     }
 };
@@ -120,6 +170,8 @@ struct PhotoresistorControl {
     double gamma = 1.0;
     double attackSeconds = 0.002;
     double releaseSeconds = 0.020;
+    // A gas lamp strikes at one voltage and goes out at a lower one; zero leaves the cell analog.
+    double strikeVolts = 0.0, extinguishVolts = 0.0;
 
     double illumination(double volts) const {
         return std::pow(std::clamp(volts / referenceVolts, 0.0, 1.0), gamma);
@@ -175,6 +227,12 @@ struct OtaControl {
         const double biasAmps = std::max(senseVolts / senseOhms, minimumCurrent);
         return pairVolts / (transportGain * biasAmps);
     }
+    /// Output current at input difference v for the held slope conductance g.
+    static double current(double v, double g, double& slope) noexcept {
+        const double t = std::tanh(v / pairVolts);
+        slope = g * (1.0 - t * t);
+        return g * pairVolts * t;
+    }
 };
 
 /// A dynamic audio-rate voltage/control-modulated resistor sitting at the R-type
@@ -190,6 +248,19 @@ struct ControlledRes {
     // Signed 2*Iq*Rsense for either half of the dbx 200 class-AB cell.
     // Zero selects the ordinary full-wave controlled resistance.
     double dbx200Crossover = 0.0;
+};
+
+struct ControlledResDevice {
+    static constexpr std::string_view type = "ctrlres";
+    using Model = double;  // the starting resistance; the engine moves it every sample
+    using Element = ControlledRes;
+    static double model(const ControlledRes& e) { return e.initialOhms; }
+    static std::array<PortPins, 1> rootPorts(const ControlledRes& e) { return {{{e.a, e.b}}}; }
+    static constexpr std::array swing{Swing::Free};
+    static constexpr std::string_view prefix = "CR";
+    static FlowPins flow(const ControlledRes& e, const auto&) { return {{e.a, e.b}, {e.a, e.b}}; }
+    static std::array<std::string_view, 2> nodes(const ControlledRes& e) { return {e.a, e.b}; }
+    static constexpr std::array active{0};
 };
 
 struct Res {
@@ -208,6 +279,8 @@ struct Cap {
     /// Optional reset seed for self-starting oscillators and other charged
     /// capacitors. Voltage is measured from a to b.
     std::optional<double> initialVolts = std::nullopt;
+    /// A mains supply's capacitor: the DC operating point holds it at initialVolts, so the circuit starts powered.
+    bool holdsDc = false;
 };
 
 /// An inductor (LiveWDF phase-1 addition). In the time domain it becomes a
@@ -264,32 +337,7 @@ struct Src {
     double ac = 0.0;
     std::vector<double> sin;  // raw SIN(vo va freq td theta phase) args, if any
     std::string name;
-};
-
-/// One tube: the nonlinear part of the Tubes.lib subckt.
-/// `g`/`k` are the external grid and cathode (the grid diode sits between them),
-/// `gi` the internal grid behind rgi + vct, `p` the plate.
-struct Tri {
-    std::string g, p, k, gi;
-    TriodeModel model;
-    std::string name;       // device name (from LiveWDFDocument component ID)
-};
-
-/// A diode, as an element (`D1 anode cathode <model>`). LiveWDF step G.
-///
-/// Unlike `Res`/`Cap`/`Ind` this is **not** an element port: it is nonlinear, so
-/// it does not reduce to a conductance. It becomes a *root port* instead --
-/// exactly like each of a tube's three -- and the Newton solve finds its
-/// current. That is the whole point of the element: it is the test of whether
-/// the root abstraction is genuinely device-independent, or whether it only ever
-/// worked because every root happened to be a triode.
-///
-/// `model` is SPICE's junction law with its own `RS` inside it; the rest of the
-/// series resistance a diode sees is the network's, and stays in `Z`.
-struct Diode {
-    std::string a, b;  // anode, cathode
-    DiodeModel model;
-    std::string name;
+    double heldFarads = 0.0;  // > 0: a held capacitor, starting at `dc`, that the engine steps from its current
 };
 
 /// An ideal or finite-output-resistance Voltage-Controlled Voltage Source (SPICE `E` element).
@@ -300,48 +348,6 @@ struct VCVS {
     std::string inA, inB;    // positive, negative controlling input terminals
     double gain = 1.0;
     double ro = 1e-4;        // output resistance, ohms (default 0.1 mOhm)
-    std::string name;
-};
-
-/// One power pentode tube (e.g. EL34, 6L6GC, EL84, 6V6S, KT66, KT77).
-/// Terminals: plate p, screen grid s, control grid g, cathode k.
-/// Root ports: (p, k), (s, k), (g, k).
-struct Pent {
-    std::string p, s, g, k;
-    Pentode model;
-    std::string name;
-};
-
-/// One n-channel JFET (`J1 drain gate source model`). The intrinsic device has
-/// three terminals and two nonlinear root ports: drain-source and gate-source.
-/// `d`/`s` are the intrinsic nodes behind the model's `rd`/`rs`; `dExt`/`sExt`
-/// are the nodes the schematic connects. `addJfet` creates the series
-/// resistors, the gate resistor and the intrinsic capacitances, so the
-/// converter only has to name the three visible pins.
-struct Jfet {
-    std::string d, g, s;          // intrinsic drain, gate, source
-    std::string dExt, gExt, sExt; // visible terminals
-    JfetModel model;
-    std::string name;
-};
-
-/// One n-channel MOSFET (`M1 drain gate source model`). The paper's device is
-/// three-terminal and the gate carries no current, so this is the intrinsic
-/// two-port root device: (drain, source) and (gate, source). No model-card
-/// parasitics are invented or added here. A SPICE bulk terminal may be supplied
-/// only when it is tied to the source, because the body effect is outside this
-/// model.
-struct Mosfet {
-    std::string d, g, s;
-    MosfetModel model;
-    std::string name;
-};
-
-/// Operational Amplifier (Op-Amp) model.
-/// Pins: out, neg (inverting input), pos (non-inverting input), vcc, vee (supply rails)
-struct OpAmp {
-    std::string out, neg, pos, vcc, vee;
-    OpAmpModel model;
     std::string name;
 };
 
@@ -384,7 +390,9 @@ inline TransformerSpec resolveTransformerSpec(TransformerSpec spec) {
     const double ratio = spec.turnsPrimary / spec.turnsSecondary;
     const double referenceOhms = 8.0;
     const double bassCorner = 30.0;
-    const double leakageDenominator = 300.0;
+    // Guitar output transformer sheets (Hammond 1750 series) put leakage at
+    // 1/7700 to 1/1000 of the primary inductance.
+    const double leakageDenominator = 2400.0;
     const double dcrDenominator = 40.0;
     const double autoLm = (ratio * ratio * referenceOhms) /
                           (2.0 * kPi * bassCorner);
@@ -406,14 +414,13 @@ inline TransformerSpec resolveTransformerSpec(TransformerSpec spec) {
     } else if (manualModel) {
         if (!(spec.Lm > 0.0) || !std::isfinite(spec.Lm))
             spec.Lm = autoLm;
-        if (!std::isfinite(spec.leakage) || spec.leakage < 0.0)
+        if (!(spec.leakage > 0.0) || !std::isfinite(spec.leakage))
             spec.leakage = autoLeakage;
         // A manual card can describe a near-rank-one transformer, but the
-        // solver needs a finite inverse. The floor is purely numerical: it is
-        // below normal model-card noise for the turns ratio, and it keeps
-        // leakage 0 from turning into a singular inductance matrix.
+        // solver needs a finite inverse. The floor is purely numerical, far
+        // below any wound transformer's leakage.
         const double minimumLeakage =
-            std::max({autoLeakage, 1.0e-9 * spec.Lm, std::numeric_limits<double>::min()});
+            std::max(1.0e-9 * spec.Lm, std::numeric_limits<double>::min());
         if (!(spec.leakage >= minimumLeakage))
             spec.leakage = minimumLeakage;
     } else {
@@ -454,15 +461,6 @@ struct MutualInd {
     std::vector<std::vector<double>> L;
 };
 
-/// A three-terminal BjtDevice with Ebers-Moll model (Ebers-Moll + Early effect).
-/// Three terminals: collector (c), base (b), emitter (e).
-/// Root ports: (collector, emitter), (base, emitter).
-struct BjtDevice {
-    std::string c, b, e;    // collector, base, emitter
-    BjtModel model;
-    std::string name;
-};
-
 /// A clocked audio delay whose output drives a Norton equivalent.
 struct BucketBrigade {
     std::string input, control, common, name;
@@ -485,6 +483,10 @@ struct Dbx200Bias {
     std::string ni, pi;
 };
 
+/// A new root device is one line here, appended so existing port offsets stay.
+using RootDevices = RootList<TriodeDevice, DiodeDevice, ControlledResDevice, PentodeDevice,
+                             JfetDevice, MosfetDevice, BjtDevice, OpAmpDevice>;
+
 struct Circuit {
     std::vector<Res> res;
     std::vector<Cap> cap;
@@ -498,13 +500,30 @@ struct Circuit {
     std::vector<Pent> pent;
     std::vector<Jfet> jfet;
     std::vector<Mosfet> mosfet;
-    std::vector<BjtDevice> bjt;
+    std::vector<Bjt> bjt;
     std::vector<OpAmp> opamp;
     std::vector<BucketBrigade> bucketBrigades;
     std::vector<RmsDetector> rmsDetectors;
     std::vector<Dbx200Bias> dbx200Biases;
     // Names of equivalent voltages eliminated by an exact reduction.
     std::vector<std::pair<std::string, std::string>> nodeAliases;
+    // An instrument's oscillator pitch rides on when its comparators flip, so the engine times each flip inside the sample.
+    bool timesSwitchEvents = false;
+    std::uint64_t unit = 0;  // LiveWDFDocument::unit
+
+    template <class D>
+    const std::vector<typename D::Element>& of() const {
+        return std::get<const std::vector<typename D::Element>&>(
+            std::tie(tri, diode, ctrlRes, pent, jfet, mosfet, bjt, opamp));
+    }
+
+    /// Accurate solves the op-amps' class-AB output stages, Fast and Preview their linear output.
+    bool hasClassABOutputs() const {
+        return std::ranges::any_of(opamp, [](const auto& a) { return a.model.hasClassABOutput(); });
+    }
+    void useLinearOutputs() {
+        for (auto& a : opamp) a.model = a.model.linearOutput();
+    }
 
     void addRes(const std::string& a, const std::string& b, double v,
                 const std::string& name = {}) {
@@ -559,12 +578,18 @@ struct Circuit {
     }
     void addPot(const std::string& n1, const std::string& wiper, const std::string& n2,
                 double totalR, double pos = 0.5, PotTaper taper = PotTaper::Linear,
-                const std::string& name = {}) {
+                const std::string& name = {}, double taperMid = 0.0, const std::string& tap = {},
+                double tapAt = 0.0) {
         std::string potName = name.empty() ? ("P" + std::to_string(pots.size() + 1)) : name;
-        pots.push_back({n1, wiper, n2, totalR, pos, taper, potName});
-        auto [r1, r2] = Pot::resistances(totalR, pos, taper);
-        addRes(n1, wiper, r1, potName + "_1");
-        addRes(wiper, n2, r2, potName + "_2");
+        pots.push_back({n1, wiper, n2, totalR, pos, taper, potName, taperMid, tap, tapAt});
+        const auto r = pots.back().segments();
+        addRes(n1, wiper, r[0], potName + "_1");
+        addRes(wiper, n2, r[1], potName + "_2");
+        if (tap.empty())
+            return;
+        addRes(n1, tap, r[2], potName + "_3");
+        addRes(tap, n2, r[3], potName + "_4");
+        addRes(wiper, tap, r[4], potName + "_5");
     }
 
     std::vector<VarRes> varRes;
@@ -572,10 +597,10 @@ struct Circuit {
 
     void addVarRes(const std::string& a, const std::string& b, double maxR,
                    double pos = 0.5, PotTaper taper = PotTaper::Linear,
-                   const std::string& name = {}) {
+                   const std::string& name = {}, double taperMid = 0.0) {
         std::string vrName = name.empty() ? ("VR" + std::to_string(varRes.size() + 1)) : name;
-        varRes.push_back({a, b, maxR, pos, taper, vrName});
-        addRes(a, b, VarRes::resistance(maxR, pos, taper), vrName);
+        varRes.push_back({a, b, maxR, pos, taper, vrName, taperMid});
+        addRes(a, b, VarRes::resistance(maxR, pos, taper, taperMid), vrName);
     }
 
     void addControlledRes(const std::string& a, const std::string& b, double initialOhms = 1e3,
@@ -806,6 +831,75 @@ struct Circuit {
 
     /// Signal law of the matched NPN differential pair in MiSTer-Discrete's
     /// circuits/parts/ca3080.lib, with a real bias diode and current sensing.
+    /// One channel of the NE570/NE571/SA571 compandor, from the onsemi NE570/D
+    /// block diagram and circuit description: rectifier and gain-cell inputs
+    /// through R1 10k and R2 20k into summing nodes at the 1.8 V bandgap, the
+    /// full-wave rectifier current 2|Vin|/R1 averaged on CRECT through 10k, the
+    /// gain cell Iout = Iin IG / 140 uA, and a 741-class op-amp with R3 20k to
+    /// its pin and R4 30k to ground. Omits noise, the cell's offset (THD trim)
+    /// and temperature.
+    void addNe570(const std::string& rectIn, const std::string& rectCap,
+                  const std::string& cellIn, const std::string& invIn,
+                  const std::string& r3, const std::string& out,
+                  const std::string& vcc, const std::string& gnd, const std::string& name) {
+        const auto local = [&](const char* suffix) { return name + "$" + suffix; };
+        const auto bandgap = local("bandgap"), vref = local("vref");
+        addIsrc(gnd, bandgap, 1.8e-3, 0.0, {}, local("bandgap_i"));
+        addRes(bandgap, gnd, 1e3, local("bandgap_r"));
+        addVCVS(vref, gnd, bandgap, gnd, 1.0, 1e-4, local("vref_buffer"));
+        addRes(rectIn, vref, 10e3, local("R1"));
+        // Each half mirrors 2|Vin|/R1 into CRECT: a fixed 0.4 mA scaled by
+        // its side of the rectifier input over 2 V.
+        addCurrentVca(gnd, rectCap, vref, 1e6, 4.5e3, {rectIn, vref, 2.0}, local("rect_pos"));
+        addCurrentVca(gnd, rectCap, vref, 1e6, 4.5e3, {vref, rectIn, 2.0}, local("rect_neg"));
+        addRes(rectCap, gnd, 10e3, local("rect_r"));
+        // Scaled by four to keep IG / I1 below the VCA's gain bound.
+        addCurrentVca(vref, invIn, cellIn, 20e3, 5e3, {rectCap, gnd, 5.6}, local("cell"));
+        addRes(invIn, r3, 20e3, local("R3"));
+        addRes(invIn, gnd, 30e3, local("R4"));
+        addOpAmp(out, invIn, vref, vcc, gnd, OpAmpModel::fromType(OpAmpType::Lm741).linearOutput(), name);
+    }
+
+    /// LM386, from the TI SNAS545D / National DS006976 schematic. The 50k,
+    /// 15k, 150 and 1.35k resistors are real, so pins 1, 7 and 8 work as on
+    /// the chip. The input PNPs are followers behind an emitter resistance,
+    /// and the mirror, VAS and class-AB output are one op-amp that balances
+    /// the two emitter currents. Output limits and Iq are fitted to
+    /// Figures 6-3 and 6-1: the top NPN under its current source stops further
+    /// from the rail than the compound PNP, so the chip clips its top first.
+    void addLm386(const std::string& neg, const std::string& pos, const std::string& gain1,
+                  const std::string& gain8, const std::string& bypass, const std::string& out,
+                  const std::string& vs, const std::string& gnd, const std::string& name) {
+        const auto local = [&](const char* suffix) { return name + "$" + suffix; };
+        const auto emitterNeg = local("emitterNeg"), followNeg = local("followNeg"),
+                   followPos = local("followPos"), balance = local("balance"), drive = local("drive");
+        addRes(neg, gnd, 50e3, local("R1"));
+        addRes(pos, gnd, 50e3, local("R2"));
+        addRes(vs, bypass, 15e3, local("R6"));
+        addRes(bypass, emitterNeg, 15e3, local("R7"));
+        addRes(emitterNeg, gain8, 150.0, local("R5"));
+        addRes(gain8, gain1, 1350.0, local("R4"));
+        addRes(gain1, out, 15e3, local("R8"));
+        // Figure 6-4: 300 kHz at gain 20 and about 55 kHz at gain 200 set re and the
+        // VAS gain-bandwidth; the loop gain is A (V(gain1) - V(emitterNeg)) / V(out).
+        const double re = 770.0;
+        addVCVS(followNeg, gnd, neg, gnd, 1.0, 1e-4, local("Q3"));
+        addVCVS(followPos, gnd, pos, gnd, 1.0, 1e-4, local("Q4"));
+        addRes(emitterNeg, followNeg, re, local("re3"));
+        addRes(gain1, followPos, re, local("re4"));
+        addVCVS(balance, followPos, emitterNeg, followNeg, 1.0, 1e-4, local("mirror"));
+        OpAmpModel vas;
+        vas.openLoopGain = 1e5;
+        vas.gbw = 12.1e6;
+        vas.slewRate = std::numeric_limits<double>::infinity();  // SNAS545D gives none
+        vas.setClassABOutput(0.45, OpAmpModel::kSteeringDiodeIs * 2e-3 / 0.45, 0.0);
+        vas.setVRailBounds(-vas.supplyVolts + 0.7, vas.supplyVolts - 1.0);
+        opamp.push_back({drive, gain1, balance, vs, gnd, vas, name});
+        addRes(drive, out, 1.6, local("saturation"));
+        addRes(vs, gnd, 7.5e3, local("quiescentR"));
+        addIsrc(vs, gnd, 2.9e-3, 0.0, {}, local("quiescent"));
+    }
+
     void addCa3080(const std::string& out, const std::string& neg, const std::string& pos,
                    const std::string& vcc, const std::string& vee, const std::string& bias,
                    const std::string& name) {
@@ -825,13 +919,16 @@ struct Circuit {
         addControlledRes(drive, out, OtaControl::slopeResistance(0.0), name);
         ctrlRes.back().ota = OtaControl{bias, biasDiode};
         addRes(out, kGroundName, 15e6, local("out_res"));
-        // Approximate 9 V output compliance with divided rail references.
-        // Keeping both references within the rails also lets source stepping
-        // initialize the circuit from zero supply.
+        // Clamp references sit a fixed drop inside each rail, fitted with the
+        // clamp diodes to Intersil's +13.8/-14.5 V on +-15 V at IABC 5 uA.
+        // Each drop circulates in its own resistor, so it draws nothing from
+        // the rail.
         const auto upper = local("upper_clamp");
         const auto lower = local("lower_clamp");
-        addVCVS(upper, vee, vcc, vee, 0.77, mirrorRo, local("upper_ref"));
-        addVCVS(lower, vee, vcc, vee, 0.133, mirrorRo, local("lower_ref"));
+        addRes(vcc, upper, mirrorRo, local("upper_ref"));
+        addIsrc(upper, vcc, 1.713 / mirrorRo, 0.0, {}, local("upper_drop"));
+        addRes(lower, vee, mirrorRo, local("lower_ref"));
+        addIsrc(vee, lower, 1.012 / mirrorRo, 0.0, {}, local("lower_drop"));
         const DiodeModel clamp(1e-14, 1.0, 0.0, 1e12);
         addDiode(out, upper, clamp, local("clamp_pos"));
         addDiode(lower, out, clamp, local("clamp_neg"));
@@ -892,13 +989,13 @@ struct Circuit {
         mosfet.push_back({drain, gate, source, model, mName});
     }
 
-    /// Add a three-terminal BjtDevice with Ebers-Moll model.
+    /// Add a three-terminal BJT with Ebers-Moll model.
     /// Terminals: collector (c), base (b), emitter (e).
     /// Constant junction capacitances stamp into the linear network.
     void addBjt(const std::string& collector, const std::string& base, const std::string& emitter,
                 const BjtModel& model, const std::string& name = {}) {
         if (!model.valid())
-            throw std::invalid_argument("invalid BjtDevice model parameters");
+            throw std::invalid_argument("invalid BJT model parameters");
         const std::string bName = name.empty() ? ("Q" + std::to_string(bjt.size() + 1)) : name;
         bjt.push_back({collector, base, emitter, model, bName});
         if (model.cbe > 0.0)
@@ -966,60 +1063,21 @@ struct Circuit {
             push(s.a);
             push(s.b);
         }
-        for (const auto& t : tri) {
-            push(t.g);
-            push(t.p);
-            push(t.k);
-            push(t.gi);
-        }
-        for (const auto& d : diode) {
-            push(d.a);
-            push(d.b);
-        }
-        for (const auto& cr : ctrlRes) {
-            push(cr.a);
-            push(cr.b);
+        RootDevices::forEach([&]<class D>(D) {
+            for (const auto& e : of<D>())
+                for (const auto n : D::nodes(e))
+                    push(std::string(n));
+        });
+        for (const auto& cr : ctrlRes)
             if (cr.photo) {
                 push(cr.photo->sensePos);
                 push(cr.photo->senseNeg);
             }
-        }
         for (const auto& v : vcvs) {
             push(v.outA);
             push(v.outB);
             push(v.inA);
             push(v.inB);
-        }
-        for (const auto& pt : pent) {
-            push(pt.p);
-            push(pt.s);
-            push(pt.g);
-            push(pt.k);
-        }
-        for (const auto& j : jfet) {
-            push(j.d);
-            push(j.g);
-            push(j.s);
-            push(j.dExt);
-            push(j.gExt);
-            push(j.sExt);
-        }
-        for (const auto& m : mosfet) {
-            push(m.d);
-            push(m.g);
-            push(m.s);
-        }
-        for (const auto& bj : bjt) {
-            push(bj.c);
-            push(bj.b);
-            push(bj.e);
-        }
-        // Op-amp ports are all referenced to ground in the compiled model;
-        // only the signal terminals (out, neg, pos) are compiled nodes.
-        for (const auto& oa : opamp) {
-            push(oa.out);
-            push(oa.neg);
-            push(oa.pos);
         }
     }
 

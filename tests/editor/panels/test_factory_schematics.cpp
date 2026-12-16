@@ -6,6 +6,8 @@
 
 #include "FactorySchematics.h"
 #include "PresetLibraryPanel.h"
+#include "format/ControlGroups.h"
+#include "format/Document.h"
 
 using livewdf::FactorySchematics;
 using livewdf::editor::FactoryPresetStepper;
@@ -310,4 +312,22 @@ TEST_CASE("Preset search ranks exact names before broader matches") {
     CHECK(browser.getRowText(3) == "Face Silicon Fuzz");
     CHECK(browser.getRowText(4) == "Fuzz Companion");
     CHECK(browser.visibleFactoryOrder().front() == factory.getChildFile("pedals_fx/Fuzz Face.livewdf"));
+}
+
+TEST_CASE("Every shipped synth preset sets only knobs its voice has") {
+    TempFolder temp;
+    REQUIRE(FactorySchematics::ensureInstalledAt(temp.root).wasOk());
+    int presets = 0;
+    for (const auto& entry : juce::RangedDirectoryIterator(temp.root.getChildFile("synths"), false, "*.rig")) {
+        const auto preset = juce::parseXML(entry.getFile());
+        REQUIRE(preset != nullptr);
+        wdf::LiveWDFDocument voice;
+        std::string error;
+        REQUIRE(voice.loadFromFile(temp.root.getChildFile(preset->getStringAttribute("amp_file")).getFullPathName().toStdString(), error));
+        const auto groups = wdf::potControlGroups(voice);
+        for (const auto* knob : preset->getChildWithTagNameIterator("KNOB"))
+            CHECK(std::ranges::any_of(groups, [&](const auto& group) { return knob->getStringAttribute("name") == juce::String(group.name); }));
+        ++presets;
+    }
+    CHECK(presets >= 6);
 }

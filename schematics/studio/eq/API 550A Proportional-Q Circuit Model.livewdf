@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "api-550a-proportional-q-circuit-model.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Studio EQ",
   "components": [
@@ -583,156 +592,6 @@
       }
     },
     {
-      "id": "Low_SW_GAIN-2",
-      "properties": {
-        "label": "Low 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 196,
-        "y": 19
-      }
-    },
-    {
-      "id": "Low_SW_GAIN-3",
-      "properties": {
-        "label": "Low 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 207,
-        "y": 19
-      }
-    },
-    {
-      "id": "Low_SW_GAIN-4",
-      "properties": {
-        "label": "Low 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 218,
-        "y": 19
-      }
-    },
-    {
-      "id": "Low_SW_GAIN-5",
-      "properties": {
-        "label": "Low 9 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 229,
-        "y": 19
-      }
-    },
-    {
-      "id": "Low_SW_GAIN-6",
-      "properties": {
-        "label": "Low 12 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 240,
-        "y": 19
-      }
-    },
-    {
-      "id": "Low_SW_WIDTH-2",
-      "properties": {
-        "label": "Low 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 194,
-        "y": 99
-      }
-    },
-    {
-      "id": "Low_SW_WIDTH-3",
-      "properties": {
-        "label": "Low 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 205,
-        "y": 99
-      }
-    },
-    {
-      "id": "Low_SW_WIDTH-4",
-      "properties": {
-        "label": "Low 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 216,
-        "y": 99
-      }
-    },
-    {
-      "id": "Low_SW_WIDTH-5",
-      "properties": {
-        "label": "Low 9 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 227,
-        "y": 99
-      }
-    },
-    {
-      "id": "Low_SW_WIDTH-6",
-      "properties": {
-        "label": "Low 12 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 238,
-        "y": 99
-      }
-    },
-    {
       "id": "Low_C_T1_1",
       "properties": {},
       "type": "cap",
@@ -800,66 +659,6 @@
         "rotation": 270,
         "x": 157,
         "y": 97
-      }
-    },
-    {
-      "id": "Low_SW_F1-2",
-      "properties": {
-        "label": "Low 100 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 111,
-        "y": 106
-      }
-    },
-    {
-      "id": "Low_SW_F1-3",
-      "properties": {
-        "label": "Low 200 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 124,
-        "y": 106
-      }
-    },
-    {
-      "id": "Low_SW_F1-4",
-      "properties": {
-        "label": "Low 300 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 137,
-        "y": 106
-      }
-    },
-    {
-      "id": "Low_SW_F1-5",
-      "properties": {
-        "label": "Low 400 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 150,
-        "y": 106
       }
     },
     {
@@ -933,66 +732,6 @@
       }
     },
     {
-      "id": "Low_SW_F2-2",
-      "properties": {
-        "label": "Low 100 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 111,
-        "y": 127
-      }
-    },
-    {
-      "id": "Low_SW_F2-3",
-      "properties": {
-        "label": "Low 200 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 124,
-        "y": 127
-      }
-    },
-    {
-      "id": "Low_SW_F2-4",
-      "properties": {
-        "label": "Low 300 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 137,
-        "y": 127
-      }
-    },
-    {
-      "id": "Low_SW_F2-5",
-      "properties": {
-        "label": "Low 400 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 150,
-        "y": 127
-      }
-    },
-    {
       "id": "Low_C_T3_1",
       "properties": {},
       "type": "cap",
@@ -1060,66 +799,6 @@
         "rotation": 270,
         "x": 157,
         "y": 139
-      }
-    },
-    {
-      "id": "Low_SW_F3-2",
-      "properties": {
-        "label": "Low 100 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 111,
-        "y": 148
-      }
-    },
-    {
-      "id": "Low_SW_F3-3",
-      "properties": {
-        "label": "Low 200 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 124,
-        "y": 148
-      }
-    },
-    {
-      "id": "Low_SW_F3-4",
-      "properties": {
-        "label": "Low 300 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 137,
-        "y": 148
-      }
-    },
-    {
-      "id": "Low_SW_F3-5",
-      "properties": {
-        "label": "Low 400 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 150,
-        "y": 148
       }
     },
     {
@@ -1264,66 +943,6 @@
         "rotation": 270,
         "x": 185,
         "y": 152
-      }
-    },
-    {
-      "id": "Low_SW_SHELF_F-2",
-      "properties": {
-        "label": "Low 100 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 196,
-        "y": 143
-      }
-    },
-    {
-      "id": "Low_SW_SHELF_F-3",
-      "properties": {
-        "label": "Low 200 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 208,
-        "y": 143
-      }
-    },
-    {
-      "id": "Low_SW_SHELF_F-4",
-      "properties": {
-        "label": "Low 300 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 220,
-        "y": 143
-      }
-    },
-    {
-      "id": "Low_SW_SHELF_F-5",
-      "properties": {
-        "label": "Low 400 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 232,
-        "y": 143
       }
     },
     {
@@ -1761,156 +1380,6 @@
       }
     },
     {
-      "id": "Mid_SW_GAIN-2",
-      "properties": {
-        "label": "Mid 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 371,
-        "y": 19
-      }
-    },
-    {
-      "id": "Mid_SW_GAIN-3",
-      "properties": {
-        "label": "Mid 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 382,
-        "y": 19
-      }
-    },
-    {
-      "id": "Mid_SW_GAIN-4",
-      "properties": {
-        "label": "Mid 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 393,
-        "y": 19
-      }
-    },
-    {
-      "id": "Mid_SW_GAIN-5",
-      "properties": {
-        "label": "Mid 9 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 404,
-        "y": 19
-      }
-    },
-    {
-      "id": "Mid_SW_GAIN-6",
-      "properties": {
-        "label": "Mid 12 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 415,
-        "y": 19
-      }
-    },
-    {
-      "id": "Mid_SW_WIDTH-2",
-      "properties": {
-        "label": "Mid 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 369,
-        "y": 99
-      }
-    },
-    {
-      "id": "Mid_SW_WIDTH-3",
-      "properties": {
-        "label": "Mid 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 380,
-        "y": 99
-      }
-    },
-    {
-      "id": "Mid_SW_WIDTH-4",
-      "properties": {
-        "label": "Mid 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 391,
-        "y": 99
-      }
-    },
-    {
-      "id": "Mid_SW_WIDTH-5",
-      "properties": {
-        "label": "Mid 9 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 402,
-        "y": 99
-      }
-    },
-    {
-      "id": "Mid_SW_WIDTH-6",
-      "properties": {
-        "label": "Mid 12 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 413,
-        "y": 99
-      }
-    },
-    {
       "id": "Mid_C_T1_1",
       "properties": {},
       "type": "cap",
@@ -1978,66 +1447,6 @@
         "rotation": 270,
         "x": 332,
         "y": 97
-      }
-    },
-    {
-      "id": "Mid_SW_F1-2",
-      "properties": {
-        "label": "Mid 800 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 286,
-        "y": 106
-      }
-    },
-    {
-      "id": "Mid_SW_F1-3",
-      "properties": {
-        "label": "Mid 1.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 299,
-        "y": 106
-      }
-    },
-    {
-      "id": "Mid_SW_F1-4",
-      "properties": {
-        "label": "Mid 3 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 312,
-        "y": 106
-      }
-    },
-    {
-      "id": "Mid_SW_F1-5",
-      "properties": {
-        "label": "Mid 5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 325,
-        "y": 106
       }
     },
     {
@@ -2111,66 +1520,6 @@
       }
     },
     {
-      "id": "Mid_SW_F2-2",
-      "properties": {
-        "label": "Mid 800 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 286,
-        "y": 127
-      }
-    },
-    {
-      "id": "Mid_SW_F2-3",
-      "properties": {
-        "label": "Mid 1.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 299,
-        "y": 127
-      }
-    },
-    {
-      "id": "Mid_SW_F2-4",
-      "properties": {
-        "label": "Mid 3 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 312,
-        "y": 127
-      }
-    },
-    {
-      "id": "Mid_SW_F2-5",
-      "properties": {
-        "label": "Mid 5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 325,
-        "y": 127
-      }
-    },
-    {
       "id": "Mid_C_T3_1",
       "properties": {},
       "type": "cap",
@@ -2238,66 +1587,6 @@
         "rotation": 270,
         "x": 332,
         "y": 139
-      }
-    },
-    {
-      "id": "Mid_SW_F3-2",
-      "properties": {
-        "label": "Mid 800 Hz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 286,
-        "y": 148
-      }
-    },
-    {
-      "id": "Mid_SW_F3-3",
-      "properties": {
-        "label": "Mid 1.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 299,
-        "y": 148
-      }
-    },
-    {
-      "id": "Mid_SW_F3-4",
-      "properties": {
-        "label": "Mid 3 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 312,
-        "y": 148
-      }
-    },
-    {
-      "id": "Mid_SW_F3-5",
-      "properties": {
-        "label": "Mid 5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 325,
-        "y": 148
       }
     },
     {
@@ -2722,156 +2011,6 @@
       }
     },
     {
-      "id": "High_SW_GAIN-2",
-      "properties": {
-        "label": "High 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 202,
-        "y": 192
-      }
-    },
-    {
-      "id": "High_SW_GAIN-3",
-      "properties": {
-        "label": "High 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 213,
-        "y": 192
-      }
-    },
-    {
-      "id": "High_SW_GAIN-4",
-      "properties": {
-        "label": "High 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 224,
-        "y": 192
-      }
-    },
-    {
-      "id": "High_SW_GAIN-5",
-      "properties": {
-        "label": "High 9 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 235,
-        "y": 192
-      }
-    },
-    {
-      "id": "High_SW_GAIN-6",
-      "properties": {
-        "label": "High 12 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 246,
-        "y": 192
-      }
-    },
-    {
-      "id": "High_SW_WIDTH-2",
-      "properties": {
-        "label": "High 2 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 200,
-        "y": 272
-      }
-    },
-    {
-      "id": "High_SW_WIDTH-3",
-      "properties": {
-        "label": "High 4 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 211,
-        "y": 272
-      }
-    },
-    {
-      "id": "High_SW_WIDTH-4",
-      "properties": {
-        "label": "High 6 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 222,
-        "y": 272
-      }
-    },
-    {
-      "id": "High_SW_WIDTH-5",
-      "properties": {
-        "label": "High 9 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 233,
-        "y": 272
-      }
-    },
-    {
-      "id": "High_SW_WIDTH-6",
-      "properties": {
-        "label": "High 12 dB",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 244,
-        "y": 272
-      }
-    },
-    {
       "id": "High_C_T1_1",
       "properties": {},
       "type": "cap",
@@ -2939,66 +2078,6 @@
         "rotation": 270,
         "x": 163,
         "y": 270
-      }
-    },
-    {
-      "id": "High_SW_F1-2",
-      "properties": {
-        "label": "High 7 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 117,
-        "y": 279
-      }
-    },
-    {
-      "id": "High_SW_F1-3",
-      "properties": {
-        "label": "High 10 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 130,
-        "y": 279
-      }
-    },
-    {
-      "id": "High_SW_F1-4",
-      "properties": {
-        "label": "High 12.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 143,
-        "y": 279
-      }
-    },
-    {
-      "id": "High_SW_F1-5",
-      "properties": {
-        "label": "High 15 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 156,
-        "y": 279
       }
     },
     {
@@ -3072,66 +2151,6 @@
       }
     },
     {
-      "id": "High_SW_F2-2",
-      "properties": {
-        "label": "High 7 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 117,
-        "y": 300
-      }
-    },
-    {
-      "id": "High_SW_F2-3",
-      "properties": {
-        "label": "High 10 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 130,
-        "y": 300
-      }
-    },
-    {
-      "id": "High_SW_F2-4",
-      "properties": {
-        "label": "High 12.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 143,
-        "y": 300
-      }
-    },
-    {
-      "id": "High_SW_F2-5",
-      "properties": {
-        "label": "High 15 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 156,
-        "y": 300
-      }
-    },
-    {
       "id": "High_C_T3_1",
       "properties": {},
       "type": "cap",
@@ -3202,66 +2221,6 @@
       }
     },
     {
-      "id": "High_SW_F3-2",
-      "properties": {
-        "label": "High 7 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 117,
-        "y": 321
-      }
-    },
-    {
-      "id": "High_SW_F3-3",
-      "properties": {
-        "label": "High 10 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 130,
-        "y": 321
-      }
-    },
-    {
-      "id": "High_SW_F3-4",
-      "properties": {
-        "label": "High 12.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 143,
-        "y": 321
-      }
-    },
-    {
-      "id": "High_SW_F3-5",
-      "properties": {
-        "label": "High 15 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 156,
-        "y": 321
-      }
-    },
-    {
       "id": "High_C_SHELF_1",
       "properties": {},
       "type": "cap",
@@ -3329,66 +2288,6 @@
         "rotation": 0,
         "x": 243,
         "y": 300
-      }
-    },
-    {
-      "id": "High_SW_SHELF_F-2",
-      "properties": {
-        "label": "High 7 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 202,
-        "y": 316
-      }
-    },
-    {
-      "id": "High_SW_SHELF_F-3",
-      "properties": {
-        "label": "High 10 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 214,
-        "y": 316
-      }
-    },
-    {
-      "id": "High_SW_SHELF_F-4",
-      "properties": {
-        "label": "High 12.5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 226,
-        "y": 316
-      }
-    },
-    {
-      "id": "High_SW_SHELF_F-5",
-      "properties": {
-        "label": "High 15 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 238,
-        "y": 316
       }
     },
     {
@@ -3500,7 +2399,8 @@
       "id": "SW_EQ_BYPASS",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -3712,9 +2612,2863 @@
         "x": 371,
         "y": 219
       }
+    },
+    {
+      "id": "Low_SW_GAIN",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|9 dB|12 dB",
+        "select": "0",
+        "toggles": "|Low_SW_GAIN-2|Low_SW_GAIN-3|Low_SW_GAIN-4|Low_SW_GAIN-5|Low_SW_GAIN-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 23,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 0 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 247,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 0 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 197,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 2 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 245,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 2 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 199,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 4 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 243,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 4 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 210,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 6 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 241,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 6 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 221,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 9 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 239,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 9 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 12 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 237,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_GAIN 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 12 dB Low_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 243,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Low_SW_WIDTH",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|9 dB|12 dB",
+        "select": "0",
+        "toggles": "|Low_SW_WIDTH-2|Low_SW_WIDTH-3|Low_SW_WIDTH-4|Low_SW_WIDTH-5|Low_SW_WIDTH-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 204,
+        "y": 99,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain common Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 206,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain common Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 0 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 211,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 0 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 195,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 2 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 209,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 2 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 197,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 4 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 207,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 4 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 208,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 6 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 205,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 6 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 219,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 9 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 203,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 9 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 230,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 12 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 201,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_WIDTH 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Gain 12 dB Low_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 241,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Low_SW_F1",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Frequency",
+        "throws": "5",
+        "steps": "50 Hz|100 Hz|200 Hz|300 Hz|400 Hz",
+        "select": "0",
+        "toggles": "|Low_SW_F1-2|Low_SW_F1-3|Low_SW_F1-4|Low_SW_F1-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 114,
+        "y": 106,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency common Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 116,
+        "y": 108,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency common Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 152,
+        "y": 108,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 116,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 127,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 118,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F1 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Low_SW_F2",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Frequency",
+        "throws": "5",
+        "steps": "50 Hz|100 Hz|200 Hz|300 Hz|400 Hz",
+        "select": "0",
+        "toggles": "|Low_SW_F2-2|Low_SW_F2-3|Low_SW_F2-4|Low_SW_F2-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 150,
+        "y": 131,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 50 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 50 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 112,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 154,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 114,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 152,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 127,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 150,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 148,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F2 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Low_SW_F3",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Frequency",
+        "throws": "5",
+        "steps": "50 Hz|100 Hz|200 Hz|300 Hz|400 Hz",
+        "select": "0",
+        "toggles": "|Low_SW_F3-2|Low_SW_F3-3|Low_SW_F3-4|Low_SW_F3-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 150,
+        "y": 148,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 50 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 148,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 50 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 112,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 150,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 114,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 152,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 127,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 154,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 140,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_F3 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 153,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Low_SW_SHELF_F",
+      "type": "switch_res",
+      "properties": {
+        "label": "Low Frequency",
+        "throws": "5",
+        "steps": "50 Hz|100 Hz|200 Hz|300 Hz|400 Hz",
+        "select": "0",
+        "toggles": "|Low_SW_SHELF_F-2|Low_SW_SHELF_F-3|Low_SW_SHELF_F-4|Low_SW_SHELF_F-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 143,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 50 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 230,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 50 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 197,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 232,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 100 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 199,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 234,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 200 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 211,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 236,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 300 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 223,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 238,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Low_SW_SHELF_F 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Low Frequency 400 Hz Low_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 235,
+        "y": 141,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Mid_SW_GAIN",
+      "type": "switch_res",
+      "properties": {
+        "label": "Mid Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|9 dB|12 dB",
+        "select": "0",
+        "toggles": "|Mid_SW_GAIN-2|Mid_SW_GAIN-3|Mid_SW_GAIN-4|Mid_SW_GAIN-5|Mid_SW_GAIN-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 415,
+        "y": 23,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 0 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 422,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 0 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 372,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 2 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 420,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 2 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 374,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 4 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 418,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 4 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 385,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 6 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 416,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 6 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 396,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 9 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 414,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 9 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 407,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 12 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 412,
+        "y": 25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_GAIN 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 12 dB Mid_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 418,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Mid_SW_WIDTH",
+      "type": "switch_res",
+      "properties": {
+        "label": "Mid Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|9 dB|12 dB",
+        "select": "0",
+        "toggles": "|Mid_SW_WIDTH-2|Mid_SW_WIDTH-3|Mid_SW_WIDTH-4|Mid_SW_WIDTH-5|Mid_SW_WIDTH-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 379,
+        "y": 99,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain common Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 381,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain common Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 415,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 0 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 386,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 0 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 370,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 2 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 384,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 2 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 372,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 4 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 382,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 4 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 383,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 6 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 380,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 6 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 394,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 9 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 378,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 9 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 405,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 12 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 376,
+        "y": 101,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_WIDTH 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Gain 12 dB Mid_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 416,
+        "y": 97,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Mid_SW_F1",
+      "type": "switch_res",
+      "properties": {
+        "label": "Mid Frequency",
+        "throws": "5",
+        "steps": "400 Hz|800 Hz|1.5 kHz|3 kHz|5 kHz",
+        "select": "0",
+        "toggles": "|Mid_SW_F1-2|Mid_SW_F1-3|Mid_SW_F1-4|Mid_SW_F1-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 289,
+        "y": 106,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency common Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 291,
+        "y": 108,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency common Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 327,
+        "y": 108,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.5 kHz Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 291,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.5 kHz Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 302,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3 kHz Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 293,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3 kHz Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 315,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 5 kHz Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 295,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F1 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 5 kHz Mid_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 328,
+        "y": 104,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Mid_SW_F2",
+      "type": "switch_res",
+      "properties": {
+        "label": "Mid Frequency",
+        "throws": "5",
+        "steps": "400 Hz|800 Hz|1.5 kHz|3 kHz|5 kHz",
+        "select": "0",
+        "toggles": "|Mid_SW_F2-2|Mid_SW_F2-3|Mid_SW_F2-4|Mid_SW_F2-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 325,
+        "y": 131,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 400 Hz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 331,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 400 Hz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 287,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 800 Hz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 329,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 800 Hz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 289,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.5 kHz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 327,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.5 kHz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 302,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3 kHz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 325,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3 kHz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 315,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 5 kHz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 323,
+        "y": 133,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F2 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 5 kHz Mid_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 328,
+        "y": 125,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "Mid_SW_F3",
+      "type": "switch_res",
+      "properties": {
+        "label": "Mid Frequency",
+        "throws": "5",
+        "steps": "400 Hz|800 Hz|1.5 kHz|3 kHz|5 kHz",
+        "select": "0",
+        "toggles": "|Mid_SW_F3-2|Mid_SW_F3-3|Mid_SW_F3-4|Mid_SW_F3-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 325,
+        "y": 148,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 400 Hz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 323,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 400 Hz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 287,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 800 Hz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 325,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 800 Hz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 289,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.5 kHz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 327,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 1.5 kHz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 302,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3 kHz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 329,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 3 kHz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 315,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 5 kHz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 331,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL Mid_SW_F3 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Mid Frequency 5 kHz Mid_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 328,
+        "y": 146,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "High_SW_GAIN",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|9 dB|12 dB",
+        "select": "0",
+        "toggles": "|High_SW_GAIN-2|High_SW_GAIN-3|High_SW_GAIN-4|High_SW_GAIN-5|High_SW_GAIN-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 246,
+        "y": 196,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 0 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 253,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 0 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 203,
+        "y": 190,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 2 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 251,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 2 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 205,
+        "y": 190,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 4 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 249,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 4 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 216,
+        "y": 190,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 6 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 247,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 6 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 227,
+        "y": 190,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 9 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 245,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 9 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 238,
+        "y": 190,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 12 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 243,
+        "y": 198,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_GAIN 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 12 dB High_SW_GAIN"
+      },
+      "values": {},
+      "visual": {
+        "x": 249,
+        "y": 190,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "High_SW_WIDTH",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Gain",
+        "throws": "6",
+        "steps": "0 dB|2 dB|4 dB|6 dB|9 dB|12 dB",
+        "select": "0",
+        "toggles": "|High_SW_WIDTH-2|High_SW_WIDTH-3|High_SW_WIDTH-4|High_SW_WIDTH-5|High_SW_WIDTH-6"
+      },
+      "values": {},
+      "visual": {
+        "x": 216,
+        "y": 272,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain common High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 218,
+        "y": 270,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain common High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 246,
+        "y": 274,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 0 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 223,
+        "y": 274,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 0 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 201,
+        "y": 270,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 2 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 221,
+        "y": 274,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 2 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 203,
+        "y": 270,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 4 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 219,
+        "y": 274,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 4 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 214,
+        "y": 270,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 6 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 217,
+        "y": 274,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 6 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 225,
+        "y": 270,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 9 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 215,
+        "y": 274,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 9 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 236,
+        "y": 270,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 6a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 12 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 213,
+        "y": 274,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_WIDTH 6b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Gain 12 dB High_SW_WIDTH"
+      },
+      "values": {},
+      "visual": {
+        "x": 247,
+        "y": 270,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "High_SW_F1",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Frequency",
+        "throws": "5",
+        "steps": "5 kHz|7 kHz|10 kHz|12.5 kHz|15 kHz",
+        "select": "0",
+        "toggles": "|High_SW_F1-2|High_SW_F1-3|High_SW_F1-4|High_SW_F1-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 279,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 0a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency common High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 122,
+        "y": 281,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 0b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency common High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 158,
+        "y": 281,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 122,
+        "y": 277,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 133,
+        "y": 277,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 124,
+        "y": 277,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 146,
+        "y": 277,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 126,
+        "y": 277,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F1 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_F1"
+      },
+      "values": {},
+      "visual": {
+        "x": 159,
+        "y": 277,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "High_SW_F2",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Frequency",
+        "throws": "5",
+        "steps": "5 kHz|7 kHz|10 kHz|12.5 kHz|15 kHz",
+        "select": "0",
+        "toggles": "|High_SW_F2-2|High_SW_F2-3|High_SW_F2-4|High_SW_F2-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 304,
+        "rotation": 180,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 162,
+        "y": 306,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 118,
+        "y": 298,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 7 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 160,
+        "y": 306,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 7 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 298,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 158,
+        "y": 306,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 133,
+        "y": 298,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 306,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 146,
+        "y": 298,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 154,
+        "y": 306,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F2 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_F2"
+      },
+      "values": {},
+      "visual": {
+        "x": 159,
+        "y": 298,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "High_SW_F3",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Frequency",
+        "throws": "5",
+        "steps": "5 kHz|7 kHz|10 kHz|12.5 kHz|15 kHz",
+        "select": "0",
+        "toggles": "|High_SW_F3-2|High_SW_F3-3|High_SW_F3-4|High_SW_F3-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 321,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 154,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 118,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 7 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 156,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 7 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 120,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 158,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 133,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 160,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 146,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 162,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_F3 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_F3"
+      },
+      "values": {},
+      "visual": {
+        "x": 159,
+        "y": 319,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "High_SW_SHELF_F",
+      "type": "switch_res",
+      "properties": {
+        "label": "High Frequency",
+        "throws": "5",
+        "steps": "5 kHz|7 kHz|10 kHz|12.5 kHz|15 kHz",
+        "select": "0",
+        "toggles": "|High_SW_SHELF_F-2|High_SW_SHELF_F-3|High_SW_SHELF_F-4|High_SW_SHELF_F-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 238,
+        "y": 316,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 236,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 5 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 203,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 7 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 238,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 7 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 205,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 240,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 10 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 217,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 242,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 12.5 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 229,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 244,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL High_SW_SHELF_F 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "High Frequency 15 kHz High_SW_SHELF_F"
+      },
+      "values": {},
+      "visual": {
+        "x": 241,
+        "y": 314,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
-  "description": "Circuit approximation of the early 15-frequency proportional-Q API 550A, distinct from the later constant-Q 550A-1. Retains editable analog Twin-T filters with linked bandwidth and reciprocal stepped gain, peak/shelf outer bands, 50 Hz–15 kHz bandpass, and transformer output. Gain magnitude is selected in 2, 4, 6, 9 and 12 dB steps, with a separate Cut toggle. The highest engaged step or frequency has precedence. The analog filter and driver cards and their switch-routing equivalent are modeled from the documented response family, with linear op-amp models in the filter stages and the API2520 card used for the output driver.",
+  "description": "Circuit approximation of the early 15-frequency proportional-Q API 550A, distinct from the later constant-Q 550A-1. Retains editable analog Twin-T filters with linked bandwidth and reciprocal stepped gain, peak/shelf outer bands, 50 Hz–15 kHz bandpass, and transformer output. Gain magnitude is a rotary selector of 0, 2, 4, 6, 9 and 12 dB in each band, with a separate Cut toggle, and each band's frequency is a rotary selector too. The analog filter and driver cards and their switch-routing equivalent are modeled from the documented response family, with linear op-amp models in the filter stages and the API2520 card used for the output driver.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -3722,42 +5476,22 @@
     "switches": [
       "Bandpass 50 Hz–15 kHz",
       "Low Cut",
-      "Low 2 dB",
-      "Low 4 dB",
-      "Low 6 dB",
-      "Low 9 dB",
-      "Low 12 dB",
-      "Low 100 Hz",
-      "Low 200 Hz",
-      "Low 300 Hz",
-      "Low 400 Hz",
+      "Low Gain",
+      "Low Frequency",
       "Low Shelf",
       "Mid Cut",
-      "Mid 2 dB",
-      "Mid 4 dB",
-      "Mid 6 dB",
-      "Mid 9 dB",
-      "Mid 12 dB",
-      "Mid 800 Hz",
-      "Mid 1.5 kHz",
-      "Mid 3 kHz",
-      "Mid 5 kHz",
+      "Mid Gain",
+      "Mid Frequency",
       "High Cut",
-      "High 2 dB",
-      "High 4 dB",
-      "High 6 dB",
-      "High 9 dB",
-      "High 12 dB",
-      "High 7 kHz",
-      "High 10 kHz",
-      "High 12.5 kHz",
-      "High 15 kHz",
+      "High Gain",
+      "High Frequency",
       "High Shelf",
       "EQ Bypass"
     ]
   },
   "name": "API 550A Proportional-Q Circuit Model",
   "outputNode": "out",
+  "oversampling": 4,
   "version": 3,
   "wires": [
     {
@@ -4911,166 +6645,6 @@
     {
       "points": [
         {
-          "x": 196,
-          "y": 21
-        },
-        {
-          "x": 198,
-          "y": 21
-        },
-        {
-          "x": 198,
-          "y": 17
-        },
-        {
-          "x": 206,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 207,
-          "y": 21
-        },
-        {
-          "x": 209,
-          "y": 21
-        },
-        {
-          "x": 209,
-          "y": 17
-        },
-        {
-          "x": 217,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 218,
-          "y": 21
-        },
-        {
-          "x": 220,
-          "y": 21
-        },
-        {
-          "x": 220,
-          "y": 17
-        },
-        {
-          "x": 228,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 229,
-          "y": 21
-        },
-        {
-          "x": 231,
-          "y": 21
-        },
-        {
-          "x": 231,
-          "y": 17
-        },
-        {
-          "x": 239,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 194,
-          "y": 101
-        },
-        {
-          "x": 198,
-          "y": 101
-        },
-        {
-          "x": 198,
-          "y": 97
-        },
-        {
-          "x": 204,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 205,
-          "y": 101
-        },
-        {
-          "x": 209,
-          "y": 101
-        },
-        {
-          "x": 209,
-          "y": 97
-        },
-        {
-          "x": 215,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 216,
-          "y": 101
-        },
-        {
-          "x": 220,
-          "y": 101
-        },
-        {
-          "x": 220,
-          "y": 97
-        },
-        {
-          "x": 226,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 227,
-          "y": 101
-        },
-        {
-          "x": 231,
-          "y": 101
-        },
-        {
-          "x": 231,
-          "y": 97
-        },
-        {
-          "x": 237,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 103,
           "y": 97
         },
@@ -5144,66 +6718,6 @@
         },
         {
           "x": 151,
-          "y": 104
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 111,
-          "y": 108
-        },
-        {
-          "x": 113,
-          "y": 108
-        },
-        {
-          "x": 113,
-          "y": 104
-        },
-        {
-          "x": 123,
-          "y": 104
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 124,
-          "y": 108
-        },
-        {
-          "x": 126,
-          "y": 108
-        },
-        {
-          "x": 126,
-          "y": 104
-        },
-        {
-          "x": 136,
-          "y": 104
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 108
-        },
-        {
-          "x": 139,
-          "y": 108
-        },
-        {
-          "x": 139,
-          "y": 104
-        },
-        {
-          "x": 149,
           "y": 104
         }
       ]
@@ -5291,66 +6805,6 @@
     {
       "points": [
         {
-          "x": 111,
-          "y": 129
-        },
-        {
-          "x": 113,
-          "y": 129
-        },
-        {
-          "x": 113,
-          "y": 125
-        },
-        {
-          "x": 123,
-          "y": 125
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 124,
-          "y": 129
-        },
-        {
-          "x": 126,
-          "y": 129
-        },
-        {
-          "x": 126,
-          "y": 125
-        },
-        {
-          "x": 136,
-          "y": 125
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 129
-        },
-        {
-          "x": 139,
-          "y": 129
-        },
-        {
-          "x": 139,
-          "y": 125
-        },
-        {
-          "x": 149,
-          "y": 125
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 103,
           "y": 139
         },
@@ -5424,66 +6878,6 @@
         },
         {
           "x": 151,
-          "y": 146
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 111,
-          "y": 150
-        },
-        {
-          "x": 113,
-          "y": 150
-        },
-        {
-          "x": 113,
-          "y": 146
-        },
-        {
-          "x": 123,
-          "y": 146
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 124,
-          "y": 150
-        },
-        {
-          "x": 126,
-          "y": 150
-        },
-        {
-          "x": 126,
-          "y": 146
-        },
-        {
-          "x": 136,
-          "y": 146
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 137,
-          "y": 150
-        },
-        {
-          "x": 139,
-          "y": 150
-        },
-        {
-          "x": 139,
-          "y": 146
-        },
-        {
-          "x": 149,
           "y": 146
         }
       ]
@@ -5564,66 +6958,6 @@
         },
         {
           "x": 233,
-          "y": 141
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 196,
-          "y": 145
-        },
-        {
-          "x": 198,
-          "y": 145
-        },
-        {
-          "x": 198,
-          "y": 141
-        },
-        {
-          "x": 207,
-          "y": 141
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 208,
-          "y": 145
-        },
-        {
-          "x": 210,
-          "y": 145
-        },
-        {
-          "x": 210,
-          "y": 141
-        },
-        {
-          "x": 219,
-          "y": 141
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 220,
-          "y": 145
-        },
-        {
-          "x": 222,
-          "y": 145
-        },
-        {
-          "x": 222,
-          "y": 141
-        },
-        {
-          "x": 231,
           "y": 141
         }
       ]
@@ -5803,166 +7137,6 @@
     {
       "points": [
         {
-          "x": 371,
-          "y": 21
-        },
-        {
-          "x": 373,
-          "y": 21
-        },
-        {
-          "x": 373,
-          "y": 17
-        },
-        {
-          "x": 381,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 382,
-          "y": 21
-        },
-        {
-          "x": 384,
-          "y": 21
-        },
-        {
-          "x": 384,
-          "y": 17
-        },
-        {
-          "x": 392,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 393,
-          "y": 21
-        },
-        {
-          "x": 395,
-          "y": 21
-        },
-        {
-          "x": 395,
-          "y": 17
-        },
-        {
-          "x": 403,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 404,
-          "y": 21
-        },
-        {
-          "x": 406,
-          "y": 21
-        },
-        {
-          "x": 406,
-          "y": 17
-        },
-        {
-          "x": 414,
-          "y": 17
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 369,
-          "y": 101
-        },
-        {
-          "x": 373,
-          "y": 101
-        },
-        {
-          "x": 373,
-          "y": 97
-        },
-        {
-          "x": 379,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 380,
-          "y": 101
-        },
-        {
-          "x": 384,
-          "y": 101
-        },
-        {
-          "x": 384,
-          "y": 97
-        },
-        {
-          "x": 390,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 391,
-          "y": 101
-        },
-        {
-          "x": 395,
-          "y": 101
-        },
-        {
-          "x": 395,
-          "y": 97
-        },
-        {
-          "x": 401,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 402,
-          "y": 101
-        },
-        {
-          "x": 406,
-          "y": 101
-        },
-        {
-          "x": 406,
-          "y": 97
-        },
-        {
-          "x": 412,
-          "y": 97
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 278,
           "y": 97
         },
@@ -6036,66 +7210,6 @@
         },
         {
           "x": 326,
-          "y": 104
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 286,
-          "y": 108
-        },
-        {
-          "x": 288,
-          "y": 108
-        },
-        {
-          "x": 288,
-          "y": 104
-        },
-        {
-          "x": 298,
-          "y": 104
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 299,
-          "y": 108
-        },
-        {
-          "x": 301,
-          "y": 108
-        },
-        {
-          "x": 301,
-          "y": 104
-        },
-        {
-          "x": 311,
-          "y": 104
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 312,
-          "y": 108
-        },
-        {
-          "x": 314,
-          "y": 108
-        },
-        {
-          "x": 314,
-          "y": 104
-        },
-        {
-          "x": 324,
           "y": 104
         }
       ]
@@ -6183,66 +7297,6 @@
     {
       "points": [
         {
-          "x": 286,
-          "y": 129
-        },
-        {
-          "x": 288,
-          "y": 129
-        },
-        {
-          "x": 288,
-          "y": 125
-        },
-        {
-          "x": 298,
-          "y": 125
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 299,
-          "y": 129
-        },
-        {
-          "x": 301,
-          "y": 129
-        },
-        {
-          "x": 301,
-          "y": 125
-        },
-        {
-          "x": 311,
-          "y": 125
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 312,
-          "y": 129
-        },
-        {
-          "x": 314,
-          "y": 129
-        },
-        {
-          "x": 314,
-          "y": 125
-        },
-        {
-          "x": 324,
-          "y": 125
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 278,
           "y": 139
         },
@@ -6316,66 +7370,6 @@
         },
         {
           "x": 326,
-          "y": 146
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 286,
-          "y": 150
-        },
-        {
-          "x": 288,
-          "y": 150
-        },
-        {
-          "x": 288,
-          "y": 146
-        },
-        {
-          "x": 298,
-          "y": 146
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 299,
-          "y": 150
-        },
-        {
-          "x": 301,
-          "y": 150
-        },
-        {
-          "x": 301,
-          "y": 146
-        },
-        {
-          "x": 311,
-          "y": 146
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 312,
-          "y": 150
-        },
-        {
-          "x": 314,
-          "y": 150
-        },
-        {
-          "x": 314,
-          "y": 146
-        },
-        {
-          "x": 324,
           "y": 146
         }
       ]
@@ -6555,166 +7549,6 @@
     {
       "points": [
         {
-          "x": 202,
-          "y": 194
-        },
-        {
-          "x": 204,
-          "y": 194
-        },
-        {
-          "x": 204,
-          "y": 190
-        },
-        {
-          "x": 212,
-          "y": 190
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 213,
-          "y": 194
-        },
-        {
-          "x": 215,
-          "y": 194
-        },
-        {
-          "x": 215,
-          "y": 190
-        },
-        {
-          "x": 223,
-          "y": 190
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 224,
-          "y": 194
-        },
-        {
-          "x": 226,
-          "y": 194
-        },
-        {
-          "x": 226,
-          "y": 190
-        },
-        {
-          "x": 234,
-          "y": 190
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 235,
-          "y": 194
-        },
-        {
-          "x": 237,
-          "y": 194
-        },
-        {
-          "x": 237,
-          "y": 190
-        },
-        {
-          "x": 245,
-          "y": 190
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 200,
-          "y": 274
-        },
-        {
-          "x": 204,
-          "y": 274
-        },
-        {
-          "x": 204,
-          "y": 270
-        },
-        {
-          "x": 210,
-          "y": 270
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 211,
-          "y": 274
-        },
-        {
-          "x": 215,
-          "y": 274
-        },
-        {
-          "x": 215,
-          "y": 270
-        },
-        {
-          "x": 221,
-          "y": 270
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 222,
-          "y": 274
-        },
-        {
-          "x": 226,
-          "y": 274
-        },
-        {
-          "x": 226,
-          "y": 270
-        },
-        {
-          "x": 232,
-          "y": 270
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 233,
-          "y": 274
-        },
-        {
-          "x": 237,
-          "y": 274
-        },
-        {
-          "x": 237,
-          "y": 270
-        },
-        {
-          "x": 243,
-          "y": 270
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 109,
           "y": 270
         },
@@ -6788,66 +7622,6 @@
         },
         {
           "x": 157,
-          "y": 277
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 117,
-          "y": 281
-        },
-        {
-          "x": 119,
-          "y": 281
-        },
-        {
-          "x": 119,
-          "y": 277
-        },
-        {
-          "x": 129,
-          "y": 277
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 130,
-          "y": 281
-        },
-        {
-          "x": 132,
-          "y": 281
-        },
-        {
-          "x": 132,
-          "y": 277
-        },
-        {
-          "x": 142,
-          "y": 277
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 143,
-          "y": 281
-        },
-        {
-          "x": 145,
-          "y": 281
-        },
-        {
-          "x": 145,
-          "y": 277
-        },
-        {
-          "x": 155,
           "y": 277
         }
       ]
@@ -6935,66 +7709,6 @@
     {
       "points": [
         {
-          "x": 117,
-          "y": 302
-        },
-        {
-          "x": 119,
-          "y": 302
-        },
-        {
-          "x": 119,
-          "y": 298
-        },
-        {
-          "x": 129,
-          "y": 298
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 130,
-          "y": 302
-        },
-        {
-          "x": 132,
-          "y": 302
-        },
-        {
-          "x": 132,
-          "y": 298
-        },
-        {
-          "x": 142,
-          "y": 298
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 143,
-          "y": 302
-        },
-        {
-          "x": 145,
-          "y": 302
-        },
-        {
-          "x": 145,
-          "y": 298
-        },
-        {
-          "x": 155,
-          "y": 298
-        }
-      ]
-    },
-    {
-      "points": [
-        {
           "x": 109,
           "y": 312
         },
@@ -7068,66 +7782,6 @@
         },
         {
           "x": 157,
-          "y": 319
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 117,
-          "y": 323
-        },
-        {
-          "x": 119,
-          "y": 323
-        },
-        {
-          "x": 119,
-          "y": 319
-        },
-        {
-          "x": 129,
-          "y": 319
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 130,
-          "y": 323
-        },
-        {
-          "x": 132,
-          "y": 323
-        },
-        {
-          "x": 132,
-          "y": 319
-        },
-        {
-          "x": 142,
-          "y": 319
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 143,
-          "y": 323
-        },
-        {
-          "x": 145,
-          "y": 323
-        },
-        {
-          "x": 145,
-          "y": 319
-        },
-        {
-          "x": 155,
           "y": 319
         }
       ]
@@ -7208,66 +7862,6 @@
         },
         {
           "x": 239,
-          "y": 314
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 202,
-          "y": 318
-        },
-        {
-          "x": 204,
-          "y": 318
-        },
-        {
-          "x": 204,
-          "y": 314
-        },
-        {
-          "x": 213,
-          "y": 314
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 214,
-          "y": 318
-        },
-        {
-          "x": 216,
-          "y": 318
-        },
-        {
-          "x": 216,
-          "y": 314
-        },
-        {
-          "x": 225,
-          "y": 314
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 226,
-          "y": 318
-        },
-        {
-          "x": 228,
-          "y": 318
-        },
-        {
-          "x": 228,
-          "y": 314
-        },
-        {
-          "x": 237,
           "y": 314
         }
       ]

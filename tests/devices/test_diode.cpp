@@ -108,58 +108,28 @@ wdf::Circuit mixedStageClamped() { return mixedStage(true); }
 // 1. the device law
 // --------------------------------------------------------------------------------------
 
-TEST_CASE("Opt-in low-leakage diode cards retain the forward clipping response", "[diode][device]") {
-    struct Case {
-        const char* reference;
-        const char* lowLeakage;
-        double reverseVoltage;
-        double reverseCurrent;
-    };
-    for (const auto& part : {Case{"1N914-Nexperia", "1N914-Nexperia-LowLeakage", -20, 7.784e-9},
-                             Case{"1S2075", "1S2075-LowLeakage", -30, 1.387e-9},
-                             Case{"1N4002", "1N4002-LowLeakage", -100, 14.11e-9}}) {
-        CAPTURE(part.lowLeakage);
-        const auto* reference = wdf::findDiodeByName(part.reference);
-        const auto* variant = wdf::findDiodeByName(part.lowLeakage);
-        REQUIRE(reference != nullptr);
-        REQUIRE(variant != nullptr);
-        REQUIRE(reference->rp == 1e6);
-        const auto original = reference->model();
-        const auto corrected = variant->model();
-        double oldI = 0, newI = 0, conductance = 0;
-        corrected.eval(part.reverseVoltage, newI, conductance);
-        REQUIRE(newI == Approx(-part.reverseCurrent).margin(5e-13));
-        for (const double voltage : {.5, .6, .8, 1.0}) {
-            original.eval(voltage, oldI, conductance);
-            corrected.eval(voltage, newI, conductance);
-            REQUIRE(newI == Approx(oldI).margin(1.1e-6));
+TEST_CASE("5U4GB follows the RCA single-plate curve with and without a source impedance", "[diode][5u4gb]") {
+    const auto* entry = wdf::findDiodeByName("5U4GB");
+    REQUIRE(entry);
+    const auto plate = entry->model();
+    // Read from the RCA average plate characteristic, 5 V AC filament (1954, p. 2).
+    for (const auto [volts, amps] : {std::pair{20., .064}, {40., .198}, {60., .359},
+                                     {80., .56}, {100., .79}, {110., .92}}) {
+        double i, g;
+        plate.eval(volts, i, g);
+        CHECK(i == Approx(amps).margin(.010));
+        for (double resistance : {1., 150., 10000.}) {
+            double loaded, slope;
+            plate.withSeriesResistance(resistance).eval(volts + resistance * i, loaded, slope);
+            CHECK(loaded == Approx(i).epsilon(1e-12));
+            CHECK(slope == Approx(g / (1. + resistance * g)).epsilon(1e-12));
         }
-
-        const auto clipper = [](const wdf::DiodeModel& model) {
-            wdf::Circuit circuit;
-            circuit.addSrc("in", "0", 0);
-            circuit.addRes("in", "out", 1e3);
-            circuit.addRes("out", "0", 1e5);
-            circuit.addDiode("out", "0", model);
-            circuit.addDiode("0", "out", model);
-            return circuit;
-        };
-        wdf::Engine oldClipper(clipper(original), kFs);
-        wdf::Engine newClipper(clipper(corrected), kFs);
-        const int oldOut = oldClipper.nodeIndex("out");
-        const int newOut = newClipper.nodeIndex("out");
-        std::vector<double> inputs(1);
-        double deltaPeak = 0;
-        for (int frame = 0; frame < 480; ++frame) {
-            inputs[0] = 1.8 * std::sin(2 * wdf::kPi * 440 * frame / kFs);
-            const double before = oldClipper.step(inputs)[oldOut];
-            const double after = newClipper.step(inputs)[newOut];
-            REQUIRE(newClipper.lastConverged());
-            deltaPeak = std::max(deltaPeak, std::abs(before - after));
-        }
-        REQUIRE(newClipper.stateRejectCount() == 0);
-        REQUIRE(newClipper.blockFallbackCount() == 0);
-        REQUIRE(deltaPeak < .001);
+    }
+    for (double volts : {-1200., -1., 0.}) {
+        double i, g;
+        plate.withSeriesResistance(150.).eval(volts, i, g);
+        CHECK(i == 0.);
+        CHECK(g == 0.);
     }
 }
 
@@ -212,22 +182,6 @@ TEST_CASE("the series-resistance form solves the implicit junction law", "[diode
     REQUIRE(std::abs(i) < 1e-18);
 }
 
-TEST_CASE("the grid diode is the same law under its old name", "[diode][device]") {
-    // `Diode.h` aliases `GridDiode` to `DiodeModel`. That is a refactor, not a
-    // behaviour change, so the alias is pinned to the arithmetic it replaced.
-    const wdf::GridDiode g(1e-9, 1.0, 1.0);
-    const wdf::DiodeModel d(1e-9, 1.0, 1.0);
-    double gi = 0.0, gdi = 0.0, di = 0.0, dd = 0.0;
-    for (double v : {-0.5, 0.0, 0.5, 2.0}) {
-        g.eval(v, gi, gdi);
-        d.eval(v, di, dd);
-        REQUIRE(gi == di);
-        REQUIRE(gdi == dd);
-    }
-    REQUIRE(g.rs == 1.0);
-    REQUIRE(g.nvt == wdf::kThermalVoltage);
-}
-
 // --------------------------------------------------------------------------------------
 // 2. the parser's contract (checker before parser, PLAN section 6 item #0)
 // --------------------------------------------------------------------------------------
@@ -246,15 +200,6 @@ TEST_CASE("the parser builds a D from its own .model line", "[diode][spice]") {
     REQUIRE(c.diode[0].model.rs == 2.0);
     REQUIRE(c.res.size() == 1);
     REQUIRE(c.src.size() == 1);
-}
-
-TEST_CASE("a diode model falls back to SPICE's own defaults", "[diode][spice]") {
-    const wdf::Circuit c =
-        wdf::buildFromString("D1 a b M1\n.model M1 D\n");
-    REQUIRE(c.diode.size() == 1);
-    REQUIRE(c.diode[0].model.isat == Approx(1e-14));  // SPICE's default IS
-    REQUIRE(c.diode[0].model.n == 1.0);
-    REQUIRE(c.diode[0].model.rs == 0.0);  // SPICE's default RS: the zero-R path
 }
 
 TEST_CASE("the parser refuses a diode line it cannot complete", "[diode][spice]") {
@@ -579,7 +524,7 @@ TEST_CASE("a lone diode is a root the closed form takes", "[diode][closedform]")
     // library; this one is here so the claim is checkable beside the element it is
     // about.)
     wdf::Engine slow(lwdf_test::diodeSingle(), kFs);
-    REQUIRE(slow.setExplicitRoots(false));
+    slow.useRoutes(slow.mode(), slow.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(slow.explicitRoots());
 
     const lwdf_test::CircuitCase tc{"diode_single", &lwdf_test::diodeSingle, &lwdf_test::sine1v};

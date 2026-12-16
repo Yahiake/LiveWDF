@@ -3,6 +3,7 @@
   "version": 3,
   "author": "LiveWDF",
   "category": "Pedals / Compression",
+  "powerAmpProfile": "mxr-dyna-comp.json",
   "description": "Vintage-style 9 V CA3080 Dyna Comp. The OTA bias diode controls a saturating differential-pair output current law. Q2 splits phase to drive the Q3/Q4 full-wave envelope detector; Q5 returns the envelope to IABC through Sensitivity. A 33 k\u03a9 load anchors Q5's emitter for the solver. OTA Balance is the internal trim. Source: https://schematicheaven.net/effects/mxr_dynacomp_compressor.pdf",
   "io": {
     "inputNode": "in",
@@ -35,7 +36,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -183,8 +185,9 @@
       "id": "Q1",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
-        "polarity": "NPN"
+        "model": "2N3904",
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -278,8 +281,10 @@
       "id": "VR1",
       "type": "pot",
       "properties": {
+        "internal": "true",
         "taper": "Linear",
-        "label": "OTA Balance"
+        "label": "OTA Balance",
+        "taperNote": "Orman drawing: 2k OTA balance, internal trim"
       },
       "values": {
         "totalR": 2000,
@@ -428,8 +433,9 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
-        "polarity": "NPN"
+        "model": "2N3904",
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -537,7 +543,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -589,7 +596,8 @@
       "id": "D3",
       "type": "diode",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -615,8 +623,9 @@
       "id": "Q3",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
-        "polarity": "NPN"
+        "model": "2N3904",
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -642,8 +651,9 @@
       "id": "Q4",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
-        "polarity": "NPN"
+        "model": "2N3904",
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -709,8 +719,9 @@
       "id": "Q5",
       "type": "bjt",
       "properties": {
-        "model": "2N3904-MiSTer",
-        "polarity": "NPN"
+        "model": "2N3904",
+        "polarity": "NPN",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -751,7 +762,8 @@
       "type": "pot",
       "properties": {
         "taper": "Linear",
-        "label": "Sensitivity"
+        "label": "Sensitivity",
+        "taperNote": "Orman drawing 500k Sens (no letter; Ambulator 500kB), linear rheostat, CW = less R = more IABC = more sustain"
       },
       "values": {
         "totalR": 500000.0,
@@ -811,11 +823,13 @@
       "type": "pot",
       "properties": {
         "taper": "Log",
-        "label": "Output"
+        "label": "Output",
+        "taperNote": "Orman drawing 50k Vol (no letter; Ambulator 50kA), real A track (taperMid .15), CW = louder; pos remapped to same R"
       },
       "values": {
         "totalR": 50000.0,
-        "pos": 0.48
+        "pos": 0.569,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 162,
@@ -851,6 +865,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

@@ -1,6 +1,15 @@
 {
   "author": "LiveWDF",
   "category": "Modulation",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "ehx-small-clone-mn3007.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "VCC",
@@ -139,7 +148,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -332,8 +342,10 @@
     {
       "id": "Bias_Trim",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "EH-460D factory sheet: 100K BIAS TRIM, internal trim"
       },
       "type": "pot",
       "values": {
@@ -496,7 +508,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -547,7 +560,11 @@
         "outputBias": 5.55,
         "outputOhms": 5200,
         "periodMicrosecondsPerVolt": 2.4,
-        "stages": 1024
+        "stages": 1024,
+        "transferLoss": 3.4e-05,
+        "kneeWidth": 0.077,
+        "evenOrder": 0.017,
+        "slowClockLossDb": 1.0
       },
       "visual": {
         "flipped": false,
@@ -693,7 +710,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -930,7 +948,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.8152054
+        "fullScaleVolts": 0.81271225
       },
       "visual": {
         "flipped": false,
@@ -1082,11 +1100,14 @@
       "id": "Rate",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "EH-460D factory sheet: 1M ccw LOG (C) rheostat with 47k into 2.2u integrator; added taperMid .15 (no maker), pos remapped to same R; 0.43/0.74/2.3/6.2/9.5 Hz at 0/.25/.5/.75/1, CW = faster",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.58,
+        "pos": 0.46830601726465737,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
@@ -1288,6 +1309,9 @@
   },
   "name": "EHX Small Clone MN3007",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

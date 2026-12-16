@@ -12,10 +12,7 @@ public:
     mutable long long limitHits_ = 0;
     mutable long long gridLimitHits_ = 0;
 
-    mutable long long jfetFallbacks_ = 0;
-    bool jfetSolveFailed_ = false;
-    mutable long long mosfetFallbacks_ = 0;
-    bool mosfetSolveFailed_ = false;
+    bool fetSolveFailed_ = false;
     mutable long long opAmpSatFallbacks_ = 0;
 
     bool profileOn_ = false;
@@ -28,10 +25,7 @@ public:
         lineTrials_ = 0;
         limitHits_ = 0;
         gridLimitHits_ = 0;
-        jfetFallbacks_ = 0;
-        jfetSolveFailed_ = false;
-        mosfetFallbacks_ = 0;
-        mosfetSolveFailed_ = false;
+        fetSolveFailed_ = false;
         opAmpSatFallbacks_ = 0;
         prof_ = PhaseProfile{};
     }

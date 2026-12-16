@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "mxr-m234-analog-chorus.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Modulation",
   "components": [
@@ -293,7 +302,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -706,7 +716,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -802,8 +813,10 @@
     {
       "id": "VRBias",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Reconstruction (Rev C drawing labels unreadable): 5k BBD bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -883,7 +896,11 @@
         "outputBias": 1.2,
         "outputOhms": 2600.0,
         "periodMicrosecondsPerVolt": 6.7,
-        "stages": 1024
+        "stages": 1024,
+        "transferLoss": 0.000157,
+        "kneeWidth": 0.19,
+        "evenOrder": 0.012,
+        "slowClockLossDb": 0
       },
       "visual": {
         "flipped": false,
@@ -1113,7 +1130,8 @@
     {
       "id": "Q4",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1281,12 +1299,14 @@
       "id": "VRLowA",
       "properties": {
         "label": "Low",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Rev C pot board unreadable: 50k audio ganged rheostat with 4k7, 4k7..55k spans the manual 70-800 Hz, CW = more low; letter unverifiable, real audio track taperMid .15, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.54,
-        "totalR": 50000
+        "pos": 0.6052756489345501,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1384,12 +1404,14 @@
       "id": "VRLowB",
       "properties": {
         "label": "Low",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Rev C pot board unreadable: second Low gang, same law and pos as VRLowA"
       },
       "type": "pot",
       "values": {
-        "pos": 0.54,
-        "totalR": 50000
+        "pos": 0.6052756489345501,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1515,7 +1537,8 @@
       "id": "VRHigh",
       "properties": {
         "label": "High",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Rev C pot board unreadable: 250k linear blend between flat node and 7k32/33n shelf (660 Hz), wiper buffered by U1A, CW = more highs; kept"
       },
       "type": "pot",
       "values": {
@@ -1590,12 +1613,14 @@
       "id": "VRLevel",
       "properties": {
         "label": "Level",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Rev C pot board unreadable: 250k reverse-audio volume divider, CW = louder; letter unverifiable, real C track taperMid .15, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.56,
-        "totalR": 250000
+        "pos": 0.45570459042691436,
+        "totalR": 250000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1676,7 +1701,9 @@
       "id": "SW1",
       "properties": {
         "label": "Thru Connected",
-        "select": "0"
+        "select": "0",
+        "steps": "Mix|Wet only",
+        "display": "Output"
       },
       "type": "switch_res",
       "values": {},
@@ -1873,7 +1900,9 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.43011624
+        "fullScaleVolts": 0.44273035,
+        "fastTrim": 1.022435,
+        "previewTrim": 1.022435
       },
       "visual": {
         "flipped": false,
@@ -1985,12 +2014,14 @@
       "id": "VRRate",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Rev C pot board unreadable: 730k reverse-audio rheostat with 29k4 (about 26:1 span), CW = faster; value reconstructed (manual gives no Hz), real C track taperMid .15, pos remapped to same R"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 730000
+        "pos": 0.41880001051768834,
+        "totalR": 730000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -2016,7 +2047,7 @@
     {
       "id": "C2122",
       "properties": {
-        "label": "10\u00b5 + 10\u00b5"
+        "label": "10µ + 10µ"
       },
       "type": "cap",
       "values": {
@@ -2063,7 +2094,8 @@
       "id": "VRDepth",
       "properties": {
         "label": "Depth",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Rev C pot board unreadable: 100k linear divider LFO to 4.5 V bias, CW = more depth; kept"
       },
       "type": "pot",
       "values": {
@@ -2120,7 +2152,8 @@
     {
       "id": "Q5",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -2217,6 +2250,9 @@
     ]
   },
   "name": "MXR M234 Analog Chorus",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

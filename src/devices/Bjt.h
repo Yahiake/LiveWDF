@@ -10,14 +10,17 @@
 // and base-emitter recombination (ISE, NE). The model has no junction
 // charge, high-current base charge or series parasitics.
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <optional>
+#include <string>
 #include <string_view>
 
+#include "devices/Device.h"
 #include "devices/Diode.h"
 
 namespace wdf {
-
-namespace solver { class RootResidual; }
 
 enum class BjtRegion {
     Invalid,
@@ -69,6 +72,7 @@ struct BjtModel {
     double nrVt = 0.0;
     double alphaF = 0.0;
     double alphaR = 0.0;
+    double logInvIs = 0.0;  // ln(1 + 1/Is), the limiter threshold in thermal voltages
 
     // Junction limiters for the engine's DC Newton step (`pnjlim`). These are
     // solver infrastructure, not model parameters: they hold the same Is and
@@ -89,8 +93,35 @@ struct BjtModel {
         nrVt = Nr * Vt;
         alphaF = Bf / (Bf + 1.0);
         alphaR = Br / (Br + 1.0);
+        logInvIs = std::log1p(1.0 / Is);
         diode = DiodeModel(Is, Nf, 0.0);
         diodeBc = DiodeModel(Is, Nr, 0.0);
+    }
+
+    /// The card's Early, roll-off and recombination terms as ratios at (vbe, vbc), NPN frame:
+    /// the transport current's scale and the extra base current per unit of Is*(e^(vbe/nfVt)-1).
+    struct PlainRatios { double transport, leak; };
+    PlainRatios plainRatios(double vbe, double vbc) const noexcept {
+        const double neVt = Ne * Vt;
+        const double iBe = Is * std::expm1(std::min(kBJtMaxExpArg, vbe / nfVt));
+        double transport = 1.0 - (Vaf > 0.0 ? vbc / Vaf : 0.0) - (Var > 0.0 ? vbe / Var : 0.0);
+        if (Ikf > 0.0) transport /= .5 * (1.0 + std::sqrt(1.0 + 4.0 * iBe / Ikf));
+        const double leak = Ise == 0.0 ? 0.0
+                          : iBe != 0.0 ? Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
+                                       : Ise * nfVt / (Is * neVt);
+        return {transport, leak};
+    }
+    /// The plain Ebers-Moll card carrying those ratios: the card's currents at (vbe, vbc).
+    BjtModel plainAt(double vbe, double vbc) const noexcept {
+        const auto [transport, leak] = plainRatios(vbe, vbc);
+        if (!(transport > 0.0)) return *this;
+        BjtModel plain = *this;
+        plain.Vaf = plain.Var = plain.Ise = plain.Ikf = 0.0;
+        plain.Is = transport * Is;
+        plain.Bf = transport / (1.0 / Bf + leak);
+        plain.Br = transport * Br;
+        plain.prepare();
+        return plain;
     }
 
     bool valid() const noexcept {
@@ -109,10 +140,6 @@ struct BjtModel {
                std::isfinite(Vt) && Vt > 0.0;
     }
 
-    bool hasLowCurrentCorrections() const noexcept {
-        return Vaf > 0.0 || Var > 0.0 || Ise > 0.0;
-    }
-
     // -------------------------------------------------------------------------
     // Modified Newton-Raphson junction compensation (Bernardini et al.,
     // Section 4.2, eq. 66). This is NOT pnjlim -- it is the MNR compensation
@@ -123,7 +150,7 @@ struct BjtModel {
     // -------------------------------------------------------------------------
     double compensateJunction(double v, double nVt) const noexcept {
         if (!(nVt > 0.0) || !(Is > 0.0) || v <= 0.0) return v;
-        const double thr = nVt * std::log1p(1.0 / Is);
+        const double thr = nVt * logInvIs;
         if (v <= thr) return v;
         return nVt * std::log1p(v / (thr * Is));
     }
@@ -297,11 +324,7 @@ public:
         return valid() ? evaluateValidatedTerminals(vce, vbe) : BjtCurrents{};
     }
 
-private:
-    friend class solver::RootResidual;
-
-    /// The compiled engine validates the fixed model once. Trial voltages
-    /// and computed currents still receive the same checks on every solve.
+    /// For a caller that checked `valid()` once, like the compiled root's flag.
     BjtCurrents evaluateValidatedTerminals(double vce, double vbe) const noexcept {
         BjtCurrents out{};
         const double p = pnp ? -1.0 : 1.0;
@@ -349,14 +372,6 @@ inline BjtModel withForwardRolloff(BjtModel model, double ikf) {
     return model;
 }
 
-// Fairchild/National cards from MiSTer-Discrete circuit-compiler@692e777,
-// circuits/parts/discretes.lib. Keep transport and recombination shared with
-// the earlier cards; the extra IKF variants opt in to forward roll-off.
-inline const BjtModel kMiSTer2N3904 = withLowCurrentCorrections(
-    makeEM(6.734e-15, 416.4, 0.7371, 1.0, 1.0), 74.03, 6.734e-15, 1.259);
-inline const BjtModel kMiSTer2N3906 = withLowCurrentCorrections(
-    makeEM(1.41e-15, 180.7, 4.977, 1.0, 1.0, true), 18.7, 0.0, 1.5);
-
 inline BjtModel withJunctionCaps(BjtModel model, double cbe, double cbc) noexcept {
     model.cbe = cbe;
     model.cbc = cbc;
@@ -366,26 +381,54 @@ inline BjtModel withJunctionCaps(BjtModel model, double cbe, double cbc) noexcep
 // One registry for the engine and the picker.
 inline const BjtEntry kBjtTable[] = {
     // Silicon NPN (LTspice standard.bjt)
-    {"2N3904",  makeEM(1e-14,    300.0,  4.0,   1.0,   1.0,   false)},
+    // Fairchild 2N3904 from MiSTer-Discrete circuit-compiler@692e777,
+    // circuits/parts/discretes.lib, with its forward roll-off.
+    {"2N3904", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(6.734e-15, 416.4, 0.7371, 1.0, 1.0), 74.03, 6.734e-15, 1.259),
+               66.78e-3)},
     {"2N2222A", makeEM(1.43e-14, 255.9,  6.092, 1.0,   1.0,   false)},
     {"2N2222",  makeEM(1e-14,    200.0,  3.0,   1.0,   1.0,   false)},
     {"BC547B",  makeEM(2.39e-14, 294.3,  7.946, 1.008, 1.004, false)},
-    {"2N5088",  makeEM(5.911e-15,1122.0, 1.271, 1.0,   1.0,   false)},
+    // onsemi 2N5088/89 typical gain and VBE(on), 2N5089 gain scaled by its limits.
+    {"2N5088",  makeEM(1.543e-13,557.8,  1.271, 1.09,  1.09,  false)},
     {"BC109C",  makeEM(7.049e-15,677.0,  2.209, 1.0,   1.0,   false)},
     // Toshiba 2SC2240 SPICE transport parameters (IS, BF, BR, default NF/NR).
     // https://blog.kdenki.com/2020/01/spice.html
     {"2SC2240", makeEM(1.41e-15, 310.0,  0.8893, 1.0,  1.0,   false)},
-    // DAFx-23 Table 1 (Massi, Giampiccolo, Bernardini, Sarti)
-    {"2N5089",  makeEM(5.915e-15,1427.57,1.262, 1.0,   1.0,   false)},
+    {"2N5089",  makeEM(1.543e-13,743.8,  1.262, 1.09,  1.09,  false)},
+    // GE 2N3392: the 2N3904 die with its gain terms (BF, ISE) scaled so hFE at
+    // 2 mA, 4.5 V is 212, the middle of the 150-300 grade.
+    {"2N3392", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(6.734e-15, 581.2, 0.7371, 1.0, 1.0), 74.03, 4.825e-15, 1.259),
+               66.78e-3)},
+    // TI TIS97 (Minimoog filter ladder): the 2N3904 die, gain terms scaled to
+    // hFE 418 at 1 mA, 5 V, the middle of its 250-700 grade.
+    {"TIS97", withForwardRolloff(withLowCurrentCorrections(
+                  makeEM(6.734e-15, 1237.3, 0.7371, 1.0, 1.0), 74.03, 2.266e-15, 1.259),
+              66.78e-3)},
+    // RCA CA3046 array transistor: hFE 100 and VBE 0.715 V at 1 mA, 3 V (typical).
+    {"CA3046",  makeEM(9.7e-16,  100.0,  1.0,   1.0,   1.0,   false)},
 
     // Silicon PNP (LTspice standard.bjt)
-    {"2N3906",  makeEM(1e-14,    200.0,  4.0,   1.0,   1.0,   true)},
+    // onsemi 2N3906 Fig. 13 typical forward gain, normalized, so about 200 at
+    // 10 mA within its 100–300 limit; Early voltage from the MiSTer card.
+    {"2N3906", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(1.41e-15, 350.0, 4.977, 1.0, 1.0, true), 18.7, 2.513e-15, 1.318),
+               0.04462)},
     {"2N2907",  makeEM(1e-14,    250.0,  3.0,   1.0,   1.0,   true)},
-    // Fairchild 2N4403, LTspice standard.bjt: static Gummel-Poon transport.
-    // Package resistances and junction charge are outside this DC card.
+    // GE 2N4058: the 2N3906 die, gain terms scaled to hFE 173 at 100 uA, 5 V, the middle of its
+    // 100-300 grade.
+    {"2N4058", withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(1.41e-15, 360.7, 4.977, 1.0, 1.0, true), 18.7, 2.438e-15, 1.318),
+               0.04462)},
+    // onsemi 2N4403 Figs. 14-16 typical gain and VBE(on); Early voltage from LTspice.
     {"2N4403", withForwardRolloff(withLowCurrentCorrections(
-                    makeEM(650.6e-18, 216.2, 3.578, 1.0, 1.0, true),
-                    115.7, 58.72e-15, 1.829), 1.079)},
+                    makeEM(999.3e-15, 193.7, 3.578, 1.15, 1.15, true),
+                    115.7, 9.486e-12, 1.887), 0.4952)},
+    // 2N4402: the 2N4403 die in its 50-150 grade (2N4403: 100-300): gain terms halved.
+    {"2N4402", withForwardRolloff(withLowCurrentCorrections(
+                    makeEM(999.3e-15, 96.85, 3.578, 1.15, 1.15, true),
+                    115.7, 18.97e-12, 1.887), 0.4952)},
     {"BC557B",  makeEM(3.83e-14, 344.4,  14.84, 1.008, 1.005, true)},
     {"2N5087",  makeEM(6.734e-15,254.1,  2.683, 1.0,   1.0,   true)},
 
@@ -395,20 +438,17 @@ inline const BjtEntry kBjtTable[] = {
     {"MPSA70",  makeEM(28.0e-15,  284.436, 4.800,  1.0,   1.005, true)},
     {"MPSA20",  makeEM(45.0e-15,  516.544, 7.745,  1.010, 1.015, false)},
 
-    // Germanium PNP - DAFx-2017 vintage-extracted (Holmes/Holters/van Walstijn)
-    // Source: "Improving Elementary Wave Digital Models of the Fuzz Face / OC44 family", DAFx-2017
+    // Germanium PNP fitted to the measured Gummel plots and output families of
+    // Holmes, Holters, van Walstijn, DAFx-17, Figs. 6 and 7:
     // https://www.dafx17.eca.ed.ac.uk/papers/DAFx17_paper_28.pdf
-    // https://github.com/grwhitehead/germaniumbjts
-    // The extraction's Gummel-Poon and charge terms are not part of the
-    // runtime model; only its five transport parameters are kept.
-    {"AC128",   makeEM(20.66e-6,  229.6,  14.66, 1.133, 1.140, true)},
-    {"OC44",    makeEM(1.423e-6,  307.0,  20.27, 1.022, 1.025, true)},
+    // With the constant junction capacitances in DAFx-17 Table 1.
+    {"AC128", withJunctionCaps(withLowCurrentCorrections(
+                  makeEM(22.61e-6, 1000.0, 3.76, 1.04, 1.07, true), 38.46, 0.7111e-6, 1.203, 30.02),
+              0.0, 100e-12)},
+    {"OC44", withJunctionCaps(withLowCurrentCorrections(
+                 makeEM(2.167e-6, 1000.0, 7.98, 1.05, 1.109, true), 13.17, 31.88e-9, 1.191, 8.362),
+             410e-12, 10e-12)},
     {"NKT275",  makeEM(1.5e-6,    85.0,   8.0,   1.05,  1.05,  true)},
-    // Same static cards with the constant AC terms in DAFx-17 Table 1.
-    {"AC128-DAFx-Cap", withJunctionCaps(makeEM(20.66e-6, 229.6, 14.66, 1.133, 1.140, true),
-                                       0.0, 100e-12)},
-    {"OC44-DAFx-Cap", withJunctionCaps(makeEM(1.423e-6, 307.0, 20.27, 1.022, 1.025, true),
-                                      410e-12, 10e-12)},
 
     // Gert Willmann's 25 °C 2N270 fit, reproduced in Greg Whitehead's FZ-1 study:
     // https://github.com/grwhitehead/us3213181/blob/661e935/ngspice/fuzztone.mod
@@ -417,18 +457,11 @@ inline const BjtEntry kBjtTable[] = {
     {"2N270", withLowCurrentCorrections(makeEM(24.3e-6, 172.0, 17.2, 1.055, 1.055, true),
                                          25.0, 2.57e-6, 1.99, 25.0)},
 
-    {"2N3904-MiSTer", kMiSTer2N3904},
-    {"2N3906-MiSTer", kMiSTer2N3906},
-    {"2N3904-MiSTer-IKF", withForwardRolloff(kMiSTer2N3904, 66.78e-3)},
-    {"2N3906-MiSTer-IKF", withForwardRolloff(kMiSTer2N3906, 80e-3)},
-    // onsemi typical forward gain: 2N3904 Fig. 1 and 2N3906 Fig. 13.
-    // The PNP figure is normalized. Use about 200 at 10 mA within its 100–300 limit.
-    {"2N3904-onsemi", withForwardRolloff(withLowCurrentCorrections(
-                        makeEM(6.734e-15, 218.45, 0.7371, 1.0, 1.0),
-                        74.03, 0.0, 1.5), 0.2368)},
-    {"2N3906-onsemi", withForwardRolloff(withLowCurrentCorrections(
-                        makeEM(1.41e-15, 350.0, 4.977, 1.0, 1.0, true),
-                        18.7, 2.513e-15, 1.318), 0.04462)},
+    // Generated by tools/import_spice_parts.py from LTspice standard.bjt (Bordodynov set, 2023).
+    {"2N3391A", withForwardRolloff(withLowCurrentCorrections(makeEM(1.203e-14, 427.8, 4.379, 1.0, 1.0), 37.37, 2.953e-12, 1.971), 0.1072)},
+    {"2N3053", withForwardRolloff(withLowCurrentCorrections(makeEM(7.11e-14, 260.0, 4.0, 1.0, 1.0), 113.0, 2.73e-11, 2.0, 20.0), 0.42)},
+    {"BC182B", withForwardRolloff(withLowCurrentCorrections(makeEM(1.8e-14, 400.0, 35.5, 0.9955, 1.005), 80.0, 5e-14, 1.46, 12.5), 0.14)},
+    {"BC212A", withForwardRolloff(withLowCurrentCorrections(makeEM(1.149e-14, 330.0, 13.0, 0.9872, 0.996, true), 84.56, 5e-14, 1.4, 8.15), 0.1)},
 };
 
 inline constexpr int kNumBjts =
@@ -442,6 +475,86 @@ inline const BjtEntry* findBjtByName(std::string_view name) noexcept {
     }
     return nullptr;
 }
+
+/// A three-terminal BJT with Ebers-Moll model (Ebers-Moll + Early effect).
+/// Three terminals: collector (c), base (b), emitter (e).
+struct Bjt {
+    std::string c, b, e;    // collector, base, emitter
+    BjtModel model;
+    std::string name;
+};
+
+struct BjtDevice {
+    static constexpr std::string_view type = "bjt", cardKey = "model", defaultCard = "2N3904";
+    static constexpr std::array<std::string_view, 3> pins{"collector", "base", "emitter"};
+    static constexpr bool polarityChoice = false;
+    using Model = BjtModel;
+    using Element = Bjt;
+    // The emitter-to-ground port is a third voltage variable; its current is
+    // the return of the other two, so node reconstruction skips it.
+    static std::array<PortPins, 3> rootPorts(const Bjt& e) { return {{{e.c, e.e}, {e.b, e.e}, {e.e, "0"}}}; }
+    static constexpr std::array swing{Swing::Plate, Swing::Grid};
+    static constexpr std::string_view prefix = "Q";
+    static FlowPins flow(const Bjt& e, const auto& isRail) { return commonFlow(e.b, {e.c}, e.e, isRail); }
+    static std::array<std::string_view, 3> nodes(const Bjt& e) { return {e.c, e.b, e.e}; }
+    static constexpr std::array active{0, 1};
+    static constexpr bool scalarClosedForm = false;
+    static constexpr int nodePorts = 2;
+    using Values = BjtModel;
+    static constexpr Param<Values> params[] = {
+        {"is", "Is", "A", 0.0, true, &Values::Is},
+        {"bf", "Bf", "", 0.0, true, &Values::Bf},
+        {"br", "Br", "", 0.0, true, &Values::Br},
+        {"nf", "Nf", "", 0.0, true, &Values::Nf},
+        {"nr", "Nr", "", 0.0, true, &Values::Nr},
+        {"ise", "Ise", "A", 0.0, false, &Values::Ise, true},
+    };
+
+    // `Q<name> collector base emitter <model>`, `.model <name> NPN(...)`; the
+    // junction capacitances stay the linear elements `addBjt` made.
+    struct Spice {
+        static constexpr char letter = 'Q';
+        static constexpr std::array<std::string_view, 2> modelTypes{"npn", "pnp"};
+        using Card = BjtModel;
+        static constexpr Param<Card> params[] = {
+            {"is", "IS", "A", 0.0, true, &Card::Is},
+            {"bf", "BF", "", 0.0, true, &Card::Bf},
+            {"br", "BR", "", 0.0, true, &Card::Br},
+            {"nf", "NF", "", 0.0, true, &Card::Nf},
+            {"nr", "NR", "", 0.0, true, &Card::Nr},
+            {"vaf", "VAF", "V", 0.0, false, &Card::Vaf},
+            {"var", "VAR", "V", 0.0, false, &Card::Var},
+            {"ise", "ISE", "A", 0.0, false, &Card::Ise},
+            {"ne", "NE", "", 1.5, false, &Card::Ne},
+            {"ikf", "IKF", "A", 0.0, false, &Card::Ikf},
+        };
+        static constexpr std::array<std::string_view, 0> instanceParams{};
+        static Model model(const Card& c, bool pnp) { return BjtDevice::model(c, pnp); }
+        // NE means nothing without ISE.
+        static Card card(Card m) {
+            if (m.Ise == 0.0)
+                m.Ne = 1.5;
+            return m;
+        }
+    };
+
+    static inline const auto& cards = kBjtTable;
+    static std::optional<Model> card(std::string_view name) {
+        const BjtEntry* e = findBjtByName(name);
+        return e ? std::optional<Model>(e->model) : std::nullopt;
+    }
+    static Values values(const Model& m) { return m; }
+    static Model model(Values v, bool pnp) {
+        v.pnp = pnp;
+        v.prepare();
+        return v;
+    }
+    static bool pType(const Model& m) noexcept { return m.pnp; }
+    template <class Circuit, class Pins>
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addBjt(pin[0], pin[1], pin[2], m, name);
+    }
+};
 
 } // namespace wdf
 #endif // WDF_BJT_H

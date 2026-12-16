@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-ds-1a-distortion.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Distortion",
   "components": [
@@ -21,7 +30,8 @@
     {
       "id": "D001",
       "properties": {
-        "model": "1N4007"
+        "model": "1N4007",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -46,7 +56,9 @@
     },
     {
       "id": "C023",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -112,7 +124,9 @@
     },
     {
       "id": "C015",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -195,7 +209,8 @@
     {
       "id": "Q001",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -317,7 +332,8 @@
     {
       "id": "Q002",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -441,7 +457,8 @@
     {
       "id": "D008",
       "properties": {
-        "model": "1N4148"
+        "model": "1S1588",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -554,7 +571,8 @@
       "id": "VR1",
       "properties": {
         "label": "Distortion",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Dec 1994 notes p4 DS-1A: 100KB linear; lug1 output, lug3 to R13 leg, CW = more gain; ok"
       },
       "type": "pot",
       "values": {
@@ -639,7 +657,8 @@
     {
       "id": "D004",
       "properties": {
-        "model": "1N4148"
+        "model": "1S1588",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -653,7 +672,8 @@
     {
       "id": "D005",
       "properties": {
-        "model": "1N4148"
+        "model": "1S1588",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -752,7 +772,8 @@
       "id": "VR3",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Dec 1994 notes p4: 20KB linear tone; lug3 = C11/R15 high-pass side, CW = brighter; ok"
       },
       "type": "pot",
       "values": {
@@ -770,7 +791,8 @@
       "id": "VR2",
       "properties": {
         "label": "Level",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Roland Dec 1994 notes p4: 100KB linear level as printed; lug3 = tone wiper, CW = louder; ok"
       },
       "type": "pot",
       "values": {
@@ -843,7 +865,8 @@
     {
       "id": "Q003",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -896,7 +919,9 @@
     },
     {
       "id": "C014",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -949,7 +974,7 @@
       }
     }
   ],
-  "description": "Engaged signal path from Roland DS-1A December 1994 second-edition PSA service notes. Representative 1N4148 diodes stand in for 1S1588 or 1S2473 signal diodes; the input protection diode is represented by 1N4007. Bypass FETs remain in effect-on state. The op-amps use 1.5 V nominal headroom from both ends of the 9 V supply.",
+  "description": "Engaged signal path from Roland DS-1A December 1994 second-edition PSA service notes. The 1S1588 or 1S2473 signal diodes use the 1S1588 card; the input protection diode is represented by 1N4007. Bypass FETs remain in effect-on state. The op-amps use 1.5 V nominal headroom from both ends of the 9 V supply.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -963,6 +988,11 @@
     ]
   },
   "name": "Boss DS-1A Distortion",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

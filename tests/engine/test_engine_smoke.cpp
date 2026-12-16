@@ -1,9 +1,11 @@
 #include <catch2.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <string>
 
 #include "wdf/Engine.h"
+#include "wdf/compile/DcStarts.h"
 #include "spice/SpiceNet.h"
 
 // Phase 1 increment 1: prove the provided engine machinery (SpiceNet parser +
@@ -106,6 +108,49 @@ TEST_CASE("Capacitor startup voltage preserves polarity and repeats on reset",
     CHECK(dc.step(sources).at(out) == Approx(1.0));
 }
 
+TEST_CASE("Rejected-state recovery leaves the stored DC starts alone", "[engine][dc-recovery]") {
+    class Probe : public wdf::Engine {
+    public:
+        using Engine::Engine;
+        void stall() { consecutiveStateRejects_ = 8; recovery_.valid = false; }
+    };
+    const auto folder = std::filesystem::temp_directory_path() / "livewdf-dc-recovery-test";
+    wdf::engine::keepDcStartsIn(folder.string());
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.25);
+    c.addOpAmp("out", "out", "in", "0", "0", wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072), "U1");
+    c.addRes("out", "0", 1000.);
+    Probe engine(c, 48000.);
+    std::filesystem::remove_all(folder);
+    engine.stall();
+    engine.step({0.1});
+    const bool stored = std::filesystem::exists(folder);
+    wdf::engine::keepDcStartsIn("");
+    std::filesystem::remove_all(folder);
+    CHECK_FALSE(stored);
+}
+
+TEST_CASE("A unit keeps no DC start, so rerolling one never grows the stored starts", "[engine][unit]") {
+    const auto folder = std::filesystem::temp_directory_path() / "livewdf-dc-unit-test";
+    std::filesystem::remove_all(folder);
+    wdf::engine::keepDcStartsIn(folder.string());
+    wdf::Circuit c;
+    c.addSrc("in", "0", 0.25);
+    c.addRes("in", "plus", 2200.);
+    c.addOpAmp("out", "out", "plus", "0", "0", wdf::OpAmpModel::fromType(wdf::OpAmpType::Tl072), "U1");
+    c.addRes("out", "0", 1000.);
+    c.unit = 4711;
+    wdf::Engine unit(c, 48000.);
+    const bool unitStored = std::filesystem::exists(folder);
+    c.unit = 0;
+    wdf::Engine drawn(c, 48000.);
+    const bool drawnStored = std::filesystem::exists(folder);
+    wdf::engine::keepDcStartsIn("");
+    std::filesystem::remove_all(folder);
+    CHECK_FALSE(unitStored);
+    CHECK(drawnStored);
+}
+
 TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes", "[engine][dc-recovery]") {
     class Probe : public wdf::Engine {
     public:
@@ -127,8 +172,8 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
     c.addInd("load", "return", 1e-3);
     c.addRes("return", "0", 330.);
     Probe live(c, 48000.), reference(c, 48000.);
-    live.useLoadedJunctionPreview(true);
-    reference.useLoadedJunctionPreview(true);
+    live.useRoutes(wdf::route::Mode::preview);
+    reference.useRoutes(wdf::route::Mode::preview);
     live.prepareLiveControls();
     reference.prepareLiveControls();
 
@@ -136,13 +181,17 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
         REQUIRE(live.prepared() == expectedPrepared);
         live.stall(false);
         reference.stall(true);
+        // Each engine's recovery solve starts from its own last DC point, so the two agree to solver precision.
+        const auto near = [](const std::vector<double>& expected) {
+            return Catch::Matchers::Approx(expected).epsilon(1e-9).margin(1e-12);
+        };
         for (int n = 0; n < 16; ++n) {
             const std::vector<double> input{0.9 * std::cos(0.13 * n)};
-            REQUIRE(live.step(input) == reference.step(input));
-            REQUIRE(live.capacitorStates() == reference.capacitorStates());
-            REQUIRE(live.inductorStates() == reference.inductorStates());
-            REQUIRE(live.rootCurrents() == reference.rootCurrents());
-            REQUIRE(live.opAmpPole(0) == reference.opAmpPole(0));
+            REQUIRE_THAT(live.step(input), near(reference.step(input)));
+            REQUIRE_THAT(live.capacitorStates(), near(reference.capacitorStates()));
+            REQUIRE_THAT(live.inductorStates(), near(reference.inductorStates()));
+            REQUIRE_THAT(live.rootCurrents(), near(reference.rootCurrents()));
+            REQUIRE(live.opAmpPole(0) == Approx(reference.opAmpPole(0)).epsilon(1e-9).margin(1e-12));
         }
     };
     recover(true);
@@ -154,7 +203,7 @@ TEST_CASE("Rejected-state recovery matches a fresh DC solve across live changes"
         REQUIRE(engine->setLiveControls({{0, 0.15}}, {}));
         wdf::Engine::LiveTransferSetup setup(c);
         REQUIRE(engine->captureLiveTransferSetup(setup));
-        setup.build(0, false);
+        setup.build(0);
         REQUIRE_FALSE(engine->prepared());
         REQUIRE(engine->installLiveTransferSetup(setup));
     }

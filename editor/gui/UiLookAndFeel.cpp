@@ -39,6 +39,10 @@ UiLookAndFeel::UiLookAndFeel() {
     setColour(juce::ScrollBar::backgroundColourId, juce::Colours::transparentBlack);
     setColour(juce::ScrollBar::thumbColourId, glow::getColourBorder());
     setColour(juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
+
+    setColour(juce::TextButton::buttonColourId, glow::getColourElevated());
+    setColour(juce::TextButton::textColourOffId, glow::getColourTextPrimary());
+    setColour(juce::TextButton::textColourOnId, glow::getColourAccent());
 }
 
 // ============================================================================
@@ -50,14 +54,16 @@ juce::Typeface::Ptr UiLookAndFeel::getTypefaceForFont(const juce::Font& font) {
     return Fonts::typeface(Fonts::Family::UI, isBold ? Fonts::Weight::Bold : Fonts::Weight::Medium);
 }
 
-juce::Font UiLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight) {
-    const float h = juce::jlimit(12.0f, buttonFontMaxHeight,
-                                static_cast<float>(buttonHeight) * buttonFontFraction);
-    return Fonts::semiBold(h);
+juce::Font UiLookAndFeel::getTextButtonFont(juce::TextButton& button, int buttonHeight) {
+    // A lone arrow or mark is the button's whole face, so it grows with the button.
+    if (button.getButtonText().length() == 1)
+        return Fonts::semiBold(juce::jlimit(12.0f, 22.0f, static_cast<float>(buttonHeight) * 0.6f));
+    const float most = levelOf(button) == ButtonLevel::section ? Ui::smallFont : Ui::bodyFont;
+    return Fonts::semiBold(juce::jlimit(Ui::smallFont, most, static_cast<float>(buttonHeight) * buttonFontFraction));
 }
 
 juce::Font UiLookAndFeel::getComboBoxFont(juce::ComboBox& box) {
-    const float h = juce::jlimit(12.0f, comboBoxFontMaxHeight,
+    const float h = juce::jlimit(Ui::smallFont, Ui::bodyFont,
                                 static_cast<float>(box.getHeight()) * comboBoxFontFraction);
     return Fonts::medium(h);
 }
@@ -81,10 +87,23 @@ void UiLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button
                                         bool shouldDrawButtonAsHighlighted,
                                         bool shouldDrawButtonAsDown) {
     auto bounds = button.getLocalBounds().toFloat();
-    const float cornerSize = 4.5f;
+    const auto level = levelOf(button);
+    const float cornerSize = Ui::corner;
 
     const bool isToggled = button.getToggleState();
     const bool isEnabled = button.isEnabled();
+
+    if (level == ButtonLevel::section) {
+        if (isEnabled && (shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown)) {
+            g.setColour(glow::getColourElevated());
+            g.fillRoundedRectangle(bounds, cornerSize);
+        }
+        if (isToggled) {
+            g.setColour(glow::getColourAccent());
+            g.fillRect(bounds.removeFromBottom(2.0f).reduced(4.0f, 0.0f));
+        }
+        return;
+    }
 
     juce::Colour base = backgroundColour.isTransparent()
                             ? glow::getColourElevated()
@@ -115,11 +134,15 @@ void UiLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button
         topColour = base.brighter(0.16f);
         bottomColour = base.brighter(0.05f);
         borderColour = glow::getColourBorder().brighter(0.25f);
+    } else if (level == ButtonLevel::device) {
+        // Resting, outlined on the page's own surface
+        topColour = bottomColour = juce::Colours::transparentBlack;
+        borderColour = glow::getColourTextSecondary().withAlpha(0.55f);
     } else {
         // Resting
         topColour = base.brighter(0.05f);
         bottomColour = base.darker(0.08f);
-        borderColour = glow::getColourBorder();
+        borderColour = glow::getColourBorder().brighter(0.3f);
     }
 
     // Subtle dark gradient surface
@@ -129,7 +152,7 @@ void UiLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button
     g.fillRoundedRectangle(bounds, cornerSize);
 
     // Subtle inner bevel highlight on top edge
-    if (!shouldDrawButtonAsDown && !isToggled) {
+    if (!shouldDrawButtonAsDown && !isToggled && level == ButtonLevel::global) {
         g.setColour(juce::Colour(0x18FFFFFF));
         g.drawLine(bounds.getX() + cornerSize, bounds.getY() + 1.0f,
                    bounds.getRight() - cornerSize, bounds.getY() + 1.0f, 1.0f);
@@ -151,6 +174,8 @@ void UiLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
         textColour = glow::getColourTextSecondary().withAlpha(0.5f);
     } else if (button.getToggleState()) {
         textColour = glow::getColourAccent();
+    } else if (levelOf(button) == ButtonLevel::section && !shouldDrawButtonAsHighlighted) {
+        textColour = glow::getColourTextSecondary();
     } else if (shouldDrawButtonAsHighlighted) {
         textColour = juce::Colours::white;
     } else {
@@ -161,8 +186,7 @@ void UiLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
 
     g.setColour(textColour);
     g.setFont(getTextButtonFont(button, button.getHeight()));
-    g.drawFittedText(button.getButtonText(), bounds.reduced(6, 2),
-                     juce::Justification::centred, 1);
+    g.drawFittedText(button.getButtonText(), bounds.reduced(4, 1), juce::Justification::centred, 1, 0.85f);
 }
 
 void UiLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button,
@@ -411,58 +435,34 @@ void UiLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width,
     juce::ignoreUnused(minSliderPos, maxSliderPos, style);
     const bool isHorizontal = (slider.getSliderStyle() == juce::Slider::LinearHorizontal);
     const bool isEnabled = slider.isEnabled();
+    const float thickness = 3.0f;
+    const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
+    const auto track = isHorizontal
+        ? bounds.withY(bounds.getY() + (bounds.getHeight() - thickness) * 0.5f).withHeight(thickness)
+        : bounds.withX(bounds.getX() + (bounds.getWidth() - thickness) * 0.5f).withWidth(thickness);
 
-    if (isHorizontal) {
-        const float trackHeight = 3.0f;
-        const float trackY = static_cast<float>(y) + (static_cast<float>(height) - trackHeight) * 0.5f;
-        const float trackX = static_cast<float>(x);
-        const float trackW = static_cast<float>(width);
+    // Inactive track
+    g.setColour(glow::getColourElevated().darker(0.1f));
+    g.fillRoundedRectangle(track, 1.5f);
 
-        // Inactive track
-        g.setColour(glow::getColourElevated().darker(0.1f));
-        g.fillRoundedRectangle(trackX, trackY, trackW, trackHeight, 1.5f);
-
-        // Active fill
-        if (isEnabled) {
-            g.setColour(glow::getColourAccent());
-            g.fillRoundedRectangle(trackX, trackY, sliderPos - trackX, trackHeight, 1.5f);
-        }
-
-        // Thumb
-        const float thumbRadius = 6.0f;
-        g.setColour(glow::getColourBackground());
-        g.fillEllipse(sliderPos - thumbRadius, trackY + trackHeight * 0.5f - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f);
-
-        g.setColour(isEnabled ? glow::getColourAccent() : glow::getColourTextSecondary());
-        g.drawEllipse(sliderPos - thumbRadius, trackY + trackHeight * 0.5f - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f, 1.5f);
-    } else {
-        const float trackWidth = 3.0f;
-        const float trackX = static_cast<float>(x) + (static_cast<float>(width) - trackWidth) * 0.5f;
-        const float trackY = static_cast<float>(y);
-        const float trackH = static_cast<float>(height);
-
-        // Inactive track
-        g.setColour(glow::getColourElevated().darker(0.1f));
-        g.fillRoundedRectangle(trackX, trackY, trackWidth, trackH, 1.5f);
-
-        // Active fill
-        if (isEnabled) {
-            g.setColour(glow::getColourAccent());
-            g.fillRoundedRectangle(trackX, sliderPos, trackWidth, trackY + trackH - sliderPos, 1.5f);
-        }
-
-        // Thumb
-        const float thumbRadius = 6.0f;
-        g.setColour(glow::getColourBackground());
-        g.fillEllipse(trackX + trackWidth * 0.5f - thumbRadius, sliderPos - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f);
-
-        g.setColour(isEnabled ? glow::getColourAccent() : glow::getColourTextSecondary());
-        g.drawEllipse(trackX + trackWidth * 0.5f - thumbRadius, sliderPos - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f, 1.5f);
+    // Active fill
+    if (isEnabled) {
+        g.setColour(glow::getColourAccent());
+        g.fillRoundedRectangle(isHorizontal
+                                   ? juce::Rectangle<float>(track.getX(), track.getY(), sliderPos - track.getX(), thickness)
+                                   : juce::Rectangle<float>(track.getX(), sliderPos, thickness, track.getBottom() - sliderPos),
+                               1.5f);
     }
+
+    // Thumb
+    const float thumbRadius = 6.0f;
+    const auto thumb = juce::Rectangle<float>(thumbRadius * 2.0f, thumbRadius * 2.0f)
+                           .withCentre(isHorizontal ? juce::Point<float>(sliderPos, track.getCentreY())
+                                                    : juce::Point<float>(track.getCentreX(), sliderPos));
+    g.setColour(glow::getColourBackground());
+    g.fillEllipse(thumb);
+    g.setColour(isEnabled ? glow::getColourAccent() : glow::getColourTextSecondary());
+    g.drawEllipse(thumb, 1.5f);
 }
 
 }  // namespace livewdf::editor

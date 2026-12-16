@@ -4,7 +4,7 @@
 //
 // **Why this file exists.** A diode, a triode, a pentode, a JFET, a MOSFET, a
 // BJT or an op-amp is not one part each: the engine carries a *registry* of real
-// devices -- six diodes, fourteen triodes, twelve pentodes, the N-channel and
+// devices -- six diodes, nine triodes, twelve pentodes, the N-channel and
 // P-channel JFET cards, the NPN and PNP BJT cards, and the op-amp model cards --
 // and a placed part names one of them.
 //
@@ -31,13 +31,7 @@ namespace livewdf::editor {
 /// What kind of choice a property offers.
 enum class ChoiceKind {
     None,        ///< no fixed list: the property is free text
-    DiodeModel,
-    TriodeModel,
-    PentodeModel,
-    JfetModel,
-    BjtModel,
-    MosfetPreset,
-    OpAmpModel,
+    Card,        ///< a defined device's cards, from its definition
     Taper,
     SourceMode,  ///< DC or AC -- a source is one or the other, not both
     Polarity,    ///< N-channel or P-channel for a JFET/MOSFET
@@ -46,7 +40,7 @@ enum class ChoiceKind {
 
 /// The choices for a kind, in the order they should be offered.
 ///
-/// Empty for `ChoiceKind::None`.
+/// Empty for `ChoiceKind::None` and `ChoiceKind::Card`, whose list depends on the type.
 std::vector<std::string> modelChoices(ChoiceKind kind);
 
 /// The kind of choice `key` is, for a part of `type`.
@@ -62,16 +56,13 @@ std::vector<std::string> propertyChoices(const std::string& type, const std::str
 
 /// The text the inspector shows for a stored choice value.
 ///
-/// Most choices are stored exactly as they are shown. Grid conduction is the
-/// exception: the file format stores `"true"`/`"false"`, while the picker says
-/// `"On"`/`"Off"`. Keeping the translation here means the inspector never has
-/// to know which property is special.
+/// Most choices are stored exactly as they are shown. A zener model is the
+/// exception: the file stores `1N746`, the picker says `1N746 (3.3 V)`.
 std::string choiceDisplayText(const std::string& key, const std::string& stored);
 
 /// The canonical value to store for the text chosen in an inspector picker.
 ///
-/// The inverse of `choiceDisplayText`; identity for every key except grid
-/// conduction.
+/// The inverse of `choiceDisplayText`.
 std::string choiceStorageText(const std::string& key, const std::string& displayed);
 
 /// True when a transformer's `model` picker says the low-level card is the

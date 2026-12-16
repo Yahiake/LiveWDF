@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Slipknot (Jim Root)" gate_file="pedals_fx/Boss NS-2 Noise Suppressor.livewdf" amp_file="amps/Orange Rockerverb 50w.livewdf" cabinet_ir_factory="air-orange-ppc412-sm57">
+  <PARAM id="power_amp_profile" value="1"/>
+  <PARAM id="chain_input" value="0"/>
+  <PARAM id="cab_enabled" value="1"/>
+  <KNOB slot="gate" name="Threshold" value="4"/>
+  <KNOB slot="gate" name="Decay" value="3"/>
+  <KNOB slot="amp" name="GAIN" value="7.65"/>
+  <KNOB slot="amp" name="TREBLE" value="6"/>
+  <KNOB slot="amp" name="BASS" value="7.01"/>
+  <KNOB slot="amp" name="MIDDLE" value="5"/>
+  <KNOB slot="amp" name="VOLUME" value="5.81"/>
+  <SWITCH slot="amp" name="Channel" value="1"/>
+</Parameters>

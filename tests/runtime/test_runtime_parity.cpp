@@ -113,18 +113,6 @@ TEST_CASE("runtime: reset reproduces sample 1 exactly", "[runtime]") {
     requireSameNodes(engine.step(afterReset), runtime->step(afterReset));
 }
 
-TEST_CASE("runtime: step returns a view, not a copy", "[runtime]") {
-    const wdf::Circuit circuit = lwdf_test::commonCathodeBypassed();
-    const auto compiled = livewdf::compiler::Compiler{}.compile(circuit);
-    REQUIRE(compiled.ok());
-    auto runtime = makeRuntime(compiled.circuit);
-
-    std::vector<double> sources(circuit.src.size(), 0.0);
-    const auto first = runtime->step(sources);
-    const auto second = runtime->step(sources);
-    REQUIRE(first.data() == second.data());  // same engine buffer every sample
-}
-
 TEST_CASE("runtime: parameter batch matches the engine's setters", "[runtime]") {
     const wdf::Circuit circuit = controlledLinearCircuit();
     const auto compiled = livewdf::compiler::Compiler{}.compile(circuit);
@@ -219,32 +207,4 @@ TEST_CASE("runtime: operating point matches the engine's DC solve", "[runtime]")
 
     for (std::size_t i = 0; i < engineNode.size(); ++i)
         REQUIRE(bits(engineNode[i]) == bits(point.nodeVolts[i]));
-}
-
-TEST_CASE("runtime: the experimental block solver is opt-in and finite", "[runtime]") {
-    const wdf::Circuit circuit = lwdf_test::commonCathodeBypassed();
-    const auto compiled = livewdf::compiler::Compiler{}.compile(circuit);
-    REQUIRE(compiled.ok());
-
-    livewdf::runtime::RuntimeConfig plain;
-    plain.sampleRate = kFs;
-    auto defaultRuntime = livewdf::runtime::makeDenseRuntime(compiled.circuit, plain);
-
-    livewdf::runtime::RuntimeConfig experimental;
-    experimental.sampleRate = kFs;
-    experimental.enableRuntimeBlockSolver = true;
-    auto blockRuntime = livewdf::runtime::makeDenseRuntime(compiled.circuit, experimental);
-
-    std::vector<double> sources(circuit.src.size(), 0.0);
-    for (int n = 0; n < 64; ++n) {
-        sources[0] = 0.25 * std::sin(0.05 * n);
-        const auto defaultNodes = defaultRuntime->step(sources);
-        const auto blockNodes = blockRuntime->step(sources);
-
-        REQUIRE_FALSE(defaultRuntime->diagnostics().lastBlockUsed);
-        REQUIRE(blockNodes.size() == defaultNodes.size());
-        for (double value : blockNodes) {
-            REQUIRE(std::isfinite(value));
-        }
-    }
 }

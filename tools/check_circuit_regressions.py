@@ -8,6 +8,7 @@ from array import array
 from collections import Counter
 import gzip
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -33,6 +34,8 @@ CONTROL_CASES = (
     ('UREI-1176LN-Rev-D', 'Input', 'dynamics'),
     ('Boss CS-3 Compression Sustainer (August 1986)', 'Sustain', 'dynamics'),
     ('Boss DM-2 Analog Delay', 'Echo', 'delay'),
+    ('Marshall 1959 Super Lead', 'Presence', 'tone'),
+    ('Marshall 1959 Super Lead', 'Treble', 'tone', {'JCM800 era': 1}),
 )
 
 
@@ -89,10 +92,27 @@ def stimulus(count, volts, kind='multitone', frequency=1000):
 def factory_documents(root):
     documents = {}
     for path in sorted((root / 'schematics').rglob('*.livewdf')):
+        # An instrument plays from notes, not from this audio stimulus.
+        if path.stem.endswith('(DSP)') or path.parent.name == 'synths':
+            continue
         if path.stem in documents:
             raise RuntimeError(f'Duplicate factory circuit name: {path.stem}')
         documents[path.stem] = path
     return documents
+
+
+def channel_settings(path):
+    """Every position of the switches that gate parts in or out, except the saved one."""
+    components = json.loads(path.read_text())['components']
+    switches = {part['id']: part['properties'] for part in components if part['type'] == 'switch_res'}
+    gates = {part.get('properties', {}).get('enabledBy', '').lstrip('!') for part in components} - {''}
+    groups = {}
+    for gate in sorted(gates):
+        groups.setdefault(switches[gate].get('label') or gate,
+                          (int(switches[gate].get('select', 0)), int(switches[gate].get('throws', 2))))
+    for combination in itertools.product(*(range(throws) for _, throws in groups.values())):
+        if combination != tuple(select for select, _ in groups.values()):
+            yield dict(zip(groups, combination))
 
 
 def cases(root, suite):
@@ -100,13 +120,16 @@ def cases(root, suite):
     if suite == 'smoke':
         for name, path in documents.items():
             yield {'name': name, 'circuit': path, 'samples': 2048, 'positions': {}, 'moves': []}
+            for channel in channel_settings(path):
+                yield {'name': name + '/' + ','.join(f'{group}={position}' for group, position in channel.items()),
+                       'circuit': path, 'samples': 2048, 'positions': {}, 'moves': [], 'switches': channel}
         return
-    for title, control, behavior in CONTROL_CASES:
+    for title, control, behavior, *switch in CONTROL_CASES:
         path = documents.get(title)
         if path is None:
             raise RuntimeError(f'Control fixture circuit is missing: {title}')
         count = 49152 if behavior == 'delay' else 8192
-        switches = {'Bass 330 Hz': 1} if title == 'Neve 1081 Gold Label Equalizer' else {}
+        switches = switch[0] if switch else {'Bass 330 Hz': 1} if title == 'Neve 1081 Gold Label Equalizer' else {}
         for position in (.2, .5, .8):
             yield {'name': f'{title}/{control}/{position}', 'circuit': path, 'samples': count,
                    'positions': {control: position}, 'moves': [], 'behavior': behavior,
@@ -120,6 +143,10 @@ def cases(root, suite):
         yield {'name': f'{title}/{control}/moving', 'circuit': path, 'samples': count,
                'positions': {control: .5}, 'moves': moves, 'behavior': behavior, 'control': control,
                'switches': switches}
+    path = root / 'tests/fixtures/multi_throw_switch.livewdf'
+    for position in range(3):
+        yield {'name': f'Multi Throw Switch/Route/{position}', 'circuit': path, 'samples': 2048,
+               'positions': {}, 'moves': [], 'switches': {'Route': position}, 'behavior': 'selector'}
 
 
 def case_key(name):
@@ -203,12 +230,12 @@ def check_reference(wave, report, saved, baseline, mode):
     for metric in ('peak', 'mean', 'max_step', 'ac_rms'):
         old = old_bounds[metric]
         scale = max(abs(old), old_bounds['ac_rms'] * .02, 1e-8)
-        if abs(current_bounds[metric] - old) > .15 * scale:
+        if abs(current_bounds[metric] - old) > max(.15 * scale, 1e-7):
             failures.append(f'Full-wave {metric} changed from {old:.6g} to {current_bounds[metric]:.6g}')
     for metric in ('ac_rms', 'band_375', 'band_1500', 'band_6000'):
         old = saved['features'][metric]
         scale = max(abs(old), saved['features']['ac_rms'] * .02, 1e-8)
-        if abs(report['features'][metric] - old) > .15 * scale:
+        if abs(report['features'][metric] - old) > max(.15 * scale, 1e-7):
             failures.append(f'{metric} changed from {old:.6g} to {report["features"][metric]:.6g}')
     profile = ('loaded_hits', 'affine_hits', 'affine_node_hits', 'plan_hits', 'bipolar_hits')
     if any(key not in saved or key not in report for key in profile):

@@ -1,0 +1,66 @@
+name: Debian source package
+
+on:
+  pull_request:
+    paths:
+      - debian/**
+      - packaging/**
+      - .github/workflows/debian-source.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-package:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install checkout dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates git
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential debhelper-compat cmake g++ pkg-config dpkg-dev lintian util-linux \
+            libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libxi-dev
+      - name: Build source package
+        run: |
+          version=$(sed -n 's/^set(LIVEWDF_VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+          packaging/debian/generate-changelog.sh "$version" noble
+          dpkg-buildpackage -S -us -uc
+          dsc=$(realpath ../livewdf_*.dsc)
+          tar=$(realpath ../livewdf_*.tar.*)
+          tar -tf "$tar" | grep -E '/modules/JUCE/CMakeLists.txt$'
+          rm -rf ../source-build
+          dpkg-source -x "$dsc" ../source-build
+          sudo unshare -n -- sudo -u "$USER" sh -c 'cd ../source-build && dpkg-buildpackage -us -uc -b'
+      - name: Compare nightly package contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+          mkdir nightly
+          gh release download "$tag" --pattern 'LiveWDF-*-linux-x86_64.deb' --dir nightly
+          dpkg-deb --contents nightly/*.deb | awk '{print $6}' | sort > nightly.files
+          dpkg-deb --contents ../livewdf_*.deb | awk '{print $6}' | sort > source.files
+          test ! -s <(comm -23 <(grep -v '/usr/share/doc/livewdf/changelog.gz$' nightly.files) <(grep -v '/usr/share/doc/livewdf/changelog.gz$' source.files))
+      - name: Lint package
+        run: lintian --no-tag-display-limit ../livewdf_*.changes ../livewdf_*.deb
+      - name: Collect artifacts
+        run: cp ../livewdf_*.dsc ../livewdf_*.tar.* ../livewdf_*.changes ../livewdf_*.deb .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: livewdf-debian-source
+          path: |
+            livewdf_*.dsc
+            livewdf_*.tar.*
+            livewdf_*.changes
+            livewdf_*.deb
+          if-no-files-found: error

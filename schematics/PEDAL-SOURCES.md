@@ -47,11 +47,20 @@ The included presets document which revisions and circuit approximations they us
 - Recommended later 18 V version complete, inspectable schematic + parts/netlist: https://bench.swellamps.com/boost-3t-1970/. It identifies its stock configuration as later version, has an interactive schematic, component-by-component connections and SPICE netlist download. The active tone circuit is Baxandall feedback around Q3, not a passive tone filter; Q1/Q2 form a feedback pair with emitter drive pot. Three silicon BC109C, 18 V, drive, bass, treble; stock has no separate output volume. Preserve transistor nonlinearities and both feedback loops.
 - Alternative documented early-version drawing (schematic and vero layout): https://turretboard.knucklehead.dk/wp-content/uploads/2012/05/powerboostearlyMonkeyxx.pdf. Early and later sourcing descriptions differ on capacitor values and output resistor, so do not combine values across sources without checking diagram. A reconstructed early parts list: https://akashic.cryptideffects.com/circuit/revolutiondeux-2012-02-colorsound-power-boost-overdriver-power-boost-early. Archive marks values read by eye; treat this as an aid, not verified ground truth. Historical discussion https://community.element14.com/members-area/personalblogs/b/blog/posts/colorsound-power-boost-18v-effects-pedal. The 9 V Overdriver is a distinct configuration, not the selected 18 V Power Boost.
 
+### Dallas Rangemaster Treble Booster
+- Factory circuit: [Rangemaster](pedals_fx/Dallas%20Rangemaster%20Treble%20Booster.livewdf). Values from the ElectroSmash drawing of the original: OC44, 5 nF in, 470 kΩ / 68 kΩ base divider, 3.9 kΩ with 47 µF in the emitter, 10 kΩ audio Volume as collector load, 10 nF out, positive ground on 9 V. https://electrosmash.mas-effects.com/dallas-rangemaster
+- The OC44 uses the library card fitted to the measured germanium PNP curves in DAFx-17 (Holmes, Holters, van Walstijn). Early units sometimes had a 20 kΩ Volume pot; the 10 kΩ is used.
+- Ritchie Blackmore's documented booster is a Hornby-Skewes treble booster (Vintage Guitar interview, https://www.vintageguitar.com/32424), but no schematic of it was found, only clone redraws, so the Rangemaster stands in.
+
 ### DOD Overdrive Preamp 250
 - Factory circuit: [Gray version](pedals_fx/DOD%20250%20Overdrive%20Preamp%20Gray.livewdf).
 - Recommended full '77 Gray replica schematic: https://generalguitargadgets.com/pdf/ggg_dist_g250_sc.pdf. Project identifies it as '77 Gray https://generalguitargadgets.com/effects-projects/distortion/dod-overdrive-250/. Copyright notice forbids rehosting; link rather than bundle. Standard variant also linked on project page, do not mix BOM values between variants.
 - Alternative original-style model 250 reproduction https://www.guitars-of-love.com/images/ADIP_audio_production_projects/DOD_OD-250/DOD_OD-250_schematic.pdf; 2009 third-party redrawing with 4558, explicitly notes copyright restrictions. Not necessarily same '77 gray revision.
 - Single op-amp noninverting drive; output coupling, symmetric silicon diode shunt clipping, and output volume; not feedback diode soft clipping. Include frequency shaping and finite supply/headroom, 9 V bias. Check values against chosen schematic's own labels, not the standard variant's BOM.
+
+### Ibanez TS808
+- The factory preset covers the two-op-amp clipping and tone core. Both halves share 9 V and ground. The hardware also has input and output buffers and electronic bypass. [Steve Cerutti's TS-808 redraw](https://www.synthxl.com/wp-content/uploads/2021/06/Ibanez_ts-808_ORIGINAL.pdf)
+- Both JRC4558 stages use modeled 2–7 V output bounds. This estimates 2 V of headroom on either side of the 9 V supply by extrapolating the typical 2 kΩ, 25 °C swing curve below its plotted ±6 V supply. [NJM4558 datasheet, p. 4](https://www.mouser.com/datasheet/2/294/NJM4558_E-1917509.pdf)
 
 ### Boss SD-1
 - Recommended manufacturer service notes, first edition Mar 3 1981, second printing Jan 1984, complete circuit: https://www.synfo.nl/servicemanuals/Boss/BOSS_SD-1_SERVICE_NOTES.pdf. Service schematics PDF alternate: https://civade.com/AudioPro/Boss/Boss_SD-1_Super_Overdrive_Schematic.pdf.
@@ -89,6 +98,10 @@ The reference is Martin Chittum’s corrected April 2009 tracing of original uni
 ## Distortion
 
 Use exact listed revisions. These are sources for component-level transcription, not completed verified netlists. Schematic artwork must be inspected directly; automatic PDF descriptions can miss wiring and falsely infer values.
+
+### MXR Distortion+
+- Factory circuit: [Distortion+](pedals_fx/MXR%20Distortion+.livewdf). Values from the ElectroSmash drawing of the original board: LM741 non-inverting, 1 MΩ Distortion rheostat with 4.7 kΩ and 47 nF, 1 MΩ feedback, 10 kΩ into antiparallel germanium diodes with 1 nF, 10 kΩ Output, two 1 MΩ bias resistors with 1 µF. https://electrosmash.mas-effects.com/mxr-distortion-plus-analysis
+- The original 1N270 diodes use the 1N34A card, the nearest germanium part in the library; a 1N270 card would be the alternative. The Distortion pot is reverse-log at 1 MΩ; Tonepad gives 500 kΩ reverse-log for early units.
 
 ### Boss MT-2 Metal Zone
 - Revision: Boss/Roland service notes **April 1991, First Edition**, PCB 22930117RT (main 1/2, controls 2/2), 9 V PSA.
@@ -310,3 +323,12 @@ Source quality and exact product revision matter. Full schematic does not mean v
 - Manufacturer confirms separate guitar tracking and processing channel, link for two channels: https://www.isptechnologies.com/guitar/decimator_ii_g_string. Preserve separate detector input and controlled return, adjustable threshold, dynamics and link; do not assume conventional same-signal gate.
 - Closest full downloadable project: Noise Terminator 1.1, November 8 2021, page 5 https://pcbguitarmania.com/wp-content/uploads/2021/05/Noise-Terminator-1.1v-Building-Docs.pdf. Builder explicitly says inspired by Decimator II, not an authenticated factory trace. Cover says THAT 4301 but BOM states THAT 2181, so inspect schematic and resolve discrepancy before implementation. Schematic shows four jacks and VCA, but 3PDT project bypass and lack of confirmed link implementation mean not a drop-in claim of original identity. Third-party index AI text invents release and mix controls; actual build document names threshold and switch only.
 - Another community G-String circuit (without II in title) https://stompboxschematics.com/circuits/decimator-g-string-project-by-guitar-electronics-eu/ is an earlier/unspecified generation and its linked PDF returned 404. Don't conflate with II. No authenticated complete factory II G String schematic located; get hardware and trace or explicit manufacturer technical documentation to claim exact model.
+
+## User drawings
+
+These came as LiveWDF drawings with no published source; the files are kept as drawn apart from the input reference and output level, the K-AD1's 1N5240B, drawn backwards across the supply so it pulled the 9 V down to 2 V, and the K-YD1's supply, drawn with the bias divider's Vref name so both op-amps sat on the rail; it is called VCC now. The K-AD1's and K-MD1's Tea pots are turned around so clockwise adds the Azusa's low-mid boost and the Mio's drive.
+
+- [Jordan Boss Tone](pedals_fx/Jordan%20Boss%20Tone.livewdf), one card with a Version selector for the three drawings: two 2N2222A stages and 1N914 diodes. Version 3 has a 2N3906 second stage with its emitter on ground, so it stays off and the first stage alone makes the fuzz. Drawings disagree on the tapers; all three take the usual linear Attack and log Volume.
+- [MSA Pedal Steel Fuzz](pedals_fx/MSA%20Pedal%20Steel%20Fuzz.livewdf): the Boss Tone version 3 circuit with linear pots. Its 47 pF C3 has both pins on one net, so it does nothing; it stays as drawn because nothing says where it was meant to go.
+- [UMI Buzz Tone & Volume Expander](pedals_fx/UMI%20Buzz%20Tone%20%26%20Volume%20Expander.livewdf): two AC128s on −9 V; the Buzz switch grounds the second emitter.
+- [K-AD1 Azusa Driver](pedals_fx/K-AD1%20Azusa%20Driver.livewdf), [K-MD1 Mio Driver](pedals_fx/K-MD1%20Mio%20Driver.livewdf) and [K-YD1 Yui Driver](pedals_fx/K-YD1%20Yui%20Driver.livewdf): NE5532 drives on one filtered 9 V supply with a red power LED and a 4.5 V bias divider.

@@ -1,6 +1,7 @@
 {
   "author": "LiveWDF",
   "category": "Dynamics",
+  "powerAmpProfile": "dbx-902-de-esser.json",
   "components": [
     {
       "id": "IN1",
@@ -149,12 +150,14 @@
       "id": "R7A",
       "properties": {
         "label": "Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "dbx 902 drawing (per description): 20K reverse-log, no maker → RevLog 15%; ganged with R7B"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 20000.0
+        "pos": 0.4188000105176882,
+        "totalR": 20000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -181,12 +184,14 @@
       "id": "R7B",
       "properties": {
         "label": "Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "ganged with R7A, 20K reverse-log, no maker → RevLog 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 20000.0
+        "pos": 0.4188000105176882,
+        "totalR": 20000.0,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -331,7 +336,9 @@
       "id": "S2A",
       "properties": {
         "label": "HF Only",
-        "select": "0"
+        "select": "0",
+        "steps": "Full|HF only",
+        "display": "Band"
       },
       "type": "switch_res",
       "values": {},
@@ -346,7 +353,9 @@
       "id": "S2B",
       "properties": {
         "label": "HF Only",
-        "select": "0"
+        "select": "0",
+        "steps": "Full|HF only",
+        "display": "Band"
       },
       "type": "switch_res",
       "values": {},
@@ -732,7 +741,8 @@
       "id": "R50",
       "properties": {
         "label": "Range",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "dbx 902: Range 20K Linear per model; drawing not local, no code, kept — undecidable"
       },
       "type": "pot",
       "values": {
@@ -780,7 +790,8 @@
     {
       "id": "CR9",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -794,7 +805,8 @@
     {
       "id": "CR10",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1279,6 +1291,9 @@
   },
   "name": "dbx 902 De-Esser",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

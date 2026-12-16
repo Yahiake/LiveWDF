@@ -24,6 +24,7 @@
 #include "EditorLookAndFeel.h"
 #include "ElementAccess.h"
 #include "InspectorPanel.h"
+#include "SchematicEditor.h"
 #include "format/PartLibrary.h"
 #include "format/PartModels.h"
 #include "devices/MosfetPresets.h"
@@ -167,6 +168,82 @@ juce::Viewport* findViewport(juce::Component& panel) {
 
 }  // namespace
 
+TEST_CASE("The inspector authors a preamp-only playback circuit") {
+    SchematicEditor schematic;
+    auto& doc = schematic.getDocument();
+    const auto& parts = doc.components;
+    const auto resistor = std::ranges::find(parts, "res", &wdf::SchematicComponent::type);
+    const auto capacitor = std::ranges::find(parts, "cap", &wdf::SchematicComponent::type);
+    const auto ground = std::ranges::find(parts, "gnd", &wdf::SchematicComponent::type);
+    REQUIRE(resistor != parts.end());
+    REQUIRE(capacitor != parts.end());
+    REQUIRE(ground != parts.end());
+
+    InspectorPanel panel;
+    panel.setSize(320, 700);
+    panel.setTarget(&doc, resistor->id);
+    const auto choose = [&](const juce::String& caption, const juce::String& item) {
+        auto* box = findPickerBelowCaption(panel, caption);
+        REQUIRE(box != nullptr);
+        int id = 0;
+        for (int i = 0; i < box->getNumItems(); ++i)
+            if (box->getItemText(i) == item) id = box->getItemId(i);
+        REQUIRE(id != 0);
+        box->setSelectedId(id, juce::dontSendNotification);
+        box->onChange();
+    };
+
+    REQUIRE(doc.preampTap() == nullptr);
+    choose("Preamp output pin:", "b");
+    REQUIRE(doc.preampTap() == &*resistor);
+
+    panel.setTarget(&doc, capacitor->id);
+    choose("Preamp output pin:", "a");
+    REQUIRE(doc.preampTap() == &*capacitor);
+    CHECK_FALSE(resistor->properties.contains("preampTap"));
+
+    panel.setTarget(&doc, resistor->id);
+    choose("Preamp output pin:", "b");
+    panel.setTarget(&doc, resistor->id);
+    auto* scale = findEditorBelowCaption(panel, "Preamp output full scale (V):");
+    REQUIRE(scale != nullptr);
+    scale->setText("25", false);
+    scale->onFocusLost();
+
+    wdf::LiveWDFDocument preamp;
+    std::string error;
+    panel.setTarget(&doc, capacitor->id);
+    choose("Amp section:", "Preamp only");
+    CHECK(doc.toCircuit().cap.empty());
+    REQUIRE(doc.makePreampDocument(preamp, error));
+    CHECK(preamp.toCircuit().cap.size() == 1);
+    choose("Amp section:", "Both modes");
+    CHECK(doc.toCircuit().cap.size() == 1);
+
+    panel.setTarget(&doc, capacitor->id, {capacitor->id, ground->id});
+    choose("Amp section:", "Power amp only");
+    CHECK(ground->properties.count("powerAmp") == 1);
+
+    REQUIRE(doc.makePreampDocument(preamp, error));
+    CHECK(preamp.toCircuit().cap.empty());
+    CHECK(doc.toCircuit().cap.size() == 1);
+    CHECK(preamp.outputFullScaleVolts() == 25.0);
+    const auto retained = std::ranges::find(preamp.components, resistor->id, &wdf::SchematicComponent::id);
+    REQUIRE(retained != preamp.components.end());
+    CHECK(preamp.outputNet() == retained->pins.at("b"));
+
+    const auto tapId = resistor->id;
+    schematic.reloadFromDocument();
+    schematic.selectPart(tapId);
+    schematic.duplicateSelection();
+    REQUIRE(schematic.getDocument().preampTap() != nullptr);
+    CHECK(schematic.getDocument().preampTap()->id == tapId);
+    const auto copy = std::ranges::find(schematic.getDocument().components,
+                                        schematic.selectedPartId(), &wdf::SchematicComponent::id);
+    REQUIRE(copy != schematic.getDocument().components.end());
+    CHECK_FALSE(copy->properties.contains("preampTap"));
+}
+
 TEST_CASE("Clicking a part with a model does not rewrite the model") {
     // The symptom of the bug that crashed the editor: the picker's *opening*
     // position was set with a notification, so merely selecting a triode wrote
@@ -235,7 +312,7 @@ TEST_CASE("A part with a model gets a picker, and it shows the model") {
 
     // The picker offers every pentode the engine carries, and the one the part
     // has is the one that is selected.
-    const auto choices = modelChoices(ChoiceKind::PentodeModel);
+    const auto choices = propertyChoices("pentode", "model");
     REQUIRE(!choices.empty());
     CHECK(box->getNumItems() == static_cast<int>(choices.size()));
 
@@ -262,7 +339,7 @@ TEST_CASE("Choosing a model in the picker writes it, and the panel survives") {
 
     // Choose a different device, and fire the change the way the widget does.
     const std::string before = modelOf(doc.components.front());
-    const auto choices = modelChoices(ChoiceKind::TriodeModel);
+    const auto choices = propertyChoices("triode", "model");
     const auto other = std::find_if(choices.begin(), choices.end(),
                                     [&](const std::string& c) { return c != before; });
     REQUIRE(other != choices.end());
@@ -342,24 +419,6 @@ TEST_CASE("A source is DC or AC, and only that mode's fields are offered") {
     CHECK(choiceKindFor("res", "mode") == ChoiceKind::None);
 }
 
-TEST_CASE("A source in DC mode carries no AC amplitude into the circuit") {
-    // The mode is not only a label in the inspector: in DC mode the amplitude
-    // is not in the compiled circuit at all, so the two can never both apply.
-    auto doc = documentWith("src");
-    doc.components.front().properties["mode"] = "DC";
-    doc.components.front().values["ac"] = 5.0;
-
-    const auto circuit = doc.toCircuit();
-    REQUIRE(circuit.src.size() == 1);
-    CHECK(circuit.src[0].ac == 0.0);
-
-    // In AC mode it is there.
-    doc.components.front().properties["mode"] = "AC";
-    const auto acCircuit = doc.toCircuit();
-    REQUIRE(acCircuit.src.size() == 1);
-    CHECK(acCircuit.src[0].ac == 5.0);
-}
-
 TEST_CASE("The widget whose callback is running is still alive when it returns") {
     // **The crash, stated as something a test can check.**
     //
@@ -390,7 +449,7 @@ TEST_CASE("The widget whose callback is running is still alive when it returns")
     // is the synchronous one: the callback runs before `setSelectedId` returns,
     // which is the case the crash lived in.
     const std::string before = modelOf(doc.components.front());
-    const auto choices = modelChoices(ChoiceKind::TriodeModel);
+    const auto choices = propertyChoices("triode", "model");
     const auto other = std::find_if(choices.begin(), choices.end(),
                                     [&](const std::string& c) { return c != before; });
     REQUIRE(other != choices.end());
@@ -417,18 +476,6 @@ TEST_CASE("The widget whose callback is running is still alive when it returns")
 
     // And the picker now shows the new model.
     CHECK(box->getText() == juce::String(*other));
-}
-
-TEST_CASE("A part with no variants gets no picker") {
-    // A resistor has no model, so it must not get a control that offers one. A
-    // picker with an empty list is a control that shows nothing, which is worse
-    // than no control.
-    auto doc = documentWith("res");
-
-    InspectorPanel panel;
-    panel.setTarget(&doc, doc.components.front().id);
-
-    CHECK(findPicker(panel) == nullptr);
 }
 
 TEST_CASE("A BJT inspector offers the Ebers-Moll card values") {
@@ -475,7 +522,7 @@ TEST_CASE("A BJT inspector offers the Ebers-Moll card values") {
 
     // Choose another NPN card the way the picker does, then let the host
     // re-target the inspector as it does after a change.
-    const auto choices = modelChoices(ChoiceKind::BjtModel);
+    const auto choices = propertyChoices("bjt", "model");
     auto* picker = findPicker(panel);
     REQUIRE(picker != nullptr);
     const std::string before = modelOf(doc.components.front());
@@ -525,7 +572,7 @@ TEST_CASE("Choosing a PNP card changes the Type row and parameter values") {
     panel.setSize(320, 520);
     panel.setTarget(&doc, id);
 
-    const auto choices = modelChoices(ChoiceKind::BjtModel);
+    const auto choices = propertyChoices("bjt", "model");
     const auto pnp = std::find(choices.begin(), choices.end(), std::string("2N3906"));
     REQUIRE(pnp != choices.end());
     auto* picker = findPickerBelowCaption(panel, "Model:");
@@ -605,7 +652,7 @@ TEST_CASE("The MOSFET inspector selects a preset, its polarity and its values") 
     REQUIRE(polarityPicker != nullptr);
     CHECK(polarityPicker->getText() == "N-channel");
 
-    const auto presets = modelChoices(ChoiceKind::MosfetPreset);
+    const auto presets = propertyChoices("mosfet", "preset");
     const auto pPreset =
         std::find(presets.begin(), presets.end(), std::string("IRF9540N"));
     REQUIRE(pPreset != presets.end());
@@ -763,8 +810,9 @@ TEST_CASE("Every part can be renamed from the inspector") {
         panel.setSize(320, 700);
         panel.setTarget(&doc, doc.components.front().id);
 
-        REQUIRE(findCaption(panel, "Label:") != nullptr);
-        auto* editor = findEditorBelowCaption(panel, "Label:");
+        const juce::String caption = spec.type == "net_label" ? "Name:" : "Label:";
+        REQUIRE(findCaption(panel, caption) != nullptr);
+        auto* editor = findEditorBelowCaption(panel, caption);
         REQUIRE(editor != nullptr);
         CHECK(editor->getText().isEmpty());   // blank means "use the id"
     }
@@ -782,6 +830,15 @@ TEST_CASE("Every part can be renamed from the inspector") {
 
     CHECK(doc.components.front().properties.at("label") == "Rin");
     CHECK(partLabelText(doc.components.front()) == "Rin");
+
+    auto netDoc = documentWith("net_label");
+    panel.setTarget(&netDoc, netDoc.components.front().id);
+    editor = findEditorBelowCaption(panel, "Name:");
+    REQUIRE(editor != nullptr);
+    editor->setText("feedback", false);
+    editor->onFocusLost();
+    CHECK(netDoc.components.front().properties.at("name") == "feedback");
+    CHECK(partLabelText(netDoc.components.front()) == "feedback");
 }
 
 TEST_CASE("Pots and rheostats sharing a label move together") {

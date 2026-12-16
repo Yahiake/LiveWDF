@@ -1,6 +1,15 @@
 {
   "author": "LiveWDF",
   "category": "Modulation",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "ehx-electric-mistress-9v.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "V1",
@@ -34,7 +43,9 @@
     },
     {
       "id": "C001",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -60,7 +71,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -169,7 +182,9 @@
     },
     {
       "id": "C003",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -450,8 +465,10 @@
     {
       "id": "VR1",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: Trim.1 100k with 82k from rail, wiper via 100k to SAD1024 input, BBD bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -491,7 +508,11 @@
         "outputBias": 3.5,
         "outputOhms": 1000,
         "periodMicrosecondsPerVolt": 4.4,
-        "stages": 512
+        "stages": 512,
+        "transferLoss": 0.00093,
+        "kneeWidth": 0.17,
+        "evenOrder": 0.017,
+        "slowClockLossDb": 0
       },
       "visual": {
         "flipped": false,
@@ -595,8 +616,10 @@
     {
       "id": "VR2",
       "properties": {
+        "internal": "true",
         "label": "Color Trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: F.B. TRIM 10k rheostat (lug 1 + wiper), internal trim"
       },
       "type": "pot",
       "values": {
@@ -654,7 +677,8 @@
       "id": "VR3",
       "properties": {
         "label": "Color",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: Feedback (Color) 10k, no letter printed so Linear kept, lug 3 from F.B. trim, wiper to .0022, lug 1 ground, CW = more feedback"
       },
       "type": "pot",
       "values": {
@@ -807,7 +831,8 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 0.25912472
+        "offerLevelMatch": 1,
+        "fullScaleVolts": 0.25721844
       },
       "visual": {
         "flipped": false,
@@ -945,11 +970,14 @@
       "id": "VR4",
       "properties": {
         "label": "Rate",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "Tonepad Rev2 2005: 1M-C rheostat (lug 1 + wiper), real C track (taperMid .15, d8b2060); 0.045/0.08/0.30/1.6/11.7 Hz at 0/.25/.5/.75/1, CW = faster",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.54,
+        "pos": 0.4432687155015908,
+        "taperMid": 0.15,
         "totalR": 1000000.0
       },
       "visual": {
@@ -1005,7 +1033,8 @@
     {
       "id": "LFO_CPAIR",
       "properties": {
-        "label": "33\u00b5 + 33\u00b5"
+        "label": "33µ + 33µ",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1075,7 +1104,9 @@
     },
     {
       "id": "C016",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1103,7 +1134,9 @@
       "id": "SW1A",
       "properties": {
         "label": "Filter Matrix",
-        "select": "0"
+        "select": "0",
+        "steps": "Flanger|Matrix",
+        "display": "Mode"
       },
       "type": "switch_res",
       "values": {},
@@ -1118,7 +1151,9 @@
       "id": "SW1B",
       "properties": {
         "label": "Filter Matrix",
-        "select": "0"
+        "select": "0",
+        "steps": "Flanger|Matrix",
+        "display": "Mode"
       },
       "type": "switch_res",
       "values": {},
@@ -1188,16 +1223,17 @@
       "id": "VR5",
       "properties": {
         "label": "Range",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Tonepad Rev2 2005: Range 100k-B feedback rheostat of the 324, drawing shorts wiper to lug 3 so R = rotation; model shorted wiper to lug 1 (CW = less range); swapped ends (flip + 180), pos .58 -> .42 keeps 42k, CW = more range"
       },
       "type": "pot",
       "values": {
-        "pos": 0.58,
+        "pos": 0.42,
         "totalR": 100000
       },
       "visual": {
-        "flipped": false,
-        "rotation": 0,
+        "flipped": true,
+        "rotation": 180,
         "x": 154,
         "y": 92
       }
@@ -1218,7 +1254,9 @@
     },
     {
       "id": "C017",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1260,6 +1298,11 @@
     ]
   },
   "name": "EHX Electric Mistress 9V",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

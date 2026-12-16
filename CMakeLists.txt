@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 set(LIVEWDF_VERSION 0.1.0 CACHE STRING "Version stamped into the binaries")
-project(LiveWDF VERSION ${LIVEWDF_VERSION} LANGUAGES C CXX)
+# A beta passes a pre-release version (1.0.5-beta.20261207); bundle and installer fields only take its numbers.
+string(REGEX MATCH "^[0-9.]+" LIVEWDF_VERSION_NUMBER "${LIVEWDF_VERSION}")
+project(LiveWDF VERSION ${LIVEWDF_VERSION_NUMBER} LANGUAGES C CXX)
 
 # --- Language / toolchain -----------------------------------------------------
 set(CMAKE_CXX_STANDARD 20)
@@ -8,6 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(LIVEWDF_BUILD_TESTS "Build LiveWDF tests" ON)
+option(LIVEWDF_BUILD_GP50 "Build GP-50 support and tests" OFF)
 
 # Shared warning options for LiveWDF targets (third_party is included as SYSTEM).
 add_library(livewdf_options INTERFACE)
@@ -34,7 +37,7 @@ add_library(livewdf STATIC ${LIVEWDF_SOURCES})
 target_include_directories(livewdf PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(livewdf PRIVATE livewdf_options)
-target_compile_definitions(livewdf PRIVATE LIVEWDF_VERSION_STRING="${PROJECT_VERSION}")
+target_compile_definitions(livewdf PRIVATE LIVEWDF_VERSION_STRING="${LIVEWDF_VERSION}")
 set_target_properties(livewdf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Only the dispatched kernels may contain AVX2/FMA instructions. Keep this
@@ -82,7 +85,9 @@ endif()
 # transistor symbols live in `elements/transistors/`; a non-recursive glob
 # silently skipped them, which is exactly the "BJT is missing" symptom.
 file(GLOB_RECURSE LIVEWDF_ELEMENT_ASSETS CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/elements/*.svg")
+    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/elements/*.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/editor/assets/devices/*.png"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/device-looks.json")
 
 if(LIVEWDF_ELEMENT_ASSETS AND COMMAND juce_add_binary_data)
     juce_add_binary_data(LiveWDF_EditorArtwork
@@ -122,7 +127,10 @@ endif()
 # change). A zip keeps the `amps/` and `pedals_fx/` paths; individual binary
 # resources would flatten them and need a second manifest.
 file(GLOB_RECURSE LIVEWDF_FACTORY_SCHEMATICS CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/*.livewdf")
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/*.livewdf"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/power-profiles/*.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/rigs/*.rig"
+    "${CMAKE_CURRENT_SOURCE_DIR}/schematics/synths/*.rig")
 list(SORT LIVEWDF_FACTORY_SCHEMATICS)
 
 if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
@@ -164,8 +172,6 @@ if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
         HEADER_NAME FactoryData.h
     )
     add_dependencies(LiveWDF_FactorySchematics LiveWDF_FactorySchematicsZip)
-    target_compile_definitions(LiveWDF_FactorySchematics INTERFACE
-        LIVEWDF_FACTORY_SCHEMATICS_VERSION="${LIVEWDF_FACTORY_SCHEMATICS_VERSION}")
 endif()
 
 # --- Tests --------------------------------------------------------------------
@@ -216,3 +222,6 @@ if(LIVEWDF_BUILD_RENDER AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/modules/JUCE/CMa
     add_subdirectory(tools/render)
 endif()
 
+if(LIVEWDF_BUILD_GP50)
+    add_subdirectory(firmware/gp50)
+endif()

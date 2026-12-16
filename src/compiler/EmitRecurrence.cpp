@@ -70,7 +70,7 @@ void emitRecurrence(std::ostream& output, const wdf::Engine& e, int inputSource,
     if (!e.solveDc(biasNodes, biasPorts) || biasNodes.size() != static_cast<size_t>(e.nodeCount()) ||
         biasPorts.size() != static_cast<size_t>(k))
         throw std::invalid_argument("could not establish a DC operating point");
-    const bool scalarDiode = k == 1 && e.compiled().diode.size() == 1;
+    const bool scalarDiode = k == 1 && e.compiled().of<wdf::DiodeDevice>().size() == 1 && !e.compiled().of<wdf::DiodeDevice>()[0].model.stack;
     const bool scalarAmp = k == 3 && e.opAmpCount() == 1 && !e.opAmpModel(0).softRails &&
         !e.opAmpModel(0).hasClassABOutput() && !e.isOpAmpRailSagEnabled(0) &&
         std::isfinite(e.opAmpModel(0).railLow()) && std::isfinite(e.opAmpModel(0).railHigh()) &&
@@ -187,12 +187,16 @@ void emitRecurrence(std::ostream& output, const wdf::Engine& e, int inputSource,
     if (k == 0) {
         out << "    double step(const Sources& source) { return advance(source, {}); }\n";
     } else if (scalarDiode) {
-        const auto& d = e.compiled().diode.front().second;
+        const auto& d = e.compiled().of<wdf::DiodeDevice>().front().model;
         const double r = d.rs + e.rootImpedance()[0];
         if (!(r > 0 && std::isfinite(r))) throw std::invalid_argument("invalid loaded diode impedance");
-        out << "    const wdf::DiodeModel loadedDiode{" << d.isat << ", " << d.n << ", "
-            << r << ", " << d.rp << ", " << d.bv << ", " << d.ibv << "};\n"
-            << "    double step(const Sources& source) {\n"
+        if (d.perveance > 0.0)
+            out << "    const wdf::DiodeModel loadedDiode = wdf::DiodeModel::vacuumPlate("
+                << d.perveance << ", " << r << ");\n";
+        else
+            out << "    const wdf::DiodeModel loadedDiode{" << d.isat << ", " << d.n << ", "
+                << r << ", " << d.rp << ", " << d.bv << ", " << d.ibv << ", " << d.nbv << "};\n";
+        out << "    double step(const Sources& source) {\n"
             << "        double i, slope;\n        loadedDiode.eval(openCircuit(source)[0], i, slope);\n"
             << "        return advance(source, {i});\n    }\n";
     }

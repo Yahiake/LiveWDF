@@ -47,9 +47,11 @@ juce::Colour badgeText()        { return glow::getColourWire(); }
 // Geometry constants, in grid units unless stated
 // ============================================================================
 
-constexpr float kMinGridSize = 4.0f;    // pixels per square: zoomed right out
-constexpr float kMaxGridSize = 40.0f;   // and zoomed right in
-constexpr float kZoomStep = 1.12f;      // one wheel notch
+constexpr float kUnitGridSize = 16.0f;  // pixels per square at 100%
+constexpr float kMinGridSize = 4.0f;    // 25%
+constexpr float kMaxGridSize = 64.0f;   // 400%
+constexpr float kZoomStep = 1.12f;      // one wheel notch or Ctrl +/-
+constexpr float kWheelPanPixels = 224.0f;  // per unit of wheel delta, as juce::Viewport scrolls
 
 /// A pin is picked within this many *pixels*, not squares: a hit target is
 /// something you aim a pointer at, so it should not shrink when you zoom out.

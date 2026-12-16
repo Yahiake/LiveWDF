@@ -2,6 +2,7 @@
   "version": 3,
   "name": "Teletronix LA-2A",
   "category": "Dynamics",
+  "powerAmpProfile": "teletronix-la-2a.json",
   "author": "LiveWDF",
   "description": "Teletronix C-10953 revision C with UTC A-10/A-24 transformers, 12AX7A/12BH7A signal stages and a valve-driven T4 attenuator. The dual-memory optical approximation models fast and program-dependent release. A 6V6 transport card represents the electrically related 6AQ5A; winding parameters are nominal and supplies regulated. The meter, stereo link and mains circuitry are omitted.",
   "io": {
@@ -103,7 +104,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Compress / Limit",
-        "select": "0"
+        "select": "0",
+        "steps": "Compress|Limit"
       },
       "values": {},
       "visual": {
@@ -156,7 +158,8 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C-10953: R1 100K gain, code not printed; Log kept (generic decade law) \u2014 undecidable"
       },
       "values": {
         "totalR": 100000,
@@ -173,7 +176,8 @@
       "id": "V1A",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -257,7 +261,8 @@
       "id": "V1B",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -551,7 +556,7 @@
       "values": {
         "externalMinOhms": 600,
         "externalMaxOhms": 100000,
-        "fullScaleVolts": 10.015524
+        "fullScaleVolts": 10.350745
       },
       "visual": {
         "x": 217,
@@ -581,7 +586,8 @@
       "type": "pot",
       "properties": {
         "label": "Peak Reduction",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "C-10953: R2 100K peak reduction, code not printed; Linear kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,
@@ -612,7 +618,8 @@
       "id": "V3A",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -626,7 +633,8 @@
       "id": "V3B",
       "type": "triode",
       "properties": {
-        "model": "12AX7A"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -794,7 +802,7 @@
       "id": "V4",
       "type": "pentode",
       "properties": {
-        "model": "KOREN-6V6S"
+        "model": "6V6S"
       },
       "values": {},
       "visual": {
@@ -950,7 +958,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -964,7 +973,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1375,6 +1385,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

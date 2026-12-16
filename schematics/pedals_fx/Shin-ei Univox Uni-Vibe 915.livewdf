@@ -1,9 +1,18 @@
 {
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "shin-ei-univox-uni-vibe-915.json"
+      }
+    }
+  ],
   "name": "Shin-ei Univox Uni-Vibe 915",
   "version": 3,
   "author": "LiveWDF",
   "category": "Pedals / Modulation",
-  "description": "Model 915 circuit with four staggered phase stages, paired speed controls, and transistor oscillator and lamp driver. Discharged C19 starts the oscillator. The LP1 load represents the hot lamp resistance. Current-driven optical response and thermal timing are approximated. The raw rail represents the rectified supply under load. The original 2SC539, 2SC828, and SM-150 use transistor and diode substitutes. The 100 k\u03a9 follower loads reference junction-only nodes. Source: https://schematicsonline.com/wp-content/uploads/2022/11/Univox-U-915-Uni-vibe.pdf",
+  "description": "Model 915 circuit with four staggered phase stages, paired speed controls, and transistor oscillator and lamp driver. Discharged C19 starts the oscillator. The LP1 load represents the hot lamp resistance. Current-driven optical response and thermal timing are approximated. The raw rail represents the rectified supply under load. The original 2SC539, 2SC828, and SM-150 use transistor and diode substitutes. The 100 kΩ follower loads reference junction-only nodes. Source: https://schematicsonline.com/wp-content/uploads/2022/11/Univox-U-915-Uni-vibe.pdf",
   "io": {
     "inputNode": "in",
     "outputNode": "out",
@@ -67,7 +76,9 @@
     {
       "id": "C24",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.001
       },
@@ -93,7 +104,9 @@
     {
       "id": "C25",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00022
       },
@@ -119,7 +132,9 @@
     {
       "id": "C26",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00022
       },
@@ -199,7 +214,9 @@
     {
       "id": "C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -270,7 +287,9 @@
     {
       "id": "C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -298,7 +317,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -325,7 +345,9 @@
     {
       "id": "C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -405,7 +427,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -472,7 +495,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -514,7 +539,9 @@
     {
       "id": "Cell_C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -575,7 +602,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -644,7 +672,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -723,7 +752,9 @@
     {
       "id": "Bootstrap_C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -751,7 +782,9 @@
     {
       "id": "Cell_C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -812,7 +845,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -881,7 +915,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -960,7 +995,9 @@
     {
       "id": "Bootstrap_C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -988,7 +1025,9 @@
     {
       "id": "Cell_C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1049,7 +1088,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1118,7 +1158,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1197,7 +1238,9 @@
     {
       "id": "Bootstrap_C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1225,7 +1268,9 @@
     {
       "id": "Cell_C4",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1286,7 +1331,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1353,7 +1399,9 @@
     {
       "id": "Bootstrap_C4",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1393,7 +1441,9 @@
     {
       "id": "C18",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1478,11 +1528,12 @@
       "type": "pot",
       "properties": {
         "label": "Volume",
-        "taper": "Log"
+        "taper": "Linear",
+        "taperNote": "U-915 schematic: Volume 100K(B) printed, was Log; now Linear, default remapped to same divider .713"
       },
       "values": {
         "totalR": 100000.0,
-        "pos": 0.87
+        "pos": 0.712567
       },
       "visual": {
         "x": 306,
@@ -1576,7 +1627,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1591,7 +1643,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1656,7 +1709,9 @@
     {
       "id": "C19",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06,
         "initialVolts": 0.0
@@ -1671,7 +1726,9 @@
     {
       "id": "C20",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1685,7 +1742,9 @@
     {
       "id": "C21",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1779,11 +1838,13 @@
       "type": "pot",
       "properties": {
         "label": "Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "U-915 schematic: 250K VR dual, no letter; reverse-log per vibe build notes, taperMid .15, default remapped to same 18.3k; CW = faster, bench 0.67/0.78/1.25/2.4/4.0 Hz at 0/.25/.5/.75/1 (was 0.67/0.81/1.04/1.5/4.0)"
       },
       "values": {
         "totalR": 250000.0,
-        "pos": 0.78
+        "pos": 0.61086,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 107,
@@ -1825,11 +1886,13 @@
       "type": "pot",
       "properties": {
         "label": "Speed",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "U-915 schematic: second gang of 250K dual Speed, same as Speed_1"
       },
       "values": {
         "totalR": 250000.0,
-        "pos": 0.78
+        "pos": 0.61086,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 107,
@@ -1841,7 +1904,9 @@
     {
       "id": "C22",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1857,11 +1922,12 @@
       "type": "pot",
       "properties": {
         "label": "Intensity",
-        "taper": "Log"
+        "taper": "Linear",
+        "taperNote": "U-915 schematic: Intensity printed 8K(B) (handwritten, alternative reading 5K), was 100k Log; now 8k Linear, default keeps divider .813; bench: LFO still runs, chorus-mode AM 9.1 dB vs 14.1 dB before"
       },
       "values": {
-        "totalR": 100000.0,
-        "pos": 0.92
+        "totalR": 8000.0,
+        "pos": 0.813071
       },
       "visual": {
         "x": 98,
@@ -1885,7 +1951,9 @@
     {
       "id": "C23",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.0001
       },
@@ -1955,7 +2023,8 @@
       "type": "bjt",
       "properties": {
         "model": "2SC2240",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1983,8 +2052,10 @@
       "id": "TR1",
       "type": "varres",
       "properties": {
+        "internal": "true",
         "label": "Lamp Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "U-915 schematic: 500 ohm lamp driver emitter trim, internal trim"
       },
       "values": {
         "maxR": 500,
@@ -2028,7 +2099,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Cancel Sweep",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -2051,6 +2123,12 @@
       }
     }
   ],
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

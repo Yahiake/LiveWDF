@@ -26,8 +26,9 @@ std::optional<Feed> fixedFeed(const Circuit& circuit, const std::string& termina
         if (res.name.ends_with("_A") || res.name.ends_with("_B"))
             return {};
         for (const auto& pot : circuit.pots)
-            if (res.name == pot.name + "_1" || res.name == pot.name + "_2")
-                return {};
+            for (int k = 0; k < pot.segmentCount(); ++k)
+                if (res.name == pot.segmentName(k))
+                    return {};
         for (const auto& variable : circuit.varRes)
             if (res.name == variable.name)
                 return {};
@@ -91,10 +92,6 @@ std::size_t collapseMatchedPentodes(Circuit& circuit, std::span<const size_t> va
     for (const auto& detector : circuit.rmsDetectors) {
         count(detector.input);
         count(detector.common);
-    }
-    for (const auto& opamp : circuit.opamp) {
-        count(opamp.vcc);
-        count(opamp.vee);
     }
 
     struct LocalFeeds { std::optional<Feed> grid, screen; };

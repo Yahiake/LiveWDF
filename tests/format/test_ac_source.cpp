@@ -22,6 +22,7 @@
 #include "format/AcSource.h"
 #include "format/LiveWDFFile.h"
 #include "spice/Net.h"
+#include "support/Part.h"
 
 #include <cmath>
 #include <string>
@@ -91,7 +92,7 @@ TEST_CASE("The document carries a source's amplitude and frequency") {
 
     // The frequency is *not* in the compiled circuit: it is the signal's, not
     // the network's, and it lives in the document.
-    const auto settings = doc.sourceAcSettings();
+    const auto settings = doc.sourceAcSettings(circuit);
     REQUIRE(settings.size() == 1);
     CHECK(settings[0].ac == 2.0);
     CHECK(settings[0].freq == 1.0);
@@ -115,7 +116,7 @@ TEST_CASE("A source in DC mode carries no amplitude, in the circuit or the setti
     CHECK(circuit.src[0].dc == 12.0);
     CHECK(circuit.src[0].ac == 0.0);
 
-    const auto settings = doc.sourceAcSettings();
+    const auto settings = doc.sourceAcSettings(circuit);
     REQUIRE(settings.size() == 1);
     CHECK(settings[0].ac == 0.0);
     CHECK(settings[0].freq == 0.0);
@@ -144,25 +145,23 @@ TEST_CASE("A source with no mode set is a DC source") {
 TEST_CASE("A source survives a save and reopen with its AC settings") {
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent src;
-    src.id = "V1";
-    src.type = "src";
-    src.pins = {{"pos", "n1"}, {"neg", "0"}};
-    src.values = {{"dc", 12.0}, {"ac", 2.0}, {"freq", 1.0}};
-    src.properties = {{"mode", "AC"}};
-    doc.components.push_back(src);
+    doc.components.push_back(part("V1", "src",
+        {{"pos", "n1"}, {"neg", "0"}},
+        {{"dc", 12.0}, {"ac", 2.0}, {"freq", 1.0}},
+        {{"mode", "AC"}}));
+    doc.components.push_back(part("IN1", "in", {{"sig", "n1"}}));
+    doc.components.push_back(part("OUT1", "out", {{"sig", "n1"}}));
 
     const auto json = doc.toJson();
 
     wdf::LiveWDFDocument back;
     std::string error;
     REQUIRE(wdf::LiveWDFDocument::fromJson(json, back, error));
-    REQUIRE(back.components.size() == 1);
+    REQUIRE(back.components.size() == 3);
 
-    const auto settings = back.sourceAcSettings();
-    REQUIRE(settings.size() == 1);
-    CHECK(settings[0].ac == 2.0);
-    CHECK(settings[0].freq == 1.0);
+    CHECK(wdf::sourceModeOf(back.components[0]) == wdf::SourceMode::AC);
+    CHECK(back.components[0].values.at("ac") == 2.0);
+    CHECK(back.components[0].values.at("freq") == 1.0);
 }
 
 TEST_CASE("The AC settings line up with the sources the circuit has") {
@@ -170,11 +169,17 @@ TEST_CASE("The AC settings line up with the sources the circuit has") {
     // sine on the wrong source -- or, worse, on the *input*.
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent in;
-    in.id = "IN1";
-    in.type = "in";
-    in.pins = {{"sig", "audio"}};
-    doc.components.push_back(in);
+    doc.components.push_back(part("IN1", "in", {{"sig", "audio"}}));
+
+    wdf::SchematicComponent rail;
+    rail.id = "mains";
+    rail.type = "rail";
+    rail.pins = {{"pos", "mains"}};
+    rail.values = {{"ac", 495.0}, {"freq", 60.0}};
+    rail.properties = {{"mode", "AC"}};
+    doc.components.push_back(rail);
+    rail.id = "same rail";
+    doc.components.push_back(rail);
 
     wdf::SchematicComponent src;
     src.id = "V1";
@@ -185,18 +190,17 @@ TEST_CASE("The AC settings line up with the sources the circuit has") {
     doc.components.push_back(src);
 
     const auto circuit = doc.toCircuit();
-    const auto settings = doc.sourceAcSettings();
+    const auto settings = doc.sourceAcSettings(circuit);
 
-    // The Input terminal converts to a source, so the circuit has two and the
-    // settings list must have two -- in the same order.
-    REQUIRE(circuit.src.size() == 2);
-    REQUIRE(settings.size() == 2);
+    REQUIRE(circuit.src.size() == 3);
+    REQUIRE(settings.size() == 3);
 
     // The input's own entry is silent: the audio drives it, not a sine.
     CHECK(settings[0].ac == 0.0);
     CHECK(settings[0].freq == 0.0);
 
-    // The signal source's entry carries its amplitude and frequency.
-    CHECK(settings[1].ac == 3.0);
-    CHECK(settings[1].freq == 1.0);
+    CHECK(settings[1].ac == 495.0);
+    CHECK(settings[1].freq == 60.0);
+    CHECK(settings[2].ac == 3.0);
+    CHECK(settings[2].freq == 1.0);
 }

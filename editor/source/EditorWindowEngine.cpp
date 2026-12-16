@@ -46,6 +46,7 @@ void EditorWindow::Content::rebuildEngine() {
     }
 
     editor_.setProblemPart({});
+    audio_.load(editor_.getDocument());
 
     refreshOperatingPoint();
 
@@ -69,6 +70,10 @@ void EditorWindow::Content::rebuildEngine() {
         text += " is not connected to anything";
         messages.push_back({text, MessageConsole::Severity::Warning, juce::String(part)});
     }
+
+    for (const auto& [part, warning] : editor_.getDocument().netLabelWarnings())
+        messages.push_back({juce::String(warning), MessageConsole::Severity::Warning,
+                            juce::String(part)});
 
     // **What the loader had to say about the sheet.** A geometry-only file
     // names nothing beside a pin, so the things a read can get wrong are
@@ -395,6 +400,7 @@ void EditorWindow::Content::resized() {
     inspector_.setBounds(right);
 
     scope_.setBounds(area.removeFromBottom(kScopeH));
+    audio_.setBounds(area.removeFromBottom(EditorAudio::kHeight));
     auto editorArea = area;
     // Feed the rulers before the sheet lays the rest out: the strips take their
     // own thickness off the top and left, and the canvas gets what is left. The

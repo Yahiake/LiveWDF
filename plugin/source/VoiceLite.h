@@ -1,0 +1,80 @@
+#pragma once
+
+// A synth voice's Lite: one fitted module per module of the instrument, wired as
+// the instrument is wired. A profile of kind "voice" lists modules {id, type, params, knobs} and wires
+// {from: "module.output" | "midi.<cv>", to: "module.input"}; modules run once per sample in list order, so a wire to an
+// earlier module is a one-sample feedback. Shared tables (minBLEP) sit once in the profile's `tables`. Everything is allocated in load(); step() and process() never allocate.
+
+#include "format/Json.h"
+
+#include <array>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace livewdf::voicelite {
+
+/// A reset an oscillator reports for synced or sub oscillators, in the sample it happens: `fraction` of a sample into it,
+/// a jump of `step` volts and a slope change of `slope` volts per sample.
+struct Event {
+    double fraction = 0., step = 0., slope = 0.;
+};
+
+/// The module interface: named inputs (volts per sample), knobs (0..1 per sample), outputs (volts per sample).
+class Module {
+public:
+    virtual ~Module() = default;
+    virtual std::vector<std::string> inputs() const = 0;
+    virtual std::vector<std::string> knobs() const { return {}; }
+    virtual std::vector<std::string> outputs() const = 0;
+    /// `block` is the module's profile entry plus the profile's shared `tables` (minBLEP); false on a missing or malformed
+    /// parameter.
+    virtual bool load(const wdf::json::Value& block, double sampleRate) = 0;
+    /// State at the DC operating point: `in` holds the inputs' DC levels, `out` receives this module's DC levels so
+    /// the executor can reset the modules it feeds.
+    virtual void reset(const double* in, const double* knob, double* out) noexcept = 0;
+    virtual void step(const double* in, const double* knob, double* out) noexcept = 0;
+    /// Resets reported since the last call (oscillators only); the list is cleared by the caller.
+    virtual std::vector<Event>* events() noexcept { return nullptr; }
+};
+
+using Factory = std::function<std::unique_ptr<Module>()>;
+/// Module types by their registry name ("saw-vco", "ladder4", "adsr", "vca", ...): each type's file registers itself.
+std::map<std::string, Factory>& registry();
+
+/// Piecewise-linear table, clamped at the ends: the form of every knob map.
+double table(const std::vector<double>& knots, const std::vector<double>& values, double x) noexcept;
+
+/// The wired voice: MIDI CV in, the "out" wire's volts out.
+class Voice {
+public:
+    static constexpr std::array<const char*, 6> midiNames{"pitch", "gate", "trigger", "velocity", "modwheel", "bend"};
+    bool load(const std::string& json, double sampleRate);
+    bool load(const wdf::json::Value& root, double sampleRate);
+    /// Knobs by the document's control label, 0..1; read per sample from the bound atomics (ramped by the host side).
+    void setKnob(const std::string& label, double position) noexcept;
+    void reset() noexcept;
+    /// midi[i] is the buffer of midiNames[i] in volts (nullptr: that source is not drawn); returns volts at `out`.
+    void process(const float* const* midi, double* out, int samples) noexcept;
+    std::string fingerprint;
+
+private:
+    static constexpr int kMaxLag = 16;
+    struct Slot {
+        std::unique_ptr<Module> module;
+        bool lagged = false;       // an oscillator with a declared output lag: its MIDI is not delayed
+        std::vector<int> in, knob; // indexes into signals_ / knobs_
+        int out = 0;               // first output's index in signals_
+    };
+    std::vector<Slot> slots_;
+    std::vector<double> signals_, knobs_, inScratch_, knobScratch_;
+    std::map<std::string, int> knobIndex_;
+    std::array<int, midiNames.size()> midiSignal_{}, midiDelayed_{};
+    std::array<std::array<double, kMaxLag>, midiNames.size()> delayLine_{};
+    int lag_ = 0, at_ = 0;
+    int output_ = -1;
+};
+
+} // namespace livewdf::voicelite

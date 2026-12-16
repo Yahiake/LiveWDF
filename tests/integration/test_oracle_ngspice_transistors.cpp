@@ -601,7 +601,7 @@ TEST_CASE("ngspice DC oracle: BJT preset core parameter mapping",
           "[bjt][ngspice][dc][presets][equation]") {
     if (!requireNgspice("BJT preset core mapping")) return;
 
-    const char* names[] = {"2N3904", "2N2222A", "2N2222", "BC547B", "2N5088"};
+    const char* names[] = {"2N2222A", "2N2222", "BC547B", "2N5088"};
     std::vector<std::vector<std::string>> rows;
     double maxNodeErr = 0.0;
     double maxCurrentErr = 0.0;

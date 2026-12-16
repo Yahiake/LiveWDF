@@ -97,9 +97,9 @@ public:
     /// pretend a parameter move was a document edit.
     ///
     /// `potPositions` carries 0..1 for both pots and rheostats; a missing id
-    /// keeps the document's saved position. `switchThrowsB` is true for throw B.
+    /// keeps the document's saved position. Switch positions are zero-based.
     void setLiveControlState(const std::map<std::string, double>& potPositions,
-                             const std::map<std::string, bool>& switchThrowsB);
+                             const std::map<std::string, int>& switchPositions);
 
     /// The part the last build failed on, marked with a red ring. "" clears it.
     ///
@@ -276,6 +276,9 @@ public:
     /// move should drive it.
     std::function<void(juce::Point<float>)> onPointerMoved;
 
+    /// Fired when the zoom or the pan changed, so the rulers redraw with it.
+    std::function<void()> onViewChanged;
+
     // ---------------------------------------------------------------------
     // Component overrides
     // ---------------------------------------------------------------------
@@ -289,6 +292,7 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+    void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
     bool keyPressed(const juce::KeyPress& key) override;
 
     void rebuildGeometry();
@@ -363,8 +367,7 @@ public:
     void setViewState(const ViewState& state) {
         view_.gridSize = state.gridSize;
         view_.origin = {state.originX, state.originY};
-        rebuildGeometry();
-        repaint();
+        viewChanged();
     }
 
     /// The selected parts, for a host that is keeping a selection of its own
@@ -384,6 +387,10 @@ private:
     // ---------------------------------------------------------------------
     /// Line weight for a wire at the current zoom.
     float wireThickness() const noexcept;
+    /// Zoom keeping the sheet under `anchor` (pixels) where it is.
+    void zoomAbout(juce::Point<float> anchor, float gridSize);
+    /// Every change of `view_` ends here: geometry, hover, repaint, rulers.
+    void viewChanged();
 
     // ---------------------------------------------------------------------
     // Drawing
@@ -519,7 +526,7 @@ private:
     /// Live control overlay, keyed by component id. Empty in the editor app,
     /// where moving a control edits the document itself.
     std::map<std::string, double> livePotPositions_;
-    std::map<std::string, bool> liveSwitchThrowsB_;
+    std::map<std::string, int> liveSwitchPositions_;
 
     Tool tool_ = Tool::Select;
     std::string pendingType_;
@@ -550,6 +557,7 @@ private:
     bool dragMovedSomething_ = false;
 
     bool boxSelecting_ = false;
+    /// In grid units, so a zoom or pan mid-drag keeps the box on the sheet.
     juce::Point<float> boxAnchor_, boxCurrent_;
 
     bool draggingWire_ = false;

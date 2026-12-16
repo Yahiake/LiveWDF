@@ -1,10 +1,19 @@
 #include "wdf/Engine.h"
 
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <numbers>
+#include <numeric>
 
 namespace wdf {
+
+thread_local int fixedPlanScreen = [] {
+    const char* choice = std::getenv("LIVEWDF_PLAN_SCREEN");
+    return !choice ? 0 : !std::strcmp(choice, "first") ? 1 : !std::strcmp(choice, "second") ? 2 : 0;
+}();
+
 namespace {
 
 double profileSeconds() noexcept {
@@ -24,6 +33,8 @@ template<size_t blocks = 32, bool moveControls = false>
 bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int output,
                         bool referenceCompiled, std::chrono::steady_clock::time_point stop,
                         bool testOverload = false) {
+    if (fixedPlanScreen == 2)
+        return false;
     constexpr size_t frames = 128;
     using Clock = std::chrono::steady_clock;
     std::array<std::array<double, blocks>, 2> elapsed{};
@@ -33,8 +44,8 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
     const double bias = sources[input];
     const double rate = reference.fs();
     std::array<Engine*, 2> engines{&reference, &candidate};
-    candidate.useCircuitPlan(true);
-    reference.useCircuitPlan(referenceCompiled);
+    candidate.useRoutes(candidate.mode(), candidate.routes() | route::plan);
+    reference.useRoutes(reference.mode(), referenceCompiled ? reference.routes() | route::plan : reference.routes() & ~route::plan);
     const double secondsPerBlock = frames / rate;
     std::vector<std::pair<int, double>> pots, rheostats;
     if constexpr (moveControls) {
@@ -47,18 +58,20 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
         if (pots.empty() && rheostats.empty()) return false;
     }
     int misses[2]{};
-    for (size_t b = 0; b < blocks; ++b) {
+    // a fixed screen only checks validity, so two blocks per segment do
+    const size_t played = fixedPlanScreen ? 8 : blocks;
+    for (size_t b = 0; b < played; ++b) {
         for (size_t i = 0; i < frames; ++i) {
             const double time = (b * frames + i) / rate;
             // Quiet input, clipping, a decaying note, then silence.
-            const double level = b < 8 ? .005 : b < 16 ? 1.2 :
-                b < 24 ? 1.2 * std::exp(-6.0 * ((b - 16) + double(i) / frames) / 8.0) : 0.;
+            const double level = b < played / 4 ? .005 : b < played / 2 ? 1.2 :
+                b < 3 * played / 4 ? 1.2 * std::exp(-6.0 * ((b - played / 2) + double(i) / frames) / double(played / 4)) : 0.;
             const double phase = 2.0 * std::numbers::pi * time;
             if (testOverload) {
                 // Exercise clip entry, sustained overload and recovery. An ill-conditioned
                 // reference can first reject well after the initial transition.
-                const double driveLevel = b < blocks/4 ? .01 : b < blocks/2 ? 38. :
-                                          b < 3*blocks/4 ? 1.5 : .0001;
+                const double driveLevel = b < played/4 ? .01 : b < played/2 ? 38. :
+                                          b < 3*played/4 ? 1.5 : .0001;
                 drive[i] = bias + driveLevel * (.6 * std::sin(997. * phase) + .34 * std::sin(6393. * phase) +
                                                 .098 * std::sin(19103. * phase));
             } else
@@ -82,26 +95,27 @@ bool winsPlaybackScreen(Engine& candidate, Engine& reference, size_t input, int 
                 audio[mode][i] = engine.step(sources, Engine::kDefaultMaxIterations,
                                              Engine::kFastLiveTolerance)[output];
                 if (engine.lastStateRejected() || !std::isfinite(audio[mode][i]) ||
-                    ((i % 16) == 15 && Clock::now() >= stop))
+                    (!fixedPlanScreen && (i % 16) == 15 && Clock::now() >= stop))
                     return false;
             }
             elapsed[mode][b] = profileSeconds() - start;
-            if (!(elapsed[mode][b] > 0.0))
+            if (!fixedPlanScreen && (!(elapsed[mode][b] > 0.0) || Clock::now() >= stop))
                 return false;
             misses[mode] += elapsed[mode][b] > secondsPerBlock;
-            if (Clock::now() >= stop)
-                return false;
         }
         for (size_t i = 0; i < frames; ++i)
             if (std::abs(audio[1][i] - audio[0][i]) > 2e-6 + 1e-5 * std::abs(audio[0][i]))
                 return false;
     }
+    if (fixedPlanScreen)
+        return true;
     for (auto& times : elapsed)
         std::sort(times.begin(), times.end());
-    // Require a clear median win without buying it with worse callback tails.
-    return elapsed[1][blocks / 2] < .90 * elapsed[0][blocks / 2] &&
-           elapsed[1][blocks - 2] <= 1.05 * elapsed[0][blocks - 2] &&
-           elapsed[1].back() <= 1.10 * elapsed[0].back() && misses[1] <= misses[0];
+    // Require a clear median win without buying it with worse callback tails. The tail is the slowest
+    // quarter's total, since one block's time swings past 10% with machine load and flipped the choice.
+    const auto tail = [](const auto& times) { return std::accumulate(times.end() - blocks / 4, times.end(), 0.0); };
+    return elapsed[1][blocks / 2] < .90 * elapsed[0][blocks / 2] && tail(elapsed[1]) <= 1.05 * tail(elapsed[0]) &&
+           misses[1] <= misses[0];
 }
 } // namespace
 
@@ -125,12 +139,10 @@ bool Engine::prepareAffineNodePreview(size_t inputSource, int outputNode) {
             engine->affineRoot_ = {};
         if (rootFactors_.empty())
             engine->rootFactors_.clear();
-        if (driveCoefficients_.empty())
-            engine->driveCoefficients_.clear();
     }
     candidate.affineNodes_ = std::move(affineNodes_);
     candidate.affineNodes_.revision = candidate.linearRebuilds();
-    candidate.useLoadedJunctionPreview(true);
+    candidate.useRoutes(route::Mode::preview);
     const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
     const bool passed = winsPlaybackScreen<96>(candidate, reference, inputSource, outputNode, true, stop, true) &&
                         candidate.affineNodePreviewHits() > 0;
@@ -157,8 +169,7 @@ bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_
         return false;
     auto& candidate = *prepared_;
     auto& reference = *peer.prepared_;
-    const bool eligible = !candidate.rootFactors_.empty() || candidate.hasLinearDrivePlan() ||
-                          candidate.hasAffineRootPlan();
+    const bool eligible = !candidate.rootFactors_.empty() || candidate.hasAffineRootPlan();
     if (eligible && maskCount_ == peer.maskCount_ &&
         std::equal(affineMasks_.begin(), affineMasks_.begin() + maskCount_, peer.affineMasks_.begin()) &&
         rate_ == peer.rate_ && candidate.net_.eG == reference.net_.eG &&
@@ -192,8 +203,6 @@ bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_
     }
 
     for (auto* engine : {&candidate, &reference}) {
-        engine->driveCoefficients_.clear();
-        engine->driveInputs_.clear();
         engine->affineRoot_ = {};
         engine->rootFactors_.clear();
         engine->circuitResidualColumns_.clear();

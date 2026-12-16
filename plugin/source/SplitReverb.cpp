@@ -15,6 +15,7 @@ namespace livewdf {
 namespace {
 
 using Block = juce::dsp::AudioBlock<float>;
+std::atomic<uint64_t> droppedLate{0};
 
 // A short direct FIR keeps the live callback out of JUCE's IR swap lock and
 // portable FFT lock. Independent accumulators let the compiler vectorize it.
@@ -301,6 +302,7 @@ public:
             // complete result for this chunk or drop it, even if it arrives later.
             const auto* candidate = output_.front();
             read_ = candidate != nullptr && candidate->first == position_ ? candidate : nullptr;
+            if (read_ == nullptr && position_ >= static_cast<uint64_t>(split_)) droppedLate.fetch_add(1, std::memory_order_relaxed);
         }
         if (write_ != nullptr) {
             for (int channel = 0; channel < channels_; ++channel)
@@ -438,6 +440,8 @@ SplitReverb::SplitReverb(juce::AudioBuffer<float> responseAtHostRate, const juce
     : impl_(std::make_unique<Impl>(responseAtHostRate, spec)) {}
 
 SplitReverb::~SplitReverb() = default;
+
+uint64_t SplitReverb::droppedLateChunks() noexcept { return droppedLate.load(std::memory_order_relaxed); }
 
 void SplitReverb::process(Block wet, bool offline) noexcept
 {

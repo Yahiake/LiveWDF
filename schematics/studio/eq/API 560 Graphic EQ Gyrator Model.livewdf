@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "api-560-graphic-eq-gyrator-model.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Studio EQ",
   "components": [
@@ -190,7 +199,8 @@
       "id": "SW_EQ",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -478,7 +488,8 @@
       "id": "VR_B1",
       "properties": {
         "label": "31.25 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -689,7 +700,8 @@
       "id": "VR_B2",
       "properties": {
         "label": "62.5 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -900,7 +912,8 @@
       "id": "VR_B3",
       "properties": {
         "label": "125 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -1111,7 +1124,8 @@
       "id": "VR_B4",
       "properties": {
         "label": "250 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -1322,7 +1336,8 @@
       "id": "VR_B5",
       "properties": {
         "label": "500 Hz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -1533,7 +1548,8 @@
       "id": "VR_B6",
       "properties": {
         "label": "1 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -1744,7 +1760,8 @@
       "id": "VR_B7",
       "properties": {
         "label": "2 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -1955,7 +1972,8 @@
       "id": "VR_B8",
       "properties": {
         "label": "4 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -2166,7 +2184,8 @@
       "id": "VR_B9",
       "properties": {
         "label": "8 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -2377,7 +2396,8 @@
       "id": "VR_B10",
       "properties": {
         "label": "16 kHz",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "560 manual gives no pot data; slider law is the model's estimate: 10K B centre-detent, wiper to input = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -2607,6 +2627,10 @@
   },
   "name": "API 560 Graphic EQ Gyrator Model",
   "outputNode": "out",
+  "oversampling": 2,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

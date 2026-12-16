@@ -1,6 +1,15 @@
 {
   "author": "LiveWDF",
   "category": "Delay",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "model": {
+        "file": "boss-dm-2-analog-delay.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "VDC1",
@@ -36,7 +45,9 @@
     },
     {
       "id": "C037",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -76,7 +87,9 @@
     },
     {
       "id": "C038",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -142,7 +155,9 @@
     },
     {
       "id": "C026",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -225,7 +240,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -264,7 +280,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -391,7 +409,9 @@
     },
     {
       "id": "C006",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -532,7 +552,9 @@
     },
     {
       "id": "C007",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -546,7 +568,9 @@
     },
     {
       "id": "C009",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -816,7 +840,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -855,7 +880,9 @@
     },
     {
       "id": "C015",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -884,8 +911,10 @@
     {
       "id": "VR1",
       "properties": {
+        "internal": "true",
         "label": "BBD Bias",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR1 22KB bias, internal trim"
       },
       "type": "pot",
       "values": {
@@ -913,7 +942,9 @@
     },
     {
       "id": "C016",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -941,16 +972,18 @@
       "id": "VR6",
       "properties": {
         "label": "Repeat Rate",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR6 1MB rheostat, lug1 to R48 side, wiper to 16; used section re-wired so CW = longer delay; 20 ms at 0 to 300 ms at 1 (149/222/268 at .25/.5/.75), spec 20-300 ms; default keeps 550k (pos .55)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
-        "pos": 0.45,
+        "pos": 0.55,
         "totalR": 1000000
       },
       "visual": {
-        "flipped": false,
-        "rotation": 0,
+        "flipped": true,
+        "rotation": 180,
         "x": 151,
         "y": 17
       }
@@ -1171,7 +1204,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1279,7 +1313,8 @@
     {
       "id": "Q4",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1318,7 +1353,9 @@
     },
     {
       "id": "C022",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1536,7 +1573,9 @@
     },
     {
       "id": "C023",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1578,7 +1617,9 @@
     },
     {
       "id": "C027",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1594,7 +1635,8 @@
       "id": "VR4",
       "properties": {
         "label": "Intensity",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR4 50KB Intensity, lug3 echo signal, wiper to feedback, lug1 gnd, CW = more repeats"
       },
       "type": "pot",
       "values": {
@@ -1624,7 +1666,8 @@
       "id": "VR5",
       "properties": {
         "label": "Echo",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "DM-2 service notes Jun 1981: VR5 50KB Echo, lug3 echo signal, wiper to output mixer, lug1 gnd, CW = more echo"
       },
       "type": "pot",
       "values": {
@@ -1652,7 +1695,9 @@
     },
     {
       "id": "C031",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1793,7 +1838,9 @@
     },
     {
       "id": "C030",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1836,7 +1883,7 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fullScaleVolts": 1.036292
+        "fullScaleVolts": 0.9805028
       },
       "visual": {
         "flipped": false,
@@ -1861,6 +1908,11 @@
     ]
   },
   "name": "Boss DM-2 Analog Delay",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

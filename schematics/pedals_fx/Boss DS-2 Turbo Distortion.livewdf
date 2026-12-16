@@ -1,4 +1,23 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-ds-2-turbo-distortion.json"
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "boss-ds-2-turbo-distortion-turbo-i-ii-1.json"
+      },
+      "when": {
+        "Turbo I / II": 1
+      }
+    }
+  ],
   "version": 3,
   "name": "Boss DS-2 Turbo Distortion",
   "category": "Distortion",
@@ -187,7 +206,8 @@
       "id": "D14",
       "type": "diode",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "values": {},
       "visual": {
@@ -201,7 +221,8 @@
       "id": "D15",
       "type": "diode",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "values": {},
       "visual": {
@@ -243,7 +264,8 @@
       "id": "Q22",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -397,7 +419,8 @@
       "id": "Q23",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -496,7 +519,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Turbo I / II",
-        "select": "0"
+        "select": "0",
+        "steps": "I|II",
+        "display": "Turbo"
       },
       "values": {},
       "visual": {
@@ -636,7 +661,8 @@
       "id": "Q18",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -721,7 +747,8 @@
       "type": "varres",
       "properties": {
         "label": "Distortion",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "BOSS DS-2 drawing: 250KD rheostat (lug1 MIN, wiper tied to lug3 MAX) in feedback, CW = more gain; D curve undocumented, kept audio law without taperMid (alt: .15)"
       },
       "values": {
         "maxR": 250000.0,
@@ -738,7 +765,8 @@
       "id": "D8",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -752,7 +780,8 @@
       "id": "D9",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -781,7 +810,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Turbo I / II",
-        "select": "0"
+        "select": "0",
+        "steps": "I|II",
+        "display": "Turbo"
       },
       "values": {},
       "visual": {
@@ -851,7 +882,8 @@
       "id": "D12",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -865,7 +897,8 @@
       "id": "D11",
       "type": "diode",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -922,7 +955,8 @@
       "type": "pot",
       "properties": {
         "label": "Tone",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "BOSS DS-2 drawing: 100KG tone, LO lug1 R45 / HI lug3 R59, CW = brighter; G is a symmetric S law, kept Linear"
       },
       "values": {
         "totalR": 100000.0,
@@ -995,7 +1029,8 @@
       "id": "Q13",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1136,7 +1171,9 @@
       "type": "switch_res",
       "properties": {
         "label": "Turbo I / II",
-        "select": "0"
+        "select": "0",
+        "steps": "I|II",
+        "display": "Turbo"
       },
       "values": {},
       "visual": {
@@ -1192,7 +1229,8 @@
       "id": "Q12",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1291,11 +1329,13 @@
       "type": "pot",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "BOSS DS-2 drawing: 50KA level, taperMid .15 added, pos remapped to same R; lug3 MAX = signal, CW = louder"
       },
       "values": {
         "totalR": 50000.0,
-        "pos": 0.6
+        "pos": 0.6410124267031834,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 61,
@@ -1378,7 +1418,8 @@
       "id": "Q5",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -1490,7 +1531,8 @@
       "id": "Q11",
       "type": "bjt",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "values": {},
       "visual": {
@@ -2013,6 +2055,10 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

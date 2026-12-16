@@ -2,6 +2,7 @@
   "version": 3,
   "name": "UREI LA-3A",
   "category": "Dynamics",
+  "powerAmpProfile": "urei-la-3a.json",
   "author": "LiveWDF",
   "description": "UREI drawing C/1186 Rev E. The T4B optical shunt, direct transistor voltage amp, complementary line driver and separate transformer-coupled EL driver follow the service topology. The optical panel and CdS history use a two-branch approximation. Generic PNP output transport and nominal linear equivalents represent the 2N4037 pair and original transformer windings. Balanced line connections are ground-referenced. Meter, link and mains supply are omitted.",
   "io": {
@@ -131,7 +132,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Compress / Limit",
-        "select": "0"
+        "select": "0",
+        "steps": "Compress|Limit"
       },
       "values": {},
       "visual": {
@@ -184,7 +186,8 @@
       "type": "pot",
       "properties": {
         "label": "Gain",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C/1186: R4 100K FP gain, code not printed; Log kept (generic decade law) \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,
@@ -245,8 +248,11 @@
       "id": "R7",
       "type": "pot",
       "properties": {
+        "calibrate": "TP-1 12..13 at R18.b",
+        "internal": "true",
         "label": "Bias Trim",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "internal: C/1186 R7 500K bias for 12-13 V at TP-1, matches"
       },
       "values": {
         "totalR": 500000.0,
@@ -291,7 +297,8 @@
       "id": "Q1",
       "type": "bjt",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -305,7 +312,8 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -417,16 +425,10 @@
       "id": "Q5",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3053",
         "label": "Q5 2N3053"
       },
-      "values": {
-        "is": 7.11e-14,
-        "bf": 260,
-        "br": 4,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 173,
         "y": 19,
@@ -494,7 +496,8 @@
       "id": "CR1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -508,7 +511,8 @@
       "id": "CR2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -732,7 +736,8 @@
       "type": "pot",
       "properties": {
         "label": "Peak Reduction",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "C/1186: R21 100K FP peak reduction, code not printed; Log kept \u2014 undecidable"
       },
       "values": {
         "totalR": 100000.0,
@@ -791,7 +796,8 @@
       "id": "Q7",
       "type": "bjt",
       "properties": {
-        "model": "2N5089"
+        "model": "2N5089",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -820,7 +826,8 @@
       "type": "pot",
       "properties": {
         "label": "HF Emphasis",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "C/1186: R28 10K R.P. HF emphasis; manual CW = more HF = Q7 emitter end, matches; Linear kept"
       },
       "values": {
         "totalR": 10000,
@@ -865,16 +872,10 @@
       "id": "Q8",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3391A",
         "label": "Q8 2N3391A"
       },
-      "values": {
-        "is": 1.203e-14,
-        "bf": 427.8,
-        "br": 4.379,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 95,
         "y": 75,
@@ -984,16 +985,10 @@
       "id": "Q10",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3391A",
         "label": "Q10 2N3391A"
       },
-      "values": {
-        "is": 1.203e-14,
-        "bf": 427.8,
-        "br": 4.379,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 140,
         "y": 77,
@@ -1033,16 +1028,10 @@
       "id": "Q9",
       "type": "bjt",
       "properties": {
-        "model": "Custom",
+        "model": "2N3053",
         "label": "Q9 2N3053"
       },
-      "values": {
-        "is": 7.11e-14,
-        "bf": 260,
-        "br": 4,
-        "nf": 1,
-        "nr": 1
-      },
+      "values": {},
       "visual": {
         "x": 159,
         "y": 68,
@@ -1163,7 +1152,8 @@
       "id": "DL1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1177,7 +1167,8 @@
       "id": "DL2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1588,6 +1579,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

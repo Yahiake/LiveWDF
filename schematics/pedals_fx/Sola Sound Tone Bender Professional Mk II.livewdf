@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "sola-sound-tone-bender-professional-mk-ii.json"
+      }
+    }
+  ],
   "name": "Sola Sound Tone Bender Professional Mk II",
   "version": 3,
   "author": "LiveWDF",
@@ -76,7 +85,9 @@
     {
       "id": "C2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -92,7 +103,8 @@
       "type": "bjt",
       "properties": {
         "model": "AC128",
-        "polarity": "PNP"
+        "polarity": "PNP",
+        "tol": "-50%/+83% unif"
       },
       "values": {},
       "visual": {
@@ -271,7 +283,8 @@
       "type": "pot",
       "properties": {
         "label": "Attack",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "Reissue drawing 1K Attack, Swell Amps linear, Q3 emitter pot with wiper cap, CW = more fuzz; low default from gentler fuzz defaults commit, kept"
       },
       "values": {
         "totalR": 1000,
@@ -299,7 +312,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -341,11 +356,13 @@
       "type": "pot",
       "properties": {
         "label": "Level",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "Reissue drawing 100K Level, Swell Amps audio, real A track (taperMid .15), CW = louder, pos remapped to same R"
       },
       "values": {
         "totalR": 100000.0,
-        "pos": 0.483
+        "pos": 0.5708586364079166,
+        "taperMid": 0.15
       },
       "visual": {
         "x": 134,
@@ -374,7 +391,7 @@
         "externalDefaultOhms": 1000000,
         "externalMaxOhms": 1000000,
         "externalMinOhms": 5000,
-        "fullScaleVolts": 0.459421
+        "fullScaleVolts": 0.46632415
       },
       "visual": {
         "x": 148,
@@ -384,6 +401,11 @@
       }
     }
   ],
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "wires": [
     {
       "points": [

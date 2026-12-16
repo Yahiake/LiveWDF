@@ -10,9 +10,8 @@
 
 #include "wdf/DenseTopology.h"
 #include "wdf/solver/RootResidual.h"
+#include "wdf/solver/PentodePlatePair.h"
 #include "wdf/solver/RootJacobian.h"
-#include "wdf/solver/SharedNewtonColumns.h"
-#include "wdf/solver/TriodeDomainTransfer.h"
 #include "wdf/solver/RootClosedForms.h"
 
 #if defined(_MSC_VER)
@@ -34,8 +33,6 @@ struct NewtonContext {
     const std::vector<double>& vOc;
     const std::vector<double>& Z;
     const std::vector<double>& Zred;
-    SharedNewtonColumns* sharedColumns;
-    const TriodeDomainTransfer* triodeTransfer;
     const std::vector<double>& vvPrev;
     const std::vector<double>& vvPrev2;
     const std::vector<double>& predUp;
@@ -43,8 +40,6 @@ struct NewtonContext {
     const std::vector<double>& stepUp;
     const std::vector<double>& stepDown;
     const std::vector<int>& redCol;
-    std::vector<int>& redToActive;
-    std::vector<int>& activeRedCol;
     std::vector<double>& Mr;
     std::vector<double>& rN;
     std::vector<double>& dv;
@@ -80,13 +75,21 @@ struct NewtonContext {
     long long& limitHits;
     long long& gridLimitHits;
     long long& deviceEvals;
-    long long& jointLastIters;
-    long long& jointLastTrials;
     double& bestFn;
     bool& keptBest;
     bool& lastConverged;
     double& lastResidual;
-    bool skipIdenticalRetry = false;
+    const SolvePolicy& policy;
+    bool powerTubes = false;
+    double modeTol = 0.0;
+    bool acceptFirstStep = false;
+    const unsigned char* frozen = nullptr;  ///< Replayed ports, or those a lamp recorded alone skips: their residual is not the solve's
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
+    bool dropZeroCorrections = false;
+    long long evalCap = std::numeric_limits<long long>::max();
+    bool spent() const noexcept {
+        return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
+    }
 };
 
 class RootNewton {
@@ -129,18 +132,108 @@ public:
     static inline void residualInto(const NewtonContext& ctx, const std::vector<double>& v,
                                     const std::vector<double>& vOc, const std::vector<double>& Z,
                                     const std::vector<double>& i, std::vector<double>& F) noexcept {
-        if (ctx.sharedColumns && ctx.sharedColumns->residual(
-                v.data(), vOc.data(), i.data(), ctx.redCol.data(), ctx.K, F.data()))
-            return;
-        if (!ctx.Zred.empty()) {
-            RootResidual::residualIntoFast(
-                v.data(), vOc.data(), ctx.Zred.data(), i.data(), F.data(),
-                ctx.redCol.data(), ctx.nRed, ctx.K);
-        } else {
-            RootResidual::residualInto(
-                v.data(), vOc.data(), Z.data(), i.data(), F.data(),
-                ctx.redCol.data(), ctx.nRed, ctx.K);
+        RootResidual::residualInto(v.data(), vOc.data(), ctx.Zred.empty() ? Z.data() : ctx.Zred.data(),
+            i.data(), F.data(), ctx.redCol.data(), ctx.nRed, ctx.K, !ctx.Zred.empty());
+        for (int r = 0; ctx.frozen && r < ctx.K; ++r)
+            F[static_cast<size_t>(r)] *= !ctx.frozen[r];
+    }
+
+    static double rowFloor(const NewtonContext& ctx, int r) noexcept {
+        const int K = ctx.K;
+        double row = std::abs(ctx.vv[r]) + std::abs(ctx.vOc[r]);
+        for (int j = 0; j < K; ++j) {
+            if (ctx.Z[r * K + j] == 0.0)
+                continue;
+            double scale = std::abs(ctx.ii[j]);
+            for (int k = 0; k < K; ++k)
+                scale += std::abs(ctx.J[j * K + k] * ctx.vv[k]);
+            row += std::abs(ctx.Z[r * K + j]) * scale;
         }
+        return 64.0 * std::numeric_limits<double>::epsilon() * row;
+    }
+
+    static double roundingFloor(const NewtonContext& ctx) noexcept {
+        double floor = 0.0;
+        for (int r = 0; r < ctx.K; ++r)
+            floor = std::max(floor, rowFloor(ctx, r));
+        return floor;
+    }
+
+    static bool rowsAtFloor(const NewtonContext& ctx, double tol) noexcept {
+        for (int r = 0; r < ctx.K; ++r)
+            if (std::abs(ctx.F[r]) > tol && std::abs(ctx.F[r]) > rowFloor(ctx, r))
+                return false;
+        return true;
+    }
+
+    static const RootDevice* coupledPentodes(const NewtonContext& ctx) noexcept {
+        if (ctx.staticMode || ctx.pentodes.size() != 2 || ctx.rootDevices.size() < 2)
+            return nullptr;
+        const auto& devices = ctx.rootDevices;
+        const auto left = std::find_if(devices.begin(), devices.end(), [](const RootDevice& d) {
+            return d.kind == DeviceKind::Pentode;
+        });
+        if (left == devices.end() || left + 1 == devices.end() || left[1].kind != DeviceKind::Pentode)
+            return nullptr;
+        const int l = left[0].portBase, r = left[1].portBase;
+        const double* zl = ctx.Z.data() + l * ctx.K;
+        const double* zr = ctx.Z.data() + r * ctx.K;
+        // Grid current is held fixed. Screen current changes with plate voltage,
+        // so an isolated plate-pair map requires no screen-to-plate transfer.
+        if (zl[l + 2] != 0. || zl[r + 2] != 0. || zr[l + 2] != 0. || zr[r + 2] != 0. ||
+            zl[r] == 0. || !(std::abs(zl[r] - zr[l]) <= 1e-12 * std::abs(zl[r])))
+            return nullptr;
+        return &*left;
+    }
+
+    static double projectPentodePlates(NewtonContext& ctx, const RootDevice* pair, std::vector<double>& v,
+                                     std::vector<double>& i, std::vector<double>* jacobian,
+                                     std::vector<double>& residual, double initialNorm) noexcept {
+        const auto& left = pair[0];
+        const auto& right = pair[1];
+        const int l = left.portBase, r = right.portBase;
+        // Near the solution a further ordinary Newton step costs less.
+        if (std::max(std::abs(residual[l]), std::abs(residual[r])) < .05)
+            return initialNorm;
+        const double* zl = ctx.Z.data() + l * ctx.K;
+        const double* zr = ctx.Z.data() + r * ctx.K;
+        const auto& model1 = ctx.pentodes[left.compIndex];
+        const auto& model2 = ctx.pentodes[right.compIndex];
+        DerkDPlate law1, law2;
+        if (!law1.at(model1, v.data() + l, i[l + 2]) || !law2.at(model2, v.data() + r, i[r + 2]))
+            return initialNorm;
+        const double drive1 = v[l] - residual[l] + zl[l] * i[l] + zl[r] * i[r];
+        const double drive2 = v[r] - residual[r] + zr[l] * i[l] + zr[r] * i[r];
+        double plate1, plate2;
+        if (!solvePentodePlatePair(law1, law2, drive1, drive2, zl[l], zr[r], zl[r], plate1, plate2))
+            return initialNorm;
+
+        // A plate crossing can abruptly change screen current. Accept the
+        // projection only if every row stays within the original residual norm.
+        const auto screenDelta = [&](int port, double plate, const DerkDPlate& law, const ReefmanPentode& m) {
+            return (plate >= 0. || m.quadric ? law.screenBase * m.split().screenShare(std::max(plate, 0.)) : 0.) - i[port + 2];
+        };
+        const double dIp1 = law1.current(plate1) - i[l], dIp2 = law2.current(plate2) - i[r];
+        const double dIs1 = screenDelta(l, plate1, law1, model1.reefman);
+        const double dIs2 = screenDelta(r, plate2, law2, model2.reefman);
+        for (int j = 0; j < ctx.K; ++j) {
+            const double* row = ctx.Z.data() + j * ctx.K;
+            const double dv = j == l ? plate1 - v[l] : (j == r ? plate2 - v[r] : 0.);
+            const double projected = residual[j] + dv + row[l] * dIp1 + row[r] * dIp2 +
+                                     row[l + 2] * dIs1 + row[r + 2] * dIs2;
+            if (!(std::abs(projected) <= initialNorm))
+                return initialNorm;
+        }
+        v[l] = plate1;
+        v[r] = plate2;
+        for (const auto* device : {&left, &right}) {
+            RootResidual::currentsForDevice(*device, ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
+                ctx.bjts.data(), ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(), ctx.opAmpMaxDv.data(),
+                ctx.staticMode, ctx.triodeDomainPin.data(), ctx.Z.data(), ctx.K, v.data(), i.data(),
+                jacobian ? jacobian->data() : nullptr, ctx.deviceEvals);
+        }
+        residualInto(ctx, v, ctx.vOc, ctx.Z, i, residual);
+        return maxAbs(residual, ctx.K);
     }
 
     static inline int limitDiodePorts(NewtonContext& ctx, double* v, const double* vOld) noexcept {
@@ -212,8 +305,6 @@ public:
                                            bool usePrediction, bool useCurrentSeed = false,
                                            bool allowExtraBacktracking = true) noexcept {
         bool usedExtraBacktracking = false;
-        const long long jointIt0 = ctx.newtonIters;
-        const long long jointTr0 = ctx.lineTrials;
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
         clk::time_point tPhase = tick();
@@ -249,62 +340,55 @@ public:
         if (ctx.prof)
             tock(ctx.prof->predict);
 
+        const RootDevice* platePair = coupledPentodes(ctx);
         bool curValid = false;
         bool reached = false;
+        const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
-        for (int it = 0; it < maxIter; ++it) {
+        for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
                 tPhase = tick();
                 currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
                 residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+                base = maxAbs(ctx.F, ctx.K);
                 if (ctx.prof)
                     tock(ctx.prof->device);
                 curValid = true;
-                base = maxAbs(ctx.F, ctx.K);
             }
             if (base < ctx.bestFn) {
                 ctx.bestFn = base;
                 ctx.bestV = ctx.vv;
                 ctx.bestI = ctx.ii;
             }
-            if (base < tol) {
+            // An iterate inside the loose Preview tolerance still carries an error that jumps from sample to
+            // sample. Land it with the Newton step its own residual and Jacobian define instead.
+            const bool landing = poweredPreview && base < tol && base >= ctx.modeTol;
+            if (base < tol && !landing) {
                 reached = true;
                 break;
             }
 
+            const double firstBase = base;
             tPhase = tick();
-            const bool compact = ctx.sharedColumns && ctx.sharedColumns->available();
-            const auto assembleFull = [&] {
-                if (!ctx.Zred.empty()) {
-                    RootJacobian::reducedAssembleFast(
-                        ctx.Zred.data(), ctx.J.data(), ctx.F.data(), ctx.nRed, ctx.K,
-                        ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-                } else {
-                    RootJacobian::reducedAssemble(
-                        ctx.Z.data(), ctx.J.data(), ctx.F.data(), ctx.redCol.data(), ctx.nRed, ctx.K,
-                        ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-                }
-            };
-            if (compact)
-                ctx.sharedColumns->assemble(ctx.J.data(), ctx.F.data(), ctx.K,
-                                            ctx.redCol.data(), ctx.rootDevices);
-            else
-                assembleFull();
+            const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
+            const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
+            RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
+                ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
             if (ctx.prof)
                 tock(ctx.prof->jacobian);
 
             tPhase = tick();
-            bool solved = compact && ctx.sharedColumns->finish(ctx.F.data(), ctx.K, ctx.dv.data());
-            if (!solved) {
-                if (compact)
-                    assembleFull();
-                solved = !ctx.Zred.empty()
-                    ? RootJacobian::reducedFinishFast(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
-                          ctx.Zred.data(), ctx.F.data(), ctx.K, ctx.dv.data())
-                    : RootJacobian::reducedFinish(ctx.Mr.data(), ctx.rN.data(), ctx.nRed,
-                          ctx.Z.data(), ctx.F.data(), ctx.redCol.data(), ctx.K, ctx.dv.data());
+            bool solved;
+            if (ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty()) {
+                solved = detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
+                if (solved)
+                    RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K,
+                                             ctx.dv.data());
+            } else {
+                solved = RootJacobian::reducedFinish(ctx.Mr.data(), ctx.rN.data(), ctx.nRed, z,
+                                                     ctx.F.data(), colOf, ctx.K, ctx.dv.data());
             }
             if (ctx.prof)
                 tock(ctx.prof->lu);
@@ -327,14 +411,26 @@ public:
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.dv[static_cast<size_t>(r)] *= scale;
             }
+            if (landing) {
+                for (const auto& dev : ctx.rootDevices)
+                    for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                        for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
+                            ctx.ii[static_cast<size_t>(r)] += ctx.J[static_cast<size_t>(r) * ctx.K + q] * ctx.dv[static_cast<size_t>(q)];
+                for (int r = 0; r < ctx.K; ++r)
+                    ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
+                reached = true;
+                break;
+            }
 
             double stepSize = 1.0;
             tPhase = tick();
             bool stepHasJ = false;
             double ftNorm = 0.0;
             // Near a hard op-amp rail the fourth trial can still worsen the
-            // full residual. A few more backtracks avoid a discarded sample.
-            const int maxTrials = allowExtraBacktracking && compact && !ctx.opAmps.empty() ? 10 : 4;
+            // full residual. A few more backtracks avoid a discarded sample in
+            // Preview. Fast and Accurate always retry a failed pass, which gets
+            // past the rail in a few steps; there they only creep along it.
+            const int maxTrials = allowExtraBacktracking && !ctx.opAmps.empty() ? ctx.policy.railBacktracks : 4;
             int h = 0;
             for (; h < maxTrials; ++h) {
                 ++ctx.lineTrials;
@@ -352,7 +448,9 @@ public:
                 }
                 residualInto(ctx, ctx.vt, ctx.vOc, ctx.Z, ctx.iv, ctx.ft);
                 ftNorm = maxAbs(ctx.ft, ctx.K);
-                if (ftNorm <= base || h + 1 == maxTrials)
+                if (platePair && (ftNorm >= base || h > 0))
+                    ftNorm = projectPentodePlates(ctx, platePair, ctx.vt, ctx.iv, stepHasJ ? &ctx.Jt : nullptr, ctx.ft, ftNorm);
+                if (ftNorm <= base || h + 1 == maxTrials || ctx.spent())
                     break;
                 stepSize = clampAwareStep(ctx, stepSize);
             }
@@ -380,12 +478,34 @@ public:
                 ctx.bestI = ctx.ii;
             }
 
-            if (base < tol) {
+            if (base < tol && !(poweredPreview && base >= ctx.modeTol)) {
                 reached = true;
                 break;
             }
-            if (it > 0 && maxDelta < 1e-13 * std::max(1.0, maxV))
+            // Preview with no root partition: keep a full first step that cut the residual a
+            // hundredfold, a second joint step costs a whole LU for polish only.
+            if (ctx.acceptFirstStep && it == 0 && h == 0 && scale == 1.0 && base <= 0.01 * firstBase && base < 100.0 * tol) {
+                reached = true;
                 break;
+            }
+            // SPICE-style per-node test: a step that no longer halves the residual may leave each row at its own rounding.
+            if (curValid && base >= tol && base > 0.5 * firstBase && rowsAtFloor(ctx, tol)) {
+                reached = true;
+                break;
+            }
+            if (it > 0 && maxDelta < 1e-13 * std::max(1.0, maxV)) {
+                // A stalled step leaves only rounding, which a high-gain law such as an
+                // op-amp's open loop amplifies past tol; whether that rounding lands under
+                // tol must not decide a reject, it differs between compilers. A backtracked
+                // trial kept the last iterate's Jacobian, the floor needs this one's; Preview
+                // keeps its own retry rule.
+                if (!curValid && !ctx.policy.skipIdenticalRetry) {
+                    currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+                    curValid = true;
+                }
+                reached = curValid && base < roundingFloor(ctx);
+                break;
+            }
         }
 
         if (!curValid) {
@@ -413,18 +533,14 @@ public:
         ctx.keptBest = kept_best;
         ctx.lastResidual = kept_best ? ctx.bestFn : finalFn;
         ctx.lastConverged = reached || ((kept_best ? ctx.bestFn : finalFn) < tol);
-        ctx.jointLastIters = ctx.newtonIters - jointIt0;
-        ctx.jointLastTrials = ctx.lineTrials - jointTr0;
         return usedExtraBacktracking;
     }
 
     static bool pinDomains(NewtonContext& ctx, const BlockView& view) noexcept {
-        const bool folded = ctx.triodeTransfer && ctx.triodeTransfer->fold(
-            view, ctx.vOc.data(), ctx.ii.data(), ctx.dv.data());
         return RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             const_cast<unsigned char*>(ctx.triodeDomainPin.data()), ctx.comp,
-            ctx.rootDevices.data(), ctx.K, folded ? ctx.dv.data() : nullptr);
+            ctx.rootDevices.data(), ctx.K);
     }
 
     /// The callers pin from the previous sample's currents before solving, so
@@ -433,7 +549,7 @@ public:
     /// `view.count` more times.
     static inline void resolveTriodeDomains(NewtonContext& ctx, int maxIter, double tol,
                                             const BlockView& view) noexcept {
-        for (int pass = 0; pass < view.count &&
+        for (int pass = 0; pass < view.count && !ctx.spent() &&
                            pinDomains(ctx, view);
              ++pass)
             solveRootsNewtonPass(ctx, maxIter, tol, false, true);
@@ -447,7 +563,7 @@ public:
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
-        if (!ctx.lastConverged && (usedExtra || !ctx.skipIdenticalRetry || predictionChangesSeed(ctx)))
+        if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);
         resolveTriodeDomains(ctx, maxIter, tol, view);
         vvPrev2 = vvPrev;
@@ -460,7 +576,7 @@ public:
                                               std::vector<double>& vvPrev2) noexcept {
         pinDomains(ctx, view);
         const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, false, true);
-        if (!ctx.lastConverged)
+        if (!ctx.lastConverged && !ctx.spent())
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);
         resolveTriodeDomains(ctx, maxIter, tol, view);
         vvPrev2 = vvPrev;

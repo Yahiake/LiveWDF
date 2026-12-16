@@ -315,16 +315,15 @@ void PartPalettePanel::paint(juce::Graphics& g) {
 
     for (size_t i = 0; i < visibleNodes_.size(); ++i) {
         const auto& node = visibleNodes_[i];
+        const int index = static_cast<int>(i);
+        const bool isCategory = node.kind == PaletteNode::Kind::Category;
+        const auto r = isCategory ? categoryBounds(index) : rowBounds(index);
+        if (r.getBottom() < static_cast<float>(metrics::kSearchHeight) ||
+            r.getY() > static_cast<float>(getHeight()))
+            continue;
+        const bool hovered = index == hoverIndex_;
 
-        if (node.kind == PaletteNode::Kind::Category) {
-            // Category header
-            const auto r = categoryBounds(static_cast<int>(i));
-            if (r.getBottom() < static_cast<float>(metrics::kSearchHeight) ||
-                r.getY() > static_cast<float>(getHeight()))
-                continue;
-
-            const bool hovered = (static_cast<int>(i) == hoverIndex_);
-
+        if (isCategory) {
             // Category background (subtle)
             if (hovered) {
                 g.setColour(EditorLookAndFeel::pill().darker(0.03f));
@@ -365,92 +364,52 @@ void PartPalettePanel::paint(juce::Graphics& g) {
             g.setColour(EditorLookAndFeel::panelBorder().withAlpha(0.25f));
             g.drawHorizontalLine(juce::roundToInt(r.getBottom()),
                                  r.getX() + 4.0f, r.getRight() - 4.0f);
+            continue;
         }
-        else if (node.kind == PaletteNode::Kind::Part) {
-            // Part row
-            const auto r = rowBounds(static_cast<int>(i));
-            if (r.getBottom() < static_cast<float>(metrics::kSearchHeight) ||
-                r.getY() > static_cast<float>(getHeight()))
-                continue;
 
-            const bool armed = (node.part == armedSpec_);
-            const bool hovered = (static_cast<int>(i) == hoverIndex_);
+        const bool isWireTool = node.kind == PaletteNode::Kind::Wire;
+        const bool armed = isWireTool ? wireArmed_ : node.part == armedSpec_;
+        g.setColour(armed ? pillArmed : hovered ? pillHover : pillDefault);
+        g.fillRoundedRectangle(r, EditorLookAndFeel::cornerRadius);
 
-            const auto fill = armed   ? pillArmed
-                            : hovered ? pillHover
-                                      : pillDefault;
-            g.setColour(fill);
-            g.fillRoundedRectangle(r, EditorLookAndFeel::cornerRadius);
+        const auto ink = armed ? inkArmed : inkDefault;
 
-            const auto ink = armed ? inkArmed : inkDefault;
-
-            // Symbol on the left, in a column square on the row height
-            const auto symbolArea = r.withWidth(r.getHeight());
-            const bool isWire = (node.part->type == "wire");
-            if (isWire) {
-                // Wire tool: draw elbow symbol manually (no artwork file)
-                const auto area = symbolArea.reduced(7.0f);
-                g.setColour(ink);
-                g.drawLine(area.getX(), area.getBottom(), area.getCentreX(), area.getBottom(), 1.5f);
-                g.drawLine(area.getCentreX(), area.getBottom(), area.getCentreX(), area.getY(), 1.5f);
-                g.drawLine(area.getCentreX(), area.getY(), area.getRight(), area.getY(), 1.5f);
-            } else {
-                drawPreviewSymbol(g, node.part->type, symbolArea, ink);
-            }
-
-            // Name on the left, shortcut on the right
-            const auto& spec = *node.part;
-            const auto shortcut = displayShortcut(spec.key);
-
-            // No depth indent on part rows: the category header above already
-            // says where the part lives, and indenting here clips long names in
-            // the 188px panel ("Resist…", "Capac…").
-            auto textArea = r.withTrimmedLeft(r.getHeight()).reduced(6.0f, 0.0f).toNearestInt();
-            auto shortcutArea = juce::Rectangle<int>();
-            if (shortcut.isNotEmpty())
-                shortcutArea = textArea.removeFromRight(shortcutColWidth_);
-
-            g.setColour(ink);
-            g.setFont(Fonts::light(static_cast<float>(metrics::kNameHeight)));
-            g.drawFittedText(spec.paletteLabel(), textArea, juce::Justification::centredLeft,
-                             1, metrics::kNameMinimumHorizontalScale);
-
-            if (shortcut.isNotEmpty()) {
-                g.setColour(ink.withAlpha(0.5f));
-                g.setFont(Fonts::light(static_cast<float>(metrics::kShortcutHeight)));
-                g.drawText(shortcut, shortcutArea, juce::Justification::centredRight, true);
-            }
-        }
-        else if (node.kind == PaletteNode::Kind::Wire) {
-            // Wire tool row (special, not a part)
-            const auto r = rowBounds(static_cast<int>(i));
-            if (r.getBottom() < static_cast<float>(metrics::kSearchHeight) ||
-                r.getY() > static_cast<float>(getHeight()))
-                continue;
-
-            const bool armed = wireArmed_;
-            const bool hovered = (static_cast<int>(i) == hoverIndex_);
-
-            const auto fill = armed   ? pillArmed
-                            : hovered ? pillHover
-                                      : pillDefault;
-            g.setColour(fill);
-            g.fillRoundedRectangle(r, EditorLookAndFeel::cornerRadius);
-
-            const auto ink = armed ? inkArmed : inkDefault;
-
-            // Wire symbol (elbow)
-            const auto symbolArea = r.withWidth(r.getHeight());
+        // Symbol on the left, in a column square on the row height; the wire
+        // has no artwork file, so its elbow is drawn here.
+        const auto symbolArea = r.withWidth(r.getHeight());
+        if (isWireTool || node.part->type == "wire") {
             const auto area = symbolArea.reduced(7.0f);
             g.setColour(ink);
             g.drawLine(area.getX(), area.getBottom(), area.getCentreX(), area.getBottom(), 1.5f);
             g.drawLine(area.getCentreX(), area.getBottom(), area.getCentreX(), area.getY(), 1.5f);
             g.drawLine(area.getCentreX(), area.getY(), area.getRight(), area.getY(), 1.5f);
+        } else {
+            drawPreviewSymbol(g, node.part->type, symbolArea, ink);
+        }
 
-            g.setColour(ink);
-            g.setFont(Fonts::light(static_cast<float>(metrics::kNameHeight)));
-            g.drawText("Wire", r.withTrimmedLeft(r.getHeight()).reduced(6.0f, 0.0f).toNearestInt(),
-                       juce::Justification::centredLeft, true);
+        // No depth indent on part rows: the category header above already
+        // says where the part lives, and indenting here clips long names in
+        // the 188px panel ("Resist…", "Capac…").
+        auto textArea = r.withTrimmedLeft(r.getHeight()).reduced(6.0f, 0.0f).toNearestInt();
+        g.setColour(ink);
+        g.setFont(Fonts::light(static_cast<float>(metrics::kNameHeight)));
+        if (isWireTool) {
+            g.drawText("Wire", textArea, juce::Justification::centredLeft, true);
+            continue;
+        }
+
+        // Name on the left, shortcut on the right
+        const auto shortcut = displayShortcut(node.part->key);
+        auto shortcutArea = juce::Rectangle<int>();
+        if (shortcut.isNotEmpty())
+            shortcutArea = textArea.removeFromRight(shortcutColWidth_);
+        g.drawFittedText(node.part->paletteLabel(), textArea, juce::Justification::centredLeft,
+                         1, metrics::kNameMinimumHorizontalScale);
+
+        if (shortcut.isNotEmpty()) {
+            g.setColour(ink.withAlpha(0.5f));
+            g.setFont(Fonts::light(static_cast<float>(metrics::kShortcutHeight)));
+            g.drawText(shortcut, shortcutArea, juce::Justification::centredRight, true);
         }
     }
 

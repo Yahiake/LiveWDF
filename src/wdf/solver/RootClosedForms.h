@@ -9,8 +9,6 @@
 #include "spice/Compiled.h"
 #include "devices/Diode.h"
 #include "devices/Triode.h"
-#include "devices/Jfet.h"
-#include "devices/Mosfet.h"
 #include "devices/OpAmp.h"
 
 #if defined(_MSC_VER)
@@ -128,9 +126,9 @@ public:
         unsigned char* LIVEWDF_RESTRICT triodeDomainPin,
         const Compiled& comp,
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
-        int K, const double* loaded = nullptr) noexcept
+        int K) noexcept
     {
-        if (comp.tri.empty()) return false;
+        if (comp.of<TriodeDevice>().empty()) return false;
         bool changed = false;
         for (int p = 0; p < view.count; ++p) {
             const int b = (*view.order)[static_cast<size_t>(p)];
@@ -140,9 +138,9 @@ public:
                 if (dev.kind != DeviceKind::Triode)
                     continue;
                 const int o = dev.portBase;
-                const TriodeModel& m = comp.tri[dev.compIndex].model;
-                double voPk = loaded ? loaded[2 * dev.compIndex] : foldPort(view, o, view.count, zData, vOcData, iiData, K);
-                double voGik = loaded ? loaded[2 * dev.compIndex + 1] : foldPort(view, o + 2, view.count, zData, vOcData, iiData, K);
+                const TriodeModel& m = comp.of<TriodeDevice>()[dev.compIndex].model;
+                double voPk = foldPort(view, o, view.count, zData, vOcData, iiData, K);
+                double voGik = foldPort(view, o + 2, view.count, zData, vOcData, iiData, K);
                 voPk += zData[static_cast<size_t>(o) * K + o] * iiData[o];
                 voGik += zData[static_cast<size_t>(o + 2) * K + o] * iiData[o];
                 if (dev.numActiveRows == 2) {
@@ -280,7 +278,7 @@ public:
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
         const RootDevice& dev = rootDevices[g];
         const int o = dev.portBase;
-        const TriodeModel& m = comp.tri[dev.compIndex].model;
+        const TriodeModel& m = comp.of<TriodeDevice>()[dev.compIndex].model;
 
         const double voPk = relaxed ? foldPortAll(view, block, 0, o, b, zData, vOcData, iiData, K)
                                     : foldPort(view, block, 0, o, s, zData, vOcData, iiData, K);
@@ -383,8 +381,8 @@ public:
         iiData[e] = i;
     }
 
-    /// One general JFET in scalar closed form / bracketed reference.
-    static inline void solveJfetGroup(
+    /// One JFET or MOSFET in scalar closed form.
+    static inline void solveFetGroup(
         int g,
         int s,
         bool relaxed,
@@ -396,13 +394,11 @@ public:
         const Compiled& comp,
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
         int K,
-        long long& jfetFallbacks,
-        bool& jfetSolveFailed) noexcept
+        bool& solveFailed) noexcept
     {
         const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
         const RootDevice& dev = rootDevices[g];
         const int o = dev.portBase;
-        const JfetModel& m = comp.jfet[dev.compIndex].model;
         const double voDs = relaxed ? foldPortAll(view, block, 0, o, b, zData, vOcData, iiData, K)
                                     : foldPort(view, block, 0, o, s, zData, vOcData, iiData, K);
         const double voGs = relaxed ? foldPortAll(view, block, 1, o + 1, b, zData, vOcData, iiData, K)
@@ -411,63 +407,11 @@ public:
         const double zgd = zData[static_cast<size_t>(o + 1) * K + o];
         const double seed = std::isfinite(iiData[o]) ? iiData[o] : 0.0;
 
-        JfetGroupSolution sol = m.solveGroup(voDs, voGs, zdd, zgd, seed);
-        if (!sol.ok) {
-            ++jfetFallbacks;
-            sol = m.solveReferenceSeeded(voDs, voGs, zdd, zgd, seed);
-            sol.usedReference = true;
-        }
-        if (!sol.ok) {
-            iiData[o] = 0.0;
-            iiData[o + 1] = 0.0;
-            jfetSolveFailed = true;
-            return;
-        }
-        iiData[o] = sol.id;
-        iiData[o + 1] = 0.0;
-    }
-
-    /// One general n-channel MOSFET in scalar closed form / bracketed reference.
-    static inline void solveMosfetGroup(
-        int g,
-        int s,
-        bool relaxed,
-        int b,
-        const BlockView& view,
-        const double* LIVEWDF_RESTRICT zData,
-        const double* LIVEWDF_RESTRICT vOcData,
-        double* LIVEWDF_RESTRICT iiData,
-        const Compiled& comp,
-        const RootDevice* LIVEWDF_RESTRICT rootDevices,
-        int K,
-        long long& mosfetFallbacks,
-        bool& mosfetSolveFailed) noexcept
-    {
-        const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
-        const RootDevice& dev = rootDevices[g];
-        const int o = dev.portBase;
-        const MosfetModel& m = comp.mosfet[dev.compIndex].model;
-        const double voDs = relaxed ? foldPortAll(view, block, 0, o, b, zData, vOcData, iiData, K)
-                                    : foldPort(view, block, 0, o, s, zData, vOcData, iiData, K);
-        const double voGs = relaxed ? foldPortAll(view, block, 1, o + 1, b, zData, vOcData, iiData, K)
-                                    : foldPort(view, block, 1, o + 1, s, zData, vOcData, iiData, K);
-        const double zdd = zData[static_cast<size_t>(o) * K + o];
-        const double zgd = zData[static_cast<size_t>(o + 1) * K + o];
-        const double seed = std::isfinite(iiData[o]) ? iiData[o] : 0.0;
-
-        MosfetGroupSolution sol = m.solveGroup(voDs, voGs, zdd, zgd, seed);
-        if (!sol.ok) {
-            ++mosfetFallbacks;
-            sol = m.solveReferenceSeeded(voDs, voGs, zdd, zgd, seed);
-            sol.usedReference = true;
-        }
-        if (!sol.ok) {
-            iiData[o] = 0.0;
-            iiData[o + 1] = 0.0;
-            mosfetSolveFailed = true;
-            return;
-        }
-        iiData[o] = sol.id;
+        withFet(comp, dev.kind, dev.compIndex, [&](const auto& m) {
+            const auto sol = m.solveGroup(voDs, voGs, zdd, zgd, seed);
+            iiData[o] = sol.ok ? sol.id : 0.0;
+            solveFailed = solveFailed || !sol.ok;
+        });
         iiData[o + 1] = 0.0;
     }
 

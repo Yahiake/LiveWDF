@@ -1,4 +1,13 @@
 {
+  "profileSections": [
+    {
+      "id": "eq",
+      "type": "eq",
+      "model": {
+        "file": "ssl-4000-e-82e242-black-eq.json"
+      }
+    }
+  ],
   "author": "LiveWDF",
   "category": "Studio EQ",
   "components": [
@@ -386,7 +395,8 @@
       "id": "G_HMF",
       "properties": {
         "label": "HMF Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "82E242 drawing: HMF boost/cut 25K LIN → Linear 25K; wiper to input end = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -430,12 +440,14 @@
       "id": "F_HMF_A",
       "properties": {
         "label": "HMF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: HMF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -535,12 +547,14 @@
       "id": "F_HMF_B",
       "properties": {
         "label": "HMF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: HMF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -666,12 +680,14 @@
       "id": "Q_HMF_B",
       "properties": {
         "label": "HMF Q",
-        "taper": "RevLog"
+        "taper": "Log",
+        "taperNote": "82E242 drawing: HMF Q 10K log/log, gang b T5/T7 feedback rheostat → Log 15%, was RevLog"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 10000
+        "pos": 0.5811999894823117,
+        "totalR": 10000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -764,12 +780,14 @@
       "id": "Q_HMF_A",
       "properties": {
         "label": "HMF Q",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "82E242 drawing: HMF Q 10K log/log, gang a divider into T4/T6 +in → Log 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 10000
+        "pos": 0.5811999894823117,
+        "totalR": 10000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -852,7 +870,8 @@
       "id": "G_LMF",
       "properties": {
         "label": "LMF Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "82E242 drawing: LMF boost/cut 25K LIN → Linear 25K; wiper to input end = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -896,12 +915,14 @@
       "id": "F_LMF_A",
       "properties": {
         "label": "LMF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: LMF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1001,12 +1022,14 @@
       "id": "F_LMF_B",
       "properties": {
         "label": "LMF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: LMF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1132,12 +1155,14 @@
       "id": "Q_LMF_B",
       "properties": {
         "label": "LMF Q",
-        "taper": "RevLog"
+        "taper": "Log",
+        "taperNote": "82E242 drawing: LMF Q 10K log/log, gang b T5/T7 feedback rheostat → Log 15%, was RevLog"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 10000
+        "pos": 0.5811999894823117,
+        "totalR": 10000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1230,12 +1255,14 @@
       "id": "Q_LMF_A",
       "properties": {
         "label": "LMF Q",
-        "taper": "Log"
+        "taper": "Log",
+        "taperNote": "82E242 drawing: LMF Q 10K log/log, gang a divider into T4/T6 +in → Log 15%"
       },
       "type": "pot",
       "values": {
-        "pos": 0.5,
-        "totalR": 10000
+        "pos": 0.5811999894823117,
+        "totalR": 10000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1318,7 +1345,8 @@
       "id": "G_HF",
       "properties": {
         "label": "HF Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "82E242 drawing: HF boost/cut 25K LIN → Linear 25K; wiper to input end = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -1362,12 +1390,14 @@
       "id": "F_HF_A",
       "properties": {
         "label": "HF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: HF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1509,12 +1539,14 @@
       "id": "F_HF_B",
       "properties": {
         "label": "HF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: HF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1609,7 +1641,9 @@
       "id": "SW_HF_F1",
       "properties": {
         "label": "HF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "HF"
       },
       "type": "switch_res",
       "values": {},
@@ -1791,7 +1825,9 @@
       "id": "SW_HF_F2",
       "properties": {
         "label": "HF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "HF"
       },
       "type": "switch_res",
       "values": {},
@@ -1860,7 +1896,8 @@
       "id": "G_LF",
       "properties": {
         "label": "LF Gain",
-        "taper": "Linear"
+        "taper": "Linear",
+        "taperNote": "82E242 drawing: LF boost/cut 25K LIN → Linear 25K; wiper to input end = boost; kept"
       },
       "type": "pot",
       "values": {
@@ -1904,12 +1941,14 @@
       "id": "F_LF_A",
       "properties": {
         "label": "LF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: LF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -1992,7 +2031,9 @@
       "id": "SW_LF_IN",
       "properties": {
         "label": "LF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "LF"
       },
       "type": "switch_res",
       "values": {},
@@ -2092,12 +2133,14 @@
       "id": "F_LF_B",
       "properties": {
         "label": "LF Frequency",
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "82E242 drawing: LF f 50K Alog/Alog (anti-log = C), no maker → RevLog 15%; f rises CW"
       },
       "type": "pot",
       "values": {
-        "pos": 0.4,
-        "totalR": 50000
+        "pos": 0.3589875732968165,
+        "totalR": 50000,
+        "taperMid": 0.15
       },
       "visual": {
         "flipped": false,
@@ -2192,7 +2235,9 @@
       "id": "SW_LF_F1",
       "properties": {
         "label": "LF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "LF"
       },
       "type": "switch_res",
       "values": {},
@@ -2374,7 +2419,9 @@
       "id": "SW_LF_F2",
       "properties": {
         "label": "LF Bell",
-        "select": "0"
+        "select": "0",
+        "steps": "Shelf|Bell",
+        "display": "LF"
       },
       "type": "switch_res",
       "values": {},
@@ -2561,6 +2608,10 @@
   },
   "name": "SSL 4000 E 82E242 Black EQ",
   "outputNode": "out",
+  "oversampling": 2,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

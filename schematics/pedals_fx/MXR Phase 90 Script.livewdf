@@ -4,6 +4,16 @@
   "author": "LiveWDF",
   "category": "Modulation",
   "description": "Four matched 2N5952 all-pass stages and the LM741 relaxation oscillator, based on the General Guitar Gadgets script-era redraw (2015-06-30), with the optional feedback branch omitted. The 5.1 V zener reference is represented by ideal rails. Oscillator compensation limits sub-sample switching. C7 is initialized below the comparator threshold to start the oscillator. The switch, indicator and battery protection are outside the engaged audio path.",
+  "profileSections": [
+    {
+      "id": "modulation",
+      "type": "modulation",
+      "fingerprint": "dd19ff7b4a17d487",
+      "model": {
+        "file": "mxr-phase-90-script.json"
+      }
+    }
+  ],
   "components": [
     {
       "id": "IN1",
@@ -83,7 +93,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 28,
@@ -126,7 +136,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 56,
@@ -253,7 +263,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 89,
@@ -380,7 +390,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 122,
@@ -507,7 +517,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 155,
@@ -798,7 +808,7 @@
         "vRailNeg": 0.0
       },
       "properties": {
-        "model": "LM741-Class-AB"
+        "model": "LM741"
       },
       "visual": {
         "x": 42,
@@ -840,7 +850,9 @@
         "value": 1.5e-05,
         "initialVolts": 4.25
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 30,
         "y": 83,
@@ -893,10 +905,12 @@
       "type": "pot",
       "values": {
         "totalR": 500000,
-        "pos": 0.38
+        "pos": 0.34709289289862166,
+        "taperMid": 0.15
       },
       "properties": {
-        "taper": "RevLog"
+        "taper": "RevLog",
+        "taperNote": "GGG script redraw 2015: R21 500k reverse log rheostat with R20 4k7 into C7 15u; added taperMid .15 (C, no maker), pos remapped to same R; 0.13/0.24/0.85/4.0/14 Hz at 0/.25/.5/.75/1, CW = faster"
       },
       "visual": {
         "x": 49,
@@ -1009,7 +1023,9 @@
         "pos": 0.5
       },
       "properties": {
-        "taper": "Linear"
+        "internal": "true",
+        "taper": "Linear",
+        "taperNote": "GGG script redraw 2015: R22 250k trimmer, JFET gate bias, internal trim"
       },
       "visual": {
         "x": 19,
@@ -1087,6 +1103,11 @@
       }
     }
   ],
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "wires": [
     {
       "points": [
