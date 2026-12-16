@@ -18,7 +18,7 @@ uint32_t lean_model_ctl_cycles(unsigned model)
 {
     if (model >= lean_model_count) return 0u;
     const lean_model *m = &lean_model_table[model];
-    return m->engine == LEAN_ENGINE_DELAY || m->engine == LEAN_ENGINE_HALL ? m->ctl * LEAN_CTL_WET_CPI_X100 / 100u
+    return m->engine == LEAN_ENGINE_HALL ? m->ctl * LEAN_CTL_WET_CPI_X100 / 100u
          : m->ctl * (m->engine == LEAN_ENGINE_MOD ? LEAN_CTL_MOD_CPI_X10 : LEAN_CTL_CPI_X10) / 10u;
 }
 
@@ -32,17 +32,18 @@ static placed place(const lean_patch *p, unsigned slot, unsigned model)
                           LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_CTL_WINDOW };
     rig_cost c[LEAN_SLOTS];
     uint32_t wet = 0, run;
-    uint16_t there = 0;                                  /* the slots on the control CPU: the run, the delay and hall */
+    uint16_t there = 0;                                  /* the slots on the control CPU: the run and the hall */
     placed r;
     memset(&r, 0, sizeof r);
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         unsigned s = p->order[i], m = s == slot ? model : p->slot[s].model;
         const lean_model *d = m < lean_model_count ? &lean_model_table[m] : 0;
-        int wet_engine = d && (d->engine == LEAN_ENGINE_DELAY || d->engine == LEAN_ENGINE_HALL);
-        c[i].cycles = lean_model_cycles(m);
+        int hall = d && d->engine == LEAN_ENGINE_HALL;
+        /* the plain Delay has no DSP player (its 0.5 s line is 88 KB, the DSP's delay arena 11.8 KB): the run plays it */
+        c[i].cycles = d && d->engine == LEAN_ENGINE_DELAY ? LEAN_LIMIT_CYCLES + 1u : lean_model_cycles(m);
         c[i].ram_bytes = d && d->engine == LEAN_ENGINE_LITE ? d->ram : 0u;
-        c[i].ctl_cycles = d && !wet_engine && d->ram <= LEAN_CTL_ARENA ? lean_model_ctl_cycles(m) : 0u;
-        if (wet_engine) wet += lean_model_ctl_cycles(m), there |= (uint16_t)(1u << s);
+        c[i].ctl_cycles = d && !hall && d->ram <= LEAN_CTL_ARENA ? lean_model_ctl_cycles(m) : 0u;
+        if (hall) wet += lean_model_ctl_cycles(m), there |= (uint16_t)(1u << s);
     }
     budget.ctl_window = wet < LEAN_CTL_WINDOW ? LEAN_CTL_WINDOW - wet : 1u;
     r.fit = rig_split(&budget, c, LEAN_SLOTS, LEAN_OVF_WAIT_CYCLES, LEAN_PRE_CYCLES, LEAN_OVF_MAX, &run);

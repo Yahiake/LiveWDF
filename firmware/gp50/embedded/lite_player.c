@@ -2,6 +2,7 @@
  * whose gcc 4.9 has no C++20. Same blob, same arithmetic in the same order: on the host it matches lite_host sample for
  * sample. Structs mirror the C++ image field by field; lite_player_size checks them against the blob's layout hash. */
 #include "lite_player.h"
+#include "lite_fir_ring.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -285,16 +286,18 @@ static void layer_reset(layer* l)
 static void layer_fir(layer* l, float* restrict samples, int frames)
 {
     const int kept = l->kernelSize - 1;
-    float line[KERNEL + CHUNK];
     float* history = AT(l->history, float);
-    line[0] = 0.f;
-    memcpy(line + 1, history, (size_t)kept * sizeof *line);
-    memcpy(line + 1 + kept, samples, (size_t)frames * sizeof *line);
     float gains[1];
     const bool fold = !l->clip && !l->rail;
     for (int branch = 0; branch < 1; ++branch)
         gains[branch] = fold ? l->branchGain[branch] * (l->outputGain * l->knobLevel) : l->branchGain[branch];
     kernel_taps* taps = AT(l->taps, kernel_taps);
+    if (l->branches == 1 && lite_fir_ring(l->kernelSize, l->branchBias[0], taps[0], history, samples, frames, gains[0]))
+        return;
+    float line[KERNEL + CHUNK];
+    line[0] = 0.f;
+    memcpy(line + 1, history, (size_t)kept * sizeof *line);
+    memcpy(line + 1 + kept, samples, (size_t)frames * sizeof *line);
     int frame = 0;
     /* Four outputs per pass over the taps, each summed in tap order as one output at a time would be. */
     for (; frame + 4 <= frames; frame += 4) {
@@ -552,7 +555,8 @@ void lite_player_process(lite_player* p, float* samples, int frames)
         if (p->bandLimited)
             svf_process(&p->bandLimit, 1, block, n, 1.f);
         static float input[CHUNK], signals[3][CHUNK];   /* off the control CPU's 4 KB stack, so not reentrant */
-        memcpy(input, block, (size_t)n * sizeof *input);
+        if (p->skipKnob >= 0 || p->levelPoints > 0)
+            memcpy(input, block, (size_t)n * sizeof *input);
         if (!p->envelopeInactive) {
             float low = c->lowState, fast = c->fastState, slow = c->slowState;
             const float lowA = clampf(c->lowAlpha, 0.f, c->maxAlpha), fastA = clampf(c->fastAlpha, 0.f, c->maxAlpha);
@@ -582,8 +586,10 @@ void lite_player_process(lite_player* p, float* samples, int frames)
             memcpy(p->skipHistory, line + n, (size_t)kept * sizeof *line);
         }
         if (p->levelPoints == 0) {
-            for (int frame = 0; frame < n; ++frame)
-                block[frame] = block[frame] * p->gainScale * p->zeroFade;
+            const float gainScale = p->gainScale, zeroFade = p->zeroFade;
+            if (gainScale != 1.f || zeroFade != 1.f)
+                for (int frame = 0; frame < n; ++frame)
+                    block[frame] = block[frame] * gainScale * zeroFade;
             continue;
         }
         float power = 0.f;

@@ -1,7 +1,7 @@
 /* The lean firmware's rig on the GP-50 DSP: the slots of lean_models.h in the patch's order. A Lite
  * slot plays an exported Lite (embedded/lite_player.h) from its own arena, a modulation or analog delay
  * embedded/mod_player.h from the same; the cab is a parallel second-order filter
- * (Bank 2008) fitted from a factory IR; delay and hall run on the control CPU (rig/lean_wet.c). Model data arrives in frames (lean_link.h)
+ * (Bank 2008) fitted from a factory IR; the hall and plain Delay run on the control CPU (rig/lean_wet.c). Model data arrives in frames (lean_link.h)
  * between blocks; every arena, line and table is static, sized for the largest model the pack holds, so a block's
  * work is bounded by the slots alone. Each slot's cycles are counted per block for the budget bars. */
 #include "../opengp5/lean_link.h"
@@ -77,9 +77,9 @@ static void slot_knobs(rig_slot *s)
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
-/* The control CPU's delay and hall (rig/lean_wet.c) take their feed at order index rig_wet_at and their wet, mono, comes
- * back to it LEAN_WET_LEAD samples later; LEAN_SLOTS: no device plays after them, the feed is the rig's output and the
- * wet is added to it in stereo */
+/* The control CPU's hall (rig/lean_wet.c) takes its feed at order index rig_wet_at and its wet, mono, comes back to it
+ * LEAN_WET_LEAD samples later; LEAN_SLOTS: no device plays after it, the feed is the rig's output and the wet is added to
+ * it in stereo */
 static unsigned rig_wet_at = LEAN_SLOTS;
 static float rig_wet_send[GP5_BLOCK];
 static int32_t rig_wet_back[GP5_BLOCK];   /* this block's wet, 16-bit left | right << 16 (LEAN_WET_Q) */
@@ -195,7 +195,7 @@ static void rig_wet_point(void)
     for (unsigned i = LEAN_SLOTS; i-- > 0;) {
         const rig_slot *s = &rig[rig_order[i]];
         if (s->token == LEAN_NO_TOKEN) continue;
-        if (s->engine != LEAN_ENGINE_DELAY && s->engine != LEAN_ENGINE_HALL) after = 1;
+        if (s->engine != LEAN_ENGINE_HALL) after = 1;
         else if (after) rig_wet_at = i;
     }
 }
