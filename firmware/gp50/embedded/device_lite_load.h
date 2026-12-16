@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numbers>
 #include <span>
 
@@ -55,7 +56,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (knobs.arrVal.size() > static_cast<size_t>(maxKnobs))
             return false;
         next.knobCount_ = static_cast<int>(knobs.arrVal.size());
-        if (!next.size(next.knobCurves_, knobs.arrVal.size()) || !next.size(next.knobLevelCurves_, knobs.arrVal.size())
+        if (!next.size(next.knobCurves_, knobs.arrVal.size())
+            || !next.size(next.knobLevelCurves_, knobs.arrVal.size() + root["level_map"].isArray())
             || !next.size(next.knobPotCurves_, knobs.arrVal.size()))
             return false;
         for (int index = 0; index < next.knobCount_; ++index) {
@@ -70,12 +72,39 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             next.knobsMoved_ = next.knobsMoved_ || next.knobLevelSizes_[static_cast<size_t>(index)] > 0;
         }
     }
+    if (const auto& map = root["level_map"]; map.isArray()) {
+        const int n = map[0].asInt(0);
+        if (n < 1 || n > 8 || next.knobLevelCurves_.size() <= static_cast<size_t>(next.knobCount_))
+            return false;
+        const size_t count = map.arrVal.size(), end = 1 + static_cast<size_t>(n) + (size_t{1} << n);
+        auto& values = next.levelMap();
+        if (count < end || !next.size(values, count))
+            return false;
+        for (size_t i = 0; i < count; ++i) {
+            const int v = map[i].asInt(128);
+            if (v < -128 || v > 127 || (i >= 1 && i <= static_cast<size_t>(n) && (v < 0 || v >= next.knobCount_)))
+                return false;
+            values[i] = static_cast<int8_t>(v);
+        }
+        const int8_t* pair = values.data() + end;
+        const auto knots = [](const int8_t* v, int size) {
+            return v[0] == -128 && v[size - 1] == 127 && std::adjacent_find(v, v + size, std::greater_equal<>{}) == v + size;
+        };
+        if (count != end
+            && (count < end + 6 || pair[4] < 2 || pair[5] < 2 || pair[0] < 0 || pair[1] < 0 || pair[2] < -1
+                || std::max({pair[0], pair[1], pair[2]}) >= next.knobCount_ || pair[3] < 0 || pair[3] > 100
+                || count != end + 6 + pair[4] + pair[5] + pair[4] * pair[5] + (pair[2] >= 0 ? pair[4] : 0)
+                || !knots(pair + 6, pair[4]) || !knots(pair + 6 + pair[4], pair[5])))
+            return false;
+        next.knobsMoved_ = true;
+    }
 
     const auto has = [&](const char* feature) {
         return std::ranges::any_of(root["features"].arrVal, [&](const auto& name) { return name.asString("") == feature; });
     };
     next.knobPairs_ = has("knob_pairs");
-    if (next.knobCount_ + (next.knobPairs_ ? next.knobCount_ * (next.knobCount_ - 1) / 2 : 0) > Player::knobControls)
+    const size_t controls = static_cast<size_t>(next.knobCount_ + (next.knobPairs_ ? next.knobCount_ * (next.knobCount_ - 1) / 2 : 0));
+    if (!next.size(next.control_.knobs, controls))
         return false;
     next.knobWarp_ = root["knob_warp"].asBool(false);
     for (const auto& knob : root["zero_knobs"].arrVal) {
@@ -98,10 +127,15 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.kernelSize = kernel;
         layer.fir = mode == "fir" || mode == "full" || mode == "kfir";
         layer.clip = mode == "clip" || mode == "full";
+        const auto& table = value["clip_table"];
+        const bool tabulated = layer.clip && value.objVal.contains("clip_table");
+        if (tabulated)
+            layer.rows = 0;
         layer.rail = mode == "rail";
         layer.biquad = mode == "biquad" || layer.rail;
         if ((!layer.fir && !layer.clip && !layer.biquad) || !next.size(layer.taps, static_cast<size_t>(branches))
-            || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0) || !next.size(layer.controlMix, layer.clip ? static_cast<size_t>(layer.rows) : 0))
+            || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0)
+            || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows) : 0))
             return false;
         const auto& gains = value["branch_gain"];
         const auto& biases = value["branch_bias"];
@@ -144,7 +178,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             next.knobsMoved_ = true;
         }
         const auto& mixes = value["control_mix"];
-        for (size_t output = 0; output < layer.controlMix.size(); ++output) {
+        for (size_t output = 0; !tabulated && output < layer.controlMix.size(); ++output) {
             auto& row = layer.controlMix[output];
             if (!next.size(row, static_cast<size_t>(layer.columns)))
                 return false;
@@ -169,7 +203,10 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 layer.biquads[static_cast<size_t>(section)].set(moved.b0, moved.b1, moved.b2, moved.a1, moved.a2);
                 auto& band = layer.bands[static_cast<size_t>(section)];
                 const auto type = source["type"].asString("");
-                band.type = type == "low_cut" ? Band::Type::lowCut : type == "low_shelf" ? Band::Type::lowShelf : Band::Type::peak;
+                if (type != "low_cut" && type != "low_shelf" && type != "peak" && type != "high_shelf")
+                    return false;
+                band.type = type == "low_cut" ? Band::Type::lowCut : type == "low_shelf" ? Band::Type::lowShelf
+                    : type == "high_shelf" ? Band::Type::highShelf : Band::Type::peak;
                 band.hz = static_cast<decltype(band.hz)>(source["freq_hz"].asDouble(1000.));
                 band.db = static_cast<decltype(band.db)>(source["gain_db"].asDouble(0.));
                 band.q = static_cast<decltype(band.q)>(source["q"].asDouble(.707));
@@ -179,7 +216,7 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                 for (size_t knob = 0; knob < knobs; ++knob)
                     band.moves |= number(source["knob_gain_db"][knob], 0.f) != 0.f || number(source["knob_octaves"][knob], 0.f) != 0.f;
                 // A sized player keeps no knob columns for a section they do not move.
-                if (!next.size(band.knobDb, band.moves ? knobs : 0) || !next.size(band.knobOctaves, band.moves ? knobs : 0))
+                if (!next.size(band.knobDb, band.moves ? std::min(knobs, controls) : 0) || !next.size(band.knobOctaves, band.moves ? std::min(knobs, controls) : 0))
                     return false;
                 for (size_t knob = 0; knob < knobs && knob < band.knobDb.size(); ++knob) {
                     band.knobDb[knob] = number(source["knob_gain_db"][knob], 0.f);
@@ -202,6 +239,13 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
                     layer.knobbed = true;
                 }
             }
+            if (const auto& moves = value["pole_eq"].arrVal; !moves.empty()) {
+                if (layer.rail || moves.size() != 8 * sections.arrVal.size() || moves.size() > 4 * layer.folded.size())
+                    return false;
+                for (size_t j = 0; j < moves.size(); ++j)
+                    layer.folded[j / 4][j % 4] = number(moves[j], 0.f);
+                layer.reactive = next.reactive_ = true;
+            }
         }
         layer.postClipLowLeak = number(value["post_clip_low_leak"], 0.f);
         layer.inputGain = number(value["input_gain"], 1.f);
@@ -214,12 +258,40 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.railLow = number(value["rail_low"], 0.f);
         layer.railHigh = number(value["rail_high"], 0.f);
         layer.clipBias = number(value["clip_bias"], 0.f);
-        layer.sagAmount = number(value["sag_amount"], 0.f);
+        if (tabulated) {
+            layer.clipShape = number(value["clip_range"], 4.f);
+            const int points = readNumbers(next, table, layer.controlMix[0]);
+            if (!points || layer.fir || points - 1 > Player::Layer::tableLines || !(layer.clipShape > 0)
+                || (value.objVal.contains("clip_range") && !value["clip_range"].isNumber()))
+                return false;
+            const float scale = static_cast<float>(points - 1) / (2.f * layer.clipShape);
+            if (!(scale > 0) || !std::isfinite(scale)
+                || !std::ranges::all_of(table.arrVal, [](const auto& v) { return v.isNumber() && std::isfinite(static_cast<float>(v.asDouble())); }))
+                return false;
+            if (layer.controlMix.size() > 1) {
+                const auto& bend = value["bass_curve"];
+                const int source = value["table_low_source"].asInt(-1);
+                auto& row = layer.controlMix[1];
+                if (bend.arrVal.size() != static_cast<size_t>(points) || source < 0 || source >= index
+                    || next.layers_[static_cast<size_t>(source)].clip || !next.size(row, static_cast<size_t>(points) + 3))
+                    return false;
+                for (int point = 0; point < points; ++point)
+                    row[static_cast<size_t>(point)] = number(bend[static_cast<size_t>(point)], 0.f);
+                row[static_cast<size_t>(points)] = std::abs(number(value["bass_memory"], .98f));
+                row[static_cast<size_t>(points) + 1] = number(value["table_low_bias"], 0.f);
+                row[static_cast<size_t>(points) + 2] = number(value["table_low_drive"], 0.f);
+                next.layers_[static_cast<size_t>(source)].bassTap = next.reactive_ = true;
+            }
+            layer.textureAmount = 0;
+            layer.sag = layer.memory = layer.edge = false;
+        }
+        // A table clip's negative gate threshold scales its input envelope, which moves the reactive sections.
+        layer.sagAmount = tabulated ? std::max(0.f, -layer.clipGateThreshold) : number(value["sag_amount"], 0.f);
         layer.sagDecay = number(value["sag_decay"], .988f);
         layer.hysteresis = number(value["hysteresis_amount"], 0.f);
         layer.edgeAmount = number(value["edge_texture_amount"], 0.f);
         layer.edgeGain = number(value["edge_texture_gain"], 4.f);
-        if (!next.size(layer.knobLevelDb, std::min(value["knob_level_db"].arrVal.size(), static_cast<size_t>(Player::knobControls))))
+        if (!next.size(layer.knobLevelDb, std::min(value["knob_level_db"].arrVal.size(), controls)))
             return false;
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
@@ -247,6 +319,11 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (layer.knobbed)
             layer.template follow<true>(next.control_.knobs, next.knobPositions_);
     }
+    const int powerInput = root["power_input_knobs"].asInt(0);
+    if (powerInput < 0 || powerInput > next.knobCount_
+        || (powerInput > 0 && (count != 6 || !next.layers_[4].clip || next.layers_[4].clipKnob >= 0)))
+        return false;
+    next.powerInputKnobs_ = static_cast<int8_t>(powerInput);
     if (const auto& skip = root["skip"]; skip.isObject()) {
         next.skipKnob_ = skip["knob"].asInt(-1);
         next.skipSize_ = readNumbers(next, skip["taps"], next.skipTaps_);

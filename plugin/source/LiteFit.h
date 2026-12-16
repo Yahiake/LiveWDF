@@ -3,6 +3,7 @@
 #include <atomic>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -48,7 +49,7 @@ struct Pool {
     int length = 32768;
     std::vector<float> input, target, positions;
     double fullScaleVolts = 0;  // the document's output full scale the pool was rendered at, 0: not an amp section
-    std::string category;  // the Lite's fixed shape: clean, crunch, high gain, overdrive, distortion, fuzz, power
+    std::string category;  // the Lite's fixed shape: clean, crunch, high gain, overdrive, distortion, fuzz, power, eq
     std::vector<std::string> priors;  // shipped Lites of other devices of the kind: the start's type prior
     int pieces() const { return static_cast<int>(input.size() / static_cast<size_t>(length)); }
 };
@@ -58,15 +59,21 @@ struct Pool {
 // used and Adam's batch. Dynamics uses pieces and iterations only: its detector has no Adam stage; a voice its iterations. Named items after the list
 // set the Lite's size: layers=biquad.clip.kfir, sections=2.1 the first sections each biquad layer
 // plays (in order, the last count for the rest), taps= the newest FIR taps kept, table= segments of every clip's table,
-// curvature= its smoothness weight; named items alone keep the kind's list. Without layers= a kind's pool category (clean, crunch, ...) picks the fixed shape.
+// curvature= its smoothness weight; named items alone keep the kind's list. Without layers= the pool category (clean, crunch, ...)
+// picks the fixed shape, table included. The category also says which extra rows the pool renders on the list's pieces: every
+// min/max corner of the section's knobs, `edges` pieces per knob at its maximum alone, on which the fit ends by refitting the
+// last knot of that knob's curve, and `edges` pieces with all of them at their maximum (one piece pins that corner's level, not its
+// compression).
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
     std::vector<int> sections;
     int taps = 0, table = 8;
     double curvature = 1e-2;
+    bool corners = false, highShelf = false;
+    int edges = 0;
 };
-Setting setting(Kind kind);
+Setting setting(Kind kind, std::string_view category = {});
 
 // The fitted profile. Empty profile when cancelled.
 Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
@@ -78,7 +85,7 @@ void lowerThreadPriority();
 // fastfit.Model: the parameters it plays, in torch's named_parameters order and under torch's names.
 struct Model {
     Model(std::vector<std::string> pattern, std::vector<Knob> knobs, std::vector<int> kfirKnobs, int curvePoints = 5, int clipKnob = -1,
-          int table = Setting{}.table);
+          int table = Setting{}.table, bool knobPairs = false);
     std::vector<int> pattern;  // per layer: 0 biquad, 1 clip, 2 kfir, 3 fir
     std::vector<Knob> knobs;
     std::vector<int> kfirKnobs, zeroKnobs;
@@ -89,7 +96,9 @@ struct Model {
     int tableN;  // segments of each clip's table
     double curvature = 0;
     bool shelf = false;  // every biquad layer's first section a low shelf, not a low cut: the fit's choice
+    bool highShelf = false;
     bool knobWarp = false, tied = true;  // tied: every corner of the knob FIR plays corner 0's taps
+    bool knobPairs;  // each biquad layer's level also follows every pair of knobs, the player's knob_pairs
     double polarity = 1;
     std::vector<std::pair<std::string, int>> names;  // name, first index in theta
     std::vector<double> theta;

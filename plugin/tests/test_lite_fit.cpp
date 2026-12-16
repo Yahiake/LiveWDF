@@ -1,5 +1,6 @@
 #include "../source/LiteFit.h"
 
+#include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
@@ -22,7 +23,11 @@ int main() {
             pool.target.push_back(static_cast<float>(0.2 * std::tanh(4.0 * x[static_cast<size_t>((t + 16384 - 3) % 16384)]) + static_cast<float>(0.01f * x[static_cast<size_t>(t)])));
         pool.input.insert(pool.input.end(), x.begin(), x.end());
     }
-    Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1});
+    Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1}, 5, -1, Setting{}.table, true);
+    size_t pairs = 0;  // the last layer's: after the clips, so no clip sees another level
+    for (const auto& [name, at] : model.names)
+        pairs = name.ends_with("level_mix") ? static_cast<size_t>(at + 3) : pairs;
+    std::fill_n(model.theta.begin() + static_cast<std::ptrdiff_t>(pairs), 3, .1);
     model.eqLayer = 5;
     model.tied = false;
     std::vector<double> gradient;

@@ -4,6 +4,7 @@
 // (GainLite.h), kept with its sized float layout that lite_player.c mirrors until both play from one player again.
 
 #include "FittedRate.h"
+#include "GainLite.h"
 
 #include <algorithm>
 #include <array>
@@ -24,8 +25,8 @@ struct LiteLimits {
     int branches, kernel, layers, biquads, knobs, knobControls;
     bool sized = false;
 };
-// Every shipped profile at 44.1 kHz; knob pairs up to six knobs.
-inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 21, true};
+// Every shipped profile at 44.1 kHz; knob pairs on all twelve knobs.
+inline constexpr LiteLimits deviceLiteLimits{1, 32, 8, 8, 12, 12 + 12 * 11 / 2, true};
 
 /// Up to N values at an offset from itself, so the player and its tables stay valid as one block of bytes wherever it
 /// is copied (TensorFlow Lite Micro's flat buffer plays its model the same way).
@@ -151,12 +152,29 @@ struct LiteBiquad<float> {
         const float g = a3 / a2;
         return {a1, a2, 2.f * g, m0 * gain, (m1 + m2 * g) * gain, m2 * gain};
     }
-    // Sections in pairs, so a sample is loaded and stored once per two; `gain` scales the last section's output.
-    static void process(std::span<LiteBiquad> sections, float* samples, int frames, float gain) noexcept {
+    using Move = std::array<float, 4>;
+    // Envelopes x and y through rows a and b add to the mid and low mixes and scale the frequency and the damping.
+    [[gnu::noinline]] Step step(float gain, const Move& a, const Move& b, float x, float y) const noexcept {
+        const auto by = [&](size_t i) { return a[i] * x + b[i] * y; };
+        const float h = std::clamp(1.f + by(2), .3f, 3.2f), d = std::clamp(1.f + by(3), .28f, 3.5f);
+        const float scale = 1.f / (1.f + (h * h - 1.f) * a3 + (h * d - 1.f) * (1.f - a1 - a3)), g = a3 / a2 * h, low = m2 + by(1);
+        return {a1 * scale, a2 * h * scale, 2.f * g, m0 * gain, ((m1 + by(0)) * d + low * g) * gain, low * gain};
+    }
+    // Sections in pairs, so a sample is loaded and stored once per two; `gain` scales the last section's output. Moved
+    // sections take rows 2i and 2i + 1 of `moves`, in their own instance so the plain one compiles as before.
+    template <bool moved = false>
+    static void process(std::span<LiteBiquad> sections, float* samples, int frames, float gain, const Move* moves = nullptr,
+                        float x = 0.f, float y = 0.f) noexcept {
+        const auto step = [&](size_t i, float g) {
+            if constexpr (moved)
+                return sections[i].step(g, moves[2 * i], moves[2 * i + 1], x, y);
+            else
+                return sections[i].step(g);
+        };
         size_t at = 0;
         for (; at + 1 < sections.size(); at += 2) {
             auto &first = sections[at], &second = sections[at + 1];
-            const Step one = first.step(1.f), two = second.step(at + 2 == sections.size() ? gain : 1.f);
+            const Step one = step(at, 1.f), two = step(at + 1, at + 2 == sections.size() ? gain : 1.f);
             float s1 = first.ic1, s2 = first.ic2, t1 = second.ic1, t2 = second.ic2;
             for (int frame = 0; frame < frames; ++frame)
                 samples[frame] = two(one(samples[frame], s1, s2), t1, t2);
@@ -164,7 +182,7 @@ struct LiteBiquad<float> {
         }
         if (at < sections.size()) {
             auto& last = sections[at];
-            const Step one = last.step(gain);
+            const Step one = step(at, gain);
             float s1 = last.ic1, s2 = last.ic2;
             for (int frame = 0; frame < frames; ++frame)
                 samples[frame] = one(samples[frame], s1, s2);
@@ -209,7 +227,7 @@ struct LitePlayer {
     // band (a graphic EQ's) follows knob q through sections (g, k, zero k, m0, m2) at evenly spread positions, held in
     // knobOctaves so a device blob keeps its layout.
     struct Band {
-        enum class Type { peak, lowCut, lowShelf, table } type = Type::peak;
+        enum class Type { peak, lowCut, lowShelf, table, highShelf } type = Type::peak;
         Real hz = 1000., db = 0., q = .707, lowest = 20., highest = 20000.;
         Table<float, knobControls> knobDb{}, knobOctaves{};
         bool moves = false;
@@ -223,7 +241,8 @@ struct LitePlayer {
         // The last kernelSize - 1 inputs, oldest first.
         Table<float, maxKernel - 1> history{};
         Table<Biquad, maxBiquads> biquads{};
-        Table<Table<float, sharedControls>, layerControls> controlMix{};
+        // Table clips have no envelope rows. Their knots occupy the first span and clipShape holds the range.
+        Table<Table<float, std::max(sharedControls, maxCurvePoints)>, layerControls> controlMix{};
         // Device: per control row the three signal columns of controlMix and the knob columns' sum at the knobs.
         std::array<std::array<float, 4>, layerControls> folded{};
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
@@ -235,7 +254,10 @@ struct LitePlayer {
         bool sag = false, biasEnv = false, memory = false, edge = false;
         float sagAmount = 0.f, sagDecay = .988f, sagState = 0.f, hysteresis = 0.f, edgeAmount = 0.f, edgeGain = 4.f;
         int rows = 4, columns = sharedControls;
-        bool knobbed = false;
+        // reactive and bassTap sit in knobbed's padding, so a device blob keeps its layout. A reactive layer's sections
+        // move by its `folded` rows with the input envelopes (sagAmount, sagDecay, sagState) of the first two table clips.
+        // A bass tap low-passes its input into signals[0] for a table clip's bass.
+        bool knobbed = false, reactive = false, bassTap = false;
         Real rate = fittedRate;
         Table<Band, maxBiquads> bands{};
         Table<float, knobControls> knobLevelDb{};
@@ -251,8 +273,8 @@ struct LitePlayer {
         float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
         // `exact` designs every section in double; the device's float design moves only the sections its knobs reach.
         template <bool exact = !device>
-        void follow(const std::array<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
-        void foldKnobs(const std::array<float, knobControls>& knobs) noexcept {
+        void follow(const Table<float, knobControls>& knobs, const std::array<float, maxKnobs>& positions) noexcept;
+        void foldKnobs(const Table<float, knobControls>& knobs) noexcept {
             for (size_t output = 0; clip && output < static_cast<size_t>(rows); ++output) {
                 float sum = 0.f;
                 for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
@@ -260,8 +282,23 @@ struct LitePlayer {
                 folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
             }
         }
-        void process(float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
+        // A table clip plays no FIR, so taps[0] holds its segments as lines (intercept, slope) over the index at its zero and
+        // level, the last one repeated up to tableLines so one saturate clamps the index.
+        static constexpr int tableLines = maxKernel / 2;
+        [[gnu::noinline]] void foldTable() noexcept {
+            const auto& knots = controlMix[0];
+            const float zero = livewdf::lite::clipTable(knots.data(), static_cast<int>(knots.size()), clipShape).at(clipBias + clipShift);
+            const float level = outputGain * clipLevel;
+            float* line = taps[0].data();
+            for (size_t i = 0; i < tableLines; ++i) {
+                const size_t at = std::min(i, knots.size() - 2);
+                line[2 * i + 1] = (knots[at + 1] - knots[at]) * level, line[2 * i] = (knots[at] - zero) * level - static_cast<float>(at) * line[2 * i + 1];
+            }
+        }
+        void process(float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
+        [[gnu::noinline]] void clipBass(float* samples, int frames, const std::array<float, chunk>& lows, float drive, float bias,
+                                        float level) noexcept;
         void reset() noexcept;
     };
 
@@ -269,7 +306,7 @@ struct LitePlayer {
         float lowInputGain = .3f, lowAlpha = .97f, maxAlpha = .99995f;
         float fastAlpha = .65f, slowAlpha = .985f;
         float lowState = 0.f, fastState = 0.f, slowState = 0.f;
-        std::array<float, knobControls> knobs{};
+        Table<float, knobControls> knobs{};
         void process(const float* input, int frames, Signals& signals) noexcept {
             float low = lowState, fast = fastState, slow = slowState;
             const float lowA = std::clamp(lowAlpha, 0.f, maxAlpha), fastA = std::clamp(fastAlpha, 0.f, maxAlpha), slowA = std::clamp(slowAlpha, 0.f, maxAlpha);
@@ -305,8 +342,20 @@ struct LitePlayer {
     std::array<float, maxKnobs> knobDefaults_{}, knobPositions_{};
     Table<Table<float, maxCurvePoints>, maxKnobs> knobCurves_{};
     std::array<int, maxKnobs> knobCurveSizes_{};
-    // A knob's level_db: output gain (dB) over its position, folded into zeroFade_ on a knob move.
+    // A knob's level_db: output gain (dB) over its position, folded into zeroFade_ on a knob move. The first
+    // powerInputKnobs_ knobs' gains drive layer 4's clip instead (a whole amp's power stage).
     Table<Table<float, maxCurvePoints>, maxKnobs> knobLevelCurves_{};
+    // level_map, one more entry after the knobs' level curves so a device blob keeps its layout: n knobs, then a half-dB
+    // step per corner of theirs, faded in within 4/255 (a cut) or 16/255 (a boost) of it. Then optionally a pair table:
+    // knobs x, y and z (-1: none), the percent of it that drives the power clip, nx, ny, x's and y's knots (position
+    // * 255 - 128), the nx * ny half-dB cells over x and y and z's nx cells over x's knots.
+    static constexpr size_t maxLevelMap = 440;
+    LiteSpan<int8_t, maxLevelMap>& levelMap() noexcept {
+        return reinterpret_cast<LiteSpan<int8_t, maxLevelMap>&>(knobLevelCurves_[static_cast<size_t>(knobCount_)]);
+    }
+    void mapLevel(float& levelDb, float& driveDb) noexcept;
+    [[gnu::noinline]] bool playReactive(Layer& stage, float* block, int n, std::array<float, chunk>& bass,
+                                        const std::array<float, 2>& moves) noexcept;
     std::array<int, maxKnobs> knobLevelSizes_{};
     // A knob whose pot changed after the fit, on the device: the fitted pot's position over the panel's (setKnob maps).
     Table<Table<float, maxCurvePoints>, maxKnobs> knobPotCurves_{};
@@ -315,6 +364,7 @@ struct LitePlayer {
     int layerCount_ = 0, knobCount_ = 0;
     bool knobPairs_ = false, knobWarp_ = false;
     std::array<bool, maxKnobs> zeroKnobs_{};
+    int8_t powerInputKnobs_ = 0;
     float zeroFade_ = 1.f;
     float gainScale_ = 1.f, fitFullScaleVolts_ = 0.f;
     // skip: an FIR of the input, newest sample first, added after the layers, its gain a curve over one knob.
@@ -329,7 +379,8 @@ struct LitePlayer {
     std::array<float, maxCurvePoints> levelCurve_{};
     int levelPoints_ = 0;
     float levelLowDb_ = 0.f, levelSpanDb_ = 1.f, levelPower_ = 0.f, levelGain_ = 1.f;
-    bool loaded_ = false, knobsMoved_ = false, envelopeInactive_ = false;
+    // powerInputKnobs_ and reactive_ (any layer reactive or a bass tap) take padding, so a device blob keeps its layout.
+    bool loaded_ = false, knobsMoved_ = false, envelopeInactive_ = false, reactive_ = false;
     // A sized player's tables take `arenaBytes_` of the `arenaCapacity_` bytes after it.
     uint32_t arenaBytes_ = 0, arenaCapacity_ = 0;
     template <class T, size_t N>
@@ -362,7 +413,7 @@ struct LitePlayer {
 // The fit's RBJ sections at the playing rate.
 template <class Real, LiteLimits limits>
 template <bool exact>
-void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControls>& knobs,
+void LitePlayer<Real, limits>::Layer::follow(const Table<float, knobControls>& knobs,
                                              const std::array<float, maxKnobs>& positions) noexcept {
     if constexpr (device)
         for (int index = 0; index < biquadCount; ++index)
@@ -396,6 +447,8 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
         clipDrive = std::exp(at(0));
         clipShift = at(1);
         clipLevel = std::exp(at(2));
+        if (rows == 0 && controlMix.size() == 1)
+            foldTable();
     }
     if constexpr (!exact) {
         float levelDb = 0.f;
@@ -417,6 +470,8 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
                     section.setSvf(g, k, 1.f, -k, -1.f);
                 else if (band.type == Band::Type::lowShelf)
                     section.setSvf(g / std::sqrt(a), k, 1.f, k * (a - 1.f), a * a - 1.f);
+                else if (band.type == Band::Type::highShelf)
+                    section.setSvf(g * std::sqrt(a), k, a * a, k * (1.f - a) * a, 1.f - a * a);
                 else
                     section.setSvf(g, k / a, 1.f, k / a * (a * a - 1.f), 0.f);
             }
@@ -447,6 +502,10 @@ void LitePlayer<Real, limits>::Layer::follow(const std::array<float, knobControl
             const double s = 2. * std::sqrt(a) * alpha;
             k = {a * ((a + 1.) - (a - 1.) * cw + s), 2. * a * ((a - 1.) - (a + 1.) * cw), a * ((a + 1.) - (a - 1.) * cw - s),
                  (a + 1.) + (a - 1.) * cw + s, -2. * ((a - 1.) + (a + 1.) * cw), (a + 1.) + (a - 1.) * cw - s};
+        } else if (band.type == Band::Type::highShelf) {
+            const double s = 2. * std::sqrt(a) * alpha;
+            k = {a * ((a + 1.) + (a - 1.) * cw + s), -2. * a * ((a - 1.) + (a + 1.) * cw), a * ((a + 1.) + (a - 1.) * cw - s),
+                 (a + 1.) - (a - 1.) * cw + s, 2. * ((a - 1.) - (a + 1.) * cw), (a + 1.) - (a - 1.) * cw - s};
         }
         biquads[static_cast<size_t>(index)].set(k[0] / k[3], k[1] / k[3], k[2] / k[3], k[4] / k[3], k[5] / k[3]);
     }
@@ -459,10 +518,39 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     previous = lowState = sagState = 0.f;
 }
 
+// Row 1 of a table clip: the bass curve over the same knots, then its memory pole, input bias and input drive. The bass
+// moves the input and bends the curve by its remembered size; the bend stops at the ends.
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::clipBass(float* samples, int frames, const std::array<float, chunk>& lows, float drive,
+                                               float bias, float level) noexcept {
+    const auto& knots = controlMix[0];
+    const int points = static_cast<int>(knots.size());
+    const auto table = livewdf::lite::clipTable(knots.data(), points, clipShape);
+    const float* bend = controlMix[1].data();
+    const float memory = bend[points], lowBias = bend[points + 1], lowDrive = bend[points + 2];
+    const auto segment = [&](float in, int& at) {
+        const float q = (in - table.lo) * table.scale;
+        at = std::clamp(static_cast<int>(q), 0, points - 2);
+        return q - static_cast<float>(at);
+    };
+    int at;
+    float f = segment(bias, at);
+    const float zero = knots[at] + f * (knots[at + 1] - knots[at]), rest = bend[at] + std::clamp(f, 0.f, 1.f) * (bend[at + 1] - bend[at]);
+    float remembered = previous;
+    for (int frame = 0; frame < frames; ++frame) {
+        const float bass = lows[static_cast<size_t>(frame)], scale = std::max(.25f, 1.f + lowDrive * bass);
+        f = segment((samples[frame] + lowBias * bass) * scale * drive + bias, at);
+        const float size = std::min(std::abs(lite::onePole(bass, memory, remembered)) * 8.f, 1.f);
+        samples[frame] = (knots[at] + f * (knots[at + 1] - knots[at]) - zero
+                          + size * (bend[at] + std::clamp(f, 0.f, 1.f) * (bend[at + 1] - bend[at]) - rest)) * level / scale;
+    }
+    previous = remembered;
+}
+
 // The inputs before `samples` (the last kernelSize - 1, oldest first) and `samples` in one line, as CMSIS-DSP's FIR state.
 template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::process(
-    float* samples, int frames, const Signals& signals, const std::array<float, knobControls>& knobs,
+    float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
     float lowInputGain, float lowAlpha, float maxAlpha) noexcept {
     if (fir) {
         // line[0] only feeds the slide after the last tap.
@@ -538,6 +626,26 @@ void LitePlayer<Real, limits>::Layer::process(
         return;
     }
 
+    if (rows == 0) {
+        const auto& knots = controlMix[0];
+        const int points = static_cast<int>(knots.size());
+        const auto table = livewdf::lite::clipTable(knots.data(), points, clipShape);
+        const float drive = inputGain * clipDrive, bias = clipBias + clipShift, level = outputGain * clipLevel;
+        for (int frame = 0; sagAmount > 0.f && frame < frames; ++frame)
+            sagState = lite::onePole(std::abs(samples[frame]), sagDecay, sagState);
+        if (controlMix.size() == 1) {
+            const float* line = taps[0].data();
+            const float a = drive * table.scale, b = (bias - table.lo) * table.scale;
+            for (int frame = 0; frame < frames; ++frame) {
+                const float q = samples[frame] * a + b;
+                const int at = std::clamp(static_cast<int>(q), 0, tableLines - 1);
+                samples[frame] = line[2 * at] + q * line[2 * at + 1];
+            }
+            return;
+        }
+        clipBass(samples, frames, signals[0], drive, bias, level);
+        return;
+    }
     const float shape = std::clamp(clipShape, .25f, 8.f), gateThreshold = std::clamp(clipGateThreshold, .1f, 1.5f);
     const float sharpness = std::clamp(clipGateSharpness, 1.f, 12.f), texture = std::clamp(textureAmount, 0.f, 2.f);
     const float rest = clipBias + clipShift, restAbs = lite::smoothAbs(rest), leak = std::clamp(postClipLowLeak, 0.f, 1.f);
@@ -664,8 +772,10 @@ void LitePlayer<Real, limits>::reset() noexcept {
     control_.reset();
     if constexpr (device) {
         envelopeInactive_ = true;
-        for (const auto& layer : layers_) {
-            if (!layer.clip)
+        for (auto& layer : layers_) {
+            if (layer.clip && layer.rows == 0 && layer.controlMix.size() == 1)
+                layer.foldTable();
+            if (!layer.clip || layer.rows == 0)
                 continue;
             envelopeInactive_ &= !layer.sag && !layer.memory && !layer.edge && layer.textureAmount <= 1e-3f;
             for (const auto& mix : layer.folded)
@@ -692,11 +802,70 @@ void LitePlayer<Real, limits>::followRest() noexcept {
     for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
         if (zeroKnobs_[knob])
             zeroFade_ *= std::clamp(knobPositions_[knob] * static_cast<float>(knobCurveSizes_[knob] - 1), 0.f, 1.f);
-    float levelDb = 0.f;
+    float levelDb = 0.f, driveDb = 0.f;
     for (size_t knob = 0; knob < static_cast<size_t>(knobCount_); ++knob)
         if (knobLevelSizes_[knob] > 0)
-            levelDb += lite::curveAt(std::span(knobLevelCurves_[knob]).first(static_cast<size_t>(knobLevelSizes_[knob])), knobPositions_[knob]);
+            (static_cast<int>(knob) < powerInputKnobs_ ? driveDb : levelDb) +=
+                lite::curveAt(std::span(knobLevelCurves_[knob]).first(static_cast<size_t>(knobLevelSizes_[knob])), knobPositions_[knob]);
+    if (knobLevelCurves_.size() > static_cast<size_t>(knobCount_))
+        mapLevel(levelDb, driveDb);
+    if (powerInputKnobs_ > 0) {
+        layers_[4].clipDrive = zeroFade_ * std::exp(.115129255f * driveDb);
+        zeroFade_ = 1.f;
+    }
     zeroFade_ *= std::exp(.115129255f * levelDb);
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::mapLevel(float& levelDb, float& driveDb) noexcept {
+    const auto& map = levelMap();
+    const int n = map[0];
+    float distance = 0.f;
+    int corner = 0;
+    for (int i = 0; i < n; ++i) {
+        const float x = knobPositions_[static_cast<size_t>(map[static_cast<size_t>(1 + i)])];
+        distance = std::max(distance, std::min(x, 1.f - x));
+        corner = 2 * corner + (x >= .5f);
+    }
+    if (const size_t end = 1 + static_cast<size_t>(n) + (size_t{1} << n); map.size() > end) {
+        const int8_t* pair = map.data() + end;
+        const int nx = pair[4], ny = pair[5];
+        const int8_t *knots = pair + 6, *cells = knots + nx + ny;
+        const auto fraction = [&](int knob, const int8_t* at, int count, int& j) {
+            const float x = std::clamp(knobPositions_[static_cast<size_t>(knob)], 0.f, 1.f) * 255.f - 128.f;
+            for (j = 0; j < count - 2 && x > at[j + 1]; ++j) {}
+            return (x - at[j]) / (at[j + 1] - at[j]);
+        };
+        int a, b;
+        const float u = fraction(pair[0], knots, nx, a), v = fraction(pair[1], knots + nx, ny, b);
+        const int8_t* cell = cells + a * ny + b;
+        const float low = cell[0] + v * (cell[1] - cell[0]), high = cell[ny] + v * (cell[ny + 1] - cell[ny]);
+        float change = low + u * (high - low);
+        if (pair[2] >= 0) {
+            int j;
+            const float r = fraction(pair[2], knots, nx, j);
+            change += cells[nx * ny + j] + r * (cells[nx * ny + j + 1] - cells[nx * ny + j]);
+        }
+        driveDb += .005f * pair[3] * change;
+        levelDb += .005f * (100 - pair[3]) * change;
+    }
+    const int step = map[1 + static_cast<size_t>(n) + static_cast<size_t>(corner)];
+    const float w = std::max(0.f, 1.f - distance * (step > 0 ? 63.75f : 15.9375f));
+    levelDb += .5f * step * w * w * (3.f - 2.f * w);
+}
+
+// Out of process() so the plain path keeps its registers.
+template <class Real, LiteLimits limits>
+bool LitePlayer<Real, limits>::playReactive(Layer& stage, float* block, int n, std::array<float, chunk>& bass,
+                                            const std::array<float, 2>& moves) noexcept {
+    if (stage.bassTap)
+        for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
+            bass[frame] = lite::onePole(block[frame], control_.lowAlpha, stage.lowState);
+    if (!stage.reactive)
+        return false;
+    Biquad::template process<true>(std::span(stage.biquads).first(static_cast<size_t>(stage.biquadCount)), block, n,
+                                   stage.outputGain * stage.knobLevel, stage.folded.data(), moves[0], moves[1]);
+    return true;
 }
 
 template <class Real, LiteLimits limits>
@@ -722,12 +891,20 @@ void LitePlayer<Real, limits>::process(float* samples, int frames, std::array<fl
         if (!device || !envelopeInactive_ || history)
             control_.process(block, n, signals);
 
+        // The reactive sections move with the table clips' envelopes as the last block left them.
+        std::array<float, 2> moves{};
+        for (int layer = 0, clips = 0; device && reactive_ && layer < layerCount_ && clips < 2; ++layer)
+            if (const auto& clip = layers_[static_cast<size_t>(layer)]; clip.clip && clip.rows == 0)
+                moves[static_cast<size_t>(clips++)] = std::min(1.f, clip.sagAmount * clip.sagState);
         for (int layer = 0; layer < layerCount_; ++layer) {
+            auto& stage = layers_[static_cast<size_t>(layer)];
             if (history != nullptr && layer == historyLayer)
                 for (size_t frame = 0; frame < static_cast<size_t>(n); ++frame)
                     history[static_cast<size_t>(at) + frame] = {block[frame], signals[0][frame], signals[1][frame], signals[2][frame]};
-            layers_[static_cast<size_t>(layer)].process(
-                block, n, signals, control_.knobs, control_.lowInputGain, control_.lowAlpha, control_.maxAlpha);
+            if constexpr (device)
+                if (reactive_ && playReactive(stage, block, n, signals[0], moves))
+                    continue;
+            stage.process(block, n, signals, control_.knobs, control_.lowInputGain, control_.lowAlpha, control_.maxAlpha);
         }
         if (skipKnob_ >= 0) {
             const size_t kept = static_cast<size_t>(skipSize_ - 1);

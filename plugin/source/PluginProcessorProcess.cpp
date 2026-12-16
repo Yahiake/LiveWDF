@@ -688,7 +688,7 @@ LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juc
     // Stereo needs a live right engine. Mono deliberately leaves it untouched,
     // which is where the CPU saving comes from: one engine instead of two.
     // A power amp alone on its Light profile solves nothing: its input is already the signal at the cut.
-    r.profileOnly = (powerAmpProfileActive_ && ampSection_ == AmpSection::powerAmp) || dynamicsWhole_;
+    r.profileOnly = (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_)) || dynamicsWhole_;
     r.lightOnly = r.profileOnly || preampLight_;
     r.modulationLite = (lfoEngine_ || voiceLoaded_) && liteRequested(liteSwitch_);
     // While the Lite plays or fades, the one-core path plays both channels: one LFO drives each channel's own Lite and Full.

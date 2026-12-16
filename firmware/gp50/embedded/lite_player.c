@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-enum { KERNEL = 32, KNOBS = 12, KNOB_CONTROLS = 21, CONTROLS = 6, KFIR_KNOBS = 3, CHUNK = 64 };
+enum { KERNEL = 32, KNOBS = 12, CONTROLS = 6, KFIR_KNOBS = 3, CHUNK = 64 };
 
 typedef struct { int32_t offset; uint32_t count; } span;
 typedef float kernel_taps[KERNEL];
@@ -17,7 +17,7 @@ typedef float table_point[5];
 typedef struct { float a1, a2, a3, m0, m1, m2, ic1, ic2; } biquad;
 
 typedef struct {
-    int32_t type; /* peak, low cut, low shelf, table */
+    int32_t type; /* peak, low cut, low shelf, table, high shelf */
     float hz, db, q, lowest, highest;
     span knobDb, knobOctaves;
     bool moves;
@@ -51,7 +51,7 @@ typedef struct {
 
 typedef struct {
     float lowInputGain, lowAlpha, maxAlpha, fastAlpha, slowAlpha, lowState, fastState, slowState;
-    float knobs[KNOB_CONTROLS];
+    span knobs;
 } control;
 
 struct lite_player {
@@ -116,14 +116,16 @@ static float sigmoid(float value)
     return term / (1.f + term);
 }
 
-static float curve_at(const float* curve, int size, float position)
+static float interpolate(const float* curve, int size, float scaled)
 {
-    const float scaled = clampf(position, 0.f, 1.f) * (float)(size - 1);
-    size_t point = (size_t)scaled;
-    if (point > (size_t)(size - 2))
-        point = (size_t)(size - 2);
+    const int point = (int)clampf(scaled, 0.f, (float)(size - 2));
     const float frac = scaled - (float)point;
     return curve[point] + (curve[point + 1] - curve[point]) * frac;
+}
+
+static float curve_at(const float* curve, int size, float position)
+{
+    return interpolate(curve, size, clampf(position, 0.f, 1.f) * (float)(size - 1));
 }
 
 static void svf_set(biquad* s, float g, float k, float m0, float m1, float m2)
@@ -170,6 +172,24 @@ static void svf_process(biquad* sections, int count, float* restrict samples, in
     }
 }
 
+/* A table clip plays no FIR, so taps holds its segments as lines (intercept, slope) over the index at its zero and level,
+ * the last one repeated up to TABLE_LINES so one saturate clamps the index. */
+#define TABLE_BITS 4
+#define TABLE_LINES (1 << TABLE_BITS)
+static void layer_fold_table(layer* l)
+{
+    const span* table = AT(l->controlMix, span);
+    const float* knots = AT(*table, float);
+    const int n = (int)table->count;
+    const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range), level = l->outputGain * l->clipLevel;
+    const float zero = interpolate(knots, n, (l->clipBias + l->clipShift + range) * scale);
+    float* line = AT(l->taps, float);
+    for (int i = 0; i < TABLE_LINES; ++i) {
+        const int k = i < n - 2 ? i : n - 2;
+        line[2 * i + 1] = (knots[k + 1] - knots[k]) * level, line[2 * i] = (knots[k] - zero) * level - (float)k * line[2 * i + 1];
+    }
+}
+
 static void layer_follow(layer* l, const float* knobs, const float* positions)
 {
     for (int index = 0; index < l->biquadCount; ++index) {
@@ -207,6 +227,8 @@ static void layer_follow(layer* l, const float* knobs, const float* positions)
         l->clipDrive = expf(curve_at(AT(curves[0], float), l->clipPoints[0], position));
         l->clipShift = curve_at(AT(curves[1], float), l->clipPoints[1], position);
         l->clipLevel = expf(curve_at(AT(curves[2], float), l->clipPoints[2], position));
+        if (l->rows == 0)
+            layer_fold_table(l);
     }
     const float* levelDbs = AT(l->knobLevelDb, float);
     float levelDb = 0.f;
@@ -232,6 +254,8 @@ static void layer_follow(layer* l, const float* knobs, const float* positions)
             svf_set(sections + index, g, k, 1.f, -k, -1.f);
         else if (b->type == 2)
             svf_set(sections + index, g / sqrtf(a), k, 1.f, k * (a - 1.f), a * a - 1.f);
+        else if (b->type == 4)
+            svf_set(sections + index, g * sqrtf(a), k, a * a, k * (1.f - a) * a, 1.f - a * a);
         else
             svf_set(sections + index, g, k / a, 1.f, k / a * (a * a - 1.f), 0.f);
     }
@@ -328,6 +352,24 @@ static void layer_process(layer* l, float* restrict samples, int frames, const f
     if (!l->clip)
         return;
 
+    if (l->rows == 0) {
+        const int n = (int)AT(l->controlMix, span)->count;
+        const float range = l->clipShape, scale = (float)(n - 1) / (2.f * range);
+        const float drive = l->inputGain * l->clipDrive, bias = l->clipBias + l->clipShift;
+        const float* line = AT(l->taps, float);
+        const float a = drive * scale, b = (bias + range) * scale;
+        for (int i = 0; i < frames; ++i) {
+            const float q = samples[i] * a + b;
+#ifdef __nds32__
+            const int at = __builtin_nds32_pe_clip((int)q, TABLE_BITS);
+#else
+            const int at = (int)q < 0 ? 0 : (int)q > TABLE_LINES - 1 ? TABLE_LINES - 1 : (int)q;
+#endif
+            samples[i] = line[2 * at] + q * line[2 * at + 1];
+        }
+        return;
+    }
+
     const float shape = clampf(l->clipShape, .25f, 8.f), gateThreshold = clampf(l->clipGateThreshold, .1f, 1.5f);
     const float sharpness = clampf(l->clipGateSharpness, 1.f, 12.f), texture = clampf(l->textureAmount, 0.f, 2.f);
     const float rest = l->clipBias + l->clipShift, restAbs = smooth_abs(rest), leak = clampf(l->postClipLowLeak, 0.f, 1.f);
@@ -418,7 +460,7 @@ size_t lite_player_size(const void* blob, size_t bytes)
     if (bytes < sizeof header)
         return 0;
     memcpy(&header, blob, sizeof header);
-    return header.magic == LITE_PLAYER_MAGIC && header.version == LITE_PLAYER_VERSION && header.layout == layout()
+    return header.magic == LITE_PLAYER_MAGIC && lite_player_supports(header.version) && header.version != LITE_PLAYER_REACTIVE_VERSION && header.layout == layout()
             && header.bytes >= sizeof(lite_player) && bytes == sizeof header + header.bytes
         ? header.bytes : 0;
 }
@@ -431,10 +473,12 @@ lite_player* lite_player_load(void* memory, const void* blob, size_t bytes)
     memcpy(memory, (const unsigned char*)blob + sizeof(lite_player_blob_header), size);
     lite_player* player = memory;
     player->envelopeInactive = true;
-    const layer* layers = AT(player->layers, layer);
+    layer* layers = AT(player->layers, layer);
     for (int i = 0; i < player->layerCount; ++i) {
-        const layer* l = layers + i;
-        if (!l->clip)
+        layer* l = layers + i;
+        if (l->clip && l->rows == 0)
+            layer_fold_table(l);
+        if (!l->clip || l->rows == 0)
             continue;
         player->envelopeInactive &= !l->sag && !l->memory && !l->edge && l->textureAmount <= 1e-3f;
         for (int row = 0; row < CONTROLS; ++row)
@@ -460,13 +504,14 @@ void lite_player_set_knob(lite_player* p, int index, float position)
     if (p->knobPotSizes[index] > 0)
         position = curve_at(AT(AT(p->knobPotCurves, span)[index], float), p->knobPotSizes[index], position);
     const float value = knob_curve(p, index, position) - knob_curve(p, index, p->knobDefaults[index]);
+    float* knobs = AT(p->control.knobs, float);
     p->knobsMoved |= position != p->knobPositions[index];
     p->knobPositions[index] = position;
-    p->knobsMoved |= value != p->control.knobs[index];
-    p->control.knobs[index] = value;
+    p->knobsMoved |= value != knobs[index];
+    knobs[index] = value;
     for (int i = 0, pair = p->knobCount; p->knobPairs && i < p->knobCount; ++i)
         for (int j = i + 1; j < p->knobCount; ++j)
-            p->control.knobs[pair++] = p->control.knobs[i] * p->control.knobs[j];
+            knobs[pair++] = knobs[i] * knobs[j];
 }
 
 static void follow_knobs(lite_player* p)
@@ -474,9 +519,9 @@ static void follow_knobs(lite_player* p)
     layer* layers = AT(p->layers, layer);
     for (int index = 0; index < p->layerCount; ++index)
         if (layers[index].knobbed)
-            layer_follow(layers + index, p->control.knobs, p->knobPositions);
+            layer_follow(layers + index, AT(p->control.knobs, float), p->knobPositions);
     for (int index = 0; index < p->layerCount; ++index)
-        layer_fold_knobs(layers + index, p->control.knobs);
+        layer_fold_knobs(layers + index, AT(p->control.knobs, float));
     if (p->skipKnob >= 0)
         p->skipGain = curve_at(p->skipCurve, p->skipPoints, p->knobPositions[p->skipKnob]);
     p->zeroFade = 1.f;

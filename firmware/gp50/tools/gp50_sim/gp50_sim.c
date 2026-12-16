@@ -252,7 +252,7 @@ static int commit(gp50_sim* sim, uint8_t session) {
     if (r->kind != GP50_KIND_LITE)
         return GP50_ABI; /* no circuit executor on the device yet */
     memcpy(&header, sim->staging, sizeof header < r->length ? sizeof header : r->length);
-    if (r->length < sizeof header || header.magic != LITE_PLAYER_MAGIC || header.version != LITE_PLAYER_VERSION
+    if (r->length < sizeof header || header.magic != LITE_PLAYER_MAGIC || !lite_player_supports(header.version)
         || header.bytes + sizeof header != r->length) {
         r->committed = 0;
         return GP50_ABI;
@@ -304,7 +304,7 @@ static void call(gp50_sim* sim, uint8_t index, const uint8_t* p, size_t count) {
         out[4] = GP50_PROTO_MINOR;
         gp50_put32(out + 5, 0x80000000u); /* features: bit 31 = simulated */
         gp50_put32(out + 9, 0x00000100u); /* firmware 0.1.0 */
-        gp50_put32(out + 13, LITE_PLAYER_VERSION);
+        gp50_put32(out + 13, LITE_PLAYER_REACTIVE_VERSION);
         gp50_put32(out + 17, BUDGET_CYCLES);
         gp50_put16(out + 21, 64);
         gp50_put32(out + 23, 44100);

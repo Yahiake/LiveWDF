@@ -390,8 +390,8 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
             section.tremolo = {trem["switch"].asString(), trem["gain"].asString(), trem["bias"].asString(), {}};
             for (const auto& part : trem["parts"].arrVal)
                 section.tremolo.parts.push_back(part.asString());
-            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation" && section.type != "voice")) {
-                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, eq, dynamics, drive, modulation or voice";
+            if (section.id.empty() || (section.type != "power-amp" && section.type != "preamp" && section.type != "amp" && section.type != "eq" && section.type != "dynamics" && section.type != "drive" && section.type != "modulation" && section.type != "voice")) {
+                error = "Profile section \"" + section.id + "\" needs an id and a type of power-amp, preamp, amp, eq, dynamics, drive, modulation or voice";
                 return false;
             }
             if (section.modelInline.size() > 16384) {
@@ -565,6 +565,7 @@ bool LiveWDFDocument::inSection(const SchematicComponent& part, const ProfileSec
     // An eq, dynamics, drive or modulation section nothing was found for stands for the whole sheet.
     return section.type == "power-amp" ? isPowerAmpPart(part)
          : section.type == "preamp"    ? !isPowerAmpPart(part) && !part.properties.contains("enabledBy")
+         : section.type == "amp"       ? isPowerAmpPart(part) || !part.properties.contains("enabledBy")
                                        : section.type == "eq" || section.type == "dynamics" || section.type == "drive"
                                          || section.type == "modulation";
 }
