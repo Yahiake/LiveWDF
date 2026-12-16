@@ -100,7 +100,6 @@ struct PoolWorker {
         set("accurate_export", 1);
         set("oversampling", 0);
         set("solve_quality", 1);
-        set("compiled_preview", 1);
         processor.setPlayConfigDetails(2, 2, 48000, block);
         processor.prepareToPlay(48000, block);
         if (!processor.loadCircuitDocument(circuit))

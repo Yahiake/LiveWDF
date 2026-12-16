@@ -659,7 +659,7 @@ private:
     double railSum_ = 0.;
     int railCount_ = 0;
     void followRail(const float* out, int numSamples) noexcept;
-    std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
+    std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
@@ -736,7 +736,7 @@ private:
     struct TransferCapture {
         std::optional<SettledTransfer> work;
         std::optional<TransferRevision> revision;
-        bool fastLive = false, wantPreview = false;
+        bool wantPreview = false;
     } capture_;
     std::optional<TransferRevision> observedTransferRevision_, preparedTransferRevision_;
     wdf::Circuit settledControlCircuit_;
@@ -779,7 +779,7 @@ private:
     /// the Output terminal, and the circuit is not changed, only scaled.
     ///
     /// 1 when the document has not said, which scales nothing.
-    std::atomic<double> outputFullScaleVolts_{1.0}, outputFastTrim_{1.0}, outputPreviewTrim_{1.0};
+    std::atomic<double> outputFullScaleVolts_{1.0}, outputPreviewTrim_{1.0};
     std::atomic<double> previewTolerance_{wdf::Engine::kPreviewTolerance};
     std::atomic<bool> outputAtSpeakerLevel_{false};
     std::atomic<double> inputVoltsPerFullScale_{1.0};
@@ -895,7 +895,7 @@ private:
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo) const noexcept;
     // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
     struct BlockSetup {
-        bool fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
+        bool compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
         float outputGain, wetMix, outputScale, dryMix;
         double presetInput, inputScale, inputPower, solveTolerance;
         int inIdx;

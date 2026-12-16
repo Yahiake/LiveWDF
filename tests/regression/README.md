@@ -1,6 +1,6 @@
 # Circuit regression checks
 
-CTest renders the factory circuits in Accurate, Fast Live, and Preview at
+CTest renders the factory circuits in Accurate and Preview at
 48 kHz, mono, 1×, and 128 samples per block. The renderer uses the plugin's input
 alignment, Preview peak, and pad eligibility. Python 3.8 or newer runs the
 comparisons against committed references.
@@ -34,7 +34,7 @@ Reports are written to `build/tests/circuit-*.json`.
 The original waveform baseline is core revision
 `74c7d8bf20516a20d8a173c9804df1ab3362b8c6`. The factory amp collection was recorded
 with the renderer at `c2ce044`. Saved waveform RMS limits are
-5% for Accurate and 10% for Fast Live and Preview, with an absolute numerical
+5% for Accurate and 10% for Preview, with an absolute numerical
 floor. The ngspice limits are 0.75 dB below 6 kHz, 1.25 dB at 6 kHz, 10° of phase,
 and 8% transient RMS error. The 6 kHz limit accounts for the measured baseline
 difference between the 48 kHz engine and the analog reference.
