@@ -114,6 +114,36 @@ const lean_switch *lean_switch_of(unsigned model)
     return 0;
 }
 
+unsigned lean_switch_knob_of(const lean_switch *sw, unsigned model)
+{
+    const lean_model *m = &lean_model_table[model];
+    const char *label = lean_model_table[sw->model].knob_name[sw->knob];
+    for (unsigned k = 0; k < m->knobs; k++)
+        if (!strcmp(m->knob_name[k], label)) return k;
+    return LEAN_KNOBS;
+}
+
+int lean_turn_switch(lean_slot *s, unsigned knob, int detents)
+{
+    const lean_switch *sw = lean_switch_of(s->model);
+    if (!sw || knob != lean_switch_knob_of(sw, s->model)) return 0;
+    unsigned t = lean_throw_of(s->model);
+    if (t >= sw->throws) t = (s->knob[knob] * (sw->throws - 1u) + 127u) / 255u;
+    t = (unsigned)(((int)t + detents % sw->throws + sw->throws) % sw->throws);
+    lean_slot next;
+    lean_slot_set(&next, lean_throw_member(sw->model, t));
+    next.on = s->on;
+    const lean_model *from = &lean_model_table[s->model], *to = &lean_model_table[next.model];
+    unsigned next_knob = lean_switch_knob_of(sw, next.model);
+    for (unsigned k = 0; k < from->knobs; k++)
+        if (k != knob)
+            for (unsigned j = 0; j < to->knobs; j++)
+                if (j != next_knob && !strcmp(from->knob_name[k], to->knob_name[j])) next.knob[j] = s->knob[k];
+    if (next_knob < LEAN_KNOBS) next.knob[next_knob] = (uint8_t)(t * 255u / (sw->throws - 1u));
+    *s = next;
+    return 1;
+}
+
 unsigned lean_throw_member(unsigned model, unsigned t)   /* the row that plays throw t: its fit, the nearest below */
 {
     const lean_switch *sw = lean_switch_of(model);

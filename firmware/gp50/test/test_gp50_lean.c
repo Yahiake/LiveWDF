@@ -245,6 +245,21 @@ static void test_switch_throws_are_one_model(void)
     CHECK(fabsf(20.0f * log10f(lean_model_table[first].gain / lean_model_table[last].gain)) > 1.0f);
 }
 
+static void test_rectifier_red_treble_is_not_a_switch(void)
+{
+    unsigned red = model("Dual Rectifier Red 1");
+    lean_slot s;
+    lean_slot_set(&s, red);
+    s.knob[1] = 153;
+    const lean_switch *sw = lean_switch_of(red);
+    CHECK(sw && sw->knob == 2);
+    if (!sw) return;
+    CHECK(!strcmp(lean_model_table[red].knob_name[2], "Red Treble"));
+    CHECK(!lean_turn_switch(&s, 2, 1));
+    CHECK(lean_turn_switch(&s, lean_switch_knob_of(sw, red), -1));
+    CHECK(s.model != red && s.knob[1] == 153);
+}
+
 static void test_footswitch_chords(void)
 {
     lean_fs f;
@@ -379,6 +394,7 @@ int main(int argc, char **argv)
     test_looper_long_loop_has_no_undo();
     test_budget_refusal();
     test_switch_throws_are_one_model();
+    test_rectifier_red_treble_is_not_a_switch();
     test_footswitch_chords();
     test_tuner_synthetic();
     test_metronome_onsets_exact();
