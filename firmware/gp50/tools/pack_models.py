@@ -185,8 +185,9 @@ def artist_rigs(models, collection):
                 left.append(Path(doc(s)).stem)
                 continue
             place(i, knobs(s), not param.get(f'{s}_bypass'), kind)
-        if x.get('gate_file'):
-            place(pedal('gate'), knobs('gate')) if pedal('gate') is not None else \
+        if x.get('gate_file'):                         # the rig's gate until its Lite has a mark on the pedal
+            gate = pedal('gate')
+            place(gate, knobs('gate')) if gate is not None and models[gate]['name'] in PEDAL else \
                 place(named['NS-2 (DSP)'], {k.replace('threshold', 'thresh'): v for k, v in knobs('gate').items()})
         if x.get('eq_file'):
             place(lite[doc('eq'), 'eq'], knobs('eq')) if (doc('eq'), 'eq') in lite else left.append(Path(doc('eq')).stem)
