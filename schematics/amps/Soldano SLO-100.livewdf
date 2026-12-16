@@ -16,6 +16,13 @@
       "model": {
         "file": "soldano-slo-100-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "soldano-slo-100-whole.json"
+      }
     }
   ],
   "components": [

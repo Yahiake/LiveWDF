@@ -236,11 +236,11 @@
   "Phase 90": 7804,
   "Small Stone": 15923,
   "Uni-Vibe": 25283,
-  "Carbon Copy": 23245,
+  "Carbon Copy": 25000,
   "DM-2": 15563,
   "API 550A Proportional-Q Circuit Model": 8512,
   "API 560 Graphic EQ Gyrator Model": 6006,
-  "GE-7 Equalizer": 4836,
+  "GE-7 Equalizer": 5141,
   "GML 8200 Series II Circuit Model": 14008,
   "Harrison 32-Series 3232 Ch EQ": 4836,
   "Helios Type 69 Musicland EQ": 2298,
@@ -253,7 +253,8 @@
   "Sontec MES-432C-9 Circuit Model": 6006,
   "SSL 4000 E Black EQ": 6006,
   "Trident A-Range 1038 Four-Band EQ ED3001": 10105,
-  "Trident Series 80B Four-Band EQ S800": 4440
+  "Trident Series 80B Four-Band EQ S800": 4440,
+  "M108S Ten Band EQ (Rev E Reference)": 8070
  },
  "ctl": {
   "Cry Baby GCB-95": [
@@ -1436,7 +1437,7 @@
   "Phase 90": 1740895559,
   "Small Stone": 2582073910,
   "Uni-Vibe": 838011573,
-  "Carbon Copy": 1964315754,
+  "Carbon Copy": 3984480130,
   "DM-2": 575167312,
   "API 550A Proportional-Q Circuit Model": 759137631,
   "API 560 Graphic EQ Gyrator Model": 2203020342,
@@ -1453,7 +1454,8 @@
   "Sontec MES-432C-9 Circuit Model": 4032070509,
   "SSL 4000 E Black EQ": 3010371780,
   "Trident A-Range 1038 Four-Band EQ ED3001": 1636336181,
-  "Trident Series 80B Four-Band EQ S800": 2534821825
+  "Trident Series 80B Four-Band EQ S800": 2534821825,
+  "M108S Ten Band EQ (Rev E Reference)": 2121457766
  },
  "block": 32,
  "pedal": [
@@ -1500,6 +1502,7 @@
   "Engl V30",
   "Evh G12",
   "Fuzz Face",
+  "GE-7 Equalizer",
   "Guv'nor",
   "HM-2 Heavy Metal",
   "Hall",
@@ -1515,6 +1518,7 @@
   "Laney GH100L Drive",
   "Laney GH100L Drive PA",
   "Leslie",
+  "M108S Ten Band EQ (Rev E Reference)",
   "Maestro FZ-1 Fuzz-Tone 1962",
   "Major 1967 Jumped",
   "Major 1967 Jumped PA",
@@ -1522,8 +1526,8 @@
   "Mark IIC+ Lead PA",
   "Mesa Recto V30",
   "Mosrite Fuzzrite Silicon",
-  "Neve 1073",
   "NS-2 (DSP)",
+  "Neve 1073",
   "O Squeezer",
   "Orange OR100",
   "Orange OR100 PA",

@@ -28,6 +28,8 @@ sys.path.insert(0, str(TREE / 'firmware/gp50/test'))
 import rig_emu                                      # noqa: E402  (the host build of the DSP's rig)
 COST_TABLE = Path.home() / 'Documents/livewdf-power-profile-data/gp50-port-2026-12-08/budget/lite-budget-ff4c8b9e/table.csv'
 DI = Path.home() / 'Documents/livewdf-power-profile-data/validation-inputs-2026-12-02/take-143950.f32'
+LEAN_KNOBS = rig_emu.KNOBS
+NO_MODEL = 0xFFFF
 KINDS = ['Gate', 'Wah', 'Comp', 'Drive', 'Dist', 'Amp', 'Mod', 'EQ', 'Power', 'Cab', 'Delay', 'Reverb']
 LITE, CAB, GATE, DELAY, HALL, MOD = range(6)
 CAB_SECTIONS = 8                                # owner 12-09: the 8-section fit "sounds pretty good"
@@ -124,7 +126,7 @@ def artist_rigs(models, collection):
     """the desktop's factory rigs (schematics/rigs) as patches: each device on the slot the rig puts it in with the rig's
     knobs (a desktop knob's value / 10 is its travel), delay and reverb as the lean ones; (name, slots, order, left out)"""
     lite = {(collection[m['source']]['doc'], collection[m['source']].get('section')): i      # the shortest, not a switch variant
-            for i, m in sorted(enumerate(models), key=lambda e: -len(e[1]['source'])) if m['source'] in collection}
+            for i, m in sorted(enumerate(models), key=lambda e: -len(e[1]['source'])) if collection.get(m['source'], {}).get('doc')}
     named = {m['name']: i for i, m in enumerate(models)}
     cab = {Path(m['source']).stem: i for i, m in enumerate(models) if m['kind'] == 'Cab'}
     rigs = []
@@ -191,7 +193,7 @@ class Placer:
     the computer over this pack's costs: a patch's bar, whether it fits, the slots its control-CPU run takes"""
     def __init__(self, models, out):
         import ctypes
-        rows = ',\n'.join(f'    {{ "", {KINDS.index(m["kind"])}, {m["engine"]}, 0, 255, {m["slots"]}u, {m["ctl"]}u, {m["ram"]}u, 1.0f, 0, 0u, {{ 0 }}, {{ 0 }} }}'
+        rows = ',\n'.join(f'    {{ "", {KINDS.index(m["kind"])}, {m["engine"]}, 0, LEAN_NO_MODEL, {m["slots"]}u, {m["ctl"]}u, {m["ram"]}u, 1.0f, 0, 0u, {{ 0 }}, {{ 0 }} }}'
                           for m in models)
         (out / 'placer.c').write_text(
             '#include "lean_models.h"\nconst lean_model lean_model_table[] = {\n' + rows + '\n};\n'
@@ -208,8 +210,8 @@ class Placer:
     def __call__(self, slots, order):
         """(bar, fits, ctl) of the patch: slots {kind index: (model, knobs, on)}"""
         import ctypes
-        body = b''.join(struct.pack('<BB11B', *((slots[s][0], slots[s][2], *(list(slots[s][1]) + [0] * 11)[:11]) if s in slots
-                                               else (0xFF, 0, *[0] * 11))) for s in range(len(KINDS)))
+        body = b''.join(struct.pack(f'<HB{LEAN_KNOBS}Bx', *((slots[s][0], slots[s][2], *(list(slots[s][1]) + [0] * LEAN_KNOBS)[:LEAN_KNOBS]) if s in slots
+                                               else (NO_MODEL, 0, *[0] * LEAN_KNOBS))) for s in range(len(KINDS)))
         p = ctypes.create_string_buffer(struct.pack('<14sBBH', b'', 0, 128, 1200) + body + bytes(order) + bytes(14))
         bar = self.lib.lean_budget_try(p, len(KINDS), 0, ctypes.byref(self.fits))
         return bar, bool(self.fits.value), self.lib.lean_patch_place(p) & 0xFFFF
@@ -358,7 +360,7 @@ def short(name):
     return ' '.join(words.get(w, w) for w in name.split())
 
 
-KIND_OF = {'drive': 'Drive', 'amp preamp': 'Amp', 'power amp': 'Power', 'EQ': 'EQ', 'unreferenced': 'Power', 'dynamics': 'Comp',
+KIND_OF = {'drive': 'Drive', 'amp': 'Amp', 'amp preamp': 'Amp', 'power amp': 'Power', 'EQ': 'EQ', 'unreferenced': 'Power', 'dynamics': 'Comp',
            'modulation': 'Mod', 'gate': 'Gate', 'delay': 'Delay'}
 MAKERS = ('Fender ', 'Marshall ', 'Mesa Boogie ', 'Vox ', 'Ampeg ', 'Boss ', 'EHX ', 'MXR ', 'Pro Co ', 'Dunlop ')
 
@@ -398,7 +400,8 @@ def collection_lites(collection):
         if kind is None:                        # a drive the desktop offers on none of its slots
             continue
         doc = docs[root] if root else base.replace('-', ' ').title()
-        extra.append((display_name(doc, base[len(root) + 1:] if root else '') + (' PA' if kind == 'Power' else ''), kind, p))
+        name = m.get('picker_name') or display_name(doc, base[len(root) + 1:] if root else '') + (' PA' if kind == 'Power' else '')
+        extra.append((name, kind, p))
     return extra
 
 
@@ -498,7 +501,7 @@ def patch_levels(opengp5, out, models, patches):
     levels, short = [], []
     for pname, slots, order, _ in patches:
         ids, on = [s and s[0] for s in slots], [s[2] if s else 0 for s in slots]
-        knobs = [list(s[1]) + [0] * (11 - len(s[1])) if s else [0] * 11 for s in slots]
+        knobs = [list(s[1]) + [0] * (LEAN_KNOBS - len(s[1])) if s else [0] * LEAN_KNOBS for s in slots]
         frames = rig_emu.patch_frames(out, rows, ids, knobs, on, order) + [rig_emu.frame(rig_emu.CMD_SET, struct.pack('<HI', 0x306, 32))]
         level = round(32 * 10 ** ((TARGET_LUFS - loudness(rig_emu.play(probe, frames, rows, ids, knobs, x, move=False, on=on)[1].T)) / 20))
         short += [f'{pname} {20 * np.log10(level / 255):.1f} dB'] if level > 255 else []
@@ -567,16 +570,18 @@ def main():
                 knobs.append((kn['name'], kn['default']))
             else:
                 knobs.append((short(kn['name']), int(round(255 * min(max(d, 0), 1)))))
-        run(host, 'play', out / 'blobs' / f'{profile}.lite', out / 'di-44k1.f32', out / 'ref.f32',
-            *[f'{v / 255:.6f}' for _, v in knobs])
-        y = np.fromfile(out / 'ref.f32', dtype=np.float32)
-        rms = float(np.sqrt(np.mean(y.astype(float) ** 2)))
+        gain = collection.get(profile, {}).get('gain')
+        if gain is None:
+            run(host, 'play', out / 'blobs' / f'{profile}.lite', out / 'di-44k1.f32', out / 'ref.f32',
+                *[f'{v / 255:.6f}' for _, v in knobs])
+            y = np.fromfile(out / 'ref.f32', dtype=np.float32)
+            gain = 0.1 / float(np.sqrt(np.mean(y.astype(float) ** 2)))
         if name in measured.get('slots', {}) and (profile not in collection or measured.get('blobs', {}).get(name) == zlib.crc32(blob)):
             slots = per64(name, 0)
         else:
             slots = worst.get(profile, collection[profile]['slots']) if profile in collection else int(table[profile][6])
         models.append(dict(name=name, kind=kind, engine=LITE, slots=slots, ram=len(blob) - 16, data=blob, file=f'blobs/{profile}.lite',
-                           gain=0.1 / rms, knobs=knobs, source=profile))
+                           gain=gain, knobs=knobs, source=profile))
     if a.all:
         switch_rows = collapse_switch_lites([m for m in models if m['engine'] == LITE], collection)
         models = switch_rows + [m for m in models if m['engine'] != LITE]
@@ -597,6 +602,12 @@ def main():
                            gain=1.0, knobs=[('Level', 128), (short('Transparency'), 0), (short('Tightness'), 128)], source=ir.name))
     for mods, m in [(d, m) for d in a.mods or [] for m in json.loads((d / 'manifest.json').read_text())['models']]:
         data = (mods / m['file']).read_bytes()
+        version, = struct.unpack_from('<I', data, 4)
+        expected = measured.get('blobs', {}).get(m['name'])
+        if expected is not None and expected != zlib.crc32(data):
+            sys.exit(f'{m["name"]}: the measured costs refer to a different blob')
+        if SAMPLES % 32 and version == 3 and struct.unpack_from('<I', data, 16)[0] == 1:
+            sys.exit(f'{m["name"]}: compact phaser data needs a multiple of 32 samples')
         (out / m['file']).write_bytes(data)
         models.append(dict(name=m['name'], kind=m['kind'], engine=MOD, slots=per64(m['name'], MOD_SLOTS),
                            ram=len(data) - 16 + m['state'], data=data, file=m['file'], gain=1.0, doc=m.get('doc'),
@@ -605,15 +616,15 @@ def main():
         models.append(dict(name=name, kind=kind, engine=engine, slots=per64(name, slots), ram=0, data=b'',
                            gain=1.0, knobs=knobs, source='rig'))
     models.sort(key=lambda m: (KINDS.index(m['kind']), m['name'].lower()))
-    if len({m['name'] for m in models}) < len(models) or len(models) >= 0xFF:
-        sys.exit('model names must be unique and fewer than 255 (a patch holds a model index in a byte, 0xFF is none)')
+    if len({m['name'] for m in models}) < len(models) or len(models) > NO_MODEL:
+        sys.exit(f'model names must be unique and the pack can hold at most {NO_MODEL} models')
     index = {m['name']: i for i, m in enumerate(models)}
     slug = lambda s: re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
     table = (TREE / 'plugin/source/OutputEffects.cpp').read_text().split('cabinetSuggestions[] = {')[1].split('};')[0]
     cab_of = {Path(m['source']).stem: i for i, m in enumerate(models) if m['kind'] == 'Cab'}
     for m in models:                              # the desktop's suggested cabinet for the amp (OutputEffects.cpp)
-        m['cab'] = next((cab_of.get(c, 0xFF) for p, c in re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)
-                         if m['kind'] in ('Amp', 'Power') and (m['source'] + '-').startswith(slug(p) + '-')), 0xFF)
+        m['cab'] = next((cab_of.get(c, NO_MODEL) for p, c in re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)
+                         if m['kind'] in ('Amp', 'Power') and (m['source'] + '-').startswith(slug(p) + '-')), NO_MODEL)
         m['ctl'] = max(CTL.get(m['name'], [m['slots'] * SAMPLES // 40] * 2)) if m['engine'] in (LITE, MOD, CAB, GATE) else \
             wet[1] - wet[2] if m['engine'] == DELAY else wet[0] - wet[1]       # the wet's instructions with it on over without
     global PLACE
@@ -645,7 +656,6 @@ def main():
          f'extern const uint8_t lean_pack_data[{len(data)}];', '',
          'const lean_model lean_model_table[] = {']
     header = (TREE / 'firmware/gp50/ui/lean_models.h').read_text()
-    LEAN_KNOBS = int(re.search(r'#define LEAN_KNOBS (\d+)u', header).group(1))
     for i, m in enumerate(models):
         names = ', '.join(c_str(n) for n, _ in m['knobs']) or '0'
         defaults = ', '.join(str(v) for _, v in m['knobs']) or '0'
@@ -654,7 +664,8 @@ def main():
         elif len(m['knobs']) < LEAN_KNOBS:
             defaults += ', 255'                       # not a member: the byte past its knobs reads 0xFF (lean_throw_of)
         where = f'lean_pack_data + {offsets[i]}, {len(m["data"])}u' if m['data'] else '0, 0u'
-        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {m["cab"]}, {m["slots"]}u, {m["ctl"]}u, '
+        cab = 'LEAN_NO_MODEL' if m['cab'] == NO_MODEL else m['cab']
+        c.append(f'    {{ {c_str(m["name"])}, {KINDS.index(m["kind"])}, {m["engine"]}, {len(m["knobs"])}, {cab}, {m["slots"]}u, {m["ctl"]}u, '
                  f'{m["ram"]}u, {m["gain"]:.9e}f, {where}, {{ {names} }}, {{ {defaults} }} }},')
     most = max(len(m['knobs']) + ('throw_of' in m) for m in models)
     if most > LEAN_KNOBS:
@@ -671,12 +682,13 @@ def main():
     old = json.loads(Path(__file__).with_name('saved_packs.json').read_text())     # packs whose saves named models by row
     nth = lambda ks: [(k, ks[:j].count(k)) for j, k in enumerate(ks)]              # a repeated knob name by its turn
     for o in old:                                  # per old row: this pack's row, then each old knob's place here
-        c.append(f'static const uint8_t old_{o["pack"]}[][1 + LEAN_KNOBS] = {{')
+        c.append(f'static const lean_old_row old_{o["pack"]}[] = {{')
         for name, *knobs in o['models']:
             i = index.get(name)
             new = nth([n for n, _ in models[i]['knobs']]) if i is not None else []
-            row = [0xFF if i is None else i] + [new.index(k) if k in new else 0xFF for k in nth(knobs)]
-            c.append(f'    {{ {", ".join(map(str, row + [0xFF] * (1 + LEAN_KNOBS - len(row))))} }},')
+            row = [new.index(k) if k in new else 0xFF for k in nth(knobs)]
+            dest = 'LEAN_NO_MODEL' if i is None else i
+            c.append(f'    {{ {dest}, {{ {", ".join(map(str, row + [0xFF] * (LEAN_KNOBS - len(row))))} }} }},')
         c.append('};')
     c += ['const lean_old_pack lean_old_packs[] = {', *[f'    {{ 0x{o["pack"]}u, {len(o["models"])}u, old_{o["pack"]} }},' for o in old],
           '};', 'const unsigned lean_old_pack_count = sizeof lean_old_packs / sizeof lean_old_packs[0];', '',
@@ -707,6 +719,8 @@ def main():
         c.append(f'    {{ {sw_model}, {m["step_knob"]}, {m["throws"]}, throw_names_{index[m["name"]]}, {{ {row} }} }},')
     c += ['};', 'const unsigned lean_switch_count = sizeof lean_switch_table / sizeof lean_switch_table[0];', '']
     fw = TREE / 'firmware/gp50/opengp5/nds32'
+    delay_ram = max([arena] + [m['ram'] for m in models if m['kind'] == 'Delay' and m['engine'] in (LITE, MOD)])
+    (fw / 'lean_pack_limits.h').write_text(f'#define RIG_DELAY_EXTRA {(delay_ram - arena + 7) // 8 * 8}u\n')
     (fw / 'lean_pack.c').write_text('\n'.join(c))
     (fw / 'lean_pack_data.c').write_text(
         '/* generated by firmware/gp50/tools/pack_models.py (not in git): the model data of lean_pack.c */\n#include <stdint.h>\n'

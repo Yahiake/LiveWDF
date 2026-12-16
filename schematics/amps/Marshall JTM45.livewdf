@@ -16,6 +16,13 @@
       "model": {
         "file": "marshall-jtm45-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "marshall-jtm45-whole.json"
+      }
     }
   ],
   "components": [

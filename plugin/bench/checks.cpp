@@ -1441,11 +1441,11 @@ bool checkLiteFittedSwitch(const juce::File& ampFile) {
     const auto preset = std::to_string(korn) + (rig.profileLoaded_ ? " armed " : " none ") + rig.litePick_;
     std::printf("Red: %s\nOrange: %s\nRed without its power Lite: %s\nKorn preset: %s\nOnly Red Lites, Red: %s\nOnly Red Lites, Orange: %s\n",
                 red.c_str(), orange.c_str(), none.c_str(), preset.c_str(), onlyOnRed.c_str(), onlyOnOrange.c_str());
-    return red == "7 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1"
-        && preset == "1 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1"
-        && onlyOnRed == red && onlyOnOrange == "0 none "
-        && orange == "7 armed mesa-boogie-triple-rectifier.json1mesa-boogie-triple-rectifier-preamp.json1"
-        && none == "6 none mesa-boogie-triple-rectifier.json0mesa-boogie-triple-rectifier-red-1-preamp.json1";
+    return red == "7 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1mesa-boogie-triple-rectifier-whole.json0"
+        && preset == "1 armed mesa-boogie-triple-rectifier-red-1.json1mesa-boogie-triple-rectifier-red-1-preamp.json1mesa-boogie-triple-rectifier-whole.json0"
+        && onlyOnRed + "mesa-boogie-triple-rectifier-whole.json0" == red && onlyOnOrange == "0 none "
+        && orange == "7 armed mesa-boogie-triple-rectifier.json1mesa-boogie-triple-rectifier-preamp.json1mesa-boogie-triple-rectifier-whole.json1"
+        && none == "6 none mesa-boogie-triple-rectifier.json0mesa-boogie-triple-rectifier-red-1-preamp.json1mesa-boogie-triple-rectifier-whole.json0";
 }
 } // namespace livewdf
 

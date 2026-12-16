@@ -66,6 +66,13 @@
       "when": {
         "FAC": 5
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "orange-or120-graphic-mkii-whole.json"
+      }
     }
   ],
   "components": [

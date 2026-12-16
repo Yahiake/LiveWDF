@@ -61,16 +61,17 @@ std::vector<double> repeats(const float* y, int lag) {
 Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const std::vector<float>& take, int threads,
                         bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& say) {
-    Result result = prepareModulationLite(document, {}, threads, callTimers, cancel, {}, {});
-    J base, shipped;
+    Result result;
+    J base;
     std::string error;
     FactorySchematics::ensureInstalled();
     const auto text = !section.modelInline.empty() ? section.modelInline : section.modelFile.empty() ? std::string()
                     : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section.modelFile).loadFileAsString().toStdString();
-    if (result.outcome != Result::Outcome::ok || !J::parse(result.profileJson, base, error) || take.size() < 2 * length)
-        return result.outcome = Result::Outcome::failed, result;
-    if (J::parse(text, shipped, error) && shipped["kind"].asString() == "bbd-lite")
-        base = shipped;
+    if (take.size() < 2 * length)
+        return result.message = "the training signal is missing", result;
+    if ((!J::parse(text, base, error) || base["kind"].asString() != "bbd-lite")
+        && !J::parse(deriveBbdLite(document), base, error))
+        return result.message = "no bucket-brigade chain in the circuit", result;
 
     // the user pots: the clock's (in the cut), the loop's (a knob in a section that ends anywhere but the output) and the rest
     wdf::LiveWDFDocument full = document;
@@ -87,15 +88,33 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             pots.push_back(part.id), defaults.push_back(part.values.at("pos"));
         }
     auto& steps = base["steps"].arrVal;
+    // a section's output: the net the step after it moves the sum to
+    const auto moved = [&](size_t s) {
+        for (size_t t = s + 1; t < steps.size(); ++t)
+            if (steps[t]["chip"].asInt(-1) < 0 && steps[t]["in"].asInt() == steps[s]["out"].asInt())
+                return steps[t]["out"].asInt();
+        return -1;
+    };
+    // the loop's knob: its section's output reaches a chip's input through the sections after it (a chorus's level knob does not)
+    const auto feedsChip = [&](int net) {
+        std::vector<int> todo{net}, seen;
+        while (!todo.empty()) {
+            const int at = todo.back();
+            todo.pop_back();
+            if (std::ranges::any_of(base["chips"].arrVal, [&](const J& chip) { return chip["in"].asInt() == at; }))
+                return true;
+            for (size_t s = 0; at >= 0 && std::ranges::find(seen, at) == seen.end() && s < steps.size(); ++s)
+                if (steps[s]["chip"].asInt(-1) < 0 && steps[s]["in"].asInt() == at)
+                    todo.push_back(moved(s));
+            seen.push_back(at);
+        }
+        return false;
+    };
     std::string loopKnob;
     for (size_t s = 0; s < steps.size(); ++s)
         for (const auto& layer : steps[s]["layers"].arrVal)
-            for (size_t t = s + 1; layer["knob"].isString() && t < steps.size(); ++t)
-                if (steps[t]["chip"].asInt(-1) < 0 && steps[t]["in"].asInt() == steps[s]["out"].asInt()) {
-                    if (steps[t]["out"].asInt() != base["output"].asInt())
-                        loopKnob = layer["knob"].asString();
-                    break;
-                }
+            if (layer["knob"].isString() && feedsChip(moved(s)))
+                loopKnob = layer["knob"].asString();
     std::vector<float> noise(length), silence(length);
     std::minstd_rand random(1);
     for (int t = 0; t < burst; ++t)
@@ -123,7 +142,8 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     std::vector<RenderJob> jobs, clockJobs, quietJobs;
     for (size_t i = 0; i < n; ++i) {
         jobs.push_back({&full, knobs[i], input(i), target.data() + i * length});
-        clockJobs.push_back({&probes[1], {}, silence.data(), clocks.data() + i * length});
+        // a tremolo's cut ends on Full's own control net: its clock is Full's, in phase with the target
+        clockJobs.push_back({&probes[chips > 0 ? 1 : 0], {}, silence.data(), clocks.data() + i * length});
         for (const size_t j : cutColumns)
             clockJobs.back().row.push_back(knobs[i][j]);
     }
@@ -150,6 +170,32 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             base["chips"].arrVal[static_cast<size_t>(k)]["rest_input"] = rest;
             steps[s - 1]["layers"].arrVal.back()["gain"].arrVal[1] = rest;
         }
+    // a tremolo's gain over its control, measured as the dynamics gain law is: Full with the oscillator gone and the control held at
+    // volts across the cases' range, which grows by an eighth each side as their cut pots run .1 to .9, not 0 to 1
+    for (auto& s : steps)
+        for (auto& layer : s["layers"].arrVal)
+            if (layer.objVal.contains("control_gain")) {
+                std::vector<double> volts;
+                for (const float c : clocks)
+                    volts.push_back((c - base["common_volts"].asDouble()) * gain);
+                std::ranges::sort(volts);
+                const double span = volts[volts.size() - 1 - volts.size() / 200] - volts[volts.size() / 200], low = volts[volts.size() / 200] - span / 8;
+                std::vector<std::string> gone;
+                for (const auto& part : full.components)
+                    if (std::ranges::find(lfo, part.id) != lfo.end() && part.type != "rail" && part.type != "gnd")
+                        gone.push_back(part.id);
+                const auto [part, pin] = pinOf(full, base["lfo"]["output"].asString());
+                const auto law = gainLaw([&](double v) {
+                    wdf::LiveWDFDocument held;
+                    full.makeDynamicsLightDocument(gone, part, pin, v, "LIGHT_CONTROL", held, error);
+                    return held;
+                }, low, 1.25 * span, 9, threads, callTimers, cancel);
+                if (law.empty())
+                    return result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed, result.message = "the gain law did not render", result;
+                layer["lo"] = low, layer["hi"] = low + 1.25 * span, layer["control_gain"].arrVal.clear();
+                for (const double db : law)
+                    layer["control_gain"].arrVal.push_back(std::pow(10, db / 20) * document.outputFullScaleVolts() / (.02 / std::numbers::sqrt2));
+            }
 
     // the fitted numbers, each by an offset: a log one scales the value, the others add to it; a biquad moves in its pole-pair form
     struct Free { size_t step, layer; std::string key; size_t item; bool log; };
@@ -160,8 +206,9 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             const auto& layer = steps[s]["layers"].arrVal[l];
             if (const auto form = layer["biquad"].isArray() ? unmixed(layer["biquad"]) : std::nullopt; form && std::exp2((*form)[3]) >= 100 && std::exp2((*form)[3]) < 20000)
                 forms[{s, l}] = *form, free.push_back({s, l, "biquad", 3, false});
-            for (size_t i = 0; layer["knob"].isString() && i < layer["curve"].arrVal.size(); ++i)
-                free.push_back({s, l, "curve", i, true});
+            const std::string table = layer["knob"].isString() ? "curve" : "control_gain";
+            for (size_t i = 0; i < layer[table].arrVal.size(); ++i)
+                free.push_back({s, l, table, i, true});
             if (layer["compander"].isObject())
                 free.insert(free.end(), {{s, l, "k", 0, true}, {s, l, "e0", 0, true}, {s, l, "gamma", 0, false}});
             if (layer["clip"].isArray())
@@ -186,10 +233,11 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     std::vector<std::vector<float>> targetDb(n);
     std::vector<std::vector<double>> fullRepeats(n);
     std::vector<int> lags(n);
+    const bool trainRepeats = document.category != "Modulation" && !loopKnob.empty();
     for (size_t i = 0; i < n; ++i) {
         targetDb[i] = spectra(target.data() + i * length + from(i), static_cast<int>(length - from(i)), floors[i], true);
-        if (!loopKnob.empty() && i < bursts)
-            lags[i] = echo(noise.data(), target.data() + i * length), fullRepeats[i] = repeats(target.data() + i * length, lags[i]);
+        if (trainRepeats && i < bursts && (lags[i] = echo(noise.data(), target.data() + i * length)) > 0)
+            fullRepeats[i] = repeats(target.data() + i * length, lags[i]);
     }
     const wdf::Circuit circuit = full.toCircuit();
     const double fullScale = document.outputFullScaleVolts();
@@ -227,6 +275,7 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             " held out; clock gain " + std::to_string(gain) + "; mean squared dB " + std::to_string(startTrain) + " at the start, " + std::to_string(train) +
             " fitted; held out " + std::to_string(startHeld) + " -> " + std::to_string(held) + "; loop knob " + loopKnob);
     result.profileJson = profile(fitted);
+    result.outcome = Result::Outcome::ok;
     report("done", 1);
     return result;
 }

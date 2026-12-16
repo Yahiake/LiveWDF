@@ -71,8 +71,6 @@ struct MosfetModel : FetModel<MosfetParams> {
 };
 
 using MosfetRegion = MosfetModel::Region;
-using MosfetEvaluation = MosfetModel::Evaluation;
-using MosfetGroupSolution = MosfetModel::GroupSolution;
 using MosfetRootSet = MosfetModel::RootSet;
 
 /// One n-channel MOSFET (`M1 drain gate source model`). The paper's device is

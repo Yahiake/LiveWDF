@@ -198,7 +198,7 @@ protected:
             newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
-            lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_, gridLag_,
+            lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
             policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_

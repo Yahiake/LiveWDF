@@ -43,7 +43,7 @@ namespace {
 
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
-constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, mels = 256, bandCount = 5;
+constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
@@ -55,11 +55,17 @@ constexpr int lanes = 4;
 constexpr double sampleRate = 48000, ln10 = 2.302585092994046, pi = 3.14159265358979323846;
 enum Mode { biquad, clip, kfir, fir };
 constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
-constexpr double sectionLo[] = {20, 40, 150, 150, 150}, sectionHi[] = {120, 1200, 6000, 20000, 20000};
+constexpr double sectionLo[] = {20, 40, 150, 150, 150, 1500}, sectionHi[] = {120, 1200, 6000, 20000, 20000, 12000};
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
-constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak"};  // by lite::Shape
+constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak", "high_shelf"};  // by lite::Shape
 double sectionTop(int s, bool shelf) { return s == 0 && shelf ? sectionHi[1] : sectionHi[s]; }
-lite::Shape sectionShape(int s, bool shelf) { return s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf : lite::Shape::peak; }
+lite::Shape sectionShape(int s, bool shelf) { return s == sections ? lite::Shape::highShelf : s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf : lite::Shape::peak; }
+// a row with a high shelf has it as the last section of the biquad layer after the last clip, the others go by their place
+int slot(const Model& m, size_t l, int sec) {
+    const auto after = m.pattern.begin() + static_cast<std::ptrdiff_t>(l) + 1;
+    return m.highShelf && sec == m.sectionCount[l] - 1 && std::find(m.pattern.begin(), after, clip) != after && std::find(after, m.pattern.end(), biquad) == m.pattern.end()
+        ? sections : sec;
+}
 constexpr double bandEdges[] = {0, 300, 2000, 6000, 12000, 24000};
 
 // autolite RECIPE per kind with the fitter defaults it leaves in place
@@ -263,11 +269,14 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
                     mg += eq[(sec * 2 + 0) * s.nk + j] * ln.k[j];
                     mf += eq[(sec * 2 + 1) * s.nk + j] * ln.k[j];
                 }
-                sectionCoefficients(sec, m.shelf, th[at.freq + sec], th[at.gain + sec], th[at.q + sec], mf, mg, ln.coef[l][sec], ln.dcoef[l][sec]);
+                sectionCoefficients(slot(m, static_cast<size_t>(l), sec), m.shelf, th[at.freq + sec], th[at.gain + sec], th[at.q + sec], mf, mg, ln.coef[l][sec], ln.dcoef[l][sec]);
             }
             double e = 0;
             for (int j = 0; j < s.nk; j++)
                 e += lm[j] * ln.k[j];
+            for (int i = 0, pair = s.nk; m.knobPairs && i < s.nk; i++)
+                for (int j = i + 1; j < s.nk; j++)
+                    e += lm[pair++] * ln.k[i] * ln.k[j];
             ln.lev[l] = std::pow(10.0, e);  // LEVEL_DB / 20 = 1
         } else if (mode == kfir) {
             const int nc = 1 << s.nkf;
@@ -291,7 +300,7 @@ void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     std::memset(ln.gp, 0, sizeof ln.gp); std::memset(ln.gkc, 0, sizeof ln.gkc);
 }
 
-// set by fit(): its kernels (own FFT, the mel over all lanes, no gradient through the older warm-up); lossAndGradient, the
+// set by fit(): its kernels (own FFT, no gradient through the older warm-up); lossAndGradient, the
 // parity test's entry, keeps the reference fitter's
 std::atomic<bool> directRun{false};
 bool directFit() { return directRun.load(std::memory_order_relaxed); }
@@ -372,8 +381,6 @@ struct Stft {
     int n, hop, length, frames, bins;
     juce::dsp::FFT fft;
     RealFft<float> fast;
-    std::unique_ptr<RealFft<V>> wide;  // the direct fit: every lane in one transform
-    std::vector<V> wideSpectrum, widePad, wideKept;
     std::vector<double> hann, pad, kept;
     std::vector<float> spectrum;
     Stft(int order, int hop_, int length_)
@@ -424,84 +431,43 @@ struct Stft {
         for (int i = 0; i < length + n; i++)
             gAudio[reflect(i - n / 2)] += pad[static_cast<size_t>(i)];
     }
-    // power() of every lane of lane-interleaved audio, as [lane][frame][bin]
-    LITEFIT_HOT void powerLanes(const float* audio, double* out) {
-        if (!wide) {
-            wide = std::make_unique<RealFft<V>>(std::countr_zero(static_cast<unsigned>(n)));
-            wideSpectrum.resize(static_cast<size_t>(n + 2));
-            widePad.resize(static_cast<size_t>(length + n));
-            wideKept.resize(kept.size());
-        }
-        for (int f = 0; f < frames; f++) {
-            for (int i = 0; i < n; i++)
-                wideSpectrum[static_cast<size_t>(i)] = load(audio + static_cast<size_t>(reflect(f * hop + i - n / 2)) * lanes) * hann[static_cast<size_t>(i)];
-            wide->forward(wideSpectrum.data());
-            for (int k = 0; k < bins; k++) {
-                const V re = wideSpectrum[static_cast<size_t>(2 * k)], im = wideSpectrum[static_cast<size_t>(2 * k + 1)], pw = re * re + im * im;
-                wideKept[static_cast<size_t>((f * bins + k) * 2)] = re;
-                wideKept[static_cast<size_t>((f * bins + k) * 2 + 1)] = im;
-                for (int lane = 0; lane < lanes; lane++)
-                    out[(lane * frames + f) * bins + k] = pw.a[lane];
-            }
-        }
-    }
-    // adjoint() of powerLanes: the gradient by power [lane][frame][bin], added onto lane-interleaved gAudio
-    LITEFIT_HOT void adjointLanes(const double* gPower, float* gAudio) {
-        std::fill(widePad.begin(), widePad.end(), V{});
-        for (int f = 0; f < frames; f++) {
-            for (int k = 0; k < bins; k++) {
-                const V g = gather([&](int lane) { return gPower[(lane * frames + f) * bins + k]; });
-                wideSpectrum[static_cast<size_t>(2 * k)] = g * wideKept[static_cast<size_t>((f * bins + k) * 2)];
-                wideSpectrum[static_cast<size_t>(2 * k + 1)] = g * wideKept[static_cast<size_t>((f * bins + k) * 2 + 1)];
-            }
-            wideSpectrum[0] *= V{} + 2.0;
-            wideSpectrum[1] = V{};
-            wideSpectrum[static_cast<size_t>(2 * (bins - 1))] *= V{} + 2.0;
-            wideSpectrum[static_cast<size_t>(2 * (bins - 1) + 1)] = V{};
-            wide->inverse(wideSpectrum.data());
-            for (int i = 0; i < n; i++)
-                widePad[static_cast<size_t>(f * hop + i)] += wideSpectrum[static_cast<size_t>(i)] * (double(n) * hann[static_cast<size_t>(i)]);
-        }
-        for (int i = 0; i < length + n; i++) {
-            float* g = gAudio + static_cast<size_t>(reflect(i - n / 2)) * lanes;
-            store(g, load(g) + widePad[static_cast<size_t>(i)]);
-        }
-    }
 };
 
-// the mel term: 8192-point frames, hop 2048, 256 HTK bands from 10 Hz to 24 kHz
+// the spectral term's bands: 64 HTK mel bands from 10 Hz to 24 kHz over the bins of one Stft
 struct MelBank {
-    static constexpr int bins = chunk / 2 + 1;
+    static constexpr int bands = 64;
+    int bins;
     std::vector<int> k0, k1;
     std::vector<double> w;
-    MelBank() : k0(mels, bins), k1(mels, 0), w(static_cast<size_t>(mels) * bins) {
+    explicit MelBank(int bins_) : bins(bins_), k0(bands, bins_), k1(bands, 0), w(static_cast<size_t>(bands * bins_)) {
         const auto hz2mel = [](double f) { return 2595.0 * std::log10(1.0 + f / 700.0); };
         const auto mel2hz = [](double m) { return 700.0 * (std::pow(10.0, m / 2595.0) - 1.0); };
         const double m0 = hz2mel(10.0), m1 = hz2mel(24000.0);
-        std::vector<double> fp(mels + 2);
-        for (int i = 0; i < mels + 2; i++)
-            fp[static_cast<size_t>(i)] = mel2hz(m0 + (m1 - m0) * i / (mels + 1));
-        for (int k = 0; k < bins; k++) {
-            const double f = 24000.0 * k / (bins - 1);
-            for (int b = 0; b < mels; b++) {
+        std::vector<double> fp(bands + 2);
+        for (int i = 0; i < bands + 2; i++)
+            fp[static_cast<size_t>(i)] = mel2hz(m0 + (m1 - m0) * i / (bands + 1));
+        for (int k = 0; k < bins; k++)
+            for (int b = 0; b < bands; b++) {
                 const size_t u = static_cast<size_t>(b);
-                const double weight = std::max(0.0, std::min((f - fp[u]) / (fp[u + 1] - fp[u]), (fp[u + 2] - f) / (fp[u + 2] - fp[u + 1])));
+                const double f = 24000.0 * k / (bins - 1), weight = std::max(0.0, std::min((f - fp[u]) / (fp[u + 1] - fp[u]), (fp[u + 2] - f) / (fp[u + 2] - fp[u + 1])));
                 if (weight > 0) {
-                    w[u * bins + static_cast<size_t>(k)] = weight;
+                    w[u * static_cast<size_t>(bins) + static_cast<size_t>(k)] = weight;
                     k0[u] = std::min(k0[u], k);
                     k1[u] = std::max(k1[u], k + 1);
                 }
             }
-        }
-        for (int b = 0; b < mels; b++)
-            if (k1[static_cast<size_t>(b)] <= k0[static_cast<size_t>(b)])
-                k0[static_cast<size_t>(b)] = k1[static_cast<size_t>(b)] = 0;
+    }
+    void apply(const double* power, int frames, double* into) const {
+        for (int f = 0; f < frames; f++)
+            for (int b = 0; b < bands; b++) {
+                double sum = 0;
+                for (int k = k0[static_cast<size_t>(b)]; k < k1[static_cast<size_t>(b)]; k++)
+                    sum += w[static_cast<size_t>(b * bins + k)] * power[f * bins + k];
+                into[f * bands + b] = sum;
+            }
     }
 };
-const MelBank& melBank() {
-    static const MelBank bank;
-    return bank;
-}
+
 int band(int k, int n) {  // fastfit.GAP_BANDS: the band of bin k of an n-point spectrum, -1 for none
     const double f = sampleRate * k / n;
     for (int b = 0; b < bandCount; b++)
@@ -525,9 +491,11 @@ struct Work {
     int n = 0;
     std::vector<int> pattern;
     std::vector<float> x, out, g, y, gate, s[maxLayers][sections + 1];
-    Stft mel{13, 2048, chunk}, bands{10, 512, chunk}, spectra{10, 512, chunk};
-    std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), melPower = std::vector<double>(static_cast<size_t>(mel.frames * mel.bins)),
-                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)), lm = std::vector<double>(static_cast<size_t>(mels * mel.frames)), lanePower, laneGradient,
+    Stft spec[2]{{9, 256, chunk}, {11, 1024, chunk}}, bands{10, 512, chunk}, spectra{10, 512, chunk};
+    const MelBank bank[2]{MelBank(spec[0].bins), MelBank(spec[1].bins)};
+    std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), specPower = std::vector<double>(static_cast<size_t>(spec[1].frames * spec[1].bins)),
+        specGradient = specPower, specBands = std::vector<double>(static_cast<size_t>(spec[0].frames * MelBank::bands)),
+                        bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)),
                         amountPower, amountBins, input = std::vector<double>(chunk);
     void resize(int samples, const std::vector<int>& shape) {
         if (n == samples && pattern == shape)
@@ -541,22 +509,6 @@ struct Work {
             for (int j = 0; j < (shape[l] == biquad ? sections + 1 : 1); j++)
                 s[l][j].assign(size, 0);
         }
-    }
-    // log-mel of one chunk into `into` [mels][frames]
-    void logMel(const double* audio, double* into, bool keep) {
-        mel.power(audio, melPower.data(), keep);
-        logMelOf(melPower.data(), into);
-    }
-    void logMelOf(const double* powers, double* into) const {
-        const MelBank& mb = melBank();
-        for (int f = 0; f < mel.frames; f++)
-            for (int b = 0; b < mels; b++) {
-                double sum = 0;
-                const double *wb = mb.w.data() + static_cast<size_t>(b) * MelBank::bins, *power = powers + f * mel.bins;
-                for (int k = mb.k0[static_cast<size_t>(b)]; k < mb.k1[static_cast<size_t>(b)]; k++)
-                    sum += wb[k] * power[k];
-                into[b * mel.frames + f] = std::log1p(sum);
-            }
     }
     // what amount() needs of the input x, which stays the same over a fit: its spectra (floats widened, so kept exactly) and
     // its level per frame in dB
@@ -681,8 +633,9 @@ struct Work {
 // ---------------------------------------------------------------- targets: what prepare_target folds into weights
 struct Target {
     std::vector<float> gate;  // per scored sample
-    std::vector<double> power, mean, gatedPower, levelDb;  // per chunk
-    std::vector<double> mel;  // per chunk [mels][frames]
+    std::vector<double> power, mean, gatedPower;  // per chunk
+    std::vector<double> levelDb, spec[2], specFloor[2];  // per chunk the level [level frame], the log band power [frame][band] of each Work::spec and its floor
+    double levelFloor;  // 60 dB under the piece's loudest level frame, never under -100 dBFS
     std::vector<double> bands, floor;  // per chunk [frames][bands] in dB, and the floor under it
     std::vector<Amount> amount;  // per chunk
     std::vector<float> amountX;  // per chunk the input's spectra for Work::amount
@@ -817,35 +770,36 @@ struct Pack {
         const int nch = b.chunks, lead = N - nch * chunk;
         std::fill_n(at(w.g, 0), static_cast<size_t>(lead) * lanes, 0.0f);
         double total = 0;
-        const MelBank& mb = melBank();
-        const int frames = w.mel.frames, bandFrames = w.bands.frames;
+        const int bandFrames = w.bands.frames;
         for (int c = 0; c < nch; c++) {
             const int o = lead + c * chunk, oy = c * chunk;
             const auto row = [&](int i) -> const Row& { return rows[i * nch + c]; };
             const V A = gather([&](int i) { return row(i).a; }), B = gather([&](int i) { return row(i).b; });
             const V C = gather([&](int i) { return row(i).c; }), D = gather([&](int i) { return row(i).d; });
-            V wave, edge, m1, m2;
+            V wave, edge, m1, m2[levelFrames];
             for (int t = 0; t < chunk; t++) {
                 const V pv = load(at(w.out, o + t)), yv = load(at(w.y, oy + t)), gv = load(at(w.gate, oy + t));
                 const V e = pv - yv;
                 wave += (A + B * gv) * e * e;
                 m1 += pv;
-                m2 += pv * pv;
+                m2[t / levelFrame] += pv * pv;
                 if (t) {
                     const V dd = (pv - load(at(w.out, o + t - 1))) - (yv - load(at(w.y, oy + t - 1)));
                     edge += (C + D * load(at(w.gate, oy + t - 1)) * gv) * dd * dd;
                 }
             }
-            V cw, dl, dcc, rw2;
+            V cw, dl[levelFrames], dcc, rw2;
             for (int i = 0; i < lanes; i++) {
                 const Row& r = row(i);
                 const Target& T = tg[i];
                 const double wv = wave.a[i], z = r.z;
                 total += (s.r.waveLog ? r.weight * z * std::log1p(wv / z) : r.weight * wv) + r.weight * edge.a[i];
                 cw.a[i] = s.r.waveLog ? r.weight * z / (z + wv) : r.weight;
-                const double ml = m2.a[i] / chunk, lv = 10 * std::log10(ml + 1e-10) - T.levelDb[static_cast<size_t>(c)];
-                total += wLevel * r.weight * lv * lv / R;
-                dl.a[i] = wLevel / R * r.weight * 2 * lv * 10 / (ln10 * (ml + 1e-10)) * 2.0 / chunk;
+                for (int f = 0; f < levelFrames; f++) {
+                    const double ml = m2[f].a[i] / levelFrame + T.levelFloor, lv = 10 * std::log10(ml) - T.levelDb[static_cast<size_t>(c * levelFrames + f)];
+                    total += wLevel * r.weight * lv * lv / R / levelFrames;
+                    dl[f].a[i] = wLevel / R / levelFrames * r.weight * 2 * lv * 10 / (ln10 * ml) * 2.0 / levelFrame;
+                }
                 const double dv = m1.a[i] / chunk - T.mean[static_cast<size_t>(c)];
                 total += wDc * dv * dv / r.den / R;
                 dcc.a[i] = wDc / R * 2 * dv / r.den / chunk;
@@ -853,7 +807,7 @@ struct Pack {
             }
             for (int t = 0; t < chunk; t++) {
                 const V pv = load(at(w.out, o + t)), yv = load(at(w.y, oy + t)), gv = load(at(w.gate, oy + t));
-                V gr = cw * 2.0 * (A + B * gv) * (pv - yv) + dl * pv + dcc;
+                V gr = cw * 2.0 * (A + B * gv) * (pv - yv) + dl[t / levelFrame] * pv + dcc;
                 if (t) {
                     const V dd = (pv - load(at(w.out, o + t - 1))) - (yv - load(at(w.y, oy + t - 1)));
                     gr += rw2 * (C + D * load(at(w.gate, oy + t - 1)) * gv) * dd;
@@ -864,38 +818,30 @@ struct Pack {
                 }
                 store(at(w.g, o + t), gr);
             }
-            const double count = static_cast<double>(R) * mels * frames, bandValues = static_cast<double>(R) * bandFrames * bandCount;
-            const bool wide = directFit();
-            const size_t perLane = w.melPower.size();
-            if (wide) {
-                w.lanePower.resize(perLane * lanes);
-                w.laneGradient.resize(perLane * lanes);
-                w.mel.powerLanes(at(w.out, o), w.lanePower.data());
-            }
+            const double bandValues = static_cast<double>(R) * bandFrames * bandCount;
             for (int lane = 0; lane < lanes; lane++) {
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = at(w.out, o + t)[lane];
                 std::fill(w.gframe.begin(), w.gframe.end(), 0.0);
-                if (wide)
-                    w.logMelOf(w.lanePower.data() + perLane * static_cast<size_t>(lane), w.lm.data());
-                else
-                    w.logMel(w.frame.data(), w.lm.data(), true);
-                const double* tm = tg[lane].mel.data() + static_cast<size_t>(c) * mels * frames;
-                double* gP = wide ? w.laneGradient.data() + perLane * static_cast<size_t>(lane) : w.melPower.data();
-                std::fill(gP, gP + perLane, 0.0);
-                for (int f = 0; f < frames; f++)
-                    for (int b2 = 0; b2 < mels; b2++) {
-                        const double lm = w.lm[static_cast<size_t>(b2 * frames + f)], delta = lm - tm[b2 * frames + f];
-                        // Huber at melKnee, L1's value beyond it: the IRLS weight 1 / max(|e|, .1) of the LM solver (cpp-lm/README.md)
-                        const double ad = std::fabs(delta);
+                for (int z = 0; z < 2; z++) {
+                    // Huber at melKnee, L1's value beyond it: the IRLS weight 1 / max(|e|, .1) of the LM solver (cpp-lm/README.md)
+                    Stft& st = w.spec[z];
+                    const MelBank& mb = w.bank[z];
+                    const int n = st.frames * MelBank::bands;
+                    const double count = 2.0 * R * n, *floor = tg[lane].specFloor[z].data() + static_cast<size_t>(c * n), *tp = tg[lane].spec[z].data() + static_cast<size_t>(c * n);
+                    st.power(w.frame.data(), w.specPower.data(), true);
+                    mb.apply(w.specPower.data(), st.frames, w.specBands.data());
+                    std::fill(w.specGradient.begin(), w.specGradient.end(), 0.0);
+                    for (int i = 0; i < n; i++) {
+                        const double pw = w.specBands[static_cast<size_t>(i)] + floor[i], delta = std::log(pw) - tp[i], ad = std::fabs(delta);
                         total += wMel * (ad < melKnee ? delta * delta / (2 * melKnee) : ad - melKnee / 2) / count;
-                        const double gm = std::clamp(delta / melKnee, -1.0, 1.0) * wMel / count / std::exp(lm);  // 1 / (1 + mel)
-                        const double* wb = mb.w.data() + static_cast<size_t>(b2) * MelBank::bins;
+                        const double gm = std::clamp(delta / melKnee, -1.0, 1.0) * wMel / count / pw;
+                        const int f = i / MelBank::bands, b2 = i % MelBank::bands;
                         for (int k = mb.k0[static_cast<size_t>(b2)]; k < mb.k1[static_cast<size_t>(b2)]; k++)
-                            gP[f * w.mel.bins + k] += wb[k] * gm;
+                            w.specGradient[static_cast<size_t>(f * st.bins + k)] += mb.w[static_cast<size_t>(b2 * st.bins + k)] * gm;
                     }
-                if (!wide)
-                    w.mel.adjoint(gP, w.gframe.data());
+                    st.adjoint(w.specGradient.data(), w.gframe.data());
+                }
                 if (s.r.amount > 0) {
                     Amount a;
                     const long long since = nowNs();
@@ -921,8 +867,6 @@ struct Pack {
                 for (int t = 0; t < chunk; t++)
                     at(w.g, o + t)[lane] += static_cast<float>(w.gframe[static_cast<size_t>(t)]);
             }
-            if (wide)
-                w.mel.adjointLanes(w.laneGradient.data(), at(w.g, o));
         }
         return total;
     }
@@ -1007,6 +951,12 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
                 g[at.level + j] += gl * a.k[j];
                 gk[j] += gl * lm[j];
             }
+            for (int i = 0, pair = s.nk; m.knobPairs && i < s.nk; i++)
+                for (int j = i + 1; j < s.nk; j++, pair++) {
+                    g[at.level + pair] += gl * a.k[i] * a.k[j];
+                    gk[i] += gl * lm[pair] * a.k[j];
+                    gk[j] += gl * lm[pair] * a.k[i];
+                }
         } else if (mode == kfir) {
             for (int c = 0; c < 1 << s.nkf; c++)
                 for (int j = 0; j < kernelSize; j++)
@@ -1197,9 +1147,11 @@ public:
             }
             const float* y = scored(pool, b, static_cast<size_t>(i));
             T.gate.resize(static_cast<size_t>(nch) * chunk);
-            for (auto* v : {&T.power, &T.mean, &T.gatedPower, &T.levelDb})
+            for (auto* v : {&T.power, &T.mean, &T.gatedPower})
                 v->resize(static_cast<size_t>(nch));
-            T.mel.resize(static_cast<size_t>(nch) * mels * static_cast<size_t>(w.mel.frames));
+            T.levelDb.resize(static_cast<size_t>(nch * levelFrames));
+            for (int z = 0; z < 2; z++)
+                T.spec[z].resize(static_cast<size_t>(nch * w.spec[z].frames * MelBank::bands));
             T.amount.resize(r_.amount > 0 ? static_cast<size_t>(nch) : 0);
             T.amountX.resize(T.amount.size() * Work::amountSpectra);
             T.amountLx.resize(T.amount.size() * amountFrames);
@@ -1221,10 +1173,18 @@ public:
                     gy2 += g * yc[t] * yc[t];
                 }
                 const size_t u = static_cast<size_t>(c);
-                T.power[u] = pw; T.mean[u] = s1 / chunk; T.gatedPower[u] = gy2; T.levelDb[u] = 10 * std::log10(pw + 1e-10);
+                T.power[u] = pw; T.mean[u] = s1 / chunk; T.gatedPower[u] = gy2;
+                double* level = T.levelDb.data() + u * levelFrames;
+                for (int f = 0; f < levelFrames; f++)
+                    level[f] = std::inner_product(yc + f * levelFrame, yc + (f + 1) * levelFrame, yc + f * levelFrame, 0.0) / levelFrame;
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = yc[t];
-                w.logMel(w.frame.data(), T.mel.data() + u * mels * static_cast<size_t>(w.mel.frames), false);
+                for (int z = 0; z < 2; z++) {
+                    const int n = w.spec[z].frames * MelBank::bands;
+                    double* spec = T.spec[z].data() + u * static_cast<size_t>(n);
+                    w.spec[z].power(w.frame.data(), w.specPower.data(), false);
+                    w.bank[z].apply(w.specPower.data(), w.spec[z].frames, spec);
+                }
                 if (r_.amount > 0) {
                     const float* x = pool.input.data() + (y - pool.target.data()) + c * chunk;
                     std::copy_n(x, chunk, w.input.begin());
@@ -1238,6 +1198,20 @@ public:
                     T.floor[u] = w.bandPowers(w.frame.data(), bands, false) * 1e-7;
                     for (int i = 0; i < w.bands.frames * bandCount; i++)
                         bands[i] = 10 * std::log10(bands[i] + T.floor[u]);
+                }
+            }
+            T.levelFloor = std::max(*std::max_element(T.levelDb.begin(), T.levelDb.end()) * 1e-6, 1e-10);
+            for (double& v : T.levelDb)
+                v = 10 * std::log10(v + T.levelFloor);
+            // a floor per cell, from the target's level in it: 60 dB under the loudest band where the target is empty, 80 where it is not, so a
+            // harmonic only the model has costs a bounded log error and not the curvature of log(power + tiny floor)
+            for (int z = 0; z < 2; z++) {
+                const double peak = std::max(*std::max_element(T.spec[z].begin(), T.spec[z].end()), 1e-30);
+                T.specFloor[z].resize(T.spec[z].size());
+                for (size_t i = 0; i < T.spec[z].size(); i++) {
+                    const double x = std::clamp((10 * std::log10(T.spec[z][i] / peak + 1e-20) + 90) / 15, 0.0, 1.0);
+                    T.specFloor[z][i] = std::max(peak * std::pow(10.0, (-60 - 20 * x * x * (3 - 2 * x)) / 10), 1e-10 * w.spec[z].n);
+                    T.spec[z][i] = std::log(T.spec[z][i] + T.specFloor[z][i]);
                 }
             }
         });
@@ -1407,8 +1381,8 @@ std::string quoted(const std::string& s) {
 }  // namespace
 
 #ifndef LITEFIT_LANES  // LiteFitLanes.cpp builds only the fit again
-Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob, int table)
-    : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob), tableN(table) {
+Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<int> kfirs, int points, int gainKnob, int table, bool pairs)
+    : knobs(std::move(k)), kfirKnobs(std::move(kfirs)), curvePoints(points), clipKnob(gainKnob), tableN(table), knobPairs(pairs) {
     for (const auto& name : shape)
         pattern.push_back(static_cast<int>(std::find_if(std::begin(modeName), std::end(modeName), [&](const char* m) { return name == m; }) - std::begin(modeName)));
     layer.resize(pattern.size());
@@ -1431,7 +1405,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
         if (mode == fir) {
             at.branch = add(p + "branch_gain", {1.0});
             std::vector<double> taps(kernelSize, 0.0);
-            taps[0] = .25;
+            taps[kernelSize - 1] = 1;
             at.taps = add(p + "fir_taps", taps);
         }
         if (mode == biquad) {
@@ -1461,7 +1435,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
         }
         if (mode == biquad) {
             at.eq = add(p + "eq_mix", std::vector<double>(static_cast<size_t>(sections * 2 * nk), 0.0));
-            at.level = add(p + "level_mix", std::vector<double>(static_cast<size_t>(nk), 0.0));
+            at.level = add(p + "level_mix", std::vector<double>(static_cast<size_t>(knobPairs ? nk * (nk + 1) / 2 : nk), 0.0));
         }
         if (mode == clip) {
             at.shape = add(p + "clip_shape_raw", {rawBounded(1, .25, 8)});
@@ -1528,8 +1502,9 @@ Model loadProfile(const std::string& text, int points) {
         m.shelf = m.shelf || (at.freq >= 0 && e["biquad_sections"][0]["type"].toString() == "low_shelf");
         for (int i = 0; at.freq >= 0 && i < sections; i++) {
             const juce::var& sec = e["biquad_sections"][i];
-            const double f = std::clamp(value(sec["freq_hz"]), sectionLo[i], sectionTop(i, m.shelf));
-            set(at.freq + i, rawBounded(std::log(f / sectionLo[i]) / std::log(sectionTop(i, m.shelf) / sectionLo[i]), 0, 1));
+            const int place = sec["type"].toString() == "high_shelf" ? sections : i;
+            const double f = std::clamp(value(sec["freq_hz"]), sectionLo[place], sectionTop(place, m.shelf));
+            set(at.freq + i, rawBounded(std::log(f / sectionLo[place]) / std::log(sectionTop(place, m.shelf) / sectionLo[place]), 0, 1));
             set(at.gain + i, rawBounded(value(sec["gain_db"]), -18, 18));
             set(at.q + i, rawBounded(value(sec["q"]), .3, 4));
             for (int j = 0; j < nk && sec["knob_gain_db"].isArray(); j++) {
@@ -1580,16 +1555,17 @@ std::string Model::profileJson(double fullScaleVolts) const {
         std::string sectionsJson = "[";
         for (int sec = 0; mode == biquad && sec < sectionCount[static_cast<size_t>(l)]; sec++) {
             double c[5], unused[5][5];
-            sectionCoefficients(sec, shelf, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
-            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[static_cast<int>(sectionShape(sec, shelf))] + "\", \"freq_hz\": " +
-                number(std::exp(std::log(sectionLo[sec]) + std::log(sectionTop(sec, shelf) / sectionLo[sec]) * sigmoid(th(at.freq + sec)))) +
+            const int place = slot(*this, static_cast<size_t>(l), sec);
+            sectionCoefficients(place, shelf, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
+            sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[static_cast<int>(sectionShape(place, shelf))] + "\", \"freq_hz\": " +
+                number(std::exp(std::log(sectionLo[place]) + std::log(sectionTop(place, shelf) / sectionLo[place]) * sigmoid(th(at.freq + sec)))) +
                 ", \"gain_db\": " + number(bounded(th(at.gain + sec), -18, 18)) + ", \"q\": " + number(bounded(th(at.q + sec), .3, 4)) +
                 ", \"b0\": " + number(c[0]) + ", \"b1\": " + number(c[1]) + ", \"b2\": " + number(c[2]) + ", \"a1\": " + number(c[3]) +
                 ", \"a2\": " + number(c[4]);
             if (nk)
                 sectionsJson += ", \"knob_gain_db\": " + list(nk, [&](int j) { return number(6 * th(at.eq + sec * 2 * nk + j)); }) +
                     ", \"knob_octaves\": " + list(nk, [&](int j) { return number(th(at.eq + (sec * 2 + 1) * nk + j)); }) +
-                    ", \"freq_min\": " + number(sectionLo[sec]) + ", \"freq_max\": " + number(sectionTop(sec, shelf));
+                    ", \"freq_min\": " + number(sectionLo[place]) + ", \"freq_max\": " + number(sectionTop(place, shelf));
             sectionsJson += "}";
         }
         sectionsJson += "]";
@@ -1603,7 +1579,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             json += ", \"knob_clip\": {\"knob\": " + std::to_string(clipKnob) + ", \"curve\": " +
                 list(3, [&](int c) { return list(maxCurve, [&](int i) { return number(th(at.kclip + c * maxCurve + i)); }); }) + "}";
         if (mode == biquad && nk)
-            json += ", \"knob_level_db\": " + list(nk, [&](int j) { return number(20 * th(at.level + j)); });
+            json += ", \"knob_level_db\": " + list(knobPairs ? nk * (nk + 1) / 2 : nk, [&](int j) { return number(20 * th(at.level + j)); });
         if (mode == kfir)
             json += ", \"kfir_knobs\": " + list(static_cast<int>(kfirKnobs.size()), [&](int i) { return std::to_string(kfirKnobs[static_cast<size_t>(i)]); }) +
                 ", \"kfir_taps\": " + list(1 << kfirKnobs.size(), [&](int c) { return list(tapCount, [&](int j) { return number(th(at.taps + c * kernelSize + kernelSize - tapCount + j)); }); });
@@ -1619,6 +1595,8 @@ std::string Model::profileJson(double fullScaleVolts) const {
     std::string extra = fullScaleVolts > 0 ? ", \"fit_full_scale_volts\": " + number(fullScaleVolts) : "";
     if (knobWarp)
         extra += ", \"knob_warp\": true";
+    if (knobPairs)
+        extra += ", \"features\": [\"knob_pairs\"]";
     if (!zeroKnobs.empty())
         extra += ", \"zero_knobs\": " + list(static_cast<int>(zeroKnobs.size()), [&](int i) { return std::to_string(zeroKnobs[static_cast<size_t>(i)]); });
     return "{\"branches\": 1, \"kernel_size\": " + std::to_string(tapCount) + ", \"num_layers\": " + std::to_string(L) + ", \"layer_pattern\": " +
@@ -1645,23 +1623,6 @@ double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const st
 Result fitLanes(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine);
 #endif
-// The Lite's fixed shape per category (owner, 2026-12-10): its layers, the sections of each biquad layer in order, the FIR taps
-struct Shape {
-    std::string_view category;
-    std::vector<std::string> layers;
-    std::vector<int> sections;
-    int taps;
-};
-const Shape shapes[] = {
-    {"clean", {"biquad", "clip", "kfir", "biquad"}, {1, 1}, 4},
-    {"crunch", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4},
-    {"high gain", {"biquad", "clip", "kfir", "clip", "biquad"}, {2, 2}, 8},
-    {"overdrive", {"biquad", "clip", "kfir", "biquad"}, {2, 1}, 4},
-    {"distortion", {"biquad", "clip", "kfir", "biquad"}, {2, 2}, 4},
-    {"fuzz", {"biquad", "clip", "kfir", "clip", "biquad"}, {1, 1}, 4},
-    {"power", {"biquad", "clip", "biquad", "clip", "fir", "clip"}, {1, 1}, 4},
-};
-
 Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
            const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& logLine) {
     directRun = true;
@@ -1678,7 +1639,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     Recipe r = recipe(kind);
     const auto began = Clock::now();
     auto stageBegan = began;
-    Setting plan = setting(kind);
+    Setting plan = setting(kind, pool.category);
     const double unit = 2.0 * plan.pieces * chunk;  // the samples of one L-BFGS evaluation
     double total = (5 + 1.25 * plan.iterations) * unit + static_cast<double>(plan.adam) * plan.batch * plan.length, done = 0;
     const auto report = [&](const char* stage, double units) {
@@ -1694,7 +1655,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     };
     Result result;
     try {
-        // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); an eq pool drops the
+        // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); every pool drops the
         // switches it holds still; amp pools come in the generator's order
         const int P = pool.pieces();
         const auto column = [&](size_t j, int i) { return pool.positions[static_cast<size_t>(i) * pool.knobs.size() + j]; };
@@ -1703,7 +1664,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             if (pool.knobs[j].level && order.empty())
                 order.push_back(j);
         for (size_t j = 0; j < pool.knobs.size(); j++) {
-            bool held = kind == Kind::eq && pool.knobs[j].isSwitch;
+            bool held = pool.knobs[j].isSwitch;
             for (int i = 1; held && i < P; i++)
                 held = column(j, i) == column(j, 0);
             if ((order.empty() || j != order[0]) && !held)
@@ -1772,8 +1733,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             if (kfirKnobs.empty() && nk > 0)
                 kfirKnobs.push_back(0);
         }
-        if (const auto fixed = std::ranges::find(shapes, pool.category, &Shape::category); plan.layers.empty() && fixed != std::end(shapes))
-            plan.layers = fixed->layers, plan.sections = fixed->sections, plan.taps = fixed->taps;
         shape = plan.layers.empty() ? shape : plan.layers;
         if (kfirKnobs.empty())  // no knob for it to follow (the player needs one): a plain FIR
             std::ranges::replace(shape, std::string("kfir"), std::string("fir"));
@@ -1786,18 +1745,22 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         }
         r.eqLayer = r.eqLayer < std::ssize(shape) && shape[static_cast<size_t>(std::max(r.eqLayer, 0))] == "biquad" ? r.eqLayer : -1;
         const auto fresh = [&](const std::vector<std::string>& layers) {
-            Model m(layers, knobs, kfirKnobs, r.curvePoints, gain, plan.table);
+            Model m(layers, knobs, kfirKnobs, r.curvePoints, gain, plan.table, plan.edges > 0);
+            m.knobPairs = false;  // the pairs stay at zero until the last stage: trained from the start they cost the default its fit
             m.knobWarp = warp;
             m.zeroKnobs = zeroKnobs;
             m.tapCount = plan.taps ? plan.taps : kernelSize;
             m.curvature = plan.curvature;
+            m.highShelf = plan.highShelf;
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
                 if (m.pattern[l] == biquad && !plan.sections.empty())
                     m.sectionCount[l] = plan.sections[std::min(k++, plan.sections.size() - 1)];
-                if (m.pattern[l] == fir)  // its start tap among the kept ones
-                    std::swap(m.theta[static_cast<size_t>(m.layer[l].taps)], m.theta[static_cast<size_t>(m.layer[l].taps + kernelSize - m.tapCount)]);
             }
             m.eqLayer = r.eqLayer;
+            bool later = false;  // a high-gain Lite's second clip starts linear: started as driven as the first, the split scan overdrove it
+            for (size_t l = 0; pool.category == "high gain" && l < layers.size(); l++)
+                if (m.pattern[l] == clip && std::exchange(later, true))
+                    m.theta[static_cast<size_t>(m.layer[l].in)] -= std::log(16.0), m.theta[static_cast<size_t>(m.layer[l].out)] += std::log(16.0);
             return m;
         };
         Model model = fresh(shape);
@@ -1831,11 +1794,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
             {
                 // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
-                // are put in an order of their content (FNV-1a of knobs, input and target), so any order of the same pieces fits alike
+                // are put in an order of their content (FNV-1a of knobs and input, never the rendered target: its last bits vary with
+                // load), so any order of the same pieces fits alike
                 std::vector<std::uint64_t> content(static_cast<size_t>(P), 14695981039346656037ull);
                 const size_t length = static_cast<size_t>(pool.length), knobCount = pool.knobs.size();
                 for (size_t i = 0; i < static_cast<size_t>(P); i++)
-                    for (const auto part : {std::span(pool.positions).subspan(i * knobCount, knobCount), std::span(pool.input).subspan(i * length, length), std::span(pool.target).subspan(i * length, length)})
+                    for (const auto part : {std::span(pool.positions).subspan(i * knobCount, knobCount), std::span(pool.input).subspan(i * length, length)})
                         for (const auto byte : std::as_bytes(part))
                             content[i] = (content[i] ^ static_cast<std::uint64_t>(byte)) * 1099511628211ull;
                 const auto byContent = [&](int a, int b) { return content[static_cast<size_t>(a)] < content[static_cast<size_t>(b)]; };
@@ -2020,18 +1984,30 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 if (model.pattern[l] == clip) {
                     std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
                     std::iota(knots.begin(), knots.end(), model.layer[l].table);
-                    stage("table solve", 0, solve(model, knots, 0, true));
+                    // the gain before and after the clip is a flat direction the optimiser leaves where the piece order put it, too little
+                    // drive plays too little compression: the split on a grid, each judged with its table solved (variable projection),
+                    // where the clip dominates the sound
+                    const bool scan = pool.category == "overdrive" || pool.category == "fuzz" || pool.category == "high gain";
+                    Model scanned = model;
+                    double best = INFINITY;
+                    for (int db = scan ? -12 : 0; db <= (scan ? 48 : 0); db += 6) {
+                        Model m = scanned;
+                        m.theta[static_cast<size_t>(m.layer[l].in)] += db * std::numbers::ln10 / 20;
+                        m.theta[static_cast<size_t>(m.layer[l].out)] -= db * std::numbers::ln10 / 20;
+                        const double loss = solve(m, knots, 0, true);
+                        log("clip split " + std::to_string(db) + " dB: list loss " + number(loss));
+                        if (loss < best)
+                            best = loss, model = std::move(m);
+                    }
+                    stage("table solve", 0, best);
                     break;
                 }
 
-            if (r.amount > 0) {  // the clip-amount term starts at the size of the rest of the loss: at its own scale it
-                const double with = kernel.evaluate(model, pool, first, nullptr);  // outweighed the waveform tenfold
-                kernel.setAmount(0);
-                const double rest = kernel.evaluate(model, pool, first, nullptr), f = rest / std::max(with - rest, 1e-12);
+            if (r.amount > 0) {  // at its own scale the clip-amount term outweighed the waveform tenfold; sized from each start model
+                constexpr double f = .39;  // it swung from x.1 to x7.5 and fourfold between two copies of one pool: .39 is their median
                 kernel.setAmount(r.amount * f);
                 for (double& v : first.amountScale)
                     v *= f;
-                log("clip amount term x" + number(f));
             }
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
@@ -2081,10 +2057,11 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         double adamLoss = 0, batchSeconds = 0;
         std::map<int, Target> prepared;  // a short list's targets, each piece prepared once
         const int length = std::min(set.length, pool.length), batchSize = set.batch;
+        const auto firstPass = randperm(K, 7);  // every piece once before the random draws, so each knob corner trains
         adam(model.theta, set.adam, r.rate, [&](int step, Vec& g) {
             std::vector<int> pick;
-            for (int i = 0; i < batchSize; i++)
-                pick.push_back(kept[generator() % static_cast<std::uint32_t>(K)]);
+            for (int i = 0, at = step * batchSize; i < batchSize; i++, at++)
+                pick.push_back(kept[at < K ? static_cast<std::uint32_t>(firstPass[static_cast<size_t>(at)]) : generator() % static_cast<std::uint32_t>(K)]);
             const auto batchBegan = Clock::now();
             const Batch batch = kernel.batch(pool, pick, length, leadIn, true, K <= 512 ? &prepared : nullptr);
             batchSeconds += std::chrono::duration<double>(Clock::now() - batchBegan).count();
@@ -2094,6 +2071,52 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         });
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
+
+        // the last knot of each knob's curve and, in the same solve, the knob pairs, on every row: the average over the panel left the
+        // ends far off (clean-family, +19 dB at full Volume), a knot solved alone moved every corner too far for pairs fitted after it
+        // to bring back, and pairs solved on the corner rows alone traded the level before a clip against the level after it
+        std::vector<int> edges;
+        std::vector<size_t> knots;
+        for (int j = 0; set.edges && j < nk; j++) {
+            const size_t before = edges.size();
+            for (int i = 0; i < P; i++) {
+                const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
+                bool alone = row[j] == 1;
+                for (int o = 0; alone && o < nk; o++)
+                    alone = o == j || row[o] == static_cast<float>(knobs[static_cast<size_t>(o)].defaultValue);
+                if (alone)
+                    edges.push_back(i);
+            }
+            if (edges.size() > before)
+                knots.push_back(static_cast<size_t>(model.curve + (j + 1) * model.curvePoints - 1));
+        }
+        model.knobPairs = plan.edges > 0;
+        for (const auto& at : model.layer)
+            for (int p = nk; model.knobPairs && at.level >= 0 && p < nk * (nk + 1) / 2; p++)
+                knots.push_back(static_cast<size_t>(at.level + p));
+        if (!knots.empty()) {
+            std::vector<int> rows(kept);
+            while (rows.size() % lanes)
+                rows.push_back(rows.back());
+            const Batch batch = kernel.batch(pool, rows, length, leadIn, true);
+            Vec x;
+            for (const size_t k : knots)
+                x.push_back(model.theta[k]);
+            double edgeLoss = 0;
+            x = lbfgs([&](const Vec& v, Vec& g) {
+                for (size_t i = 0; i < knots.size(); i++)
+                    model.theta[knots[i]] = v[i];
+                Vec all;
+                edgeLoss = kernel.evaluate(model, pool, batch, &all);
+                g.resize(knots.size());
+                for (size_t i = 0; i < knots.size(); i++)
+                    g[i] = all[knots[i]];
+                return edgeLoss;
+            }, x, 20, [](int, double, int) {});
+            for (size_t i = 0; i < knots.size(); i++)
+                model.theta[knots[i]] = x[i];
+            stage("last knots", 0, edgeLoss);
+        }
         polarityCheck();
 
         result.profileJson = model.profileJson(pool.fullScaleVolts);

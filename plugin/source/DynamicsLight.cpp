@@ -14,8 +14,10 @@ double number(const wdf::json::Value& value, double fallback) {
     return value.isNumber() ? value.asDouble() : fallback;
 }
 
-void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
-            double db, double rate) noexcept {
+} // namespace
+
+void DynamicsLight::design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz,
+                           double q, double db, double rate) noexcept {
     const double w = 2. * std::numbers::pi * std::min(hz, .45 * rate) / rate;
     const double cw = std::cos(w), alpha = std::sin(w) / (2. * q), A = std::pow(10., db / 40.);
     const double a0 = highPass ? 1. + alpha : 1. + alpha / A;
@@ -25,8 +27,6 @@ void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool hig
     a1 = -2. * cw / a0;
     a2 = (highPass ? 1. - alpha : 1. - alpha / A) / a0;
 }
-
-} // namespace
 
 double DynamicsLight::Biquad::process(double x) noexcept {
     const double y = b0 * x + z1;

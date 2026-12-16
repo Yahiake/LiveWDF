@@ -16,6 +16,13 @@
       "model": {
         "file": "peavey-5150-lead-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "peavey-5150-lead-whole.json"
+      }
     }
   ],
   "components": [
