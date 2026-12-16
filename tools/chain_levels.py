@@ -27,7 +27,7 @@ CHAINS = {
     "ts808-deluxe": [("drive", "Ibanez TS_808"), ("amp", "Fender Deluxe Reverb AB763"), ("cab", None)],
     "ts808-deluxe-ce2": [("drive", "Ibanez TS_808"), ("amp", "Fender Deluxe Reverb AB763"), ("cab", None),
                          ("mod", "Boss CE-2 Chorus")],
-    "klon-jcm800-clone": [("drive", "Klon Centaur"), ("amp", "Marshall JCM800 2203 - High Input"),
+    "klon-jcm800-clone": [("drive", "Klon Centaur"), ("amp", "Marshall JCM800 2203"),
                           ("mod", "EHX Small Clone MN3007"), ("cab", None)],
     "gate-comp-deluxe-mistress-ge7": [("gate", "Boss NS-2 Noise Suppressor"), ("comp", "MXR Dyna Comp CA3080"),
                                       ("amp", "Fender Deluxe Reverb AB763"), ("mod", "EHX Electric Mistress 9V"),

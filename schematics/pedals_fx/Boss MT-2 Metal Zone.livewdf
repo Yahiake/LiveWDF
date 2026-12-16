@@ -69,7 +69,9 @@
     },
     {
       "id": "C041",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -95,7 +97,9 @@
     },
     {
       "id": "C040",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -121,7 +125,9 @@
     },
     {
       "id": "C019",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -243,7 +249,9 @@
     },
     {
       "id": "C039",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -427,7 +435,8 @@
     {
       "id": "Q010",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -579,7 +588,9 @@
     },
     {
       "id": "C030",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -653,7 +664,9 @@
     },
     {
       "id": "C027",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -682,7 +695,8 @@
     {
       "id": "D003",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -696,7 +710,8 @@
     {
       "id": "D004",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -787,7 +802,9 @@
     },
     {
       "id": "C021",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -929,7 +946,8 @@
     {
       "id": "Q008",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1025,7 +1043,8 @@
     {
       "id": "Q007",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1369,7 +1388,9 @@
     },
     {
       "id": "C011",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1482,7 +1503,9 @@
     },
     {
       "id": "C037",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1692,7 +1715,9 @@
     },
     {
       "id": "C005",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1738,7 +1763,9 @@
     },
     {
       "id": "C004",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1780,7 +1807,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1809,7 +1838,8 @@
     {
       "id": "Q001",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1848,7 +1878,9 @@
     },
     {
       "id": "C001",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1932,6 +1964,12 @@
     ]
   },
   "name": "Boss MT-2 Metal Zone",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

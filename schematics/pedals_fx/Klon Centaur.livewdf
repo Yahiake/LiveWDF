@@ -213,7 +213,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -417,7 +419,9 @@
     },
     {
       "id": "C9",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -458,7 +462,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {
@@ -474,7 +479,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {
@@ -501,7 +507,9 @@
     },
     {
       "id": "C10",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -850,7 +858,9 @@
     },
     {
       "id": "C15",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -951,7 +961,9 @@
     },
     {
       "id": "C16",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -1051,6 +1063,11 @@
     "outputNode": "out"
   },
   "name": "Klon Centaur",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

@@ -453,7 +453,8 @@
       "id": "CR14",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -467,7 +468,8 @@
       "id": "CR16",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1223,6 +1225,9 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

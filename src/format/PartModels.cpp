@@ -1,14 +1,7 @@
 #include "format/PartModels.h"
 
-#include "devices/Bjt.h"
 #include "devices/Diode.h"
-#include "devices/Jfet.h"
-#include "devices/Mosfet.h"
-#include "devices/MosfetPresets.h"
-#include "devices/OpAmp.h"
-#include "devices/Pentode.h"
-#include "devices/QuadricTriode.h"
-#include "format/TransistorPolarity.h"
+#include "format/DeviceParts.h"
 #include "format/Document.h"
 #include "format/ValueFormat.h"
 #include "spice/Circuit.h"
@@ -45,43 +38,6 @@ std::vector<std::string> modelChoices(ChoiceKind kind) {
     std::vector<std::string> out;
 
     switch (kind) {
-        case ChoiceKind::DiodeModel:
-            for (int i = 0; i < wdf::kNumDiodes; ++i)
-                out.emplace_back(wdf::kDiodeTable[i].name);
-            break;
-
-        case ChoiceKind::TriodeModel:
-            for (int i = 0; i < wdf::kNumQuadricTriodes; ++i)
-                out.emplace_back(wdf::kQuadricTriodeTable[i].name);
-            out.emplace_back("Custom");
-            break;
-
-        case ChoiceKind::PentodeModel:
-            for (const auto& entry : wdf::kPentodeTable)
-                out.emplace_back(entry.name);
-            out.emplace_back("Custom");
-            break;
-
-        case ChoiceKind::JfetModel:
-            for (int i = 0; i < wdf::kNumJfets; ++i)
-                out.emplace_back(wdf::kJfetTable[i].name);
-            break;
-
-        case ChoiceKind::MosfetPreset:
-            for (const auto& preset : wdf::kMosfetPresets)
-                out.emplace_back(preset.name);
-            break;
-
-        case ChoiceKind::BjtModel:
-            for (int i = 0; i < wdf::kNumBjts; ++i)
-                out.emplace_back(wdf::kBjtTable[i].name);
-            break;
-
-        case ChoiceKind::OpAmpModel:
-            for (int i = 0; i < wdf::kNumOpAmpTypes; ++i)
-                out.emplace_back(wdf::kOpAmpTypeNames[i]);
-            break;
-
         case ChoiceKind::Polarity:
             out.emplace_back(kNChannel);
             out.emplace_back(kPChannel);
@@ -103,6 +59,7 @@ std::vector<std::string> modelChoices(ChoiceKind kind) {
             out.emplace_back(sourceModeName(wdf::SourceMode::AC));
             break;
 
+        case ChoiceKind::Card:
         case ChoiceKind::None:
             break;
     }
@@ -121,35 +78,38 @@ ChoiceKind choiceKindFor(const std::string& type, const std::string& key) {
         return (type == "src" || type == "isrc") ? ChoiceKind::SourceMode : ChoiceKind::None;
 
     // Explicit polarity choice for JFET/MOSFET -- shows N-channel/P-channel picker.
-    if (key == wdf::kPolarityProperty)
-        return (type == "jfet" || type == "mosfet") ? ChoiceKind::Polarity : ChoiceKind::None;
+    if (key == wdf::kPolarityProperty) {
+        bool choice = false;
+        wdf::Devices::visit(type, [&](auto d) { choice = wdf::polarityChoice<decltype(d)>(); });
+        return choice ? ChoiceKind::Polarity : ChoiceKind::None;
+    }
 
-    if (key != "model" && key != "preset")
+    bool card = false;
+    wdf::Devices::visit(type, [&](auto d) { card = key == decltype(d)::cardKey; });
+    if (card)
+        return ChoiceKind::Card;
+
+    if (key != "model")
         return ChoiceKind::None;
-
-    if (key == "model" && (type == "transformer" || type == "transformer_ct"))
+    if (type == "transformer" || type == "transformer_ct")
         return ChoiceKind::TransformerModel;
-
-    if (type == "diode")
-        return ChoiceKind::DiodeModel;
-    if (type == "triode")
-        return ChoiceKind::TriodeModel;
-    if (type == "pentode")
-        return ChoiceKind::PentodeModel;
-    if (type == "jfet" && key == "model")
-        return ChoiceKind::JfetModel;
-    if (type == "mosfet" && key == "preset")
-        return ChoiceKind::MosfetPreset;
-    if (type == "bjt" && key == "model")
-        return ChoiceKind::BjtModel;
-    if (type == "opamp" && key == "model")
-        return ChoiceKind::OpAmpModel;
 
     return ChoiceKind::None;
 }
 
 std::vector<std::string> propertyChoices(const std::string& type, const std::string& key) {
-    return modelChoices(choiceKindFor(type, key));
+    const ChoiceKind kind = choiceKindFor(type, key);
+    if (kind != ChoiceKind::Card)
+        return modelChoices(kind);
+    std::vector<std::string> out;
+    wdf::Devices::visit(type, [&](auto d) {
+        using D = decltype(d);
+        for (const auto& e : D::cards)
+            out.emplace_back(e.name);
+        if constexpr (requires { D::customCard; })
+            out.emplace_back("Custom");
+    });
+    return out;
 }
 
 // A zener card's IBV is its datasheet IZT and its BV sits IZT * RS below Vz, so
@@ -233,7 +193,9 @@ void applyTransformerCard(wdf::SchematicComponent& part) {
 TransistorFacts transistorFacts(const wdf::SchematicComponent& part) {
     TransistorFacts facts;
 
-    if (part.type != "bjt" && part.type != "jfet" && part.type != "mosfet")
+    bool transistor = false;
+    wdf::Devices::visit(part.type, [&](auto d) { transistor = wdf::polar<decltype(d)>(); });
+    if (!transistor)
         return facts;
 
     const wdf::TransistorPolarity polarity = wdf::transistorPolarity(part);
@@ -249,50 +211,22 @@ TransistorFacts transistorFacts(const wdf::SchematicComponent& part) {
         break;
     }
 
-    if (part.type == "bjt") {
-        const std::string model = wdf::componentProperty(part, "model", "2N3904");
-        if (const auto* entry = wdf::findBjtByName(model.c_str())) {
-            const auto& m = entry->model;
-            facts.details = "Is " + formatValue(m.Is, "A") +
-                            "  \u2002  Bf " + formatValue(m.Bf, "") +
-                            "  \u2002  Br " + formatValue(m.Br, "");
+    wdf::Devices::visit(part.type, [&](auto d) {
+        using D = decltype(d);
+        const auto card = D::card(wdf::componentProperty(part, D::cardKey.data(), D::defaultCard.data()));
+        const auto v = card ? D::values(*card) : typename D::Values{};
+        std::string details;
+        for (const auto& p : D::params) {
+            if (!p.required)
+                continue;
+            const auto it = part.values.find(std::string(p.key));
+            if (!card && it == part.values.end())
+                return;
+            details += (details.empty() ? "" : "  \u2002  ") + std::string(p.label) + " " +
+                       formatValue(card ? v.*p.member : it->second, std::string(p.unit));
         }
-    } else if (part.type == "jfet") {
-        const std::string model = wdf::componentProperty(part, "model", "2N5952");
-        if (const auto* entry = wdf::findJfetByName(model.c_str())) {
-            const auto& p = entry->model.p;
-            facts.details = "Beta " + formatValue(p.Is0 / (p.Vp * p.Vp), "A/V^2") +
-                            "  \u2002  Vto " + formatValue(p.Vp, "V") +
-                            "  \u2002  Lambda " + formatValue(p.lambda, "1/V");
-        } else if (!model.empty() && model != "Custom") {
-            // Hand-edited custom JFET -- show the stored values
-            const auto beta = part.values.find("beta");
-            const auto vto = part.values.find("vto");
-            const auto lambda = part.values.find("lambda");
-            if (beta != part.values.end() && vto != part.values.end() && lambda != part.values.end()) {
-                facts.details = "Beta " + formatValue(beta->second, "A/V^2") +
-                                "  \u2002  Vto " + formatValue(vto->second, "V") +
-                                "  \u2002  Lambda " + formatValue(lambda->second, "1/V");
-            }
-        }
-    } else if (part.type == "mosfet") {
-        const std::string preset = wdf::componentProperty(part, "preset", "2N7000");
-        if (const auto* entry = wdf::findMosfetPreset(preset)) {
-            facts.details = "K " + formatValue(entry->K, "A/V^2") +
-                            "  \u2002  Vth " + formatValue(entry->Vth, "V") +
-                            "  \u2002  Lambda " + formatValue(entry->lambda, "1/V");
-        } else {
-            // Custom MOSFET -- show stored values
-            const auto k = part.values.find("k");
-            const auto vth = part.values.find("vth");
-            const auto lambda = part.values.find("lambda");
-            if (k != part.values.end() && vth != part.values.end() && lambda != part.values.end()) {
-                facts.details = "K " + formatValue(k->second, "A/V^2") +
-                                "  \u2002  Vth " + formatValue(vth->second, "V") +
-                                "  \u2002  Lambda " + formatValue(lambda->second, "1/V");
-            }
-        }
-    }
+        facts.details = details;
+    });
 
     return facts;
 }

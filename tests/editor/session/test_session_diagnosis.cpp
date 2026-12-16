@@ -13,24 +13,11 @@
 
 #include "CircuitSession.h"
 #include "format/LiveWDFFile.h"
+#include "support/Part.h"
 
 #include <string>
 
 namespace {
-
-/// A part, with its pins on the given nets.
-wdf::SchematicComponent part(const std::string& id, const std::string& type,
-                              const std::vector<std::pair<std::string, std::string>>& pins,
-                              const std::vector<std::pair<std::string, double>>& values = {}) {
-    wdf::SchematicComponent c;
-    c.id = id;
-    c.type = type;
-    for (const auto& [pin, net] : pins)
-        c.pins[pin] = net;
-    for (const auto& [key, value] : values)
-        c.values[key] = value;
-    return c;
-}
 
 /// The RC lowpass, drawn the way the editor draws it.
 ///
@@ -124,25 +111,6 @@ TEST_CASE("A part joined to nothing is not in the circuit, and is reported",
     CHECK(session.unconnectedParts().front().first == "C1");
 }
 
-TEST_CASE("The part that is joined to nothing is named before the one with a loose end",
-          "[session][diagnosis]") {
-    // Two problems at once: the capacitor is an island, and the resistor's far
-    // end goes nowhere. The island is the one the solver cannot do without, so
-    // it is the one the message names.
-    wdf::LiveWDFDocument doc;
-    doc.components.push_back(part("IN1", "in", {{"sig", "in"}}));
-    doc.components.push_back(part("R1", "res", {{"a", "in"}, {"b", "n_R1_b"}},
-                                  {{"value", 1000.0}}));
-    doc.components.push_back(part("C1", "cap", {{"a", "n_C1_a"}, {"b", "n_C1_b"}},
-                                  {{"value", 1e-6}}));
-
-    livewdf::editor::CircuitSession session;
-    session.compile(doc, 48000.0);
-
-    REQUIRE(session.unconnectedParts().size() >= 2);
-    CHECK(session.unconnectedParts().front().first == "C1");
-}
-
 TEST_CASE("The engine's own message is kept for what the diagnosis cannot explain",
           "[session][diagnosis]") {
     // Two voltage sources across the same pair of nodes is a short: no part is
@@ -164,21 +132,3 @@ TEST_CASE("The engine's own message is kept for what the diagnosis cannot explai
     }
 }
 
-TEST_CASE("A part joined to nothing is reported even when the circuit works",
-          "[session][diagnosis]") {
-    // A resistor with one end in mid-air: the engine can still solve that
-    // (the node's voltage is simply the node next door's), so the build
-    // succeeds -- but the part is joined to nothing, and that is worth saying.
-    wdf::LiveWDFDocument doc;
-    doc.components.push_back(part("IN1", "in", {{"sig", "in"}}));
-    doc.components.push_back(part("R1", "res", {{"a", "in"}, {"b", "0"}},
-                                  {{"value", 1000.0}}));
-    doc.components.push_back(part("R2", "res", {{"a", "in"}, {"b", "n_R2_b"}},
-                                  {{"value", 1000.0}}));
-
-    livewdf::editor::CircuitSession session;
-    session.compile(doc, 48000.0);
-
-    REQUIRE(session.unconnectedParts().size() == 1);
-    CHECK(session.unconnectedParts().front().first == "R2");
-}

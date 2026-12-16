@@ -1,7 +1,6 @@
 #include "lean_models.h"
-#include "../../../embedded/rig_budget.h"
+#include "../embedded/rig_budget.h"
 #include "../opengp5/lean_link.h"
-#include "../audio/lean_looper.h"
 #include <math.h>
 #include <string.h>
 
@@ -15,57 +14,68 @@ uint32_t lean_model_cycles(unsigned model)
     return model < lean_model_count ? cycles(lean_model_table[model].slots) : 0u;
 }
 
-/* the control CPU's worst block for a model at the build's block (pack_models.py estimates its instructions as
- * slots * block / 40), its knob move included, in the control CPU's own cycles */
 uint32_t lean_model_ctl_cycles(unsigned model)
 {
-    return model < lean_model_count
-               ? (uint32_t)((uint64_t)lean_model_table[model].slots * GP5_BLOCK / 40u * LEAN_CTL_CPI_X10 / 10u)
-               : 0u;
+    if (model >= lean_model_count) return 0u;
+    const lean_model *m = &lean_model_table[model];
+    return m->engine == LEAN_ENGINE_DELAY || m->engine == LEAN_ENGINE_HALL ? m->ctl * LEAN_CTL_WET_CPI_X100 / 100u
+         : m->ctl * (m->engine == LEAN_ENGINE_MOD ? LEAN_CTL_MOD_CPI_X10 : LEAN_CTL_CPI_X10) / 10u;
 }
 
-static rig_fit patch_fit(const lean_patch *p, unsigned slot, unsigned model)
+/* p with `model` in `slot`: the run (ctl), each slot's share of the bar and the bar */
+typedef struct { rig_fit fit; uint16_t ctl; uint32_t bar[LEAN_SLOTS], total; } placed;
+
+static placed place(const lean_patch *p, unsigned slot, unsigned model)
 {
     /* the measured limit (lean_models.h) takes the place of rig_budget's headroom */
-    const rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_BLOCK_CYCLES * RIG_BUDGET_HEADROOM_PERMILLE / 1000u - LEAN_LIMIT_CYCLES,
-                                LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_LINK_BYTES };
+    rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_BLOCK_CYCLES * RIG_BUDGET_HEADROOM_PERMILLE / 1000u - LEAN_LIMIT_CYCLES,
+                          LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_CTL_WINDOW };
     rig_cost c[LEAN_SLOTS];
-    for (unsigned s = 0; s < LEAN_SLOTS; s++) {
-        unsigned m = s == slot ? model : p->slot[s].model;
-        c[s].cycles = !(p->ctl >> s & 1u) ? lean_model_cycles(m) : p->ctl & ((1u << s) - 1u) ? 0u : LEAN_OVF_WAIT_CYCLES;
-        c[s].ctl_cycles = p->ctl >> s & 1u ? lean_model_ctl_cycles(m) : 0u;
-        c[s].ram_bytes = m < lean_model_count && lean_model_table[m].engine == 0u ? lean_model_table[m].ram : 0u;
+    uint32_t wet = 0, run;
+    uint16_t there = 0;                                  /* the slots on the control CPU: the run, the delay and hall */
+    placed r;
+    memset(&r, 0, sizeof r);
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        unsigned s = p->order[i], m = s == slot ? model : p->slot[s].model;
+        const lean_model *d = m < lean_model_count ? &lean_model_table[m] : 0;
+        int wet_engine = d && (d->engine == LEAN_ENGINE_DELAY || d->engine == LEAN_ENGINE_HALL);
+        c[i].cycles = lean_model_cycles(m);
+        c[i].ram_bytes = d && d->engine == LEAN_ENGINE_LITE ? d->ram : 0u;
+        c[i].ctl_cycles = d && !wet_engine && d->ram <= LEAN_CTL_ARENA ? lean_model_ctl_cycles(m) : 0u;
+        if (wet_engine) wet += lean_model_ctl_cycles(m), there |= (uint16_t)(1u << s);
     }
-    if (p->ctl)                                     /* the run's knob move costs one slot's extra work (pack_models.py) */
-        for (unsigned s = 0; s < LEAN_SLOTS; s++)
-            if (p->ctl >> s & 1u) {
-                c[s].ctl_cycles += lean_model_ctl_cycles(p->slot[s].model) / 10u;
-                break;
-            }
-    return rig_fits(&budget, c, LEAN_SLOTS);
+    budget.ctl_window = wet < LEAN_CTL_WINDOW ? LEAN_CTL_WINDOW - wet : 1u;
+    r.fit = rig_split(&budget, c, LEAN_SLOTS, LEAN_OVF_WAIT_CYCLES, LEAN_PRE_CYCLES, LEAN_OVF_MAX, &run);
+    r.total = run ? LEAN_OVF_WAIT_CYCLES : 0u;
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        unsigned s = p->order[i], m = s == slot ? model : p->slot[s].model;
+        if (run >> i & 1u) r.ctl |= (uint16_t)(1u << s);
+        r.bar[s] = (r.ctl | there) >> s & 1u ? (uint32_t)((uint64_t)lean_model_ctl_cycles(m) * LEAN_LIMIT_CYCLES / LEAN_CTL_WINDOW)
+                                             : lean_model_cycles(m);
+        r.total += r.bar[s];
+    }
+    return r;
 }
 
-uint32_t lean_budget_limit(void)
-{
-    lean_patch empty;
-    for (unsigned s = 0; s < LEAN_SLOTS; s++) empty.slot[s].model = LEAN_NO_MODEL;
-    empty.ctl = 0;
-    return patch_fit(&empty, LEAN_SLOTS, 0).limit_cycles;
-}
+uint32_t lean_budget_limit(void) { return 2u * LEAN_LIMIT_CYCLES; }
 
-uint32_t lean_looper_cycles(unsigned state)
-{
-    return state == LEAN_LOOP_RECORDING || state == LEAN_LOOP_OVERDUB ? LEAN_LOOP_REC_CYCLES
-           : state == LEAN_LOOP_PLAYING ? LEAN_LOOP_PLAY_CYCLES : 0u;
-}
-
-uint32_t lean_patch_cycles(const lean_patch *p) { return patch_fit(p, LEAN_SLOTS, 0).total_cycles; }
+uint32_t lean_patch_cycles(const lean_patch *p) { return place(p, LEAN_SLOTS, 0).total; }
 
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits)
 {
-    rig_fit f = patch_fit(p, slot, model);
-    *fits = f.fits;
-    return f.total_cycles;
+    placed r = place(p, slot, model);
+    *fits = r.fit.fits;
+    return r.total;
+}
+
+uint16_t lean_patch_place(const lean_patch *p) { return place(p, LEAN_SLOTS, 0).ctl; }
+
+uint32_t lean_slot_bar(const lean_patch *p, unsigned slot, uint32_t *before)
+{
+    placed r = place(p, LEAN_SLOTS, 0);
+    *before = 0;
+    for (unsigned i = 0; i < LEAN_SLOTS && p->order[i] != slot; i++) *before += r.bar[p->order[i]];
+    return r.bar[slot];
 }
 
 unsigned lean_cycles_pct(uint32_t c)
@@ -76,7 +86,7 @@ unsigned lean_cycles_pct(uint32_t c)
 
 void lean_slot_set(lean_slot *s, unsigned model)
 {
-    s->model = (uint8_t)model;
+    s->model = (lean_model_id)model;
     s->on = 1;
     for (unsigned k = 0; k < LEAN_KNOBS; k++)
         s->knob[k] = model < lean_model_count ? lean_model_table[model].knob_default[k] : 0u;
@@ -91,10 +101,13 @@ unsigned lean_throw_of(unsigned model)                   /* a member row's throw
 const lean_switch *lean_switch_of(unsigned model)
 {
     unsigned t = lean_throw_of(model);
-    for (unsigned i = 0; i < lean_switch_count; i++)
-        if (lean_switch_table[i].model == model ||
-            (t != 0xFFu && memchr(lean_switch_table[i].member, model, lean_switch_table[i].throws)))
-            return &lean_switch_table[i];
+    for (unsigned i = 0; i < lean_switch_count; i++) {
+        const lean_switch *sw = &lean_switch_table[i];
+        if (sw->model == model) return sw;
+        if (t != 0xFFu)
+            for (unsigned j = 0; j < sw->throws; j++)
+                if (sw->member[j] == model) return sw;
+    }
     return 0;
 }
 

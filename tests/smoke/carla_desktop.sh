@@ -25,7 +25,7 @@ printf '%s  %s\n' $sum $carla 7c8bf2ca342c2e86109b2b73365c99f3f662d4366867098e32
 cp carla_backend.py ../carla/
 cd ../carla
 if [[ $RUNNER_OS == Windows ]]; then
-    unzip -q "../carla-download/$carla"
+    "$SYSTEMROOT/System32/tar.exe" -xf "../carla-download/$carla" # the runner image dropped unzip; GNU tar in Git-bash reads no zip
     printf '%s\n' 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing' '$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds' \
         '$i = New-Object System.Drawing.Bitmap $b.Width, $b.Height' \
         '[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)' '$i.Save($args[0])' > shot.ps1

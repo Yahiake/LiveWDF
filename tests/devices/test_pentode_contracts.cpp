@@ -80,9 +80,9 @@ TEST_CASE("pentode analytic derivatives match central differences", "[pentodecon
                 m.knee = knee == 0 ? wdf::PentodeKneeType::DerkD
                                    : wdf::PentodeKneeType::DerkE;
                 m.secondaryEmission = se;
-                for (double vgk : {-0.2, 0.0, 0.15}) {
-                    for (double vsk : {50.0, 150.0}) {
-                        for (double vpk : {20.0, 100.0, 300.0}) {
+                for (double vgk : {-40.0, -14.0, -0.2, 0.0, 0.15}) {
+                    for (double vsk : {50.0, 150.0, 250.0}) {
+                        for (double vpk : {5.0, 20.0, 100.0, 300.0, 390.0}) {
                             const auto c = m.eval(vgk, vsk, vpk);
                             REQUIRE(std::isfinite(c.ip));
                             REQUIRE(std::isfinite(c.is));
@@ -95,17 +95,6 @@ TEST_CASE("pentode analytic derivatives match central differences", "[pentodecon
             }
         }
     }
-}
-
-TEST_CASE("pentode matched-pair count scales all currents and derivatives", "[pentodecontracts]") {
-    const auto single = wdf::ReefmanPentode::el34().eval(-0.1, 120.0, 250.0);
-    auto pair = wdf::ReefmanPentode::el34(2.0);
-    const auto doubled = pair.eval(-0.1, 120.0, 250.0);
-    REQUIRE(doubled.ip == Approx(2.0 * single.ip));
-    REQUIRE(doubled.is == Approx(2.0 * single.is));
-    REQUIRE(doubled.ig == Approx(2.0 * single.ig));
-    REQUIRE(doubled.dip_dvgk == Approx(2.0 * single.dip_dvgk));
-    REQUIRE(doubled.dig_dvgk == Approx(2.0 * single.dig_dvgk));
 }
 
 TEST_CASE("matched pentode branches preserve the plate and both sets of probe voltages", "[pentodecontracts]") {

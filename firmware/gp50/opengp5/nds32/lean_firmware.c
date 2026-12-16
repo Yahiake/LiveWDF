@@ -14,12 +14,13 @@
 #include "../../rig/lean_wet.c"
 #pragma GCC push_options
 #pragma GCC optimize ("O2")                /* the overflow Lites: -Os costs the player about a third more */
-#include "../../../embedded/lite_player.c"
+#include "../../embedded/lite_player.c"
+#include "../../embedded/mod_player.h"
+#include "../../rig/lean_cab.h"
 #pragma GCC pop_options
 
 #define STRIP_ROWS 24u                    /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
 #define STATUS_MS 50u
-#define DSP_UNKNOWN 0xFEu
 
 static uint16_t frame[LEAN_W * LEAN_H];
 static uint32_t row_hash[LEAN_H];
@@ -27,11 +28,12 @@ static uint8_t row_dirty[LEAN_H];
 static struct { uint16_t id; uint32_t value; } queue[64];   /* settings for the DSP, in order */
 static unsigned q_head, q_tail;
 static lean_patch rig_want;                /* what the DSP should play */
-static uint8_t dsp_model[LEAN_SLOTS];      /* whose data the DSP holds per slot */
+static lean_model_id dsp_model[LEAN_SLOTS];  /* whose data the DSP holds per slot */
 static uint16_t slot_dirty;
 static uint8_t hold_sent, status_reset, order_dirty;
 static uint16_t knob_dirty[LEAN_SLOTS];    /* bit k: knob k, bit 15: on / off */
-static int32_t blob_at = -1;               /* the upload of the first slot whose data the DSP lacks: -1 = not begun */
+static unsigned blob_slot;
+static int32_t blob_at = -1;               /* the current upload: -1 = not begun */
 static uint8_t last[LEAN_BLOB_CHUNK + 16u];
 static unsigned last_n, resend, fails;
 static uint32_t quiet_until;              /* after a frame went unanswered three times: the UI loop keeps running */
@@ -83,30 +85,78 @@ static int needs_data(unsigned s)
     return m < lean_model_count && lean_model_table[m].data && dsp_model[s] != m && !(rig_want.ctl >> s & 1u);
 }
 
-/* The patch's slots on the control CPU, in signal order: their Lites play here in on_block on the DSP's block, which
- * comes back with its tag; set up in the main loop, which the link's interrupt never runs inside of. */
-#define OVF_MAX 4u
-static uint8_t ovf_arena[OVF_MAX][8192] __attribute__((aligned(8)));
-static struct { uint8_t slot, knob[LEAN_KNOBS]; lite_player *lite; } ovf[OVF_MAX];
-static volatile uint8_t ovf_count;
+static uint8_t slot_token(unsigned model)
+{
+    return model < lean_model_count ? (uint8_t)(model % LEAN_NO_TOKEN) : LEAN_NO_TOKEN;
+}
+
+/* The patch's slots on the control CPU, in signal order: their Lites and mod pedals play here in on_block on the DSP's
+ * block, which comes back with its tag; set up in the main loop, which the link's interrupt never runs inside of. */
+static uint8_t ovf_arena[LEAN_OVF_MAX][LEAN_CTL_ARENA] __attribute__((aligned(8)));
+static struct { uint8_t slot, engine, knob[LEAN_KNOBS]; lite_player *lite; mod_player *mod; } ovf[LEAN_OVF_MAX];
+static lean_cab ovf_cab;                       /* the cab and gate when they are in the run (rig/lean_cab.h, as the DSP's) */
+static lean_gate ovf_gate;
+static float ovf_cab_level;
+static volatile uint8_t ovf_cab_remix;         /* "Adjusted for" refitted the cab: its mixes glide over in on_block */
+static float ovf_sig[MOD_SIGNALS][MOD_BLOCK];
+static volatile uint8_t ovf_count, ovf_busy;   /* busy: a new run is being set up, the DSP's old one is answered dry */
+
+static void ovf_knob(unsigned i, unsigned k, uint8_t v)
+{
+    ovf[i].knob[k] = v;
+    if (ovf[i].mod) mod_player_set_knob(ovf[i].mod, (int)k, (float)v / 255.0f);
+    else if (ovf[i].lite) lite_player_set_knob(ovf[i].lite, (int)k, (float)v / 255.0f);
+    else if (ovf[i].engine == LEAN_ENGINE_CAB) ovf_cab_level = cab_level(ovf[i].knob[0]), cab_mix(&ovf_cab, ovf[i].knob);
+    else if (ovf[i].engine == LEAN_ENGINE_GATE) gate_knobs(&ovf_gate, ovf[i].knob[0], ovf[i].knob[1]);
+}
+
+/* the level the DSP's rig hands the cab: the last playing Lite's before it, as lean_rig.c's run.out_gain */
+static float cab_in_gain(void)
+{
+    float g = 1.0f / RIG_VOLTS;
+    for (unsigned i = 0; i < LEAN_SLOTS && rig_want.order[i] != LEAN_CAB; i++) {
+        const lean_slot *s = &rig_want.slot[rig_want.order[i]];
+        if (s->model < lean_model_count && s->on && lean_model_table[s->model].engine == LEAN_ENGINE_LITE) g = lean_model_table[s->model].gain;
+    }
+    return g;
+}
 
 static void ovf_setup(void)
 {
     unsigned n = 0;
+    ovf_busy = 1;
     ovf_count = 0;
-    for (unsigned i = 0; i < LEAN_SLOTS && n < OVF_MAX; i++) {
+    for (unsigned i = 0; i < LEAN_SLOTS && n < LEAN_OVF_MAX; i++) {
         unsigned s = rig_want.order[i], m = rig_want.slot[s].model;
-        if (!(rig_want.ctl >> s & 1u) || m >= lean_model_count || lean_model_table[m].engine != LEAN_ENGINE_LITE) continue;
+        if (!(rig_want.ctl >> s & 1u) || m >= lean_model_count) continue;
         const lean_model *d = &lean_model_table[m];
-        if (lite_player_size(d->data, d->bytes) > sizeof ovf_arena[n]) continue;
-        ovf[n].lite = lite_player_load(ovf_arena[n], d->data, d->bytes);
-        if (!ovf[n].lite) continue;
+        ovf[n].lite = 0, ovf[n].mod = 0, ovf[n].engine = d->engine;
+        if (d->engine == LEAN_ENGINE_CAB && cab_refit()) {
+            uint32_t count;
+            memcpy(&count, model_data(s) + 8, 4);
+            memcpy(ovf_cab.blob, model_data(s) + LEAN_BLOB_HEADER, d->bytes - LEAN_BLOB_HEADER < sizeof ovf_cab.blob ? d->bytes - LEAN_BLOB_HEADER : sizeof ovf_cab.blob);
+            if (!cab_load(&ovf_cab, count, d->bytes, rig_want.slot[s].knob)) continue;
+        } else if (d->engine == LEAN_ENGINE_GATE) memset(&ovf_gate, 0, sizeof ovf_gate);
+        else if (d->engine == LEAN_ENGINE_MOD && mod_player_fits(d->data, d->bytes, sizeof ovf_arena[n])) {
+            memcpy(ovf_arena[n], d->data + LEAN_BLOB_HEADER, d->bytes - LEAN_BLOB_HEADER);
+            mod_player_reset(ovf[n].mod = (mod_player *)(void *)ovf_arena[n]);
+        } else if (d->engine == LEAN_ENGINE_LITE && lite_player_size(d->data, d->bytes) <= sizeof ovf_arena[n])
+            ovf[n].lite = lite_player_load(ovf_arena[n], d->data, d->bytes);
+        if (d->engine == LEAN_ENGINE_LITE ? !ovf[n].lite : d->engine == LEAN_ENGINE_MOD ? !ovf[n].mod
+            : d->engine != LEAN_ENGINE_CAB && d->engine != LEAN_ENGINE_GATE) continue;
         ovf[n].slot = (uint8_t)s;
-        for (unsigned k = 0; k < LEAN_KNOBS; k++)
-            lite_player_set_knob(ovf[n].lite, (int)k, (float)(ovf[n].knob[k] = rig_want.slot[s].knob[k]) / 255.0f);
+        for (unsigned k = 0; k < LEAN_KNOBS; k++) ovf_knob(n, k, rig_want.slot[s].knob[k]);
+        if (!ovf[n].lite && !ovf[n].mod) { n++; continue; }
+        /* its first block runs here on silence, not in the link's interrupt: on the pedal E Mistress's first block
+         * switched on took 130k of the 131k the answer may take, a second switch-on 103k (as the DSP's warm-up) */
+        static float hush[GP5_BLOCK];
+        memset(hush, 0, sizeof hush);
+        if (ovf[n].mod) mod_player_process(ovf[n].mod, hush, (int)GP5_BLOCK, ovf_sig);
+        else lite_player_process(ovf[n].lite, hush, (int)GP5_BLOCK);
         n++;
     }
     ovf_count = (uint8_t)n;
+    ovf_busy = 0;
 }
 
 /* the next frame; data and whole slot states only under the hold */
@@ -114,17 +164,21 @@ static unsigned next_frame(uint8_t *p)
 {
     unsigned s = 0;
     if (cab_for_new && cab_refit()) {                  /* the cab already playing glides to the new mixes */
-        if (dsp_model[LEAN_CAB] == rig_want.slot[LEAN_CAB].model) cab_mix_at = 0;
+        if (rig_want.ctl >> LEAN_CAB & 1u) ovf_cab_remix = 1;
+        else if (dsp_model[LEAN_CAB] == rig_want.slot[LEAN_CAB].model) cab_mix_at = 0;
         else blob_at = -1;                             /* an upload under way starts again with the new data */
     }
     cab_for_new = 0;
     while (s < LEAN_SLOTS && !needs_data(s)) s++;
+    if (s == LEAN_SLOTS) blob_at = -1;
     if ((s < LEAN_SLOTS || slot_dirty) && !hold_sent) { hold_sent = 1; p[4] = 1; return head(p, LEAN_CMD_HOLD, 5); }
     if (s < LEAN_SLOTS) {
         const lean_model *m = &lean_model_table[rig_want.slot[s].model];
-        if (blob_at < 0) {
+        if (blob_at < 0 || blob_slot != s) {
             if (s == LEAN_CAB) cab_refit();            /* here, not in lean_engine_load: the patch change never waits */
-            p[4] = (uint8_t)s; p[5] = m->engine; p[6] = rig_want.slot[s].model; p[7] = 0; put32(p + 8, m->bytes);
+            p[4] = (uint8_t)s; p[5] = m->engine; p[6] = slot_token(rig_want.slot[s].model); p[7] = 0; put32(p + 8, m->bytes);
+            dsp_model[s] = LEAN_NO_MODEL;
+            blob_slot = s;
             blob_at = 0;
             return head(p, LEAN_CMD_BLOB_BEGIN, 12);
         }
@@ -148,25 +202,26 @@ static unsigned next_frame(uint8_t *p)
         const lean_slot *sl = &rig_want.slot[s];
         float g = sl->model < lean_model_count ? lean_model_table[sl->model].gain : 1.0f;
         uint32_t gw;
-        p[4] = (uint8_t)s; p[5] = sl->model; p[6] = sl->on;
+        p[4] = (uint8_t)s; p[5] = slot_token(sl->model); p[6] = sl->on;
         p[7] = sl->model < lean_model_count ? lean_model_table[sl->model].engine : 0u;
         memcpy(p + 8, sl->knob, LEAN_KNOBS);
         memcpy(&gw, &g, 4);
         put32(p + 8 + LEAN_KNOBS, gw);
-        if (sl->model >= lean_model_count || !lean_model_table[sl->model].data) dsp_model[s] = sl->model;
+        if (dsp_model[s] != sl->model) dsp_model[s] = LEAN_NO_MODEL;
         return head(p, LEAN_CMD_SLOT, 12 + LEAN_KNOBS);
+    }
+    if (order_dirty) {
+        order_dirty = 0;
+        memcpy(p + 4, rig_want.order, LEAN_SLOTS);
+        p[4 + LEAN_SLOTS] = (uint8_t)rig_want.ctl, p[5 + LEAN_SLOTS] = (uint8_t)(rig_want.ctl >> 8);
+        ovf_setup();                                   /* with the frame that moves the DSP's run: no block unanswered */
+        return head(p, LEAN_CMD_ORDER, 6 + LEAN_SLOTS);
     }
     if (hold_sent) {
         hold_sent = 0;
         gp5_log("rig: patch %u on the DSP", ui.patch_no + 1u);
         p[4] = 0;
         return head(p, LEAN_CMD_HOLD, 5);
-    }
-    if (order_dirty) {
-        order_dirty = 0;
-        memcpy(p + 4, rig_want.order, LEAN_SLOTS);
-        p[4 + LEAN_SLOTS] = (uint8_t)rig_want.ctl, p[5 + LEAN_SLOTS] = (uint8_t)(rig_want.ctl >> 8);
-        return head(p, LEAN_CMD_ORDER, 6 + LEAN_SLOTS);
     }
     for (s = 0; s < LEAN_SLOTS; s++)
         if (knob_dirty[s]) {
@@ -212,7 +267,16 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
 {
     (void)max;
     if ((int32_t)(gp5_ms() - quiet_until) < 0) return 0;
-    if (resend && ++fails >= 3u) { resend = fails = 0; quiet_until = gp5_ms() + 500u; return 0; }
+    if (resend && ++fails >= 3u) {
+        unsigned cmd = last[0] | last[1] << 8;
+        if (cmd >= LEAN_CMD_BLOB_BEGIN && cmd <= LEAN_CMD_BLOB_END) {
+            dsp_model[last[4]] = LEAN_NO_MODEL;
+            blob_at = -1;
+        }
+        resend = fails = 0;
+        quiet_until = gp5_ms() + 500u;
+        return 0;
+    }
     if (!resend) fails = 0, last_n = next_frame(last);
     resend = 0;
     memcpy(p, last, last_n);
@@ -247,7 +311,7 @@ static void send_level(void)                    /* Volume mode: the squared tape
 
 void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 {
-    memset(dsp_model, DSP_UNKNOWN, sizeof dsp_model);
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) dsp_model[s] = LEAN_NO_MODEL;
     slot_dirty = (uint16_t)((1u << LEAN_SLOTS) - 1u);
     order_dirty = 1;
     hold_sent = 0;
@@ -260,15 +324,17 @@ void fw_dsp_ready(void)                    /* a (re)started DSP holds nothing */
 
 void lean_engine_load(const lean_patch *p)
 {
-    for (unsigned s = 0; s < LEAN_SLOTS; s++)
-        if (memcmp(&p->slot[s], &rig_want.slot[s], sizeof p->slot[s])) {
-            if (blob_at >= 0 && p->slot[s].model != rig_want.slot[s].model && needs_data(s)) blob_at = -1;
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) {
+        const lean_slot *a = &p->slot[s], *b = &rig_want.slot[s];
+        if (a->model != b->model || a->on != b->on || memcmp(a->knob, b->knob, sizeof a->knob)) {
+            if (blob_at >= 0 && s == blob_slot && a->model != b->model) blob_at = -1;
             slot_dirty |= (uint16_t)(1u << s);
         }
-    order_dirty |= memcmp(p->order, rig_want.order, LEAN_SLOTS) != 0 || p->ctl != rig_want.ctl;
-    if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = DSP_UNKNOWN, blob_at = -1;     /* the cab goes again, whole, under the patch's hold */
+    }
+    order_dirty = 1;                                   /* the ORDER frame also sets up the control CPU's run */
+    if (cab_mix_at >= 0) dsp_model[LEAN_CAB] = LEAN_NO_MODEL, blob_at = -1;    /* the cab goes again, whole, under the patch's hold */
     rig_want = *p;
-    ovf_setup();
+    rig_want.ctl = lean_patch_place(p);
     cab_mix_at = -1;
     status_reset = 1;
     send(LEAN_ID_TEMPO, p->bpm10);
@@ -282,11 +348,13 @@ void lean_engine_knob(unsigned slot, unsigned knob, uint8_t value)
     knob_dirty[slot] |= (uint16_t)(1u << knob);
 }
 
+void lean_engine_level(uint8_t level) { rig_want.level = level; send_level(); }
+
 void lean_engine_order(const uint8_t *order)
 {
     memcpy(rig_want.order, order, LEAN_SLOTS);
+    rig_want.ctl = lean_patch_place(&rig_want);
     order_dirty = 1;
-    ovf_setup();
 }
 
 void lean_engine_slot_on(unsigned slot, int on)
@@ -296,6 +364,7 @@ void lean_engine_slot_on(unsigned slot, int on)
 }
 
 void lean_engine_tempo(uint16_t bpm10) { send(LEAN_ID_TEMPO, bpm10); }
+void lean_engine_metronome(int on, unsigned beats, unsigned level) { send(LEAN_ID_METRO, (uint32_t)on | beats << 1 | level << 8); }
 void lean_engine_pedal_wah(uint8_t value, int mode)
 {
     if (value == pedal && mode == pedal_mode) return;
@@ -331,6 +400,19 @@ void lean_engine_global(const lean_global *g)
 #endif
 }
 
+#ifdef GP5_HOST                             /* the simulator has no battery: LEAN_SIM_BATTERY="bars charging" */
+#include <stdio.h>
+#include <stdlib.h>
+static gp50_status_t battery_status(void)
+{
+    gp50_status_t b = { -1, -1, 0 };
+    if (getenv("LEAN_SIM_BATTERY")) sscanf(getenv("LEAN_SIM_BATTERY"), "%d %d", &b.battery, &b.charging);
+    return b;
+}
+#else
+#define battery_status gp50_status
+#endif
+
 void lean_engine_status_get(lean_engine_status *s)
 {
     uint32_t w = status[LEAN_ST_LOOP];
@@ -346,35 +428,159 @@ void lean_engine_status_get(lean_engine_status *s)
     s->in_peak = (float)status[LEAN_ST_IN_PEAK] / 1e6f;
     s->out_peak = (float)status[LEAN_ST_OUT_PEAK] / 1e6f;
     s->loading = hold_sent || blob_at >= 0;
+    gp50_status_t b = battery_status();
+    s->battery = (int8_t)b.battery, s->charging = (int8_t)b.charging;
     for (unsigned i = 0; i < LEAN_SLOTS; i++) s->slot_cycles[i] = status[LEAN_ST_SLOT + 2u * i + 1u];
 }
 
 static uint32_t store_id(unsigned n) { return 0x4C575231u + n; }   /* "LWR1".. ("LWQ1".. had no control-CPU slots) */
-/* a saved patch names models by their place in this pack's table: one saved with another pack is not taken */
-typedef struct { uint32_t pack; lean_patch p; } stored_patch;
+/* A saved patch names each slot's model and knobs by their names' FNV-1a, so it loads with any pack: a knob it does
+ * not have takes the model's default, a model the pack lacks leaves the slot empty; where they play is placed anew
+ * (lean_patch_place). The record: "LWP2", name, exp, level, bpm10, order, per switch its slot, other, on and knob id
+ * (0xFFFF: the slot on / off), then per slot the model id (0: none), on, the knob count and per knob its id and value.
+ * Older saves named models by their row in the pack they were saved with (stored_v1): lean_old_packs maps those rows. */
+#define STORE_V2 0x3250574Cu
+#define STORE_V2_SLOTS 49u
+typedef struct {
+    uint32_t pack; char name[14]; uint8_t exp, level; uint16_t bpm10;
+    struct { uint8_t model, on, knob[11]; } slot[LEAN_SLOTS]; uint8_t order[LEAN_SLOTS]; uint16_t ctl; lean_assign assign[LEAN_SWITCHES];
+} stored_v1;
+_Static_assert(sizeof(stored_v1) == 204u && offsetof(stored_v1, assign) == 192u, "the saves of the e8 and e9 images");
 
-int lean_store_load(unsigned n, lean_patch *p)       /* one saved before switch assignments loads with none */
+static uint32_t name_id(const char *s)
 {
-    stored_patch s;
-    memset(&s, 0, sizeof s);
-    unsigned got = gp5_store_load(store_id(n), &s, sizeof s);
-    if ((got != sizeof s && got != offsetof(stored_patch, p.assign)) || s.pack != lean_pack_id) return 0;
-    *p = s.p;
+    uint32_t h = 2166136261u;
+    while (*s) h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
+static unsigned knob_id(unsigned m, unsigned k)      /* a second knob of the same name counts on from the first's */
+{
+    const char *const *n = lean_model_table[m].knob_name;
+    uint32_t h = name_id(n[k]);
+    for (unsigned j = 0; j < k; j++) h += !strcmp(n[j], n[k]);
+    return (h ^ h >> 16) & 0xFFFFu;
+}
+static unsigned knob_of(unsigned m, unsigned id)     /* the model's knob with that id, or 0xFF */
+{
+    for (unsigned k = 0; m < lean_model_count && k < lean_model_table[m].knobs; k++)
+        if (knob_id(m, k) == id) return k;
+    return 0xFFu;
+}
+static unsigned model_of_id(uint32_t id)
+{
+    if (id == name_id("Noise Gate")) id = name_id("NS-2 (DSP)");   /* saves from before the gate's rename */
+    for (unsigned m = 0; id && m < lean_model_count; m++)
+        if (name_id(lean_model_table[m].name) == id) return m;
+    return LEAN_NO_MODEL;
+}
+
+static void slot_of(lean_slot *d, unsigned m, unsigned on)  /* the model at its defaults; the saved knobs go on top */
+{
+    lean_slot_set(d, m);
+    d->on = (uint8_t)(m != LEAN_NO_MODEL && on);
+}
+
+/* a gate saved with one knob had the old law, -124..-64 dB of the plugin's scale: its threshold at about the same
+ * level on the NS-2's -72.5..-25 (within 2 dB), all but the top 36 steps on the lowest */
+static void old_gate(lean_slot *d)
+{
+    if (d->model < lean_model_count && lean_model_table[d->model].engine == LEAN_ENGINE_GATE)
+        d->knob[0] = d->knob[0] > 218u ? (uint8_t)((d->knob[0] - 218u) * 104u / 37u) : 0u;
+}
+
+static int load_v1(const stored_v1 *s, lean_patch *p)
+{
+    const lean_old_pack *o = 0;
+    for (unsigned i = 0; i < lean_old_pack_count; i++) if (lean_old_packs[i].pack == s->pack) o = &lean_old_packs[i];
+    if (!o) return 0;
+    memcpy(p->name, s->name, sizeof p->name);
+    p->exp = s->exp, p->level = s->level, p->bpm10 = s->bpm10;
+    memcpy(p->order, s->order, sizeof p->order);
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        const lean_old_row *r = s->slot[i].model < o->count ? &o->row[s->slot[i].model] : 0;
+        slot_of(&p->slot[i], r ? r->model : LEAN_NO_MODEL, s->slot[i].on);
+        for (unsigned k = 0; r && r->model != LEAN_NO_MODEL && k < sizeof s->slot[i].knob; k++)
+            if (r->knob[k] < LEAN_KNOBS) p->slot[i].knob[r->knob[k]] = s->slot[i].knob[k];
+        old_gate(&p->slot[i]);
+    }
+    for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
+        lean_assign a = s->assign[w];
+        unsigned m = a.slot && a.slot <= LEAN_SLOTS ? s->slot[a.slot - 1u].model : 0xFFu;
+        if (a.knob != LEAN_ASSIGN_BLOCK) a.knob = m < o->count && a.knob < sizeof s->slot[0].knob ? o->row[m].knob[a.knob] : 0xFFu;
+        p->assign[w] = m < o->count && a.knob != 0xFFu ? a : (lean_assign){ 0, 0, 0, 0 };
+    }
+    return 1;
+}
+
+int lean_store_load(unsigned n, lean_patch *p)
+{
+    static uint8_t b[GP5_STORE_MAX];
+    unsigned got = gp5_store_load(store_id(n), b, sizeof b), at = STORE_V2_SLOTS;
+    memset(p, 0, sizeof *p);
+    if (got < 4u) return 0;
+    if ((b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24) != STORE_V2) {   /* one saved before switch assignments: none */
+        stored_v1 s;
+        memset(&s, 0, sizeof s);
+        memcpy(&s, b, got < sizeof s ? got : sizeof s);
+        return (got == sizeof s || got == offsetof(stored_v1, assign)) && load_v1(&s, p);
+    }
+    if (got < at) return 0;
+    memcpy(p->name, b + 4, 14);
+    p->exp = b[18], p->level = b[19], p->bpm10 = (uint16_t)(b[20] | b[21] << 8);
+    memcpy(p->order, b + 22, LEAN_SLOTS);
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        if (at + 6u > got) return 0;
+        unsigned m = model_of_id(b[at] | b[at + 1] << 8 | b[at + 2] << 16 | (uint32_t)b[at + 3] << 24), k = b[at + 5], one = k == 1u;
+        slot_of(&p->slot[i], m, b[at + 4]);
+        for (at += 6u; k-- && at + 3u <= got; at += 3u) {
+            unsigned q = knob_of(m, b[at] | b[at + 1] << 8);
+            if (q < LEAN_KNOBS) p->slot[i].knob[q] = b[at + 2];
+        }
+        if (one) old_gate(&p->slot[i]);
+    }
+    for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
+        const uint8_t *a = b + 34 + 5u * w;
+        unsigned s = a[0], id = a[3] | a[4] << 8;
+        lean_assign v = { a[0], LEAN_ASSIGN_BLOCK, a[1], a[2] };
+        if (s && s <= LEAN_SLOTS && id != 0xFFFFu) v.knob = (uint8_t)knob_of(p->slot[s - 1u].model, id);
+        p->assign[w] = s && s <= LEAN_SLOTS && v.knob != 0xFFu ? v : (lean_assign){ 0, 0, 0, 0 };
+    }
     return 1;
 }
 
 int lean_store_save(unsigned n, const lean_patch *p)
 {
-    stored_patch s = { lean_pack_id, *p };
-    return gp5_store_save(store_id(n), &s, sizeof s);
+    static uint8_t b[GP5_STORE_MAX];
+    unsigned at = STORE_V2_SLOTS;
+    put32(b, STORE_V2);
+    memcpy(b + 4, p->name, 14);
+    b[18] = p->exp, b[19] = p->level, b[20] = (uint8_t)p->bpm10, b[21] = (uint8_t)(p->bpm10 >> 8);
+    memcpy(b + 22, p->order, LEAN_SLOTS);
+    for (unsigned w = 0; w < LEAN_SWITCHES; w++) {
+        const lean_assign *a = &p->assign[w];
+        unsigned m = a->slot && a->slot <= LEAN_SLOTS ? p->slot[a->slot - 1u].model : LEAN_NO_MODEL;
+        unsigned id = a->knob == LEAN_ASSIGN_BLOCK || m >= lean_model_count ? 0xFFFFu : knob_id(m, a->knob);
+        uint8_t *d = b + 34 + 5u * w;
+        d[0] = a->slot, d[1] = a->other, d[2] = a->on, d[3] = (uint8_t)id, d[4] = (uint8_t)(id >> 8);
+    }
+    for (unsigned i = 0; i < LEAN_SLOTS; i++) {
+        unsigned m = p->slot[i].model, k = m < lean_model_count ? lean_model_table[m].knobs : 0u;
+        put32(b + at, m < lean_model_count ? name_id(lean_model_table[m].name) : 0u);
+        b[at + 4] = p->slot[i].on, b[at + 5] = (uint8_t)k;
+        for (at += 6u; k; k--, at += 3u) {
+            unsigned q = lean_model_table[m].knobs - k, id = knob_id(m, q);
+            b[at] = (uint8_t)id, b[at + 1] = (uint8_t)(id >> 8), b[at + 2] = p->slot[i].knob[q];
+        }
+    }
+    return gp5_store_save(store_id(n), b, at);
 }
 
 #define GLOBAL_ID 0x4C574731u                                  /* "LWG1" */
-int lean_global_load(lean_global *g)       /* one saved before "Adjusted for" or the jack loads with None, Volume */
+int lean_global_load(lean_global *g)       /* one saved before "Adjusted for", the jack or the metronome: None, Volume, 0 */
 {
     memset(g, 0, sizeof *g);
     unsigned n = gp5_store_load(GLOBAL_ID, g, sizeof *g);
-    return n == sizeof *g || n == offsetof(lean_global, jack) || n == offsetof(lean_global, cab_for);
+    return n == sizeof *g || n == offsetof(lean_global, metro_beats) || n == offsetof(lean_global, jack) || n == offsetof(lean_global, cab_for);
 }
 int lean_global_save(const lean_global *g) { return gp5_store_save(GLOBAL_ID, g, sizeof *g); }
 
@@ -384,26 +590,34 @@ static int slot_plays(unsigned s, unsigned engine)
     return m < lean_model_count && lean_model_table[m].engine == engine && rig_want.slot[s].on;
 }
 
-/* the audio link's interrupt: the DSP's post-cab block in, the delay and hall to add back out (rig/lean_wet.c); the
+/* the audio link's interrupt: the feed in, the delay and hall's wet out (rig/lean_wet.c); the
  * run of slots on this CPU on the DSP's block, answered with its tag */
 static void on_block(const int32_t *in, int32_t *out)
 {
     static float left[GP5_BLOCK], right[GP5_BLOCK];
     uint32_t tag = (uint32_t)in[LEAN_OVF_OUT];
-    if (ovf_count && (tag & 0xFFF00000u) == LEAN_OVF_TAG(0)) {
+    if ((ovf_count || ovf_busy) && (tag & 0xFFF00000u) == LEAN_OVF_TAG(0)) {
         float *y = (float *)(void *)out;
         memcpy(y, in + LEAN_OVF_OUT + 1u, GP5_BLOCK * sizeof *y);
-        for (unsigned i = 0; i < ovf_count; i++) {
+        for (unsigned i = 0; i < ovf_count && !hold_sent; i++) {   /* under a load's hold the DSP is muted: answered dry */
             const lean_slot *s = &rig_want.slot[ovf[i].slot];
             for (unsigned k = 0; k < LEAN_KNOBS; k++)
-                if (s->knob[k] != ovf[i].knob[k]) lite_player_set_knob(ovf[i].lite, (int)k, (float)(ovf[i].knob[k] = s->knob[k]) / 255.0f);
-            if (s->on) lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
+                if (s->knob[k] != ovf[i].knob[k]) ovf_knob(i, k, s->knob[k]);
+            if (ovf[i].engine == LEAN_ENGINE_CAB && ovf_cab_remix) {
+                memcpy(ovf_cab.blob, model_data(LEAN_CAB) + LEAN_BLOB_HEADER, 4u * (3u * ovf_cab.sections + LEAN_CAB_STEPS * (1u + 2u * ovf_cab.sections + 2u * LEAN_CAB_ALLPASS)));
+                cab_mix(&ovf_cab, s->knob), ovf_cab_remix = 0;
+            }
+            if (!s->on) continue;
+            if (ovf[i].mod) mod_player_process(ovf[i].mod, y, (int)GP5_BLOCK, ovf_sig);
+            else if (ovf[i].lite) lite_player_process(ovf[i].lite, y, (int)GP5_BLOCK);
+            else if (ovf[i].engine == LEAN_ENGINE_CAB) cab_block(&ovf_cab, y, ovf_cab_level * cab_in_gain());
+            else gate_block(&ovf_gate, y);
         }
         out[GP5_BLOCK] = (int32_t)tag;
     }
-    lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { rig_want.slot[LEAN_DELAY].knob[0],
-                   rig_want.slot[LEAN_DELAY].knob[1], rig_want.slot[LEAN_DELAY].knob[2] },
+    lean_wet p = { slot_plays(LEAN_DELAY, LEAN_ENGINE_DELAY), { 0 },
                    slot_plays(LEAN_REVERB, LEAN_ENGINE_HALL), { rig_want.slot[LEAN_REVERB].knob[0], rig_want.slot[LEAN_REVERB].knob[1] } };
+    memcpy(p.delay, rig_want.slot[LEAN_DELAY].knob, sizeof p.delay);
     lean_wet_block(&p, (const float *)(const void *)(in + 1), left, right);
     for (unsigned n = 0; n < GP5_BLOCK; n++) {
         float l = left[n] * LEAN_WET_Q, r = right[n] * LEAN_WET_Q;
@@ -454,7 +668,9 @@ void fw_init(void)
  * 0x204 the tuner on | mute << 1 as its screen would, 0x205 switches slot << 8 | on as its footswitch would,
  * 0x202 sets slot << 16 | knob << 8 | value; 0x300 + 2i and + 1 read the low and high half of the DSP's status word i
  * (lean_link.h), 0x380 + 2i the SPI-1 sweep's (bench), 0x3A0 + 4k the control-CPU bench's cycles and instructions of kernel k (bench),
- * 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays */
+ * 0x3FC this CPU's FPU configuration (FPCFG, low half), 0x3FE the USB transfers that failed, 0x3FF the patch the DSP plays;
+ * right after the status words, as seven more: charging, raw ADC10 (battery voltage), raw ADC11 (current), bars, the control
+ * chain's input and output words, the reset cause (0x4002200C bits 0-5) */
 int fw_param_get(uint32_t id, uint32_t *value)
 {
     if (id >= 0x300u && id < 0x300u + 2u * LEAN_STATUS_WORDS) {
@@ -462,6 +678,15 @@ int fw_param_get(uint32_t id, uint32_t *value)
         held_reset |= id == 0x301u + 2u * LEAN_ST_CLIPS;
         return 1;
     }
+#ifndef GP5_HOST
+    if (id >= 0x300u + 2u * LEAN_STATUS_WORDS && id < 0x30Eu + 2u * LEAN_STATUS_WORDS) {
+        gp50_status_t p = gp50_status();
+        uint32_t w[7] = { (uint32_t)p.charging, p.voltage_raw, p.current_raw, (uint32_t)p.battery, p.inputs, p.outputs,
+                          *(volatile uint32_t *)0x4002200Cu & 0x3Fu };
+        *value = w[(id - 0x300u) / 2u - LEAN_STATUS_WORDS] >> (16u * (id & 1u)) & 0xFFFFu;
+        return 1;
+    }
+#endif
 #ifdef GP5_SPI_SWEEP
     if (id >= 0x380u && id < 0x3A0u) { *value = spi_sweep[(id - 0x380u) / 2u] >> (16u * (id & 1u)) & 0xFFFFu; return 1; }
 #endif
@@ -470,6 +695,9 @@ int fw_param_get(uint32_t id, uint32_t *value)
     if (id == 0x3FEu) { *value = gp5_usb_errors & 0xFFFFu; return 1; }
 #endif
     if (ctl_bench_param && ctl_bench_param(id, value)) return 1;
+#ifndef GP5_HOST
+    if (id == 0x3FCu) { *value = __nds32__fmfcfg() & 0xFFFFu; return 1; }
+#endif
     if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
     return 0;
 }
@@ -478,8 +706,7 @@ int fw_param_set(uint32_t id, uint32_t value)
 {
     if (id >= 0x100u && id < 0x100u + lean_factory_count) return lean_ui_patch(id - 0x100u);
     if (id == 0x200u) { send(LEAN_ID_TEST, value); return 1; }
-    if (id == 0x201u) return lean_ui_looper((int)value);
-    if (id == 0x203u) { lean_engine_looper((int)value); return 1; }
+    if (id == 0x201u || id == 0x203u) { lean_engine_looper((int)value); return 1; }
     if (id == 0x204u) { lean_engine_tuner((int)(value & 1u), (int)(value >> 1 & 1u)); return 1; }
     if (id == 0x205u && (value >> 8) < LEAN_SLOTS) { lean_engine_slot_on(value >> 8, (int)(value & 1u)); return 1; }
     if (id == 0x202u && (value >> 16) < LEAN_SLOTS && (value >> 8 & 0xFFu) < LEAN_KNOBS) {
@@ -513,8 +740,19 @@ void fw_gp50_jack_ring(unsigned raw) { lean_ui_jack(1, raw < 100u); }   /* half 
 
 void fw_gp50_button(unsigned button, int down)
 {
+    static unsigned held, chord;                         /* SAVE and GLOBAL act on release, never inside the power hold */
+    const unsigned bit = 1u << button, pair = 1u << GP50_BUTTON_GLOBAL | 1u << GP50_BUTTON_SAVE;
+    if (bit & pair) {
+        if (!down && !(held & bit)) return;              /* the power-on press */
+        held = down ? held | bit : held & ~bit;
+        if (held == pair) chord = 1, lean_ui_global(-1, gp5_ms());
+        if (!chord && button == GP50_BUTTON_GLOBAL) lean_ui_global(down, gp5_ms());
+        else if (!chord && !down) lean_ui_button(button, gp5_ms());
+        if (!held) chord = 0;
+        return;
+    }
     if (button == GP50_BUTTON_FS2) lean_ui_footswitch(1, down, gp5_ms());
-    else if (button == GP50_BUTTON_GLOBAL) lean_ui_global(down, gp5_ms());
+    else if (button == GP50_BUTTON_DRUM) lean_ui_drum(down, gp5_ms());
     else if (down) lean_ui_button(button, gp5_ms());
 }
 

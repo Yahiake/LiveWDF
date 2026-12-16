@@ -37,6 +37,11 @@ public:
     static std::unique_ptr<Model> derive(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
                                        const Moves& resistors, const std::vector<double>& sources, size_t input,
                                        int output, const std::vector<std::string>& series, std::string& error);
+    /// One FIR layer that takes the circuit at `rate` to its analog response near Nyquist, from the same linearisation.
+    static std::unique_ptr<Model> warpCorrection(const wdf::Circuit& circuit, double rate, const Moves& pots,
+                                                 const Moves& varRes, const Moves& resistors,
+                                                 const std::vector<double>& sources, size_t input, int output,
+                                                 std::string& error);
 
     void offer(const Model& model);
     void clear();
@@ -46,8 +51,12 @@ public:
     double fullShare() const noexcept { return fullShare_; }
     /// The output node's volts, or none before the first model arrives.
     std::optional<double> process(double inputVolts) noexcept;
+    /// `process` over a block in place, with Full mixed in by `fullShare`: the layers play a chunk at a time.
+    void process(float* samples, int frames) noexcept;
 
 private:
+    void take() noexcept;
+    double step(double volts, double fresh) noexcept;
     std::mutex mutex_;
     std::atomic<bool> hasPending_{false}, drop_{false};
     // The audio thread swaps pointers only; the model it lets go waits in `pending_` to be freed off it.

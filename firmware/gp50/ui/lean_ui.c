@@ -2,6 +2,7 @@
 #include "lean_engine.h"
 #include "lean_footswitch.h"
 #include "lean_icons.h"
+#include "../opengp5/lean_link.h"
 #include "../audio/lean_looper.h"
 #include "../audio/lean_tuner.h"
 #include "gp5_font.h"
@@ -14,24 +15,21 @@
 #include <math.h>
 #include <string.h>
 
-enum { S_PLAY, S_DETAIL, S_PICK, S_LOOPER, S_TUNER, S_GLOBAL, S_PRESETS };
+enum { S_PLAY, S_DETAIL, S_PICK, S_LOOPER, S_TUNER, S_GLOBAL, S_PRESETS, S_METRO };
 enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x3FE0B0, RED = 0xFF4A4A,
        AMBER = 0xFFB020, GREEN = 0x45E05A, SEL = 0x1C3A4A };
 #define MESSAGE_MS 1800u
+#define PATCH_LEVEL_NAME "Patch Lvl"                     /* the patch view's right knob: the patch's level byte */
 #define HOLD_MS 600u
 #define RIGS_MAX 252u                                    /* the two headings, saved patches and factory rigs */
 enum { RIG_FACTORY = 0x80u, RIG_MINE_HEAD = 0xFEu, RIG_FACTORY_HEAD = 0xFFu };
 #define TAP_TIMEOUT_MS 2000u
-#define LOOP_SETTLE_MS 1500u   /* a stopped overdub commits its ring for up to 1 s, a closed recording its seam after that */
 enum { PICK_DEVICE, PICK_CAB_FOR, PICK_JACK };
 #define JACK_CALIBRATE 5u                                /* the Exp jack list's row after its choices */
 
 static const char *const jack_name[] = { "Volume", "Wah", "1 switch", "2 switches", "Off", "Calibrate heel / toe" };
 static const char *const switch_name[] = { "A", "B", "Jack" };
 static const char *const loop_word[] = { "EMPTY", "RECORD", "PLAY", "OVERDUB", "STOPPED" };
-static const uint8_t loop_next[] = { [LEAN_LOOP_EMPTY] = LEAN_LOOP_RECORDING, [LEAN_LOOP_PLAYING] = LEAN_LOOP_OVERDUB,
-                                     [LEAN_LOOP_STOPPED] = LEAN_LOOP_PLAYING };   /* what footswitch A starts */
-static const char *const loop_start[] = { 0, "Record", "Play", "Overdub", 0 };   /* by loop_next */
 static const char *const note_name[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 static struct {
@@ -39,10 +37,11 @@ static struct {
     lean_global global, saved_global;
     lean_fs fs;
     lean_engine_status st;
-    uint32_t now, taps[4], ntaps, msg_until, global_t0;
-    uint32_t loop_cycles, loop_until;  /* the looper's share of the block (lean_looper_cycles), held after it drops */
-    uint8_t screen, back, patch_no, focus, page, row, pick, swallow, tuner_mute, rec_level, play_level, dirty;
+    uint32_t now, taps[8], ntaps, msg_until, global_t0, drum_t0;
+    uint8_t screen, back, patch_no, focus, page, row, swallow, tuner_mute, rec_level, play_level, dirty;
+    uint16_t pick;
     uint8_t msg_bad, hint, preset, global_down, nrigs, rigs[RIGS_MAX], pick_for, exp_value, calibrating, assigning, knob_sel, jack_down;
+    uint8_t drum_down, metro_on;
     unsigned cal_lo, cal_hi;
     char msg[3][28];
 } ui;
@@ -90,15 +89,15 @@ static void focus_first(void)
 static int load(unsigned n)
 {
     lean_patch p;
+    int fits;
     if (!lean_store_load(n, &p)) factory_patch(n, &p);
-    uint32_t c = lean_patch_cycles(&p) + ui.loop_cycles;
-    if (c > lean_budget_limit()) {
+    uint32_t c = lean_budget_try(&p, LEAN_SLOTS, 0, &fits);
+    if (!fits) {
         char a[28], b[28], *e;
         if (ui.msg_until) return 0;
         e = put(a, n < 9u ? "P0" : "P"); e = put_u(e, n + 1u); put(e, " does not fit");
-        e = put(b, "needs "); e = put_u(e, lean_cycles_pct(c)); e = put(e, "% of "); e = put_u(e, lean_cycles_pct(lean_budget_limit()));
-        put(e, "%");
-        message(1, a, b, ui.loop_cycles ? "beside the looper" : 0);
+        e = put(b, "needs "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
+        message(1, a, b, 0);
         return 0;
     }
     ui.patch = p;
@@ -124,6 +123,7 @@ void lean_ui_init(void)
     ui.rec_level = ui.play_level = 100;
     ui.exp_value = 255u;
     if (!lean_global_load(&ui.global)) ui.global = (lean_global){ LEAN_GAIN_0DB, LEAN_GAIN_0DB, LEAN_GAIN_0DB, 20 };
+    if (!ui.global.metro_beats) ui.global.metro_beats = 4, ui.global.metro_level = 50;
     ui.saved_global = ui.global;
     lean_engine_global(&ui.global);
     lean_engine_pedal_wah(ui.exp_value, ui.global.jack == LEAN_JACK_WAH && pedal_wah() ? LEAN_PEDAL_WAH
@@ -132,14 +132,15 @@ void lean_ui_init(void)
     ui.dirty = 1;
 }
 
-static void tap_tempo(void)
+static void tap_tempo(void)                               /* the last up to four intervals, 40..240 BPM */
 {
-    if (ui.ntaps && ui.now - ui.taps[(ui.ntaps - 1u) & 3u] > TAP_TIMEOUT_MS) ui.ntaps = 0;
-    ui.taps[ui.ntaps++ & 3u] = ui.now;
+    if (ui.ntaps && ui.now - ui.taps[(ui.ntaps - 1u) & 7u] > TAP_TIMEOUT_MS) ui.ntaps = 0;
+    ui.taps[ui.ntaps++ & 7u] = ui.now;
     if (ui.ntaps < 2u) return;
-    unsigned n = ui.ntaps < 4u ? ui.ntaps : 4u;
-    uint32_t span = ui.taps[(ui.ntaps - 1u) & 3u] - ui.taps[(ui.ntaps - n) & 3u];
-    ui.patch.bpm10 = (uint16_t)(600000u * (n - 1u) / span);
+    unsigned n = ui.ntaps < 5u ? ui.ntaps : 5u;
+    uint32_t span = ui.taps[(ui.ntaps - 1u) & 7u] - ui.taps[(ui.ntaps - n) & 7u];
+    uint32_t bpm10 = span ? 600000u * (n - 1u) / span : 2400u;
+    ui.patch.bpm10 = (uint16_t)(bpm10 < 400u ? 400u : bpm10 > 2400u ? 2400u : bpm10);
     lean_engine_tempo(ui.patch.bpm10);
     ui.dirty = 1;
 }
@@ -153,7 +154,7 @@ static const lean_model *model_of(unsigned slot)
 static void enter(unsigned screen)
 {
     ui.calibrating = ui.assigning = 0;
-    if (ui.screen == S_GLOBAL && memcmp(&ui.global, &ui.saved_global, sizeof ui.global) && !lean_global_save(&ui.global))
+    if ((ui.screen == S_GLOBAL || ui.screen == S_METRO) && memcmp(&ui.global, &ui.saved_global, sizeof ui.global) && !lean_global_save(&ui.global))
         ui.saved_global = ui.global;
     if (ui.screen == S_TUNER) lean_engine_tuner(0, 0);
     if (screen == S_TUNER) { ui.back = ui.screen == S_LOOPER ? S_LOOPER : S_PLAY; lean_engine_tuner(1, !ui.tuner_mute); }
@@ -168,29 +169,6 @@ int lean_ui_patch(unsigned n)
     ui.msg_until = 0;
     if (n >= lean_factory_count || !load(n)) return 0;
     enter(S_PLAY);
-    return 1;
-}
-
-/* the looper's share is part of the patch's budget: footswitch A is refused when what it starts does not fit */
-static uint32_t loop_need(void) { return lean_patch_cycles(&ui.patch) + lean_looper_cycles(loop_next[ui.st.loop_state]); }
-
-int lean_ui_looper(int cmd)
-{
-    if (cmd == LEAN_LOOP_A_PRESS && loop_next[ui.st.loop_state]) {
-        uint32_t c = loop_need();
-        if (c > lean_budget_limit()) {
-            char a[28], b[28], d[28], *e;
-            put(put(a, loop_start[loop_next[ui.st.loop_state]]), " won't fit");
-            e = put(b, "patch would need "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
-            e = put(d, "the limit is "); e = put_u(e, lean_cycles_pct(lean_budget_limit())); put(e, "%");
-            message(1, a, b, d);
-            return 0;
-        }
-        uint32_t want = lean_looper_cycles(loop_next[ui.st.loop_state]);
-        if (want > ui.loop_cycles) ui.loop_cycles = want;
-        ui.loop_until = ui.now + LOOP_SETTLE_MS;
-    }
-    lean_engine_looper(cmd);
     return 1;
 }
 
@@ -210,7 +188,7 @@ static void footswitch_event(int e)
     if (e == LEAN_FS_CHORD_HINT) { ui.hint = 1; ui.msg_until = 0; ui.dirty = 1; return; }
     if (e == LEAN_FS_CHORD_LONG) { ui.hint = 0; enter(ui.screen == S_LOOPER ? S_PLAY : S_LOOPER); return; }
     if (ui.screen == S_LOOPER) {
-        if (e < (int)sizeof to_looper && to_looper[e]) lean_ui_looper(to_looper[e]);
+        if (e < (int)sizeof to_looper && to_looper[e]) lean_engine_looper(to_looper[e]);
         return;
     }
     if (e != LEAN_FS_A_COMMIT && e != LEAN_FS_B_COMMIT) return;
@@ -263,6 +241,7 @@ void lean_ui_tick(uint32_t ms)
     drain_footswitch();
     if (ui.msg_until && (int32_t)(ms - ui.msg_until) >= 0) { ui.msg_until = 0; ui.dirty = 1; }
     if (ui.global_down && ms - ui.global_t0 >= HOLD_MS) { ui.global_down = 0; open_rigs(); }
+    if (ui.drum_down && ms - ui.drum_t0 >= HOLD_MS) { ui.drum_down = 0; ui.ntaps = 0; if (ui.screen != S_METRO) enter(S_METRO); }
     unsigned raw;
     if (ui.calibrating && lean_engine_pedal_raw(&raw) && (raw < ui.cal_lo || raw > ui.cal_hi)) {
         if (raw < ui.cal_lo) ui.cal_lo = raw;
@@ -276,9 +255,6 @@ void lean_ui_tick(uint32_t ms)
     if (ui.screen != S_GLOBAL) st.in_peak = 0.0f;       /* only the global page has a meter: no redraw for it elsewhere */
     st.out_peak = 0.0f;
     if (memcmp(&st, &ui.st, sizeof st)) { ui.st = st; ui.dirty = 1; }
-    uint32_t lc = lean_looper_cycles(ui.st.loop_state);
-    if (lc >= ui.loop_cycles) ui.loop_cycles = lc, ui.loop_until = ms + LOOP_SETTLE_MS;
-    else if ((int32_t)(ms - ui.loop_until) >= 0) { ui.loop_cycles = lc; ui.dirty = 1; }
 }
 
 /* the global page: two rows of three knobs like a device's, a gap where nothing is yet */
@@ -305,8 +281,7 @@ static void turn_knob(unsigned slot, unsigned k, int detents)
         unsigned t = (unsigned)((ui.patch.slot[slot].knob[k] * (sw->throws - 1u) + 127u) / 255u);
         t = (unsigned)((int)t + detents + (int)sw->throws) % sw->throws;
         ui.patch.slot[slot].knob[k] = (uint8_t)(t * 255u / (sw->throws - 1u));
-        ui.patch.slot[slot].model = (uint8_t)lean_throw_member(sw->model, t);   /* the throw's own Lite plays (PR 302:
-                                                                                   a throw's move reloads the Lite) */
+        ui.patch.slot[slot].model = (lean_model_id)lean_throw_member(sw->model, t);
         lean_engine_load(&ui.patch);
         ui.dirty = 1;
         return;
@@ -317,9 +292,28 @@ static void turn_knob(unsigned slot, unsigned k, int detents)
     ui.dirty = 1;
 }
 
+static void metro_send(void) { lean_engine_metronome(ui.metro_on, ui.global.metro_beats, ui.global.metro_level); }
+
+static void metro_knob(unsigned knob, int detents)       /* L: tempo, M: beats per bar, R: level */
+{
+    if (knob == LEAN_LEFT) {
+        int b = ((int)ui.patch.bpm10 + 5) / 10 + detents;
+        ui.patch.bpm10 = (uint16_t)(10 * (b < 40 ? 40 : b > 240 ? 240 : b));
+        lean_engine_tempo(ui.patch.bpm10);
+    } else {
+        int beats = knob == LEAN_MIDDLE, hi = beats ? 8 : 100;
+        uint8_t *v = beats ? &ui.global.metro_beats : &ui.global.metro_level;
+        int x = *v + (beats ? detents : 5 * detents);
+        *v = (uint8_t)(x < beats ? beats : x > hi ? hi : x);
+        metro_send();
+    }
+    ui.dirty = 1;
+}
+
 void lean_ui_knob(unsigned knob, int detents)
 {
     ui.msg_until = 0;
+    if (ui.screen == S_METRO) { metro_knob(knob, detents); return; }
     if (ui.screen == S_GLOBAL) {
         unsigned k = ui.page * 3u + knob;
         uint8_t *v = global_cell(k);
@@ -339,12 +333,28 @@ void lean_ui_knob(unsigned knob, int detents)
         ui.dirty = 1;
         return;
     }
-    if (ui.screen == S_PLAY || ui.screen == S_DETAIL) turn_knob(ui.focus, ui.page * 3u + knob, detents);
+    if (ui.screen == S_PLAY && knob == LEAN_RIGHT) {     /* 0.5 dB a detent, at least one step of the byte */
+        int v = ui.patch.level, n = (int)floorf((float)v * powf(10.0f, (float)detents * 0.025f) + 0.5f);
+        n = n != v ? n : v + (detents > 0 ? 1 : -1);
+        ui.patch.level = (uint8_t)(n < 0 ? 0 : n > 255 ? 255 : n);
+        lean_engine_level(ui.patch.level);
+        ui.dirty = 1;
+    } else if (ui.screen == S_PLAY || ui.screen == S_DETAIL) turn_knob(ui.focus, ui.page * 3u + knob, detents);
 }
+
+static unsigned recommended_cab(const lean_patch *p)       /* the amp's recommended cab, else the power amp's */
+{
+    unsigned a = p->slot[LEAN_AMP].model, w = p->slot[LEAN_POWER].model;
+    unsigned c = a < lean_model_count ? lean_model_table[a].cab : LEAN_NO_MODEL;
+    return c != LEAN_NO_MODEL || w >= lean_model_count ? c : lean_model_table[w].cab;
+}
+
+/* the cab picker's row 1 is the amp's recommended cab, Empty one step above it */
+static unsigned recommended_row(void) { return ui.row == LEAN_CAB && recommended_cab(&ui.patch) != LEAN_NO_MODEL; }
 
 static unsigned pick_count(void)
 {
-    unsigned n = 1;
+    unsigned n = 1 + recommended_row();
     if (ui.pick_for) return ui.pick_for == PICK_JACK ? JACK_CALIBRATE + 1u : lean_playback_count + 1u;
     for (unsigned m = 0; m < lean_model_count; m++) n += lean_model_table[m].kind == ui.row && lean_throw_of(m) == 0xFFu;
     return n;
@@ -352,6 +362,7 @@ static unsigned pick_count(void)
 
 static unsigned pick_model(unsigned row)                  /* row 0: empty; a switch's member rows stay hidden */
 {
+    if (recommended_row() && row && !--row) return recommended_cab(&ui.patch);
     for (unsigned m = 0; m < lean_model_count && row; m++)
         if (lean_model_table[m].kind == ui.row && lean_throw_of(m) == 0xFFu && !--row) return m;
     return LEAN_NO_MODEL;
@@ -368,14 +379,39 @@ static unsigned pos_of(unsigned row)
     return p;
 }
 
+static int wet(unsigned slot)              /* the control CPU's delay or hall (rig/lean_wet.c) */
+{
+    unsigned m = slot < LEAN_SLOTS ? ui.patch.slot[slot].model : LEAN_NO_MODEL;
+    return m < lean_model_count && (lean_model_table[m].engine == LEAN_ENGINE_DELAY || lean_model_table[m].engine == LEAN_ENGINE_HALL);
+}
+
+/* the delay and the hall share the DSP's one feed to the control CPU (lean_rig.c rig_wet_at): the hall follows the delay */
+static int paired(void) { return wet(LEAN_DELAY) && wet(LEAN_REVERB); }
+
+static void pair(void)
+{
+    uint8_t *o = ui.patch.order;
+    if (!paired()) return;
+    unsigned r = pos_of(LEAN_REVERB);
+    memmove(o + r, o + r + 1, LEAN_SLOTS - 1u - r);
+    unsigned d = pos_of(LEAN_DELAY);
+    memmove(o + d + 2, o + d + 1, LEAN_SLOTS - 2u - d);
+    o[d + 1] = LEAN_REVERB;
+}
+
 void lean_ui_para_move(int detents)
 {
-    if (ui.screen != S_PLAY || ui.row >= LEAN_DELAY) return;
+    if (ui.screen != S_PLAY) return;
+    unsigned row = paired() && ui.row == LEAN_REVERB ? LEAN_DELAY : ui.row, k = 1u + (paired() && row == LEAN_DELAY);
+    uint8_t *o = ui.patch.order;
     for (int step = detents > 0 ? 1 : -1; detents; detents -= step) {
-        unsigned p = pos_of(ui.row), q = p + (unsigned)step;
-        if (q >= LEAN_DELAY) break;
-        ui.patch.order[p] = ui.patch.order[q];
-        ui.patch.order[q] = ui.row;
+        int p = (int)pos_of(row), q = step > 0 ? p + (int)k : p - 1;
+        if (q < 0 || q >= (int)LEAN_SLOTS) break;
+        int m = paired() && o[q] == (step > 0 ? LEAN_DELAY : LEAN_REVERB) ? 2 : 1;   /* the pair passes whole */
+        int lo = step > 0 ? p : q - m + 1, n = (int)k + m;
+        uint8_t seg[4];
+        for (int i = 0; i < n; i++) seg[i] = o[lo + (i + (step > 0 ? (int)k : m)) % n];
+        memcpy(o + lo, seg, (size_t)n);
     }
     lean_engine_order(ui.patch.order);
     ui.dirty = 1;
@@ -396,16 +432,16 @@ void lean_ui_para_turn(int detents)
         break;
     case S_DETAIL: {
         const lean_model *m = model_of(ui.focus);
-        if (ui.assigning) {
+        if (ui.assigning && m && m->knobs) {
             ui.knob_sel = (uint8_t)wrap(ui.knob_sel + detents, m->knobs);
             ui.page = ui.knob_sel / 3u;
             break;
         }
-        unsigned pages = m ? (m->knobs + 2u) / 3u + (m->kind == LEAN_CAB) : 1u;
+        unsigned pages = m && (m->knobs || m->kind == LEAN_CAB) ? (m->knobs + 2u) / 3u + (m->kind == LEAN_CAB) : 1u;
         ui.page = (uint8_t)wrap(ui.page + detents, (int)pages);
         break;
     }
-    case S_PICK: ui.pick = (uint8_t)wrap(ui.pick + detents, (int)pick_count()); break;
+    case S_PICK: ui.pick = (uint16_t)wrap(ui.pick + detents, (int)pick_count()); break;
     case S_LOOPER: step_patch(detents > 0 ? 1 : -1); break;
     }
     ui.dirty = 1;
@@ -430,18 +466,24 @@ static void pick_device(void)
     }
     unsigned m = pick_model(ui.pick);
     int fits;
-    uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits) + ui.loop_cycles;
-    if (!fits || c > lean_budget_limit()) {
+    uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits);
+    if (!fits) {
         char a[64], b[28], *e;
         e = put(a, lean_model_table[m].name); put(e, " won't fit");
         e = put(b, "patch would need "); e = put_u(e, lean_cycles_pct(c)); put(e, "%");
-        char d[28];
-        e = put(d, "the limit is "); e = put_u(e, lean_cycles_pct(lean_budget_limit())); put(e, "%");
-        message(1, a, b, d);
+        message(1, a, b, 0);
         return;
     }
+    unsigned was = recommended_cab(&ui.patch), rec;
     if (m == LEAN_NO_MODEL) ui.patch.slot[ui.row].model = LEAN_NO_MODEL;
     else lean_slot_set(&ui.patch.slot[ui.row], m);
+    pair();
+    lean_slot *cab = &ui.patch.slot[LEAN_CAB];
+    if (ui.row != LEAN_CAB && cab->model == was && (rec = recommended_cab(&ui.patch)) != LEAN_NO_MODEL && rec != was &&
+        (lean_budget_try(&ui.patch, LEAN_CAB, rec, &fits), fits)) {   /* a cab not chosen over the amp's follows it */
+        if (cab->model == LEAN_NO_MODEL) lean_slot_set(cab, rec);
+        else cab->model = (lean_model_id)rec;
+    }
     lean_engine_load(&ui.patch);
     ui.page = 0;
     enter(m == LEAN_NO_MODEL ? S_PLAY : S_DETAIL);
@@ -469,7 +511,8 @@ void lean_ui_para_click(void)
             unsigned m = ui.patch.slot[ui.row].model;
             const lean_switch *sw = lean_switch_of(m);
             if (sw) m = sw->model;
-            for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == m) ui.pick = (uint8_t)r;
+            for (unsigned r = 1; r < pick_count(); r++) if (pick_model(r) == m) ui.pick = (uint16_t)r;
+            if (recommended_row()) ui.pick = 1;
         }
         enter(S_PICK);
         break;
@@ -487,6 +530,7 @@ void lean_ui_para_click(void)
         enter(S_PLAY);
         break;
     case S_TUNER: ui.tuner_mute ^= 1u; lean_engine_tuner(1, !ui.tuner_mute); ui.dirty = 1; break;
+    case S_METRO: ui.metro_on ^= 1u; metro_send(); ui.dirty = 1; break;
     }
 }
 
@@ -501,11 +545,32 @@ void lean_ui_para_hold(void)
 void lean_ui_global(int down, uint32_t ms)
 {
     ui.now = ms;
-    if (down) { ui.global_down = 1; ui.global_t0 = ms; return; }
+    if (down) { ui.global_down = down > 0; ui.global_t0 = ms; return; }
     if (!ui.global_down) return;                         /* the hold has opened the factory rigs */
     ui.global_down = 0;
     ui.page = 0;
     enter(ui.screen == S_GLOBAL ? S_PLAY : S_GLOBAL);
+}
+
+static int assign_here(void)
+{
+    return (ui.screen == S_PLAY || ui.screen == S_DETAIL) && model_of(ui.focus) && (ui.screen == S_PLAY || model_of(ui.focus)->knobs);
+}
+
+void lean_ui_drum(int down, uint32_t ms)
+{
+    ui.now = ms;
+    if (down) {
+        ui.drum_down = 1, ui.drum_t0 = ms;
+        if (!assign_here()) tap_tempo();                 /* a tap counts when it lands, not when it lets go */
+        return;
+    }
+    int click = ui.drum_down && assign_here();          /* not after a hold, which has opened the metronome */
+    ui.drum_down = 0;
+    if (!click) return;
+    ui.assigning ^= 1u;
+    ui.knob_sel = (uint8_t)(ui.page * 3u);
+    ui.dirty = 1;
 }
 
 void lean_ui_button(unsigned button, uint32_t ms)
@@ -513,15 +578,6 @@ void lean_ui_button(unsigned button, uint32_t ms)
     char a[28], *e;
     ui.now = ms;
     switch (button) {
-    case LEAN_BUTTON_DRUM:
-        if ((ui.screen != S_PLAY && ui.screen != S_DETAIL) || !model_of(ui.focus) || (ui.screen == S_DETAIL && !model_of(ui.focus)->knobs)) {
-            tap_tempo();
-            break;
-        }
-        ui.assigning ^= 1u;
-        ui.knob_sel = (uint8_t)(ui.page * 3u);
-        ui.dirty = 1;
-        break;
     case LEAN_BUTTON_EXIT:
         if (ui.screen == S_PICK) enter(ui.pick_for ? S_GLOBAL : ui.patch.slot[ui.row].model == LEAN_NO_MODEL ? S_PLAY : S_DETAIL);
         else enter(ui.screen == S_TUNER ? ui.back : S_PLAY);
@@ -653,31 +709,34 @@ static const gp5_font_t *fit(const char *s, int w, const gp5_font_t *largest)
 static void text_clip(int x, int y, const gp5_font_t *f, const char *s, int w, uint32_t rgb)
 {
     char t[32];
-    size_t n = strlen(s);
     strncpy(t, s, sizeof t - 1u);
     t[sizeof t - 1u] = 0;
+    size_t n = strlen(t);
     while (n > 1u && gp5_text_width(f, t) > w) { n--; t[n] = 0; if (n > 2u) { t[n - 1u] = '.'; t[n - 2u] = '.'; } }
     text(x, y, f, t, rgb);
 }
 
-static void budget_bar(int x, int y, int w, uint32_t cycles, uint32_t base)
+static int bar_px(int w, uint32_t c)
 {
     uint32_t limit = lean_budget_limit();
-    int want = (int)((uint64_t)w * (cycles < limit ? cycles : limit) / limit);
-    int now = (int)((uint64_t)w * (base < limit ? base : limit) / limit);
-    fill(x, y, w, 6, FAINT);
-    fill(x, y, want, 6, cycles > limit ? RED : cycles > base ? AMBER : MINT);
-    if (cycles > base) fill(x, y, now, 6, MINT);
+    return (int)((uint64_t)w * (c < limit ? c : limit) / limit);
 }
 
-static void footer_budget(uint32_t cycles, uint32_t base)
+/* the one budget bar of both processors: p's (with the picked model in the picker), its growth over base amber,
+ * the slot's own share white */
+static void footer_budget(const lean_patch *p, unsigned slot, uint32_t base, int fits)
 {
-    char s[16], *e;
-    e = put_u(s, lean_cycles_pct(cycles));
-    put(e, "%");
-    text(2, 112, &gp5_font_sans_12, "DSP", DIM);
-    budget_bar(30, 117, 92, cycles, base);
-    text_right(158, 112, &gp5_font_sans_12, s, cycles > lean_budget_limit() ? RED : FG);
+    enum { X = 34, W = 88 };
+    char s[16];
+    uint32_t cycles = lean_patch_cycles(p), before, share = lean_slot_bar(p, slot, &before);
+    int want = bar_px(W, cycles), now = bar_px(W, base);
+    put(put_u(s, lean_cycles_pct(cycles)), "%");
+    text(2, 112, &gp5_font_sans_12, "Load", DIM);
+    fill(X, 117, W, 6, FAINT);
+    fill(X, 117, want, 6, !fits ? RED : cycles > base ? AMBER : MINT);
+    if (cycles > base) fill(X, 117, now, 6, MINT);
+    if (share) fill(X + bar_px(W, before), 116, (bar_px(W, before + share) - bar_px(W, before)) | 1, 8, FG);
+    text_right(158, 112, &gp5_font_sans_12, s, fits ? FG : RED);
 }
 
 static void patch_label(char *s)
@@ -764,16 +823,30 @@ static uint32_t knob_ink(unsigned k)                     /* a knob's name: in it
     return DIM;
 }
 
+static void battery(int x, int y)
+{
+    int bars = ui.st.battery;
+    uint32_t ink = bars < 0 ? DIM : bars <= 1 ? RED : FG;
+    fill(x, y, 19, 1, ink), fill(x, y + 8, 19, 1, ink), fill(x, y, 1, 9, ink), fill(x + 18, y, 1, 9, ink);
+    fill(x + 19, y + 2, 2, 5, ink);
+    for (int i = 0; i < bars; i++) fill(x + 2 + 4 * i, y + 2, 3, 5, ink);
+    if (ui.st.charging > 0) {                            /* a dark edge keeps the bars readable around the bolt */
+        static const int8_t bolt[7][2] = { { 1, 2 }, { 0, 2 }, { -1, 2 }, { -3, 7 }, { 0, 2 }, { -1, 2 }, { -2, 2 } };
+        for (int r = 0; r < 7; r++) fill(x + 8 + bolt[r][0], y + 1 + r, bolt[r][1] + 2, 1, BG);
+        for (int r = 0; r < 7; r++) fill(x + 9 + bolt[r][0], y + 1 + r, bolt[r][1], 1, AMBER);
+    }
+}
+
 static void draw_play(void)
 {
     char s[28], *e;
     const lean_model *m = model_of(ui.focus);
     patch_label(s);
-    int x = text(3, 0, &gp5_font_sans_12, s, MINT);
-    text_clip(x + 5, 0, &gp5_font_sans_12, ui.patch.name, 110 - x, FG);
-    e = put_u(s, (ui.patch.bpm10 + 5u) / 10u);
-    put(e, " BPM");
-    text_right(157, 0, &gp5_font_sans_12, ui.st.loading ? "loading" : ui.assigning ? "assign" : s, ui.st.loading || ui.assigning ? AMBER : DIM);
+    int x = text(3, 0, &gp5_font_sans_12, s, MINT), right = 133;           /* the battery from 137 */
+    const char *word = ui.st.loading ? "loading" : ui.assigning ? "assign" : 0;
+    if (word) text_right(right, 0, &gp5_font_sans_12, word, AMBER), right -= gp5_text_width(&gp5_font_sans_12, word) + 4;
+    text_clip(x + 5, 0, &gp5_font_sans_12, ui.patch.name, right - x - 5, FG);
+    battery(137, 3);
     loop_strip(15);
     draw_rig();
     fill(0, 45, LEAN_W, 1, FAINT);
@@ -787,7 +860,7 @@ static void draw_play(void)
             e = put_u(s, ui.page + 1u); e = put(e, "/"); put_u(e, (m->knobs + 2u) / 3u);
             text_right(157, 49, &gp5_font_sans_12, s, DIM);
         } else if (!ui.patch.slot[ui.focus].on) text_right(157, 49, &gp5_font_sans_12, "off", AMBER);
-        for (unsigned i = 0; i < 3u; i++) {
+        for (unsigned i = 0; i < 2u; i++) {
             unsigned k = ui.page * 3u + i;
             int cx = 27 + 53 * (int)i;
             if (k >= m->knobs) continue;
@@ -799,7 +872,14 @@ static void draw_play(void)
             fill(cx - 22, 104, (44 * ui.patch.slot[ui.focus].knob[k] + 127) / 255, 3, MINT);
         }
     } else text(x, 46, &gp5_font_sans_16, "empty", DIM);
-    footer_budget(lean_patch_cycles(&ui.patch) + ui.loop_cycles, lean_patch_cycles(&ui.patch));
+    text_center(133, 66, &gp5_font_sans_12, PATCH_LEVEL_NAME, MINT);       /* the patch's own, in its header's colour */
+    int db10 = ui.patch.level ? (int)floorf(200.0f * log10f((float)ui.patch.level / 128.0f) + 0.5f) : 0;
+    e = put(s, !ui.patch.level ? "off" : db10 < 0 ? "-" : db10 ? "+" : "");
+    if (ui.patch.level) put_tenths(e, (unsigned)(db10 < 0 ? -db10 : db10));
+    text_center(133, 79, &gp5_font_sans_20, s, MINT);
+    fill(111, 104, 44, 3, FAINT);
+    fill(111, 104, (44 * ui.patch.level + 127) / 255, 3, MINT);
+    footer_budget(&ui.patch, ui.focus, lean_patch_cycles(&ui.patch), 1);
 }
 
 static void draw_list_header(const char *title, const char *right)
@@ -807,11 +887,6 @@ static void draw_list_header(const char *title, const char *right)
     text(3, 0, &gp5_font_sans_16, title, MINT);
     if (right) text_right(157, 2, &gp5_font_sans_12, right, DIM);
     fill(0, 18, LEAN_W, 1, FAINT);
-}
-
-static void slot_cost(char *s, unsigned model)
-{
-    put(put_u(put(s, "+"), lean_cycles_pct(lean_model_cycles(model))), "%");
 }
 
 static void knob(int cx, int cy, uint8_t v, uint32_t ink)
@@ -866,7 +941,7 @@ static void draw_detail(void)
     if (cab) section(20 + (int)rows * DETAIL_ROW_H, "Cab", m->name, ui.page == rows);
     if (ui.assigning) box(1 + 53 * (ui.knob_sel % 3u), 20 + (int)(ui.knob_sel / 3u - first) * DETAIL_ROW_H, 52, DETAIL_ROW_H);
     else if (ui.page < rows) outline(20 + (int)(ui.page - first) * DETAIL_ROW_H, DETAIL_ROW_H);
-    footer_budget(lean_patch_cycles(&ui.patch) + ui.loop_cycles, lean_patch_cycles(&ui.patch));
+    footer_budget(&ui.patch, ui.focus, lean_patch_cycles(&ui.patch), 1);
 }
 
 static void draw_global(void)
@@ -944,6 +1019,7 @@ static void draw_pick(void)
     if (top < 0) top = 0;
     if (!ui.pick_for) put(put(s, lean_kind_name[ui.row]), ": device");
     draw_list_header(ui.pick_for == PICK_JACK ? "Exp jack" : ui.pick_for ? "Adjusted for" : s, 0);
+    uint32_t without = lean_budget_try(&ui.patch, ui.row, LEAN_NO_MODEL, &fits);
     for (int r = 0; r < ROWS && (unsigned)(top + r) < n; r++) {
         unsigned row = (unsigned)(top + r), m = pick_model(row);
         int y = 20 + r * ROW_H;
@@ -959,20 +1035,25 @@ static void draw_pick(void)
             continue;
         }
         uint32_t c = lean_budget_try(&ui.patch, ui.row, m, &fits);
-        fits = fits && c + ui.loop_cycles <= lean_budget_limit();
         const lean_switch *here = lean_switch_of(ui.patch.slot[ui.row].model);
         if (m == ui.patch.slot[ui.row].model || (m != LEAN_NO_MODEL && here && here->model == m))
             fill(3, y + 6, 5, 5, MINT);
-        text_clip(12, y + 1, &gp5_font_sans_12, m == LEAN_NO_MODEL ? "Empty" : lean_model_table[m].name, 100,
-                  fits ? FG : DIM);
+        if (row == 1u && recommended_row()) put(put(s, "Rec: "), lean_model_table[m].name);
+        text_clip(12, y + 1, &gp5_font_sans_12, m == LEAN_NO_MODEL ? "Empty" : row == 1u && recommended_row() ? s : lean_model_table[m].name,
+                  row == 1u && recommended_row() ? 116 : 100, fits ? FG : DIM);
         if (m == LEAN_NO_MODEL) continue;
-        slot_cost(s, m);
+        put(put_u(put(s, "+"), lean_cycles_pct(c > without ? c - without : 0u)), "%");   /* what it adds to the bar */
         text_right(156, y + 1, &gp5_font_sans_12, s, fits ? DIM : RED);
     }
     fill(0, 110, LEAN_W, 1, FAINT);
-    if (!ui.pick_for)
-        footer_budget(lean_budget_try(&ui.patch, ui.row, pick_model(ui.pick), &fits) + ui.loop_cycles,
-                      lean_patch_cycles(&ui.patch) + ui.loop_cycles);
+    if (!ui.pick_for) {
+        lean_patch t = ui.patch;
+        unsigned m = pick_model(ui.pick);
+        lean_budget_try(&t, ui.row, m, &fits);
+        if (m == LEAN_NO_MODEL) t.slot[ui.row].model = LEAN_NO_MODEL;
+        else lean_slot_set(&t.slot[ui.row], m);
+        footer_budget(&t, ui.row, lean_patch_cycles(&ui.patch), fits);
+    }
 }
 
 static void seconds(char *s, uint32_t blocks)
@@ -991,8 +1072,7 @@ static void draw_looper(void)
     text_right(157, 2, &gp5_font_sans_12, s, DIM);
     fill(0, 18, LEAN_W, 1, FAINT);
     int empty = st->loop_state == LEAN_LOOP_EMPTY, stopped = st->loop_state == LEAN_LOOP_STOPPED;
-    int refused = (empty || stopped) && loop_need() > lean_budget_limit();
-    text_center(80, 22, &gp5_font_sans_32, loop_word[st->loop_state], refused ? DIM : colour[st->loop_state]);
+    text_center(80, 22, &gp5_font_sans_32, loop_word[st->loop_state], colour[st->loop_state]);
     int rec = st->loop_state == LEAN_LOOP_RECORDING;
     uint32_t num = rec ? st->loop_rec : st->loop_pos, den = rec ? st->loop_cap : st->loop_len;
     fill(6, 62, 148, 8, FAINT);
@@ -1009,14 +1089,9 @@ static void draw_looper(void)
     put_u(e, ui.play_level);
     text_right(157, 92, &gp5_font_sans_12, s, DIM);
     fill(0, 109, LEAN_W, 1, FAINT);
-    if (refused) {
-        put(put_u(put(put(s, loop_start[loop_next[st->loop_state]]), " needs "), lean_cycles_pct(loop_need())), "%");
-        text_center(80, 111, &gp5_font_sans_12, s, RED);
-        return;
-    }
-    text_center(80, 111, &gp5_font_sans_12, empty ? "A: record   hold A+B: exit" : rec ? "A: play   B: stop"
-                : stopped ? "A: play   hold B: clear" : !st->loop_can_undo ? "B: stop   hold B: clear" : st->loop_undone ? "hold A: redo   B: stop"
-                : "hold A: undo   B: stop", st->loop_undone && !empty && !rec && !stopped ? AMBER : DIM);
+    text_center(80, 111, &gp5_font_sans_12, empty ? "A: record   hold A+B: exit" : rec ? "A: play   hold A: stop"
+                : stopped ? "A: play   hold B: clear" : !st->loop_can_undo ? "hold A: stop  hold B: clear" : st->loop_undone ? "B: redo   hold A: stop"
+                : "B: undo   hold A: stop", st->loop_undone && !empty && !rec && !stopped ? AMBER : DIM);
 }
 
 static void draw_tuner(void)
@@ -1054,6 +1129,27 @@ static void draw_tuner(void)
         put(put_u(put(s, "A="), 420u + ui.global.a4), "   any switch: exit");
         text_center(80, 111, &gp5_font_sans_12, s, DIM);
     }
+}
+
+static void draw_metro(void)
+{
+    static const char *const name[3] = { "Tempo", "Beats", "Level" };
+    char s[16];
+    unsigned v[3] = { (ui.patch.bpm10 + 5u) / 10u, ui.global.metro_beats, ui.global.metro_level }, lo[3] = { 40, 1, 0 }, hi[3] = { 240, 8, 100 };
+    draw_list_header("Metronome", 0);
+    text_right(157, 2, &gp5_font_sans_12, ui.metro_on ? "on" : "off", ui.metro_on ? MINT : DIM);
+    for (unsigned k = 0; k < 3u; k++) {
+        int cx = 27 + 53 * (int)k;
+        unsigned x = v[k] < lo[k] ? lo[k] : v[k] > hi[k] ? hi[k] : v[k];
+        knob(cx - 12, 34, (uint8_t)((x - lo[k]) * 255u / (hi[k] - lo[k])), MINT);
+        put_u(s, v[k]);
+        text(cx + 1, 26, &gp5_font_sans_12, s, FG);
+        text_center(cx, 45, &gp5_font_sans_12, name[k], DIM);
+    }
+    put(put_u(s, v[0]), " BPM");
+    text_center(80, 68, &gp5_font_sans_32, s, ui.metro_on ? MINT : FG);
+    fill(0, 109, LEAN_W, 1, FAINT);
+    text_center(80, 111, &gp5_font_sans_12, ui.metro_on ? "PARA: stop   DRUM: tap" : "PARA: start   DRUM: tap", DIM);
 }
 
 /* A popup dims everything under it to a sixteenth, so the screen behind stays a shape and never reads as text. */
@@ -1095,6 +1191,7 @@ int lean_ui_render(uint16_t *frame)
     case S_TUNER: draw_tuner(); break;
     case S_GLOBAL: draw_global(); break;
     case S_PRESETS: draw_presets(); break;
+    case S_METRO: draw_metro(); break;
     }
     if (ui.hint) {
         popup(48, 32, AMBER);

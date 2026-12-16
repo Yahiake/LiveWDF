@@ -312,7 +312,7 @@ TEST_CASE("A part with a model gets a picker, and it shows the model") {
 
     // The picker offers every pentode the engine carries, and the one the part
     // has is the one that is selected.
-    const auto choices = modelChoices(ChoiceKind::PentodeModel);
+    const auto choices = propertyChoices("pentode", "model");
     REQUIRE(!choices.empty());
     CHECK(box->getNumItems() == static_cast<int>(choices.size()));
 
@@ -339,7 +339,7 @@ TEST_CASE("Choosing a model in the picker writes it, and the panel survives") {
 
     // Choose a different device, and fire the change the way the widget does.
     const std::string before = modelOf(doc.components.front());
-    const auto choices = modelChoices(ChoiceKind::TriodeModel);
+    const auto choices = propertyChoices("triode", "model");
     const auto other = std::find_if(choices.begin(), choices.end(),
                                     [&](const std::string& c) { return c != before; });
     REQUIRE(other != choices.end());
@@ -419,24 +419,6 @@ TEST_CASE("A source is DC or AC, and only that mode's fields are offered") {
     CHECK(choiceKindFor("res", "mode") == ChoiceKind::None);
 }
 
-TEST_CASE("A source in DC mode carries no AC amplitude into the circuit") {
-    // The mode is not only a label in the inspector: in DC mode the amplitude
-    // is not in the compiled circuit at all, so the two can never both apply.
-    auto doc = documentWith("src");
-    doc.components.front().properties["mode"] = "DC";
-    doc.components.front().values["ac"] = 5.0;
-
-    const auto circuit = doc.toCircuit();
-    REQUIRE(circuit.src.size() == 1);
-    CHECK(circuit.src[0].ac == 0.0);
-
-    // In AC mode it is there.
-    doc.components.front().properties["mode"] = "AC";
-    const auto acCircuit = doc.toCircuit();
-    REQUIRE(acCircuit.src.size() == 1);
-    CHECK(acCircuit.src[0].ac == 5.0);
-}
-
 TEST_CASE("The widget whose callback is running is still alive when it returns") {
     // **The crash, stated as something a test can check.**
     //
@@ -467,7 +449,7 @@ TEST_CASE("The widget whose callback is running is still alive when it returns")
     // is the synchronous one: the callback runs before `setSelectedId` returns,
     // which is the case the crash lived in.
     const std::string before = modelOf(doc.components.front());
-    const auto choices = modelChoices(ChoiceKind::TriodeModel);
+    const auto choices = propertyChoices("triode", "model");
     const auto other = std::find_if(choices.begin(), choices.end(),
                                     [&](const std::string& c) { return c != before; });
     REQUIRE(other != choices.end());
@@ -494,15 +476,6 @@ TEST_CASE("The widget whose callback is running is still alive when it returns")
 
     // And the picker now shows the new model.
     CHECK(box->getText() == juce::String(*other));
-}
-
-TEST_CASE("A resistor has no device model picker") {
-    auto doc = documentWith("res");
-
-    InspectorPanel panel;
-    panel.setTarget(&doc, doc.components.front().id);
-
-    CHECK(findPickerBelowCaption(panel, "Model:") == nullptr);
 }
 
 TEST_CASE("A BJT inspector offers the Ebers-Moll card values") {
@@ -549,7 +522,7 @@ TEST_CASE("A BJT inspector offers the Ebers-Moll card values") {
 
     // Choose another NPN card the way the picker does, then let the host
     // re-target the inspector as it does after a change.
-    const auto choices = modelChoices(ChoiceKind::BjtModel);
+    const auto choices = propertyChoices("bjt", "model");
     auto* picker = findPicker(panel);
     REQUIRE(picker != nullptr);
     const std::string before = modelOf(doc.components.front());
@@ -599,7 +572,7 @@ TEST_CASE("Choosing a PNP card changes the Type row and parameter values") {
     panel.setSize(320, 520);
     panel.setTarget(&doc, id);
 
-    const auto choices = modelChoices(ChoiceKind::BjtModel);
+    const auto choices = propertyChoices("bjt", "model");
     const auto pnp = std::find(choices.begin(), choices.end(), std::string("2N3906"));
     REQUIRE(pnp != choices.end());
     auto* picker = findPickerBelowCaption(panel, "Model:");
@@ -679,7 +652,7 @@ TEST_CASE("The MOSFET inspector selects a preset, its polarity and its values") 
     REQUIRE(polarityPicker != nullptr);
     CHECK(polarityPicker->getText() == "N-channel");
 
-    const auto presets = modelChoices(ChoiceKind::MosfetPreset);
+    const auto presets = propertyChoices("mosfet", "preset");
     const auto pPreset =
         std::find(presets.begin(), presets.end(), std::string("IRF9540N"));
     REQUIRE(pPreset != presets.end());

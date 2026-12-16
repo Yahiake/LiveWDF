@@ -33,7 +33,7 @@ int Engine::mixedAffineBlock() const noexcept {
 }
 
 bool Engine::canPrepareMixedAffineReduction(size_t inputSource) const noexcept {
-    return !hasAdjustedLiveTransfer() && explicitRootsAllowed_ && inputSource < circuit_.src.size() &&
+    return !hasAdjustedLiveTransfer() && plays(route::closed) && inputSource < circuit_.src.size() &&
            mixedAffineBlock() >= 0;
 }
 

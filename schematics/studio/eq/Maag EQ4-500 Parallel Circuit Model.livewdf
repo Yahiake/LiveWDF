@@ -2,7 +2,10 @@
   "profileSections": [
     {
       "id": "eq",
-      "type": "eq"
+      "type": "eq",
+      "model": {
+        "file": "maag-eq4-500-parallel-circuit-model.json"
+      }
     }
   ],
   "author": "LiveWDF",
@@ -894,66 +897,6 @@
       }
     },
     {
-      "id": "SW_AIR-2",
-      "properties": {
-        "label": "Air 5 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 131,
-        "y": 209
-      }
-    },
-    {
-      "id": "SW_AIR-3",
-      "properties": {
-        "label": "Air 10 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 146,
-        "y": 209
-      }
-    },
-    {
-      "id": "SW_AIR-4",
-      "properties": {
-        "label": "Air 20 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 161,
-        "y": 209
-      }
-    },
-    {
-      "id": "SW_AIR-5",
-      "properties": {
-        "label": "Air 40 kHz",
-        "select": "0"
-      },
-      "type": "switch_res",
-      "values": {},
-      "visual": {
-        "flipped": false,
-        "rotation": 0,
-        "x": 176,
-        "y": 209
-      }
-    },
-    {
       "id": "P_AIR_GAIN",
       "properties": {
         "label": "Air Gain",
@@ -1262,7 +1205,8 @@
       "id": "SW_BYP",
       "properties": {
         "label": "EQ Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1316,9 +1260,167 @@
         "x": 299,
         "y": 75
       }
+    },
+    {
+      "id": "SW_AIR",
+      "type": "switch_res",
+      "properties": {
+        "label": "Air",
+        "throws": "5",
+        "steps": "2.5 kHz|5 kHz|10 kHz|20 kHz|40 kHz",
+        "select": "0",
+        "toggles": "|SW_AIR-2|SW_AIR-3|SW_AIR-4|SW_AIR-5"
+      },
+      "values": {},
+      "visual": {
+        "x": 176,
+        "y": 209,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 1a",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 2.5 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 174,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 1b",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 2.5 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 132,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 2a",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 5 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 176,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 2b",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 5 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 134,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 3a",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 10 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 178,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 3b",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 10 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 149,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 4a",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 20 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 180,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 4b",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 20 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 164,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 5a",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 40 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 182,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "NL SW_AIR 5b",
+      "type": "net_label",
+      "properties": {
+        "name": "Air 40 kHz SW_AIR"
+      },
+      "values": {},
+      "visual": {
+        "x": 179,
+        "y": 207,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
-  "description": "Mäag EQ4-500 from the early hardware manual and Clifford Maag and Lance Parker’s US5717773 figures 1 and 3. Parallel non-inverting RC decks carry the overlap and fixed through-level described in the patent. Four fixed bells, a 2.5 kHz shelf, and five selectable Air shelf frequencies feed one summing amplifier. Air gain also lifts the shared through-level. The highest selected Air frequency wins; with all frequency switches off the 2.5 kHz Air setting applies. The production component list is unverified. Component values are calibrated, linear band op amps and a rail-limited NE5532 line driver approximate the amplifier behavior, and continuous controls stand in for the factory gain detents. Measured full-cut depth varies by band. Extreme line-driver clipping can cause solver step rejection.",
+  "description": "Mäag EQ4-500 from the early hardware manual and Clifford Maag and Lance Parker’s US5717773 figures 1 and 3. Parallel non-inverting RC decks carry the overlap and fixed through-level described in the patent. Four fixed bells, a 2.5 kHz shelf, and five selectable Air shelf frequencies feed one summing amplifier. Air gain also lifts the shared through-level. The Air frequency is a rotary selector from 2.5 kHz to 40 kHz. The production component list is unverified. Component values are calibrated, linear band op amps and a rail-limited NE5532 line driver approximate the amplifier behavior, and continuous controls stand in for the factory gain detents. Measured full-cut depth varies by band. Extreme line-driver clipping can cause solver step rejection.",
   "groundNode": "0",
   "inputNode": "in",
   "layout": {
@@ -1331,16 +1433,16 @@
       "Air Gain"
     ],
     "switches": [
-      "Air 5 kHz",
-      "Air 10 kHz",
-      "Air 20 kHz",
-      "Air 40 kHz",
+      "Air",
       "Air Off",
       "EQ Bypass"
     ]
   },
   "name": "Mäag EQ4-500 Parallel Circuit Model",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
@@ -2411,70 +2513,6 @@
         },
         {
           "x": 177,
-          "y": 207
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 131,
-          "y": 211
-        },
-        {
-          "x": 133,
-          "y": 211
-        },
-        {
-          "x": 133,
-          "y": 207
-        },
-        {
-          "x": 145,
-          "y": 207
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 146,
-          "y": 211
-        },
-        {
-          "x": 148,
-          "y": 211
-        },
-        {
-          "x": 148,
-          "y": 207
-        },
-        {
-          "x": 160,
-          "y": 207
-        }
-      ]
-    },
-    {
-      "points": [
-        {
-          "x": 161,
-          "y": 211
-        },
-        {
-          "x": 161,
-          "y": 212
-        },
-        {
-          "x": 164,
-          "y": 212
-        },
-        {
-          "x": 164,
-          "y": 207
-        },
-        {
-          "x": 175,
           "y": 207
         }
       ]

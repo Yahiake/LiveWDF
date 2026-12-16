@@ -31,7 +31,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol.hfe": "1.76..2.35 unif"
       },
       "type": "bjt",
       "values": {
@@ -46,7 +47,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -87,7 +90,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "AC128"
+        "model": "AC128",
+        "tol.hfe": "2.63..3.33 unif"
       },
       "type": "bjt",
       "values": {
@@ -238,7 +242,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2e-05
@@ -284,6 +290,12 @@
     "outputNode": "out"
   },
   "name": "Untitled Circuit",
+  "tolerances": {
+    "bjt": "0.83..3.06 unif",
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

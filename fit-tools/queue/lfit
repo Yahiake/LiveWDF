@@ -1,5 +1,0 @@
-#!/bin/bash
-# lfit <dir> -- <command...>: the laptop as a fit runner (autolite's AUTOLITE_RUNNER contract): cores token-limited by livewdf-slot, nice 19, torch python for "python"
-d=$1; shift 2; cd "$d" || exit 2
-args=(); for a in "$@"; do [ "$a" = python ] && a=${AUTOLITE_PY:-$HOME/development/rpi-pedal-buildroot/.venv/bin/python}; args+=("$a"); done
-exec flock $HOME/.cache/lwdf-overnight-lfit.lock livewdf-slot fit env OMP_NUM_THREADS=6 MKL_NUM_THREADS=6 "${args[@]}"

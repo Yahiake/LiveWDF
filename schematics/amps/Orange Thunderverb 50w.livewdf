@@ -1,6 +1,6 @@
 {
   "author": "LiveWDF User",
-  "category": "Amp",
+  "category": "Amps / Crunch",
   "components": [
     {
       "id": "IN1",
@@ -83,9 +83,10 @@
     {
       "id": "V1",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -236,7 +237,8 @@
         "label": "A Gain",
         "taper": "Log",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -282,9 +284,10 @@
     {
       "id": "V3",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -434,7 +437,8 @@
         "label": "A Gain",
         "taper": "Log",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -463,9 +467,10 @@
     {
       "id": "V2",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "!CHANNEL",
-        "section": "amp"
+        "section": "amp",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -757,9 +762,10 @@
     {
       "id": "B V1",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -936,9 +942,10 @@
     {
       "id": "B V3",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1080,9 +1087,10 @@
     {
       "id": "B V2",
       "properties": {
-        "model": "ECC83",
+        "model": "12AX7",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1322,7 +1330,8 @@
         "label": "B Gain",
         "taper": "Log",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1342,7 +1351,8 @@
         "label": "B Gain",
         "taper": "Log",
         "enabledBy": "CHANNEL",
-        "section": "amp-b"
+        "section": "amp-b",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1430,6 +1440,9 @@
   },
   "name": "Orange Thunderverb 50w",
   "version": 3,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

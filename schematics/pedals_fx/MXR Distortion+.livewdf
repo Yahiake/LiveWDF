@@ -192,7 +192,8 @@
       "properties": {
         "label": "Distortion",
         "taper": "RevLog",
-        "taperNote": "ElectroSmash: 1M Distortion rheostat, no taper printed, reverse log per common BOMs, real C track (taperMid .15), CW = more gain, pos remapped to same R"
+        "taperNote": "ElectroSmash: 1M Distortion rheostat, no taper printed, reverse log per common BOMs, real C track (taperMid .15), CW = more gain, pos remapped to same R",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -238,7 +239,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -252,7 +254,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N34A"
+        "model": "1N34A",
+        "tol": "20% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -488,6 +491,9 @@
   },
   "outputNode": "out",
   "version": 3,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "wires": [
     {
       "points": [

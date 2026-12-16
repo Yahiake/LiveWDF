@@ -435,58 +435,34 @@ void UiLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width,
     juce::ignoreUnused(minSliderPos, maxSliderPos, style);
     const bool isHorizontal = (slider.getSliderStyle() == juce::Slider::LinearHorizontal);
     const bool isEnabled = slider.isEnabled();
+    const float thickness = 3.0f;
+    const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
+    const auto track = isHorizontal
+        ? bounds.withY(bounds.getY() + (bounds.getHeight() - thickness) * 0.5f).withHeight(thickness)
+        : bounds.withX(bounds.getX() + (bounds.getWidth() - thickness) * 0.5f).withWidth(thickness);
 
-    if (isHorizontal) {
-        const float trackHeight = 3.0f;
-        const float trackY = static_cast<float>(y) + (static_cast<float>(height) - trackHeight) * 0.5f;
-        const float trackX = static_cast<float>(x);
-        const float trackW = static_cast<float>(width);
+    // Inactive track
+    g.setColour(glow::getColourElevated().darker(0.1f));
+    g.fillRoundedRectangle(track, 1.5f);
 
-        // Inactive track
-        g.setColour(glow::getColourElevated().darker(0.1f));
-        g.fillRoundedRectangle(trackX, trackY, trackW, trackHeight, 1.5f);
-
-        // Active fill
-        if (isEnabled) {
-            g.setColour(glow::getColourAccent());
-            g.fillRoundedRectangle(trackX, trackY, sliderPos - trackX, trackHeight, 1.5f);
-        }
-
-        // Thumb
-        const float thumbRadius = 6.0f;
-        g.setColour(glow::getColourBackground());
-        g.fillEllipse(sliderPos - thumbRadius, trackY + trackHeight * 0.5f - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f);
-
-        g.setColour(isEnabled ? glow::getColourAccent() : glow::getColourTextSecondary());
-        g.drawEllipse(sliderPos - thumbRadius, trackY + trackHeight * 0.5f - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f, 1.5f);
-    } else {
-        const float trackWidth = 3.0f;
-        const float trackX = static_cast<float>(x) + (static_cast<float>(width) - trackWidth) * 0.5f;
-        const float trackY = static_cast<float>(y);
-        const float trackH = static_cast<float>(height);
-
-        // Inactive track
-        g.setColour(glow::getColourElevated().darker(0.1f));
-        g.fillRoundedRectangle(trackX, trackY, trackWidth, trackH, 1.5f);
-
-        // Active fill
-        if (isEnabled) {
-            g.setColour(glow::getColourAccent());
-            g.fillRoundedRectangle(trackX, sliderPos, trackWidth, trackY + trackH - sliderPos, 1.5f);
-        }
-
-        // Thumb
-        const float thumbRadius = 6.0f;
-        g.setColour(glow::getColourBackground());
-        g.fillEllipse(trackX + trackWidth * 0.5f - thumbRadius, sliderPos - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f);
-
-        g.setColour(isEnabled ? glow::getColourAccent() : glow::getColourTextSecondary());
-        g.drawEllipse(trackX + trackWidth * 0.5f - thumbRadius, sliderPos - thumbRadius,
-                      thumbRadius * 2.0f, thumbRadius * 2.0f, 1.5f);
+    // Active fill
+    if (isEnabled) {
+        g.setColour(glow::getColourAccent());
+        g.fillRoundedRectangle(isHorizontal
+                                   ? juce::Rectangle<float>(track.getX(), track.getY(), sliderPos - track.getX(), thickness)
+                                   : juce::Rectangle<float>(track.getX(), sliderPos, thickness, track.getBottom() - sliderPos),
+                               1.5f);
     }
+
+    // Thumb
+    const float thumbRadius = 6.0f;
+    const auto thumb = juce::Rectangle<float>(thumbRadius * 2.0f, thumbRadius * 2.0f)
+                           .withCentre(isHorizontal ? juce::Point<float>(sliderPos, track.getCentreY())
+                                                    : juce::Point<float>(track.getCentreX(), sliderPos));
+    g.setColour(glow::getColourBackground());
+    g.fillEllipse(thumb);
+    g.setColour(isEnabled ? glow::getColourAccent() : glow::getColourTextSecondary());
+    g.drawEllipse(thumb, 1.5f);
 }
 
 }  // namespace livewdf::editor

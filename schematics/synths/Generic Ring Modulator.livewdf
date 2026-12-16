@@ -1,0 +1,1310 @@
+{
+  "version": 3,
+  "name": "Generic Ring Modulator",
+  "category": "Synth",
+  "author": "LiveWDF",
+  "description": "Generic diode ring modulator (not a factory circuit): op-amp phase splitters drive a 1N4148 ring, difference-amp output.",
+  "io": {
+    "inputNode": "in",
+    "outputNode": "out",
+    "groundNode": "0"
+  },
+  "components": [
+    {
+      "id": "XIN",
+      "type": "src",
+      "values": {
+        "dc": 0.0
+      },
+      "properties": {
+        "label": "Ring X"
+      },
+      "visual": {
+        "x": 8,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N1",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "x"
+      },
+      "visual": {
+        "x": 10,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G2",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 8,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "YIN",
+      "type": "src",
+      "values": {
+        "dc": 0.0
+      },
+      "properties": {
+        "label": "Ring Y"
+      },
+      "visual": {
+        "x": 22,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N2",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "y"
+      },
+      "visual": {
+        "x": 24,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G5",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 22,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U3",
+      "type": "opamp",
+      "values": {},
+      "properties": {
+        "model": "LM741"
+      },
+      "visual": {
+        "x": 36,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N3",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "xn"
+      },
+      "visual": {
+        "x": 41,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N4",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u3n"
+      },
+      "visual": {
+        "x": 35,
+        "y": 5,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G9",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 33,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V10",
+      "type": "rail",
+      "values": {
+        "dc": 15.0
+      },
+      "properties": {
+        "label": "+15"
+      },
+      "visual": {
+        "x": 36,
+        "y": 3,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V11",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 36,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R31",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 50,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N5",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "x"
+      },
+      "visual": {
+        "x": 52,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N6",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u3n"
+      },
+      "visual": {
+        "x": 52,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R32",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 64,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N7",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u3n"
+      },
+      "visual": {
+        "x": 66,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N8",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "xn"
+      },
+      "visual": {
+        "x": 66,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U1",
+      "type": "opamp",
+      "values": {},
+      "properties": {
+        "model": "LM741"
+      },
+      "visual": {
+        "x": 78,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N9",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "a"
+      },
+      "visual": {
+        "x": 83,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N10",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u1n"
+      },
+      "visual": {
+        "x": 77,
+        "y": 5,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G21",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 75,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V22",
+      "type": "rail",
+      "values": {
+        "dc": 15.0
+      },
+      "properties": {
+        "label": "+15"
+      },
+      "visual": {
+        "x": 78,
+        "y": 3,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V23",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 78,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R11",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 92,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N11",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "y"
+      },
+      "visual": {
+        "x": 94,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N12",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u1n"
+      },
+      "visual": {
+        "x": 94,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R12",
+      "type": "res",
+      "values": {
+        "value": 20000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 106,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N13",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "x"
+      },
+      "visual": {
+        "x": 108,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N14",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u1n"
+      },
+      "visual": {
+        "x": 108,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R13",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 120,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N15",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u1n"
+      },
+      "visual": {
+        "x": 122,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N16",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "a"
+      },
+      "visual": {
+        "x": 122,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U2",
+      "type": "opamp",
+      "values": {},
+      "properties": {
+        "model": "LM741"
+      },
+      "visual": {
+        "x": 134,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N17",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "b"
+      },
+      "visual": {
+        "x": 139,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N18",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u2n"
+      },
+      "visual": {
+        "x": 133,
+        "y": 5,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G36",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 131,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V37",
+      "type": "rail",
+      "values": {
+        "dc": 15.0
+      },
+      "properties": {
+        "label": "+15"
+      },
+      "visual": {
+        "x": 134,
+        "y": 3,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V38",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 134,
+        "y": 9,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R21",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 148,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N19",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "y"
+      },
+      "visual": {
+        "x": 150,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N20",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u2n"
+      },
+      "visual": {
+        "x": 150,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R22",
+      "type": "res",
+      "values": {
+        "value": 20000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 162,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N21",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "xn"
+      },
+      "visual": {
+        "x": 164,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N22",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u2n"
+      },
+      "visual": {
+        "x": 164,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R23",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 176,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N23",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u2n"
+      },
+      "visual": {
+        "x": 178,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N24",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "b"
+      },
+      "visual": {
+        "x": 178,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RA",
+      "type": "res",
+      "values": {
+        "value": 1000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 190,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N25",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "a"
+      },
+      "visual": {
+        "x": 192,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N26",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rp"
+      },
+      "visual": {
+        "x": 192,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RB",
+      "type": "res",
+      "values": {
+        "value": 1000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 204,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N27",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "b"
+      },
+      "visual": {
+        "x": 206,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N28",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rq"
+      },
+      "visual": {
+        "x": 206,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D1",
+      "type": "diode",
+      "values": {},
+      "properties": {
+        "model": "1N4148"
+      },
+      "visual": {
+        "x": 218,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N29",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rp"
+      },
+      "visual": {
+        "x": 220,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N30",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rc"
+      },
+      "visual": {
+        "x": 220,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D2",
+      "type": "diode",
+      "values": {},
+      "properties": {
+        "model": "1N4148"
+      },
+      "visual": {
+        "x": 232,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N31",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rc"
+      },
+      "visual": {
+        "x": 234,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N32",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rq"
+      },
+      "visual": {
+        "x": 234,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D3",
+      "type": "diode",
+      "values": {},
+      "properties": {
+        "model": "1N4148"
+      },
+      "visual": {
+        "x": 246,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N33",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rq"
+      },
+      "visual": {
+        "x": 248,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N34",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rd"
+      },
+      "visual": {
+        "x": 248,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "D4",
+      "type": "diode",
+      "values": {},
+      "properties": {
+        "model": "1N4148"
+      },
+      "visual": {
+        "x": 260,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N35",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rd"
+      },
+      "visual": {
+        "x": 262,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N36",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rp"
+      },
+      "visual": {
+        "x": 262,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RLC",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 274,
+        "y": 6,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N37",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rc"
+      },
+      "visual": {
+        "x": 276,
+        "y": 4,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G68",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 274,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "RLD",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 8,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N38",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rd"
+      },
+      "visual": {
+        "x": 10,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G71",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 8,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U4",
+      "type": "opamp",
+      "values": {},
+      "properties": {
+        "model": "LM741"
+      },
+      "visual": {
+        "x": 22,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N39",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rmout"
+      },
+      "visual": {
+        "x": 27,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N40",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u4n"
+      },
+      "visual": {
+        "x": 21,
+        "y": 19,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N41",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u4p"
+      },
+      "visual": {
+        "x": 21,
+        "y": 21,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V76",
+      "type": "rail",
+      "values": {
+        "dc": 15.0
+      },
+      "properties": {
+        "label": "+15"
+      },
+      "visual": {
+        "x": 22,
+        "y": 17,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "V77",
+      "type": "rail",
+      "values": {
+        "dc": -15.0
+      },
+      "properties": {
+        "label": "-15"
+      },
+      "visual": {
+        "x": 22,
+        "y": 23,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R41",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 36,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N42",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rc"
+      },
+      "visual": {
+        "x": 38,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N43",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u4p"
+      },
+      "visual": {
+        "x": 38,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R42",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 50,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N44",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u4p"
+      },
+      "visual": {
+        "x": 52,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "G83",
+      "type": "gnd",
+      "values": {},
+      "properties": {},
+      "visual": {
+        "x": 50,
+        "y": 24,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R43",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 64,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N45",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rd"
+      },
+      "visual": {
+        "x": 66,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N46",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u4n"
+      },
+      "visual": {
+        "x": 66,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R44",
+      "type": "res",
+      "values": {
+        "value": 10000.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 78,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N47",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "u4n"
+      },
+      "visual": {
+        "x": 80,
+        "y": 18,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N48",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rmout"
+      },
+      "visual": {
+        "x": 80,
+        "y": 22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "OUT1",
+      "type": "out",
+      "values": {
+        "fullScaleVolts": 2.0
+      },
+      "properties": {},
+      "visual": {
+        "x": 92,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "N49",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "rmout"
+      },
+      "visual": {
+        "x": 92,
+        "y": 20,
+        "rotation": 0,
+        "flipped": false
+      }
+    }
+  ],
+  "wires": [],
+  "layout": {
+    "pots": []
+  }
+}

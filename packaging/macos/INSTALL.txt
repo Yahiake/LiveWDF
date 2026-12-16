@@ -1,6 +1,6 @@
 Install the VST3 plug-ins
 
-Use the .pkg, or copy VST3/LiveWDF.vst3 and VST3/LiveWDF Rig.vst3 to:
+Use the .pkg, or copy VST3/LiveWDF.vst3, VST3/LiveWDF Rig.vst3 and VST3/LiveWDF Synth.vst3 to:
 
     ~/Library/Audio/Plug-Ins/VST3/
 
@@ -11,6 +11,6 @@ A zip downloaded in a browser is quarantined, and hosts refuse to load
 quarantined plug-ins. After verifying that you trust the download, clear that
 attribute from the copied plug-ins:
 
-    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/LiveWDF.vst3 "$HOME/Library/Audio/Plug-Ins/VST3/LiveWDF Rig.vst3"
+    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/LiveWDF.vst3 "$HOME/Library/Audio/Plug-Ins/VST3/LiveWDF Rig.vst3" "$HOME/Library/Audio/Plug-Ins/VST3/LiveWDF Synth.vst3"
 
 Then rescan plug-ins in your host.

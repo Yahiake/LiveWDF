@@ -251,8 +251,8 @@ public:
                 if (r0 >= 0 && r1 >= 0 && z00 > 0.0 && std::isfinite(z00)) {
                     block.reducedAntiParallel = true;
                     block.reducedPair = AntiParallelDiodeModel(
-                        comp.diode[static_cast<size_t>(d0.compIndex)].second,
-                        comp.diode[static_cast<size_t>(d1.compIndex)].second);
+                        comp.of<DiodeDevice>()[static_cast<size_t>(d0.compIndex)].model,
+                        comp.of<DiodeDevice>()[static_cast<size_t>(d1.compIndex)].model);
                 }
             }
         } else if (nN == 1 && block.reducedDevices.size() == 1) {
@@ -262,7 +262,7 @@ public:
                 const int r = block.reducedRowOfPort[static_cast<size_t>(p)];
                 if (r >= 0) {
                     const double z = block.reducedZ[static_cast<size_t>(r)];
-                    const auto& m = comp.diode[dev.compIndex].second;
+                    const auto& m = comp.of<DiodeDevice>()[dev.compIndex].model;
                     if (z > 0.0 && std::isfinite(z)) {
                         block.reducedScalarDiode = true;
                         block.reducedScalarPort = p;

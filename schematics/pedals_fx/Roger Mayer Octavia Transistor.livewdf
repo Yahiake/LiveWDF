@@ -100,7 +100,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -156,7 +158,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -247,7 +251,8 @@
     {
       "id": "Q2a",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -267,7 +272,8 @@
     {
       "id": "Q2b",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -385,7 +391,8 @@
     {
       "id": "Q3a",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -405,7 +412,8 @@
     {
       "id": "Q3b",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -466,7 +474,9 @@
     },
     {
       "id": "C8",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -495,7 +505,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -508,7 +519,9 @@
     },
     {
       "id": "C9",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -537,7 +550,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -581,7 +595,8 @@
       "properties": {
         "label": "Volume",
         "taper": "Log",
-        "taperNote": "Mayer redraw per Swell Amps: 1M audio Volume, real A track (taperMid .15), CW = louder, pos remapped to same R"
+        "taperNote": "Mayer redraw per Swell Amps: 1M audio Volume, real A track (taperMid .15), CW = louder, pos remapped to same R",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -641,7 +656,8 @@
     {
       "id": "Q4a",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -661,7 +677,8 @@
     {
       "id": "Q4b",
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -978,6 +995,11 @@
   },
   "name": "Roger Mayer Octavia Transistor",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

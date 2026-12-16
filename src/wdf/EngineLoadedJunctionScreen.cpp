@@ -55,19 +55,22 @@ void EngineStep::screenJunctionDevices(size_t inputSource, std::vector<bool>& li
 bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs) {
     if (inputSource >= dcValues_.size()) {
         const auto candidate = std::find(dcValues_.begin(), dcValues_.end(), 0.0);
-        if (candidate == dcValues_.end()) return false;
+        if (candidate == dcValues_.end()) return decline("no probe source");
         inputSource = static_cast<size_t>(candidate - dcValues_.begin());
     }
-    Engine reference(circuit_, fs_), preview(circuit_, fs_);
-    if (reference.Z_ != Z_ || preview.Z_ != Z_) return false;
+    // The route is timed against the generic Preview solve and checked against Fast: the generic Preview
+    // solve alone sits near −87 dB of Fast on the MT-2.
+    Engine reference(circuit_, fs_), preview(circuit_, fs_), fast(circuit_, fs_);
+    if (reference.Z_ != Z_ || preview.Z_ != Z_ || fast.Z_ != Z_) return decline("screen engines differ in network");
     reference.prepareCircuitPlan();
-    reference.useCircuitPlan(true);
+    reference.useRoutes(route::Mode::preview);
+    fast.prepareCircuitPlan();
+    fast.useRoutes(route::Mode::fast);
     preview.prepareCircuitPlan();
-    preview.useCircuitPlan(true);
     preview.loadedJunction_ = std::move(loadedJunction_);
     preview.loadedJunction_.revision = preview.linearRebuilds();
     preview.loadedJunction_.controlRevision = preview.liveControlRevision();
-    preview.useLoadedJunctionPreview(true);
+    preview.useRoutes(route::Mode::preview);
 
     constexpr int blocks = 24, frames = 32;
     std::array<double, blocks> ratios{};
@@ -75,8 +78,8 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     const auto initial = reference.node_;
     auto source = dcValues_;
     bool valid = true;
-    std::array<std::vector<double>, 2> samples{
-        std::vector<double>(size_t(N_)*frames), std::vector<double>(size_t(N_)*frames)};
+    std::array<std::vector<double>, 3> samples;
+    for (auto& s : samples) s.resize(size_t(N_)*frames);
     for (int b = 0; b < blocks; ++b) {
         std::array<double, frames> input{};
         for (int i = 0; i < frames; ++i) {
@@ -99,6 +102,10 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
             times[mode] = std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
         }
         ratios[b] = times[1] / std::max(1e-12, times[0]);
+        for (int i = 0; i < frames; ++i) {
+            source[inputSource] = dcValues_[inputSource] + input[i];
+            std::copy_n(fast.step(source, kDefaultMaxIterations, kFastLiveTolerance).begin(), N_, samples[2].data()+size_t(i)*N_);
+        }
         if (!crossedCutoffs.empty()) {
             // Reconstruct the reference terminals outside both timed regions.
             const auto voltage = [&](int port, int frame) {
@@ -118,14 +125,15 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
         for (int j = 0; j < N_; ++j)
             for (int i = 0; i < frames; ++i) {
                 const size_t k = size_t(i)*N_+j;
-                const double err = samples[1][k] - samples[0][k];
-                const double ac = samples[0][k] - initial[j];
+                const double err = samples[1][k] - samples[2][k];
+                const double ac = samples[2][k] - initial[j];
                 signal[j] += ac*ac;
                 difference[j] += err*err;
             }
     }
+    // Every node within −90 dB of Fast, or within the Preview stop when it barely moves.
     for (int j = 0; j < N_; ++j)
-        if (!(difference[j] <= std::max(.015*.015*blocks*frames, .1*.1*signal[j])))
+        if (!(difference[j] <= std::max(kPreviewTolerance*kPreviewTolerance*blocks*frames, 1e-9*signal[j])))
             valid = false;
     std::sort(ratios.begin(), ratios.end());
     loadedJunction_ = std::move(preview.loadedJunction_);
@@ -133,8 +141,10 @@ bool EngineStep::screenJunctionBenefit(size_t inputSource, std::span<std::uint8_
     loadedJunction_.cooldown = loadedJunction_.misses = 0;
     loadedJunction_.revision = linearRebuilds();
     loadedJunction_.controlRevision = liveControlRevision();
-    return valid && preview.loadedJunctionHits() > blocks*frames*3/5 &&
-           (fixedPlanScreen ? fixedPlanScreen == 1 : ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0);
+    if (!valid) return decline("screen: replay differs from generic");
+    if (!(preview.loadedJunctionHits() > blocks*frames*3/5)) return decline("screen: route misses too often");
+    if (fixedPlanScreen ? fixedPlanScreen != 1 : !(ratios[blocks/2] < .92 && ratios[blocks*3/4] < 1.0)) return decline("screen: not faster");
+    return true;
 }
 
 } // namespace wdf

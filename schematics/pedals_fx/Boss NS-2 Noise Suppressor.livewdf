@@ -145,7 +145,8 @@
       "id": "Return_Normal",
       "properties": {
         "label": "Return link",
-        "select": "0"
+        "select": "0",
+        "steps": "Normalled|Plugged"
       },
       "type": "switch_res",
       "values": {},
@@ -244,7 +245,8 @@
     {
       "id": "Q4",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -465,7 +467,8 @@
     {
       "id": "Q9",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -561,13 +564,15 @@
     {
       "id": "SW1",
       "properties": {
-        "label": "Noise Reduction",
-        "select": "1"
+        "label": "Mode",
+        "select": "0",
+        "steps": "Reduction|Mute",
+        "toggles": "SW1|SW2"
       },
       "type": "switch_res",
       "values": {},
       "visual": {
-        "flipped": false,
+        "flipped": true,
         "rotation": 0,
         "x": 183,
         "y": 23
@@ -590,8 +595,10 @@
     {
       "id": "SW2",
       "properties": {
-        "label": "Mute",
-        "select": "0"
+        "label": "Mode",
+        "select": "0",
+        "steps": "Reduction|Mute",
+        "toggles": "SW1|SW2"
       },
       "type": "switch_res",
       "values": {},
@@ -633,7 +640,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -769,7 +777,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -987,7 +996,8 @@
       "properties": {
         "label": "Threshold",
         "taper": "RevLog",
-        "taperNote": "Boss NS-2 ET 7510452000: 1MC Threshold rheostat in IC2a gain, real C track (taperMid .15), CW = less gain = higher threshold; pos remapped to same R"
+        "taperNote": "Boss NS-2 ET 7510452000: 1MC Threshold rheostat in IC2a gain, real C track (taperMid .15), CW = less gain = higher threshold; pos remapped to same R",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1146,7 +1156,8 @@
       "id": "D_rect_Pos",
       "properties": {
         "label": "Rect. +",
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1161,7 +1172,8 @@
       "id": "D_rect_Neg",
       "properties": {
         "label": "Rect. -",
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1229,7 +1241,8 @@
     {
       "id": "D_control_Max",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1347,11 +1360,13 @@
       "Decay"
     ],
     "switches": [
-      "Noise Reduction",
-      "Mute"
+      "Mode"
     ]
   },
   "name": "Boss NS-2 Noise Suppressor",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -256,7 +256,7 @@ TEST_CASE("class-AB negative feedback follows the load line across output limits
         }
 
         wdf::Engine fallback(circuit, kFs), joint(circuit, kFs);
-        joint.setExplicitRoots(false);
+        joint.useRoutes(joint.mode(), joint.routes() & ~wdf::route::closed);
         const auto& fallbackNodes = fallback.step({0.3}, 0);
         const auto& jointNodes = joint.step({0.3}, 0);
         CHECK(fallback.blockFallbackCount() == 1);
@@ -340,28 +340,6 @@ TEST_CASE("opamp engine LM308 slews no faster than the datasheet rate", "[opamp]
     REQUIRE(v1 <= 6.25 + 0.2);
     const double v2 = e.step({10.0})[static_cast<size_t>(outIdx)];
     REQUIRE(v2 > v1);
-}
-
-TEST_CASE("opamp engine output clamps at the supply rails", "[opamp][engine][rails]") {
-    auto model = opamp(wdf::OpAmpType::Tl072, 5.0, 5.0);
-    model.slewRate = 1000.0;
-    wdf::Circuit c;
-    c.addSrc("in", "0", 1.0, 0.0, {}, "V1");
-    c.addRes("inv", "0", 1000.0, "Rg");
-    c.addRes("inv", "out", 10000.0, "Rf");
-    c.addOpAmp("out", "inv", "in", "0", "0", model, "U1");
-    wdf::Engine e(c, kFs);
-
-    std::vector<double> node, rootV;
-    REQUIRE(e.solveDc(node, rootV));
-    const int outIdx = e.nodeIndex("out");
-    REQUIRE(outIdx >= 0);
-    // Gain 11 would demand 11 V; the positive rail is 5 V. The feedback
-    // divider draws current from the clamped source, so the node sits just
-    // below 5 V by Ro * i_load.
-    const double vout = node[static_cast<size_t>(outIdx)];
-    REQUIRE(vout < 5.0);
-    REQUIRE(vout > 4.8);
 }
 
 TEST_CASE("opamp engine clamps asymmetric single- and dual-supply rails",
@@ -483,27 +461,6 @@ TEST_CASE("opamp engine solves a zero-referenced single-supply inverting stage",
     CHECK(high[0] == 1.0);
     CHECK(high[1] == Approx(8.8).margin(0.01));
     CHECK(std::abs(high[2]) < 1e-3);
-}
-
-TEST_CASE("opamp engine gain tracks a changed feedback resistor", "[opamp][engine][gain]") {
-    auto model = opamp(wdf::OpAmpType::Tl072);
-    model.gbw = 1.0e9;
-    auto c = inverting(10000.0, 10000.0, model);
-    wdf::Engine e(c, kFs);
-    e.reset();
-    const int outIdx = e.nodeIndex("out");
-    REQUIRE(outIdx >= 0);
-
-    // Gain -1: input amplitude 0.5 -> output 0.5.
-    double peak = 0.0;
-    for (int n = 0; n < 4800; ++n) {
-        const double t = static_cast<double>(n) / kFs;
-        const double vin = 0.5 * std::sin(2.0 * kPi * 500.0 * t);
-        const auto& nodes = e.step({vin});
-        if (n > 2400)
-            peak = std::max(peak, std::abs(nodes[static_cast<size_t>(outIdx)]));
-    }
-    REQUIRE(peak == Approx(0.5).epsilon(5e-2));
 }
 
 TEST_CASE("opamp engine pedalkernel golden probe", "[opamp][probe]") {

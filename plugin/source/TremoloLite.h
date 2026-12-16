@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/UniformTable.h"
 #include "format/Document.h"
 #include "wdf/Engine.h"
 
@@ -48,7 +49,7 @@ private:
     wdf::Pot pot_;
     const std::atomic<float>* potKnob_ = nullptr;
     double outside_ = 0.;
-    std::vector<double> volts_, gains_;
+    wdf::UniformTable<double> gains_;
     // A triple buffer of recorded cycles: the thread writes `back_`, audio reads `front_`, they trade through `middle_`.
     struct Cycle {
         std::vector<float> trace;

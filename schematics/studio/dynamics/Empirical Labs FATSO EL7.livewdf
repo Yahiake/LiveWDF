@@ -975,7 +975,8 @@
       "id": "SW1",
       "properties": {
         "label": "Tranny",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -1078,7 +1079,8 @@
       "id": "SW2",
       "properties": {
         "label": "Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2450,7 +2452,8 @@
       "id": "SW6",
       "properties": {
         "label": "Spank",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "type": "switch_res",
       "values": {},
@@ -2918,6 +2921,9 @@
     ]
   },
   "name": "Empirical Labs FATSO EL7",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

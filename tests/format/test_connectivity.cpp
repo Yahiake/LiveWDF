@@ -14,6 +14,7 @@
 
 #include "format/LiveWDFFile.h"
 #include "wdf/Engine.h"
+#include "support/Part.h"
 
 #include <catch2.hpp>
 
@@ -24,20 +25,6 @@
 using namespace wdf;
 
 namespace {
-
-/// A part, with its pins on the given nets.
-SchematicComponent part(const std::string& id, const std::string& type,
-                         const std::vector<std::pair<std::string, std::string>>& pins,
-                         const std::vector<std::pair<std::string, double>>& values = {}) {
-    SchematicComponent c;
-    c.id = id;
-    c.type = type;
-    for (const auto& [pin, net] : pins)
-        c.pins[pin] = net;
-    for (const auto& [key, value] : values)
-        c.values[key] = value;
-    return c;
-}
 
 /// The RC lowpass: an Input terminal, a resistor, a capacitor and a ground.
 LiveWDFDocument rcLowpass() {
@@ -209,6 +196,20 @@ TEST_CASE("An op-amp on a 9 V single supply clips inside that supply") {
     CHECK(circuit.opamp[0].model.railHigh() == Approx(7.5));
 }
 
+TEST_CASE("An op-amp's saved swing keeps its rails off the supply in either spelling") {
+    for (const auto& values : {std::map<std::string, double>{{"vRailPos", 6.0}, {"vRailNeg", 4.0}},
+                               std::map<std::string, double>{{"vRailMin", -4.0}, {"vRailMax", 6.0}}}) {
+        LiveWDFDocument doc;
+        doc.components.push_back(part("U1", "opamp", {{"out", "out"}, {"neg", "out"}, {"pos", "in"},
+                                                      {"vcc", "v9"}, {"vee", "0"}}, values));
+        doc.components.push_back(part("IN1", "in", {{"sig", "in"}}));
+        doc.components.push_back(part("V9", "rail", {{"pos", "v9"}}, {{"dc", 9.0}}));
+        const auto amp = doc.toCircuit().opamp.at(0).model;
+        CHECK(amp.railLow() == -4.0);
+        CHECK(amp.railHigh() == 6.0);
+    }
+}
+
 TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity][net-label]") {
     LiveWDFDocument wire;
     wire.components.push_back(part("IN1", "in", {}));
@@ -218,6 +219,8 @@ TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity
     wire.components.back().visual = {10, 0};
     wire.components.push_back(part("GND1", "gnd", {}));
     wire.components.back().visual = {10, 4};
+    wire.components.push_back(part("OUT1", "out", {}));
+    wire.components.back().visual = {30, 30};
     wire.wires.push_back({{}, {{0, 2}, {0, -2}, {10, -2}}});
 
     LiveWDFDocument labels = wire;
@@ -239,6 +242,11 @@ TEST_CASE("Two equal net labels join the same circuit as a wire", "[connectivity
     CHECK(named.res[0].b == "feedback");
     CHECK(named.res[0].value == wired.res[0].value);
     CHECK(named.cap[0].value == wired.cap[0].value);
+
+    labels.components[5].properties["name"] = labels.components[6].properties["name"] = "n1";
+    const auto numbered = loaded(labels).toCircuit();
+    CHECK(numbered.res[0].b == "n1");
+    CHECK(numbered.cap[0].a == "n1");
 }
 
 TEST_CASE("A net label used once is a warning", "[connectivity][net-label]") {
@@ -251,6 +259,5 @@ TEST_CASE("A net label used once is a warning", "[connectivity][net-label]") {
     CHECK(warnings[0].first == "NET1");
     CHECK(warnings[0].second.find("only once") != std::string::npos);
     CHECK_FALSE(validNetLabelName("0"));
-    CHECK_FALSE(validNetLabelName("n12"));
     CHECK(validNetLabelName("Feedback"));
 }

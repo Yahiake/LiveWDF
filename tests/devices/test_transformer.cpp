@@ -11,6 +11,7 @@
 #include "spice/SpiceNet.h"
 #include "spice/Circuit.h"
 #include "wdf/Engine.h"
+#include "support/Part.h"
 
 TEST_CASE("CoupledInductorMatrices dynamic implementation matches CoupledInductors<3>", "[transformer]") {
     const std::vector<double> L { 1.0e-3, 4.0e-3, 9.0e-3 };
@@ -229,16 +230,10 @@ TEST_CASE("Center-tapped transformer element compiles to one three-winding devic
 TEST_CASE("A transformer drawing converts to the new coupled matrix model", "[transformer]") {
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent t;
-    t.id = "T7";
-    t.type = "transformer";
-    t.pins = {{"p1", "pri"}, {"p2", "0"}, {"s1", "sec"}, {"s2", "0"}};
-    t.properties = {{"model", "Manual"}};
-    t.values = {{"turnsPrimary", 2.0},
-                {"turnsSecondary", 1.0},
-                {"Lm", 4.0},
-                {"leakage", 1.0e-3}};
-    doc.components.push_back(t);
+    doc.components.push_back(part("T7", "transformer",
+        {{"p1", "pri"}, {"p2", "0"}, {"s1", "sec"}, {"s2", "0"}},
+        {{"turnsPrimary", 2.0}, {"turnsSecondary", 1.0}, {"Lm", 4.0}, {"leakage", 1.0e-3}},
+        {{"model", "Manual"}}));
 
     const auto c = doc.toCircuit();
     REQUIRE(c.ind.size() == 2);
@@ -252,26 +247,15 @@ TEST_CASE("A transformer drawing converts to the new coupled matrix model", "[tr
 TEST_CASE("A centre-tapped transformer drawing converts to the three-winding device", "[transformer]") {
     wdf::LiveWDFDocument doc;
 
-    wdf::SchematicComponent ct;
-    ct.id = "T7";
-    ct.type = "transformer_ct";
-    ct.pins = {{"p1", "pa"}, {"pt", "tap"}, {"p2", "pb"}, {"s1", "sa"}, {"s2", "sb"}};
-    ct.properties = {{"model", "Manual"}};
-    ct.values = {{"turnsPrimary", 2.0},
-                 {"turnsSecondary", 1.0},
-                 {"Lm", 4.0},
-                 {"leakage", 1.0e-3}};
-    doc.components.push_back(ct);
+    doc.components.push_back(part("T7", "transformer_ct",
+        {{"p1", "pa"}, {"pt", "tap"}, {"p2", "pb"}, {"s1", "sa"}, {"s2", "sb"}},
+        {{"turnsPrimary", 2.0}, {"turnsSecondary", 1.0}, {"Lm", 4.0}, {"leakage", 1.0e-3}},
+        {{"model", "Manual"}}));
 
     // The document converter drops islands, so this test needs one ordinary
     // part sharing one of the CT's nets. It is not testing the resistor; it is
     // keeping the transformer in the circuit so its three windings are compiled.
-    wdf::SchematicComponent anchor;
-    anchor.id = "R_anchor";
-    anchor.type = "res";
-    anchor.pins = {{"a", "sa"}, {"b", "0"}};
-    anchor.values = {{"value", 1000.0}};
-    doc.components.push_back(anchor);
+    doc.components.push_back(part("R_anchor", "res", {{"a", "sa"}, {"b", "0"}}, {{"value", 1000.0}}));
 
     const auto c = doc.toCircuit();
     REQUIRE(c.ind.size() == 3);

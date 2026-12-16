@@ -3,6 +3,7 @@
 <Parameters artist="Queens of the Stone Age (Josh Homme, Ampeg VT-40)" amp_file="amps/Ampeg VT-40.livewdf" cabinet_ir_factory="air-princeton-p10r-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="7.1"/>
   <PARAM id="cab_enabled" value="1"/>
   <KNOB slot="amp" name="Bass" value="6"/>
   <KNOB slot="amp" name="Treble" value="7"/>

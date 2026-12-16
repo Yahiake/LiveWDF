@@ -27,7 +27,9 @@
     },
     {
       "id": "C101",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -214,7 +216,9 @@
     },
     {
       "id": "C116",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -256,7 +260,9 @@
     },
     {
       "id": "C117",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -357,7 +363,9 @@
     },
     {
       "id": "C106",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -543,7 +551,9 @@
     },
     {
       "id": "C110",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -626,7 +636,8 @@
     {
       "id": "D103A",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -640,7 +651,8 @@
     {
       "id": "D103B",
       "properties": {
-        "model": "1N914"
+        "model": "1N914",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -949,7 +961,9 @@
     },
     {
       "id": "C115",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -982,7 +996,9 @@
     },
     {
       "id": "C104",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -1251,6 +1267,11 @@
   },
   "name": "Aphex Aural Exciter Type B",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

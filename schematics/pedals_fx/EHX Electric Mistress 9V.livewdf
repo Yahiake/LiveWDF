@@ -43,7 +43,9 @@
     },
     {
       "id": "C001",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -69,7 +71,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -178,7 +182,9 @@
     },
     {
       "id": "C003",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -503,7 +509,7 @@
         "outputOhms": 1000,
         "periodMicrosecondsPerVolt": 4.4,
         "stages": 512,
-        "transferLoss": 9.3e-4,
+        "transferLoss": 0.00093,
         "kneeWidth": 0.17,
         "evenOrder": 0.017,
         "slowClockLossDb": 0
@@ -965,7 +971,8 @@
       "properties": {
         "label": "Rate",
         "taper": "RevLog",
-        "taperNote": "Tonepad Rev2 2005: 1M-C rheostat (lug 1 + wiper), real C track (taperMid .15, d8b2060); 0.045/0.08/0.30/1.6/11.7 Hz at 0/.25/.5/.75/1, CW = faster"
+        "taperNote": "Tonepad Rev2 2005: 1M-C rheostat (lug 1 + wiper), real C track (taperMid .15, d8b2060); 0.045/0.08/0.30/1.6/11.7 Hz at 0/.25/.5/.75/1, CW = faster",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1026,7 +1033,8 @@
     {
       "id": "LFO_CPAIR",
       "properties": {
-        "label": "33\u00b5 + 33\u00b5"
+        "label": "33µ + 33µ",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1096,7 +1104,9 @@
     },
     {
       "id": "C016",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1124,7 +1134,9 @@
       "id": "SW1A",
       "properties": {
         "label": "Filter Matrix",
-        "select": "0"
+        "select": "0",
+        "steps": "Flanger|Matrix",
+        "display": "Mode"
       },
       "type": "switch_res",
       "values": {},
@@ -1139,7 +1151,9 @@
       "id": "SW1B",
       "properties": {
         "label": "Filter Matrix",
-        "select": "0"
+        "select": "0",
+        "steps": "Flanger|Matrix",
+        "display": "Mode"
       },
       "type": "switch_res",
       "values": {},
@@ -1240,7 +1254,9 @@
     },
     {
       "id": "C017",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1282,6 +1298,11 @@
     ]
   },
   "name": "EHX Electric Mistress 9V",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

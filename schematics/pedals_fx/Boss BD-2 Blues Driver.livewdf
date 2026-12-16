@@ -97,7 +97,9 @@
     },
     {
       "id": "C15",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -355,7 +357,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -384,7 +388,8 @@
     {
       "id": "Q6",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -411,7 +416,9 @@
     },
     {
       "id": "C12",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -538,7 +545,8 @@
     {
       "id": "D7",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -552,7 +560,8 @@
     {
       "id": "D8",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -566,7 +575,8 @@
     {
       "id": "D9",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -580,7 +590,8 @@
     {
       "id": "D10",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -761,7 +772,9 @@
     },
     {
       "id": "C24",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -978,7 +991,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -992,7 +1006,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "1SS133"
+        "model": "1SS133",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1062,7 +1077,8 @@
     {
       "id": "Q7",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1117,7 +1133,9 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1173,7 +1191,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1202,7 +1222,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1229,7 +1250,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1564,6 +1587,12 @@
   },
   "name": "Boss BD-2 Blues Driver",
   "outputNode": "out",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3",
+    "varres": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

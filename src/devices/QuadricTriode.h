@@ -36,8 +36,9 @@ inline constexpr QuadricTriodeParams kQuadric12AX7{};
 //
 // `12AX7` is the exception: it uses the paper's Table 3 fit (`kQuadric12AX7`,
 // {5.498e-8, 1.076e-5, 1.014e-5}) so that the default tube in a document
-// agrees with the closed-form law and the DAFx-23 reference. The other 13
-// entries keep Cathodyne's fits.
+// agrees with the closed-form law and the DAFx-23 reference. The other 8
+// entries keep Cathodyne's fits; `12AT7` carries Cathodyne's ECC81 fit, the
+// closer of its two fits to the GE 12AT7 plate curves.
 //
 // `ParallelTriodeElement` uses the second table. The 12AX7 pair is exactly 2x
 // the single-triode law; the other entries are Cathodyne's own parallel fits,
@@ -51,48 +52,38 @@ struct QuadricTriodeEntry {
     QuadricTriodeParams p;
 };
 
-/// The 14 single-triode types, in Cathodyne's order so that a menu index maps
+/// The 9 single-triode types, in Cathodyne's order so that a menu index maps
 /// straight onto the table. The 12AX7 entry is the DAFx-23 fit (see above).
 inline constexpr QuadricTriodeEntry kQuadricTriodeTable[] = {
     {"12AX7", kQuadric12AX7},
-    {"12AX7A", {4.612e-08, 9.320e-06, 6.141e-06}},
-    {"12AX7ASYL", {4.450e-08, 8.532e-06, 5.539e-06}},
-    {"12AT7", {2.562e-07, 2.838e-05, 4.263e-05}},
+    {"12AT7", {1.429e-07, 1.685e-05, 3.728e-05}},
     {"12AU7", {3.438e-07, 1.268e-05, 5.916e-05}},
     {"12AY7", {7.972e-08, 6.880e-06, 1.930e-05}},
     {"12AZ7", {2.465e-07, 2.743e-05, 3.979e-05}},
     {"12BH7A", {6.533e-07, 2.519e-05, 1.056e-04}},
     {"6AN8T", {3.436e-07, 1.267e-05, 5.914e-05}},
     {"6DJ8", {8.853e-07, 4.898e-05, 1.541e-04}},
-    {"7025", {3.925e-08, 7.918e-06, 6.130e-06}},
     {"SV6N1P", {3.823e-07, 2.625e-05, 4.243e-05}},
-    {"ECC83", {4.254e-08, 8.191e-06, 5.943e-06}},
-    {"ECC81", {1.429e-07, 1.685e-05, 3.728e-05}},
 };
 
-/// The same 14 types wired as a matched parallel pair. 12AX7 is 2x the
+/// The same 9 types wired as a matched parallel pair. 12AX7 is 2x the
 /// single-triode fit; the rest are Cathodyne's separately fitted pairs.
 inline constexpr QuadricTriodeEntry kQuadricParallelTriodeTable[] = {
     {"12AX7", {2.0 * kQuadric12AX7.kP2, 2.0 * kQuadric12AX7.kPg, 2.0 * kQuadric12AX7.kP}},
-    {"12AX7A", {9.304e-08, 1.874e-05, 1.211e-05}},
-    {"12AX7ASYL", {8.826e-08, 1.687e-05, 1.120e-05}},
-    {"12AT7", {5.127e-07, 5.676e-05, 8.513e-05}},
+    {"12AT7", {2.838e-07, 3.354e-05, 7.485e-05}},
     {"12AU7", {6.858e-07, 2.531e-05, 1.186e-04}},
     {"12AY7", {1.596e-07, 1.377e-05, 3.857e-05}},
     {"12AZ7", {4.921e-07, 5.477e-05, 7.962e-05}},
     {"12BH7A", {1.304e-06, 5.032e-05, 2.118e-04}},
     {"6AN8T", {6.856e-07, 2.530e-05, 1.186e-04}},
     {"6DJ8", {1.772e-06, 9.801e-05, 3.080e-04}},
-    {"7025", {7.872e-08, 1.586e-05, 1.221e-05}},
     {"SV6N1P", {7.634e-07, 5.245e-05, 8.514e-05}},
-    {"ECC83", {8.522e-08, 1.640e-05, 1.186e-05}},
-    {"ECC81", {2.838e-07, 3.354e-05, 7.485e-05}},
 };
 
-/// Entry counts (both tables are the same 14 names, in the same order).
-inline constexpr int kNumQuadricTriodes = 14;
+/// Entry counts (both tables are the same 9 names, in the same order).
+inline constexpr int kNumQuadricTriodes = 9;
 
-/// Finds a tube by name ("12AX7", "ECC81", ...), case-sensitive. Returns
+/// Finds a tube by name ("12AX7", "12AT7", ...), case-sensitive. Returns
 /// nullptr when the name is not in the table, so a caller can report a bad
 /// selection instead of silently falling back to a default tube.
 inline const QuadricTriodeParams* quadricTriodeByName(const char* name,

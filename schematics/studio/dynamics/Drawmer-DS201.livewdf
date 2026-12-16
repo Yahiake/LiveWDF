@@ -331,16 +331,10 @@
       "id": "Q1",
       "type": "bjt",
       "properties": {
-        "model": "2N3906",
+        "model": "BC212A",
         "label": "BC212"
       },
-      "values": {
-        "is": 7e-15,
-        "bf": 220,
-        "br": 4.0,
-        "nf": 1.0,
-        "nr": 1.0
-      },
+      "values": {},
       "visual": {
         "x": 90,
         "y": 30,
@@ -352,16 +346,10 @@
       "id": "Q2",
       "type": "bjt",
       "properties": {
-        "model": "2N3906",
+        "model": "BC212A",
         "label": "BC212"
       },
-      "values": {
-        "is": 7e-15,
-        "bf": 220,
-        "br": 4.0,
-        "nf": 1.0,
-        "nr": 1.0
-      },
+      "values": {},
       "visual": {
         "x": 105,
         "y": 30,
@@ -550,7 +538,8 @@
       "id": "DGATE",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -682,16 +671,11 @@
       "id": "Q4",
       "type": "bjt",
       "properties": {
-        "model": "2N3904",
-        "label": "BC182"
+        "model": "BC182B",
+        "label": "BC182",
+        "tol": "-50%/+50% gauss3"
       },
-      "values": {
-        "is": 8e-15,
-        "bf": 110,
-        "br": 4.0,
-        "nf": 1.0,
-        "nr": 1.0
-      },
+      "values": {},
       "visual": {
         "x": 172,
         "y": 59,
@@ -762,7 +746,8 @@
       "id": "ZD56",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -796,7 +781,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Bypass",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -811,7 +797,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Key Listen",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -938,7 +925,8 @@
       "type": "switch_res",
       "properties": {
         "label": "External Key",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -1306,7 +1294,8 @@
       "id": "D1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1320,7 +1309,8 @@
       "id": "D2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1516,7 +1506,8 @@
       "id": "DH1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1563,7 +1554,8 @@
       "id": "DH2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1747,7 +1739,8 @@
       "id": "DDECAY",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1794,7 +1787,8 @@
       "id": "DATTACK",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1954,7 +1948,8 @@
       "type": "switch_res",
       "properties": {
         "label": "Duck",
-        "select": "0"
+        "select": "0",
+        "steps": "Off|On"
       },
       "values": {},
       "visual": {
@@ -2417,6 +2412,10 @@
       }
     }
   ],
+  "tolerances": {
+    "pot": "20% unif",
+    "varres": "20% unif"
+  },
   "wires": [
     {
       "points": [

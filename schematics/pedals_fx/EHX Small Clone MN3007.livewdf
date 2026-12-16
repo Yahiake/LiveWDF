@@ -148,7 +148,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -507,7 +508,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -708,7 +710,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1098,7 +1101,8 @@
       "properties": {
         "label": "Rate",
         "taper": "RevLog",
-        "taperNote": "EH-460D factory sheet: 1M ccw LOG (C) rheostat with 47k into 2.2u integrator; added taperMid .15 (no maker), pos remapped to same R; 0.43/0.74/2.3/6.2/9.5 Hz at 0/.25/.5/.75/1, CW = faster"
+        "taperNote": "EH-460D factory sheet: 1M ccw LOG (C) rheostat with 47k into 2.2u integrator; added taperMid .15 (no maker), pos remapped to same R; 0.43/0.74/2.3/6.2/9.5 Hz at 0/.25/.5/.75/1, CW = faster",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1305,6 +1309,9 @@
   },
   "name": "EHX Small Clone MN3007",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

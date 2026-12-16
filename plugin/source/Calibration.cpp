@@ -224,7 +224,7 @@ void Calibration::start(bool again) {
 void Calibration::measure() {
     wdf::LiveWDFDocument full, preamp;
     std::string error;
-    const auto file = FactorySchematics::folder().getChildFile("amps").getChildFile("Marshall JCM800 2203 - High Input.livewdf");
+    const auto file = FactorySchematics::folder().getChildFile("amps").getChildFile("Marshall JCM800 2203.livewdf");
     if (!FactorySchematics::ensureInstalled().wasOk() || !full.loadFromFile(file.getFullPathName().toStdString(), error)
         || !full.makePreampDocument(preamp, error))
         return;

@@ -6,20 +6,22 @@
 #define LEAN_LINK_H
 
 #define LEAN_LOOP_BYTES 882048u          /* stock's loop region 0x29000000..0x290d757f */
+#define LEAN_NO_TOKEN 0xFFu              /* a wire token only pairs a slot with its upload */
 
 enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP,
        LEAN_ID_TEST,                     /* 1: the test signal (test_input) instead of the guitar, from its start */
        LEAN_ID_LEVEL,                    /* the patch's output level, 128 = unity */
        LEAN_ID_PEDAL,                    /* the EXP treadle into the Wah slot's place, 0..255*255, 0: off the signal */
        LEAN_ID_INPUT,                    /* gain on the guitar before the rig, a float's bits */
-       LEAN_ID_VOLUME };                 /* the master volume at the very end, a float's bits */
+       LEAN_ID_VOLUME,                   /* the master volume at the very end, a float's bits */
+       LEAN_ID_METRO };                  /* the metronome: on | beats << 1 | level << 8 (audio/lean_metronome.c) */
 
 /* frames: [cmd u16][len u16] then the fields */
 enum {
-    LEAN_CMD_BLOB_BEGIN = 0x7F20,        /* slot u8, engine u8, model u8, 0, bytes u32: the slot stops playing */
+    LEAN_CMD_BLOB_BEGIN = 0x7F20,        /* slot u8, engine u8, token u8, 0, bytes u32: the slot stops playing */
     LEAN_CMD_BLOB_DATA,                  /* slot u8, 0, 0, 0, offset u32, data */
     LEAN_CMD_BLOB_END,                   /* slot u8: the data is checked and the slot plays again */
-    LEAN_CMD_SLOT,                       /* slot, model, on, engine, knob[LEAN_KNOBS] */
+    LEAN_CMD_SLOT,                       /* slot, token, on, engine, knob[LEAN_KNOBS] */
     LEAN_CMD_HOLD,                       /* 1: fade the output out until 0 */
     LEAN_CMD_STATUS,                     /* [1: start the worst counts again] -> LEAN_STATUS_WORDS u32 */
     LEAN_CMD_KNOB,                       /* slot, knob (LEAN_KNOB_ON: the slot on / off), value */
@@ -31,8 +33,8 @@ enum {
 /* Audio link words (dsp/firmware.h, nds32/lean_firmware.c). The slots on the control CPU are one run in signal order:
  * the DSP plays what is before it, sends the block with a tag and plays the rest on the answer, which comes back first
  * in the next exchange (LEAN_OVF_LAG blocks later).
- * DSP -> control: wet sequence, post-cab block, run tag, run input. Control -> DSP: run output, its tag, the wet as
- * 16-bit left / right pairs (LEAN_WET_Q), the wet sequence last. */
+ * DSP -> control: wet sequence, the delay and hall's feed, run tag, run input. Control -> DSP: run output, its tag, the
+ * wet as 16-bit left / right pairs (LEAN_WET_Q), the wet sequence last. */
 #define LEAN_OVF_LAG 1u
 #define LEAN_OVF_OUT (GP5_BLOCK + 1u)
 #define LEAN_OVF_TAG(n) (0x0F700000u | ((n) & 0xFFFFFu))
@@ -58,6 +60,11 @@ enum { LEAN_ST_LOOP, LEAN_ST_POS, LEAN_ST_LEN, LEAN_ST_REC, LEAN_ST_CAP, LEAN_ST
 
 /* the cab's model data after its 16-byte header {magic, version, sections, bytes}: direct gain, then per section the
  * trapezoidal SVF's g1 g2 g3 and its band-pass and low-pass weights (Bank 2008's fixed-pole parallel filter) */
+/* ADC full scale at the jack over the plugin's Instrument full scale (-18 dBFS sine = 77.5 mV rms, 0.8706 V peak), so the
+ * models hear a guitar as the plugin does. ES7243 AVDD/3.3 = 1 Vrms at 3.3 V with stock's PGA (0x08 = 0x11) gives 1.26 V
+ * peak, but the owner's playing reads 24 dB lower at the ADC than in his desktop takes (12-09): the front end attenuates. */
+#define RIG_VOLTS (15.848932f * 1.26f / 0.8706f)
+
 #define LEAN_BLOB_HEADER 16u
 #define LEAN_CAB_MAGIC 0x4243574Cu       /* "LWCB" */
 #define LEAN_CAB_SECTIONS 8u        /* the pack's fit (pack_models.py CAB_SECTIONS) */

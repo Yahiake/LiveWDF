@@ -302,7 +302,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -715,7 +716,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1128,7 +1130,8 @@
     {
       "id": "Q4",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1698,7 +1701,9 @@
       "id": "SW1",
       "properties": {
         "label": "Thru Connected",
-        "select": "0"
+        "select": "0",
+        "steps": "Mix|Wet only",
+        "display": "Output"
       },
       "type": "switch_res",
       "values": {},
@@ -2147,7 +2152,8 @@
     {
       "id": "Q5",
       "properties": {
-        "model": "2N5088"
+        "model": "2N5088",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -2244,6 +2250,9 @@
     ]
   },
   "name": "MXR M234 Analog Chorus",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

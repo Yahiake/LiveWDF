@@ -15,6 +15,7 @@ TREE = HERE.parents[1]
 ARM = ['-mcpu=cortex-m4', '-mthumb', '-mfpu=fpv4-sp-d16', '-mfloat-abi=hard']
 PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-sections', '-fdata-sections', '-fno-math-errno',
           f'-I{TREE}/plugin/source']
+LOAD_TIME = ('.text.lite_player_size', '.text.lite_player_load', '.text.lite_player_reset')   # stay in flash: code RAM is full
 
 
 def run(*cmd, **kw):
@@ -29,7 +30,7 @@ def player_object(work, opengp5):
     tanf and expf: 1.5x the block from flash on the pedal), all of it GP5_CODE_RAM (the bench's image B)"""
     work.mkdir(parents=True, exist_ok=True)
     lib = Path(run('arm-none-eabi-gcc', *ARM, '-print-file-name=libc.a').strip())
-    run('arm-none-eabi-g++', *ARM, *PLAYER, '-c', TREE / 'embedded/lite_player.cpp', '-o', work / 'lp.o')
+    run('arm-none-eabi-g++', *ARM, *PLAYER, '-c', HERE / 'embedded/lite_player.cpp', '-o', work / 'lp.o')
     cflags = [f for f in __import__('runpy').run_path(str(opengp5 / 'platform/dsp/build.py'), run_name='lib')['CFLAGS']]
     run('arm-none-eabi-gcc', *cflags, '-c', opengp5 / 'platform/dsp/gp5_math.c', '-o', work / 'gm.o')
     run('arm-none-eabi-ar', 'x', lib, 'libc_a-memcpy.o', cwd=work)
@@ -38,7 +39,7 @@ def player_object(work, opengp5):
         run('arm-none-eabi-objcopy', *[f'--redefine-sym={n}=lite_{n}' for n in names], work / o)
     run('arm-none-eabi-ld', '-r', '-o', work / 'lite_all.o', work / 'lp.o', work / 'libc_a-memcpy.o', work / 'gm.o')
     sections = re.findall(r'^\s*\d+\s+(\S+)', run('arm-none-eabi-objdump', '-h', work / 'lite_all.o'), re.M)
-    hot = [s for s in sections if s.startswith(('.text', '.rodata'))]
+    hot = [s for s in sections if s.startswith(('.text', '.rodata')) and s not in LOAD_TIME]
     run('arm-none-eabi-objcopy', *[f'--rename-section={s}=.code_ram{s}' for s in hot], work / 'lite_all.o', work / 'lite_hot.o')
     return work / 'lite_hot.o'
 
@@ -52,7 +53,7 @@ def main():
     ap.add_argument('out', type=Path)
     ap.add_argument('--costs', type=Path)
     ap.add_argument('--keep-elf', type=Path)
-    ap.add_argument('--lites', type=Path, help='the pedal Lite collection (pack_models.py --lites)')
+    ap.add_argument('--lites', type=Path, action='append', help='the pedal Lite collections (pack_models.py --lites)')
     ap.add_argument('--all', action='store_true', help='every model of the collection (pack_models.py --all)')
     ap.add_argument('--block', type=int, choices=(16, 24, 32, 64), help='samples per DSP block and link exchange (default '
                     'firmware.json\'s; the packer needs costs measured at it: test/rig_emu.py --block)')
@@ -67,14 +68,14 @@ def main():
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
-        pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack'] + (['--costs', a.costs] if a.costs else []) \
-            + (['--lites', a.lites] if a.lites else []) + (['--all'] if a.all else []) \
+        pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack', '--opengp5', a.opengp5] + (['--costs', a.costs] if a.costs else []) \
+            + [v for d in a.lites or [] for v in ('--lites', d)] + (['--all'] if a.all else []) \
             + (['--block', str(a.block)] if a.block else []) + [v for d in a.mods or [] for v in ('--mods', d)]
         print(run(*pack), end='')
         hot = player_object(work, a.opengp5)
         sim = HERE / 'opengp5/build'
         sim.mkdir(exist_ok=True)
-        run('c++', *PLAYER, '-fPIC', '-O2', '-c', TREE / 'embedded/lite_player.cpp', '-o', sim / 'lite_player_host.o')
+        run('c++', *PLAYER, '-fPIC', '-O2', '-c', HERE / 'embedded/lite_player.cpp', '-o', sim / 'lite_player_host.o')
         env = dict(os.environ, GP5_DSP_OBJECTS=str(hot), GP50_USB_AUDIO='1',
                    SOURCE_DATE_EPOCH=os.environ.get('SOURCE_DATE_EPOCH', '1796770000'))
         if a.keep_elf:

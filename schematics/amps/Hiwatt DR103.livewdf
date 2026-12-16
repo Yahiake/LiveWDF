@@ -1,6 +1,6 @@
 {
   "author": "LiveWDF",
-  "category": "Amps",
+  "category": "Amps / Crunch",
   "powerAmpProfile": "hiwatt-dr103.json",
   "profileSections": [
     {
@@ -96,7 +96,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "ECC83"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -202,7 +203,8 @@
     {
       "id": "V2A",
       "properties": {
-        "model": "ECC83"
+        "model": "12AX7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -449,8 +451,9 @@
     {
       "id": "V3A",
       "properties": {
-        "model": "ECC83",
-        "powerAmp": "1"
+        "model": "12AX7",
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -807,7 +810,8 @@
       "id": "PA V3B Reference",
       "properties": {
         "model": "12AX7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1593,8 +1597,9 @@
     {
       "id": "Brilliant V",
       "properties": {
-        "model": "ECC83",
-        "label": "V1B"
+        "model": "12AX7",
+        "label": "V1B",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1751,6 +1756,11 @@
     ]
   },
   "name": "Hiwatt DR103",
+  "tolerances": {
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
+  },
   "version": 3,
   "wires": [
     {

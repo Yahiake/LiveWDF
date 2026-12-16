@@ -17,20 +17,6 @@ namespace livewdf::compiler {
 
 namespace {
 
-std::string_view typeName(RootKind kind) noexcept {
-    switch (kind) {
-    case RootKind::Triode: return "triode";
-    case RootKind::Diode: return "diode";
-    case RootKind::ControlledRes: return "ctrlres";
-    case RootKind::Pentode: return "pentode";
-    case RootKind::Jfet: return "jfet";
-    case RootKind::Mosfet: return "mosfet";
-    case RootKind::Bjt: return "bjt";
-    case RootKind::OpAmp: return "opamp";
-    }
-    return "unknown";
-}
-
 bool positiveFinite(double v) noexcept {
     return std::isfinite(v) && v > 0.0;
 }
@@ -127,7 +113,7 @@ std::string fingerprint(const wdf::Circuit& c) {
         mixDouble(hash, e.position);
     }
     for (const auto& e : c.ctrlRes) {
-        mixElement(hash, e.a, e.b, e.initialOhms, e.name);
+        mixDouble(hash, e.initialOhms);
         if (e.photo) {
             mixString(hash, e.photo->sensePos);
             mixString(hash, e.photo->senseNeg);
@@ -158,7 +144,6 @@ std::string fingerprint(const wdf::Circuit& c) {
         mixBytes(hash, &pair.pnp, sizeof(pair.pnp));
         mixBytes(hash, &pair.npn, sizeof(pair.npn));
     }
-    for (const auto& e : c.diode) mixElement(hash, e.a, e.b, 0.0, e.name);
     for (const auto& e : c.bucketBrigades) {
         mixString(hash, e.input);
         mixString(hash, e.control);
@@ -191,49 +176,14 @@ std::string fingerprint(const wdf::Circuit& c) {
         mixDouble(hash, e.model.outputOhms);
         mixBytes(hash, &e.outputCurrentIndex, sizeof(e.outputCurrentIndex));
     }
-    for (const auto& e : c.tri) {
-        mixString(hash, e.g);
-        mixString(hash, e.p);
-        mixString(hash, e.k);
-        mixString(hash, e.gi);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.pent) {
-        mixString(hash, e.p);
-        mixString(hash, e.s);
-        mixString(hash, e.g);
-        mixString(hash, e.k);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.jfet) {
-        mixString(hash, e.d);
-        mixString(hash, e.g);
-        mixString(hash, e.s);
-        mixString(hash, e.dExt);
-        mixString(hash, e.gExt);
-        mixString(hash, e.sExt);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.mosfet) {
-        mixString(hash, e.d);
-        mixString(hash, e.g);
-        mixString(hash, e.s);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.bjt) {
-        mixString(hash, e.c);
-        mixString(hash, e.b);
-        mixString(hash, e.e);
-        mixString(hash, e.name);
-    }
-    for (const auto& e : c.opamp) {
-        mixString(hash, e.out);
-        mixString(hash, e.neg);
-        mixString(hash, e.pos);
-        mixString(hash, e.vcc);
-        mixString(hash, e.vee);
-        mixString(hash, e.name);
-    }
+    wdf::RootDevices::forEach([&]<class D>(D) {
+        for (const auto& e : c.of<D>()) {
+            mixString(hash, D::type);
+            for (const auto n : D::nodes(e))
+                mixString(hash, n);
+            mixString(hash, e.name);
+        }
+    });
     for (const auto& e : c.vcvs) {
         mixString(hash, e.outA);
         mixString(hash, e.outB);
@@ -370,22 +320,14 @@ std::vector<DeviceInstance> buildDevices(const wdf::Circuit& c,
     devices.reserve(layout.devices.size());
     for (const auto& device : layout.devices) {
         DeviceInstance instance;
-        instance.type = std::string(typeName(device.kind));
         instance.kind = device.kind;
         instance.componentIndex = device.compIndex;
         instance.rootPortBase = device.portBase;
         instance.rootPortCount = device.numPorts;
-        const auto ci = static_cast<std::size_t>(device.compIndex);
-        switch (device.kind) {
-        case RootKind::Triode: instance.name = c.tri[ci].name; break;
-        case RootKind::Diode: instance.name = c.diode[ci].name; break;
-        case RootKind::ControlledRes: instance.name = c.ctrlRes[ci].name; break;
-        case RootKind::Pentode: instance.name = c.pent[ci].name; break;
-        case RootKind::Jfet: instance.name = c.jfet[ci].name; break;
-        case RootKind::Mosfet: instance.name = c.mosfet[ci].name; break;
-        case RootKind::Bjt: instance.name = c.bjt[ci].name; break;
-        case RootKind::OpAmp: instance.name = c.opamp[ci].name; break;
-        }
+        wdf::RootDevices::visit(static_cast<int>(device.kind), [&]<class D>(D) {
+            instance.type = std::string(D::type);
+            instance.name = c.of<D>()[static_cast<std::size_t>(device.compIndex)].name;
+        });
         devices.push_back(std::move(instance));
     }
     return devices;

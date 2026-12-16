@@ -7,14 +7,12 @@
 #include <cstdlib>
 #include <limits>
 #include <numeric>
-#include <string_view>
 #include <tuple>
 
 namespace wdf {
 
 bool Engine::captureLiveTransferSetup(LiveTransferSetup& setup, bool planOnly) const noexcept {
-    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !explicitRootsAllowed_ || runtimeBlockEnabled_ ||
-        fineBlockSolver_ || powerSagEnabled_ ||
+    if (setup.prepared_ || hasAdjustedLiveTransfer() == planOnly || !plays(route::closed) || powerSagEnabled_ ||
         setup.circuit_.res.size() != circuit_.res.size() ||
         setup.circuit_.pots.size() != circuit_.pots.size() ||
         setup.circuit_.varRes.size() != circuit_.varRes.size())
@@ -52,13 +50,14 @@ Engine::LiveTransferSetup Engine::LiveTransferSetup::makePeer() {
     return peer;
 }
 
-void Engine::LiveTransferSetup::build(size_t inputSource, bool prepareAffine, bool prepareLag) {
+void Engine::LiveTransferSetup::build(size_t inputSource, unsigned routes) {
     prepared_ = std::make_unique<Engine>(circuit_, rate_, gridCurrent_);
     if (!planOnly_)
         prepared_->prepareLiveControls();
+    const bool prepareAffine = routes & route::mixed && !planOnly_;
     if (planOnly_ || prepareAffine)
         prepared_->prepareCircuitPlan();
-    if (prepareLag)
+    if (routes & route::lag)
         prepared_->prepareSlowLag();
     if (prepareAffine)
         prepared_->prepareMixedAffineReduction(inputSource);
@@ -66,28 +65,29 @@ void Engine::LiveTransferSetup::build(size_t inputSource, bool prepareAffine, bo
         prepared_->compileMixedAffinePlans(std::span(affineMasks_).first(maskCount_));
 }
 
-void Engine::LiveTransferSetup::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                                       double requestedPeak, bool allowPad,
-                                                       const Engine* lampSource, const Engine* junctionSource) {
+void Engine::LiveTransferSetup::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
+                                              double requestedPeak, bool allowPad, const Engine* lampSource,
+                                              const Engine* junctionSource) {
     if (!prepared_)
         return;
-    compiledPreview_ = true;
+    routes_ = routes;
     // Performance screening may leave the worker at the end of its test signal.
     // Compile each channel at its physical DC point. Live histories stay on the recipient.
     prepared_->reset();
-    if (!lampSource && refreshLamp_) {
+    if (routes & route::lamp && !lampSource && refreshLamp_) {
         prepared_->capState_ = capState_;
         prepared_->indState_ = indState_;
     }
-    prepared_->prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
-                                      refreshLamp_, lampSource, junctionSource);
+    prepared_->prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, refreshLamp_,
+                             lampSource, junctionSource);
 }
 
 bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource,
                                                            int outputNode, bool allowOutputOnly,
                                                            double requestedPeak, bool allowPad) {
-    const bool fresh = !compiledPreview_ && !peer.compiledPreview_;
-    prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad);
+    const bool fresh = !routes_ && !peer.routes_;
+    const unsigned routes = route::forMode(route::Mode::previewLive);
+    prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad);
     const auto sameValues = [](const auto& a, const auto& b, auto field) {
         return std::ranges::equal(a, b, {}, field, field);
     };
@@ -102,106 +102,72 @@ bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& pe
         sameValues(circuit_.varRes, peer.circuit_.varRes, &VarRes::position);
     const Engine* junction = sameSnapshot && !prepared_->loadedJunction_.laws.empty() ? prepared_.get() : nullptr;
     if (sameSnapshot && prepared_->lamp_.period) {
-        peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad,
-                                    prepared_.get(), junction);
+        peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, prepared_.get(),
+                           junction);
         return false;
     }
     if (sameSnapshot && prepared_->bipolarPreview_) {
         peer.prepared_->reset();
         peer.prepared_->copyBipolarPreviewFrom(*prepared_);
-        peer.prepared_->preparePackedDrive();
-        peer.compiledPreview_ = true;
+        if (routes & route::packed)
+            peer.prepared_->preparePackedDrive();
+        peer.routes_ = routes;
         return true;
     }
-    peer.prepareCompiledPreview(inputSource, outputNode, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
+    peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
     return false;
 }
 
-void Engine::LiveTransferSetup::prepareExactRoutes(size_t inputSource, int outputNode, unsigned routes) {
-    if (!prepared_ || compiledPreview_)
-        return;
-    exactRoutes_ = true;
-    prepared_->exactRoutes_ = routes;
-    // The plan screen may leave the worker at the end of its test signal; the lamp records from the DC point.
-    if (prepared_->exactRoute(exact::lamp))
-        prepared_->reset();
-    prepared_->prepareExactRoutes(inputSource, outputNode);
+unsigned route::forMode(Mode mode) {
+    static const unsigned kept = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r ? unsigned(std::strtoul(r, nullptr, 0)) : ~0u; }();
+    constexpr unsigned every = closed | packed | optical | plan;
+    constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar;
+    constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
+                                  preview | triode | zerorows};
+    return table[static_cast<int>(mode)] & kept;
 }
 
-void Engine::prepareExactRoutes(size_t inputSource, int outputNode) {
-    if (exactRoute(exact::packed))
-        preparePackedDrive();
-    if (exactRoute(exact::affine | exact::motion))
-        prepareAffineNodePreview(inputSource, outputNode);
-    if (exactRoute(exact::bipolar))
-        prepareBipolarPreview(inputSource, outputNode);
-    if (exactRoute(exact::lamp))
-        prepareLampReplay();
-    const bool folded = lamp_.held > 0.0;
-    if (exactRoute(exact::shared))
-        sharedNewtonColumns_.prepare(folded ? lamp_.Zred : Zred_, K_, folded ? lamp_.nRed : nRed_,
-                                     folded ? lamp_.devices : rootDevices_);
-    if (exactRoute(exact::triode))
-        triodeDomainTransfer_.prepare(folded ? lamp_.Z : Z_, K_, rootDevices_);
-    if (std::getenv("LIVEWDF_EXACT_ROUTES"))
-        std::fprintf(stderr, "exact routes prepared:%s%s%s%s%s%s\n", hasPackedDrivePlan() ? " packed" : "",
-                     affineNodes_.revision == linearRebuilds() ? " affine" : "", affineNodes_.motion ? " motion" : "",
-                     bipolarPreview_ ? " bipolar" : "", lamp_.period ? " lamp" : "", sharedNewtonColumns_.available() ? " shared" : "");
-}
-
-unsigned exact::routes(bool fast) {
-    static const char* list = std::getenv("LIVEWDF_EXACT_ROUTES");
-    if (!list)
-        return packed | triode | optical | (fast ? 0 : plan | affine | motion | shared | zerorows);
-    static const unsigned routes = [] {
-        constexpr std::pair<std::string_view, unsigned> names[] = {
-            {"pentode", pentode}, {"plan", plan}, {"affine", affine}, {"motion", motion}, {"packed", packed},
-            {"shared", shared}, {"triode", triode}, {"zerorows", zerorows}, {"optical", optical}, {"mixed", mixed},
-            {"repair", repair}, {"bipolar", bipolar}, {"lamp", lamp}, {"none", none}, {"all", ~0u & ~bipolar & ~lamp}};
-        unsigned chosen = 0;
-        for (std::string_view rest = list; !rest.empty();) {
-            const auto name = rest.substr(0, rest.find(','));
-            rest.remove_prefix(std::min(rest.size(), name.size() + 1));
-            const auto found = std::ranges::find(names, name, &std::pair<std::string_view, unsigned>::first);
-            if (found == std::end(names))
-                std::fprintf(stderr, "LIVEWDF_EXACT_ROUTES: unknown route %.*s\n", int(name.size()), name.data());
-            else
-                chosen |= found->second;
-        }
-        return chosen;
-    }();
-    return routes;
+const SolvePolicy& route::policy(Mode mode) {
+    static constexpr SolvePolicy table[] = {
+        {},  // accurate
+        {.plainBjts = true},  // fast
+        {.blockNearMiss = 1e-4, .blockLanding = 1e-5, .rootNearMiss = 3e-5, .railBacktracks = 10, .firstStep = true,
+         .skipIdenticalRetry = true, .mixedEveryBlock = true, .plainBjts = true, .storedRecovery = true},  // preview
+        {.powerTubeStop = 3e-3, .blockNearMiss = 1e-4, .blockLanding = 1e-5, .rootNearMiss = 3e-5,
+         .repairedNearMiss = 3e-2, .repairSweeps = 2, .pushPullSteps = 48, .pushPullStall = 40, .railBacktracks = 10,
+         .firstStep = true, .skipIdenticalRetry = true, .mixedEveryBlock = true, .plainBjts = true,
+         .storedRecovery = true, .retryClosedTriodes = true}};  // previewLive
+    return table[static_cast<int>(mode)];
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
     return prepared_ && prepared_->lamp_.period && prepared_->lamp_.quick;
 }
 
-void Engine::prepareCompiledPreview(size_t inputSource, int outputNode, bool allowOutputOnly,
-                                    double requestedPeak, bool allowPad, bool quickLamp,
-                                    const Engine* lampSource, const Engine* junctionSource) {
-    preparePackedDrive();
+void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, bool allowOutputOnly,
+                           double requestedPeak, bool allowPad, bool quickLamp, const Engine* lampSource,
+                           const Engine* junctionSource) {
+    if (routes & route::packed)
+        preparePackedDrive();
     preparePlainBjts();
-    if (prepareAffineNodePreview(inputSource, outputNode))
+    if (routes & (route::affine | route::motion) && prepareAffineNodePreview(inputSource, outputNode))
         return;
-    if (allowOutputOnly && prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
+    if (routes & route::bipolar && allowOutputOnly &&
+        prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
-    if (junctionSource) {
+    if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
-    } else
-        prepareLoadedJunctionPreview(inputSource);
-    sharedNewtonColumns_.prepare(Zred_, K_, nRed_, rootDevices_);
-    triodeDomainTransfer_.prepare(Z_, K_, rootDevices_);
-    prepareSlowLag();
-    if (lampSource && lampSource->lamp_.period)
-        lamp_ = lampSource->lamp_;
-    else
-        prepareLampReplay(quickLamp);
-    if (lamp_.held > 0.0) {
-        sharedNewtonColumns_.prepare(lamp_.Zred, K_, lamp_.nRed, lamp_.devices);
-        triodeDomainTransfer_.prepare(lamp_.Z, K_, rootDevices_);
+    } else if (routes & route::junction) {
+        const bool taken = prepareLoadedJunctionPreview(inputSource);
+        if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "junction: %s%s\n", taken ? "taken" : "declined: ", taken ? "" : declineReason_);
     }
+    if (routes & route::lag && lagRevision_ != linearRebuilds())
+        prepareSlowLag();
+    if (routes & route::lamp && lampSource && lampSource->lamp_.period)
+        lamp_ = lampSource->lamp_;
+    else if (routes & route::lamp)
+        prepareLampReplay(quickLamp);
 }
 
 void EngineStep::prepareLampReplay(bool quick) {
@@ -217,7 +183,7 @@ void EngineStep::prepareLampReplay(bool quick) {
     for (const auto& photo : photoresistors_) {
         const auto own = std::ranges::find_if(rootDevices_, [&](const RootDevice& d) {
             return d.kind == DeviceKind::ControlledRes && d.compIndex == photo.index; });
-        const auto& light = compiledOptical_ ? photoresistors_[photo.lamp] : photo;
+        const auto& light = plays(route::optical) && sharedLamps_ ? photoresistors_[photo.lamp] : photo;
         int lamp = -1;
         bool alone = own != rootDevices_.end();
         for (const int node : {light.sensePos, light.senseNeg})
@@ -298,10 +264,10 @@ void EngineStep::foldLamp() {
 void EngineStep::stepLampReplay() {
     auto& L = lamp_;
     const bool folded = !L.Z.empty();
-    if (folded && !lampEnabled())
+    if (folded && !plays(route::lamp))
         return;
     const size_t nS = L.ports.size(), w = nS + 1;
-    bool moved = L.rebuilds != linearRebuilds() || (!lampEnabled() && L.alone.empty());
+    bool moved = L.rebuilds != linearRebuilds() || (!plays(route::lamp) && L.alone.empty());
     for (size_t i = 0; i < nS * nS && !moved && L.controls != liveControlRevision(); ++i)
         moved = L.zLamp[i] != Z_[size_t(L.ports[i / nS]) * K_ + L.ports[i % nS]];
     L.controls = liveControlRevision();
@@ -320,7 +286,7 @@ void EngineStep::stepLampReplay() {
         L.rebuilds = linearRebuilds();
         for (size_t i = 0; i < nS * nS; ++i) L.zLamp[i] = Z_[size_t(L.ports[i / nS]) * K_ + L.ports[i % nS]];
     }
-    if (!lampEnabled() && L.alone.empty())
+    if (!plays(route::lamp) && L.alone.empty())
         return;
     if (L.period) {
         const double* rec = &L.ring[size_t((L.base + L.phase) % L.length) * w];
@@ -496,75 +462,13 @@ void EngineStep::prepareSlowLag() {
     lagRevision_ = linearRebuilds();
 }
 
-bool EngineStep::preparePipelineStage(int stage) {
-    pipe_.stage = 0;
-    const bool lagView = slowLagActive();
-    const auto& blocks = lagView ? lagBlocks_ : newtonBlocks_;
-    const auto& order = lagView ? lagOrder_ : groupOrder_;
-    const int nb = lagView ? lagCount_ : blockCount_;
-    int cut = 0;
-    while (cut < nb && std::ranges::none_of(blocks[size_t(order[size_t(cut)])].devices, [&](int d) {
-               return rootDevices_[size_t(d)].kind == DeviceKind::Pentode; }))
-        ++cut;
-    if (lamp_.length || cut == 0 || cut >= nb)
-        return false;
-    const size_t groups = rootDevices_.size();
-    std::vector<int> deviceOf(size_t(K_), 0);
-    for (size_t d = 0; d < groups; ++d)
-        for (int r = rootDevices_[d].portBase; r < rootDevices_[d].portBase + rootDevices_[d].numPorts; ++r)
-            deviceOf[size_t(r)] = int(d);
-    std::vector<unsigned char> early(groups, 0);
-    std::vector<uint8_t> lag(groups * groups, 0);
-    pipe_.order.clear();
-    pipe_.ownPorts.clear();
-    pipe_.inPorts.clear();
-    pipe_.frozen.assign(size_t(K_), 0);
-    for (int s = 0; s < nb; ++s) {
-        const auto& block = blocks[size_t(order[size_t(s)])];
-        const bool own = (s < cut) == (stage == 1);
-        if (own)
-            pipe_.order.push_back(order[size_t(s)]);
-        for (int d : block.devices) {
-            early[size_t(d)] = s < cut;
-            for (int p = rootDevices_[size_t(d)].portBase; p < rootDevices_[size_t(d)].portBase + rootDevices_[size_t(d)].numPorts; ++p) {
-                (own ? pipe_.ownPorts : pipe_.inPorts).push_back(p);
-                pipe_.frozen[size_t(p)] = !own;
-            }
-        }
-        for (const auto& [r, d] : block.lagged)
-            lag[size_t(deviceOf[size_t(r)]) * groups + size_t(deviceOf[size_t(d.col)])] = 1;
-    }
-    if (stage == 1) {
-        for (size_t a = 0; a < groups; ++a)
-            for (size_t b = 0; b < groups; ++b)
-                lag[a * groups + b] |= early[a] && !early[b];
-        pipe_.blocks = blocks;
-        solver::RootGroups::compileBlockZAndPredFold(pipe_.blocks, order.data(), nb, rootDevices_.data(), Z_.data(), K_,
-                                                     lag.data(), int(groups));
-    }
-    pipe_.gridInputs.clear();
-    for (size_t k = 0; stage == 1 && k < pipe_.inPorts.size(); ++k) {
-        const auto& dev = rootDevices_[size_t(deviceOf[size_t(pipe_.inPorts[k])])];
-        if (dev.kind == DeviceKind::Triode && pipe_.inPorts[k] == dev.portBase + 2)
-            pipe_.gridInputs.push_back(int(k));
-    }
-    pipe_.lastGrid.assign(pipe_.gridInputs.size(), 0.0);
-    pipe_.held.assign(size_t(K_), 0.0);
-    pipe_.input.resize(2 * pipe_.inPorts.size());
-    pipe_.lagView = lagView;
-    pipe_.revision = linearRebuilds();
-    pipe_.stage = stage;
-    pipe_.paused = true;
-    return true;
-}
-
 bool Engine::canInstallLiveTransferSetup(const LiveTransferSetup& setup) const noexcept {
     const auto& prepared = setup.prepared_;
     return setup.owner_ == this && prepared && (hasAdjustedLiveTransfer() != setup.planOnly_) &&
            (!setup.planOnly_ || setup.affineRevision_ == mixedAffineRevision()) &&
            setup.linearRevision_ == linearRebuilds() &&
            setup.controlRevision_ == liveControlRevision() &&
-           explicitRootsAllowed_ && !runtimeBlockEnabled_ && !fineBlockSolver_ &&
+           plays(route::closed) &&
            !powerSagEnabled_ &&
            std::equal(opAmps_.begin(), opAmps_.end(), prepared->opAmps_.begin(),
                       prepared->opAmps_.end(), [](const auto& a, const auto& b) {
@@ -585,8 +489,6 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     auto& preparedEngine = *setup.prepared_;
     if (preparedEngine.hasRecoveryState())
         std::swap(recovery_, preparedEngine.recovery_);
-    driveCoefficients_.swap(preparedEngine.driveCoefficients_);
-    driveInputs_.swap(preparedEngine.driveInputs_);
     std::swap(affineRoot_, preparedEngine.affineRoot_);
     certifiedResistance_.swap(preparedEngine.certifiedResistance_);
     affineRootCooldown_ = 0;
@@ -600,16 +502,14 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
         std::swap(plainBjts_, preparedEngine.plainBjts_);
         plainBjtsRevision_ = plainBjts_.empty() ? -1 : linearRebuilds();
         const bool lagPrepared = preparedEngine.lagRevision_ == preparedEngine.linearRebuilds();
-        if (setup.compiledPreview_ || lagPrepared) {
+        if (setup.routes_ & route::lag || lagPrepared) {
             std::swap(lagBlocks_, preparedEngine.lagBlocks_);
             std::swap(lagOrder_, preparedEngine.lagOrder_);
             std::swap(lagHeld_, preparedEngine.lagHeld_);
             lagCount_ = preparedEngine.lagCount_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
-        if (setup.compiledPreview_ || setup.exactRoutes_) {
-            std::swap(sharedNewtonColumns_, preparedEngine.sharedNewtonColumns_);
-            std::swap(triodeDomainTransfer_, preparedEngine.triodeDomainTransfer_);
+        if (setup.routes_) {
             std::swap(packedDrive_, preparedEngine.packedDrive_);
             if (!packedDrive_.panels.empty())
                 packedDrive_.revision = linearRebuilds();
@@ -617,9 +517,8 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             swapAffineNodePreview(preparedEngine);
             adoptBipolarPreview(preparedEngine);
         }
-        if (setup.compiledPreview_) {
+        if (setup.routes_ & route::junction)
             swapLoadedJunctionPreview(preparedEngine);
-        }
     };
     if (setup.planOnly_) {
         circuitPlanRevision_ = linearRebuilds();
@@ -644,10 +543,6 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
     auto live = transfer(*this);
     auto prepared = transfer(*setup.prepared_);
     live.swap(prepared);
-    if (!setup.compiledPreview_) {
-        sharedNewtonColumns_.refresh(Zred_, K_, nRed_);
-        triodeDomainTransfer_.refresh(Z_, K_);
-    }
     ++linearRebuilds_;
     circuitPlanRevision_ = preparedEngine.circuitPlanPrepared() ? linearRebuilds() : -1;
     installPreview();

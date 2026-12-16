@@ -283,20 +283,8 @@ double parseValue(const std::string& text, bool* ok) {
         }
     }
 
-    struct Suffix {
-        const char* letter;
-        double scale;
-    };
-
-    static const Suffix suffixes[] = {
-        {"t", 1.0e12}, {"g", 1.0e9}, {"meg", 1.0e6}, {"m", 1.0e-3}, {"k", 1.0e3},
-        {"u", 1.0e-6}, {"n", 1.0e-9}, {"p", 1.0e-12},
-    };
-
-    // "meg" before "m", since SPICE means milli by "m" and mega by "meg" -- and
-    // a capacitor typed as "10m" is far more likely to be millifarads.
-    for (const auto& suffix : suffixes) {
-        const std::string letter(suffix.letter);
+    // A capacitor typed as "10m" is far more likely to be millifarads.
+    for (const auto& [letter, scale] : wdf::kScaleSuffixes) {
         const size_t at = lower.find(letter);
 
         if (at == std::string::npos)
@@ -321,7 +309,7 @@ double parseValue(const std::string& text, bool* ok) {
             continue;
 
         if (ok) *ok = true;
-        return number * suffix.scale;
+        return number * scale;
     }
 
     // No suffix: a plain number, optionally in exponent form.

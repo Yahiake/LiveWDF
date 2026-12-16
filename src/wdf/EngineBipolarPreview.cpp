@@ -573,7 +573,7 @@ void Engine::qualifyBipolarPreviewRange(size_t source, int output, double peak, 
     // complete Accurate trajectory above remains the independent sound reference.
     Engine fast(circuit_, fs_, gridCurrent_);
     fast.prepareCircuitPlan();
-    fast.useCircuitPlan(true);
+    fast.routes_ |= route::plan;
     constexpr int block = 64;
     const int timedStart = 6*w, timedEnd = 9*w;
     const auto stepFast = [&](int i) {

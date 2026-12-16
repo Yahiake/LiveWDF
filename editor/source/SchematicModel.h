@@ -332,6 +332,7 @@ private:
     std::string description_ = "";
     bool allowPreviewInputPad_ = false;
     double previewPadDb_ = 0.;
+    int oversampling_ = 1;
     std::string powerAmpProfile_;
     std::vector<wdf::ProfileSection> profileSections_;
     std::string inputNode_ = "in";

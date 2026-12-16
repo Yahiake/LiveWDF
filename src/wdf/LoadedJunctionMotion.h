@@ -113,7 +113,7 @@ inline bool updateJunctionLoading(LoadedJunctionPlan& plan,
         }
         const double resistance = -row[i];
         if (!(resistance >= 0.0)) return false;
-        if (law.fet >= 0 || law.photo >= 0 || law.pole >= 0) {
+        if (law.fet >= 0 || law.resistor >= 0 || law.pole >= 0) {
             law.resistance = resistance;
             row[i] = 0.0;
         } else {

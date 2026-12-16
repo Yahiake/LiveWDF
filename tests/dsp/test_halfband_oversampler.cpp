@@ -16,21 +16,9 @@ TEST_CASE("halfband oversampler X1 is passthrough", "[oversampling]") {
     }
 }
 
-TEST_CASE("halfband oversampler X2 preserves DC unity gain", "[oversampling]") {
-    wdf::HalfBandOversampler os(wdf::OversamplingFactor::X2);
-    REQUIRE(os.ratio() == 2);
-
-    // Feed constant DC = 1.0; filter settles to unity DC
-    double out = 0.0;
-    for (int i = 0; i < 2000; ++i) {
-        out = os.process(1.0, [](double x) { return x; });
-    }
-    REQUIRE(out == Approx(1.0).margin(0.01));
-}
-
-TEST_CASE("halfband oversampler X4 preserves DC unity gain", "[oversampling]") {
-    wdf::HalfBandOversampler os(wdf::OversamplingFactor::X4);
-    REQUIRE(os.ratio() == 4);
+TEST_CASE("halfband oversampler preserves DC unity gain", "[oversampling]") {
+    const auto factor = GENERATE(wdf::OversamplingFactor::X2, wdf::OversamplingFactor::X4);
+    wdf::HalfBandOversampler os(factor);
 
     double out = 0.0;
     for (int i = 0; i < 4000; ++i) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include "dsp/UniformTable.h"
 #include "wdf/LoadedDiodeString.h"
 
 namespace wdf {
@@ -16,11 +17,20 @@ struct LoadedJunctionPlan {
     };
     struct Law {
         Term sense;
-        int pole = -1, bjt = -1, fet = -1, photo = -1;
-        bool forward = false;
+        int pole = -1, bjt = -1, fet = -1, resistor = -1;
+        bool forward = false, ota = false;
         int diode = -1, opposite = -1, oppositePort = -1, string = -1;
-        double resistance = 0.0, inversePole = 0.0;
-        std::vector<double> drive, current, lookup;
+        double resistance = 0.0, inversePole = 0.0, lowest = 0.0, highest = 0.0, window = 0.0;
+        UniformTable<double> table;
+        std::vector<UniformTable<double>> below, above;
+        /// The loaded current at drive x: `table` within ±window, past it the table of x's octave.
+        double at(double x, double& slope) const noexcept {
+            const auto& side = x < 0.0 ? below : above;
+            if (std::abs(x) <= window || side.empty()) return table.at(x, slope);
+            int octave;
+            std::frexp(std::abs(x) / window, &octave);
+            return side[std::min<size_t>(octave - 1, side.size() - 1)].at(x, slope);
+        }
     };
     struct LinearPole {
         int device, port;
@@ -38,6 +48,7 @@ struct LoadedJunctionPlan {
     struct FetStamp {
         int device, port;
         double conductance, transconductance, offset;
+        bool mosfet = false;
     };
     struct Entry {
         int row, col;

@@ -11,7 +11,16 @@
 
 namespace livewdf {
 
-__extension__ using Uint128 = unsigned __int128;
+// 128-bit arithmetic by hand: MSVC and 32-bit targets have no __int128.
+struct Uint128 {
+    std::uint64_t hi = 0, lo = 0;
+    friend Uint128 operator+(Uint128 a, Uint128 b) { return {a.hi + b.hi + (a.lo + b.lo < a.lo), a.lo + b.lo}; }
+    friend Uint128 operator*(Uint128 a, Uint128 b) {
+        const std::uint64_t a0 = a.lo & 0xffffffff, a1 = a.lo >> 32, b0 = b.lo & 0xffffffff, b1 = b.lo >> 32;
+        const std::uint64_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, mid = (p00 >> 32) + (p01 & 0xffffffff) + (p10 & 0xffffffff);
+        return {a1 * b1 + (p01 >> 32) + (p10 >> 32) + (mid >> 32) + a.hi * b.lo + a.lo * b.hi, (mid << 32) | (p00 & 0xffffffff)};
+    }
+};
 
 class NumpyRandom {
 public:
@@ -42,15 +51,15 @@ public:
             value ^= value >> 16;
             words[i / 2] |= std::uint64_t{value} << 32 * (i % 2);
         }
-        inc_ = (static_cast<Uint128>(words[2]) << 64 | words[3]) << 1 | 1;
+        inc_ = {words[2] << 1 | words[3] >> 63, words[3] << 1 | 1};
         step();
-        state_ += static_cast<Uint128>(words[0]) << 64 | words[1];
+        state_ = state_ + Uint128{words[0], words[1]};
         step();
     }
 
     std::uint64_t next64() {
         step();
-        return std::rotr(static_cast<std::uint64_t>(state_ >> 64) ^ static_cast<std::uint64_t>(state_), static_cast<int>(state_ >> 122));
+        return std::rotr(state_.hi ^ state_.lo, static_cast<int>(state_.hi >> 58));
     }
     std::uint32_t next32() {
         if (std::exchange(hasHalf_, !hasHalf_))
@@ -76,10 +85,10 @@ public:
     double normal(double loc, double scale) { return loc + scale * standardNormal(); }
 
 private:
-    void step() { state_ = state_ * (static_cast<Uint128>(2549297995355413924ULL) << 64 | 4865540595714422341ULL) + inc_; }
+    void step() { state_ = state_ * Uint128{2549297995355413924ULL, 4865540595714422341ULL} + inc_; }
     double standardNormal();
 
-    Uint128 state_ = 0, inc_ = 0;
+    Uint128 state_, inc_;
     bool hasHalf_ = false;
     std::uint32_t half_ = 0;
 };

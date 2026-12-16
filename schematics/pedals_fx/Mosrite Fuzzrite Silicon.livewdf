@@ -312,6 +312,9 @@
   },
   "name": "Mosrite Fuzzrite Silicon",
   "outputNode": "out",
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {

@@ -51,7 +51,7 @@ def move_biquad(b0, b1, b2, a1, a2):
 
 
 def svf(b0, b1, b2, a1, a2):
-    """LitePlayer.h LiteBiquad<float>::set: b/a as Simper's SVF (g1 g2 g3 n0 n1 n2)"""
+    """device_lite_player.h LiteBiquad<float>::set: b/a as Simper's SVF (g1 g2 g3 n0 n1 n2)"""
     g2 = (1 + a1 + a2) / (1 - a1 + a2)
     if not g2 > 0:
         raise ValueError(f'section {b0, b1, b2, a1, a2} has no SVF form')

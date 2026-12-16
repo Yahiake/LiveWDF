@@ -45,7 +45,9 @@
     },
     {
       "id": "C037",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -85,7 +87,9 @@
     },
     {
       "id": "C038",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -151,7 +155,9 @@
     },
     {
       "id": "C026",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -234,7 +240,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -273,7 +280,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -400,7 +409,9 @@
     },
     {
       "id": "C006",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -541,7 +552,9 @@
     },
     {
       "id": "C007",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -555,7 +568,9 @@
     },
     {
       "id": "C009",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -825,7 +840,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -864,7 +880,9 @@
     },
     {
       "id": "C015",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -924,7 +942,9 @@
     },
     {
       "id": "C016",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -953,7 +973,8 @@
       "properties": {
         "label": "Repeat Rate",
         "taper": "Linear",
-        "taperNote": "DM-2 service notes Jun 1981: VR6 1MB rheostat, lug1 to R48 side, wiper to 16; used section re-wired so CW = longer delay; 20 ms at 0 to 300 ms at 1 (149/222/268 at .25/.5/.75), spec 20-300 ms; default keeps 550k (pos .55)"
+        "taperNote": "DM-2 service notes Jun 1981: VR6 1MB rheostat, lug1 to R48 side, wiper to 16; used section re-wired so CW = longer delay; 20 ms at 0 to 300 ms at 1 (149/222/268 at .25/.5/.75), spec 20-300 ms; default keeps 550k (pos .55)",
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -1183,7 +1204,8 @@
     {
       "id": "Q3",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1291,7 +1313,8 @@
     {
       "id": "Q4",
       "properties": {
-        "model": "2SC2240"
+        "model": "2SC2240",
+        "tol": "-33%/+33% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1330,7 +1353,9 @@
     },
     {
       "id": "C022",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1548,7 +1573,9 @@
     },
     {
       "id": "C023",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1590,7 +1617,9 @@
     },
     {
       "id": "C027",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1666,7 +1695,9 @@
     },
     {
       "id": "C031",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1807,7 +1838,9 @@
     },
     {
       "id": "C030",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1875,6 +1908,11 @@
     ]
   },
   "name": "Boss DM-2 Analog Delay",
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "version": 3,
   "wires": [
     {

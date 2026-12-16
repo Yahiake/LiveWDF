@@ -3,6 +3,7 @@
 <Parameters artist="The Beatles (Lennon / Harrison, 1969)" amp_file="amps/Fender Twin Reverb AB763.livewdf" cabinet_ir_factory="air-twin-oxford-sm57" reverb_ir_factory="plate-studio">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="12.2"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="reverb_mix" value="10"/>
   <KNOB slot="amp" name="VOLUME" value="6.43"/>

@@ -183,24 +183,23 @@ TEST_CASE("Model-bearing parts are listed once per registry model",
     // model. This is the contract that makes that true.
     struct Family {
         const char* type;
-        ChoiceKind kind;
         const char* property;
         const char* defaultModel;
     };
 
     const Family families[] = {
-        {"diode", ChoiceKind::DiodeModel, "model", "1N4148"},
-        {"triode", ChoiceKind::TriodeModel, "model", "12AX7"},
-        {"pentode", ChoiceKind::PentodeModel, "model", "EL34"},
-        {"jfet", ChoiceKind::JfetModel, "model", "2N5952"},
-        {"mosfet", ChoiceKind::MosfetPreset, "preset", "2N7000"},
-        {"bjt", ChoiceKind::BjtModel, "model", "2N3904"},
-        {"opamp", ChoiceKind::OpAmpModel, "model", "TL072"},
+        {"diode", "model", "1N4148"},
+        {"triode", "model", "12AX7"},
+        {"pentode", "model", "EL34"},
+        {"jfet", "model", "2N5952"},
+        {"mosfet", "preset", "2N7000"},
+        {"bjt", "model", "2N3904"},
+        {"opamp", "model", "TL072"},
     };
 
     for (const auto& family : families) {
         INFO("family: " << family.type);
-        const auto models = modelChoices(family.kind);
+        const auto models = propertyChoices(family.type, family.property);
         REQUIRE_FALSE(models.empty());
 
         int rows = 0;
@@ -247,51 +246,3 @@ TEST_CASE("Model-bearing parts are listed once per registry model",
     }
 }
 
-TEST_CASE("The palette, rendered, for the eye", "[palette][render]") {
-    // A PNG of the palette as it is drawn, written next to the test binary.
-    //
-    // **Why a test writes a file.** The layout is checked numerically above,
-    // and the numbers cannot say whether the result is *readable* -- whether the
-    // shortcut is dim enough to be secondary, whether the name and the symbol
-    // are the right distance apart, whether the thing looks like a palette at
-    // all. That judgement is made by looking, and this makes the looking
-    // possible without starting the editor.
-    //
-    // Written into the build directory, which is where build output belongs,
-    // and it is not an assertion: the file existing is the whole of the
-    // result. If it cannot be written the test says so rather than failing
-    // for a reason that has nothing to do with the palette.
-    PartPalettePanel panel;
-
-    const int rows = 1 + static_cast<int>(partPalette().size());
-    panel.setBounds(0, 0, layout::kPaletteWidth, rows * layout::kPaletteRowHeight + 12);
-
-    juce::Image image(juce::Image::ARGB, panel.getWidth(), panel.getHeight(), true);
-    {
-        juce::Graphics g(image);
-        panel.paintEntireComponent(g, true);
-    }
-
-    // Written next to the test binary, which is where build output belongs.
-    const juce::File out(
-        juce::File::getSpecialLocation(juce::File::currentExecutableFile)
-            .getParentDirectory()
-            .getChildFile("livewdf_palette.png"));
-
-    juce::MemoryOutputStream stream;
-    juce::PNGImageFormat png;
-
-    if (!png.writeImageToStream(image, stream)) {
-        WARN("could not encode the palette as a PNG");
-        return;
-    }
-
-    juce::FileOutputStream file(out);
-    if (!file.openedOk()) {
-        WARN("could not open " << out.getFullPathName());
-        return;
-    }
-
-    file.write(stream.getData(), stream.getDataSize());
-    file.flush();
-}

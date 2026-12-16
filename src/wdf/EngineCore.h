@@ -29,8 +29,6 @@
 // Everything the audio loop touches is allocated before the first sample.
 // `EngineStep::step()` performs no allocation.
 
-#include "wdf/solver/SharedNewtonColumns.h"
-#include "wdf/solver/TriodeDomainTransfer.h"
 #include "spice/DiodeStackFold.h"
 #include <algorithm>
 #include <array>
@@ -67,16 +65,24 @@ inline bool blockBound() {
     return bound;
 }
 
-/// Exact routes Preview prepares, and two approximate ones (bipolar, lamp) to measure. Fast and Accurate play packed,
-/// triode and optical; Accurate also plan, affine, motion, shared and zerorows, unscreened: each certifies its own residual. LIVEWDF_EXACT_ROUTES=all
-/// or a comma list of these names plays that list in both modes instead, so a route can be null-tested against the mode's own
-/// solver before it is promoted; none installs the prepared transfer with no route on, the control for that test.
-namespace exact {
+/// Newton iterations per step a played block may spend on average, one iteration being one evaluation of every root
+/// device, before its remaining samples keep their last iterate.
+constexpr long long kWorkCapPerStep = 64;
+
+/// Routes: recognised circuit shapes, each with its own evaluator, over one generic solve (the joint Newton). A route
+/// is one bit and `forMode` is the table of the routes each mode plays. Adding one: a prepare step that recognises the
+/// shape at load (a structure check, a test replay or both) and leaves a plan only when it matches; a `tryX` that
+/// returns false unless that plan is current and solves the sample; one line in `EngineStep::solveRootByRoute`. The
+/// mode also sets the solve policy (stops, near misses, BJT cards), which no route changes. LIVEWDF_ROUTES=<mask>
+/// keeps only those routes; LIVEWDF_ROUTES=off keeps none, so every mode plays the generic solve alone.
+namespace route {
 enum Route : unsigned {
-    pentode = 1, plan = 2, affine = 4, motion = 8, packed = 16, shared = 32, triode = 64,
-    zerorows = 128, optical = 256, mixed = 512, repair = 1024, bipolar = 2048, lamp = 4096, none = 1u << 31
+    closed = 1, plan = 2, affine = 4, motion = 8, packed = 16, junction = 32, triode = 64, zerorows = 128,
+    optical = 256, mixed = 512, lag = 1024, lamp = 4096, bipolar = 8192
 };
-unsigned routes(bool fast);
+enum class Mode { accurate, fast, preview, previewLive };
+unsigned forMode(Mode mode);
+const SolvePolicy& policy(Mode mode);
 }
 
 /// Level 1 of the engine: topology and state.
@@ -104,10 +110,6 @@ public:
     double opAmpPole(size_t i) const { return opAmpVp_.at(i); }
     double& opAmpPole(size_t i) { return opAmpVp_.at(i); }
     BucketBrigadeState& bucketBrigade(size_t i) { return bucketBrigades_.at(i).delay; }
-    /// How many JFET groups have needed the independent bracketed fallback.
-    long long jfetFallbackCount() const { return jfetFallbacks_; }
-    /// How many MOSFET groups have needed the independent bracketed fallback.
-    long long mosfetFallbackCount() const { return mosfetFallbacks_; }
     /// The single source of truth for root-port order and active rows.
     const RootLayout& rootLayout() const { return rootLayout_; }
     int vcvsCount() const { return nVCVS_; }
@@ -167,23 +169,6 @@ public:
                                RectifierType rectifier = RectifierType::SolidState) {
         for (size_t i = 0; i < opAmps_.size(); ++i) {
             enableOpAmpRailSag(i, impedance, filterCap, rectifier);
-        }
-    }
-
-    void disableOpAmpRailSag(size_t opAmpIndex) {
-        if (opAmpIndex < opAmpSagActive_.size()) {
-            opAmpSagActive_[opAmpIndex] = false;
-            if (opAmpIndex < opAmps_.size() && opAmpIndex < opAmpNominalRailPos_.size()) {
-                opAmps_[opAmpIndex].setVRails(opAmpNominalRailPos_[opAmpIndex], opAmpNominalRailNeg_[opAmpIndex]);
-            }
-            bool anyActive = false;
-            for (bool a : opAmpSagActive_) {
-                if (a) {
-                    anyActive = true;
-                    break;
-                }
-            }
-            powerSagEnabled_ = anyActive;
         }
     }
 
@@ -328,6 +313,13 @@ public:
     void setDeadline(std::chrono::steady_clock::time_point at) { deadline_ = at; }
     /// Offline, a failed sample may retry without a deadline bounding the cost.
     void setUnboundedRetry(bool on) { unboundedRetry_ = on; }
+    /// Starts a played block of `steps` steps under one work cap shared by all its solves; 0 means none (offline).
+    void capBlockWork(int steps) {
+        blockCap_ = steps > 0 ? kWorkCapPerStep * steps * std::max<long long>(1, std::ssize(rootDevices_)) : kNoCap;
+        blockEvals_ = 0;
+    }
+    /// Samples that ran past their block's work cap and kept their last iterate.
+    long long cappedCount() const { return capped_; }
     /// Was the last `step()` rolled back by the deadline? It reports as rejected too.
     bool lastAborted() const { return lastAborted_; }
     long long abortCount() const { return aborts_; }
@@ -347,7 +339,6 @@ public:
     /// Diagnostics for the block pass: its size, whether the last sample had to
     /// fall back to the joint Newton, and how many samples have done so.
     int rootBlockCount() const { return blockCount_; }
-    bool fineBlockSolver() const { return fineBlockSolver_; }
     bool lastBlockFallback() const { return lastBlockFallback_; }
     long long blockFallbackCount() const { return blockFallbacks_; }
     double lastBlockResidual() const { return lastBlockResidual_; }
@@ -370,51 +361,6 @@ public:
         return rootDevices_[static_cast<size_t>(idx)].numPorts;
     }
 
-    /// Experimental runtime active-set block partition. The static partition
-    /// above is derived once from the complete coupling graph; this one selects
-    /// a precomputed partition from the grid columns that can actually conduct
-    /// at the current point. Disabled by default, so the reference solver is
-    /// unchanged.
-    bool runtimeBlockSolver() const { return runtimeBlockEnabled_; }
-    int runtimeBlockCount() const { return runtimeBlockCount_; }
-    bool lastRuntimeBlockUsed() const { return runtimeBlockUsed_; }
-    long long runtimeBlockFallbackCount() const { return runtimeBlockFallbacks_; }
-    int runtimeBlockDeviceCount(int s) const {
-        if (s < 0 || s >= runtimeBlockCount_)
-            return 0;
-        const auto& blocks = runtimePartition_ ? runtimePartition_->blocks
-                                               : runtimeBlocks_;
-        const auto& order = runtimePartition_ ? runtimePartition_->order
-                                              : runtimeOrder_;
-        return static_cast<int>(
-            blocks[static_cast<size_t>(order[static_cast<size_t>(s)])]
-                .devices.size());
-    }
-    int runtimeBlockDevice(int s, int j) const {
-        if (s < 0 || s >= runtimeBlockCount_)
-            return -1;
-        const auto& blocks = runtimePartition_ ? runtimePartition_->blocks
-                                               : runtimeBlocks_;
-        const auto& order = runtimePartition_ ? runtimePartition_->order
-                                              : runtimeOrder_;
-        const auto& devices =
-            blocks[static_cast<size_t>(order[static_cast<size_t>(s)])].devices;
-        if (j < 0 || j >= static_cast<int>(devices.size()))
-            return -1;
-        return devices[static_cast<size_t>(j)];
-    }
-    int runtimeBlockPortCount(int s) const {
-        if (s < 0 || s >= runtimeBlockCount_)
-            return 0;
-        const auto& blocks = runtimePartition_ ? runtimePartition_->blocks
-                                               : runtimeBlocks_;
-        const auto& order = runtimePartition_ ? runtimePartition_->order
-                                              : runtimeOrder_;
-        return static_cast<int>(
-            blocks[static_cast<size_t>(order[static_cast<size_t>(s)])]
-                .ports.size());
-    }
-
     void setKeepBest(bool on) { keepBestOn_ = on; }
     bool keepBest() const { return keepBestOn_; }
 
@@ -423,9 +369,7 @@ public:
     using JunctionLimiter = wdf::JunctionLimiter;
     using GridJunctionLimiter = wdf::GridJunctionLimiter;
     using NewtonBlock = wdf::NewtonBlock;
-    using RuntimePartition = wdf::RuntimePartition;
     using BlockView = wdf::BlockView;
-    static DeviceKind deviceKind(RootKind kind) noexcept { return wdf::deviceKind(kind); }
 
     void updatePortLimits() {
         if (K_ <= 0) return;
@@ -434,98 +378,27 @@ public:
         stepDown_.assign(static_cast<size_t>(K_), 50.0);
         stepUp_.assign(static_cast<size_t>(K_), 50.0);
 
-        for (const auto& dev : rootDevices_) {
-            switch (dev.kind) {
-            case DeviceKind::Triode: {
-                const int o = dev.portBase;
-                predUp_[static_cast<size_t>(o)] = lim_.predPlateUp;
-                predDown_[static_cast<size_t>(o)] = lim_.predPlateDown;
-                stepUp_[static_cast<size_t>(o)] = lim_.stepPlateUp;
-                stepDown_[static_cast<size_t>(o)] = lim_.stepPlateDown;
-
-                predUp_[static_cast<size_t>(o + 1)] = lim_.predGridUp;
-                predDown_[static_cast<size_t>(o + 1)] = lim_.predGridDown;
-                stepUp_[static_cast<size_t>(o + 1)] = lim_.stepGridUp;
-                stepDown_[static_cast<size_t>(o + 1)] = lim_.stepGridDown;
-
-                predUp_[static_cast<size_t>(o + 2)] = lim_.predGridUp;
-                predDown_[static_cast<size_t>(o + 2)] = lim_.predGridDown;
-                stepUp_[static_cast<size_t>(o + 2)] = lim_.stepGridUp;
-                stepDown_[static_cast<size_t>(o + 2)] = lim_.stepGridDown;
-                break;
+        const auto limit = [&](size_t port, Swing swing) {
+            const auto& l = lim_;
+            const double inf = std::numeric_limits<double>::infinity();
+            switch (swing) {
+            case Swing::Plate: predUp_[port] = l.predPlateUp; predDown_[port] = l.predPlateDown; stepUp_[port] = l.stepPlateUp; stepDown_[port] = l.stepPlateDown; break;
+            case Swing::Grid: predUp_[port] = l.predGridUp; predDown_[port] = l.predGridDown; stepUp_[port] = l.stepGridUp; stepDown_[port] = l.stepGridDown; break;
+            case Swing::Diode: predUp_[port] = l.predDiodeUp; predDown_[port] = l.predDiodeDown; stepUp_[port] = l.stepDiodeUp; stepDown_[port] = l.stepDiodeDown; break;
+            case Swing::Free: predUp_[port] = predDown_[port] = 0.0; stepUp_[port] = stepDown_[port] = inf; break;
             }
-            case DeviceKind::Diode: {
-                const int e = dev.portBase;
-                const bool vacuum = comp_.diode[dev.compIndex].second.perveance > 0.0;
-                predUp_[static_cast<size_t>(e)] = vacuum ? lim_.predPlateUp : lim_.predDiodeUp;
-                predDown_[static_cast<size_t>(e)] = vacuum ? lim_.predPlateDown : lim_.predDiodeDown;
-                stepUp_[static_cast<size_t>(e)] = vacuum ? lim_.stepPlateUp : lim_.stepDiodeUp;
-                stepDown_[static_cast<size_t>(e)] = vacuum ? lim_.stepPlateDown : lim_.stepDiodeDown;
-                break;
-            }
-            case DeviceKind::ControlledRes: {
-                const int e = dev.portBase;
-                predUp_[static_cast<size_t>(e)] = 0.0;
-                predDown_[static_cast<size_t>(e)] = 0.0;
-                stepUp_[static_cast<size_t>(e)] = std::numeric_limits<double>::infinity();
-                stepDown_[static_cast<size_t>(e)] = std::numeric_limits<double>::infinity();
-                break;
-            }
-            case DeviceKind::Pentode: {
-                const int base = dev.portBase;
-                predUp_[static_cast<size_t>(base)] = lim_.predPlateUp;
-                predDown_[static_cast<size_t>(base)] = lim_.predPlateDown;
-                stepUp_[static_cast<size_t>(base)] = lim_.stepPlateUp;
-                stepDown_[static_cast<size_t>(base)] = lim_.stepPlateDown;
-
-                // Grid port (position 1).
-                predUp_[static_cast<size_t>(base + 1)] = lim_.predGridUp;
-                predDown_[static_cast<size_t>(base + 1)] = lim_.predGridDown;
-                stepUp_[static_cast<size_t>(base + 1)] = lim_.stepGridUp;
-                stepDown_[static_cast<size_t>(base + 1)] = lim_.stepGridDown;
-
-                // Screen port (position 2): high-voltage electrode, like the plate.
-                predUp_[static_cast<size_t>(base + 2)] = lim_.predPlateUp;
-                predDown_[static_cast<size_t>(base + 2)] = lim_.predPlateDown;
-                stepUp_[static_cast<size_t>(base + 2)] = lim_.stepPlateUp;
-                stepDown_[static_cast<size_t>(base + 2)] = lim_.stepPlateDown;
-                break;
-            }
-            case DeviceKind::Jfet:
-            case DeviceKind::Mosfet:
-            case DeviceKind::Bjt: {
-                const int base = dev.portBase;
-                // The collector-emitter (or drain-source) port can swing like a plate;
-                // the base-emitter (or gate-source) port is a control voltage and uses
-                // the grid limits. These laws are polynomial, so these are
-                // prediction/step guards, not junction clamps.
-                predUp_[static_cast<size_t>(base)] = lim_.predPlateUp;
-                predDown_[static_cast<size_t>(base)] = lim_.predPlateDown;
-                stepUp_[static_cast<size_t>(base)] = lim_.stepPlateUp;
-                stepDown_[static_cast<size_t>(base)] = lim_.stepPlateDown;
-
-                predUp_[static_cast<size_t>(base + 1)] = lim_.predGridUp;
-                predDown_[static_cast<size_t>(base + 1)] = lim_.predGridDown;
-                stepUp_[static_cast<size_t>(base + 1)] = lim_.stepGridUp;
-                stepDown_[static_cast<size_t>(base + 1)] = lim_.stepGridDown;
-                break;
-            }
-            case DeviceKind::OpAmp: {
-                const int o = dev.portBase;
-                predUp_[static_cast<size_t>(o)] = lim_.predPlateUp;
-                predDown_[static_cast<size_t>(o)] = lim_.predPlateDown;
-                stepUp_[static_cast<size_t>(o)] = lim_.stepPlateUp;
-                stepDown_[static_cast<size_t>(o)] = lim_.stepPlateDown;
-                for (int q = 1; q < 3; ++q) {
-                    predUp_[static_cast<size_t>(o + q)] = lim_.predGridUp;
-                    predDown_[static_cast<size_t>(o + q)] = lim_.predGridDown;
-                    stepUp_[static_cast<size_t>(o + q)] = lim_.stepGridUp;
-                    stepDown_[static_cast<size_t>(o + q)] = lim_.stepGridDown;
-                }
-                break;
-            }
-            }
-        }
+        };
+        for (const auto& dev : rootDevices_)
+            RootDevices::visit(static_cast<int>(dev.kind), [&]<class D>(D) {
+                const auto swing = [&] {
+                    if constexpr (requires { D::swing(comp_.of<D>()[dev.compIndex].model); })
+                        return D::swing(comp_.of<D>()[dev.compIndex].model);
+                    else
+                        return D::swing;
+                }();
+                for (size_t q = 0; q < swing.size(); ++q)
+                    limit(static_cast<size_t>(dev.portBase) + q, swing[q]);
+            });
     }
 
 protected:
@@ -544,13 +417,8 @@ protected:
         : circuit_(foldDiodeStacks(circuit)), fs_(fs), T_(1.0 / fs) {
         // Resolve CPU features during circuit setup, before the first sample.
         detail::runtimeKernels();
-        // Diagnostic knob for A/B measurements of the block-fallback gate.
-        // Default 16 samples (measured A/B sweep 0/2/4/8/16/32); zero disables
-        // the cooldown entirely for control runs.
-        if (const char* cd = std::getenv("LIVEWDF_BLOCK_COOLDOWN"))
-            blockFallbackCooldownLimit_ = std::clamp(std::atoi(cd), 0, 64);
         comp_ = compile(circuit_, {});
-        for (auto& t : comp_.tri)
+        for (auto& t : comp_.of<TriodeDevice>())
             t.model.gridConducts = gridCurrent;
         N_ = comp_.N;
         nsrc_ = comp_.nsrc;
@@ -562,20 +430,20 @@ protected:
         nInds_ = static_cast<int>(circuit_.ind.size());
         nIsrc_ = static_cast<int>(circuit_.isrc.size());
         nVCVS_ = static_cast<int>(circuit_.vcvs.size());
-        nTri_ = static_cast<int>(comp_.tri.size());
-        nD_ = static_cast<int>(comp_.diode.size());
-        nCtrl_ = static_cast<int>(comp_.ctrlRes.size());
-        nPent_ = static_cast<int>(comp_.pent.size());
-        nJfet_ = static_cast<int>(comp_.jfet.size());
-        nMosfet_ = static_cast<int>(comp_.mosfet.size());
-        nBjt_ = static_cast<int>(comp_.bjt.size());
-        nOpAmp_ = static_cast<int>(comp_.opamp.size());
+        nTri_ = static_cast<int>(comp_.of<TriodeDevice>().size());
+        nD_ = static_cast<int>(comp_.of<DiodeDevice>().size());
+        nCtrl_ = static_cast<int>(comp_.of<ControlledResDevice>().size());
+        nPent_ = static_cast<int>(comp_.of<PentodeDevice>().size());
+        nJfet_ = static_cast<int>(comp_.of<JfetDevice>().size());
+        nMosfet_ = static_cast<int>(comp_.of<MosfetDevice>().size());
+        nBjt_ = static_cast<int>(comp_.of<BjtDevice>().size());
+        nOpAmp_ = static_cast<int>(comp_.of<OpAmpDevice>().size());
         rootLayout_ = buildRootLayout(comp_);
         K_ = rootLayout_.K;
         ctrlResValues_.resize(static_cast<size_t>(nCtrl_));
         ctrlResNames_.resize(static_cast<size_t>(nCtrl_));
         for (int c = 0; c < nCtrl_; ++c) {
-            ctrlResValues_[static_cast<size_t>(c)] = comp_.ctrlRes[static_cast<size_t>(c)].second;
+            ctrlResValues_[static_cast<size_t>(c)] = comp_.of<ControlledResDevice>()[static_cast<size_t>(c)].model;
             ctrlResNames_[static_cast<size_t>(c)] = circuit_.ctrlRes[static_cast<size_t>(c)].name;
         }
         photoresistors_.reserve(comp_.photoSensePorts.size());
@@ -638,13 +506,13 @@ protected:
         for (size_t i = 0; i < circuit_.varRes.size(); ++i)
             varResResIndex_[i] = resIndexByNameCore(circuit_.varRes[i].name);
         pentodes_.clear();
-        for (const auto& cp : comp_.pent) {
+        for (const auto& cp : comp_.of<PentodeDevice>()) {
             pentodes_.push_back(cp.model);
             pentodes_.back().ensureTable();
         }
 
         opAmps_.clear();
-        for (const auto& oa : comp_.opamp) {
+        for (const auto& oa : comp_.of<OpAmpDevice>()) {
             opAmps_.push_back(oa.model);
         }
         // Per-op-amp runtime state for the three-port VCVS law: the internal
@@ -662,7 +530,7 @@ protected:
         }
 
         bjts_.clear();
-        for (const auto& bj : comp_.bjt)
+        for (const auto& bj : comp_.of<BjtDevice>())
             bjts_.push_back(bj.model);
 
         // `rebuildLinear()` calls `refreshRootGroups()`, which asks the root
@@ -689,17 +557,27 @@ protected:
         return embedded;
     }
 
+    // A group of nodes joined to the rest only through device ports, such as a diode ladder's rungs, has
+    // no reference in the port-current transfer. A gigaohm from one node of each group anchors it, as
+    // SPICE's gmin does; a teraohm leaves the port Newton too ill-conditioned to converge.
+    bool keepFloatingNodes() {
+        const auto floating = floatingNodes(net_.elems, N_, &net_.rp);
+        for (const int n : floating)
+            net_.elems.push_back({n, -1, 1e-9});
+        return !floating.empty();
+    }
+
     void buildRootDeviceTable() {
         rootDevices_.clear();
         junctionLimiters_.clear();
         gridJunctionLimiters_.clear();
         for (const auto& dev : rootLayout_.devices) {
-            rootDevices_.push_back({deviceKind(dev.kind), dev.portBase, dev.numPorts,
+            rootDevices_.push_back({dev.kind, dev.portBase, dev.numPorts,
                                     dev.activeRowBase, dev.numActiveRows,
                                     static_cast<size_t>(dev.compIndex)});
             switch (dev.kind) {
             case RootKind::Triode: {
-                const auto& tri = comp_.tri[static_cast<size_t>(dev.compIndex)].model;
+                const auto& tri = comp_.of<TriodeDevice>()[static_cast<size_t>(dev.compIndex)].model;
                 if (tri.gridConducts) {
                     gridJunctionLimiters_.push_back({dev.portBase + 2, nullptr, &tri});
                 }
@@ -707,7 +585,7 @@ protected:
             }
             case RootKind::Diode:
                 junctionLimiters_.push_back(
-                    {dev.portBase, &comp_.diode[static_cast<size_t>(dev.compIndex)].second});
+                    {dev.portBase, &comp_.of<DiodeDevice>()[static_cast<size_t>(dev.compIndex)].model});
                 break;
             case RootKind::Pentode:
                 // The pentode grid is a bare exponential; its owner is
@@ -946,13 +824,14 @@ protected:
         vOc_.assign(K_, 0.0);
         vOcTarget_.assign(K_, 0.0);
         vOcStart_.assign(K_, 0.0);
+        vvStalled_.assign(K_, 0.0);
         roff_.assign(K_, 0.0);
         for (size_t r = 0; r < net_.roffAff.size(); ++r)
             roff_[r] = net_.roffAff[r].c0;
         vv_.assign(K_, 0.0);
         vvSafe_.assign(K_, 0.0);
         triodeDomainPin_.assign(K_, 0);
-        gridLag_.assign(comp_.tri.empty() || !comp_.tri[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
+        gridLag_.assign(comp_.of<TriodeDevice>().empty() || !comp_.of<TriodeDevice>()[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
         vvPrev_.assign(K_, 0.0);
         vvPrev2_.assign(K_, 0.0);
         ii_.assign(K_, 0.0);
@@ -981,8 +860,6 @@ protected:
             blockV_.assign(K_, 0.0);
             blockVOld_.assign(K_, 0.0);
             blockDv_.assign(K_, 0.0);
-            activeRedCol_.assign(static_cast<size_t>(nRed_), 0);
-        redToActive_.assign(static_cast<size_t>(nRed_), -1);
         blockM_.assign(static_cast<size_t>(nRed_) * nRed_, 0.0);
         blockRhs_.assign(static_cast<size_t>(nRed_), 0.0);
         compileZred();
@@ -1133,8 +1010,6 @@ protected:
                 zrRow[j] = zRow[rc[j]];
             }
         }
-        sharedNewtonColumns_.refresh(Zred_, K_, nRed_);
-        triodeDomainTransfer_.refresh(Z_, K_);
     }
 
     // ------------------------------------------------------------------ //
@@ -1157,7 +1032,7 @@ protected:
         bool lit = false;
     };
     std::vector<PhotoresistorState> photoresistors_;
-    bool sharedLamps_ = false, compiledOptical_ = false;
+    bool sharedLamps_ = false;
     struct VcaState {
         size_t index;
         int control, reference;
@@ -1218,7 +1093,7 @@ protected:
     // Fast and Preview play plain Ebers-Moll cards, scaled to the full card at the bias point of their revision.
     std::vector<BjtModel> plainBjts_;
     long long plainBjtsRevision_ = -1;
-    bool plainBjtsEnabled_ = false, plainBjtsActive_ = false;
+    bool plainBjtsActive_ = false;
     FactoredTransfer networkFactors_;
     int nLive_ = 0;
 
@@ -1229,7 +1104,7 @@ protected:
     std::vector<double> xeVals_;
     std::vector<int> xrRowOffsets_, xrCols_;
     std::vector<double> xrVals_;
-    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, roff_;
+    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, vvStalled_, roff_;
     std::vector<double> vv_, ii_, J_, vvPrev_, vvPrev2_;
     // Last state accepted by `step()`. A non-converged or non-physical iterate
     // is rejected and these are restored before the next sample, so a bad
@@ -1242,26 +1117,16 @@ protected:
     int nRed_ = 0;
     std::vector<int> redCol_, redRow_;
     std::vector<double> Zred_;
-    solver::SharedNewtonColumns sharedNewtonColumns_;
-    solver::TriodeDomainTransfer triodeDomainTransfer_;
-    bool loadedJunctionEnabled_ = false;
-    unsigned exactRoutes_ = exact::routes(true);
-    bool exactRoute(unsigned route) const noexcept { return exactRoutes_ & route; }
+    route::Mode mode_ = route::Mode::accurate;
+    unsigned routes_ = route::closed | route::packed | route::mixed;
+    bool plays(unsigned route) const noexcept { return routes_ & route; }
+    SolvePolicy policy_{};
+    bool landsPowerTubes() const noexcept { return policy_.powerTubeStop > 0.0 && nPent_ > 0; }
     std::vector<RootDevice> rootDevices_;
     std::vector<NewtonBlock> newtonBlocks_;
-    /// Experimental runtime partition, selected per sample when enabled. It has
-    /// the same shape as `newtonBlocks_` and its live ports follow the static
-    /// model capability.
-    std::vector<NewtonBlock> runtimeBlocks_;
-    std::vector<int> runtimeOrder_;
-    std::vector<RuntimePartition> runtimePartitions_;
-    const RuntimePartition* runtimePartition_ = nullptr;
     std::vector<unsigned char> blockReach_, blockAdj_;
     std::vector<int> blockOf_;
     std::vector<double> blockBase_, blockI_, blockJ_, blockF_, blockV_, blockVOld_, blockDv_;
-    std::vector<int> activeRedCol_;
-    /// Mapping from static redCol index to dynamic active index, -1 if inactive
-    std::vector<int> redToActive_;
     std::vector<double> blockM_, blockRhs_;
     int blockCount_ = 0;
     std::vector<JunctionLimiter> junctionLimiters_;
@@ -1269,30 +1134,19 @@ protected:
     std::vector<double> predDown_, predUp_, stepDown_, stepUp_;
     std::vector<double> dcValues_;
     mutable long long blockFallbacks_ = 0;
-    mutable long long runtimeBlockFallbacks_ = 0;
     bool lastBlockFallback_ = false;
     bool lastBlockSolveFailed_ = false;
     double lastBlockResidual_ = 0.0;
-    bool runtimeBlockEnabled_ = false;
-    bool runtimeBlockUsed_ = false;
-    int runtimeBlockCount_ = 0;
-    int runtimeGateCooldown_ = 0;
     int blockFallbackCooldown_ = 0;  // joint samples after a static-block fallback
     int blockFallbackCooldownLimit_ = 16;  // env-overridable A/B knob (0..64)
-    /// Experimental relaxed stage partition: non-scalar SCC blocks are split by
-    /// the directed signal-flow analysis and solved with residual-verified
-    /// Gauss-Seidel sweeps. Off by default; the production SCC + Schur path is
-    /// faster on the measured pedals and the poweramp remains one global-feedback
-    /// SCC. The joint Newton is always the fallback and reference.
-    bool fineBlockSolver_ = false;
-    long long jointLastIters_ = 0;
-    long long jointLastTrials_ = 0;
     bool lastConverged_ = false;
     bool lastStateRejected_ = false;
     long long stateRejections_ = 0;
     int consecutiveStateRejects_ = 0;
     std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
     bool unboundedRetry_ = false;
+    static constexpr long long kNoCap = std::numeric_limits<long long>::max();
+    long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0;
     bool lastAborted_ = false;
     long long aborts_ = 0;
     long long recoveries_ = 0;
@@ -1327,7 +1181,6 @@ protected:
     std::vector<int> grpQueue_;
     std::vector<DiodeModel> grpDiode_;
     int groupCount_ = 0;
-    bool explicitRootsAllowed_ = true;
     bool explicitRootsActive_ = false;
     /// True when every Newton block is solved exactly: a closed-form scalar
     /// singleton, or an anti-parallel diode pair whose two port equations
@@ -1344,7 +1197,6 @@ protected:
     /// True when at least one block has an affine-device reduction (op-amps or
     /// controlled resistors eliminated from the Newton unknowns). A single
     /// such block is worth the block path even though `blockCount_ == 1`.
-    bool mixedAffineEnabled_ = true;
     bool mixedAffineHolds_ = false;  ///< calibration never failed a reduction on this multi-block root
     long long mixedAffineAttempts_ = 0;
     long long mixedAffineAccepted_ = 0;

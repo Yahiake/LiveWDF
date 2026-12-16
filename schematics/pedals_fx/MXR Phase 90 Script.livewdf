@@ -850,7 +850,9 @@
         "value": 1.5e-05,
         "initialVolts": 4.25
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 30,
         "y": 83,
@@ -1101,6 +1103,11 @@
       }
     }
   ],
+  "tolerances": {
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
+  },
   "wires": [
     {
       "points": [

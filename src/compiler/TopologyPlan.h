@@ -66,19 +66,12 @@ namespace detail {
 /// BJT have two live ports, an op-amp is solved as a three-port VCVS, and a
 /// multi-device stage is never scalar regardless of its devices.
 inline bool hasScalarClosedForm(RootKind kind) noexcept {
-    switch (kind) {
-    case RootKind::Triode:
-    case RootKind::Diode:
-    case RootKind::ControlledRes:
-    case RootKind::Jfet:
-    case RootKind::Mosfet:
-        return true;
-    case RootKind::Pentode:
-    case RootKind::Bjt:
-    case RootKind::OpAmp:
-        return false;
-    }
-    return false;
+    bool scalar = true;
+    wdf::RootDevices::visit(static_cast<int>(kind), [&]<class D>(D) {
+        if constexpr (requires { D::scalarClosedForm; })
+            scalar = D::scalarClosedForm;
+    });
+    return scalar;
 }
 
 }  // namespace detail

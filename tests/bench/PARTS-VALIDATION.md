@@ -73,14 +73,8 @@ average cost per pass.
 
 ## Reproduce
 
-Build the `livewdf_tests` and `livewdf_bench_parts` targets in Release. Run
+Build the `livewdf_tests` target in Release. Run
 `livewdf_tests '[parts-validation]' --reporter compact` with ngspice on PATH
 or `NGSPICE` set to its executable. The test log prints the CSV paths. To
 include the separate OP275 check, set `LIVEWDF_OP275_SPICE_MODEL` to a local
 compatible `.SUBCKT OP275` file and run `livewdf_tests '[op275-reference]'`.
-Run `python tests/bench/plot_parts.py CSV_DIR OUTPUT_DIR` to redraw the
-overlays and residuals.
-
-Run `livewdf_bench_parts` for isolated fixtures. Pass the paths of the
-THAT2180 application fixture and Dyna Comp schematic as positional arguments
-to include the complete circuits.

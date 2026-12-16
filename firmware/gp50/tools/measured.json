@@ -1,105 +1,6 @@
 {
- "patch_rms": {
-  "Champ Clean": -18.8,
-  "Tweed Crunch": -23.5,
-  "AC15 Chime": -15.2,
-  "Princeton": -16.3,
-  "Twin Clean": -21.0,
-  "Plexi": -18.5,
-  "JCM800": -17.4,
-  "5150 Lead": -15.1,
-  "SLO Lead": -22.4,
-  "RAT Champ": -15.0,
-  "DOD Champ": -20.1,
-  "Bass DI": -10.4,
-  "Andy Summers": -17.7,
-  "Angus Young": -20.0,
-  "Arctic Monkey": -13.3,
-  "B.B. King": -21.9,
-  "Beatles Early": -18.1,
-  "Beatles Later": -17.8,
-  "Billie Joe Ar": -18.6,
-  "Billy Gibbons": -20.2,
-  "Brent Mason": -16.4,
-  "Brian May": -18.4,
-  "Brian Setzer": -15.4,
-  "Buddy Guy": -23.0,
-  "Chuck Berry": -16.1,
-  "Clapton Beano": -19.0,
-  "Clapton Journ": -20.6,
-  "Cobain Clean": -19.2,
-  "Cobain Lead": -19.6,
-  "Coldplay": -16.3,
-  "Corgan Siames": -13.8,
-  "Daron Malakia": -19.5,
-  "Dave Grohl Cl": -16.6,
-  "Dave Grohl": -15.5,
-  "Dave Mustaine": -23.2,
-  "Dick Dale": -26.1,
-  "Dimebag Lead": -19.1,
-  "Dimebag Rhyth": -20.1,
-  "Djent": -21.7,
-  "EVH 5150 Era": -19.8,
-  "EVH Brown Lea": -19.1,
-  "EVH Brown Rhy": -19.1,
-  "Entombed HM-2": -23.1,
-  "Eric Johnson": -19.2,
-  "Frusciante Cl": -17.4,
-  "Frusciante Le": -15.8,
-  "Gary Moore": -17.2,
-  "Gilmour Clean": -12.7,
-  "Gilmour Lead": -12.7,
-  "Greenwood Cho": -27.2,
-  "Greenwood Cle": -19.0,
-  "Hammett Lead": -19.1,
-  "Hendrix Lead": -20.1,
-  "Hendrix Rhyth": -19.7,
-  "Hetfield Rhyt": -17.2,
-  "Iommi": -16.0,
-  "Iron Butterfl": -18.5,
-  "Iron Maiden": -18.6,
-  "Jack White": -16.8,
-  "Jerry Garcia": -17.8,
-  "Jim Root": -22.3,
-  "Josh Homme VT": -19.2,
-  "Keith Richard": -16.6,
-  "Knopfler Clea": -16.5,
-  "Knopfler Driv": -16.2,
-  "Korn": -19.8,
-  "MBV Shields": -16.7,
-  "Marr Jangle": -18.5,
-  "Mascis": -23.2,
-  "Matt Bellamy": -12.0,
-  "Mayer Clean": -19.7,
-  "Mayer Lead": -19.8,
-  "Neil Young": -28.4,
-  "Nile Rodgers": -16.5,
-  "Noel Gallaghe": -23.3,
-  "Page Lead": -22.3,
-  "Page Rhythm": -19.9,
-  "Pete Townshen": -19.2,
-  "Peter Green": -16.3,
-  "Rammstein": -25.3,
-  "Randy Rhoads": -18.9,
-  "Ritchie Black": -31.2,
-  "SRV Lead": -14.0,
-  "SRV Rhythm": -16.9,
-  "Santana": -17.8,
-  "Satriani": -16.9,
-  "Slash Lead": -15.0,
-  "Slash Rhythm": -15.0,
-  "Slayer": -15.3,
-  "The Edge": -16.1,
-  "Tom Morello": -18.3,
-  "Wes Borland": -15.8,
-  "Within Tempta": -22.0,
-  "Yngwie Malmst": -22.4,
-  "Zakk Wylde Le": -16.5,
-  "Zakk Wylde Rh": -15.8,
-  "Josh Homme": -15.7
- },
  "slots": {
-  "Noise Gate": 717,
+  "NS-2 (DSP)": 2948,
   "Cry Baby GCB-95": 5690,
   "Fuzz Face": 4446,
   "Jordan Boss Tone V 3": 4441,
@@ -317,26 +218,43 @@
   "1176LN": 12885,
   "Cali76": 12054,
   "CS-3": 12991,
-  "Dyna Comp": 13081,
-  "O Squeezer": 12567,
-  "BF-2": 14015,
-  "E Mistress": 16119,
+  "Dyna Comp": 7917,
+  "O Squeezer": 7349,
+  "BF-2": 13824,
+  "E Mistress": 16336,
   "M234 Chorus": 21321,
-  "Small Clone": 11496,
+  "Small Clone": 11668,
   "TR-2": 4410,
-  "Memory Man": 0,
+  "Memory Man": 20653,
   "API 2500": 11843,
   "Compex": 11351,
   "dbx 160": 12128,
   "LA-2A": 17507,
   "SSL Bus": 11693,
-  "CE-2": 68245,
-  "Leslie": 4940,
-  "Phase 90": 14698,
-  "Small Stone": 14667,
-  "Uni-Vibe": 18319,
-  "Carbon Copy": 0,
-  "DM-2": 12752
+  "CE-2": 17150,
+  "Leslie": 3537,
+  "Phase 90": 7804,
+  "Small Stone": 15923,
+  "Uni-Vibe": 25283,
+  "Carbon Copy": 25000,
+  "DM-2": 15563,
+  "API 550A Proportional-Q Circuit Model": 8512,
+  "API 560 Graphic EQ Gyrator Model": 6006,
+  "GE-7 Equalizer": 5141,
+  "GML 8200 Series II Circuit Model": 14008,
+  "Harrison 32-Series 3232 Ch EQ": 4836,
+  "Helios Type 69 Musicland EQ": 2298,
+  "Maag EQ4-500 Parallel Circuit Model": 9882,
+  "Manley Massive Passive Standard Circuit Model": 3948,
+  "Neve 1081 Gold Label Equalizer": 2714,
+  "PQ-4 Parametric EQ": 10613,
+  "Pultec EQP-1A Program Equalizer": 10468,
+  "Pultec MEQ-5 Mid-Range Equalizer": 3060,
+  "Sontec MES-432C-9 Circuit Model": 6006,
+  "SSL 4000 E Black EQ": 6006,
+  "Trident A-Range 1038 Four-Band EQ ED3001": 10105,
+  "Trident Series 80B Four-Band EQ S800": 4440,
+  "M108S Ten Band EQ (Rev E Reference)": 8070
  },
  "ctl": {
   "Cry Baby GCB-95": [
@@ -922,6 +840,366 @@
   "VT-40 PA": [
    9730,
    9944
+  ],
+  "Decimator": [
+   6383,
+   6359
+  ],
+  "NS-2": [
+   7007,
+   6697
+  ],
+  "1176LN": [
+   7989,
+   8003
+  ],
+  "API 2500": [
+   7094,
+   7079
+  ],
+  "Cali76": [
+   7196,
+   7024
+  ],
+  "Compex": [
+   6739,
+   6869
+  ],
+  "CS-3": [
+   8487,
+   8310
+  ],
+  "dbx 160": [
+   7702,
+   7826
+  ],
+  "Dyna Comp": [
+   8381,
+   8239
+  ],
+  "LA-2A": [
+   8907,
+   8982
+  ],
+  "O Squeezer": [
+   7955,
+   7917
+  ],
+  "SSL Bus": [
+   7066,
+   7164
+  ],
+  "BF-2": [
+   10708,
+   10769
+  ],
+  "CE-2": [
+   8242,
+   8341
+  ],
+  "E Mistress": [
+   11887,
+   12044
+  ],
+  "Leslie": [
+   4378,
+   4498
+  ],
+  "M234 Chorus": [
+   14534,
+   14666
+  ],
+  "Phase 90": [
+   10594,
+   10718
+  ],
+  "Small Clone": [
+   9153,
+   9201
+  ],
+  "Small Stone": [
+   10927,
+   11032
+  ],
+  "TR-2": [
+   4065,
+   4118
+  ],
+  "Uni-Vibe": [
+   8920,
+   9012
+  ],
+  "Carbon Copy": [
+   24050,
+   24815
+  ],
+  "DM-2": [
+   16675,
+   16858
+  ],
+  "Memory Man": [
+   22070,
+   22535
+  ],
+  "NS-2 (DSP)": [
+   943,
+   1040
+  ],
+  "4x12 Green": [
+   4257,
+   4594
+  ],
+  "Roland JC77": [
+   4257,
+   4594
+  ],
+  "1x10 Princet": [
+   4257,
+   4594
+  ],
+  "1x12 A12Q": [
+   4257,
+   4594
+  ],
+  "1x12 AlnCrm": [
+   4257,
+   4594
+  ],
+  "1x12 AlnGold": [
+   4257,
+   4594
+  ],
+  "1x12 C12N": [
+   4257,
+   4594
+  ],
+  "1x12 Deluxe": [
+   4257,
+   4594
+  ],
+  "1x12 E112": [
+   4257,
+   4594
+  ],
+  "1x12 G12Q": [
+   4257,
+   4594
+  ],
+  "1x12 HT60": [
+   4257,
+   4594
+  ],
+  "1x12 Nighthk": [
+   4257,
+   4594
+  ],
+  "1x12 PRS V30": [
+   4257,
+   4594
+  ],
+  "1x12 Sev80": [
+   4257,
+   4594
+  ],
+  "1x12 SilvBell": [
+   4257,
+   4594
+  ],
+  "1x12 Swamp": [
+   4257,
+   4594
+  ],
+  "1x12 V-Type": [
+   4257,
+   4594
+  ],
+  "2x12 1936": [
+   4257,
+   4594
+  ],
+  "2x12 AC30 64": [
+   4257,
+   4594
+  ],
+  "2x12 AC30S1": [
+   4257,
+   4594
+  ],
+  "2x12 Creambk": [
+   4257,
+   4594
+  ],
+  "2x12 ENGL V30": [
+   4257,
+   4594
+  ],
+  "2x12 EVM12L": [
+   4257,
+   4594
+  ],
+  "2x12 G12M": [
+   4257,
+   4594
+  ],
+  "2x12 HB V30": [
+   4257,
+   4594
+  ],
+  "2x12 JetCity": [
+   4257,
+   4594
+  ],
+  "2x12 Orange": [
+   4257,
+   4594
+  ],
+  "2x12 Souza": [
+   4257,
+   4594
+  ],
+  "2x12 Twin": [
+   4257,
+   4594
+  ],
+  "2x12 V30": [
+   4257,
+   4594
+  ],
+  "4x10 JTM45": [
+   4257,
+   4594
+  ],
+  "4x10 PowerHs": [
+   4257,
+   4594
+  ],
+  "4x10 Super": [
+   4257,
+   4594
+  ],
+  "4x10 SVT": [
+   4257,
+   4594
+  ],
+  "4x12 1960 73": [
+   4257,
+   4594
+  ],
+  "4x12 1960A": [
+   4257,
+   4594
+  ],
+  "4x12 1960BV": [
+   4257,
+   4594
+  ],
+  "4x12 1960BV3": [
+   4257,
+   4594
+  ],
+  "4x12 1960TV": [
+   4257,
+   4594
+  ],
+  "4x12 Blackbk": [
+   4257,
+   4594
+  ],
+  "4x12 Diezel": [
+   4257,
+   4594
+  ],
+  "4x12 DV-77": [
+   4257,
+   4594
+  ],
+  "4x12 DV77 2": [
+   4257,
+   4594
+  ],
+  "4x12 ENGL": [
+   4257,
+   4594
+  ],
+  "4x12 ENGL Ann": [
+   4257,
+   4594
+  ],
+  "4x12 G12H55": [
+   4257,
+   4594
+  ],
+  "4x12 G12T75": [
+   4257,
+   4594
+  ],
+  "4x12 JCM900": [
+   4257,
+   4594
+  ],
+  "4x12 MesaTrd": [
+   4257,
+   4594
+  ],
+  "4x12 Redback": [
+   4257,
+   4594
+  ],
+  "4x12 Spider": [
+   4257,
+   4594
+  ],
+  "8x10 Bass": [
+   4257,
+   4594
+  ],
+  "8x10 SVT-E": [
+   4257,
+   4594
+  ],
+  "Bassman C12NA": [
+   4257,
+   4594
+  ],
+  "Champ G8C": [
+   4257,
+   4594
+  ],
+  "Engl V30": [
+   4257,
+   4594
+  ],
+  "Evh G12": [
+   4257,
+   4594
+  ],
+  "G12T75 212": [
+   4257,
+   4594
+  ],
+  "Hiwatt Fane F25": [
+   4257,
+   4594
+  ],
+  "Mesa Recto V30": [
+   4257,
+   4594
+  ],
+  "Orange PPC412": [
+   4257,
+   4594
+  ],
+  "Princeton P10R": [
+   4257,
+   4594
+  ],
+  "Twin Oxford": [
+   4257,
+   4594
+  ],
+  "Vox Blue": [
+   4257,
+   4594
   ]
  },
  "ctl_block": 32,
@@ -1159,8 +1437,25 @@
   "Phase 90": 1740895559,
   "Small Stone": 2582073910,
   "Uni-Vibe": 838011573,
-  "Carbon Copy": 366803227,
-  "DM-2": 575167312
+  "Carbon Copy": 3984480130,
+  "DM-2": 575167312,
+  "API 550A Proportional-Q Circuit Model": 759137631,
+  "API 560 Graphic EQ Gyrator Model": 2203020342,
+  "GE-7 Equalizer": 3606551034,
+  "GML 8200 Series II Circuit Model": 2297102214,
+  "Harrison 32-Series 3232 Ch EQ": 392494855,
+  "Helios Type 69 Musicland EQ": 1439761076,
+  "Maag EQ4-500 Parallel Circuit Model": 667721526,
+  "Manley Massive Passive Standard Circuit Model": 1834098422,
+  "Neve 1081 Gold Label Equalizer": 3430184240,
+  "PQ-4 Parametric EQ": 949304500,
+  "Pultec EQP-1A Program Equalizer": 459039405,
+  "Pultec MEQ-5 Mid-Range Equalizer": 777175727,
+  "Sontec MES-432C-9 Circuit Model": 4032070509,
+  "SSL 4000 E Black EQ": 3010371780,
+  "Trident A-Range 1038 Four-Band EQ ED3001": 1636336181,
+  "Trident Series 80B Four-Band EQ S800": 2534821825,
+  "M108S Ten Band EQ (Rev E Reference)": 2121457766
  },
  "block": 32,
  "pedal": [
@@ -1174,6 +1469,7 @@
   "AC15 PA",
   "AC30 Top Boost",
   "AC30 Top Boost PA",
+  "BF-2",
   "Bassman 5F6-A",
   "Bassman 5F6-A PA",
   "Bassman C12NA",
@@ -1197,6 +1493,8 @@
   "Dual Rectifier PA",
   "Dual Showman",
   "Dual Showman PA",
+  "Dyna Comp",
+  "E Mistress",
   "ENGL E530 Lead Hi Gain",
   "ENGL E530 Lead Hi Gain PA",
   "EVH 5150 III 100S Stealth Ch 3",
@@ -1204,6 +1502,7 @@
   "Engl V30",
   "Evh G12",
   "Fuzz Face",
+  "GE-7 Equalizer",
   "Guv'nor",
   "HM-2 Heavy Metal",
   "Hall",
@@ -1219,6 +1518,7 @@
   "Laney GH100L Drive",
   "Laney GH100L Drive PA",
   "Leslie",
+  "M108S Ten Band EQ (Rev E Reference)",
   "Maestro FZ-1 Fuzz-Tone 1962",
   "Major 1967 Jumped",
   "Major 1967 Jumped PA",
@@ -1226,14 +1526,16 @@
   "Mark IIC+ Lead PA",
   "Mesa Recto V30",
   "Mosrite Fuzzrite Silicon",
+  "NS-2 (DSP)",
   "Neve 1073",
-  "Noise Gate",
+  "O Squeezer",
   "Orange OR100",
   "Orange OR100 PA",
   "Orange PPC412",
   "Orange Rockerverb 50w",
   "Orange Rockerverb 50w PA",
   "Peavey Decade",
+  "Phase 90",
   "Plexi 1959",
   "Plexi PA",
   "Princeton",
@@ -1247,6 +1549,8 @@
   "Roland JC77",
   "SLO PA",
   "SLO-100",
+  "Small Clone",
+  "Small Stone",
   "Sola Sound Tone Bender Pro Mk II",
   "Super Reverb",
   "Super Reverb PA",
@@ -1257,9 +1561,15 @@
   "Twin Oxford",
   "Twin PA",
   "Twin Reverb",
+  "Uni-Vibe",
   "VT-40",
   "VT-40 PA",
   "Vox Blue",
   "ZVEX Fuzz Factory"
+ ],
+ "ctl_wet": [
+  7104,
+  2435,
+  1141
  ]
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Muse (Matt Bellamy)" distortion_file="pedals_fx/ZVEX Fuzz Factory.livewdf" amp_file="amps/Diezel VH4 - Channel 3.livewdf" cabinet_ir_factory="air-engl-v30-sm57">
+<Parameters artist="Muse (Matt Bellamy)" distortion_file="pedals_fx/ZVEX Fuzz Factory.livewdf" amp_file="amps/Diezel VH4.livewdf" cabinet_ir_factory="air-engl-v30-sm57">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
   <PARAM id="cab_enabled" value="1"/>

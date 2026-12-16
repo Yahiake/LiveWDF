@@ -1,5 +1,7 @@
 #include "spice/SpiceExport.h"
 
+#include "devices/Devices.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -12,25 +14,18 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wdf {
 
 namespace {
 
-std::string spiceSafe(const std::string& s) {
-    std::string out;
-    out.reserve(s.size());
-    for (const unsigned char c : s)
-        out += std::isalnum(c) ? static_cast<char>(c) : '_';
-    return out.empty() ? std::string("x") : out;
-}
-
-std::string spiceNum(double v) {
-    if (!std::isfinite(v)) return std::string("0");
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "%.17g", v);
-    return std::string(buf);
+std::string spiceUpper(std::string_view s) {
+    std::string out(s);
+    for (char& c : out)
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return out;
 }
 
 std::string spiceKey(std::string name) {
@@ -47,50 +42,60 @@ std::string spiceUnique(const std::string& base, std::set<std::string>& used) {
     return name;
 }
 
+/// The circuit's node names as ngspice reads them; a name with whitespace
+/// gets an `lwdf_` alias.
+struct SpiceNodes {
+    std::set<std::string> used;
+    std::map<std::string, std::string> aliases;
+
+    explicit SpiceNodes(const Circuit& c) {
+        const auto all = c.allNodes();
+        for (const auto& node : all)
+            used.insert(spiceKey(node));
+        for (const auto& node : all)
+            if (std::any_of(node.begin(), node.end(), [](unsigned char ch) { return std::isspace(ch); }))
+                aliases.try_emplace(node, spiceUnique("lwdf_" + spiceSafe(node), used));
+    }
+    std::string operator()(const std::string& name) const {
+        if (const auto it = aliases.find(name); it != aliases.end())
+            return it->second;
+        return name.empty() ? "0" : name;
+    }
+};
+
 }  // namespace
 
-SpiceExportResult spiceExport(const Circuit& c,
-                              double fs,
-                              double durationSeconds) {
+std::string spiceSafe(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (const unsigned char c : s)
+        out += std::isalnum(c) ? static_cast<char>(c) : '_';
+    return out.empty() ? std::string("x") : out;
+}
+
+std::string spiceNum(double v) {
+    if (!std::isfinite(v)) return std::string("0");
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.17g", v);
+    return std::string(buf);
+}
+
+SpiceExportResult spiceElements(const Circuit& c) {
     SpiceExportResult r;
     std::ostringstream f;
     std::set<std::string> used;
-    std::set<std::string> usedNodes;
-    const auto circuitNodes = c.allNodes();
-    for (const auto& node : circuitNodes)
-        usedNodes.insert(spiceKey(node));
-    std::map<std::string, std::string> internalNodes;
-    for (const auto& node : circuitNodes) {
-        if (std::any_of(node.begin(), node.end(), [](unsigned char c) { return std::isspace(c); }))
-            internalNodes.try_emplace(node, spiceUnique("lwdf_" + spiceSafe(node), usedNodes));
-    }
-    const auto nodeOrGround = [&](const std::string& name) -> std::string {
-        if (const auto it = internalNodes.find(name); it != internalNodes.end())
-            return it->second;
-        return name.empty() ? "0" : name;
-    };
+    SpiceNodes nodeOrGround(c);
+    auto& usedNodes = nodeOrGround.used;
 
-    f << "* LiveWDF netlist exported by SpiceExport (core)\n";
-    f << ".title LiveWDF\n";
-    f << "* Engine integrates with trapezoidal at " << spiceNum(fs) << " Hz\n";
-    for (const auto& bbd : c.bucketBrigades)
-        f << "* " << spiceSafe(bbd.name)
-          << " bucket-brigade clock and charge state omitted; output kept at nominal DC bias\n";
-    f << ".options method=gear maxord=2 reltol=1e-4 abstol=1e-9 "
-         "vntol=1e-5 chgtol=1e-12 trtol=7";
-    // DC reference for the internal nodes of transformer-loaded tube stages.
-    if (!c.pent.empty() && !c.mutual.empty())
-        f << " rshunt=1e12";
-    f << "\n";
-    if (durationSeconds > 0.0) {
-        const double tstep = 1.0 / fs;
-        f << ".tran " << std::setprecision(6) << tstep << " "
-          << std::setprecision(6) << durationSeconds << " 0 " << tstep << "\n";
-    }
+    std::set<std::string> implied;
+    for (const auto& e : c.jfet)
+        implied.insert(e.name + std::string(JfetDevice::Spice::impliedPart));
 
     // ---- Resistors ----
     for (size_t i = 0; i < c.res.size(); ++i) {
         const auto& e = c.res[i];
+        if (implied.contains(e.name))
+            continue;
         const std::string base = e.name.empty() ? ("R" + std::to_string(i)) : e.name;
         f << spiceUnique("R_" + spiceSafe(base), used) << " "
           << nodeOrGround(e.a) << " " << nodeOrGround(e.b) << " "
@@ -218,19 +223,15 @@ SpiceExportResult spiceExport(const Circuit& c,
         const auto& s = c.src[i];
         const std::string base = s.name.empty() ? ("V" + std::to_string(i)) : s.name;
         const std::string name = spiceUnique("V_" + spiceSafe(base), used);
-        f << name << " " << nodeOrGround(s.a) << " " << nodeOrGround(s.b);
-        if (!s.sin.empty() && s.sin.size() >= 3) {
+        f << name << " " << nodeOrGround(s.a) << " " << nodeOrGround(s.b) << " DC " << spiceNum(s.dc);
+        if (s.ac != 0.0)
+            f << " AC " << spiceNum(s.ac);
+        if (s.sin.size() >= 3) {
             // SIN(io ia freq [td [theta [phase]]])
-            f << " SIN(" << spiceNum(s.sin[0]) << " " << spiceNum(s.sin[1]) << " "
-              << spiceNum(s.sin[2]);
-            if (s.sin.size() > 3) f << " " << spiceNum(s.sin[3]);
-            if (s.sin.size() > 4) f << " " << spiceNum(s.sin[4]);
-            if (s.sin.size() > 5) f << " " << spiceNum(s.sin[5]);
+            f << " SIN(" << spiceNum(s.sin[0]);
+            for (size_t k = 1; k < std::min<size_t>(s.sin.size(), 6); ++k)
+                f << " " << spiceNum(s.sin[k]);
             f << ")";
-        } else {
-            f << " DC " << spiceNum(s.dc);
-            if (s.ac != 0.0)
-                f << " AC " << spiceNum(s.ac);
         }
         f << "\n";
     }
@@ -549,67 +550,67 @@ SpiceExportResult spiceExport(const Circuit& c,
           << nodeOrGround(p.g) << " " << nodeOrGround(p.k) << " " << subName << "\n";
     }
 
-    // The forward square law is shared by both FET device models. Select
-    // gate-to-source or gate-to-drain overdrive when the channel reverses.
-    if (!c.jfet.empty() || !c.mosfet.empty()) {
-        f << ".func lwdf_overdrive(ds,gs,gd,vt) "
-             "max(ternary_fcn(ds>=0,gs,gd)-vt,0)\n"
-             ".func lwdf_channel(ds,ov,k,l) "
-             "sgn(ds)*k*min(abs(ds),ov)*(ov-min(abs(ds),ov)/2)*(1+l*abs(ds))\n";
-    }
-    const auto emitFet = [&](const std::string& base, const std::string& d,
-                             const std::string& g, const std::string& s,
-                             bool pChannel, double threshold, double k, double lambda) {
-        const std::string dn = nodeOrGround(d);
-        const std::string gn = nodeOrGround(g);
-        const std::string sn = nodeOrGround(s);
-        const auto voltage = [&](const std::string& pos, const std::string& neg) {
-            return pChannel ? "V(" + neg + "," + pos + ")" : "V(" + pos + "," + neg + ")";
-        };
-        const std::string ds = voltage(dn, sn);
-        f << spiceUnique("B_id_" + spiceSafe(base), used) << " " << dn << " " << sn
-          << " I = {" << (pChannel ? "-" : "") << "lwdf_channel(" << ds
-          << ",lwdf_overdrive(" << ds << "," << voltage(gn, sn) << ","
-          << voltage(gn, dn) << "," << spiceNum(threshold) << "),"
-          << spiceNum(k) << "," << spiceNum(lambda) << ")}\n";
+    // Defined kinds as native ngspice devices: the card from the definition,
+    // the element on the nodes the circuit holds.
+    const auto emitDevices = [&](auto d) {
+        using D = decltype(d);
+        using S = typename D::Spice;
+        for (const auto& e : c.of<D>()) {
+            const auto card = S::card(e.model);
+            const std::string modelName = spiceUnique(std::string(1, S::letter) + "mod_" + spiceSafe(e.name), used);
+            const std::string deviceName = spiceUnique(std::string(1, S::letter) + "_" + spiceSafe(e.name), used);
+            f << ".model " << modelName << " " << spiceUpper(S::modelTypes[D::pType(e.model)]) << "(";
+            const char* gap = "";
+            for (const auto& p : S::params)
+                if (p.required || card.*p.member != p.fallback) {
+                    f << gap << spiceUpper(p.key) << "=" << spiceNum(card.*p.member);
+                    gap = " ";
+                }
+            f << ")\n" << deviceName;
+            const auto pin = D::nodes(e);
+            for (size_t i = 0; i < D::pins.size(); ++i)
+                f << " " << nodeOrGround(std::string(pin[i]));
+            if constexpr (requires { D::tiedPins; })
+                for (const auto& tied : D::tiedPins)
+                    f << " " << nodeOrGround(std::string(pin[static_cast<size_t>(tied.second)]));
+            f << " " << modelName << "\n";
+        }
     };
+    emitDevices(JfetDevice{});
+    emitDevices(MosfetDevice{});
+    emitDevices(BjtDevice{});
 
-    for (size_t i = 0; i < c.jfet.size(); ++i) {
-        const auto& j = c.jfet[i];
-        const std::string base = j.name.empty() ? ("J" + std::to_string(i)) : j.name;
-        emitFet(base, j.d, j.g, j.s, j.model.p.pChannel, j.model.p.Vp,
-                j.model.k(), j.model.p.lambda);
-    }
-    for (size_t i = 0; i < c.mosfet.size(); ++i) {
-        const auto& m = c.mosfet[i];
-        const std::string base = m.name.empty() ? ("M" + std::to_string(i)) : m.name;
-        emitFet(base, m.d, m.g, m.s, m.model.p.pChannel, m.model.p.Vth,
-                m.model.p.K, m.model.p.lambda);
-    }
+    r.netlist = f.str();
+    r.ok = true;
+    return r;
+}
 
-    // Native BJTs use the same Ebers-Moll parameters and let ngspice apply
-    // its junction limiting while finding the operating point.
-    for (size_t i = 0; i < c.bjt.size(); ++i) {
-        const auto& b = c.bjt[i];
-        const std::string base = b.name.empty() ? ("Q" + std::to_string(i)) : b.name;
-        const auto& m = b.model;
-        const std::string modelName = spiceUnique("Qmod_" + spiceSafe(base), used);
-        const std::string deviceName = spiceUnique("Q_" + spiceSafe(base), used);
-        f << ".model " << modelName << (m.pnp ? " PNP" : " NPN") << "(IS=" << spiceNum(m.Is)
-          << " BF=" << spiceNum(m.Bf) << " BR=" << spiceNum(m.Br)
-          << " NF=" << spiceNum(m.Nf) << " NR=" << spiceNum(m.Nr);
-        if (m.Vaf > 0.0)
-            f << " VAF=" << spiceNum(m.Vaf);
-        if (m.Var > 0.0)
-            f << " VAR=" << spiceNum(m.Var);
-        if (m.Ise > 0.0)
-            f << " ISE=" << spiceNum(m.Ise) << " NE=" << spiceNum(m.Ne);
-        if (m.Ikf > 0.0)
-            f << " IKF=" << spiceNum(m.Ikf);
-        f << ")\n";
-        f << deviceName << " " << nodeOrGround(b.c) << " " << nodeOrGround(b.b)
-          << " " << nodeOrGround(b.e) << " " << modelName << "\n";
+SpiceExportResult spiceExport(const Circuit& c,
+                              double fs,
+                              double durationSeconds) {
+    std::ostringstream f;
+    f << "* LiveWDF netlist exported by SpiceExport (core)\n";
+    f << ".title LiveWDF\n";
+    f << "* Engine integrates with trapezoidal at " << spiceNum(fs) << " Hz\n";
+    for (const auto& bbd : c.bucketBrigades)
+        f << "* " << spiceSafe(bbd.name)
+          << " bucket-brigade clock and charge state omitted; output kept at nominal DC bias\n";
+    f << ".options method=gear maxord=2 reltol=1e-4 abstol=1e-9 "
+         "vntol=1e-5 chgtol=1e-12 trtol=7";
+    // DC reference for the internal nodes of transformer-loaded tube stages.
+    if (!c.pent.empty() && !c.mutual.empty())
+        f << " rshunt=1e12";
+    f << "\n";
+    if (durationSeconds > 0.0) {
+        const double tstep = 1.0 / fs;
+        f << ".tran " << std::setprecision(6) << tstep << " "
+          << std::setprecision(6) << durationSeconds << " 0 " << tstep << "\n";
     }
+    SpiceExportResult r = spiceElements(c);
+    if (!r.ok)
+        return r;
+    f << r.netlist;
+    const SpiceNodes nodeOrGround(c);
 
     // ---- Control / analysis cards ----
     f << "\n.control\n";
@@ -630,12 +631,11 @@ SpiceExportResult spiceExport(const Circuit& c,
     for (const auto& e : c.src) { addNode(e.a); addNode(e.b); }
     for (const auto& e : c.isrc) { addNode(e.a); addNode(e.b); }
     for (const auto& e : c.vcvs) { addNode(e.outA); addNode(e.outB); addNode(e.inA); addNode(e.inB); }
-    for (const auto& e : c.tri) { addNode(e.g); addNode(e.p); addNode(e.k); addNode(e.gi); }
-    for (const auto& e : c.diode) { addNode(e.a); addNode(e.b); }
-    for (const auto& e : c.pent) { addNode(e.p); addNode(e.s); addNode(e.g); addNode(e.k); }
-    for (const auto& e : c.jfet) { addNode(e.dExt); addNode(e.gExt); addNode(e.sExt); }
-    for (const auto& e : c.mosfet) { addNode(e.d); addNode(e.g); addNode(e.s); }
-    for (const auto& e : c.bjt) { addNode(e.c); addNode(e.b); addNode(e.e); }
+    RootDevices::forEach([&]<class D>(D) {
+        for (const auto& e : c.of<D>())
+            for (const auto n : D::nodes(e))
+                addNode(std::string(n));
+    });
     bool first = true;
     for (const auto& n : nodes) {
         if (!first) f << " ";

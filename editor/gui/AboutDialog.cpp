@@ -6,34 +6,19 @@
 namespace livewdf::editor {
 
 AboutDialog::AboutDialog(Mode mode) : mode_(mode) {
-    setAlwaysOnTop(true);
-    setWantsKeyboardFocus(true);
-
-    closeBtn_.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
-    closeBtn_.setColour(juce::TextButton::textColourOffId, glow::getColourNormal());
-    closeBtn_.onClick = [this] {
-        if (auto* parent = getParentComponent())
-            parent->removeChildComponent(this);
+    auto addButton = [this](juce::TextButton& button, juce::Colour fill, juce::Colour text,
+                            std::function<void()> onClick) {
+        button.setColour(juce::TextButton::buttonColourId, fill);
+        button.setColour(juce::TextButton::textColourOffId, text);
+        button.onClick = std::move(onClick);
+        addAndMakeVisible(button);
     };
-    addAndMakeVisible(closeBtn_);
-
-    githubBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1E2530));
-    githubBtn_.setColour(juce::TextButton::textColourOffId, glow::getColourAccent());
-    githubBtn_.onClick = [] {
-        juce::URL("https://github.com/Yahiake").launchInDefaultBrowser();
-    };
-    addAndMakeVisible(githubBtn_);
-
-    docBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1E2530));
-    docBtn_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFCBD5E1));
-    docBtn_.onClick = [] {
-        juce::URL("https://github.com/Yahiake").launchInDefaultBrowser();
-    };
-    addAndMakeVisible(docBtn_);
-
-    licenseBtn_.setColour(juce::TextButton::buttonColourId, juce::Colour(0xFF1E2530));
-    licenseBtn_.setColour(juce::TextButton::textColourOffId, juce::Colour(0xFFCBD5E1));
-    licenseBtn_.onClick = [] {
+    const auto openGithub = [] { juce::URL("https://github.com/Yahiake").launchInDefaultBrowser(); };
+    const juce::Colour buttonFill(0xFF1E2530), linkText(0xFFCBD5E1);
+    addButton(closeBtn_, juce::Colours::transparentBlack, glow::getColourNormal(), [this] { close(); });
+    addButton(githubBtn_, buttonFill, glow::getColourAccent(), openGithub);
+    addButton(docBtn_, buttonFill, linkText, openGithub);
+    addButton(licenseBtn_, buttonFill, linkText, [] {
         juce::AlertWindow::showMessageBoxAsync(
             juce::MessageBoxIconType::InfoIcon,
             "LiveWDF License",
@@ -42,8 +27,7 @@ AboutDialog::AboutDialog(Mode mode) : mode_(mode) {
             "Third-Party Notices:\n"
             "- JUCE Framework (GPLv3 / Commercial)\n"
             "- Inter & IBM Plex Mono fonts (SIL Open Font License 1.1)");
-    };
-    addAndMakeVisible(licenseBtn_);
+    });
 
     if (mode_ == Mode::Keys)
     {
@@ -63,67 +47,44 @@ void AboutDialog::show(juce::Component* parent, Mode mode) {
     dialog->grabKeyboardFocus();
 }
 
-bool AboutDialog::keyPressed(const juce::KeyPress& key) {
-    if (key == juce::KeyPress::escapeKey) {
-        if (auto* parent = getParentComponent())
-            parent->removeChildComponent(this);
-        return true;
-    }
-    return false;
-}
-
-void AboutDialog::mouseDown(const juce::MouseEvent& e) {
-    if (!cardBounds_.contains(e.getPosition())) {
-        if (auto* parent = getParentComponent())
-            parent->removeChildComponent(this);
-    }
-}
-
 void AboutDialog::paint(juce::Graphics& g) {
-    // 1. Frosted dim scrim backdrop
-    g.fillAll(juce::Colour(0xDD0B0D10));
+    paintCard(g);
 
-    // 2. Main About Card (dark graphite chassis)
-    auto card = cardBounds_.toFloat();
+    const int pad = 28;
+    const int x = cardBounds_.getX() + pad;
+    const int width = cardBounds_.getWidth() - 2 * pad;
+    int y = cardBounds_.getY() + pad;
+    const juce::Colour muted(0xFF8B9BB4);
 
-    // Drop shadow
-    g.setColour(juce::Colour(0x90000000));
-    g.fillRoundedRectangle(card.expanded(4.0f).translated(0.0f, 6.0f), 10.0f);
+    auto text = [&](const juce::String& s, const juce::Font& font, juce::Colour colour,
+                    int h, int w = 0, int dx = 0) {
+        g.setFont(font);
+        g.setColour(colour);
+        g.drawText(s, x + dx, y, w > 0 ? w : width, h, juce::Justification::left);
+    };
+    auto divider = [&](int above, int below) {
+        y += above;
+        g.setColour(juce::Colour(0xFF232A36));
+        g.drawHorizontalLine(y, static_cast<float>(x), static_cast<float>(x + width));
+        y += below;
+    };
 
-    // Card background
-    g.setColour(juce::Colour(0xFF14171D));
-    g.fillRoundedRectangle(card, 8.0f);
+    const bool keys = mode_ == Mode::Keys;
+    const bool editor = mode_ == Mode::Editor;
+    text(keys ? "Keyboard" : editor ? "LiveWDF Editor" : "LiveWDF",
+         Fonts::bold(20.0f), juce::Colours::white, 26, width - 40);
+    y += 28;
+    text(keys     ? "Every shortcut the sheet answers to."
+         : editor ? "Design. Explore. Understand analog circuits."
+                  : "Analog circuits. Real-time audio.",
+         Fonts::semiBold(13.5f), glow::getColourAccent(), 20);
+    divider(26, keys ? 16 : 14);
 
-    // Bezel border
-    g.setColour(juce::Colour(0xFF273140));
-    g.drawRoundedRectangle(card, 8.0f, 1.2f);
-
-    if (mode_ == Mode::Keys)
+    if (keys)
     {
-        // ---- Keyboard card ---------------------------------------------------
         // Two columns, not sentences: the answer to "what does Ctrl+D do"
         // should be one glance. The keys are set in mono -- they are *text* the
         // sheet answers to, and mono is how the sheet itself prints text.
-        const int pad = 28;
-        int curY = cardBounds_.getY() + pad;
-
-        g.setFont(Fonts::bold(20.0f));
-        g.setColour(juce::Colour(0xFFFFFFFF));
-        g.drawText("Keyboard", cardBounds_.getX() + pad, curY,
-                   cardBounds_.getWidth() - 2 * pad - 40, 26, juce::Justification::left);
-        curY += 28;
-
-        g.setFont(Fonts::semiBold(13.5f));
-        g.setColour(glow::getColourAccent());
-        g.drawText("Every shortcut the sheet answers to.", cardBounds_.getX() + pad, curY,
-                   cardBounds_.getWidth() - 2 * pad, 20, juce::Justification::left);
-        curY += 26;
-
-        g.setColour(juce::Colour(0xFF232A36));
-        g.drawHorizontalLine(curY, static_cast<float>(cardBounds_.getX() + pad),
-                             static_cast<float>(cardBounds_.getRight() - pad));
-        curY += 16;
-
         struct Row { const char* key; const char* what; };
         const Row rows[] = {
             {"S / W / X", "select · wire · delete tool"},
@@ -139,128 +100,52 @@ void AboutDialog::paint(juce::Graphics& g) {
             {"right-drag", "pan the sheet"},
             {"wheel", "zoom about the pointer"},
         };
-
         const int keyW = 224;
-        const int whatX = cardBounds_.getX() + pad + keyW + 10;
-        const int whatW = cardBounds_.getRight() - pad - whatX;
-
         for (const auto& row : rows)
         {
-            g.setFont(Fonts::monoSemiBold(12.0f));
-            g.setColour(juce::Colour(0xFFE6EDF5));
-            g.drawText(row.key, cardBounds_.getX() + pad, curY, keyW, 16,
-                       juce::Justification::left);
-
-            g.setFont(Fonts::medium(11.5f));
-            g.setColour(juce::Colour(0xFF8B9BB4));
-            g.drawText(row.what, whatX, curY, whatW, 16, juce::Justification::left);
-
-            curY += 22;
+            text(row.key, Fonts::monoSemiBold(12.0f), juce::Colour(0xFFE6EDF5), 16, keyW);
+            text(row.what, Fonts::medium(11.5f), muted, 16, width - keyW - 10, keyW + 10);
+            y += 22;
         }
 
         // Footer: the two parts of the value gesture that are easy to lose.
-        curY += 12;
-        g.setColour(juce::Colour(0xFF232A36));
-        g.drawHorizontalLine(curY, static_cast<float>(cardBounds_.getX() + pad),
-                             static_cast<float>(cardBounds_.getRight() - pad));
-        curY += 12;
-
-        g.setFont(Fonts::medium(11.5f));
-        g.setColour(juce::Colour(0xFF8B9BB4));
-        g.drawText("a number commits on Enter -- Esc or a click drops it",
-                   cardBounds_.getX() + pad, curY, cardBounds_.getWidth() - 2 * pad, 16,
-                   juce::Justification::left);
+        divider(12, 12);
+        text("a number commits on Enter -- Esc or a click drops it", Fonts::medium(11.5f), muted, 16);
         return;
     }
 
-    // 3. Header title and subtitle
-    const int pad = 28;
-    int curY = cardBounds_.getY() + pad;
-
-    g.setFont(Fonts::bold(20.0f));
-    g.setColour(juce::Colour(0xFFFFFFFF));
-    const juce::String title = (mode_ == Mode::Editor) ? "LiveWDF Editor" : "LiveWDF";
-    g.drawText(title, cardBounds_.getX() + pad, curY, cardBounds_.getWidth() - 2 * pad - 40, 26, juce::Justification::left);
-    curY += 28;
-
-    g.setFont(Fonts::semiBold(13.5f));
-    g.setColour(glow::getColourAccent());
-    const juce::String subtitle = (mode_ == Mode::Editor)
-        ? "Design. Explore. Understand analog circuits."
-        : "Analog circuits. Real-time audio.";
-    g.drawText(subtitle, cardBounds_.getX() + pad, curY, cardBounds_.getWidth() - 2 * pad, 20, juce::Justification::left);
-    curY += 26;
-
-    // Divider line
-    g.setColour(juce::Colour(0xFF232A36));
-    g.drawHorizontalLine(curY, static_cast<float>(cardBounds_.getX() + pad),
-                               static_cast<float>(cardBounds_.getRight() - pad));
-    curY += 14;
-
-    // 4. Body Description Text
     g.setFont(Fonts::medium(12.5f));
     g.setColour(juce::Colour(0xFFCBD5E1));
+    const juce::String bodyText = editor
+        ? "LiveWDF is an analog circuit design and simulation environment built around Wave Digital Filter techniques.\n\n"
+          "Build circuits, explore component models, and investigate the behavior of analog networks through an interactive schematic workspace.\n\n"
+          "From passive components to nonlinear semiconductor and vacuum-tube models, LiveWDF brings circuit construction and simulation together in one environment."
+        : "LiveWDF brings circuit-based analog simulation into the audio domain.\n\n"
+          "Powered by the LiveWDF Wave Digital Filter engine, the plugin allows analog circuit behavior to be explored and processed directly within your audio workflow.\n\n"
+          "Built with a focus on nonlinear circuit modeling, numerical accuracy, and real-time performance.";
+    g.drawFittedText(bodyText, {x, y, width, 125}, juce::Justification::topLeft, 10);
+    y += 130;
 
-    juce::String bodyText;
-    if (mode_ == Mode::Editor) {
-        bodyText =
-            "LiveWDF is an analog circuit design and simulation environment built around Wave Digital Filter techniques.\n\n"
-            "Build circuits, explore component models, and investigate the behavior of analog networks through an interactive schematic workspace.\n\n"
-            "From passive components to nonlinear semiconductor and vacuum-tube models, LiveWDF brings circuit construction and simulation together in one environment.";
-    } else {
-        bodyText =
-            "LiveWDF brings circuit-based analog simulation into the audio domain.\n\n"
-            "Powered by the LiveWDF Wave Digital Filter engine, the plugin allows analog circuit behavior to be explored and processed directly within your audio workflow.\n\n"
-            "Built with a focus on nonlinear circuit modeling, numerical accuracy, and real-time performance.";
-    }
-
-    juce::Rectangle<int> textRect(cardBounds_.getX() + pad, curY, cardBounds_.getWidth() - 2 * pad, 125);
-    g.drawFittedText(bodyText, textRect, juce::Justification::topLeft, 10);
-    curY += 130;
-
-    // 5. Author Card (Yahia Kemari)
-    auto authorRect = juce::Rectangle<float>(static_cast<float>(cardBounds_.getX() + pad), static_cast<float>(curY),
-                                             static_cast<float>(cardBounds_.getWidth() - 2 * pad), 34.0f);
+    const juce::Rectangle<float> authorRect(static_cast<float>(x), static_cast<float>(y),
+                                            static_cast<float>(width), 34.0f);
     g.setColour(juce::Colour(0xFF0F1217));
     g.fillRoundedRectangle(authorRect, 6.0f);
     g.setColour(juce::Colour(0xFF222B38));
     g.drawRoundedRectangle(authorRect, 6.0f, 1.0f);
-
     g.setFont(Fonts::semiBold(13.0f));
-    g.setColour(juce::Colour(0xFFFFFFFF));
+    g.setColour(juce::Colours::white);
     g.drawText("Developed independently by Yahia Kemari.", authorRect.toNearestInt(), juce::Justification::centred);
-    curY += 44;
 
-    // Divider line
-    g.setColour(juce::Colour(0xFF232A36));
-    g.drawHorizontalLine(curY, static_cast<float>(cardBounds_.getX() + pad),
-                               static_cast<float>(cardBounds_.getRight() - pad));
-    curY += 12;
-
-    // 6. Version and copyright
-    g.setFont(Fonts::monoSemiBold(12.0f));
-    g.setColour(juce::Colour(0xFF8B9BB4));
-    g.drawText(juce::String("Version: ") + livewdf::version(),
-               cardBounds_.getX() + pad, curY, 200, 20,
-               juce::Justification::left);
-
-    g.setFont(Fonts::medium(11.5f));
-    g.drawText("(C) 2026 Yahia Kemari  |  GNU AGPLv3",
-               cardBounds_.getX() + pad, curY + 20, cardBounds_.getWidth() - 2 * pad, 20,
-               juce::Justification::left);
+    divider(44, 12);
+    text(juce::String("Version: ") + livewdf::version(), Fonts::monoSemiBold(12.0f), muted, 20, 200);
+    y += 20;
+    text("(C) 2026 Yahia Kemari  |  GNU AGPLv3", Fonts::medium(11.5f), muted, 20);
 }
 
 void AboutDialog::resized() {
-    const int cardW = juce::jmin(560, getWidth() - 40);
-    const int cardH = 430;
-    cardBounds_ = juce::Rectangle<int>((getWidth() - cardW) / 2,
-                                       (getHeight() - cardH) / 2,
-                                       cardW, cardH);
-
-    // Close button (top right of card)
+    placeCard(560, 430);
     closeBtn_.setBounds(cardBounds_.getRight() - 36, cardBounds_.getY() + 12, 24, 24);
 
-    // Bottom action link buttons
     const int pad = 28;
     const int btnY = cardBounds_.getBottom() - 44;
     const int btnW = 100;

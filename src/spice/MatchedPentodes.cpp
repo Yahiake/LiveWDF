@@ -93,10 +93,6 @@ std::size_t collapseMatchedPentodes(Circuit& circuit, std::span<const size_t> va
         count(detector.input);
         count(detector.common);
     }
-    for (const auto& opamp : circuit.opamp) {
-        count(opamp.vcc);
-        count(opamp.vee);
-    }
 
     struct LocalFeeds { std::optional<Feed> grid, screen; };
     std::vector<LocalFeeds> feeds;

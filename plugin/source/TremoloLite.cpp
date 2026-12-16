@@ -102,13 +102,15 @@ bool TremoloLite::load(const wdf::LiveWDFDocument& doc, const wdf::ProfileSectio
         const auto rail = std::ranges::find(off.components, spec_.bias, &wdf::SchematicComponent::id);
         if (rail == off.components.end() || !rail->values.contains("dc"))
             return false;
-        const double rest = rail->values.at("dc");
-        for (int step = -3; step <= 3; ++step) {
-            volts_.push_back(rail->values["dc"] = rest + step * std::abs(rest) / 4.);
-            gains_.push_back(measure(off, power, rate));
+        const double rest = rail->values.at("dc"), step = std::abs(rest) / 4.;
+        std::vector<double> gains;
+        for (int k = -3; k <= 3; ++k) {
+            rail->values["dc"] = rest + k * step;
+            gains.push_back(measure(off, power, rate));
         }
-        if (!(gains_[3] > 0.))
+        if (!(gains[3] > 0.))
             return false;
+        gains_ = wdf::UniformTable<double>::over(std::move(gains), rest - 3. * step, rest + 3. * step);
     }
     // The LDR's pot only sets the gain law, read live, so moving it records nothing.
     for (size_t pot = 0; pot < engine_->pots().size(); ++pot)
@@ -192,9 +194,7 @@ void TremoloLite::record() {
 
 double TremoloLite::gain(double element) const noexcept {
     if (grid_) {
-        const double v = std::clamp(element, volts_.front(), volts_.back());
-        const auto i = static_cast<size_t>(std::clamp<std::ptrdiff_t>(std::ranges::upper_bound(volts_, v) - volts_.begin() - 1, 0, std::ssize(volts_) - 2));
-        return (gains_[i] + (gains_[i + 1] - gains_[i]) * (v - volts_[i]) / (volts_[i + 1] - volts_[i])) / gains_[3];
+        return gains_.at(std::clamp(element, gains_.lo, gains_.hi())) / gains_.value[3];
     }
     const double position = potKnob_ != nullptr ? potKnob_->load(std::memory_order_relaxed) : pot_.position;
     const auto [top, bottom] = wdf::Pot::resistances(pot_.totalResistance, position, pot_.taper, pot_.taperMid);

@@ -1,0 +1,79 @@
+#include "../source/LiteFit.h"
+
+#include <cmath>
+#include <chrono>
+#include <cstdio>
+#include <thread>
+#include <vector>
+
+// The fit's hand-written gradient against central differences of its loss along each parameter group's gradient, on four pieces,
+// with the same bits on any thread count; and a fit asked to stop returns within a second with nothing.
+int main() {
+    using namespace livewdf::litefit;
+    Pool pool;
+    pool.knobs = {{"LEVEL", .5, true}, {"DRIVE", .726014534440514}, {"TONE", .5}};
+    pool.length = 16384;
+    pool.positions = {.5f, .73f, .5f, .2f, .9f, .1f, .8f, .3f, .7f, .6f, .5f, .9f};
+    for (int i = 0; i < 4; i++) {
+        std::vector<float> x(16384);
+        for (int t = 0; t < 16384; t++)
+            x[static_cast<size_t>(t)] = static_cast<float>(0.3 * std::sin(2 * 3.14159265358979323846 * (110.0 * (i + 1) + 40.0 * t / 16384) * t / 48000.0) * std::exp(-t / (6000.0 * (i + 1))));
+        for (int t = 0; t < 16384; t++)
+            pool.target.push_back(static_cast<float>(0.2 * std::tanh(4.0 * x[static_cast<size_t>((t + 16384 - 3) % 16384)]) + static_cast<float>(0.01f * x[static_cast<size_t>(t)])));
+        pool.input.insert(pool.input.end(), x.begin(), x.end());
+    }
+    Model model({"biquad", "clip", "biquad", "kfir", "clip", "biquad"}, pool.knobs, {2, 1});
+    model.eqLayer = 5;
+    model.tied = false;
+    std::vector<double> gradient;
+    lossAndGradient(model, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, &gradient, 2);
+    double total = 0;
+    for (const double g : gradient)
+        total += g * g;
+    bool ok = total > 0;
+    for (size_t i = 0; i < model.names.size(); i++) {
+        const size_t from = static_cast<size_t>(model.names[i].second), to = i + 1 < model.names.size() ? static_cast<size_t>(model.names[i + 1].second) : model.theta.size();
+        double norm = 0;
+        for (size_t j = from; j < to; j++)
+            norm += gradient[j] * gradient[j];
+        if (norm == 0)  // the prune masks' groups and the clip values only the export reads
+            continue;
+        norm = std::sqrt(norm);
+        constexpr double h = 1e-3;  // the table's kinks: a sine's peaks dwell on a knot, so a wider step averages slopes
+        Model up = model, down = model;
+        for (size_t j = from; j < to; j++) {
+            up.theta[j] += h * gradient[j] / norm;
+            down.theta[j] -= h * gradient[j] / norm;
+        }
+        const double central = (lossAndGradient(up, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, nullptr, 2) -
+                                lossAndGradient(down, Kind::drive, pool, {0, 1, 2, 3}, 16384, 8192, nullptr, 2)) / (2 * h);
+        if (std::fabs(central - norm) > .1 * norm + 1e-3 * std::sqrt(total)) {
+            std::printf("%s: gradient %.6g, central difference %.6g\n", model.names[i].first.c_str(), norm, central);
+            ok = false;
+        }
+    }
+    std::vector<int> mixed;
+    for (int i = 0; i < 32; i++)
+        mixed.push_back((i * i + i / 4) % 4);
+    std::vector<double> one, more;
+    const double oneLoss = lossAndGradient(model, Kind::drive, pool, mixed, 16384, 8192, &one, 1);
+    for (const int threads : {3, 8}) {
+        const bool same = lossAndGradient(model, Kind::drive, pool, mixed, 16384, 8192, &more, threads) == oneLoss && more == one;
+        std::printf("%d threads: %s as one thread\n", threads, same ? "the same bits" : "other bits");
+        ok = ok && same;
+    }
+
+    std::atomic<bool> cancel{false}, started{false};
+    std::chrono::steady_clock::time_point asked;
+    Result stopped;
+    std::thread fitting([&] { stopped = fit(Kind::drive, pool, 2, cancel, [&](const Progress&) { started = true; }); });
+    while (!started)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    asked = std::chrono::steady_clock::now();
+    cancel = true;
+    fitting.join();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count();
+    std::printf("cancelled fit returned in %.3f s\n", seconds);
+    ok = ok && seconds < 1 && stopped.outcome == Result::Outcome::cancelled && stopped.profileJson.empty();
+    return ok ? 0 : 1;
+}

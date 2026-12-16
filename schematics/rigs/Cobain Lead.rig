@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<Parameters artist="Nirvana (Kurt Cobain)" distortion_file="pedals_fx/Boss DS-1A Distortion.livewdf" amp_file="amps/Mesa Boogie Mark IIC+ - Lead.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" modulation_file="pedals_fx/EHX Small Clone MN3007.livewdf">
+<Parameters artist="Nirvana (Kurt Cobain)" distortion_file="pedals_fx/Boss DS-1A Distortion.livewdf" amp_file="amps/Mesa Boogie Mark IIC+.livewdf" cabinet_ir_factory="air-marshall-greenback-sm57" modulation_file="pedals_fx/EHX Small Clone MN3007.livewdf">
   <PARAM id="power_amp_profile" value="1"/>
   <PARAM id="chain_input" value="0"/>
+  <PARAM id="output_master" value="-1.7"/>
   <PARAM id="cab_enabled" value="1"/>
   <PARAM id="modulation_bypass" value="1"/>
   <KNOB slot="distortion" name="Distortion" value="8"/>

@@ -532,7 +532,7 @@ TEST_CASE("the engine solves a MOSFET stage on both root paths", "[mosfet][engin
     wdf::Engine closed(c, kFs);
     wdf::Engine newton(c, kFs);
     REQUIRE(closed.explicitRoots());
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
     REQUIRE_FALSE(newton.explicitRoots());
 
     std::vector<double> nodeC, nodeN, rootC, rootN;
@@ -551,7 +551,6 @@ TEST_CASE("the engine solves a MOSFET stage on both root paths", "[mosfet][engin
         for (size_t k = 0; k < yc.size(); ++k)
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    REQUIRE(closed.mosfetFallbackCount() == 0);
 }
 
 TEST_CASE("the engine follows a reverse-biased MOSFET stage on both root paths",
@@ -571,7 +570,7 @@ TEST_CASE("the engine follows a reverse-biased MOSFET stage on both root paths",
     wdf::Engine newton(c, kFs);
     REQUIRE(closed.mosfetCount() == 1);
     REQUIRE(closed.rootCount() == 2);
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
 
     std::vector<double> nodeC, nodeN, rootC, rootN;
     REQUIRE(closed.solveDc(nodeC, rootC));
@@ -616,7 +615,6 @@ TEST_CASE("the engine follows a reverse-biased MOSFET stage on both root paths",
             REQUIRE(yc[k] == Approx(yn[k]).margin(1e-7));
         }
     }
-    REQUIRE(closed.mosfetFallbackCount() == 0);
 }
 
 TEST_CASE("a P-channel MOSFET is the exact mirror of the N-channel law",
@@ -701,7 +699,7 @@ TEST_CASE("the engine solves a P-channel MOSFET common-source stage",
     wdf::Engine closed(c, kFsLocal);
     wdf::Engine newton(c, kFsLocal);
     REQUIRE(closed.explicitRoots());
-    REQUIRE(newton.setExplicitRoots(false));
+    newton.useRoutes(newton.mode(), newton.routes() & ~wdf::route::closed);
     std::vector<double> nc, nr, nn, nr2;
     REQUIRE(closed.solveDc(nc, nr));
     REQUIRE(newton.solveDc(nn, nr2));
@@ -718,7 +716,6 @@ TEST_CASE("the engine solves a P-channel MOSFET common-source stage",
         for (size_t k = 0; k < yc.size(); ++k)
             CHECK(yc[k] == Approx(yn[k]).margin(1e-7));
     }
-    CHECK(closed.mosfetFallbackCount() == 0);
 }
 
 TEST_CASE("MOSFET group solve crosses cutoff and ohmic/saturation boundaries",

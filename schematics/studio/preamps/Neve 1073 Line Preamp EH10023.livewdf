@@ -111,7 +111,9 @@
       "id": "T2",
       "properties": {
         "label": "31267",
-        "model": "Real — Manual"
+        "model": "Real — Manual",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "transformer",
       "values": {
@@ -334,7 +336,10 @@
     },
     {
       "id": "R38",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 18000
@@ -348,7 +353,10 @@
     },
     {
       "id": "NV_R9",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 120000
@@ -374,7 +382,10 @@
     },
     {
       "id": "NV_C8",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -390,7 +401,9 @@
       "id": "TR4",
       "properties": {
         "label": "BC184C",
-        "model": "Custom"
+        "model": "Custom",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "bjt",
       "values": {
@@ -409,7 +422,10 @@
     },
     {
       "id": "NV_C9",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 1e-10
@@ -423,7 +439,10 @@
     },
     {
       "id": "NV_C10",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 1.5e-09
@@ -437,7 +456,10 @@
     },
     {
       "id": "NV_R10",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 68000
@@ -451,7 +473,10 @@
     },
     {
       "id": "NV_R12",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 47000
@@ -465,7 +490,10 @@
     },
     {
       "id": "NV_R11",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 33000
@@ -479,7 +507,10 @@
     },
     {
       "id": "NV_C12",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -505,7 +536,10 @@
     },
     {
       "id": "NV_C11",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 6.8e-10
@@ -533,7 +567,9 @@
       "id": "TR5",
       "properties": {
         "label": "BC184C",
-        "model": "Custom"
+        "model": "Custom",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "bjt",
       "values": {
@@ -552,7 +588,10 @@
     },
     {
       "id": "NV_R13",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 5100
@@ -566,7 +605,10 @@
     },
     {
       "id": "NV_C14",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -580,7 +622,10 @@
     },
     {
       "id": "NV_R14",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 470
@@ -594,7 +639,10 @@
     },
     {
       "id": "NV_R15",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -620,7 +668,10 @@
     },
     {
       "id": "NV_C13",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 0.000125
@@ -646,7 +697,10 @@
     },
     {
       "id": "NV_R16",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 10000
@@ -674,7 +728,9 @@
       "id": "TR6",
       "properties": {
         "label": "BC184C",
-        "model": "Custom"
+        "model": "Custom",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "bjt",
       "values": {
@@ -693,7 +749,10 @@
     },
     {
       "id": "NV_R17",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 2200
@@ -707,7 +766,10 @@
     },
     {
       "id": "NV_R18",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 390
@@ -733,7 +795,10 @@
     },
     {
       "id": "NV_C17",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 0.0004
@@ -747,7 +812,10 @@
     },
     {
       "id": "NV_R19",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 1800
@@ -773,7 +841,10 @@
     },
     {
       "id": "NV_C16",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 1e-09
@@ -799,7 +870,10 @@
     },
     {
       "id": "NV_C15",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -813,7 +887,10 @@
     },
     {
       "id": "NV_R20",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 5100
@@ -919,7 +996,10 @@
     },
     {
       "id": "AM_C1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -933,7 +1013,10 @@
     },
     {
       "id": "AM_R1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 2200
@@ -949,7 +1032,9 @@
       "id": "TR1",
       "properties": {
         "label": "BC184C",
-        "model": "Custom"
+        "model": "Custom",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "bjt",
       "values": {
@@ -968,7 +1053,10 @@
     },
     {
       "id": "AM_C2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-10
@@ -982,7 +1070,10 @@
     },
     {
       "id": "AM_C3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-09
@@ -996,7 +1087,10 @@
     },
     {
       "id": "AM_R2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 56000
@@ -1010,7 +1104,10 @@
     },
     {
       "id": "AM_R3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 68000
@@ -1024,7 +1121,10 @@
     },
     {
       "id": "AM_R4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 1200
@@ -1050,7 +1150,10 @@
     },
     {
       "id": "R44",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 1500
@@ -1064,7 +1167,10 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -1092,7 +1198,9 @@
       "id": "TR2",
       "properties": {
         "label": "BC184C",
-        "model": "Custom"
+        "model": "Custom",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "bjt",
       "values": {
@@ -1113,7 +1221,9 @@
       "id": "TR3",
       "properties": {
         "label": "2N3055",
-        "model": "Custom"
+        "model": "Custom",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "bjt",
       "values": {
@@ -1132,7 +1242,10 @@
     },
     {
       "id": "AM_C4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 8e-05
@@ -1146,7 +1259,10 @@
     },
     {
       "id": "AM_R5",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 3300
@@ -1160,7 +1276,10 @@
     },
     {
       "id": "AM_C5",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 3.3e-10
@@ -1174,7 +1293,10 @@
     },
     {
       "id": "AM_R6",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 18000
@@ -1204,7 +1326,9 @@
         "internal": "true",
         "label": "Output stage bias",
         "taper": "Linear",
-        "taperNote": "internal output-stage bias trim 4.7K, set for ~70 mA; not checked"
+        "taperNote": "internal output-stage bias trim 4.7K, set for ~70 mA; not checked",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "pot",
       "values": {
@@ -1232,7 +1356,10 @@
     },
     {
       "id": "AM_R7",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 47
@@ -1258,7 +1385,10 @@
     },
     {
       "id": "AM_C6",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 8e-05
@@ -1272,7 +1402,10 @@
     },
     {
       "id": "AM_C7",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 8e-05
@@ -1286,7 +1419,10 @@
     },
     {
       "id": "AM_R8",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 33000
@@ -1314,7 +1450,9 @@
       "id": "T3",
       "properties": {
         "label": "LO1166",
-        "model": "Real — Manual"
+        "model": "Real — Manual",
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
       },
       "type": "transformer",
       "values": {
@@ -1446,7 +1584,10 @@
     },
     {
       "id": "R51",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 270
@@ -1460,7 +1601,10 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 0.00047
@@ -1486,7 +1630,10 @@
     },
     {
       "id": "R56",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "res",
       "values": {
         "value": 12
@@ -1500,7 +1647,10 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 0.00047
@@ -1526,7 +1676,10 @@
     },
     {
       "id": "C8",
-      "properties": {},
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "0|1"
+      },
       "type": "cap",
       "values": {
         "value": 0.00047
@@ -4322,9 +4475,245 @@
         "x": 355,
         "y": 274
       }
+    },
+    {
+      "id": "VERSION",
+      "type": "switch_res",
+      "properties": {
+        "label": "Version",
+        "select": "0",
+        "throws": "3",
+        "steps": "Console|LB|LBEQ",
+        "stepsNote": "AMS Neve 1073LB and 1073LBEQ manuals: the LB is the console line path with a 4k bridging line input; the stand-alone LBEQ is electronically balanced in and out with a 20k input, no transformers and no class-A line amp, the EQ unchanged."
+      },
+      "values": {},
+      "visual": {
+        "x": 3,
+        "y": -25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_LB",
+      "type": "res",
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "1",
+        "section": "eq"
+      },
+      "values": {
+        "value": 6800
+      },
+      "visual": {
+        "x": 19,
+        "y": -25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_LB_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 19,
+        "y": -21,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LBI",
+      "type": "opamp",
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq",
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 35,
+        "y": -25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LBI_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V",
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 35,
+        "y": -28,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LBI_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V",
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 35,
+        "y": -22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_LBI",
+      "type": "res",
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq"
+      },
+      "values": {
+        "value": 20000
+      },
+      "visual": {
+        "x": 51,
+        "y": -25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_LBI_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 51,
+        "y": -21,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LBO",
+      "type": "opamp",
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq",
+        "model": "NE5532"
+      },
+      "values": {},
+      "visual": {
+        "x": 67,
+        "y": -25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LBO_V3",
+      "type": "rail",
+      "properties": {
+        "label": "+16 V",
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq"
+      },
+      "values": {
+        "dc": 16
+      },
+      "visual": {
+        "x": 67,
+        "y": -28,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "U_LBO_V4",
+      "type": "rail",
+      "properties": {
+        "label": "-16 V",
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq"
+      },
+      "values": {
+        "dc": -16
+      },
+      "visual": {
+        "x": 67,
+        "y": -22,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_LBO_F",
+      "type": "res",
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq"
+      },
+      "values": {
+        "value": 2700
+      },
+      "visual": {
+        "x": 83,
+        "y": -25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_LBO_G",
+      "type": "res",
+      "properties": {
+        "enabledBy": "VERSION",
+        "enabledAt": "2",
+        "section": "eq"
+      },
+      "values": {
+        "value": 5100
+      },
+      "visual": {
+        "x": 99,
+        "y": -25,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "R_LBO_G_G1",
+      "type": "gnd",
+      "properties": {},
+      "values": {},
+      "visual": {
+        "x": 99,
+        "y": -21,
+        "rotation": 0,
+        "flipped": false
+      }
     }
   ],
-  "description": "Line input, EQ switched out with its controls flat and the high pass off, normal phase and external K–L link fitted. EH10023 issue 3, EK20033 and BA283AV EX/10283. S2b is the seven line positions of the EK20033 sensitivity switch, +10 to −20 dBm in 5 dB steps. The 31267 and LO1166 use linear winding models with estimated parasitics. TR1, TR2, TR4–TR6 use approximate BC184C transport cards and TR3 a 2N3055 transport card. The output-stage trim gives about 70 mA through the 47 Ω emitter resistor. Source 150 Ω, load 600 Ω. The EQ is B205 shelves, B211 mid and B182C high pass around the two BA284 operational amplifiers, with winding resistance from published inductor data and no self capacitance or core loss. Mic input and magnetic saturation are outside this line path.",
+  "description": "Line input, EQ switched out with its controls flat and the high pass off, normal phase and external K–L link fitted. EH10023 issue 3, EK20033 and BA283AV EX/10283. S2b is the seven line positions of the EK20033 sensitivity switch, +10 to −20 dBm in 5 dB steps. The 31267 and LO1166 use linear winding models with estimated parasitics. TR1, TR2, TR4–TR6 use approximate BC184C transport cards and TR3 a 2N3055 transport card. The output-stage trim gives about 70 mA through the 47 Ω emitter resistor. Source 150 Ω, load 600 Ω. The EQ is B205 shelves, B211 mid and B182C high pass around the two BA284 operational amplifiers, with winding resistance from published inductor data and no self capacitance or core loss. Mic input and magnetic saturation are outside this line path. Version picks the console module, the 1073LB 500 (the same line path with a 4k bridging line input, from 6.8k across the 31267 primary) or the stand-alone 1073LBEQ 500 (no 31267, line amplifier, class-A output stage or LO1166: the EQ between NE5532 buffers on 500-series +-16 V rails with the maker's 20k input). Derived, not documented: the 6.8k LB shunt, the NE5532 buffers and the LBEQ output gain of 2.7k over 5.1k, which makes up the console's EQ-out pad R58/R70 so the LBEQ is unity with the EQ out; the LB Trim and Phase controls are not drawn.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -4341,10 +4730,15 @@
       "Mid frequency",
       "Low frequency",
       "High pass",
-      "EQ"
+      "EQ",
+      "Version"
     ]
   },
   "name": "Neve 1073 Line Preamp EH10023",
+  "oversampling": 4,
+  "tolerances": {
+    "pot": "20% unif"
+  },
   "version": 3,
   "wires": [
     {
@@ -10272,6 +10666,250 @@
         {
           "x": 349,
           "y": 279
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 30
+        },
+        {
+          "x": 13,
+          "y": 1
+        },
+        {
+          "x": 18,
+          "y": 1
+        },
+        {
+          "x": 18,
+          "y": -27
+        },
+        {
+          "x": 19,
+          "y": -27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 19,
+          "y": -27
+        },
+        {
+          "x": 20,
+          "y": -27
+        },
+        {
+          "x": 20,
+          "y": -1
+        },
+        {
+          "x": 32,
+          "y": -1
+        },
+        {
+          "x": 32,
+          "y": -24
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 32,
+          "y": -24
+        },
+        {
+          "x": 33,
+          "y": -24
+        },
+        {
+          "x": 33,
+          "y": -3
+        },
+        {
+          "x": 50,
+          "y": -3
+        },
+        {
+          "x": 50,
+          "y": -27
+        },
+        {
+          "x": 51,
+          "y": -27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 148,
+          "y": 26
+        },
+        {
+          "x": 148,
+          "y": -5
+        },
+        {
+          "x": 38,
+          "y": -5
+        },
+        {
+          "x": 38,
+          "y": -25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 38,
+          "y": -25
+        },
+        {
+          "x": 39,
+          "y": -25
+        },
+        {
+          "x": 39,
+          "y": -7
+        },
+        {
+          "x": 31,
+          "y": -7
+        },
+        {
+          "x": 31,
+          "y": -26
+        },
+        {
+          "x": 32,
+          "y": -26
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 118,
+          "y": 76
+        },
+        {
+          "x": 118,
+          "y": -9
+        },
+        {
+          "x": 70,
+          "y": -9
+        },
+        {
+          "x": 70,
+          "y": -25
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 70,
+          "y": -25
+        },
+        {
+          "x": 71,
+          "y": -25
+        },
+        {
+          "x": 71,
+          "y": -11
+        },
+        {
+          "x": 82,
+          "y": -11
+        },
+        {
+          "x": 82,
+          "y": -27
+        },
+        {
+          "x": 83,
+          "y": -27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 64,
+          "y": -26
+        },
+        {
+          "x": 65,
+          "y": -26
+        },
+        {
+          "x": 65,
+          "y": -13
+        },
+        {
+          "x": 83,
+          "y": -13
+        },
+        {
+          "x": 83,
+          "y": -23
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 83,
+          "y": -23
+        },
+        {
+          "x": 84,
+          "y": -23
+        },
+        {
+          "x": 84,
+          "y": -15
+        },
+        {
+          "x": 98,
+          "y": -15
+        },
+        {
+          "x": 98,
+          "y": -27
+        },
+        {
+          "x": 99,
+          "y": -27
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 172,
+          "y": 34
+        },
+        {
+          "x": 172,
+          "y": -17
+        },
+        {
+          "x": 64,
+          "y": -17
+        },
+        {
+          "x": 64,
+          "y": -24
         }
       ]
     }

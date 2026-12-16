@@ -1,4 +1,5 @@
 #include "RigPresets.h"
+#include "ChainSlots.h"
 #include "FactorySchematics.h"
 #include "Fonts.h"
 #include "glow/SchematicConstants.h"
@@ -9,11 +10,11 @@
 namespace livewdf {
 
 juce::File RigPresetPanel::userFolder() {
-    return FactorySchematics::folder().getSiblingFile("Rigs");
+    return FactorySchematics::folder().getSiblingFile(chain::synth ? "Synth presets" : "Rigs");
 }
 
 RigPresetPanel::RigPresetPanel() {
-    for (const auto& entry : juce::RangedDirectoryIterator(FactorySchematics::folder().getChildFile("rigs"), false, "*.rig"))
+    for (const auto& entry : juce::RangedDirectoryIterator(FactorySchematics::folder().getChildFile(chain::synth ? "synths" : "rigs"), false, "*.rig"))
         if (const auto xml = juce::parseXML(entry.getFile()))
             presets_.push_back({xml->getStringAttribute("artist"), entry.getFile().getFileNameWithoutExtension(), entry.getFile()});
     // By the title shown: a player's heading when it has several presets, else the preset's name.
@@ -25,12 +26,12 @@ RigPresetPanel::RigPresetPanel() {
         return order != 0 ? order < 0 : a.name.compareNatural(b.name) < 0;
     });
     for (const auto& entry : juce::RangedDirectoryIterator(userFolder(), false, "*.rig"))
-        presets_.push_back({"Your rigs", entry.getFile().getFileNameWithoutExtension(), entry.getFile()});
+        presets_.push_back({chain::synth ? "Your presets" : "Your rigs", entry.getFile().getFileNameWithoutExtension(), entry.getFile()});
 
     search_.setFont(editor::Fonts::medium(editor::Ui::bodyFont));
     search_.setIndents(editor::Ui::gap, 0);
     search_.setJustification(juce::Justification::centredLeft);
-    search_.setTextToShowWhenEmpty("Search rig presets...", glow::getColourTextSecondary());
+    search_.setTextToShowWhenEmpty(chain::synth ? "Search presets..." : "Search rig presets...", glow::getColourTextSecondary());
     search_.setColour(juce::TextEditor::backgroundColourId, glow::getColourBackground());
     search_.setColour(juce::TextEditor::textColourId, glow::getColourTextPrimary());
     search_.setColour(juce::TextEditor::outlineColourId, glow::getColourBorder());
@@ -42,6 +43,8 @@ RigPresetPanel::RigPresetPanel() {
             choose(first->file);
     };
     addAndMakeVisible(search_);
+    if (chain::synth)
+        save_.setButtonText("Save preset...");
     save_.onClick = [this] { choose({}); };
     addAndMakeVisible(save_);
     viewport_.setViewedComponent(&rows_, false);

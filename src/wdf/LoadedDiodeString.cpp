@@ -6,8 +6,8 @@
 namespace wdf {
 double LoadedDiodeString::tabulate(const Compiled& circuit, double voltage, double& drop) const {
     double lo = std::min(0.0, voltage), hi = std::max(0.0, voltage);
-    const auto& a = circuit.diode[first].second;
-    const auto& b = circuit.diode[second].second;
+    const auto& a = circuit.of<DiodeDevice>()[first].model;
+    const auto& b = circuit.of<DiodeDevice>()[second].model;
     double ia, ib, unused;
     for (int n = 0; n < 46; ++n) {
         drop = .5 * (lo + hi);
@@ -24,15 +24,15 @@ double LoadedDiodeString::tabulate(const Compiled& circuit, double voltage, doub
 
 bool findLoadedDiodeString(const Compiled& c, const RootLayout& layout,
                                   int d, const std::vector<bool>& used, LoadedDiodeString& result) {
-    const auto& direct = c.diode[d].first;
+    const auto& direct = c.of<DiodeDevice>()[d].port[0];
     for (const auto& a : layout.devices) {
         if (a.kind != RootKind::Diode || a.compIndex == d || used[a.compIndex]) continue;
-        const auto& ap = c.diode[a.compIndex].first;
+        const auto& ap = c.of<DiodeDevice>()[a.compIndex].port[0];
         const int mid = ap.b;
         if (ap.a != direct.b || mid < 0 || mid == direct.a || mid == direct.b) continue;
         for (const auto& b : layout.devices) {
             if (b.kind != RootKind::Diode || b.compIndex == d || b.compIndex == a.compIndex || used[b.compIndex]) continue;
-            const auto& bp = c.diode[b.compIndex].first;
+            const auto& bp = c.of<DiodeDevice>()[b.compIndex].port[0];
             if (bp.a != mid || bp.b != direct.a) continue;
             bool isolated = true;
             for (size_t n = 0; n < direct.off.size(); ++n)

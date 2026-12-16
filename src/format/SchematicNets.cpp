@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -179,7 +180,7 @@ DerivedNets deriveNets(const std::vector<SchematicComponent>& components,
 
     // Equal net labels join their pin points before nets are numbered. This is
     // the same operation as drawing a wire between those points; names reserved
-    // by terminals and automatic numbering are deliberately not labels.
+    // by terminals are deliberately not labels.
     std::map<std::string, int> labels;
     for (std::size_t e = 0; e < components.size(); ++e) {
         if (components[e].type != "net_label" || result.netOfPin[e].empty())
@@ -284,10 +285,13 @@ DerivedNets deriveNets(const std::vector<SchematicComponent>& components,
 
     // Anything still unnamed gets a number. The numbers are per net, in net
     // order, so a sheet reads the same way every time it is opened.
+    const std::set<std::string> taken(result.netNames.begin(), result.netNames.end());
     int autoNumber = 1;
     for (auto& name : result.netNames)
-        if (name.empty())
-            name = "n" + std::to_string(autoNumber++);
+        if (name.empty()) {
+            do name = "n" + std::to_string(autoNumber++);
+            while (taken.contains(name));
+        }
 
     // Nets with only one pin on them: a part left dangling, or a wire that
     // stops short. The editor points at these instead of letting the solver
@@ -322,9 +326,6 @@ DerivedNets deriveNets(const LiveWDFDocument& doc)
     // exists, and using them as names would be worse than ignoring them: a file
     // whose leftover output name is "n1" would claim whichever net the drawing
     // happens to number first, silently wiring the output to something else.
-    // They remain the fallback `inputNet()`/`outputNet()` offer for a sheet
-    // that has no terminal part -- and the loader says when that fallback is
-    // what is being used, because it is a name the drawing does not make.
     return deriveNets(doc.components, doc.wires, doc.groundNode, "in", "out");
 }
 
