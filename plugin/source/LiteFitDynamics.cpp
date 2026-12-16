@@ -219,20 +219,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             values.insert(values.end(), knobs[q].members.size(), at(q));
         return values;
     };
-    // the fit reads the sidechain at these pieces only, so only they render: every few of the pool's, bar each eighth autolite_dyn.py held out
-    const Setting plan = setting(Kind::dynamics);
-    std::vector<size_t> train, fast;
-    for (size_t i = 0; i < n; ++i)
-        if (i % 8 != 7)
-            train.push_back(i);
-    for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / static_cast<size_t>(std::max(1, plan.pieces))))
-        fast.push_back(train[i]);
     std::vector<float> volts(2 * n * piece);
     jobs.clear();
     for (size_t i = 0; i < 2 * n; ++i)
-        if (std::ranges::find(fast, i % n) != fast.end())
-            jobs.push_back({i < n ? &controlFull : &senseFull, row([&](size_t q) { return position(q, i % n); }),
-                            pool.input.data() + i % n * piece, volts.data() + i * piece});
+        jobs.push_back({i < n ? &controlFull : &senseFull, row([&](size_t q) { return position(q, i % n); }),
+                        pool.input.data() + i % n * piece, volts.data() + i * piece});
     if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
         return result.message = "the pool did not render at the sidechain", result;
     const float *controlVolts = volts.data(), *senseVolts = volts.data() + n * piece;
@@ -316,7 +307,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
 
     // the gain element's law: a soft tone through the cut at volts across Full's control range
     std::vector<float> sorted;
-    for (const size_t i : fast)
+    for (size_t i = 0; i < n; ++i)
         sorted.insert(sorted.end(), controlVolts + i * piece + leadIn, controlVolts + (i + 1) * piece);
     std::ranges::sort(sorted);
     const double low = sorted[sorted.size() / 200], high = sorted[sorted.size() - 1 - sorted.size() / 200], span = std::max(high - low, 1e-6);
@@ -566,6 +557,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return bestLoss;
     };
+    std::vector<size_t> train, fast, heldOut;
+    for (size_t i = 0; i < n; ++i)
+        (i % 8 == 7 ? heldOut : train).push_back(i);
+    const Setting plan = setting(Kind::dynamics);
+    for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / static_cast<size_t>(std::max(1, plan.pieces))))
+        fast.push_back(train[i]);
     std::array<double, features> map{};
     const auto loss = [&](const std::vector<double>& p) { return solve(normal(p, fast), map); };
     // settle the sidechain gain and the diode on a grid first, then L-BFGS
@@ -610,8 +607,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const Vec fitted = lbfgs(objective, start, plan.iterations, [&](int it, double, int) { report("fitting the sidechain", .75 + .2 * it / plan.iterations); });
     if (cancel)
         return result.outcome = Result::Outcome::cancelled, result;
-    log("dynamics fit: rms dB of gain (to first order) " + std::to_string(std::sqrt(startLoss)) + " at the start, " + std::to_string(std::sqrt(loss(fitted))) +
-        " fitted");
+    const double trainLoss = solve(normal(fitted, train), map), heldLoss = error(normal(fitted, heldOut), map);
+    log("dynamics fit: rms dB of gain (to first order) " + std::to_string(std::sqrt(startLoss)) + " at the start, " + std::to_string(std::sqrt(trainLoss)) +
+        " fitted, " + std::to_string(std::sqrt(heldLoss)) + " on held-out pieces");
 
     // autolite_dyn.py calibrate(): the static law fitted to Full's on a 1 kHz staircase from -90 to +12 dBFS in 1.5 dB steps, at the default
     // and at each eighth of the gain law's knob, with a -40/-10/-40 dBFS burst and program material (the pool) at their own weight. The diode,
