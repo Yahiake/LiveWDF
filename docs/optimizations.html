@@ -539,6 +539,9 @@
         <li><strong>Shared columns and the triode domain transfer</strong>: parallel parts solved as one summed current, and packed plate and grid rows for the triode domain choice. With either off all 10 renders of the 2026-12-10 path audit were bit-identical and CPU did not rise.</li>
         <li><strong>A straight-line junction table</strong> sized to the same 1 µV. It is a little cheaper per sample, but needs 30k to 500k knots per junction and makes loading the LA-3A three times slower; the cubic needs 2k to 16k.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
+        <li><strong>Splitting an amp ahead of its driver</strong>, so a late block needs the Lite for only part of it. On the 1959 Super Lead the split left 0.12 to 0.22 V spikes on transients against the 20 µV tolerance, and taking the phase inverter into the overlap did not help, while the larger half cost about 4.4 to 4.7 s of CPU per 8 s against 4.6 to 5.0 s unsplit. The Tweed Deluxe 5E3 nulled at 2.6 µV but already fits, so it saved nothing. The error sits at the cut, not in the overlap depth.</li>
+        <li><strong>Compile-time sizes for the joint dense solve</strong>, as the LU factor has. Alone it is 10 to 16% faster at 6 to 12 unknowns but only 1 to 2% from 18 up, and on the DS-2 in Fast, whose joint solve is about 28 unknowns, the gain stayed inside run-to-run noise.</li>
+        <li><strong>Stepping a modulation pedal's cut LFO only while its Lite plays.</strong> It runs only beside the Lite anyway once the hand-over fade is done, so the Small Clone and the Twin with a Small Clone did not get faster.</li>
       </ul>
     </section>
 
@@ -570,6 +573,7 @@
         <div><dt>2026-11-29</dt><dd>One 6L6GC table reverted for deadline misses. Two-core amp split off by default. Power profiles in the plexi three-layer shape. The Rig chain is pipelined with a profile safety net.</dd></div>
         <div><dt>2026-11-30</dt><dd>Near-miss accepts at 0.1 mV and 30 µV. Preview stop at 10 µV, then 20 µV after a listening test. The 75% fallback bar stays. Full or Lite is picked once and your choice wins. Calibration per core with performance cores first. Offline calibration renders exclude the timed fallback.</dd></div>
         <div><dt>2026-12-11</dt><dd>OTA and VCA cells join the loaded-junction route: the OTA's tanh evaluated per correction with its held bias, no two-dimensional table. Tubes get no answer table: the quadric triode is already a closed form, and a table read costs the same.</dd></div>
+        <div><dt>2026-12-16</dt><dd>Preview Full is not slower than before the 12-10 device-list refactor once a rig has played a few seconds: the Fuzz Face, Neve 1073, Twin and Triple Rectifier are faster, and the Twin with a Small Clone is level. What still costs time is designed: a modulation pedal switched to Full plays its Lite while Full warms for two seconds, and while playing live its BBD Lite runs beside Full every sample as the stand-in.</dd></div>
       </dl>
     </section>
   </main>
