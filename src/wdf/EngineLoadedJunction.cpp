@@ -128,8 +128,10 @@ bool EngineStep::prepareLoadedJunctionPreview(size_t inputSource, bool screenBen
 
 bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                                          const std::vector<bool>& bufferTransistors,
-                                         bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained) {
+                                         bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained,
+                                         bool seedOnly) {
     Plan p;
+    p.seedOnly = seedOnly;
     p.impedance = Z_;
     p.constant.assign(K_, 0.0);
     std::vector<bool> used(nD_, false);
@@ -404,7 +406,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
         // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
-        const double tolerance = tableVolts / std::max(reach, 1e-9);
+        const double tolerance = (seedOnly ? 1e-10 : tableVolts) / std::max(reach, 1e-9);
         law.lowest = vLow + R * current(vLow, unused).first;
         law.highest = vHigh + R * current(vHigh, unused).first;
         law.window = reachable;
@@ -435,8 +437,8 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
     return true;
 }
 
-bool EngineStep::tryLoadedJunctionRoot() noexcept {
-    if (!hasLoadedJunctionPreview())
+bool EngineStep::tryLoadedJunctionRoot(int maxIter, double tol) noexcept {
+    if (!hasLoadedJunctionPreview() || loadedJunction_.seedOnly != (mode_ == route::Mode::fast))
         return false;
     auto& p = loadedJunction_;
     const int k = K_, m = static_cast<int>(p.laws.size());
@@ -513,6 +515,10 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
     double error = 0.0;
     constexpr int usualCorrections = 8, extraCorrections = 4;
     for (int iteration = 0; iteration <= usualCorrections + extraCorrections; ++iteration) {
+        if (p.seedOnly) {
+            if (deviceEvals_ + m >= evalCap_) return false;
+            deviceEvals_ += m;
+        }
         const double previousError = error;
         error = 0.0;
         for (int i = 0; i < m; ++i) {
@@ -563,7 +569,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             error = std::max(error, std::abs(p.correction[i]));
             p.slope[i] = slope;
         }
-        if (error <= 1e-7) break;
+        if (error <= (p.seedOnly ? 1e-11 : 1e-7)) break;
         if (iteration >= usualCorrections) {
             if (iteration == usualCorrections + extraCorrections || error >= 0.8 * previousError)
                 return false;
@@ -627,6 +633,16 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
         vt_[i] = p.open[i] + dot(&p.voltageMap[i * m], p.q.data(), m);
         if (!std::isfinite(vt_[i])) return false;
     }
+    if (p.seedOnly) {
+        // Only the voltages seed Newton. The full device laws and mode tolerance decide what commits.
+        vv_.swap(vt_);
+        solveRootsNewtonSeeded(maxIter, tol);
+        p.seed = !lastConverged_;
+        p.accepted = p.q;
+        p.misses = p.cooldown = 0;
+        ++loadedJunctionHits_;
+        return true;
+    }
     iv_ = p.constant;
     for (const auto& e : p.linear) iv_[e.row] += e.value * vt_[e.col];
     for (const auto& pole : p.linearPoles) {
@@ -640,7 +656,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
             std::swap(loadedJunction_, railedJunction_);
             loadedJunction_.seed = true;
             loadedJunction_.cooldown = loadedJunction_.misses = 0;
-            return tryLoadedJunctionRoot();
+            return tryLoadedJunctionRoot(maxIter, tol);
         }
         iv_[pole.port] += pole.currentGain * pole.historyGain * previous;
     }

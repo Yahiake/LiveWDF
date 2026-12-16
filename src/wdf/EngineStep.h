@@ -23,7 +23,7 @@ public:
         mode_ = mode;
         policy_ = route::policy(mode);
         routes_ = routes;
-        if (changed & route::junction) loadedJunction_.seed = true;
+        if (changed & (route::junction | route::junctionSeed)) loadedJunction_.seed = true;
         if (changed & route::closed) refreshRootGroups();
     }
     void useRoutes(route::Mode mode) { useRoutes(mode, route::forMode(mode)); }
@@ -459,9 +459,10 @@ protected:
     void swapLoadedJunctionPreview(EngineStep& prepared) noexcept;
     LoadedJunctionPlan loadedJunction_, railedJunction_;
     long long loadedJunctionAttempts_ = 0, loadedJunctionHits_ = 0;
-    bool tryLoadedJunctionRoot() noexcept;
+    bool tryLoadedJunctionRoot(int maxIter, double tol) noexcept;
     bool buildLoadedJunctionPlan(const std::vector<bool>& linearAmps, const std::vector<bool>& buffers,
-                                 bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {});
+                                 bool omitReverse, bool& negativeReverse, std::span<const std::uint8_t> retained = {},
+                                 bool seedOnly = false);
     bool screenJunctionBenefit(size_t inputSource, std::span<std::uint8_t> crossedCutoffs = {});
     void screenJunctionDevices(size_t inputSource, std::vector<bool>& linearAmps,
                                std::vector<bool>& bufferTransistors) const;

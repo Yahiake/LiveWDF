@@ -210,6 +210,16 @@
       <h3>A 100 nV stop</h3>
       <p>Fast stops each root solve at 100 nV instead of 1 nV. Not measured on its own.</p>
 
+      <h3>Starting Newton from loaded junctions</h3>
+      <p>On a single large block of transistors and diodes with at least 24 unknown currents, Fast can prepare its own <a href="#preview">loaded junctions</a>. It uses finer tables and a tighter stop to predict the voltages. Newton evaluates the full device laws there and still requires the Fast residual. Each junction evaluation counts against the block allowance.</p>
+      <p>On the DS-2, three of 28 rows are JFET gates with zero current. The other 25 form one feedback loop. With the ordinary Preview tables only 4,927 of 49,152 starting points passed the 100 nV check outright and the rest cost a full Newton step each. The finer tables passed every sample outright at recorded level and all but one at +12 dB.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Time</th><td>DS-2 Fast median CPU fell from 116.9% to 68.1% of a 128-sample buffer over five comparisons on the same E-core. The TS-808, DS-1A, Fuzz Face and JCM800 were between 0.5% faster and 2.7% slower across Fast and Accurate. The median difference between identical runs was 0.7%. The extra table preparation is off the audio thread. The whole benchmark took about six seconds longer to load and render 1.024 seconds.</td></tr>
+        <tr><th scope="row">Work per sample</th><td>At recorded level, 3.24 factorisations of size 28 became 3.38 of average size 15.6. Full device evaluations fell from 73.47 to 17, plus 96.45 cheaper junction evaluations.</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>DS-2 terminal voltage against the previous Fast at recorded level and +12 dB respectively, −159.5 and −163.2 dB RMS, 43.8 and 33.1 nV peak. Accurate and Preview stayed bit-identical on the DS-2, TS-808, DS-1A, Fuzz Face and JCM800 2203.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>The usual solve when the plan is unavailable or misses. A seed above tolerance takes the ordinary Newton corrections.</td></tr>
+      </table></div>
+
       <h3>Plans prepared in the background</h3>
       <p>An op-amp inside its rails and slew limits is a straight line, so its current is a fixed function of the network voltages. Fast prepares a small set of exact plans that eliminate those rows before solving the rest. Plans are built on a background thread, one job at a time across all instances, and installed only against the exact network they were made for. A knob move discards a stale plan; until the new one is ready, Fast uses its regular solver. At play time every candidate is checked against the real device laws and the full residual before it is committed. A plan is also proven to have a unique answer while the rails and slew clamps engage.</p>
       <div class="facts-wrap"><table class="facts">

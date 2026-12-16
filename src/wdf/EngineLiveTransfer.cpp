@@ -122,7 +122,7 @@ unsigned route::forMode(Mode mode) {
     static const unsigned kept = [] { const char* r = std::getenv("LIVEWDF_ROUTES"); return r ? unsigned(std::strtoul(r, nullptr, 0)) : ~0u; }();
     constexpr unsigned every = closed | packed | optical | plan;
     constexpr unsigned preview = every | mixed | lag | affine | motion | junction | lamp | bipolar;
-    constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag, preview,
+    constexpr unsigned table[] = {every | affine | motion | zerorows, every | mixed | lag | junctionSeed, preview,
                                   preview | triode | zerorows};
     return table[static_cast<int>(mode)] & kept;
 }
@@ -155,7 +155,12 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & route::bipolar && allowOutputOnly &&
         prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
-    if (routes & route::junction && junctionSource) {
+    // Only a large joint solve can repay the junction pass and the full residual check.
+    if (routes & route::junctionSeed && nRed_ >= 24 && K_ <= LoadedJunctionPlan::maxPorts &&
+        blockCount_ == 1 && nBjt_ && nD_ && !nOpAmp_ && !nCtrl_ && !powerSagEnabled_) {
+        bool negativeReverse = false;
+        buildLoadedJunctionPlan({}, std::vector<bool>(nBjt_), false, negativeReverse, {}, true);
+    } else if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
     } else if (routes & route::junction) {
@@ -517,7 +522,7 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             swapAffineNodePreview(preparedEngine);
             adoptBipolarPreview(preparedEngine);
         }
-        if (setup.routes_ & route::junction)
+        if (setup.routes_ & (route::junction | route::junctionSeed))
             swapLoadedJunctionPreview(preparedEngine);
     };
     if (setup.planOnly_) {

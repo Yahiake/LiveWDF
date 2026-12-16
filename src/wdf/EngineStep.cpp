@@ -433,7 +433,7 @@ void EngineStep::reconstructNodes(bool adjustedTransfer) noexcept {
 
 // The routes over the generic root solve, in the order they are tried; the first that solves takes the sample.
 bool EngineStep::solveRootByRoute(int maxIter, double tol) noexcept {
-    if (plays(route::junction) && tryLoadedJunctionRoot()) return true;
+    if (plays(route::junction | route::junctionSeed) && tryLoadedJunctionRoot(maxIter, tol)) return true;
     if (plays(route::motion) && tryAffineMotion(tol)) return true;
     if (plays(route::plan) && tryCompiledRoot(maxIter, tol)) return true;
     return plays(route::triode) && tryTriodePreview();
