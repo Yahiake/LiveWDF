@@ -501,9 +501,7 @@
     },
     {
       "id": "R-Mix-Normal",
-      "properties": {
-        "internalSplitTap": "b"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 470000.0
@@ -566,8 +564,7 @@
       "id": "V2A",
       "properties": {
         "model": "12AX7",
-        "tol": "30% gauss3",
-        "internalSplitTail": "1"
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -582,9 +579,7 @@
     },
     {
       "id": "V2A-RP",
-      "properties": {
-        "internalSplitTail": "1"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 100000.0
@@ -600,8 +595,7 @@
       "id": "V2A-RK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!ERA",
-        "internalSplitTail": "1"
+        "enabledBy": "!ERA"
       },
       "type": "res",
       "values": {
@@ -617,8 +611,7 @@
     {
       "id": "V2A-RK JCM800",
       "properties": {
-        "enabledBy": "ERA",
-        "internalSplitTail": "1"
+        "enabledBy": "ERA"
       },
       "type": "res",
       "values": {
@@ -647,8 +640,7 @@
       "id": "V2B",
       "properties": {
         "model": "12AX7",
-        "tol": "30% gauss3",
-        "internalSplitTail": "1"
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -663,9 +655,7 @@
     },
     {
       "id": "R-Cathode-Follower",
-      "properties": {
-        "internalSplitTail": "1"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 100000.0
@@ -693,8 +683,7 @@
       "id": "C-Treble",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!ERA",
-        "internalSplitTail": "1"
+        "enabledBy": "!ERA"
       },
       "type": "cap",
       "values": {
@@ -710,8 +699,7 @@
     {
       "id": "C-Treble JCM800",
       "properties": {
-        "enabledBy": "ERA",
-        "internalSplitTail": "1"
+        "enabledBy": "ERA"
       },
       "type": "cap",
       "values": {
@@ -726,9 +714,7 @@
     },
     {
       "id": "R-Slope",
-      "properties": {
-        "internalSplitTail": "1"
-      },
+      "properties": {},
       "type": "res",
       "values": {
         "value": 33000.0
@@ -742,9 +728,7 @@
     },
     {
       "id": "C-Bass",
-      "properties": {
-        "internalSplitTail": "1"
-      },
+      "properties": {},
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -758,9 +742,7 @@
     },
     {
       "id": "C-Middle",
-      "properties": {
-        "internalSplitTail": "1"
-      },
+      "properties": {},
       "type": "cap",
       "values": {
         "value": 2.2e-08
@@ -776,8 +758,7 @@
       "id": "Treble",
       "properties": {
         "taper": "Linear",
-        "taperNote": "Unicord 1959 drawing: 250K, no code; linear by JTM45 kit convention",
-        "internalSplitTail": "1"
+        "taperNote": "Unicord 1959 drawing: 250K, no code; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {
@@ -796,8 +777,7 @@
       "properties": {
         "taper": "Log",
         "taperNote": "Unicord 1959 drawing: 1M rheostat, no code; A by JTM45 kit convention, no maker printed, 15% (alt 10%)",
-        "tol": "30% unif",
-        "internalSplitTail": "1"
+        "tol": "30% unif"
       },
       "type": "pot",
       "values": {
@@ -816,8 +796,7 @@
       "id": "Middle",
       "properties": {
         "taper": "Linear",
-        "taperNote": "Unicord 1959 drawing: 25K, no code; linear by JTM45 kit convention",
-        "internalSplitTail": "1"
+        "taperNote": "Unicord 1959 drawing: 25K, no code; linear by JTM45 kit convention"
       },
       "type": "pot",
       "values": {
@@ -846,8 +825,7 @@
     {
       "id": "C-PI-Coupling",
       "properties": {
-        "preampTap": "b",
-        "internalSplitTail": "1"
+        "preampTap": "b"
       },
       "type": "cap",
       "values": {
@@ -1524,8 +1502,7 @@
       "id": "V2A-CK",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!ERA",
-        "internalSplitTail": "1"
+        "enabledBy": "!ERA"
       },
       "type": "cap",
       "values": {
