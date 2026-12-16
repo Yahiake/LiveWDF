@@ -150,14 +150,18 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
     }
 }
 
-/* the block's input; nonzero when it is quiet: a hold, or a slot set up whole or warmed (beyond its cost) */
+/* the block's input; nonzero when the rig before the run goes beyond its cost: the block is quiet (a hold, or a slot
+ * set up whole or warmed) or a slot there takes a knob piece (LEAN_KNOB_CYCLES) */
 static int rig_in(const float *in)
 {
+    unsigned moving = 0;
     for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
     run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.warmed = 0, run.quiet = rig_hold || rig_stale;
     rig_stale -= rig_stale != 0;
     for (unsigned s = 0; s < LEAN_SLOTS; s++) run.quiet |= rig[s].ready && (rig[s].knob_new == 0xFFFFu || rig[s].warm);
-    return run.quiet;
+    for (unsigned i = 0; i < LEAN_SLOTS && !(rig_ctl >> rig_order[i] & 1u); i++)
+        moving |= rig[rig_order[i]].ready && (rig[rig_order[i]].follow || rig[rig_order[i]].knob_new);
+    return run.quiet || moving;
 }
 
 /* the rig on the guitar (digital level) up to the control CPU's run: 1 when there is one, its input then in run.x */
