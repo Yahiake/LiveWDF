@@ -29,7 +29,7 @@ static placed place(const lean_patch *p, unsigned slot, unsigned model)
 {
     /* the measured limit (lean_models.h) takes the place of rig_budget's headroom */
     rig_budget budget = { LEAN_BLOCK_CYCLES, LEAN_BLOCK_CYCLES * RIG_BUDGET_HEADROOM_PERMILLE / 1000u - LEAN_LIMIT_CYCLES,
-                          LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_CTL_WINDOW };
+                          LEAN_LITE_SLOTS * LEAN_RAM_ARENA, GP5_BLOCK, LEAN_CTL_WINDOW, LEAN_OVERLAP_CYCLES };
     rig_cost c[LEAN_SLOTS];
     uint32_t wet = 0, run;
     uint16_t there = 0;                                  /* the slots on the control CPU: the run and the hall */
@@ -47,7 +47,9 @@ static placed place(const lean_patch *p, unsigned slot, unsigned model)
     }
     budget.ctl_window = wet < LEAN_CTL_WINDOW ? LEAN_CTL_WINDOW - wet : 1u;
     r.fit = rig_split(&budget, c, LEAN_SLOTS, LEAN_OVF_WAIT_CYCLES, LEAN_PRE_CYCLES, LEAN_OVF_MAX, &run);
-    r.total = run ? LEAN_OVF_WAIT_CYCLES : 0u;
+    uint32_t front = 0;
+    for (unsigned i = 0; run && !(run >> i & 1u); i++) front += c[i].cycles;
+    r.total = !run ? 0u : front > LEAN_OVERLAP_CYCLES ? LEAN_OVF_WAIT_CYCLES : front < LEAN_OVF_WAIT_CYCLES ? LEAN_OVF_WAIT_CYCLES - front : 0u;
     for (unsigned i = 0; i < LEAN_SLOTS; i++) {
         unsigned s = p->order[i], m = s == slot ? model : p->slot[s].model;
         if (run >> i & 1u) r.ctl |= (uint16_t)(1u << s);

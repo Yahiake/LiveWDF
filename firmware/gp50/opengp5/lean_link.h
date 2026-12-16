@@ -33,10 +33,14 @@ enum {
 /* Audio link words (dsp/firmware.h, nds32/lean_firmware.c). The slots on the control CPU are one run in signal order:
  * the DSP plays what is before it, sends the block with a tag and plays the rest on the answer, which comes back first
  * in the next exchange (LEAN_OVF_LAG blocks later).
- * DSP -> control: wet sequence, the hall's feed, run tag, run input. Control -> DSP: run output, its tag, the
+ * DSP -> control: wet sequence, the hall's feed and, the frame's last words, run tag, run input. Control -> DSP: run output, its tag, the
  * wet as 16-bit left / right pairs (LEAN_WET_Q), the wet sequence last. */
 #define LEAN_OVF_LAG 1u
-#define LEAN_OVF_OUT (GP5_BLOCK + 1u)
+#ifdef GP5_LINK_TOTAL                    /* DSP -> control: the run's tag and input, the frame's last words */
+#define LEAN_OVF_OUT (GP5_LINK_TOTAL - GP5_BLOCK - 1u)
+#else
+#define LEAN_OVF_OUT (GP5_LINK_WORDS - GP5_BLOCK - 1u)
+#endif
 #define LEAN_OVF_TAG(n) (0x0F700000u | ((n) & 0xFFFFFu))
 #define LEAN_WET_BACK (GP5_BLOCK + 1u)
 #define LEAN_WET_Q 16384.0f
