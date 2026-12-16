@@ -129,7 +129,7 @@ static const float *ovf_answer(void)
     }
     float g = ovf_in_ms > 1e-12f ? sqrtf(ovf_out_ms / ovf_in_ms) : 1.0f;
     for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = g * u[n];
-    ovf_miss++;
+    ovf_miss += !(run.quiet && hold_gain == 0.0f);       /* a muted block (a patch change's hold) plays none of it */
     return y;
 }
 
