@@ -393,6 +393,12 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
     }
+    // experiment: LIVEWDF_LITE_POOL_PEAK=<dBFS> plays the whole pool in at that peak, one gain for every piece
+    if (const char* peak = std::getenv("LIVEWDF_LITE_POOL_PEAK"); peak && !x.empty()) {
+        const float gain = std::pow(10.f, std::stof(peak) / 20) / std::abs(std::ranges::max(x, {}, [](float v) { return std::abs(v); }));
+        for (auto& v : x)
+            v *= gain;
+    }
     std::vector<float> y;
     if ((section == Section::power && !start(0.f)) || (targets && !render(positions, x, y, length)))
         return false;
