@@ -333,7 +333,8 @@
       "properties": {
         "taper": "Log",
         "taperNote": "5E3 drawing: 1 MEG, no code; '57 reissue 1M 10A, so Log 10%",
-        "tol": "30% unif"
+        "tol": "30% unif",
+        "internalSplitTap": "wiper"
       },
       "type": "pot",
       "values": {
@@ -378,7 +379,8 @@
       "id": "V2A",
       "properties": {
         "model": "12AX7",
-        "tol": "30% gauss3"
+        "tol": "30% gauss3",
+        "internalSplitTail": "1"
       },
       "type": "triode",
       "values": {
@@ -393,7 +395,9 @@
     },
     {
       "id": "V2A-RP",
-      "properties": {},
+      "properties": {
+        "internalSplitTail": "1"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -407,7 +411,9 @@
     },
     {
       "id": "V2A-RK",
-      "properties": {},
+      "properties": {
+        "internalSplitTail": "1"
+      },
       "type": "res",
       "values": {
         "value": 1500.0
@@ -421,7 +427,9 @@
     },
     {
       "id": "V2A-CK",
-      "properties": {},
+      "properties": {
+        "internalSplitTail": "1"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -448,7 +456,8 @@
     {
       "id": "C-Cathodyne-Coupling",
       "properties": {
-        "preampTap": "b"
+        "preampTap": "b",
+        "internalSplitTail": "1"
       },
       "type": "cap",
       "values": {
@@ -494,6 +503,7 @@
     {
       "id": "Cathodyne",
       "properties": {
+        "internalSplitLoad": "1",
         "model": "12AX7",
         "powerAmp": "1",
         "tol": "30% gauss3"
