@@ -16,9 +16,6 @@
 
 #include <float.h>
 
-#include <array>
-#include <utility>
-
 // Each variant gets private copies of the solver and its helpers so the
 // linker cannot select an AVX2 implementation for a baseline call site.
 namespace wdf::detail::dense {
@@ -228,10 +225,8 @@ inline bool solve4(const double* a, double* b) {
     return true;
 }
 
-/// Gaussian elimination with partial pivoting; N > 0 fixes the size at compile time, N = 0 takes it at run time.
-template <int N = 0>
-inline bool solveGeneric(double* aData, double* bData, int size) {
-    const int n = N > 0 ? N : size;
+/// Generic Gaussian elimination with partial pivoting for arbitrary matrix dimension n.
+inline bool solveGeneric(double* aData, double* bData, int n) {
     for (int k = 0; k < n; ++k) {
         int p = k;
         double best = pivotMagnitude(aData[k * n + k]);
@@ -288,9 +283,7 @@ inline bool solveData(double* aData, double* bData, int n) {
     case 4:
         return solve4(aData, bData);
     default:
-        constexpr auto fixed = []<int... I>(std::integer_sequence<int, I...>) { return std::array{&solveGeneric<I>...}; }(
-            std::make_integer_sequence<int, 25>{});
-        return (n < 25 ? fixed[static_cast<std::size_t>(n)] : &solveGeneric<>)(aData, bData, n);
+        return solveGeneric(aData, bData, n);
     }
 }
 
