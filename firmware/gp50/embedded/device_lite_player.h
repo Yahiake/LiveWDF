@@ -14,6 +14,9 @@
 #include <cstdint>
 #include <new>
 #include <cmath>
+#ifdef __ARM_FEATURE_SAT
+#include <arm_acle.h>
+#endif
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -85,6 +88,13 @@ inline float exp2Approx(float t) noexcept {
     const float f = t - nearest;
     const float power = 1.00000012f + f * (.693146944f + f * (.240221217f + f * (.0555074252f + f * (.00967546925f + f * .00132669800f))));
     return power * std::bit_cast<float>((whole + 127) << 23);
+}
+
+// log2 x for a normal x > 0: the exponent plus a degree-6 fit of log2 on [1, 2) (mod_player.h's mod_log2).
+inline float log2Approx(float x) noexcept {
+    const int bits = std::bit_cast<int>(x);
+    const float m = std::bit_cast<float>((bits & 0x7FFFFF) | 0x3F800000) - 1.f;
+    return static_cast<float>((bits >> 23) - 127) + m * (1.4425449f + m * (-.7181452f + m * (.4575485f + m * (-.2779042f + m * (.1217970f + m * -.0258411f)))));
 }
 
 // The sigmoid as 1/2 + tanh(x/2)/2 with JUCE's [7/6] Pade tanh (dsp::FastMathApproximations), clamped where it reaches 1:
@@ -249,6 +259,39 @@ struct LitePlayer {
         bool moves = false;
     };
 
+    // The O Squeezer's block VCA (mod_player.h mod_block_vca_run) with its envelope every 8 samples: a soft gain cell
+    // x / sqrt(1 + (saturation x)^2) at the law's gain, both ramped across the 8, and the cell's mean |output| as level;
+    // expanding (a gate), the mean |input|, no drive and the law over (threshold / level)^4 - 1, a gate's cliff. row
+    // (follow): attack and release in log2 per second, threshold, ratio, knee, drive; expand 0 or 1.
+    struct Cell {
+        std::array<float, 6> row;
+        float change, expand, level, gain, saturation;
+    };
+    // Swept first-order all-pass stages (mod_player.h mod_phaser_run): every 8 samples each stage's coefficient t from
+    // its table at the LFO's control plus its signal term m (k + q m), as d = p + r t, fb = r (1 - t^2), a = t. row:
+    // the LFO's log2 cycles a sample, centre and swing in table points, the swing's slope over cycles a sample (the
+    // LFO's own low-pass), the dry gain and how far the cycle has moved to its knob's. kfirTaps holds the LFO's cycle,
+    // the four stages' tables, their p, r, k, q, states and signal terms, the high-pass ahead of them (d, fb, a, state)
+    // and the cycle's move. knob_clip sets the loop's gain g (clipDrive - 1) from the stages' end back to before the
+    // high-pass, solved without delay per group as mod_phaser_run does.
+    struct Sweep {
+        std::array<float, 6> row;
+        float start, phase, control;
+    };
+    // An interpolated delay tap (Clouds' FxEngine, Surge's chorus) on an int16 line of `decimation`-sample means, read
+    // before it is written, so the delay stays at least a block. Per block the recorded LFO cycle sets the delay at the
+    // block's start phase, glided to from the last one across the block. row: the LFO's log2 cycles a sample, the delay's
+    // centre and swing in samples, the feedback, dry and wet gains at the knobs (follow). A BBD's compander
+    // (mod_player.h's MOD_COMPANDER) is kfirTaps[1]: k, e0, gamma, the detector's mix and gain of the compressor, which
+    // runs on the line's samples and detects its own output, then the expander's, which runs on the line's output ahead
+    // of the sections and detects it; gain = k (level + e0)^gamma, the expander's taken every four samples.
+    struct Tap {
+        std::array<float, 6> row;
+        float start, phase, delay, sum;
+        uint32_t decimation, write, edges;
+        float squeeze, swell, swellGain;
+    };
+
     struct Layer {
         int branches = 0, kernelSize = 0, biquadCount = 0;
         bool fir = true, clip = true, biquad = false, rail = false;
@@ -259,8 +302,14 @@ struct LitePlayer {
         Table<Biquad, maxBiquads> biquads{};
         // Table clips have no envelope rows. Their knots occupy the first span and clipShape holds the range.
         Table<Table<float, std::max(sharedControls, maxCurvePoints)>, layerControls> controlMix{};
-        // Device: per control row the three signal columns of controlMix and the knob columns' sum at the knobs.
-        std::array<std::array<float, 4>, layerControls> folded{};
+        // Device: per control row the three signal columns of controlMix and the knob columns' sum at the knobs. A
+        // modulation part plays no clip, so it keeps its own values there and the blob keeps its layout.
+        union {
+            std::array<std::array<float, 4>, layerControls> folded{};
+            Cell cell;
+            Tap tap;
+            Sweep sweep;
+        };
         float postClipLowLeak = 0.f, inputGain = 1.f, overshootBeta = 0.f;
         float outputGain = 1.f, clipShape = 1.f, clipGateThreshold = .55f;
         float clipGateSharpness = 6.f, textureAmount = 0.f, railLow = 0.f, railHigh = 0.f;
@@ -274,6 +323,7 @@ struct LitePlayer {
         // move by its `folded` rows with the input envelopes (sagAmount, sagDecay, sagState) of the first two table clips.
         // A bass tap low-passes its input into signals[0] for a table clip's bass.
         bool knobbed = false, reactive = false, bassTap = false;
+        enum class Part : uint8_t { none, cell, tap, sweep } part = Part::none;
         Real rate = fittedRate;
         Table<Band, maxBiquads> bands{};
         Table<float, knobControls> knobLevelDb{};
@@ -297,6 +347,13 @@ struct LitePlayer {
                     sum += controlMix[output][source] * knobs[source - 3];
                 folded[output] = {controlMix[output][0], controlMix[output][1], controlMix[output][2], sum};
             }
+            // Every part starts with its six rows.
+            for (size_t row = 0; part != Part::none && row < tap.row.size(); ++row) {
+                float sum = controlMix[row][0];
+                for (size_t source = 3; source < static_cast<size_t>(columns); ++source)
+                    sum += controlMix[row][source] * knobs[source - 3];
+                tap.row[row] = sum;
+            }
         }
         // A table clip plays no FIR, so taps[0] holds its segments as lines (intercept, slope) over the index at its zero and
         // level, the last one repeated up to tableLines so one saturate clamps the index.
@@ -315,6 +372,10 @@ struct LitePlayer {
                      float lowInputGain, float lowAlpha, float maxAlpha) noexcept;
         [[gnu::noinline]] void clipBass(float* samples, int frames, const std::array<float, chunk>& lows, float drive, float bias,
                                         float level) noexcept;
+        void playCell(float* samples, int frames) noexcept;
+        void playSweep(float* samples, int frames) noexcept;
+        void tapRead(float* samples, float* dry, int frames) noexcept;
+        void tapWrite(float* samples, const float* dry, int frames) noexcept;
         void reset() noexcept;
     };
 
@@ -532,6 +593,166 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     history.fill(0.f);
     for (auto& section : biquads) section.reset();
     previous = lowState = sagState = 0.f;
+    if (part == Part::cell)
+        cell.level = 0.f, cell.gain = 1.f, cell.saturation = cell.row[5];
+    if (part == Part::sweep)
+        sweep.phase = sweep.start, sweep.control = -1.f, std::fill_n(kfirTaps[5].data() + 16, 8, 0.f), kfirTaps[5][27] = 0.f;
+    if (part == Part::tap)
+        tap.phase = tap.start, tap.delay = tap.sum = tap.squeeze = tap.swell = tap.swellGain = 0.f, tap.write = tap.edges = 0;
+}
+
+// The tap reads its line into samples for the layer's sections and keeps the input in dry; tapWrite then mixes the two
+// and writes the input plus the feedback of the wet signal. The line holds x * 2^14 with a copy of its first entry after
+// its last, and is read at a Q15 position, so a sample is two loads, an integer lerp and one conversion; the wet signal
+// stays at 2^29 times its level, which the loader takes out of its feedback and wet gains.
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::tapRead(float* samples, float* dry, int frames) noexcept {
+    const float* shape = kfirTaps[0].data();
+    const int16_t* line = reinterpret_cast<const int16_t*>(history.data());
+    const uint32_t size = 2 * static_cast<uint32_t>(history.size()) - 1, end = size << 15;
+    const float at = tap.phase * 32.f, f = at - static_cast<float>(static_cast<int>(at));
+    const int i = static_cast<int>(at), j = (i + 1) & 31;
+    const float to = tap.row[1] + tap.row[2] * (shape[i] + (shape[j] - shape[i]) * f);
+    const float from = tap.delay > 0.f ? tap.delay : to;
+    tap.phase += static_cast<float>(frames) * lite::exp2Approx(tap.row[0]);
+    tap.phase -= static_cast<float>(static_cast<int>(tap.phase));
+    tap.delay = to;
+    const float decimation = static_cast<float>(tap.decimation), advance = 1.f / decimation, glide = (to - from) / static_cast<float>(frames);
+    float read = static_cast<float>(tap.write + size) + (static_cast<float>(tap.edges) - .5f * (decimation - 1.f) - from - glide) * advance;
+    uint32_t position = static_cast<uint32_t>((read < static_cast<float>(size) ? read : read - static_cast<float>(size)) * 32768.f);
+    const uint32_t step = static_cast<uint32_t>((1.f - glide) * advance * 32768.f);
+    for (int frame = 0; frame < frames; ++frame) {
+        const int16_t* pair = line + (position >> 15);
+        const int32_t a = pair[0];
+        dry[frame] = samples[frame];
+        samples[frame] = static_cast<float>(a * 32768 + (pair[1] - a) * static_cast<int32_t>(position & 32767));
+        position += step;
+        position = position >= end ? position - end : position;
+    }
+    if (kfirTaps.size() > 1) {
+        const float *c = kfirTaps[1].data() + 5, k = c[0], e0 = c[1], gamma = c[2], mix = c[3], detect = c[4];
+        float swell = tap.swell, gain = tap.swellGain;
+        for (int frame = 0; frame < frames; ++frame) {
+            swell += mix * (detect * std::fabs(samples[frame]) - swell);
+            if (!(frame & 3))
+                gain = k * lite::exp2Approx(gamma * lite::log2Approx(swell + e0));
+            samples[frame] *= gain;
+        }
+        tap.swell = swell, tap.swellGain = gain;
+    }
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::tapWrite(float* samples, const float* dry, int frames) noexcept {
+    Tap t = tap;
+    int16_t* line = reinterpret_cast<int16_t*>(history.data());
+    const uint32_t size = 2 * static_cast<uint32_t>(history.size()) - 1;
+    const float put = 16384.f / static_cast<float>(t.decimation), *c = kfirTaps.size() > 1 ? kfirTaps[1].data() : nullptr;
+    for (int frame = 0; frame < frames; ++frame) {
+        const float x = dry[frame], w = samples[frame];
+        samples[frame] = t.row[4] * x + t.row[5] * w;
+        t.sum += x + t.row[3] * w;
+        if (++t.edges < t.decimation)
+            continue;
+        float v = t.sum * put;
+        if (c) {
+            v *= c[0] * lite::exp2Approx(c[2] * lite::log2Approx(t.squeeze + c[1]));
+            t.squeeze += c[3] * (c[4] * std::fabs(v) - t.squeeze);
+        }
+#ifdef __ARM_FEATURE_SAT
+        line[t.write] = static_cast<int16_t>(__ssat(static_cast<int>(v), 16));
+#else
+        line[t.write] = static_cast<int16_t>(std::clamp(static_cast<int>(v), -32768, 32767));
+#endif
+        t.write = t.write + 1 == size ? 0 : t.write + 1;
+        t.sum = 0.f, t.edges = 0;
+    }
+    line[size] = line[0];
+    tap.sum = t.sum, tap.squeeze = t.squeeze, tap.write = t.write, tap.edges = t.edges;
+}
+
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::playSweep(float* samples, int frames) noexcept {
+    const float *shape = kfirTaps[0].data(), *move = kfirTaps[6].data();
+    float* const k = kfirTaps[5].data();                         // p[4], r[4], k[4], q[4], state[4], m[4]
+    const float at = sweep.phase * 32.f, f = at - static_cast<float>(static_cast<int>(at));
+    const int i = static_cast<int>(at), j = (i + 1) & 31;
+    const float cycles = lite::exp2Approx(sweep.row[0]), swing = sweep.row[2] + sweep.row[3] * cycles;
+    const float low = shape[i] + sweep.row[5] * move[i], high = shape[j] + sweep.row[5] * move[j];
+    const float to = sweep.row[1] + swing * (low + (high - low) * f), from = sweep.control >= 0.f ? sweep.control : to;
+    sweep.phase += static_cast<float>(frames) * cycles;
+    sweep.phase -= static_cast<float>(static_cast<int>(sweep.phase));
+    sweep.control = to;
+    const float glide = (to - from) / static_cast<float>(frames), dry = sweep.row[4], g = clipDrive - 1.f;
+    std::array<float, 4> d, fb, a, state;
+    std::copy_n(k + 16, 4, state.begin());
+    float highPass = k[27];
+    for (int start = 0; start < frames; start += 8) {
+        const float control = from + glide * static_cast<float>(start + 1);
+        for (size_t stage = 0; stage < 4; ++stage) {
+            const float m = k[20 + stage], q = std::clamp(control + m * (k[8 + stage] + k[12 + stage] * m), 0.f, 31.f);
+            const int low = std::min(static_cast<int>(q), 30);
+            const float* table = kfirTaps[1 + stage].data();
+            const float t = table[low] + (table[low + 1] - table[low]) * (q - static_cast<float>(low));
+            d[stage] = k[stage] + k[4 + stage] * t, fb[stage] = k[4 + stage] * (1.f - t * t), a[stage] = t;
+        }
+        const float gain = k[24] * d[0] * d[1] * d[2] * d[3], loop = g / (1.f - g * gain);
+        std::array<float, 4> mid;
+        for (int frame = start; frame < std::min(start + 8, frames); ++frame) {
+            float v = samples[frame];
+            if (g != 0.f) {
+                float held = highPass;
+                for (size_t stage = 0; stage < 4; ++stage)
+                    held = d[stage] * held + state[stage];
+                v += loop * (gain * v + held);
+            }
+            const float in = k[24] * v + highPass;
+            highPass = k[25] * v - k[26] * highPass, v = in;
+            for (size_t stage = 0; stage < 4; ++stage) {
+                const float y = d[stage] * v + state[stage];
+                state[stage] = fb[stage] * v - a[stage] * state[stage];
+                mid[stage] = .5f * (v + y), v = y;
+            }
+            samples[frame] = dry * in + v;
+        }
+        for (size_t stage = 0; stage < 4; ++stage)
+            k[20 + stage] = mid[stage];
+    }
+    std::copy_n(state.begin(), 4, k + 16);
+    k[27] = highPass;
+}
+
+// knob_clip moves the cell's level sense (clipDrive) and its output (clipLevel).
+template <class Real, LiteLimits limits>
+void LitePlayer<Real, limits>::Layer::playCell(float* samples, int frames) noexcept {
+    Cell c = cell;
+    const auto& [rise, fall, threshold, ratio, knee, drive] = c.row;
+    const float change = c.change, expand = c.expand;
+    const float eighth = -8.f / static_cast<float>(rate), attack = 1.f - lite::exp2Approx(rise * eighth);
+    const float release = 1.f - lite::exp2Approx(fall * eighth);
+    for (int at = 0; at < frames; at += 8) {
+        const float level = c.level * clipDrive, below = threshold / std::max(level, 1e-9f), below2 = below * below;
+        const float over = std::max(expand > 0.f ? below2 * below2 - 1.f : level - threshold, 0.f);
+        const float target = 1.f / (1.f + ratio * over * (1.f + knee * over));
+        const float saturation = drive * (1.f + change * (1.f - target));
+        const float step = (target - c.gain) * .125f, grow = (saturation - c.saturation) * .125f;
+        float gain = c.gain, drive = c.saturation, sum = 0.f;
+        for (int frame = at; expand > 0.f && frame < std::min(at + 8, frames); ++frame) {
+            sum += std::abs(samples[frame]);
+            samples[frame] *= gain * clipLevel;
+            gain += step;
+        }
+        for (int frame = at; expand == 0.f && frame < std::min(at + 8, frames); ++frame) {
+            const float x = samples[frame], t = drive * x, u = gain * x / std::sqrt(1.f + t * t);
+            samples[frame] = u * clipLevel;
+            sum += std::abs(u);
+            gain += step, drive += grow;
+        }
+        const float diff = sum * .125f - c.level;
+        c.level += (diff > 0.f ? attack : release) * diff;
+        c.gain = target, c.saturation = saturation;
+    }
+    cell.level = c.level, cell.gain = c.gain, cell.saturation = c.saturation;
 }
 
 // Row 1 of a table clip: the bass curve over the same knots, then its memory pole, input bias and input drive. The bass
@@ -568,6 +789,9 @@ template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::process(
     float* samples, int frames, const Signals& signals, const Table<float, knobControls>& knobs,
     float lowInputGain, float lowAlpha, float maxAlpha) noexcept {
+    std::array<float, chunk> dry;
+    if (part == Part::tap)
+        tapRead(samples, dry.data(), frames);
     if (fir && !(device && branches == 1 && lite_fir_ring(kernelSize, branchBias[0], taps[0].data(), history.data(), samples, frames,
                                                           clip || rail ? branchGain[0] : branchGain[0] * (outputGain * knobLevel)))) {
         // line[0] only feeds the slide after the last tap.
@@ -631,6 +855,18 @@ void LitePlayer<Real, limits>::Layer::process(
         else
             for (int section = 0; section < biquadCount; ++section)
                 biquads[static_cast<size_t>(section)].process(samples, frames);
+    }
+    if (part == Part::cell) {
+        playCell(samples, frames);
+        return;
+    }
+    if (part == Part::tap) {
+        tapWrite(samples, dry.data(), frames);
+        return;
+    }
+    if (part == Part::sweep) {
+        playSweep(samples, frames);
+        return;
     }
     if (rail) {
         for (int frame = 0; frame < frames; ++frame)

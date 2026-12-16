@@ -132,10 +132,13 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         if (tabulated)
             layer.rows = 0;
         layer.rail = mode == "rail";
-        layer.biquad = mode == "biquad" || layer.rail;
-        if ((!layer.fir && !layer.clip && !layer.biquad) || !next.size(layer.taps, static_cast<size_t>(branches))
+        // A gain cell plays after its sections, a delay tap's wet signal through them, if they have any.
+        const bool cell = mode == "cell", tap = mode == "tap", sweep = mode == "sweep";
+        layer.biquad = mode == "biquad" || layer.rail || ((cell || tap || sweep) && value["biquad_sections"].isArray());
+        if ((!layer.fir && !layer.clip && !layer.biquad && !cell && !tap && !sweep) || !next.size(layer.taps, static_cast<size_t>(branches))
             || !next.size(layer.history, layer.fir ? size_t{maxKernel - 1} : 0)
-            || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows) : 0))
+            || !next.size(layer.controlMix, tabulated ? 1 + value.objVal.contains("bass_curve") : layer.clip ? static_cast<size_t>(layer.rows)
+                                                                                                       : tap || cell || sweep ? layer.tap.row.size() : 0))
             return false;
         const auto& gains = value["branch_gain"];
         const auto& biases = value["branch_bias"];
@@ -295,9 +298,61 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
             return false;
         for (size_t knob = 0; knob < value["knob_level_db"].arrVal.size() && knob < layer.knobLevelDb.size(); ++knob)
             layer.knobLevelDb[knob] = number(value["knob_level_db"][knob], 0.f);
+        if (cell) {
+            layer.part = Player::Layer::Part::cell;
+            layer.cell.change = number(value["drive_change"], 0.f), layer.cell.expand = number(value["expand"], 0.f);
+        }
+        if (sweep) {
+            // stages: up to four of table (32 points), p, r, k, q; lfo_move: the cycle's move per unit of row 5.
+            const auto &stages = value["stages"], &shape = value["lfo_shape"], &move = value["lfo_move"];
+            if (stages.arrVal.size() > 4 || shape.arrVal.size() != 32 || !next.size(layer.kfirTaps, 7))
+                return false;
+            for (size_t point = 0; point < 32; ++point)
+                layer.kfirTaps[0][point] = number(shape[point], 0.f), layer.kfirTaps[6][point] = number(move[point], 0.f);
+            for (size_t stage = 0; stage < 4; ++stage) {
+                const auto& one = stage < stages.arrVal.size() ? stages[stage] : value["none"];
+                for (size_t point = 0; point < 32 && one["table"].arrVal.size() == 32; ++point)
+                    layer.kfirTaps[1 + stage][point] = number(one["table"][point], 0.f);
+                for (size_t term = 0; term < 4; ++term)
+                    layer.kfirTaps[5][4 * term + stage] = number(one[std::array{"p", "r", "k", "q"}[term]], term == 0 ? 1.f : 0.f);
+            }
+            for (size_t term = 0; term < 3; ++term)
+                layer.kfirTaps[5][24 + term] = number(value["high_pass"][term], term == 0 ? 1.f : 0.f);
+            layer.controlMix[0][0] -= static_cast<float>(std::log2(rate));
+            layer.part = Player::Layer::Part::sweep;
+            layer.sweep.start = number(value["lfo_phase"], 0.f);
+        }
+        if (tap) {
+            // control_mix rows (first column and knob columns): log2 Hz, centre and swing seconds, feedback, dry, wet.
+            auto& line = reinterpret_cast<LiteSpan<float, 1 << 15>&>(layer.history);
+            const int decimation = value["decimation"].asInt(1);
+            const auto& shape = value["lfo_shape"];
+            const auto& compander = value["compander"].arrVal;
+            if (decimation < 1 || shape.arrVal.size() != 32 || !next.size(layer.kfirTaps, compander.empty() ? 1 : 2)
+                || (!compander.empty() && compander.size() != 2)
+                || !next.size(line, static_cast<size_t>(std::ceil(number(value["line_seconds"], 0.f) * rate / decimation) + 3) / 2))
+                return false;
+            for (size_t point = 0; point < 32; ++point)
+                layer.kfirTaps[0][point] = number(shape[point], 0.f);
+            // per stage k, e0, gamma, the detector's seconds (a mix at the compressor's line rate or the expander's
+            // sample rate) and its gain on the line's 2^14 or the wet's 2^29
+            for (size_t stage = 0; stage < compander.size(); ++stage) {
+                for (size_t term = 0; term < 5; ++term)
+                    layer.kfirTaps[1][5 * stage + term] = number(compander[stage][term], 0.f);
+                layer.kfirTaps[1][5 * stage + 3] = static_cast<float>(-std::expm1(-(stage ? 1. : decimation) / (layer.kfirTaps[1][5 * stage + 3] * rate)));
+                layer.kfirTaps[1][5 * stage + 4] *= stage ? 0x1p-29f : 0x1p-14f;
+            }
+            layer.controlMix[0][0] -= static_cast<float>(std::log2(rate));
+            for (size_t row : {1, 2, 3, 5})
+                for (auto& entry : layer.controlMix[row])
+                    entry *= row < 3 ? static_cast<float>(rate) : 0x1p-29f;
+            layer.part = Player::Layer::Part::tap;
+            layer.tap.start = number(value["lfo_phase"], 0.f);
+            layer.tap.decimation = static_cast<uint32_t>(decimation);
+        }
         if (const auto& knobClip = value["knob_clip"]; knobClip.isObject()) {
             layer.clipKnob = knobClip["knob"].asInt(-1);
-            if (!layer.clip || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3
+            if ((!layer.clip && !cell && !sweep) || layer.clipKnob < 0 || layer.clipKnob >= next.knobCount_ || knobClip["curve"].arrVal.size() != 3
                 || !next.size(layer.clipCurves, 3))
                 return false;
             for (size_t curve = 0; curve < 3; ++curve)
