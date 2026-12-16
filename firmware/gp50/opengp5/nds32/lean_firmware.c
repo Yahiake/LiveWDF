@@ -214,8 +214,9 @@ static unsigned next_frame(uint8_t *p)
         order_dirty = 0;
         memcpy(p + 4, rig_want.order, LEAN_SLOTS);
         p[4 + LEAN_SLOTS] = (uint8_t)rig_want.ctl, p[5 + LEAN_SLOTS] = (uint8_t)(rig_want.ctl >> 8);
+        p[6 + LEAN_SLOTS] = (uint8_t)lean_patch_early(&rig_want);
         ovf_setup();                                   /* with the frame that moves the DSP's run: no block unanswered */
-        return head(p, LEAN_CMD_ORDER, 6 + LEAN_SLOTS);
+        return head(p, LEAN_CMD_ORDER, 7 + LEAN_SLOTS);
     }
     if (hold_sent) {
         hold_sent = 0;

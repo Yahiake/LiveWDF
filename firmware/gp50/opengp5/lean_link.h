@@ -27,7 +27,7 @@ enum {
     LEAN_CMD_KNOB,                       /* slot, knob (LEAN_KNOB_ON: the slot on / off), value */
     LEAN_CMD_SET,                        /* id u16, value u32: the LEAN_ID_* settings */
     LEAN_CMD_ORDER,                      /* the slots in signal order, LEAN_SLOTS bytes, then the slots on the control CPU
-                                          * (lean_patch.ctl) u16 */
+                                          * (lean_patch.ctl) u16, then lean_patch_early u8 */
     LEAN_CMD_CAB_MIX,                    /* slot u8, index u8, up to two floats into the cab's mixes; the last remixes */
 };
 /* Audio link words (dsp/firmware.h, nds32/lean_firmware.c). The slots on the control CPU are one run in signal order:

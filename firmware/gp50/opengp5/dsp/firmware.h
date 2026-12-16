@@ -94,11 +94,9 @@ static void fw_link_early(const int32_t *in, int32_t *out)
         peak = a > peak ? a : peak;
     }
     in_peak = peak;
-    /* out is the frame itself (link_overlap): it goes on the wire now when the rig before the run, at its worst so far,
-     * ends LEAN_TX_MARGIN bytes before the wire reaches the run's words, else after it (lean_models.h) */
-    uint32_t front = 0;
-    for (unsigned i = 0; i < LEAN_SLOTS && !(rig_ctl >> rig_order[i] & 1u); i++) front += rig[rig_order[i]].worst;
-    if (front < (4u + 4u * LEAN_OVF_OUT - LEAN_TX_MARGIN) * 111u) gp5_link_go();
+    /* out is the frame itself (link_overlap): it goes on the wire now when the placer's bound on the rig before the run
+     * ends LEAN_TX_MARGIN bytes before the wire reaches the run's words and no slot there is set up, else after it */
+    if (rig_early && !rig_quiet()) gp5_link_go();
     ovf_on = rig_ctl && !tuner_on && rig_front(dry);
     if (!ovf_on) return;
     memcpy(ovf_sent[++ovf_n % (LEAN_OVF_LAG + 1u)], run.x, sizeof run.x);

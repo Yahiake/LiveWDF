@@ -73,6 +73,13 @@ uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int
 
 uint16_t lean_patch_place(const lean_patch *p) { return place(p, LEAN_SLOTS, 0).ctl; }
 
+int lean_patch_early(const lean_patch *p)
+{
+    uint32_t front = 0;
+    for (unsigned i = 0; i < LEAN_SLOTS && !(p->ctl >> p->order[i] & 1u); i++) front += lean_model_cycles(p->slot[p->order[i]].model);
+    return p->ctl && front <= LEAN_OVERLAP_CYCLES;
+}
+
 uint32_t lean_slot_bar(const lean_patch *p, unsigned slot, uint32_t *before)
 {
     placed r = place(p, LEAN_SLOTS, 0);

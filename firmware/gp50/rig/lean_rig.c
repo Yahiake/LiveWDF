@@ -77,6 +77,7 @@ static void slot_knobs(rig_slot *s)
 }
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
+static uint8_t rig_early;                 /* the run's exchange may start with the block (lean_patch_early) */
 /* The control CPU's hall (rig/lean_wet.c) takes its feed at order index rig_wet_at and its wet, mono, comes back to it
  * LEAN_WET_LEAD samples later; LEAN_SLOTS: no device plays after it, the feed is the rig's output and the wet is added to
  * it in stereo */
@@ -150,12 +151,18 @@ GP5_CODE_RAM static void rig_slots(uint16_t stop)
 }
 
 /* the rig on the guitar (digital level) up to the control CPU's run: 1 when there is one, its input then in run.x */
+static int rig_quiet(void)                /* a hold, or a slot set up whole or warmed this block (beyond its cost) */
+{
+    int q = rig_hold || rig_stale;
+    for (unsigned s = 0; s < LEAN_SLOTS; s++) q |= rig[s].ready && (rig[s].knob_new == 0xFFFFu || rig[s].warm);
+    return q;
+}
+
 static int rig_front(const float *in)
 {
     for (unsigned n = 0; n < GP5_BLOCK; n++) run.x[n] = RIG_VOLTS * in[n];
-    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.warmed = 0, run.quiet = rig_hold || rig_stale;
+    run.out_gain = 1.0f / RIG_VOLTS, run.total = 0, run.at = 0, run.cabbed = 0, run.knobbed = 0, run.warmed = 0, run.quiet = rig_quiet();
     rig_stale -= rig_stale != 0;
-    for (unsigned s = 0; s < LEAN_SLOTS; s++) run.quiet |= rig[s].ready && (rig[s].knob_new == 0xFFFFu || rig[s].warm);
     rig_slots(rig_ctl);
     return run.at < LEAN_SLOTS;
 }
@@ -241,7 +248,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         uint16_t ctl = (uint16_t)(p[4 + LEAN_SLOTS] | p[5 + LEAN_SLOTS] << 8);
         for (unsigned s = 0; s < LEAN_SLOTS; s++)   /* off the control CPU: rig_back dropped its setup, it gets one here */
             if ((rig_ctl & ~ctl) >> s & 1u) rig[s].knob_new = 0xFFFFu, rig[s].warm = rig[s].ready;
-        rig_ctl = ctl;
+        rig_ctl = ctl, rig_early = n > 6u + LEAN_SLOTS && p[6 + LEAN_SLOTS];
         rig_wet_point();
         return 1;
     }

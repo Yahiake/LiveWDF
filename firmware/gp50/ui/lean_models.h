@@ -39,9 +39,12 @@
 #define LEAN_PRE_CYCLES (LEAN_BLOCK_CYCLES * 9u / 10u - (36u + 4u * ((2u * GP5_BLOCK + 9u) / 8u * 8u + GP5_BLOCK)) * 111u * 64u / GP5_BLOCK)
 /* With firmware.json's link_overlap the exchange starts with the block when that time ends LEAN_TX_MARGIN bytes before
  * the wire reaches the run's tag, the frame's last words but the input (lean_link.h LEAN_OVF_OUT, the USB record moved
- * ahead), so it hides that much of the wait; a longer one starts the exchange after it, as before. */
+ * ahead), so it hides that much of the wait; a longer one starts the exchange after it, as before. That time is the
+ * placer's, known before the first block: the devices' table cost, one knob piece and rig_front's own work (978
+ * emulated slots per 32, test/rig_emu.py), never the worst seen so far, which a louder note or a patch change passes. */
 #define LEAN_TX_MARGIN 32u
-#define LEAN_OVERLAP_CYCLES ((4u + 4u * ((2u * GP5_BLOCK + 9u) / 8u * 8u - 1u) - LEAN_TX_MARGIN) * 111u * 64u / GP5_BLOCK)
+#define LEAN_OVERLAP_CYCLES ((4u + 4u * ((2u * GP5_BLOCK + 9u) / 8u * 8u - 1u) - LEAN_TX_MARGIN) * 111u * 64u / GP5_BLOCK \
+                             - LEAN_KNOB_CYCLES - 2u * 1000u * LEAN_CYCLES_PER_KSLOT / 1000u)
 /* The control CPU, in its cycle counter's units (417,920 a 32-sample block), measured on the pedal (session 34, a pad
  * in the link's handler): the DSP misses the run's answer once the handler takes more than about 131k (130.3k answered,
  * 133.4k missed every block); the handler without a run 13.7k with the delay (Mod on) and the hall, 7,104 instructions
@@ -155,6 +158,7 @@ uint32_t lean_patch_cycles(const lean_patch *p);          /* on the bar */
 uint32_t lean_budget_try(const lean_patch *p, unsigned slot, unsigned model, int *fits);
 unsigned lean_cycles_pct(uint32_t cycles);                /* percent of the bar, rounded up */
 uint16_t lean_patch_place(const lean_patch *p);           /* lean_patch.ctl: the slots the control CPU plays */
+int lean_patch_early(const lean_patch *p);                /* its run's exchange starts with the block (LEAN_OVERLAP_CYCLES) */
 uint32_t lean_slot_bar(const lean_patch *p, unsigned slot, uint32_t *before);   /* its share, *before: the bar's part
                                                                                  * ahead of it in signal order */
 void lean_slot_set(lean_slot *s, unsigned model);        /* the model with its default knobs, on */
