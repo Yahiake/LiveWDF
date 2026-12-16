@@ -46,16 +46,7 @@ public:
             });
     }
 
-    /// Solve M u = r in place, then expand the Newton step dv = -F - Z*u.
-    static inline bool reducedFinish(double* M, double* r, int nN, const double* zData,
-        const double* fData, const int* colOf, int K, double* dvData) noexcept
-    {
-        if (!(nN == 1 ? detail::solve1(M, r) : detail::solveData(M, r, nN)))
-            return false;
-        expandStep(r, zData, fData, colOf, nN, K, dvData);
-        return true;
-    }
-
+    /// Expand the Newton step dv = -F - Z*u.
     static inline void expandStep(const double* r, const double* zData, const double* fData,
         const int* colOf, int nN, int K, double* dvData) noexcept
     {

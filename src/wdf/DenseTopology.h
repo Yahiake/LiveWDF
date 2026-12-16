@@ -200,7 +200,7 @@ struct PhaseProfile {
     double predict = 0.0;    // extrapolated warm start
     double device = 0.0;     // currentsInto + residualInto, fused
     double jacobian = 0.0;   // reducedAssemble
-    double lu = 0.0;         // reducedFinish: solve + step expansion
+    double lu = 0.0;         // Solve and expand the step
     double linesearch = 0.0; // halving trials, including their evals
     double post = 0.0;       // node reconstruction + capacitor states
     long long samples = 0;
