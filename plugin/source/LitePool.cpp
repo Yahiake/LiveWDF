@@ -166,7 +166,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
         }
-        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel, jobs[i].midi);
+        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi);
     });
 }
 
