@@ -289,8 +289,8 @@ inline bool solveData(double* aData, double* bData, int n) {
         return solve4(aData, bData);
     default:
         constexpr auto fixed = []<int... I>(std::integer_sequence<int, I...>) { return std::array{&solveGeneric<I>...}; }(
-            std::make_integer_sequence<int, 33>{});
-        return (n < 33 ? fixed[static_cast<std::size_t>(n)] : &solveGeneric<>)(aData, bData, n);
+            std::make_integer_sequence<int, 25>{});
+        return (n < 25 ? fixed[static_cast<std::size_t>(n)] : &solveGeneric<>)(aData, bData, n);
     }
 }
 
