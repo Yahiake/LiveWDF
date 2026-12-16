@@ -131,7 +131,7 @@ struct LitePlayer {
         // clip_table: the clip is these knots over [-clipRange, clipRange], linear between them and past the ends
         std::array<float, 33> clipTable{};
         int clipTableSize = 0;
-        float clipRange = 4.f;
+        float clipRange = 4.f, sagDepth = 0.f, sagLevel = 0.f;  // lite::Sag on the table clip
         // rect: two diodes after a phase splitter, gp k(x - tp) + gn k(-x - tn) + leak x;
         // control rows 0-4 move leak, gp, gn, tp, tn.
         float rectGp = 0.f, rectGn = 0.f, rectTp = 0.f, rectTn = 0.f, rectWidth = .01f, rectLeak = 1.f;
@@ -236,7 +236,7 @@ template <class Real, LiteLimits limits>
 void LitePlayer<Real, limits>::Layer::reset() noexcept {
     history.fill(0.f);
     for (auto& section : biquads) section.reset();
-    previous = lowState = sagState = 0.f;
+    previous = lowState = sagState = sagLevel = 0.f;
 }
 
 template <class Real, LiteLimits limits>
@@ -297,8 +297,9 @@ void LitePlayer<Real, limits>::Layer::process(
     }
 
     if (clipTableSize) {
+        const lite::Sag sag(static_cast<double>(rate));
         lite::clip(lite::clipTable(clipTable.data(), clipTableSize, clipRange), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
-                   samples, samples, frames);
+                   samples, samples, frames, sagDepth != 0.f ? &sag : nullptr, sagDepth, &sagLevel);
         return;
     }
     const float shape = std::clamp(clipShape, .25f, 8.f), gateThreshold = std::clamp(clipGateThreshold, .1f, 1.5f);
