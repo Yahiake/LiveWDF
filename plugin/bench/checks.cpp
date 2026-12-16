@@ -985,8 +985,9 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
     return adaptsOnFull && processor.powerAmpProfileActive_ && !processor.liteAdapt_->worker_.started();
 }
 
-// A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly.
-bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate) {
+// A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly,
+// in stereo on each channel.
+bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -1000,6 +1001,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        processor.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
         int at = 0;
         double cost = 1.;
         processor.timedFallback_ = misses;
@@ -1008,7 +1010,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
-        std::vector<float> out;
+        std::array<std::vector<float>, 2> out;
         bool ready = processor.loadCircuitFromFile(pedalFile);
         const auto groups = processor.getSwitchGroups();
         if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
@@ -1021,7 +1023,8 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
             if (misses && (at == 300 * 128 || at == 301 * 128))
                 std::swap(processor.fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
-            out.insert(out.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+            for (int ch = 0; ch < 2; ++ch)
+                out[ch].insert(out[ch].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
         }
         // The stand-in reads Full's LFO node while Full is in time and steps the shadow LFO from Full's state after a cut,
         // so one step of each from the same state has to make the same control.
@@ -1042,13 +1045,17 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
                                      [](float a, float b) { return std::abs(a - b); });
     };
     const auto full = render(false), fell = render(true);
-    if (full.empty() || fell.size() != full.size())
+    if (full[0].empty() || fell[0].size() != full[0].size())
         return false;
-    // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
-    const auto fades = [&](int from, int to) { return step(std::vector<float>(fell.begin() + from * 128, fell.begin() + to * 128)); };
-    const float handOvers = std::max(fades(299, 301), fades(320, 324));
-    std::printf("largest step full %g, at the hand-overs %g, Full's LFO node vs the shadow's %g V\n", step(full), handOvers, lfoGap);
-    return fell != full && handOvers <= step(full) && lfoGap < 1e-3;
+    bool smooth = lfoGap < 1e-3;
+    for (int ch = 0; ch < 2; ++ch) {
+        // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
+        const auto fades = [&](int from, int to) { return step(std::vector<float>(fell[ch].begin() + from * 128, fell[ch].begin() + to * 128)); };
+        const float handOvers = std::max(fades(299, 301), fades(320, 324));
+        std::printf("channel %d largest step full %g, at the hand-overs %g, Full's LFO node vs the shadow's %g V\n", ch, step(full[ch]), handOvers, lfoGap);
+        smooth = smooth && fell[ch] != full[ch] && handOvers <= step(full[ch]);
+    }
+    return smooth;
 }
 
 // A helper never holds a stage that plays its Lite in a rig with a Full stage: with the chain's workers held inside a chunk
@@ -1910,7 +1917,9 @@ const BenchCommand commands[] = {
     {"--check-lite-no-adapt", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
-        return n == 5 && std::string_view(a[4]) != "--accurate" ? 1 : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), n == 5)); }},
+        const std::string_view option = n == 5 ? a[4] : "";
+        return !option.empty() && option != "--accurate" && option != "--stereo" ? 1
+            : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), option == "--accurate", option == "--stereo")); }},
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
