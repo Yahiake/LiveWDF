@@ -4,7 +4,7 @@
   "name": "Drawmer OC1",
   "category": "Dynamics",
   "author": "LiveWDF",
-  "description": "Drawmer OC1, one channel of the 500-series optical compressor, built from the maker's block diagram and manual ranges; no factory schematic is public. The manual supplies the topology and control ranges: Input -15 to +15 dB, Crush around the input stage, feedback optical gain control, wet/dry Mix, Output -15 to +15 dB, hard-wire Bypass, 20k input, Big/Air, Threshold +20 to -40 dB, Ratio 1:1 to 10:1, Attack and Release Fast to Slow, and PGM. Measured from a user's unit: 680 nF input coupling; 47k Crush series resistance; Threshold 1M log midpoint 0.0303; 36.5k/365k detector resistors giving a 1.09 V peak threshold and x10 excess gain; Attack 1k plus 1.8M reverse-log midpoint 0.62 into 1u; Release 30k plus the existing 2.4M log track into 1u; VTL5C3 release 35 ms. The VTL5C3 resistance/current law and 2.5 ms turn-on use public datasheet points. The engine has one cell-release state, so the 35 ms release is the value identified from the unit, not a claim that the datasheet's 35 ms maximum decay-to-100k is a time constant. Still derived and not isolated by the captures: the shunt-cell audio network, NE5532 stages on +-16 V, Input/Output and Mix pots, the individual Big and Air corners, the Ratio divider, and the PGM 100k/10u memory. Link, the oven, the I/P VU switch and the meters are outside the audio model.",
+  "description": "Drawmer OC1, one channel of the 500-series optical compressor, built from the maker's block diagram and manual ranges; no factory schematic is public. The manual supplies the topology and control ranges: Input -15 to +15 dB, Crush around the input stage, feedback optical gain control, wet/dry Mix, Output -15 to +15 dB, hard-wire Bypass, 20k input, Big/Air, Threshold +20 to -40 dB, Ratio 1:1 to 10:1, Attack and Release Fast to Slow, and PGM. Measured from a user's unit: 680 nF input coupling; 47k Crush series resistance; Threshold 1M log midpoint 0.0303; 36.5k/365k detector resistors with 750k bias giving a 0.779 V peak threshold and x10 excess gain; Ratio 1k log midpoint 0.006 into a 22 ohm LED-driver input; Attack 1k plus 680k linear into 1u; Release 100k plus 1.8M linear into 1u; VTL5C3 release 35 ms. The VTL5C3 resistance/current law and 2.5 ms turn-on use public datasheet points. The engine has one cell-release state, so the 35 ms release is the value identified from the unit, not a claim that the datasheet's 35 ms maximum decay-to-100k is a time constant. Still derived and not isolated by the captures: the shunt-cell audio network, NE5532 stages on +-16 V, Input/Output and Mix pots, the individual Big and Air corners, and the PGM 100k/10u memory. Link, the oven, the I/P VU switch and the meters are outside the audio model.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1928,7 +1928,7 @@
       "id": "R_DRA",
       "type": "res",
       "properties": {
-        "valueNote": "36.5k measured from a user's unit with the 365k feedback resistor: 1.09 V peak detector threshold and x10 excess gain."
+        "valueNote": "36.5k measured from a user's unit with the 365k feedback and 750k bias resistors: 0.779 V peak detector threshold and x10 excess gain."
       },
       "values": {
         "value": 36500
@@ -1971,9 +1971,11 @@
     {
       "id": "R_DRB",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "valueNote": "750k measured from a user's unit for the knee onset."
+      },
       "values": {
-        "value": 536000
+        "value": 750000
       },
       "visual": {
         "x": 106,
@@ -2273,13 +2275,12 @@
       "type": "pot",
       "properties": {
         "label": "Attack",
-        "taper": "RevLog",
-        "taperNote": "OC1 manual: Attack Fast to Slow, no times published. The 1k plus 1.8M reverse-log law and 0.62 midpoint were measured from a user's unit with TIMING_C 1u."
+        "taper": "Linear",
+        "taperNote": "OC1 manual: Attack Fast to Slow, no times published. The 1k plus 680k linear law with TIMING_C 1u was measured from a user's unit at the marked 0, 5 and 10 positions."
       },
       "values": {
-        "totalR": 1800000,
-        "pos": 0.25,
-        "taperMid": 0.62
+        "totalR": 680000,
+        "pos": 0.25
       },
       "visual": {
         "x": 42,
@@ -2374,10 +2375,10 @@
       "id": "TIMING_RELEASE_MIN",
       "type": "res",
       "properties": {
-        "valueNote": "30k fast-release leg measured from a user's unit."
+        "valueNote": "100k fast-release leg measured from a user's unit."
       },
       "values": {
-        "value": 30000
+        "value": 100000
       },
       "visual": {
         "x": 74,
@@ -2419,11 +2420,11 @@
       "type": "pot",
       "properties": {
         "label": "Release",
-        "taper": "Log",
-        "taperNote": "OC1 manual: Release Fast to Slow, no times published. A user's unit measures 30k at Fast; the existing 2.4M log track remains undetermined above the captured midpoint."
+        "taper": "Linear",
+        "taperNote": "OC1 manual: Release Fast to Slow, no times published. The 100k plus 1.8M linear law with TIMING_C 1u was measured from a user's unit at the marked 0 and 5 positions; position 10 remains extrapolated."
       },
       "values": {
-        "totalR": 2400000,
+        "totalR": 1800000,
         "pos": 0.25
       },
       "visual": {
@@ -2675,11 +2676,12 @@
       "properties": {
         "label": "Ratio",
         "taper": "Log",
-        "taperNote": "OC1 manual: ratio 1:1 to 10:1 after the soft knee. Derived: a 1k log divider on the timed control voltage into the LED current driver (680 ohm, up to 1.5 mA per volt of a control voltage that is ten times the excess); 0 gives no light and 1:1, full gives about 10:1 through the cell law."
+        "taperNote": "OC1 manual: ratio 1:1 to 10:1 after the soft knee. The 1k log divider with 0.006 midpoint and 22 ohm LED-driver input were measured from a user's unit at the marked 1:1, 2:1, 3:1, 5:1 and 10:1 positions."
       },
       "values": {
         "totalR": 1000,
-        "pos": 0.5
+        "pos": 0.5,
+        "taperMid": 0.006
       },
       "visual": {
         "x": 10,
@@ -2731,9 +2733,11 @@
     {
       "id": "R_V",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "valueNote": "22 ohm LED-driver input measured from a user's unit with the Ratio law."
+      },
       "values": {
-        "value": 680
+        "value": 22
       },
       "visual": {
         "x": 26,
