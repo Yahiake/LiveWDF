@@ -980,8 +980,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
             for (auto* full : {&engine, right})
                 if (full != nullptr)
                     handBack(*full);
-        // Only the Lite reads the cut's LFO, and every hand-over copies Full's LFO into it first.
-        const double control = p.lfoEngine_ && p.modulationMix_ > 0. ? stepLfo() : 0.;
+        const double control = p.lfoEngine_ ? stepLfo() : 0.;
         const double lite = p.voiceLoaded_ ? (setup.voicePlays ? p.voiceVolts_[voiceAt++] : 0.)
             : p.modulationMix_ <= 0. ? 0. : playModulationLite(sample * scale / setup.presetInput, control);
         if (right != nullptr) {
