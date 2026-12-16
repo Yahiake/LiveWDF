@@ -1527,6 +1527,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             leftEngine_.reset();
             rightEngine_.reset();
             lfoEngine_.reset();
+            lfoRight_.reset();
             potGroupsInCircuit_.swap(groups);
             switchGroupsInCircuit_.clear();
             switchGroupStates_.clear();
@@ -1694,7 +1695,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool bbd = fitted && lightSection->type == "modulation" && factor == 1 && newBbd.load(lightJson, playbackDoc.toCircuit(), sampleRate_);
     const auto& lfoParts = bbd ? newBbd.lfoParts : newModulation.lfoParts;
     const auto& lfoOutput = bbd ? newBbd.lfoOutput : newModulation.lfoOutput;
-    std::unique_ptr<wdf::Engine> newLfo;
+    std::unique_ptr<wdf::Engine> newLfo, newLfoRight;
     std::vector<double> lfoSources;
     std::vector<AcSource> lfoAc;
     int lfoOut = -1, lfoFullOut = -1;
@@ -1724,14 +1725,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         });
         wdf::LiveWDFDocument lfoDoc;
         if (std::string error; wdf::LiveWDFDocument::fromJson(cut.toJson(), lfoDoc, error)) {
-            std::unique_ptr<wdf::Engine> unused;
             std::array<std::string, numPorts> lfoFixtures;
             wdf::Circuit lfo;
             std::optional<bool> lfoPairs;
             int lfoIn = -1, lfoNoOut = -1;
             double lfoBias = 0.;
             const auto kept = lastError_;
-            buildEngineFromDoc(lfoDoc, effectiveFs, portPositions, lfoFixtures, newLfo, unused, lfoIn, lfoNoOut, lfoBias, lfoSources, lfoAc,
+            buildEngineFromDoc(lfoDoc, effectiveFs, portPositions, lfoFixtures, newLfo, newLfoRight, lfoIn, lfoNoOut, lfoBias, lfoSources, lfoAc,
                                lfo, lfoPairs);
             lastError_ = kept;
             const auto colon = lfoOutput.find(':');
@@ -1761,7 +1761,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 }
         }
         if (lfoOut < 0 || lfoFullOut < 0)
-            newLfo.reset();
+            newLfo.reset(), newLfoRight.reset();
     }
     int linkIn = -1, linkOut = -1;
     if (attemptedStereoLink_) {
@@ -1936,6 +1936,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         voiceVelocity_.swap(voiceVelocity);
         tremolo_.swap(newTremolo);
         lfoEngine_.swap(newLfo);
+        lfoRight_.swap(newLfoRight);
+        lfoSourcesRight_ = lfoSources;
         lfoSources_ = std::move(lfoSources);
         lfoBaseSources_ = lfoSources_;
         lfoAc_ = std::move(lfoAc);
@@ -1945,6 +1947,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoOpAmps_ = std::move(lfoOpAmps);
         modulationMix_ = (lfoEngine_ || voice) && attemptedPowerAmpProfile_ ? 1. : 0.;
         fullPaused_ = modulationMix_ > 0.;
+        fullPausedRight_ = shadowStartedRight_ = false;
         fullWarm_ = 0;
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
@@ -2192,8 +2195,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         applyLiveControlsToEngines(true, true);
         leftEngine_->prepareLiveControls();
         rightEngine_->prepareLiveControls();
-        if (lfoEngine_)
-            lfoEngine_->prepareLiveControls();
+        for (auto* lfo : {lfoEngine_.get(), lfoRight_.get()})
+            if (lfo)
+                lfo->prepareLiveControls();
     }
     if (chain::rig && !host_ && !loopSplit && slots_[chain::ampSlot]->hasCircuit())
         slots_[chain::ampSlot]->clearCircuit();
@@ -2715,7 +2719,9 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
             lfoPotMoves_.emplace_back(index, potControls_[static_cast<size_t>(group)].position.getCurrentValue());
     if (switches)
         appendSwitchMoves(lfoResistorMoves_, lfoSwitches_);
-    apply(*lfoEngine_, lfoPotMoves_, std::vector<std::pair<int, double>>{}, lfoResistorMoves_);
+    for (auto* lfo : {lfoEngine_.get(), lfoRight_.get()})
+        if (lfo)
+            apply(*lfo, lfoPotMoves_, std::vector<std::pair<int, double>>{}, lfoResistorMoves_);
 }
 
 void LiveWDFPluginProcessor::appendSwitchMoves(std::vector<std::pair<int, double>>& moves,

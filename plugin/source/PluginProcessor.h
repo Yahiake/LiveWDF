@@ -420,7 +420,7 @@ private:
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
-    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
+    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
@@ -855,12 +855,13 @@ private:
     ModulationLite modulation_, modulationRight_;
     BbdLite bbd_, bbdRight_;
     std::unique_ptr<TremoloLite> tremolo_;
-    std::unique_ptr<wdf::Engine> lfoEngine_;
-    std::vector<double> lfoSources_;
+    // Stereo Full gives the right lane's stand-in its own LFO, built with the right unit's values.
+    std::unique_ptr<wdf::Engine> lfoEngine_, lfoRight_;
+    std::vector<double> lfoSources_, lfoSourcesRight_;
     int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;
     std::vector<std::pair<int, int>> lfoPots_;
     std::vector<SwitchTarget> lfoSwitches_;
-    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;
+    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_, lfoRightPotMoves_;
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
     // A synth's voice Lite takes the modulation Lite's place: it plays the same MIDI CV as Full every block.
     livewdf::voicelite::Voice voiceLite_;
@@ -869,7 +870,7 @@ private:
     std::vector<float> voiceVelocity_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
-    bool fullPaused_ = false, shadowStarted_ = false;
+    bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
