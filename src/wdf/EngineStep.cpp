@@ -968,6 +968,31 @@ void EngineStep::stepOneSolve() noexcept {
             o.entryMismatch = std::max(o.entryMismatch, std::abs(o.i[p] - ii_[p]));
         }
     }
+    // LIVEWDF_ONE_SOLVE_DUMP=<file>: the first cheap sample's network and device law, for a stability analysis.
+    if (static const char* dump = std::getenv("LIVEWDF_ONE_SOLVE_DUMP"); dump && o.cheap == 0) {
+        if (std::FILE* f = std::fopen(dump, "w")) {
+            std::fprintf(f, "%d %d\n", K_, nRed_);
+            for (const auto& dev : rootDevices_) {
+                const size_t ci = dev.compIndex;
+                const std::string name = dev.kind == DeviceKind::Triode && ci < circuit_.tri.size() ? circuit_.tri[ci].name
+                    : dev.kind == DeviceKind::Pentode && ci < circuit_.pent.size() ? circuit_.pent[ci].name : "dev" + std::to_string(ci);
+                std::fprintf(f, "%d %d %d %s\n", static_cast<int>(dev.kind), dev.portBase, dev.numPorts, name.empty() ? "?" : name.c_str());
+            }
+            const auto row = [&](const double* x, size_t count) {
+                for (size_t c = 0; c < count; ++c) std::fprintf(f, "%.17g ", x[c]);
+                std::fprintf(f, "\n");
+            };
+            for (size_t b = 0; b < n; ++b) std::fprintf(f, "%d ", redCol_[b]);
+            std::fprintf(f, "\n");
+            row(Z_.data(), k * k);
+            row(vOc_.data(), k);
+            row(vv_.data(), k);
+            row(o.i.data(), k);
+            row(o.j.data(), k * k);
+            row(ii_.data(), k);
+            std::fclose(f);
+        }
+    }
     constexpr double nearZero = 1e-3;
     for (size_t b = 0; b < n; ++b) {
         const size_t p = static_cast<size_t>(redCol_[b]);
