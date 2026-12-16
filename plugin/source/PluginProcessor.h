@@ -66,6 +66,13 @@ struct LiveMidi final : juce::MidiInputCallback {
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override { inputs.push(message); }
 };
 
+/// Experimental: a Lite runs beside Full and plays the rest of a late block. An app setting, never saved in a rig.
+namespace liteFallback {
+inline std::atomic<bool> on{false};
+void load();
+void save(bool enabled);
+}
+
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
     enum class AmpSection { preamp, powerAmp, both };
@@ -586,7 +593,7 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler8x_;
     int attemptedOversamplingChoice_ = 0;
     static constexpr std::array<int, 6> kOversamplingFactors{1, 2, 4, 8, 2, 4};
-    bool attemptedGridCurrent_ = true;
+    bool attemptedLiteFallback_ = false, attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
     int attemptedPreampLite_ = 1;
     const char* liteSwitch_ = liteSwitches[1];

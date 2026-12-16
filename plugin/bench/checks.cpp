@@ -979,7 +979,7 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
 }
 
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly,
-// in stereo on each channel.
+// in stereo on each channel. With the Lite fallback off every block is late and plays Full, without the fallback's delay.
 bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -988,7 +988,9 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
     double lfoGap = 0.;
-    const auto render = [&](bool misses) {
+    bool delayed = false;
+    const auto render = [&](bool misses, bool lite = true) {
+        liteFallback::on = lite;
         livewdf::LiveWDFPluginProcessor processor;
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
@@ -998,7 +1000,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         double cost = 1.;
         processor.timedFallback_ = misses;
         if (!misses)
-            processor.forcedFallback_ = [](int) { return false; };  // the fallback's delay, never a miss
+            processor.forcedFallback_ = [lite](int) { return !lite; };  // on: the fallback's delay, never a miss
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -1030,6 +1032,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
             lfoGap = std::abs(full.step(processor.svLeft_, wdf::Engine::kDefaultMaxIterations, tolerance)[static_cast<size_t>(processor.lfoFullOut_)]
                               - lfo->step(processor.lfoSources_, wdf::Engine::kDefaultMaxIterations, tolerance)[static_cast<size_t>(processor.lfoOut_)]);
         }
+        delayed = processor.fallbackDelayed_.load();
         return out;
     };
     const auto step = [](const std::vector<float>& x) {
@@ -1037,15 +1040,19 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
                                      [](float a, float b) { return std::abs(a - b); });
     };
     const auto full = render(false), fell = render(true);
-    if (full[0].empty() || fell[0].size() != full[0].size())
+    const int pad = delayed ? LiveWDFPluginProcessor::kFallbackCheck : 0;
+    const auto alone = render(false, false);
+    liteFallback::on = true;
+    if (full[0].empty() || fell[0].size() != full[0].size() || alone[0].size() != full[0].size())
         return false;
-    bool smooth = lfoGap < 1e-3;
+    bool smooth = lfoGap < 1e-3 && !delayed;
     for (int ch = 0; ch < 2; ++ch) {
         // Only the fades around block 300's stretch: the Lite alone between them is steeper than Full in places.
         const auto fades = [&](int from, int to) { return step(std::vector<float>(fell[ch].begin() + from * 128, fell[ch].begin() + to * 128)); };
         const float handOvers = std::max(fades(299, 301), fades(320, 324));
         std::printf("channel %d largest step full %g, at the hand-overs %g, Full's LFO node vs the shadow's %g V\n", ch, step(full[ch]), handOvers, lfoGap);
-        smooth = smooth && fell[ch] != full[ch] && handOvers <= step(full[ch]);
+        smooth = smooth && fell[ch] != full[ch] && handOvers <= step(full[ch])
+            && std::equal(alone[ch].begin(), alone[ch].end() - pad, full[ch].begin() + pad);
     }
     return smooth;
 }
