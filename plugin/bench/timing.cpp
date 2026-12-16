@@ -169,13 +169,13 @@ int runWav(const juce::File& file, const WavOptions& options) {
     std::optional<livewdf::LikeApp> ticking;
     if (options.likeApp && !ticking.emplace(processor, fs, options.paced).ok)
         return 1;
-    // An instrument's CV sources are inputs the Fast and Preview plans do not take yet, so it plays without them.
+    // An instrument's CV sources are inputs the Preview plan does not take yet, so it plays without them.
     if (options.mode != BenchMode::Accurate && !processor.getCurrentDocument().instrument &&
-        !waitForBenchmarkPlan(processor, buffer, midi, options.mode == BenchMode::CompiledPreview))
+        !waitForBenchmarkPlan(processor, buffer, midi, true))
         return 1;
     for (const auto& [index, slotFile] : options.slots)
         if (options.mode != BenchMode::Accurate &&
-            !waitForBenchmarkPlan(processor.slot(index), buffer, midi, options.mode == BenchMode::CompiledPreview))
+            !waitForBenchmarkPlan(processor.slot(index), buffer, midi, true))
             return 1;
     const double budgetNs = options.blockSize / fs * 1.0e9;
     // One line per callback, cpu and wall microseconds and the profile spans so far, so stage costs can be summed

@@ -79,11 +79,11 @@ struct AffineWorkerSlot {
     ~AffineWorkerSlot() { busy.clear(std::memory_order_release); }
 };
 
-void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, bool lag, bool allowOutputOnly, double peak, bool allowPad) {
-    const auto routes = wdf::route::forMode(fastLive ? wdf::route::Mode::fast : wdf::route::Mode::accurate) & (lag ? ~0u : ~unsigned{wdf::route::lag});
+void buildSettledTransfer(auto& work, size_t input, int output, bool preview, bool allowOutputOnly, double peak, bool allowPad) {
+    const auto routes = wdf::route::forMode(preview ? wdf::route::Mode::fast : wdf::route::Mode::accurate) & ~unsigned{wdf::route::lag};
     work.left.build(input, routes);
     work.right.build(input, routes);
-    if (fastLive)
+    if (preview)
         work.left.screenCircuitPlan(work.right, input, output);
     if (work.compilePreview)
         work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
@@ -171,10 +171,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     for (int i = 0; i < kMaxPotKnobs; ++i)
         addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     addBool("report_latency", 1, "Report Latency", true, false);
-    addChoice("solve_quality", 1, "Solve Quality", {"Accurate", "Fast Live"}, 1);
+    addChoice("solve_quality", 1, "Solve Quality", {"Accurate", "Preview"}, 1);
     addBool("accurate_export", 1, "Accurate export", true);
     addBool("export_4x", 1, "4x export", true);
     addBool("noise_hum", 1, "Noise and hum", true, false);
+    // No longer read: Preview is solve_quality alone. Registered so host projects that saved or automate it still load.
     addBool("compiled_preview", 1, "Compiled Preview", true);
     addBool("chain_input", 1, "Input from physical chain", false, false);
     addBool("match_output", 1, "Match output level", true, false);
@@ -496,7 +497,7 @@ void LiveWDFPluginProcessor::setNonRealtime(bool nonRealtime) noexcept {
 // Every slot plays at the chain's solve quality, oversampling and Full or Light.
 void LiveWDFPluginProcessor::syncSlotSettings() {
     static constexpr const char* shared[] = {"stereo", "oversampling", "grid_current", "solve_quality", "accurate_export", "export_4x", "noise_hum",
-                                             "compiled_preview", "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
+                                             "report_latency", "lite_preamp", "lite_power_amp", "lite_eqs",
                                              "lite_dynamics", "lite_drives", "lite_modulation"};
     for (auto& slot : slots_)
         for (const auto* id : shared)
@@ -610,14 +611,14 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
     if (!phoneSettings)
         return;
     static constexpr std::pair<const char*, float> forced[] = {{"chain_input", 0.0f}, {"stereo", 0.0f}, {"oversampling", 0.0f},
-                                                               {"solve_quality", 1.0f}, {"compiled_preview", 1.0f}};
+                                                               {"solve_quality", 1.0f}};
     for (const auto& [id, value] : forced)
         if (auto* parameter = apvts_.getParameter(id); parameter->getValue() != value)
             parameter->setValueNotifyingHost(value);
 }
 
 // The block choices are the Preview configuration: Auto and Lite play the Lite in Preview, which the phone always
-// plays; Fast and Accurate play every block Full and only borrow its Lite for a late block.
+// plays; Accurate plays every block Full and only borrows its Lite for a late block.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const auto choice = preamp || std::string_view(liteSwitch) == liteSwitch_ ? blockLite(preamp)
@@ -797,8 +798,7 @@ bool LiveWDFPluginProcessor::shouldForceAccurate() const {
 }
 
 bool LiveWDFPluginProcessor::compiledPreviewRequested() const {
-    return !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f
-           && *apvts_.getRawParameterValue("compiled_preview") > 0.5f;
+    return !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
 }
 
 bool LiveWDFPluginProcessor::powerAmpProfileControlsAtDefaults() const {
@@ -809,7 +809,7 @@ bool LiveWDFPluginProcessor::powerAmpProfileControlsAtDefaults() const {
     });
 }
 
-// The drawn mains supply with its ripple only in Accurate with Noise and hum on. Fast and Accurate without hum use the
+// The drawn mains supply with its ripple only in Accurate with Noise and hum on. Accurate without hum uses the
 // sagging DC equivalent; Preview holds every supply node at its idle voltage, because the filter chain otherwise couples
 // the stages and costs more than fixed rails.
 LiveWDFPluginProcessor::MainsSupply LiveWDFPluginProcessor::mainsSupplyRequested() const {
@@ -992,7 +992,6 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         }
     }
     // An offline render has no timer, so the settled transfer with the exact routes is built here.
-    const bool fast = !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
     if (isNonRealtime() && !compiledPreviewRequested()) {
         const auto lock = lockEngines();
         if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0 && outNodeIndex_ >= 0 && !potsMoving_ &&
@@ -1000,7 +999,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             const auto input = static_cast<size_t>(inSourceIndex_);
             SettledTransfer ready(engineGeneration_, settledControlCircuit_);
             if (leftEngine_->captureLiveTransferSetup(ready.left, true) && rightEngine_->captureLiveTransferSetup(ready.right, true)) {
-                buildSettledTransfer(ready, input, outNodeIndex_, fast, false, false, 0., false);
+                buildSettledTransfer(ready, input, outNodeIndex_, false, false, 0., false);
                 leftEngine_->installLiveTransferSetup(ready.left);
                 rightEngine_->installLiveTransferSetup(ready.right);
             }
@@ -1040,7 +1039,6 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     if (captureState_.load(std::memory_order_acquire) == CaptureState::idle) {
         if (affineWorker().test(std::memory_order_relaxed))
             return;
-        capture_.fastLive = *apvts_.getRawParameterValue("solve_quality") > 0.5f;
         capture_.wantPreview = compiledPreviewRequested();
         capture_.revision.reset();
         captureState_.store(CaptureState::requested, std::memory_order_release);
@@ -1064,7 +1062,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     if (affineWorker().test_and_set(std::memory_order_acquire))
         return;
     const auto revision = *capture_.revision;
-    const auto fastLive = capture_.fastLive;
+    const auto preview = capture_.wantPreview;
     const auto input = static_cast<size_t>(inSourceIndex_);
     const auto output = outNodeIndex_;
     const bool allowOutputOnly = outputOnlyPreviewAllowed_, allowPad = currentDoc_.allowPreviewInputPad;
@@ -1073,12 +1071,11 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
     capture_.work.reset();
     captureState_.store(CaptureState::idle, std::memory_order_release);
     settledTransferJob_ = std::async(std::launch::async,
-        [work = std::move(job), input, output, fastLive, lag = fastLive && !capture_.wantPreview,
-         allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
+        [work = std::move(job), input, output, preview, allowOutputOnly, peak, allowPad, fixed = fixedPlanScreen_, &busy = affineWorker()]() mutable {
             const AffineWorkerSlot slot{busy};
             if (fixed)
                 wdf::fixedPlanScreen = 1;
-            buildSettledTransfer(work, input, output, fastLive, lag, allowOutputOnly, peak, allowPad);
+            buildSettledTransfer(work, input, output, preview, allowOutputOnly, peak, allowPad);
             return std::move(work);
         });
     if (tickSync || waitsForTails())
@@ -1112,7 +1109,7 @@ void LiveWDFPluginProcessor::captureSettledTransferIfRequested() noexcept {
                 auto& job = *capture_.work;
                 if (leftEngine_->captureLiveTransferSetup(job.left, planOnly) &&
                     rightEngine_->captureLiveTransferSetup(job.right, planOnly)) {
-                    job.affine = capture_.fastLive && !planOnly;
+                    job.affine = capture_.wantPreview && !planOnly;
                     job.compilePreview = needsPreview;
                     capture_.revision = revision;
                 } else {
@@ -1192,8 +1189,8 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
                     rightEngine_->installMixedAffineSetup(*completed->right);
             }
         }
-        // Prepare a newly loaded circuit even before Fast Live is selected.
-        // Only recalibrate after live control changes while Fast Live is in use.
+        // Prepare a newly loaded circuit even before Preview is selected.
+        // Only recalibrate after live control changes while Preview is in use.
         if (*apvts_.getRawParameterValue("solve_quality") <= 0.5f &&
             requestedAffineKey_ && requestedAffineKey_->generation == key.generation)
             return;
@@ -1861,7 +1858,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         SettledTransfer ready(engineGeneration_, settledControlCircuit_);
         ready.compilePreview = compiledPreviewRequested();
         if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
-            buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, !ready.compilePreview, outputOnly,
+            buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, outputOnly,
                                  playbackDoc.previewPeakVolts(), doc.allowPreviewInputPad);
             refineLamp = ready.left.needsLampRefinement();
             previewReady = newLeft->installLiveTransferSetup(ready.left) && newRight->installLiveTransferSetup(ready.right)
@@ -1966,7 +1963,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             const auto loaded = tap->values.find("fullCircuitTapGain");
             standbyTapGain_ = loaded != tap->values.end() ? loaded->second : 1.;
             const double cut = sectionDoc.outputFullScaleVolts() * (loaded != tap->values.end() ? loaded->second : 1.);
-            powerAmpCutVolts_ = {cut, cut * sectionDoc.outputTrim(false), cut * sectionDoc.outputTrim(true)};
+            powerAmpCutVolts_ = {cut, cut * sectionDoc.previewTrim()};
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
         fallbackPhase_ = 0.f;
@@ -1999,8 +1996,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         makeupOffered_ = out && out->values.contains("offerLevelMatch") && out->values.at("offerLevelMatch") > 0.5;
         outputFullScaleVolts_.store(section == AmpSection::both && (profileActive || loopSplit) ? doc.outputFullScaleVolts()
                                                   : engineOutputFullScaleVolts_, std::memory_order_relaxed);
-        outputFastTrim_.store(playbackDoc.outputTrim(false), std::memory_order_relaxed);
-        outputPreviewTrim_.store(playbackDoc.outputTrim(true), std::memory_order_relaxed);
+        outputPreviewTrim_.store(playbackDoc.previewTrim(), std::memory_order_relaxed);
         previewTolerance_.store(playbackDoc.previewTolerance(wdf::Engine::kPreviewTolerance), std::memory_order_relaxed);
         outputAtSpeakerLevel_.store(hasPowerAmp && section != AmpSection::preamp, std::memory_order_relaxed);
         previewPadScale_ = playbackDoc.validPreviewPadDb(playbackDoc.previewPadDb)
@@ -2982,14 +2978,12 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
     std::unique_ptr<juce::XmlElement> xmlState(getXmlFromBinary(data, sizeInBytes));
     if (xmlState != nullptr && xmlState->hasTagName(apvts_.state.getType())) {
         std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-        // Earlier session files contain no Preview parameter. Reloading them
-        // into an existing instance must restore the original playback mode.
+        // Reloading an earlier session into an existing instance must restore the settings it predates.
         auto state = juce::ValueTree::fromXml(*xmlState);
         const auto restoreMissing = [&](const char* id, float value) {
             if (!state.getChildWithProperty("id", id).isValid())
                 state.appendChild(juce::ValueTree{"PARAM", {{"id", id}, {"value", value}}}, nullptr);
         };
-        restoreMissing("compiled_preview", 0.0f);
         restoreMissing("preview_pad", 0.0f);
         // States from before the per-kind switches carry one power_amp_profile switch for every kind.
         const auto profile = state.getChildWithProperty("id", "power_amp_profile");

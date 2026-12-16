@@ -18,7 +18,7 @@ bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
     for (const auto& amp : amps.findChildFiles(juce::File::findFiles, false, "*.livewdf")) {
         const auto play = [&](Section section, juce::AudioBuffer<float> audio) {
             LiveWDFPluginProcessor processor(false);
-            prepareCalibrationProcessor(processor, false, false, static_cast<float>(section), false, 128);
+            prepareCalibrationProcessor(processor, false, static_cast<float>(section), false, 128);
             if (!processor.loadCircuitFromFile(amp) || processor.getCurrentDocument().preampTap() == nullptr)
                 return juce::AudioBuffer<float>();
             setCalibrationLevels(processor, false, false);
@@ -47,7 +47,6 @@ bool checkPowerAmp(const juce::File& file) {
         return false;
     // The Lite switches act in Preview only.
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
-    processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
@@ -143,7 +142,6 @@ bool checkPowerAmp(const juce::File& file) {
         for (size_t count = 1; !variant && drawnPreamp != doc.profileSections.end() && count <= std::min<size_t>(2, names.size()); ++count) {
             LiveWDFPluginProcessor fresh;
             fresh.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
-            fresh.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
             fresh.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
             fresh.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
             fresh.setPlayConfigDetails(2, 2, kSampleRate, 128);
@@ -218,7 +216,7 @@ bool checkPowerAmp(const juce::File& file) {
     for (auto* child : legacy->getChildIterator())
         if (child->getStringAttribute("id") == "power_amp")
             child->setAttribute("value", 1.0);
-        else if (child->getStringAttribute("id") == "compiled_preview")
+        else if (child->getStringAttribute("id") == "solve_quality")
             child->setAttribute("value", 0.0); // Accurate: the dropped switches come back Auto, which plays the Lite in Preview.
     for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
         legacy->removeChildElement(legacy->getChildByAttribute("id", id), true);
@@ -237,13 +235,11 @@ bool checkLivePreviewCapture(const juce::File& file) {
         processor.getAPVTS().getParameter(id)->setValueNotifyingHost(value);
     };
     set("solve_quality", 0.f);
-    set("compiled_preview", 0.f);
     processor.setPlayConfigDetails(2, 2, 48000, 128);
     processor.prepareToPlay(48000, 128);
     if (!processor.loadCircuitFromFile(file))
         return false;
     set("solve_quality", 1.f);
-    set("compiled_preview", 1.f);
 
     // A running Preview job owns the preparation slot. Polling the separate
     // affine solver here would take the mutex and could make the audio block dry.
@@ -336,7 +332,6 @@ bool checkLivePreviewPotMotion(const juce::File& file) {
     processor.setSwitchGroupPosition(static_cast<int>(band - switches.begin()), 1);
     auto* knob = parameters.getParameter("pot_" + juce::String(static_cast<int>(gain - pots.begin())));
     parameters.getParameter("solve_quality")->setValueNotifyingHost(1.f);
-    parameters.getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     parameters.getParameter("lite_eqs")->setValueNotifyingHost(0.f);
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
@@ -679,7 +674,6 @@ bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::Fil
             processor.timedFallback_ = preview;
             auto& parameters = processor.getAPVTS();
             parameters.getParameter("solve_quality")->setValueNotifyingHost(preview ? 1.f : 0.f);
-            parameters.getParameter("compiled_preview")->setValueNotifyingHost(preview ? 1.f : 0.f);
             parameters.getParameter("export_4x")->setValueNotifyingHost(0.f);
             for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
                 parameters.getParameter(id)->setValueNotifyingHost(0.f);
@@ -965,8 +959,7 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(on);
     };
-    for (const auto* id : {"solve_quality", "compiled_preview"})
-        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
     lite(0.f);
     processor.prepareToPlay(kSampleRate, 128);
     juce::AudioBuffer<float> block(2, 128);
@@ -997,8 +990,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     double lfoGap = 0.;
     const auto render = [&](bool misses) {
         livewdf::LiveWDFPluginProcessor processor;
-        for (const auto* id : {"solve_quality", "compiled_preview"})
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(accurate ? 0.f : 1.f);
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         processor.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
@@ -1081,7 +1073,7 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
                 return;
             }
             LiveWDFPluginProcessor processor;
-            for (const auto* id : {"solve_quality", "compiled_preview", "two_cores"})
+            for (const auto* id : {"solve_quality", "two_cores"})
                 processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
             for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
                 processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
@@ -1146,8 +1138,7 @@ static bool checkLiteLatency(const juce::File& pedalFile, const juce::File& wav)
         return false;
     const auto render = [&](int oversampling, float lite, bool standIn) {
         livewdf::LiveWDFPluginProcessor processor;
-        for (const auto* id : {"solve_quality", "compiled_preview"})
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
         for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(lite);
         setOversampling(processor, oversampling);
@@ -1204,8 +1195,7 @@ static bool checkCardOversampling(const juce::File& cardFile, const juce::File& 
     const auto render = [&](int oversampling, float card, float preview, bool withTone = false) {
         const auto& in = withTone ? tone : clip;
         livewdf::LiveWDFPluginProcessor processor;
-        for (const auto* id : {"solve_quality", "compiled_preview"})
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(preview);
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(preview);
         for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         setOversampling(processor, oversampling);
@@ -1283,7 +1273,7 @@ static bool checkEqLiteFailedMove(const juce::File& eqFile) {
         livewdf::LiveWDFPluginProcessor eq;
         const auto set = [&](const char* id, float value) { auto* p = eq.getAPVTS().getParameter(id); p->setValueNotifyingHost(p->convertTo0to1(value)); };
         eq.setNonRealtime(true), set("lite_eqs", lite), set("export_4x", 0.f), set("oversampling", 0.f);
-        set("accurate_export", 0.f), set("solve_quality", 1.f), set("compiled_preview", 1.f);
+        set("accurate_export", 0.f), set("solve_quality", 1.f);
         eq.prepareToPlay(kSampleRate, 128);
         eq.loadCircuitFromFile(eqFile);
         set("pot_0", 1.f), set("pot_2", 1.f), set("pot_1", 0.f);
@@ -1635,10 +1625,12 @@ static bool checkOutputEffectsState() {
     auto old = juce::ValueTree::fromXml(*juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize())));
     for (const auto* id : {"output_master", "reverb_size", "reverb_predelay", "circuit_bypass"})
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
+    old.getChildWithProperty("id", "compiled_preview").setProperty("value", 0.0f, nullptr);  // saved on Fast, opens on Preview
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     livewdf::LiveWDFPluginProcessor restored(false);
     restored.getAPVTS().getParameter("circuit_bypass")->setValueNotifyingHost(1.0f);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    const bool preview = restored.compiledPreviewRequested();
     restored.setNonRealtime(true);
     restored.prepareToPlay(sampleRate, blockSize);
     const auto audio = render(restored);
@@ -1652,7 +1644,7 @@ static bool checkOutputEffectsState() {
     reopened.setNonRealtime(true);
     reopened.prepareToPlay(sampleRate, blockSize);
     const auto same = render(reopened);
-    const bool customRestored = restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
+    const bool customRestored = preview && restored.getAPVTS().getRawParameterValue("circuit_bypass")->load() < 0.5f
         && restored.outputImpulseName(false) == irName && restored.outputImpulseName(true) == irName
         && restored.getTailLengthSeconds() > 0.0 && restored.getLatencySamples() == 0
         && makeup > 1.f && close(same.getSample(0, 0), audio.getSample(0, 0))

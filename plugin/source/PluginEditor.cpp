@@ -522,24 +522,11 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     cardOversampling_.setTooltip("This card's oversampling: its top end is right at the card's factor, 1x plays it as before. The chain's oversampling stays the floor.");
     addChildComponent(cardOversampling_);
 
-    solveQualityCombo_.addItem("Accurate", 1);
-    solveQualityCombo_.addItem("Fast", 2);
-    solveQualityCombo_.addItem("Preview", 3);
+    solveQualityCombo_.addItemList({"Accurate", "Preview"}, 1);
     solveQualityCombo_.setTooltip("Preview uses compiled circuit approximations when available.");
     addAndMakeVisible(solveQualityCombo_);
     addChildComponent(tooHeavy_);
-    auto& parameters = processor_.getAPVTS();
-    const auto refreshQuality = [this](float) { refreshSolveQuality(); };
-    solveQualityAttach_ = std::make_unique<juce::ParameterAttachment>(
-        *parameters.getParameter("solve_quality"), refreshQuality);
-    compiledPreviewAttach_ = std::make_unique<juce::ParameterAttachment>(
-        *parameters.getParameter("compiled_preview"), refreshQuality);
-    solveQualityCombo_.onChange = [this] {
-        const int choice = solveQualityCombo_.getSelectedId();
-        compiledPreviewAttach_->setValueAsCompleteGesture(choice == 3 ? 1.0f : 0.0f);
-        solveQualityAttach_->setValueAsCompleteGesture(choice == 1 ? 0.0f : 1.0f);
-    };
-    refreshSolveQuality();
+    solveQualityAttach_ = std::make_unique<ComboBoxAttachment>(processor_.getAPVTS(), "solve_quality", solveQualityCombo_);
 
     // 4b. Mono / stereo. Off (mono) is the default; the processor runs one
     // engine and folds the input to mono. Turning it on runs the right-hand
@@ -599,7 +586,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(mixKnob_);
     for (size_t i = 0; i < blockLite_.size(); ++i) {
         blockLite_[i].addItemList({"Full", "Auto", "Lite"}, 1);
-        blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
+        blockLite_[i].setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Accurate plays Full.");
         blockLite_[i].onChange = [this, i] {
             processor_.slot(circuitSlot_).setBlockLite(i == 1, blockLite_[i].getSelectedId() - 1);
             showUnits();
@@ -896,7 +883,7 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     if (previewPadBtn_.isVisible()) {
         const auto amount = juce::String(doc.previewPadDb, 1) + " dB";
         previewPadBtn_.setTooltip("Lower circuit drive by " + amount + " and add " + amount
-            + " back to the wet output. Requires Fast Live with Preview. Accurate export bypasses the pad.");
+            + " back to the wet output. Requires Preview. Accurate export bypasses the pad.");
         previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
     }
     // Attachments first: they hold a reference to the knob's slider, so the
@@ -1185,7 +1172,7 @@ void LiveWDFPluginEditor::showSettings() {
                 row.kind.setText(amp ? name + (row.preamp ? " preamp" : " power amp") : name, juce::dontSendNotification);
                 row.kind.setMinimumHorizontalScale(1.0f);
                 row.choice.addItemList({"Full", "Auto", "Lite"}, 1);
-                row.choice.setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Fast and Accurate play Full.");
+                row.choice.setTooltip("What plays in Preview. Lite and Auto play a fitted copy: far less CPU, slightly less detail. Accurate plays Full.");
                 row.choice.onChange = [this, &row] {
                     for (auto& target : lite)
                         if (target.slot >= 0 && (row.slot < 0 || &target == &row) && fitted(target))
@@ -1855,14 +1842,6 @@ void LiveWDFPluginEditor::filesDropped(const juce::StringArray& files, int x, in
 // -----------------------------------------------------------------------------
 // Timer Callback (Periodic UI Refresh)
 // -----------------------------------------------------------------------------
-void LiveWDFPluginEditor::refreshSolveQuality() {
-    auto& parameters = processor_.getAPVTS();
-    // Attachments are notified before the raw values update, so read the parameters.
-    const bool fast = parameters.getParameter("solve_quality")->getValue() > 0.5f;
-    const bool preview = parameters.getParameter("compiled_preview")->getValue() > 0.5f;
-    solveQualityCombo_.setSelectedId(fast ? (preview ? 3 : 2) : 1, juce::dontSendNotification);
-}
-
 void LiveWDFPluginEditor::timerCallback() {
     if (!keyboard_.enabled())
         keyboard_.releaseAll();

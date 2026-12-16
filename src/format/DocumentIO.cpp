@@ -839,7 +839,6 @@ bool LiveWDFDocument::makePowerAmpDocument(LiveWDFDocument& powerAmp, std::strin
         input.values["referenceMillivoltsRms"] = level->second * kReferenceMillivolts;
     auto& out = drawing.components[terminal("out") - components.data()];
     for (const auto& [own, shared] : {std::pair{"powerAmpFullScaleVolts", "fullScaleVolts"},
-                                      std::pair{"powerAmpFastTrim", "fastTrim"},
                                       std::pair{"powerAmpPreviewTrim", "previewTrim"}})
         if (const auto value = out.values.find(own); positionLevel && value != out.values.end())
             out.values[shared] = value->second;
