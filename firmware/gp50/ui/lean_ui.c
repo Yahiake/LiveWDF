@@ -276,12 +276,7 @@ static void turn_knob(unsigned slot, unsigned k, int detents)
 {
     const lean_model *m = model_of(slot);
     if (!m || k >= m->knobs) return;
-    const lean_switch *sw = lean_switch_of(ui.patch.slot[slot].model);
-    if (sw && sw->knob == k) {                    /* a switch's knob snaps between the throws its Lites were fitted at */
-        unsigned t = (unsigned)((ui.patch.slot[slot].knob[k] * (sw->throws - 1u) + 127u) / 255u);
-        t = (unsigned)((int)t + detents + (int)sw->throws) % sw->throws;
-        ui.patch.slot[slot].knob[k] = (uint8_t)(t * 255u / (sw->throws - 1u));
-        ui.patch.slot[slot].model = (lean_model_id)lean_throw_member(sw->model, t);
+    if (lean_turn_switch(&ui.patch.slot[slot], k, detents)) {
         lean_engine_load(&ui.patch);
         ui.dirty = 1;
         return;
@@ -761,9 +756,11 @@ static void loop_strip(int y)
 static void knob_value(unsigned slot, unsigned k, char *s)   /* a stepped knob reads its throw's name */
 {
     const lean_switch *sw = slot < LEAN_SLOTS ? lean_switch_of(ui.patch.slot[slot].model) : 0;
-    if (sw && sw->knob == k)
-        put(s, sw->name[(ui.patch.slot[slot].knob[k] * (sw->throws - 1u) + 127u) / 255u]);
-    else
+    if (sw && lean_switch_knob_of(sw, ui.patch.slot[slot].model) == k) {
+        unsigned t = lean_throw_of(ui.patch.slot[slot].model);
+        if (t >= sw->throws) t = (ui.patch.slot[slot].knob[k] * (sw->throws - 1u) + 127u) / 255u;
+        put(s, sw->name[t]);
+    } else
         put_tenths(s, (ui.patch.slot[slot].knob[k] * 100u + 127u) / 255u);
 }
 

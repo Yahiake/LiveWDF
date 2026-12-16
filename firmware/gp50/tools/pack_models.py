@@ -122,6 +122,11 @@ def doc_profiles(doc):
         or {path.stem} if path.exists() else set()
 
 
+def switch_properties(document):
+    return {p['label']: p for c in reversed(document.get('components', [])) if c['type'] == 'switch_res'
+            and (p := c.get('properties', {})).get('label')}
+
+
 def artist_rigs(models, collection):
     """the desktop's factory rigs (schematics/rigs) as patches: each device on the slot the rig puts it in with the rig's
     knobs (a desktop knob's value / 10 is its travel), delay and reverb as the lean ones; (name, slots, order, left out)"""
@@ -135,6 +140,7 @@ def artist_rigs(models, collection):
         param = {p.get('id'): float(p.get('value')) for p in x.iter('PARAM')}
         knobs = lambda slot: {knob_key(k.get('name')): float(k.get('value')) / 10 for k in x.iter('KNOB') if k.get('slot') == slot}
         doc = lambda slot: f'schematics/{x.get(slot + "_file")}'
+        switches = {k.get('name'): int(k.get('value')) for k in x.iter('SWITCH') if k.get('slot') == 'amp'}
         slots, order, left = {}, list(range(len(KINDS))), []
         pedal = lambda s: next(iter([i for (d, _), i in lite.items() if d == doc(s)] + [
             i for i, m in enumerate(models) if m['engine'] == MOD and (m['source'] in doc_profiles(doc(s)) or m['kind'] == 'Comp' and m.get('doc') == doc(s))]), None)
@@ -150,11 +156,27 @@ def artist_rigs(models, collection):
         if amp == [None, None]:
             rigs.append((path.stem, None, None, [Path(doc('amp')).stem]))
             continue
+        resolved = set()
         for i, s in zip(amp, ('preamp', 'power amp')):
             if i is not None:
+                lead = models[i]
+                group = lead.get('switch_group')
+                if group in switches:
+                    throw = lead['switch_fits'].get(switches[group])
+                    if throw is not None:
+                        if throw['name'] in PEDAL:
+                            i = named[throw['name']]
+                        else:
+                            left.append(throw['name'] + ' (not measured)')
+                        resolved.add(group)
                 place(i, knobs('amp'))
             elif whole is None:
                 left.append(f'{Path(doc("amp")).stem} {s}')
+        if switches.keys() - resolved:
+            defaults = switch_properties(json.loads((TREE / doc('amp')).read_text()))
+            for group, throw in switches.items():
+                if group not in resolved and (group not in defaults or throw != int(defaults[group].get('select', 0) or 0)):
+                    left.append(f'{group}={throw} (no fitted throw)')
         for s, kind in PEDALS:
             if not x.get(f'{s}_file'):
                 continue
@@ -418,13 +440,7 @@ def collapse_switch_lites(models, collection):
     leads = []
     for (doc, _), rr in rows.items():
         x = json.loads((TREE / doc).read_text())
-        props = {}
-        for c in x.get('components', []):
-            if c.get('type') == 'switch_res':
-                p = c.get('properties', {})
-                if p.get('label') and p['label'] not in props:
-                    props[p['label']] = (int(p.get('select', 0) or 0),
-                                         p.get('steps', '').split('|') if p.get('steps') else None)
+        props = switch_properties(x)
         bases, fitted = [], {}
         for s in x.get('profileSections', []):
             f = (s.get('model') or {}).get('file')
@@ -446,12 +462,14 @@ def collapse_switch_lites(models, collection):
             if not fits:
                 continue
             lead = bysrc[bases[0]]
-            select, steps = props[lab]
+            select = int(props[lab].get('select', 0) or 0)
+            steps = props[lab]['steps'].split('|') if props[lab].get('steps') else []
             throws = sorted(set(fits) | {select})
             if len(throws) < 2 or len(throws) > 32 or lead.get('throws'):
                 continue
             names = [(steps[p] if steps and p < len(steps) else str(p + 1)) for p in throws]
             lead['throws'], lead['throw_names'] = len(throws), names
+            lead['switch_group'], lead['switch_fits'] = lab, {p: fits.get(p, lead) for p in throws}
             sn = short(lab)
             at = next((k for k, (n, _) in enumerate(lead['knobs']) if n.lower().startswith(lab.lower())), None)
             if at is None:
@@ -461,7 +479,10 @@ def collapse_switch_lites(models, collection):
             lead['step_knob'] = at
             members = [(throws.index(p), m) for p, m in fits.items() if m is not lead]
             for t, m in sorted(members):
-                m['throw_of'], m['lead_of'] = t, lead
+                m['throw_of'] = t
+                label = lead['knobs'][at][0]
+                if all(n != label for n, _ in m['knobs']):
+                    m['knobs'].append((label, round(255 * t / (len(throws) - 1))))
             leads.append((lead, [m for _, m in sorted(members)]))
     if not leads:
         return models
@@ -713,9 +734,7 @@ def main():
                  f'{{ {", ".join(c_str(n) for n in m["throw_names"])} }};')
     c += ['', 'const lean_switch lean_switch_table[] = {']
     for sw_model, m in switches:
-        members = {mm['throw_of']: index[mm['name']] for mm in models if 'throw_of' in mm and mm['lead_of'] is m}
-        nearest = lambda t: min(members, key=lambda p: t - p if p <= t else 99)    # the nearest fit below the throw
-        row = ', '.join(str(members.get(t, members[nearest(t)])) for t in range(m['throws']))
+        row = ', '.join(str(index[member['name']]) for member in m['switch_fits'].values())
         c.append(f'    {{ {sw_model}, {m["step_knob"]}, {m["throws"]}, throw_names_{index[m["name"]]}, {{ {row} }} }},')
     c += ['};', 'const unsigned lean_switch_count = sizeof lean_switch_table / sizeof lean_switch_table[0];', '']
     fw = TREE / 'firmware/gp50/opengp5/nds32'
