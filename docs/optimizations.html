@@ -214,11 +214,53 @@
       <p>On a single large block of transistors and diodes with at least 24 unknown currents, Fast can prepare its own <a href="#preview">loaded junctions</a>. It uses finer tables and a tighter stop to predict the voltages. Newton evaluates the full device laws there and still requires the Fast residual. Each junction evaluation counts against the block allowance.</p>
       <p>On the DS-2, three of 28 rows are JFET gates with zero current. The other 25 form one feedback loop. With the ordinary Preview tables only 4,927 of 49,152 starting points passed the 100 nV check outright and the rest cost a full Newton step each. The finer tables passed every sample outright at recorded level and all but one at +12 dB.</p>
       <div class="facts-wrap"><table class="facts">
-        <tr><th scope="row">Time</th><td>DS-2 Fast median CPU fell from 116.9% to 68.1% of a 128-sample buffer over five comparisons on the same E-core. The TS-808, DS-1A, Fuzz Face and JCM800 were between 0.5% faster and 2.7% slower across Fast and Accurate. The median difference between identical runs was 0.7%. The extra table preparation is off the audio thread. The whole benchmark took about six seconds longer to load and render 1.024 seconds.</td></tr>
+        <tr><th scope="row">Time</th><td>DS-2 Fast median CPU fell from 116.9% to 68.1% of a 128-sample buffer over five comparisons on the same E-core. The TS-808, DS-1A, Fuzz Face and JCM800 were between 0.5% faster and 2.7% slower across Fast and Accurate. The median difference between identical runs was 0.7%.</td></tr>
         <tr><th scope="row">Work per sample</th><td>At recorded level, 3.24 factorisations of size 28 became 3.38 of average size 15.6. Full device evaluations fell from 73.47 to 17, plus 96.45 cheaper junction evaluations.</td></tr>
         <tr><th scope="row">Waveform difference</th><td>DS-2 terminal voltage against the previous Fast at recorded level and +12 dB respectively, −159.5 and −163.2 dB RMS, 43.8 and 33.1 nV peak. Accurate and Preview stayed bit-identical on the DS-2, TS-808, DS-1A, Fuzz Face and JCM800 2203.</td></tr>
         <tr><th scope="row">Falls back to</th><td>The usual solve when the plan is unavailable or misses. A seed above tolerance takes the ordinary Newton corrections.</td></tr>
       </table></div>
+
+      <h3 id="fast-seed-tables">Preparing Fast after a knob move</h3>
+      <p>The first DS-2 worker built 19 tables twice, even in mono. The 16 transistor junctions and three diode pairs use only three device laws, but each sees a different load. Two transistor tables alone spent about 2.3 seconds per channel refining distant intervals to 524,289 knots apiece. Moving Distortion or Tone to 80% left just six loads unchanged. Level left 14.</p>
+      <p>Fast now puts the central cubic Hermite grid between −1 and +1 V and doubles the interval width outward, using the Preview error target for intervals wholly beyond the supply envelope. This is a <a href="https://doi.org/10.1155/2012/647805">partitioned lookup table</a>. Refinement stops at 8,193 knots per interval even if roundoff prevents the table from meeting its target. The full 100 nV check still decides whether Newton needs a correction. Matching stereo snapshots build the tables once and keep separate playback state. A single block cannot use lagged coupling, so Fast skips that sweep.</p>
+      <p>At 48 kHz and 128 samples the DS-2 went from 1,654,229 knots per channel to 55,346 prepared once. Each transistor law took 2.5–7.1 ms and each diode pair 9.9–10.8 ms. The full worker still spends about 180 ms screening the fallback predictor.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th>Move to 80%</th><th>Worker CPU, before → after</th><th>Knob to replacement playing, before → after</th></tr>
+        <tr><th scope="row">Distortion</th><td>9.02 s → 302 ms</td><td>10.99 s → 972 ms</td></tr>
+        <tr><th scope="row">Tone</th><td>8.57 s → 283 ms</td><td>10.13 s → 953 ms</td></tr>
+        <tr><th scope="row">Level</th><td>6.34 s → 282 ms</td><td>7.66 s → 917 ms</td></tr>
+      </table></div>
+      <p>The plug-in bench ran paced callbacks with the 10 Hz timer, Full processing and deadline fallback disabled. Each move had one original run and three new runs (medians shown). Settling and snapshot capture took about 0.51 s before the worker started. The existing plan updated its loading and played every intervening sample, at about 71% of a block. A 480 ms Distortion drag with 41 changes started one job after release.</p>
+      <p>In five alternating comparisons on E-core 13, median DS-2 Fast CPU rose from 65.1% to 69.8% of a block (+7.3%, with 1.6% between identical runs). Of 49,152 samples, the same 49,152 passed directly at recorded level and 49,151 at +12 dB. Against the original seeded Fast the terminal differences were −162.8 and −169.6 dB RMS, 15.0 and 9.1 nV peak. The other 28 renders across the same five circuits, modes and levels were bit-identical.</p>
+      <details>
+        <summary>Factory circuits with at least 24 reduced currents at 48 kHz</summary>
+        <p>At default controls, 48 of the 143 factory Rig files pass the size test. Only the DS-2, UREI 1176LN Rev D and Neve 1081 also pass the topology test. The 1081 exceeds the 32-law limit. The 1176 worker took 350 ms and all samples passed directly at both levels. The original build was stopped after two minutes of preparation. With the new grid the knot limit made no sample difference. The 1176 costs more with the seed enabled (57% and 65% of a block) than with its existing predictor (40% and 47%).</p>
+        <div class="facts-wrap"><table class="facts">
+          <tr><th>Currents</th><th>Factory circuits</th></tr>
+          <tr><th scope="row">24</th><td>EVH 5150 III 100S Stealth, Sunn Model T</td></tr>
+          <tr><th scope="row">25</th><td>Marshall Valvestate 8100 - Boost Channel, Origin Effects Cali76 FET Compressor (Circuit Approximation), UREI-1176LN-Rev-D</td></tr>
+          <tr><th scope="row">26</th><td>Ampeg VT-40, Mesa Boogie Triple Rectifier, Peavey 5150, Soldano SLO-100, Boss DM-2 Analog Delay, SSL-4000-G-Bus-Compressor</td></tr>
+          <tr><th scope="row">27</th><td>Boss BD-2 Blues Driver, UREI-LA-3A</td></tr>
+          <tr><th scope="row">28</th><td>Ampeg VH140C, Boss BF-2 Flanger, Boss DS-2 Turbo Distortion, MXR Phase 90 Script, Lindell-7X-500-VIN, Pye-4060, dbx 902 De-Esser</td></tr>
+          <tr><th scope="row">29</th><td>Boss GE-7 Equalizer, SSL-G-Comp-500</td></tr>
+          <tr><th scope="row">30</th><td>Gates-Sta-Level-M5167, SSL 4000 E 82E242 Black EQ</td></tr>
+          <tr><th scope="row">32</th><td>Boss CS-3 Compression Sustainer (August 1986), MXR Carbon Copy Analog Delay, Shin-ei Univox Uni-Vibe 915, Drawmer-OC1</td></tr>
+          <tr><th scope="row">33</th><td>MXR M234 Analog Chorus, Harrison 32-Series 3232 Channel EQ, Soundcraft Series 600 Mono Input</td></tr>
+          <tr><th scope="row">34</th><td>Boss HM-2 Heavy Metal, FMR-RNLA7239, Fairchild-660</td></tr>
+          <tr><th scope="row">36</th><td>Boss MT-2 Metal Zone</td></tr>
+          <tr><th scope="row">37</th><td>EHX Deluxe Memory Man</td></tr>
+          <tr><th scope="row">38</th><td>Boss PQ-4 Parametric EQ</td></tr>
+          <tr><th scope="row">39</th><td>ISP Decimator II G String (Noise Terminator Reference), Sontec MES-432C-9 Circuit Model</td></tr>
+          <tr><th scope="row">42</th><td>EHX Small Stone Issue J, API 560 Graphic EQ Gyrator Model</td></tr>
+          <tr><th scope="row">45</th><td>MXR M108S Ten Band EQ (Rev E Reference)</td></tr>
+          <tr><th scope="row">47</th><td>ADR-Compex-F760X-RS</td></tr>
+          <tr><th scope="row">49</th><td>Drawmer-DS201</td></tr>
+          <tr><th scope="row">51</th><td>Neve-33609J</td></tr>
+          <tr><th scope="row">52</th><td>Neve 1081 Gold Label Equalizer</td></tr>
+          <tr><th scope="row">58</th><td>Drawmer-MQ-2</td></tr>
+          <tr><th scope="row">71</th><td>UREI 545 Parametric Equalizer</td></tr>
+        </table></div>
+      </details>
 
       <h3>Plans prepared in the background</h3>
       <p>An op-amp inside its rails and slew limits is a straight line, so its current is a fixed function of the network voltages. Fast prepares a small set of exact plans that eliminate those rows before solving the rest. Plans are built on a background thread, one job at a time across all instances, and installed only against the exact network they were made for. A knob move discards a stale plan; until the new one is ready, Fast uses its regular solver. At play time every candidate is checked against the real device laws and the full residual before it is committed. A plan is also proven to have a unique answer while the rails and slew clamps engage.</p>
