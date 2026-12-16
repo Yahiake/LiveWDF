@@ -1858,7 +1858,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         SettledTransfer ready(engineGeneration_, settledControlCircuit_);
         ready.compilePreview = compiledPreviewRequested();
         if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
-            buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, !ready.compilePreview, outputOnly,
+            buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, outputOnly,
                                  playbackDoc.previewPeakVolts(), doc.allowPreviewInputPad);
             refineLamp = ready.left.needsLampRefinement();
             previewReady = newLeft->installLiveTransferSetup(ready.left) && newRight->installLiveTransferSetup(ready.right)
