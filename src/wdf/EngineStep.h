@@ -256,7 +256,9 @@ protected:
         bool armed = false, lastCheap = false;
         long long clock = 0, cheap = 0, full = 0, cheapEvals = 0, entries = 0;
         int sinceEntry = 0;
-        std::vector<double> g, i, j, start, vgk;
+        std::vector<double> g, i, j, start, vgk, gc, i0;
+        std::vector<int> base;
+        std::FILE* points = nullptr;
         std::vector<long long> evals = std::vector<long long>(512), iters = std::vector<long long>(512);
         double entryMismatch = 0.0, drift = 0.0;
         int driftNode = -1;
@@ -266,6 +268,9 @@ protected:
     } oneSolve_;
     bool oneSolveDue(long long clock) const noexcept;
     void stepOneSolve() noexcept;
+    void controlSecant(const RootDevice& dev) noexcept;
+    void stepControlSecant() noexcept;
+    void dumpOneSolvePoint() noexcept;
     void tallyOneSolve() noexcept;
 
     // A held capacitor's current is what the elements at its `a` node and the other held capacitors there carry into

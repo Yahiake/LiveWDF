@@ -592,7 +592,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const bool adjusted = hasAdjustedLiveTransfer();
         assembleDrive();
         openCircuitVoltages(adjusted);
-        stepOneSolve();
+        static const bool control = std::getenv("LIVEWDF_ONE_SOLVE_FORM") && std::string_view(std::getenv("LIVEWDF_ONE_SOLVE_FORM")) == "control";
+        if (control)
+            stepControlSecant();
+        else
+            stepOneSolve();
         reconstructNodes(adjusted);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
@@ -1025,6 +1029,180 @@ void EngineStep::stepOneSolve() noexcept {
     o.lastCheap = true;
 }
 
+// The control-voltage form: each tube's emission is the product of its control voltage at the last accepted state and
+// in this sample (triode kP2*q_old*q_new, q = vpk + cg*vgk + c0; pentode each emission hinge h_old*h_new, the knee
+// and screen fade from the last state), so grid and plate voltages of this sample stay inside the one linear solve and
+// only the conductance is late. Grids: the conducting line itself (triode), the secant (pentode). Fills, for the
+// device's ports, the rows i = gc v + i0 over its own ports (gc[port*3 + column - portBase]).
+void EngineStep::controlSecant(const RootDevice& dev) noexcept {
+    auto& o = oneSolve_;
+    const int b = dev.portBase, np = dev.numPorts;
+    const double* v = vv_.data() + b;
+    double* gc = o.gc.data() + static_cast<size_t>(b) * 3;
+    double* i0 = o.i0.data() + b;
+    std::fill(gc, gc + np * 3, 0.0);
+    std::fill(i0, i0 + np, 0.0);
+    for (int r = 0; r < np; ++r)
+        o.base[static_cast<size_t>(b + r)] = b;
+    if (dev.kind == DeviceKind::Triode) {
+        const TriodeModel& m = comp_.of<TriodeDevice>()[dev.compIndex].model;
+        const unsigned char pin = triodeDomainPin_[static_cast<size_t>(b)];
+        ++deviceEvals_;
+        if (pin == 1) {
+            gc[0] = 1.0 / (TriodeModel::kShort * Z_[static_cast<size_t>(b) * K_ + b]);
+        } else if (const double q = v[0] + m.cg * v[2] + m.c0; pin != 2 && q > 0.0) {
+            const double g = m.p.kP2 * q;
+            gc[0] = g;
+            gc[2] = g * m.cg;
+            i0[0] = g * m.c0;
+        }
+        double slope = 0.0;
+        if (const double ig = m.gridCurrent(v[2], slope); ig > 0.0) {
+            gc[2 * 3 + 2] = slope;
+            i0[2] = ig - slope * v[2];
+        }
+        return;
+    }
+    if (dev.kind == DeviceKind::Pentode) {
+        const Pentode& pen = pentodes_[dev.compIndex];
+        if (pen.modelKind == PentodeModelKind::Reefman && pen.useReefman && pen.reefman.quadric) {
+            const QuadricEmission& e = *pen.reefman.quadric;
+            const double n = pen.reefman.count, vpk = v[0], vgk = v[1], vsk = v[2];
+            const PentodeCurrents c = pen.eval(vgk, vsk, vpk);
+            ++deviceEvals_;
+            const double g = std::abs(vgk) > 1e-3 && c.ig / vgk >= 0.0 ? c.ig / vgk : c.dig_dvgk;
+            gc[1 * 3 + 1] = g > 0.0 && std::isfinite(g) ? g : 0.0;
+            if (vsk <= 0.0)
+                return;
+            const double fade = vsk * vsk / (vsk * vsk + QuadricEmission::screenFade * QuadricEmission::screenFade);
+            double ag = 0.0, as = 0.0, a0 = 0.0;
+            for (int j = 0; j < 5; ++j)
+                if (const double h = vgk + e.av[j] * vsk - e.knot[j]; h > 0.0) {
+                    const double w = n * fade * e.coef[j] * h;
+                    ag += w;
+                    as += w * e.av[j];
+                    a0 -= w * e.knot[j];
+                }
+            const double k = vpk >= 0.0 ? 1.0 / (1.0 + e.beta * vpk) : 1.0;
+            const double toPlate = vpk >= 0.0 ? e.plate * (1.0 - k) + e.lambda * vpk : 0.0, toScreen = e.rho + e.sigma * k;
+            for (const auto& [row, share] : {std::pair{0, toPlate}, std::pair{2, toScreen}}) {
+                gc[row * 3 + 1] = share * ag;
+                gc[row * 3 + 2] = share * as;
+                i0[row] = share * a0;
+            }
+            return;
+        }
+    }
+    currentsForDevice(dev, vv_.data(), o.i.data(), o.j.data());
+    for (int r = 0; r < np; ++r) {
+        const size_t p = static_cast<size_t>(b + r);
+        const double g = std::abs(vv_[p]) > 1e-3 ? o.i[p] / vv_[p] : o.j[p * K_ + p];
+        gc[r * 3 + r] = g > 0.0 && std::isfinite(g) ? g : 0.0;
+    }
+}
+
+// Solved for the reduced currents: i = gc (vOc - Z i) + i0, so gc may reach ports the root solve does not carry.
+void EngineStep::stepControlSecant() noexcept {
+    auto& o = oneSolve_;
+    const size_t k = static_cast<size_t>(K_), n = static_cast<size_t>(nRed_);
+    o.gc.resize(k * 3);
+    o.i0.resize(k);
+    o.base.resize(k);
+    o.i.resize(k);
+    o.j.resize(k * k);
+    const long long evalsBefore = deviceEvals_;
+    for (const auto& dev : rootDevices_)
+        controlSecant(dev);
+    o.cheapEvals += deviceEvals_ - evalsBefore;
+    if (!o.lastCheap) {
+        ++o.entries;
+        o.sinceEntry = 0;
+    }
+    for (size_t a = 0; a < n; ++a) {
+        const size_t p = static_cast<size_t>(redCol_[a]), base = static_cast<size_t>(o.base[p]);
+        const double* g = o.gc.data() + p * 3;
+        double rhs = o.i0[p];
+        for (size_t c = 0; c < 3 && base + c < k; ++c)
+            rhs += g[c] * vOc_[base + c];
+        rN_[a] = rhs;
+        for (size_t bcol = 0; bcol < n; ++bcol) {
+            double m = a == bcol ? 1.0 : 0.0;
+            for (size_t c = 0; c < 3 && base + c < k; ++c)
+                m += g[c] * Z_[(base + c) * k + static_cast<size_t>(redCol_[bcol])];
+            Mr_[a * n + bcol] = m;
+        }
+    }
+    const bool solved = n == 1 ? detail::solve1(Mr_.data(), rN_.data()) : detail::solveData(Mr_.data(), rN_.data(), static_cast<int>(n));
+    std::fill(ii_.begin(), ii_.end(), 0.0);
+    for (size_t a = 0; a < n; ++a)
+        ii_[static_cast<size_t>(redCol_[a])] = rN_[a];
+    for (size_t r = 0; r < k; ++r) {
+        double v = vOc_[r];
+        const double* z = Z_.data() + r * k;
+        for (size_t a = 0; a < n; ++a)
+            v -= z[redCol_[a]] * rN_[a];
+        vv_[r] = v;
+    }
+    vvPrev2_ = vvPrev_;
+    vvPrev_ = vv_;
+    lastConverged_ = solved;
+    lastResidual_ = 0.0;
+    ++o.cheap;
+    ++o.sinceEntry;
+    o.lastCheap = true;
+}
+
+// LIVEWDF_ONE_SOLVE_POINTS=<file>:<every>: every so many accepted samples, the port voltages with each device's
+// control-form rows and Jacobian rows over its own ports (binary doubles); the network goes to <file>.net once.
+void EngineStep::dumpOneSolvePoint() noexcept {
+    static const char* spec = std::getenv("LIVEWDF_ONE_SOLVE_POINTS");
+    auto& o = oneSolve_;
+    if (!spec || o.lastCheap || K_ == 0)
+        return;
+    const std::string_view text(spec);
+    const auto colon = text.rfind(':');
+    const long long every = std::atoll(spec + colon + 1);
+    if (every <= 0 || o.clock % every != 0)
+        return;
+    const size_t k = static_cast<size_t>(K_);
+    if (!o.points) {
+        const std::string path(text.substr(0, colon));
+        if (std::FILE* f = std::fopen((path + ".net").c_str(), "w")) {
+            std::fprintf(f, "%d %d\n", K_, nRed_);
+            for (const auto& dev : rootDevices_)
+                std::fprintf(f, "%d %d %d dev%zu\n", static_cast<int>(dev.kind), dev.portBase, dev.numPorts, dev.compIndex);
+            for (int r : redCol_) std::fprintf(f, "%d ", r);
+            std::fprintf(f, "\n");
+            for (double z : Z_) std::fprintf(f, "%.17g ", z);
+            std::fprintf(f, "\n");
+            std::fclose(f);
+        }
+        o.points = std::fopen(path.c_str(), "wb");
+        if (!o.points)
+            return;
+    }
+    o.gc.resize(k * 3);
+    o.i0.resize(k);
+    o.base.resize(k);
+    o.i.resize(k);
+    o.j.assign(k * k, 0.0);
+    for (const auto& dev : rootDevices_) {
+        controlSecant(dev);
+        currentsForDevice(dev, vv_.data(), o.i.data(), o.j.data());
+    }
+    std::vector<double> jb(k * 3, 0.0);
+    for (size_t p = 0; p < k; ++p)
+        for (size_t c = 0; c < 3 && o.base[p] + c < k; ++c)
+            jb[p * 3 + c] = o.j[p * k + o.base[p] + c];
+    const double clock = static_cast<double>(o.clock);
+    std::fwrite(&clock, sizeof clock, 1, o.points);
+    std::fwrite(vv_.data(), sizeof(double), k, o.points);
+    std::fwrite(o.i.data(), sizeof(double), k, o.points);
+    std::fwrite(o.gc.data(), sizeof(double), k * 3, o.points);
+    std::fwrite(jb.data(), sizeof(double), k * 3, o.points);
+    std::fflush(o.points);
+}
+
 // Counted at the start of the next step, when the last step's counters and nodes are final.
 void EngineStep::tallyOneSolve() noexcept {
     auto& o = oneSolve_;
@@ -1037,6 +1215,7 @@ void EngineStep::tallyOneSolve() noexcept {
         ++o.evals[static_cast<size_t>(std::min<long long>(deviceEvals_, 511))];
         ++o.iters[static_cast<size_t>(std::min<long long>(newtonIters_, 511))];
     }
+    dumpOneSolvePoint();
     for (int n = 0; n < N_; ++n)
         if (const double d = std::abs(node_[n] - o.start[n]); d > o.drift) {
             o.drift = d;
