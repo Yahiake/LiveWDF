@@ -21,6 +21,12 @@ double checkedSampleRate(const RuntimeConfig& config) {
     return config.sampleRate;
 }
 
+wdf::Circuit tolerantNetlist(const wdf::Circuit& base, const wdf::ComponentTolerance& t) {
+    wdf::Circuit c = base;
+    wdf::applyComponentTolerance(c, t);
+    return c;
+}
+
 }  // namespace
 
 namespace dense {
@@ -28,7 +34,7 @@ namespace dense {
 DenseRuntime::DenseRuntime(std::shared_ptr<const compiler::CompiledCircuit> circuit,
                            const RuntimeConfig& config)
     : circuit_(std::move(circuit)),
-      engine_(circuit_->netlist(), checkedSampleRate(config)),
+      engine_(tolerantNetlist(circuit_->netlist(), config.tolerance), checkedSampleRate(config)),
       sampleRate_(config.sampleRate) {
     if (config.enableRuntimeBlockSolver)
         engine_.setRuntimeBlockSolver(true);

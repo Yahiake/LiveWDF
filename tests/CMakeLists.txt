@@ -43,6 +43,7 @@ add_executable(livewdf_tests
     engine/test_root_groups.cpp
     engine/test_root_quadric.cpp
     engine/test_varres.cpp
+    spice/test_component_tolerance.cpp
     engine/test_vcvs.cpp
     engine/test_opamp_engine.cpp
 

@@ -26,6 +26,7 @@
 #include "compiler/Diagnostic.h"
 #include "compiler/NodeTable.h"
 #include "compiler/ParameterTable.h"
+#include "spice/Tolerance.h"
 
 namespace livewdf::runtime {
 
@@ -35,6 +36,9 @@ struct RuntimeConfig {
     /// Experimental runtime active-set partition. Off by default: the static
     /// block solve is the reference behavior.
     bool enableRuntimeBlockSolver = false;
+    /// Per-unit component spread. Disabled by default, so the compiled circuit
+    /// is bit-identical; a different seed per channel decorrelates stereo.
+    wdf::ComponentTolerance tolerance;
 };
 
 struct OperatingPoint {
