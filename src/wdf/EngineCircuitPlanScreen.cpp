@@ -211,4 +211,27 @@ bool Engine::LiveTransferSetup::screenCircuitPlan(LiveTransferSetup& peer, size_
     return false;
 }
 
+void Engine::screenJunctionSeed(Engine& reference, size_t input, int output, unsigned routes) {
+    // A profitable circuit plan already owns this solve. Only challenge the ordinary Newton fallback.
+    if (!rootFactors_.empty() || hasAffineRootPlan() || nRed_ < 24 || K_ > LoadedJunctionPlan::maxPorts ||
+        blockCount_ != 1 || !nBjt_ || !nD_ || nOpAmp_ || nCtrl_ || powerSagEnabled_ ||
+        input >= dcValues_.size() || output < 0 || output >= N_)
+        return;
+
+    bool negativeReverse = false;
+    if (!buildLoadedJunctionPlan({}, std::vector<bool>(nBjt_), false, negativeReverse, {}, true))
+        return;
+    useRoutes(route::Mode::fast, routes);
+    reference.useRoutes(route::Mode::fast, routes);
+    const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+    if (!winsPlaybackScreen<8>(*this, reference, input, output, false, stop) || !loadedJunctionHits()) {
+        loadedJunction_ = {};
+        return;
+    }
+    loadedJunction_.seed = true;
+    loadedJunction_.cooldown = loadedJunction_.misses = 0;
+    std::ranges::fill(loadedJunction_.accepted, 0.);
+    reference.loadedJunction_ = loadedJunction_;
+}
+
 } // namespace wdf

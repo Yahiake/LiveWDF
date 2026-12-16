@@ -113,6 +113,8 @@ bool Engine::LiveTransferSetup::prepareRoutePair(LiveTransferSetup& peer, size_t
         return true;
     }
     peer.prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad, nullptr, junction);
+    if (sameSnapshot && (routes & route::junctionSeed))
+        prepared_->screenJunctionSeed(*peer.prepared_, inputSource, outputNode, routes);
     return false;
 }
 
@@ -153,14 +155,9 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & route::bipolar && allowOutputOnly &&
         prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
-    if (routes & (route::junction | route::junctionSeed) && junctionSource) {
+    if (routes & route::junction && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
-    } else if (routes & route::junctionSeed && nRed_ >= 24 && K_ <= LoadedJunctionPlan::maxPorts &&
-               blockCount_ == 1 && nBjt_ && nD_ && !nOpAmp_ && !nCtrl_ && !powerSagEnabled_) {
-        // Only a large joint solve can repay the junction pass and the full residual check.
-        bool negativeReverse = false;
-        buildLoadedJunctionPlan({}, std::vector<bool>(nBjt_), false, negativeReverse, {}, true);
     } else if (routes & route::junction) {
         const bool taken = prepareLoadedJunctionPreview(inputSource);
         if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "junction: %s%s\n", taken ? "taken" : "declined: ", taken ? "" : declineReason_);

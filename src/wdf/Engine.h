@@ -173,6 +173,7 @@ public:
 private:
     long long mixedAffineRevision_ = 0;
     bool gridCurrent_;
+    void screenJunctionSeed(Engine& reference, size_t input, int output, unsigned routes);
     void qualifyBipolarControlMotion(size_t inputSource, int outputNode);
     void qualifyBipolarPreviewRange(size_t inputSource, int outputNode, double peak, bool allowPad);
     void resetBipolarPreviewHistory() noexcept;
