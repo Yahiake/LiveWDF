@@ -96,9 +96,10 @@ static void fw_link_early(const int32_t *in, int32_t *out)
     in_peak = peak;
     /* out is the frame itself (link_overlap): it goes on the wire now when the placer's bound on the rig before the run
      * ends LEAN_TX_MARGIN bytes before the wire reaches the run's words and no slot there is set up, else after it */
-    if (rig_early && !rig_quiet()) gp5_link_go();
-    ovf_on = rig_ctl && !tuner_on && rig_front(dry);
+    ovf_on = rig_ctl && !tuner_on;
     if (!ovf_on) return;
+    if (!rig_in(dry) && rig_early) gp5_link_go();
+    rig_slots(rig_ctl);
     memcpy(ovf_sent[++ovf_n % (LEAN_OVF_LAG + 1u)], run.x, sizeof run.x);
     /* past its worst and too late for the tail: the block goes untagged and plays the miss */
     ovf_late[ovf_n % (LEAN_OVF_LAG + 1u)] = !gp5_link_tx_open(LEAN_OVF_OUT, LEAN_TX_MARGIN);

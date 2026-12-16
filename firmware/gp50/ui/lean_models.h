@@ -40,11 +40,11 @@
 /* With firmware.json's link_overlap the exchange starts with the block when that time ends LEAN_TX_MARGIN bytes before
  * the wire reaches the run's tag, the frame's last words but the input (lean_link.h LEAN_OVF_OUT, the USB record moved
  * ahead), so it hides that much of the wait; a longer one starts the exchange after it, as before. That time is the
- * placer's, known before the first block: the devices' table cost, one knob piece and rig_front's own work (978
- * emulated slots per 32, test/rig_emu.py), never the worst seen so far, which a louder note or a patch change passes. */
+ * devices' table cost and the rig's own work once the exchange has started (654 emulated slots per 32, test/rig_emu.py),
+ * known before the first block: never the worst seen so far, which a louder note or a patch change passes. */
 #define LEAN_TX_MARGIN 32u
 #define LEAN_OVERLAP_CYCLES ((4u + 4u * ((2u * GP5_BLOCK + 9u) / 8u * 8u - 1u) - LEAN_TX_MARGIN) * 111u * 64u / GP5_BLOCK \
-                             - LEAN_KNOB_CYCLES - 2u * 1000u * LEAN_CYCLES_PER_KSLOT / 1000u)
+                             - 2u * 700u * LEAN_CYCLES_PER_KSLOT / 1000u)
 /* The control CPU, in its cycle counter's units (417,920 a 32-sample block), measured on the pedal (session 34, a pad
  * in the link's handler): the DSP misses the run's answer once the handler takes more than about 131k (130.3k answered,
  * 133.4k missed every block); the handler without a run 13.7k with the delay (Mod on) and the hall, 7,104 instructions
