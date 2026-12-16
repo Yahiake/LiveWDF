@@ -2171,6 +2171,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
         potMoves_.reserve(potTargets_.size());
         lfoPotMoves_.reserve(lfoPots_.size());
+        lfoRightPotMoves_.reserve(lfoPots_.size());
         varResMoves_.reserve(potTargets_.size());
         resistorMoves_.reserve(std::accumulate(
             switchTargets_.begin(), switchTargets_.end(), size_t{},
