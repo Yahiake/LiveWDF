@@ -405,18 +405,21 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
-        // One table resolves the knees within the supplies of zero; past them a table per octave of drive.
-        const double tolerance = (seedOnly ? 1e-10 : tableVolts) / std::max(reach, 1e-9);
+        // Concentrate the fine seed grid around the knees. Beyond the supply envelope,
+        // roundoff in the inverse law can exceed the seed target even at adjacent knots.
+        const auto tolerance = [&](double drive) {
+            return (seedOnly && drive < reachable ? 1e-10 : tableVolts) / std::max(reach, 1e-9);
+        };
         law.lowest = vLow + R * current(vLow, unused).first;
         law.highest = vHigh + R * current(vHigh, unused).first;
-        law.window = reachable;
-        law.table.fill(loaded, std::max(-reachable, law.lowest), std::min(reachable, law.highest), tolerance, true);
+        law.window = seedOnly ? 1.0 : reachable;
+        law.table.fill(loaded, std::max(-law.window, law.lowest), std::min(law.window, law.highest), tolerance(0.), true);
         law.below.clear();
         law.above.clear();
-        for (double from = reachable; from < -law.lowest; from *= 2)
-            law.below.emplace_back().fill(loaded, std::max(-2 * from, law.lowest), -from, tolerance, true);
-        for (double from = reachable; from < law.highest; from *= 2)
-            law.above.emplace_back().fill(loaded, from, std::min(2 * from, law.highest), tolerance, true);
+        for (double from = law.window; from < -law.lowest; from *= 2)
+            law.below.emplace_back().fill(loaded, std::max(-2 * from, law.lowest), -from, tolerance(from), true);
+        for (double from = law.window; from < law.highest; from *= 2)
+            law.above.emplace_back().fill(loaded, from, std::min(2 * from, law.highest), tolerance(from), true);
         if (string)
             for (int s = -1500; s <= 1500; ++s) {
                 double drop;
