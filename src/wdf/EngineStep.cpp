@@ -1,5 +1,9 @@
 #include "wdf/EngineStep.h"
 
+#include <cstdint>
+#include <cstdio>
+#include <string_view>
+
 namespace wdf {
 
 bool EngineStep::tryTriodePreview() noexcept {
@@ -448,6 +452,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             if (h.source < sourceCount) heldSources_[h.source] = h.volts;
         sourceValues = heldSources_.data();
     }
+    if (oneSolve_.armed)
+        tallyOneSolve();
     // Limit the error in the port voltages while evaluating all tube currents.
     if (landsPowerTubes())
         tol = std::max(tol, policy_.powerTubeStop);
@@ -582,6 +588,15 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
 
+    if (oneSolve_.armed && oneSolveDue(oneSolve_.clock++) && !exact_ && K_ > 0 && !lampFolded()) {
+        const bool adjusted = hasAdjustedLiveTransfer();
+        assembleDrive();
+        openCircuitVoltages(adjusted);
+        stepOneSolve();
+        reconstructNodes(adjusted);
+        return finishLatchedStep(sourceValues, sourceCount, tPhase);
+    }
+    oneSolve_.lastCheap = false;
     if (exact_ && stepExactSection()) {
         tock(prof_.solve);
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
@@ -887,6 +902,145 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     tock(prof_.post);
     consecutiveStateRejects_ = 0;
     return node_;
+}
+
+namespace {
+struct OneSolveSchedule {
+    bool always = false;
+    long long n = 0, m = 0;
+};
+
+const OneSolveSchedule& oneSolveSchedule() {
+    static const OneSolveSchedule schedule = [] {
+        OneSolveSchedule s;
+        if (const char* e = std::getenv("LIVEWDF_ONE_SOLVE")) {
+            s.always = std::string_view(e) == "always";
+            if (!s.always && std::sscanf(e, "%lld/%lld", &s.n, &s.m) != 2)
+                s.n = s.m = 0;
+        }
+        return s;
+    }();
+    return schedule;
+}
+
+uint64_t splitmix(uint64_t x) {
+    x += 0x9E3779B97F4A7C15ull;
+    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+    return x ^ (x >> 31);
+}
+}  // namespace
+
+void EngineStep::armOneSolve() noexcept {
+    static const bool wanted = std::getenv("LIVEWDF_ONE_SOLVE") != nullptr;
+    oneSolve_.armed = wanted;
+}
+
+bool EngineStep::oneSolveDue(long long clock) const noexcept {
+    const auto& s = oneSolveSchedule();
+    if (s.always)
+        return true;
+    if (s.n <= 0 || s.m <= s.n)
+        return false;
+    const long long start = static_cast<long long>(splitmix(static_cast<uint64_t>(clock / s.m)) % static_cast<uint64_t>(s.m - s.n));
+    const long long at = clock % s.m;
+    return at >= start && at < start + s.n;
+}
+
+// One linear solve per sample: every root port is the conductance its device law has at the last accepted port
+// voltages (i/v, the slope within 1 mV of zero, never negative), the network is solved once with those, and exactly
+// that current and voltage are committed. At rest i = G v is the device law, so the operating point does not move.
+void EngineStep::stepOneSolve() noexcept {
+    auto& o = oneSolve_;
+    const size_t k = static_cast<size_t>(K_), n = static_cast<size_t>(nRed_);
+    o.g.resize(n);
+    o.i.assign(k, 0.0);
+    o.j.assign(k * k, 0.0);
+    const long long evalsBefore = deviceEvals_;
+    for (const auto& dev : rootDevices_)
+        currentsForDevice(dev, vv_.data(), o.i.data(), o.j.data());
+    o.cheapEvals += deviceEvals_ - evalsBefore;
+    if (!o.lastCheap) {
+        ++o.entries;
+        o.sinceEntry = 0;
+        for (size_t b = 0; b < n; ++b) {
+            const size_t p = static_cast<size_t>(redCol_[b]);
+            o.entryMismatch = std::max(o.entryMismatch, std::abs(o.i[p] - ii_[p]));
+        }
+    }
+    constexpr double nearZero = 1e-3;
+    for (size_t b = 0; b < n; ++b) {
+        const size_t p = static_cast<size_t>(redCol_[b]);
+        const double v = vv_[p], g = std::abs(v) > nearZero ? o.i[p] / v : o.j[p * k + p];
+        o.g[b] = g > 0.0 && std::isfinite(g) ? g : 0.0;
+    }
+    for (size_t a = 0; a < n; ++a) {
+        const double* z = Z_.data() + static_cast<size_t>(redCol_[a]) * k;
+        for (size_t b = 0; b < n; ++b)
+            Mr_[a * n + b] = (a == b ? 1.0 : 0.0) + z[redCol_[b]] * o.g[b];
+        rN_[a] = vOc_[static_cast<size_t>(redCol_[a])];
+    }
+    const bool solved = n == 1 ? detail::solve1(Mr_.data(), rN_.data()) : detail::solveData(Mr_.data(), rN_.data(), static_cast<int>(n));
+    std::fill(ii_.begin(), ii_.end(), 0.0);
+    for (size_t b = 0; b < n; ++b)
+        ii_[static_cast<size_t>(redCol_[b])] = o.g[b] * rN_[b];
+    for (size_t r = 0; r < k; ++r) {
+        double v = vOc_[r];
+        const double* z = Z_.data() + r * k;
+        for (size_t b = 0; b < n; ++b)
+            v -= z[redCol_[b]] * ii_[static_cast<size_t>(redCol_[b])];
+        vv_[r] = v;
+    }
+    vvPrev2_ = vvPrev_;
+    vvPrev_ = vv_;
+    lastConverged_ = solved;
+    lastResidual_ = 0.0;
+    ++o.cheap;
+    ++o.sinceEntry;
+    o.lastCheap = true;
+}
+
+// Counted at the start of the next step, when the last step's counters and nodes are final.
+void EngineStep::tallyOneSolve() noexcept {
+    auto& o = oneSolve_;
+    if (o.start.empty()) {
+        o.start = node_;
+        return;
+    }
+    if (!o.lastCheap && o.clock > 0) {
+        ++o.full;
+        ++o.evals[static_cast<size_t>(std::min<long long>(deviceEvals_, 511))];
+        ++o.iters[static_cast<size_t>(std::min<long long>(newtonIters_, 511))];
+    }
+    for (int n = 0; n < N_; ++n)
+        if (const double d = std::abs(node_[n] - o.start[n]); d > o.drift) {
+            o.drift = d;
+            o.driftNode = n;
+        }
+}
+
+void EngineStep::printOneSolveStats() const {
+    const auto& o = oneSolve_;
+    const auto quantile = [](const std::vector<long long>& h, long long total, double q) {
+        long long seen = 0;
+        for (size_t v = 0; v < h.size(); ++v)
+            if ((seen += h[v]) > q * static_cast<double>(total))
+                return static_cast<int>(v);
+        return static_cast<int>(h.size()) - 1;
+    };
+    int maxEvals = 0, maxIters = 0;
+    for (size_t v = 0; v < o.evals.size(); ++v) {
+        if (o.evals[v]) maxEvals = static_cast<int>(v);
+        if (o.iters[v]) maxIters = static_cast<int>(v);
+    }
+    std::fprintf(stderr,
+                 "one-solve: K %d nRed %d devices %zu nodes %d | armed %lld cheap %lld entries %lld evals/cheap %.2f lu/cheap 1 | "
+                 "full %lld evals p50 %d p99 %d max %d iters p50 %d p99 %d max %d | entry |i_law-i| %.3g A | "
+                 "max node drift %.3g V at node %d\n",
+                 K_, nRed_, rootDevices_.size(), N_, o.clock, o.cheap, o.entries,
+                 o.cheap ? static_cast<double>(o.cheapEvals) / static_cast<double>(o.cheap) : 0.0, o.full,
+                 quantile(o.evals, o.full, .5), quantile(o.evals, o.full, .99), maxEvals, quantile(o.iters, o.full, .5),
+                 quantile(o.iters, o.full, .99), maxIters, o.entryMismatch, o.drift, o.driftNode);
 }
 
 }  // namespace wdf

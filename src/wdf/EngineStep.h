@@ -245,7 +245,29 @@ public:
                                     int maxIter = kDefaultMaxIterations,
                                     double tol = kDefaultTolerance);
 
+    /// Prototype, LIVEWDF_ONE_SOLVE=always or =<n>/<m> (n samples at a seeded random place in every m of this
+    /// engine's armed steps): those samples take one linear solve with secant conductances instead of the root solve.
+    void armOneSolve() noexcept;
+    long long oneSolveClock() const noexcept { return oneSolve_.clock; }
+    void printOneSolveStats() const;
+
 protected:
+    struct OneSolve {
+        bool armed = false, lastCheap = false;
+        long long clock = 0, cheap = 0, full = 0, cheapEvals = 0, entries = 0;
+        int sinceEntry = 0;
+        std::vector<double> g, i, j, start, vgk;
+        std::vector<long long> evals = std::vector<long long>(512), iters = std::vector<long long>(512);
+        double entryMismatch = 0.0, drift = 0.0;
+        int driftNode = -1;
+        OneSolve() = default;
+        OneSolve(const OneSolve&) {}  // a copy (plan screens, swaps) starts unarmed with a fresh clock
+        OneSolve& operator=(const OneSolve&) { return *this; }
+    } oneSolve_;
+    bool oneSolveDue(long long clock) const noexcept;
+    void stepOneSolve() noexcept;
+    void tallyOneSolve() noexcept;
+
     // A held capacitor's current is what the elements at its `a` node and the other held capacitors there carry into
     // that node; the explicit step is stable because T/RC stays far below one on supply filter chains.
     struct HeldRail {

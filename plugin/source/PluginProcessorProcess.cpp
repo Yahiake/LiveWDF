@@ -1914,6 +1914,7 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
     double volts;
     if (engine.stepOutputOnly(input, volts))
         return {handOver(volts), nullptr};
+    engine.armOneSolve();
     const auto& nodes = engine.step(sources, wdf::Engine::kDefaultMaxIterations, settings.tolerance);
     if (dynamicsControl_ >= 0)
         light->sense = nodes[static_cast<size_t>(dynamicsSense_)];
