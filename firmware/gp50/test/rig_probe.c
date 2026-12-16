@@ -50,6 +50,8 @@ static int32_t probe_link[2][256];
 static const int32_t *gp5_link_in(void) { return probe_link[0]; }
 static int32_t *gp5_link_out(void) { return probe_link[1]; }
 static const int32_t *gp5_link_head(uint32_t at, uint32_t tag) { return (uint32_t)probe_link[0][at] == tag ? probe_link[0] : 0; }
+static void gp5_link_go(void) {}
+static int gp5_link_tx_open(uint32_t at, uint32_t margin) { (void)at; (void)margin; return 1; }
 #endif
 #ifndef GP5_HOST                               /* rig_emu.py keeps the emulated slot count here (Unicorn has no DWT) */
 #undef GP5_CYCLE_COUNT
