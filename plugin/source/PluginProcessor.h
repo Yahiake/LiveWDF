@@ -71,6 +71,7 @@ public:
     enum class AmpSection { preamp, powerAmp, both };
 
     long long profileFallbacks() const noexcept { return profileFallbacks_; }
+    const wdf::Engine* playedEngine() const noexcept { return leftEngine_.get(); }
     /// Aborted samples of the amp's engines, the exact amp's rejects and recoveries, blocks with a helper cut and
     /// blocks the preamp Lite fed the power Lite, read between callbacks.
     std::array<long long, 5> engineWork() const noexcept {

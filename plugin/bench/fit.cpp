@@ -91,7 +91,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         if (fastLive && !waitForBenchmarkPlan(processor.slot(index), wet, midi, livePreview))
             return 1;
     if (std::getenv("LIVEWDF_ONE_SOLVE"))
-        std::fprintf(stderr, "one-solve clock at take start %lld\n", processor.leftEngine_->oneSolveClock());
+        std::fprintf(stderr, "one-solve clock at take start %lld\n", processor.playedEngine()->oneSolveClock());
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);
     const auto tickFrames = static_cast<long long>(calibrationRate / 10);
@@ -162,7 +162,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         capped += processor.slot(index).cappedSamples();
     std::fprintf(stderr, "work cap: %lld samples\n", capped);
     if (std::getenv("LIVEWDF_ONE_SOLVE"))
-        processor.leftEngine_->printOneSolveStats();
+        processor.playedEngine()->printOneSolveStats();
     if (forcedFallback) {
         const auto [aborts, rejects, recoveries, helperCuts, liteChain] = processor.engineWork();
         std::fprintf(stderr, "power amp profile covered %lld spans, aborted %lld samples, rejects %lld, recoveries %lld, helper cuts %lld, preamp Lite blocks %lld\n",
