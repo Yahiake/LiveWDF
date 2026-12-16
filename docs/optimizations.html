@@ -136,6 +136,13 @@
       </ul>
       <p>Accurate stops at 1 nV with up to 60 iterations. Fast stops at 100 nV, Preview at 20 µV (see <a href="#newton">Newton stops</a>).</p>
 
+      <h3>Eight root voltages at a time</h3>
+      <p>With at least 16 unknown currents, the joint Newton solver reads eight rows of the impedance matrix together. Each current contributes to eight voltages in one pass, both when checking the residual and when converting a correction back to volts. Each voltage still adds its terms in the same order. The extra copy is packed when the network changes. Smaller solves and the folded lamp path keep the original rows.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Time</th><td>DS-2 median CPU per 128 samples fell 8% in Fast and 7% in Accurate, still 116% and 130% of the deadline. The JCM800 saved 6% and 8%. The three smaller pedals stayed within 2% either way, with the Fuzz Face 1.6% slower in Accurate. Each run was bracketed by two runs of the old build on the same E-core. Their median difference was 1.5%.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Bit-identical in all three modes on the DS-2, TS-808, DS-1A, Fuzz Face and JCM800 2203 at recorded level and +12 dB. The Newton iterations, factorisations and device evaluations at recorded level were unchanged in Fast and Accurate.</td></tr>
+      </table></div>
+
       <h3>Small dense solves in registers</h3>
       <p>Each Newton step factorises a small matrix. Sizes up to four are fully unrolled so the values stay in registers and use fused multiply-add. The sizes the engine actually reaches get a compile-time bound so the compiler can unroll those too, which matters because at 18 unknowns the factorisation is the single most expensive part of a step. On x86 the AVX2 version is chosen at run time, and ARM builds never touch x86 code.</p>
       <div class="facts-wrap"><table class="facts">
@@ -541,6 +548,7 @@
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
         <li><strong>Splitting an amp ahead of its driver</strong>, so a late block needs the Lite for only part of it. On the 1959 Super Lead the split left 0.12 to 0.22 V spikes on transients against the 20 µV tolerance, and taking the phase inverter into the overlap did not help, while the larger half cost about 4.4 to 4.7 s of CPU per 8 s against 4.6 to 5.0 s unsplit. The Tweed Deluxe 5E3 nulled at 2.6 µV but already fits, so it saved nothing. The error sits at the cut, not in the overlap depth.</li>
         <li><strong>Compile-time sizes for the joint dense solve</strong>, as the LU factor has. Alone it is 10 to 16% faster at 6 to 12 unknowns but only 1 to 2% from 18 up, and on the DS-2 in Fast, whose joint solve is about 28 unknowns, the gain stayed inside run-to-run noise.</li>
+        <li><strong>Filling the last AVX2 vector in each LU row update</strong> with columns already eliminated. On the DS-2, Fast varied as much between identical builds as it did with the change, and Accurate was slower in all three comparisons.</li>
         <li><strong>Stepping a modulation pedal's cut LFO only while its Lite plays.</strong> Neither the Small Clone nor the Twin with a Small Clone got faster, so it is not where their time goes.</li>
       </ul>
     </section>
