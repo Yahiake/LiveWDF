@@ -6,6 +6,7 @@
 #define LEAN_LINK_H
 
 #define LEAN_LOOP_BYTES 882048u          /* stock's loop region 0x29000000..0x290d757f */
+#define LEAN_NO_TOKEN 0xFFu              /* a wire token only pairs a slot with its upload */
 
 enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO, LEAN_ID_EXP,
        LEAN_ID_TEST,                     /* 1: the test signal (test_input) instead of the guitar, from its start */
@@ -17,10 +18,10 @@ enum { LEAN_ID_LOOPER = 0x300, LEAN_ID_LOOP_LEVELS, LEAN_ID_TUNER, LEAN_ID_TEMPO
 
 /* frames: [cmd u16][len u16] then the fields */
 enum {
-    LEAN_CMD_BLOB_BEGIN = 0x7F20,        /* slot u8, engine u8, model u8, 0, bytes u32: the slot stops playing */
+    LEAN_CMD_BLOB_BEGIN = 0x7F20,        /* slot u8, engine u8, token u8, 0, bytes u32: the slot stops playing */
     LEAN_CMD_BLOB_DATA,                  /* slot u8, 0, 0, 0, offset u32, data */
     LEAN_CMD_BLOB_END,                   /* slot u8: the data is checked and the slot plays again */
-    LEAN_CMD_SLOT,                       /* slot, model, on, engine, knob[LEAN_KNOBS] */
+    LEAN_CMD_SLOT,                       /* slot, token, on, engine, knob[LEAN_KNOBS] */
     LEAN_CMD_HOLD,                       /* 1: fade the output out until 0 */
     LEAN_CMD_STATUS,                     /* [1: start the worst counts again] -> LEAN_STATUS_WORDS u32 */
     LEAN_CMD_KNOB,                       /* slot, knob (LEAN_KNOB_ON: the slot on / off), value */

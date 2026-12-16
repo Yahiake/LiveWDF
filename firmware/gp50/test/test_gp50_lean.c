@@ -230,6 +230,7 @@ static void test_switch_throws_are_one_model(void)
             unsigned m = lean_throw_member(sw->model, t);
             CHECK(m < lean_model_count && (m == sw->model || lean_throw_of(m) != 0xFFu));
             CHECK(lean_model_table[m].kind == lean_model_table[sw->model].kind);
+            CHECK(lean_switch_of(m) == sw);
         }
         CHECK(lean_throw_member(sw->model, sw->throws - 1u) == sw->member[sw->throws - 1u]);
     }
