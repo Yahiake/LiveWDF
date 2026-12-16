@@ -246,6 +246,7 @@ private:
     /// Load a file on the processor's worker and update every part of the editor
     /// that depends on it; a rejected document puts the reason in the status line.
     void loadCircuitFile(const juce::File& file, std::function<void(bool)> then = {});
+    void chooseNamCapture(std::function<void(const juce::File&)> chosen);
 
     /// Hand the shared canvas the live knob positions and switch throws.
     void syncSchematicLiveState();

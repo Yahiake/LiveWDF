@@ -15,6 +15,9 @@
 #ifndef LIVEWDF_SYNTH
 #define LIVEWDF_SYNTH 0
 #endif
+#ifndef LIVEWDF_NAM
+#define LIVEWDF_NAM 0
+#endif
 
 namespace livewdf::chain {
 
@@ -70,6 +73,9 @@ inline constexpr Option compressors[] = {
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
     {"UREI-LA-3A", 7421, 0, 766},
 };
+/// A Neural Amp Modeler capture the player loads from a file, offered in the drive and amp slots; desktop only for now.
+/// Its cost is an A1 standard capture's until a file loads and is timed.
+inline constexpr std::string_view namCapture = "NAM Capture (DSP)";
 inline constexpr Option overdrives[] = {
     {"MXR Micro Amp", 66, 0, 112},
     {"Ibanez TS_808", 144, 0, 123},
@@ -87,6 +93,9 @@ inline constexpr Option overdrives[] = {
     {"K-AD1 Azusa Driver", 332}, // the split-rail drawings' Batocera figures scaled by part count, not measured
     {"K-MD1 Mio Driver", 337},
     {"K-YD1 Yui Driver", 191},
+#if LIVEWDF_NAM
+    {namCapture, 312},
+#endif
 };
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187, 0, 139},
@@ -107,6 +116,9 @@ inline constexpr Option distortions[] = {
     {"Jordan Boss Tone", 257}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows; its costliest version
     {"MSA Pedal Steel Fuzz", 253},
     {"UMI Buzz Tone & Volume Expander", 331},
+#if LIVEWDF_NAM
+    {namCapture, 312},
+#endif
 };
 /// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
 inline constexpr std::string_view noiseGate = "NS-2 (DSP)";
@@ -156,6 +168,9 @@ inline constexpr Option amps[] = {
     {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
     {"Ampeg VH140C", 996}, // the K-AD1's scaled by its heavier channel's part count, not measured
     {"Fender MH-500 Metalhead", 901}, // the K-AD1's scaled by its heaviest channel's part count, not measured
+#if LIVEWDF_NAM
+    {namCapture, 312},
+#endif
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
 inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";

@@ -26,6 +26,7 @@
 #include "format/Unit.h"
 #include "gui/DualOscilloscope.h"
 #include "ChainSlots.h"
+#include "NamPlayer.h"
 
 #include <array>
 #include <atomic>
@@ -317,6 +318,12 @@ public:
     /// playing either way: a failed reload must not take the sound away.
     bool reloadCircuit();
 
+    /// Plays `capture` in this NAM slot, which keeps its old capture when the file does not open. A missing file leaves
+    /// the slot passing the signal through under the file's name, so the rig still loads.
+    bool loadNamCapture(const juce::File& capture, const juce::String& savedHash = {});
+    /// "missing" or "changed since saved" for a NAM slot whose file is gone or differs from the saved rig's.
+    juce::String namNote() const;
+
     /// The file the circuit was loaded from, or an empty file when it came from
     /// host state rather than a file.
     juce::File getCurrentCircuitFile() const {
@@ -493,7 +500,7 @@ private:
     double sendDc_ = 0.;
     std::atomic<bool> hasCircuit_{false};
     // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
-    enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
+    enum class Dsp { none, leslie, gate, nam, digitalEcho, tapeEcho };
     std::atomic<Dsp> dsp_{Dsp::none};
     bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
@@ -521,6 +528,12 @@ private:
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
     void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
+    // The NAM slot's capture. The one it replaced plays one more block for the crossfade, then its loader drops it.
+    std::shared_ptr<NamPlayer> nam_, namOutgoing_;
+    std::atomic<bool> namFaded_{true};
+    std::array<float, 128> namOld_{};
+    juce::String namHash_, namSavedHash_;
+    void playNam(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;

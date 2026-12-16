@@ -323,6 +323,14 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
         tap.assign(chain::rig && !host_ ? static_cast<size_t>(std::max(samplesPerBlock, 8192)) : 0, 0.f);
     leslie_.prepare(sampleRate);
     noiseGate_.prepare(sampleRate);
+#if LIVEWDF_NAM
+    if (nam_)
+        try {
+            nam_ = std::make_shared<NamPlayer>(currentFile_.getFullPathName().toStdString(), sampleRate, currentDoc_.inputVoltsPerFullScale());
+        } catch (const std::exception&) {
+            nam_.reset();
+        }
+#endif
     syncSlotSettings();
     for (auto& slot : slots_)
         if (slot)
@@ -779,12 +787,64 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
     }
 }
 
+bool LiveWDFPluginProcessor::loadNamCapture(const juce::File& capture, const juce::String& savedHash) {
+    const std::lock_guard loadLock(loadMutex_);
+    std::shared_ptr<NamPlayer> player;
+    lastError_.clear();
+#if LIVEWDF_NAM
+    if (capture.existsAsFile())
+        try {
+            player = std::make_shared<NamPlayer>(capture.getFullPathName().toStdString(), sampleRate_, currentDoc_.inputVoltsPerFullScale());
+        } catch (const std::exception& e) {
+            lastError_ = e.what();
+            return false;
+        }
+#else
+    lastError_ = "NAM captures do not play on this platform yet";
+#endif
+    {
+        const auto engineLock = lockEngines();
+        namOutgoing_ = std::exchange(nam_, player);
+        namFaded_.store(!namOutgoing_ || !nam_, std::memory_order_release);
+        currentFile_ = capture;
+        namHash_ = player ? juce::String(player->contentHash()) : juce::String();
+        namSavedHash_ = savedHash;
+        if (player) {
+            const int us = static_cast<int>(std::ceil(player->blockMicros() / Calibration::factor()));
+            costUs_.store(us, std::memory_order_relaxed);
+            liteUs_.store(us, std::memory_order_relaxed);
+            learnedUs_.store(0, std::memory_order_relaxed);
+            (host_ != nullptr ? host_ : this)->chainChanged_ = true;
+        }
+    }
+    // The old capture fades out in the next block; one that never comes (no audio running) is dropped after a while.
+    for (int wait = 0; !namFaded_.load(std::memory_order_acquire) && wait < 50; ++wait)
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    std::shared_ptr<NamPlayer> dropped;
+    {
+        const auto engineLock = lockEngines();
+        dropped = std::move(namOutgoing_);
+        namFaded_.store(true, std::memory_order_release);
+    }
+    return lastError_.empty();
+}
+
+juce::String LiveWDFPluginProcessor::namNote() const {
+    const std::lock_guard loadLock(loadMutex_);
+    if (dsp_.load(std::memory_order_relaxed) != Dsp::nam)
+        return {};
+    if (!nam_)
+        return "missing";
+    return namSavedHash_.isNotEmpty() && namSavedHash_ != namHash_ ? "changed since saved" : "";
+}
+
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
     const auto engineLock = lockEngines();
     const std::lock_guard controlLock(controlMutex_);
     hasCircuit_.store(false, std::memory_order_release);
     dsp_.store(Dsp::none, std::memory_order_relaxed);
+    nam_.reset();
     currentDoc_ = {};
     currentFile_ = juce::File();
     potGroupsInCircuit_.clear();
@@ -1516,7 +1576,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
     if (const auto dsp = doc.name == chain::leslie ? Dsp::leslie : doc.name == chain::noiseGate ? Dsp::gate
-                         : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
+                         : doc.name == chain::namCapture ? Dsp::nam : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
                          : Dsp::none; dsp != Dsp::none) {
         auto groups = wdf::potControlGroups(doc);
         {
@@ -1528,6 +1588,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             rightEngine_.reset();
             lfoEngine_.reset();
             lfoRight_.reset();
+            if (dsp != Dsp::nam || dsp_.load(std::memory_order_relaxed) != Dsp::nam)
+                nam_.reset();
             potGroupsInCircuit_.swap(groups);
             switchGroupsInCircuit_.clear();
             switchGroupStates_.clear();
@@ -1980,6 +2042,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         ++engineGeneration_;
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
+        nam_.reset();
         hasCircuit_.store(true, std::memory_order_release);
         setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
         inSourceIndex_ = inSrcIdx;
@@ -2245,6 +2308,11 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
 bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (!file.existsAsFile()) return false;
+    // A capture plays in the stub sheet that names its knobs; another capture keeps the stub and its knobs.
+    if (file.hasFileExtension("nam"))
+        return (dsp_.load(std::memory_order_relaxed) == Dsp::nam || loadCircuitFromFile(FactorySchematics::folder()
+                    .getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::namCapture)) + ".livewdf")))
+            && loadNamCapture(file);
 
     wdf::LiveWDFDocument doc;
     std::string err;
@@ -2274,6 +2342,8 @@ bool LiveWDFPluginProcessor::reloadCircuit() {
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (!canReload())
         return false;
+    if (dsp_.load(std::memory_order_relaxed) == Dsp::nam)
+        return loadNamCapture(currentFile_);
 
     // Keep the path: `loadCircuitDocument` clears it, because a document might
     // have come from anywhere, and this one came from *here*.
@@ -2908,6 +2978,10 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
             ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
             : currentFile_.getFullPathName());
+    if (dsp_.load(std::memory_order_relaxed) == Dsp::nam) {
+        xml->setAttribute("nam_file", currentFile_.getFullPathName());
+        xml->setAttribute("nam_hash", namHash_.isNotEmpty() ? namHash_ : namSavedHash_);
+    }
     xml->setAttribute("trim_fixed", true);
     if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
         xml->setAttribute("unit", juce::String(unit[0].toJson()));
@@ -3082,6 +3156,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The file it came from, so the editor steps on from it and Reload re-reads it.
                 if (loaded && factory)
                     currentFile_ = file;
+                if (loaded && dsp_.load(std::memory_order_relaxed) == Dsp::nam)
+                    loadNamCapture(juce::File(xmlState->getStringAttribute("nam_file")), xmlState->getStringAttribute("nam_hash"));
             }
         }
         // Builds up to 0.1.37 could leave a trim at -24 dB, a level correction that never belonged in the knob.

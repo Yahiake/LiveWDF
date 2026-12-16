@@ -21,6 +21,10 @@ its license and how LiveWDF uses it.
 | MiSTer-Discrete circuit-compiler | GPLv3 | https://github.com/jopdorp/MiSTer-Discrete/tree/692e777112e4a3c05a17578d9cfda1ecbc9b98d6 | Component-equation and parameter references for independently implemented LiveWDF device models. |
 | GuitarJam clip 026 | CC0 1.0 | https://huggingface.co/datasets/Julian-br/GuitarJam | Unprocessed guitar DI fixture. |
 | Neural Amp Modeler v3 training input, Steven Atkinson | MIT | https://github.com/sdatkinson/neural-amp-modeler | Built in as `plugin/assets/training/nam-v3-training-signal.flac` (lossless FLAC of the v3 WAV): the signal profile fits play. |
+| NeuralAmpModelerCore, Steven Atkinson | MIT | https://github.com/sdatkinson/NeuralAmpModelerCore | Plays NAM captures in a slot (submodule `modules/NeuralAmpModelerCore`, with its bundled nlohmann/json, MIT). |
+| nam-a2-engine, TONE3000 | MIT | https://github.com/tone-3000/nam-a2-engine | Plays standard A2 captures inside NeuralAmpModelerCore (submodule `modules/nam-a2-engine`). |
+| AudioDSPTools, Steven Atkinson | MIT (Lanczos resampler and WDL lists: iPlug2 and Cockos zlib-style licences) | https://github.com/sdatkinson/AudioDSPTools | Resamples a capture whose rate differs from the host's (submodule `modules/AudioDSPTools`). |
+| Eigen | MPL-2.0 | https://gitlab.com/libeigen/eigen | Linear algebra under NeuralAmpModelerCore (submodule `modules/eigen`, headers only). |
 | Guitar-TECHS, Hegel Pedroza, Wallace Abreu, Ryan M. Corey, and Iran R. Roman | CC BY 4.0 | https://zenodo.org/records/14963133 | Direct guitar recordings, selected excerpts and format conversion. Details in [the fixture README](tests/fixtures/guitar-techs-di/README.md). |
 | `tools/` sources (`Net.h`, `SpiceNet.h`, `Engine.h`, device headers, `verify.py`, `WavIO.h`) | Provided by the project owner for use in LiveWDF | local workspace (`C:\Code\test\try\tools`) | Network compilation (`rootTransfer`), multiport-Newton engine with keep-best, SPICE parsing patterns, verification methodology. |
 

@@ -17,6 +17,16 @@ Copyright: JUCE contributors
 License: AGPL-3.0-only
  See modules/JUCE/LICENSE.md in the source package.
 
+Files: modules/NeuralAmpModelerCore/* modules/nam-a2-engine/* modules/AudioDSPTools/*
+Copyright: Steven Atkinson, TONE3000, iPlug2 and Cockos contributors
+License: MIT
+ See THIRD-PARTY-NOTICES.md and each module's LICENSE in the source package.
+
+Files: modules/eigen/*
+Copyright: Eigen contributors
+License: MPL-2.0
+ See modules/eigen/COPYING.MPL2 in the source package.
+
 Files: third_party/catch2/catch2.hpp
 Copyright: Catch2 contributors
 License: BSL-1.0
