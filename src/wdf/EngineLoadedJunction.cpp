@@ -405,21 +405,23 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         };
         double reach = 0.0;
         for (int r = 0; r < k; ++r) reach = std::max(reach, std::abs(p.voltageMap[r * m + j]));
-        // Concentrate the fine seed grid around the knees. Beyond the supply envelope,
-        // roundoff in the inverse law can exceed the seed target even at adjacent knots.
-        const auto tolerance = [&](double drive) {
-            return (seedOnly && drive < reachable ? 1e-10 : tableVolts) / std::max(reach, 1e-9);
+        // A seed still faces the full residual. Bound refinement when inverse-law roundoff
+        // exceeds the target (1176), and spend the finest grid around the junction knees.
+        const auto fill = [&](auto& table, double from, double to) {
+            const bool fine = seedOnly && from < reachable && to > -reachable;
+            const double tolerance = (fine ? 1e-10 : tableVolts) / std::max(reach, 1e-9);
+            table.fill(loaded, from, to, tolerance, true, seedOnly ? 8193 : 1 << 20);
         };
         law.lowest = vLow + R * current(vLow, unused).first;
         law.highest = vHigh + R * current(vHigh, unused).first;
         law.window = seedOnly ? 1.0 : reachable;
-        law.table.fill(loaded, std::max(-law.window, law.lowest), std::min(law.window, law.highest), tolerance(0.), true);
+        fill(law.table, std::max(-law.window, law.lowest), std::min(law.window, law.highest));
         law.below.clear();
         law.above.clear();
         for (double from = law.window; from < -law.lowest; from *= 2)
-            law.below.emplace_back().fill(loaded, std::max(-2 * from, law.lowest), -from, tolerance(from), true);
+            fill(law.below.emplace_back(), std::max(-2 * from, law.lowest), -from);
         for (double from = law.window; from < law.highest; from *= 2)
-            law.above.emplace_back().fill(loaded, from, std::min(2 * from, law.highest), tolerance(from), true);
+            fill(law.above.emplace_back(), from, std::min(2 * from, law.highest));
         if (string)
             for (int s = -1500; s <= 1500; ++s) {
                 double drop;
