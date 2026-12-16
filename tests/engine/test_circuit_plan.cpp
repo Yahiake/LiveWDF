@@ -454,7 +454,7 @@ TEST_CASE("Stereo bipolar Preview qualifies matching snapshots once and keeps ch
     a.build(0);
     b.build(0);
     const int output = left.nodeIndex("collector");
-    REQUIRE(a.prepareCompiledPreviewPair(b, 0, output, true, 1.2, false) == shouldShare);
+    REQUIRE(a.prepareRoutePair(b, 0, output, wdf::route::forMode(wdf::route::Mode::previewLive), true, 1.2, false) == shouldShare);
     REQUIRE(left.installLiveTransferSetup(a));
     REQUIRE(right.installLiveTransferSetup(b));
     REQUIRE(reference.prepareBipolarPreview(0, output));

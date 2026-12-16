@@ -86,11 +86,9 @@ void buildSettledTransfer(auto& work, size_t input, int output, bool fastLive, b
     if (fastLive)
         work.left.screenCircuitPlan(work.right, input, output);
     if (work.compilePreview)
-        work.left.prepareCompiledPreviewPair(work.right, input, output, allowOutputOnly, peak, allowPad);
-    else {
-        work.left.prepareRoutes(input, output, routes);
-        work.right.prepareRoutes(input, output, routes);
-    }
+        work.left.prepareRoutePair(work.right, input, output, wdf::route::forMode(wdf::route::Mode::previewLive), allowOutputOnly, peak, allowPad);
+    else
+        work.left.prepareRoutePair(work.right, input, output, routes);
 }
 
 /// The sentence the plugin shows when it cannot build the circuit.

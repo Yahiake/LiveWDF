@@ -137,8 +137,8 @@ public:
                            double requestedPeak = 1.2, bool allowPad = false,
                            const Engine* lampSource = nullptr, const Engine* junctionSource = nullptr);
         /// Prepare both channels. True means they share a qualification and own separate playback state.
-        bool prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
-                                        bool allowOutputOnly, double requestedPeak, bool allowPad);
+        bool prepareRoutePair(LiveTransferSetup& peer, size_t inputSource, int outputNode, unsigned routes,
+                              bool allowOutputOnly = false, double requestedPeak = 1.2, bool allowPad = false);
         bool needsLampRefinement() const noexcept;
         /// Compare the prepared channels on the worker and drop unprofitable plans.
         bool screenCircuitPlan(LiveTransferSetup& peer, size_t inputSource, int outputNode);

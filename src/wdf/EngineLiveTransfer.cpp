@@ -57,7 +57,7 @@ void Engine::LiveTransferSetup::build(size_t inputSource, unsigned routes) {
     const bool prepareAffine = routes & route::mixed && !planOnly_;
     if (planOnly_ || prepareAffine)
         prepared_->prepareCircuitPlan();
-    if (routes & route::lag)
+    if (routes & route::lag && prepared_->blockCount_ > 1)
         prepared_->prepareSlowLag();
     if (prepareAffine)
         prepared_->prepareMixedAffineReduction(inputSource);
@@ -82,11 +82,9 @@ void Engine::LiveTransferSetup::prepareRoutes(size_t inputSource, int outputNode
                              lampSource, junctionSource);
 }
 
-bool Engine::LiveTransferSetup::prepareCompiledPreviewPair(LiveTransferSetup& peer, size_t inputSource,
-                                                           int outputNode, bool allowOutputOnly,
-                                                           double requestedPeak, bool allowPad) {
+bool Engine::LiveTransferSetup::prepareRoutePair(LiveTransferSetup& peer, size_t inputSource, int outputNode,
+                                                 unsigned routes, bool allowOutputOnly, double requestedPeak, bool allowPad) {
     const bool fresh = !routes_ && !peer.routes_;
-    const unsigned routes = route::forMode(route::Mode::previewLive);
     prepareRoutes(inputSource, outputNode, routes, allowOutputOnly, requestedPeak, allowPad);
     const auto sameValues = [](const auto& a, const auto& b, auto field) {
         return std::ranges::equal(a, b, {}, field, field);
@@ -155,19 +153,19 @@ void Engine::prepareRoutes(size_t inputSource, int outputNode, unsigned routes, 
     if (routes & route::bipolar && allowOutputOnly &&
         prepareBipolarPreview(inputSource, outputNode, requestedPeak, allowPad))
         return;
-    // Only a large joint solve can repay the junction pass and the full residual check.
-    if (routes & route::junctionSeed && nRed_ >= 24 && K_ <= LoadedJunctionPlan::maxPorts &&
-        blockCount_ == 1 && nBjt_ && nD_ && !nOpAmp_ && !nCtrl_ && !powerSagEnabled_) {
-        bool negativeReverse = false;
-        buildLoadedJunctionPlan({}, std::vector<bool>(nBjt_), false, negativeReverse, {}, true);
-    } else if (routes & route::junction && junctionSource) {
+    if (routes & (route::junction | route::junctionSeed) && junctionSource) {
         loadedJunction_ = junctionSource->loadedJunction_;
         railedJunction_ = junctionSource->railedJunction_;
+    } else if (routes & route::junctionSeed && nRed_ >= 24 && K_ <= LoadedJunctionPlan::maxPorts &&
+               blockCount_ == 1 && nBjt_ && nD_ && !nOpAmp_ && !nCtrl_ && !powerSagEnabled_) {
+        // Only a large joint solve can repay the junction pass and the full residual check.
+        bool negativeReverse = false;
+        buildLoadedJunctionPlan({}, std::vector<bool>(nBjt_), false, negativeReverse, {}, true);
     } else if (routes & route::junction) {
         const bool taken = prepareLoadedJunctionPreview(inputSource);
         if (std::getenv("LIVEWDF_ROUTE_WHY")) std::fprintf(stderr, "junction: %s%s\n", taken ? "taken" : "declined: ", taken ? "" : declineReason_);
     }
-    if (routes & route::lag && lagRevision_ != linearRebuilds())
+    if (routes & route::lag && lagRevision_ != linearRebuilds() && (blockCount_ > 1 || !(routes & route::junctionSeed)))
         prepareSlowLag();
     if (routes & route::lamp && lampSource && lampSource->lamp_.period)
         lamp_ = lampSource->lamp_;
