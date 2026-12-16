@@ -186,7 +186,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         juce::File(options.seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped\n";
+        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped,cutoff_us,reserved_us\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -250,7 +250,11 @@ int runWav(const juce::File& file, const WavOptions& options) {
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
         if (series)
-            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
+            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << ","
+                    // The amp's cutoff after the block's start, and the Lite and standby time past it that the next cutoff reserves.
+                    << (processor.lastCutoff() == std::chrono::steady_clock::time_point::max() ? juce::String(-1)
+                        : juce::String(std::chrono::duration<double, std::micro>(processor.lastCutoff() - returned).count() + cost.wallNs / 1e3, 1))
+                    << "," << juce::String((split.lite + split.standby) / 1e3, 1) << "\n";
         if (output)
             output->write(buffer.getReadPointer(0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
