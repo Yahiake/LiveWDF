@@ -39,20 +39,19 @@ juce::String circuitBypassId(int slot) {
 
 } // namespace
 
-ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters)
-    : parameters_(parameters) {
+ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters, juce::AudioProcessorValueTreeState* delaySlot)
+    : parameters_(parameters), delay_(delaySlot) {
     setOpaque(true);
-    const std::array<std::pair<VintageKnob*, const char*>, 4> knobs{{
-        {&inputKnob_, "input_trim"}, {&outputKnob_, "output_master"}, {&delayKnob_, nullptr}, {&reverbKnob_, "reverb_mix"}}};
+    const std::array<std::tuple<VintageKnob*, juce::AudioProcessorValueTreeState*, const char*>, 4> knobs{{
+        {&inputKnob_, &parameters, "input_trim"}, {&outputKnob_, &parameters, "output_master"},
+        {&delayKnob_, delaySlot, "mix"}, {&reverbKnob_, &parameters, "reverb_mix"}}};
     for (size_t i = 0; i < (chain::rig ? knobs.size() : 2); ++i) {
-        auto& [knob, id] = knobs[i];
+        auto& [knob, tree, id] = knobs[i];
         knob->setAccentColor(gold);
         knob->setViewportIgnoreDragFlag(true);
         addAndMakeVisible(*knob);
-        if (id != nullptr)
-            knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, id, knob->slider());
+        knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(*tree, id, knob->slider());
     }
-    delayKnob_.setEnabled(false);
     inputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     outputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
 }
@@ -417,6 +416,12 @@ void ChainView::paint(juce::Graphics& g) {
     }
 
     const bool touch = narrow(getWidth());
+    if (touch && count == 3 && addReason_.isEmpty()) {
+        g.setColour(muted);
+        g.setFont(editor::Fonts::semiBold(editor::Ui::bodyFont));
+        g.drawText("Tap + to add a pedal", last.withY(last.getBottom() + 40.0f).withHeight(24.0f).withX(16.0f).withRight(static_cast<float>(getWidth()) - 16.0f),
+                   juce::Justification::centred);
+    }
     for (int at = 0; at < count; ++at) {
         const int slot = order[static_cast<size_t>(at)];
         const auto index = static_cast<size_t>(slot);
