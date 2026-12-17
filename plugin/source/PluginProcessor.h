@@ -26,6 +26,7 @@
 #include "format/Unit.h"
 #include "gui/DualOscilloscope.h"
 #include "ChainSlots.h"
+#include "NamPlayer.h"
 
 #include <array>
 #include <atomic>
@@ -324,6 +325,24 @@ public:
     /// playing either way: a failed reload must not take the sound away.
     bool reloadCircuit();
 
+    /// A capture plays from its own copy in this folder, one file per content named by its hash, so a rig names it by
+    /// hash alone and never by a path.
+    static juce::File namCaptures();
+    static juce::String namHash(std::string_view bytes);
+    /// Plays the capture the player chose in this slot, copied into namCaptures(); the old one keeps playing when the
+    /// file does not open.
+    bool importNamCapture(const juce::File& capture);
+    /// Plays the capture `hash` from namCaptures() under `name`. One not there or not opening leaves the slot passing the
+    /// signal through under its name, so the rig still loads.
+    bool loadNamCapture(const juce::String& name, const juce::String& hash);
+    enum class NamStatus { none, playing, missing, broken };
+    NamStatus namStatus() const noexcept { return playsNamCapture() ? namStatus_.load(std::memory_order_relaxed) : NamStatus::none; }
+    juce::String namName() const {
+        std::lock_guard<std::recursive_mutex> lock(loadMutex_);
+        return namName_;
+    }
+    bool playsNamCapture() const noexcept { return dsp_.load(std::memory_order_relaxed) == Dsp::nam; }
+
     /// The file the circuit was loaded from, or an empty file when it came from
     /// host state rather than a file.
     juce::File getCurrentCircuitFile() const {
@@ -500,7 +519,7 @@ private:
     double sendDc_ = 0.;
     std::atomic<bool> hasCircuit_{false};
     // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
-    enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
+    enum class Dsp { none, leslie, gate, nam, digitalEcho, tapeEcho };
     std::atomic<Dsp> dsp_{Dsp::none};
     bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
@@ -528,6 +547,21 @@ private:
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
     void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
+    // The NAM slot's capture. The one it replaced plays one more block for the crossfade, then its loader drops it.
+    std::shared_ptr<NamPlayer> nam_, namOutgoing_;
+    std::atomic<bool> namFaded_{true};
+    std::array<float, 128> namOld_{};
+    juce::String namName_, namHash_;
+    std::atomic<NamStatus> namStatus_{NamStatus::missing};
+    // The playing capture was built again after it went past what a float holds.
+    bool namRebuilt_ = false;
+    // The peak volts of a full-scale sample where the capture plays, and of what a circuit last sent on.
+    double namVolts_ = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
+    std::atomic<double> emittedVolts_{wdf::LiveWDFDocument::kChainVoltsPerFullScale};
+    static std::shared_ptr<NamPlayer> openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate, std::string& error);
+    std::shared_ptr<NamPlayer> keptNam(const juce::String& name, const juce::String& hash, double sampleRate, NamStatus& status);
+    void installNam(std::shared_ptr<NamPlayer> player, const juce::String& name, const juce::String& hash, NamStatus status);
+    void playNam(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;
@@ -716,8 +750,9 @@ private:
     std::future<AffineResult> affineJob_;
     using TransferRevision = std::array<long long, 5>; // transfer, controls, channel affine plans, preview request
     struct SettledTransfer {
-        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit)
-            : generation(currentGeneration), left(circuit), right(left.makePeer()) {}
+        // A right unit with its own values is no peer: a peer shares the left unit's model cards and part values.
+        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& rightCircuit)
+            : generation(currentGeneration), left(circuit), right(rightCircuit ? wdf::Engine::LiveTransferSetup(*rightCircuit) : left.makePeer()) {}
         unsigned long long generation = 0;
         wdf::Engine::LiveTransferSetup left, right;
         bool affine = false;
@@ -747,6 +782,7 @@ private:
     } capture_;
     std::optional<TransferRevision> observedTransferRevision_, preparedTransferRevision_;
     wdf::Circuit settledControlCircuit_;
+    std::optional<wdf::Circuit> settledRightCircuit_;
 
     /// Guards the control-side copies: the pot/switch groups, the switch
     /// throws and the live positions the editor draws.
@@ -877,6 +913,7 @@ private:
     std::vector<float> voiceVelocity_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
+    std::array<double, 2> fullHeld_{};
     bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
@@ -1015,7 +1052,8 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; };
+    // A right unit with its own values gets its own layers in `right`.
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
@@ -1074,7 +1112,8 @@ private:
                             std::vector<double>& baseSources,
                             std::vector<AcSource>& acSourcesOut,
                             wdf::Circuit& settledControlCircuit,
-                            std::optional<bool>& previewPentodePairs);
+                            std::optional<bool>& previewPentodePairs,
+                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };

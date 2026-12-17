@@ -110,7 +110,7 @@ void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
     for (int at = 0; at < slotCount; ++at) {
         const auto i = static_cast<size_t>(shown_[static_cast<size_t>(at)]);
         // The peak holds and falls back slowly, so a single late block stays readable.
-        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget, loads[i].lite};
+        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget, loads[i].lite, loads[i].tag};
         if (std::exchange(loads_[i], next) != next)
             repaint(cpuRingBounds(blockBounds(at, shown_)).getUnion(liteBounds(blockBounds(at, shown_))).getSmallestIntegerContainer());
     }
@@ -408,10 +408,24 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
         }
         // On touch an idle ring reads as broken, and the detail page shows the load anyway.
-        if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
+        // A capture that does not play has no load, so its tag takes the ring's place and stays clear of the switch.
+        const bool silent = loads_[index].tag.isNotEmpty() && loads_[index].tag != "NAM";
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && !silent)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         // A phone's short cards have no room beside the name; its detail page shows the switch.
-        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.lite >= 0) {
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.tag.isNotEmpty()) {
+            const auto area = liteBounds(block).withLeft(silent ? cpuRingBounds(block).getX() : liteBounds(block).getX())
+                                  .withRight(bypassBounds(block).getCentreX() - 10.0f);
+            const auto colour = silent ? juce::Colour(0xFFB5473F) : juce::Colour(0xFF2A7F92);
+            // A narrow card has room for the word only.
+            if (editor::DevicePicture::dspTagWidth(editor::Fonts::bold(13.0f), load.tag) <= area.getWidth()) {
+                editor::DevicePicture::drawDspTag(g, area.getX(), area.getCentreY(), editor::Fonts::bold(13.0f), load.tag, colour);
+            } else {
+                g.setColour(colour.brighter(0.6f));
+                g.setFont(editor::Fonts::bold(8.0f));
+                g.drawText(load.tag, area, juce::Justification::centredLeft);
+            }
+        } else if (!touch && !empty && slot < cab && load.lite >= 0) {
             g.setColour(muted);
             g.setFont(editor::Fonts::bold(8.0f));
             const auto area = liteBounds(block).withRight(bypassBounds(block).getCentreX() - 7.0f);

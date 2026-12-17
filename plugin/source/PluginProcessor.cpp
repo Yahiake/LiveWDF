@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include <juce_cryptography/juce_cryptography.h>
 #include "spice/MatchedPentodes.h"
 #include "PluginEditor.h"
 #include "FactorySchematics.h"
@@ -344,6 +345,12 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
         tap.assign(chain::rig && !host_ ? static_cast<size_t>(std::max(samplesPerBlock, 8192)) : 0, 0.f);
     leslie_.prepare(sampleRate);
     noiseGate_.prepare(sampleRate);
+    if (nam_ && nam_->hostRate() != sampleRate) {
+        auto status = NamStatus::missing;
+        nam_ = keptNam(namName_, namHash_, sampleRate, status);
+        namStatus_.store(status, std::memory_order_relaxed);
+        processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
+    }
     syncSlotSettings();
     for (auto& slot : slots_)
         if (slot)
@@ -758,6 +765,17 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             unit.afterAmp_ = i != chain::ampSlot && unitPlaying(chain::ampSlot) && at[static_cast<size_t>(i)] > ampAt_;
             unit.afterAmpVolts_ = pedalVoltsPerFullScale;
         }
+    // A capture hears the volts the circuit in front of it sends, or the input's when none plays in front.
+    double volts = 0.;
+    for (const int unit : order_)
+        if (unit < chain::cabUnit && unitPlaying(unit)) {
+            auto& circuit = slot(unit);
+            if (const auto dsp = circuit.dsp_.load(std::memory_order_relaxed); dsp == Dsp::none)
+                volts = circuit.emittedVolts_.load(std::memory_order_relaxed);
+            else if (dsp == Dsp::nam)
+                circuit.namVolts_ = circuit.afterAmp_ ? circuit.afterAmpVolts_
+                    : volts > 0. ? volts : circuit.inputVoltsPerFullScale_.load(std::memory_order_relaxed);
+        }
 }
 
 // Order places [from, to) without the amp; the master gain follows the last playing circuit after the amp.
@@ -800,12 +818,108 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
     }
 }
 
+juce::File LiveWDFPluginProcessor::namCaptures() {
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("NAM captures");
+}
+
+static std::string_view bytesOf(const juce::MemoryBlock& bytes) { return {static_cast<const char*>(bytes.getData()), bytes.getSize()}; }
+
+juce::String LiveWDFPluginProcessor::namHash(std::string_view bytes) { return juce::SHA256(bytes.data(), bytes.size()).toHexString(); }
+
+std::shared_ptr<NamPlayer> LiveWDFPluginProcessor::openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate,
+                                                          std::string& error) {
+#if LIVEWDF_NAM
+    try {
+        return std::make_shared<NamPlayer>(bytesOf(bytes), sampleRate);
+    } catch (const std::exception& e) {
+        error = (name + " does not open as a capture: ").toStdString() + e.what();
+    }
+#else
+    juce::ignoreUnused(bytes, name, sampleRate);
+    error = "NAM captures do not play on this platform yet";
+#endif
+    return nullptr;
+}
+
+void LiveWDFPluginProcessor::installNam(std::shared_ptr<NamPlayer> player, const juce::String& name, const juce::String& hash, NamStatus status) {
+    {
+        const auto engineLock = lockEngines();
+        namOutgoing_ = std::exchange(nam_, player);
+        namFaded_.store(!namOutgoing_ || !nam_, std::memory_order_release);
+        namName_ = name;
+        namHash_ = hash;
+        namStatus_.store(status, std::memory_order_relaxed);
+        processingLatencySamples_.store(player ? player->latency() : 0, std::memory_order_relaxed);
+        if (player) {
+            const int us = static_cast<int>(std::ceil(player->blockMicros() / Calibration::factor()));
+            costUs_.store(us, std::memory_order_relaxed);
+            liteUs_.store(us, std::memory_order_relaxed);
+            learnedUs_.store(0, std::memory_order_relaxed);
+            (host_ != nullptr ? host_ : this)->chainChanged_ = true;
+        }
+    }
+    // The old capture fades out in the next block; one that never comes (no audio running) is dropped after a while.
+    for (int wait = 0; !namFaded_.load(std::memory_order_acquire) && wait < 50; ++wait)
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    std::shared_ptr<NamPlayer> dropped;
+    const auto engineLock = lockEngines();
+    dropped = std::move(namOutgoing_);
+    namFaded_.store(true, std::memory_order_release);
+}
+
+bool LiveWDFPluginProcessor::importNamCapture(const juce::File& capture) {
+    const auto name = capture.getFileNameWithoutExtension();
+    juce::MemoryBlock bytes;
+    std::string error;
+    // Built and timed before the lock, so a file taking its time holds up nothing else.
+    auto player = capture.getSize() <= NamPlayer::maxBytes && capture.loadFileAsData(bytes) ? openNam(bytes, name, sampleRate_, error) : nullptr;
+    const std::lock_guard loadLock(loadMutex_);
+    lastError_ = bytes.isEmpty() ? (name + " does not open as a capture").toStdString() : error;
+    if (player && player->hostRate() != sampleRate_)
+        player = openNam(bytes, name, sampleRate_, lastError_);
+    const auto hash = namHash(bytesOf(bytes));
+    const auto copy = namCaptures().getChildFile(hash + ".nam");
+    if (player && !(namCaptures().createDirectory() && copy.replaceWithData(bytes.getData(), bytes.getSize())))
+        lastError_ = ("Could not keep a copy of " + name).toStdString();
+    if (!lastError_.empty() || (dsp_.load(std::memory_order_relaxed) != Dsp::nam && !loadCircuitFromFile(FactorySchematics::folder()
+            .getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::namCapture)) + ".livewdf"))))
+        return false;
+    namRebuilt_ = false;
+    installNam(std::move(player), name, hash, NamStatus::playing);
+    return true;
+}
+
+std::shared_ptr<NamPlayer> LiveWDFPluginProcessor::keptNam(const juce::String& name, const juce::String& hash, double sampleRate,
+                                                          NamStatus& status) {
+    // The hash comes from a rig, so it must be one before it names a file.
+    const auto file = namCaptures().getChildFile(hash + ".nam");
+    juce::MemoryBlock bytes;
+    const bool kept = hash.length() == 64 && hash.containsOnly("0123456789abcdef") && file.getSize() <= NamPlayer::maxBytes
+        && file.loadFileAsData(bytes);
+    auto player = kept && namHash(bytesOf(bytes)) == hash ? openNam(bytes, name, sampleRate, lastError_) : nullptr;
+    status = player ? NamStatus::playing : kept ? NamStatus::broken : NamStatus::missing;
+    if (status == NamStatus::broken && lastError_.empty())
+        lastError_ = (name + " changed in the captures folder").toStdString();
+    return player;
+}
+
+bool LiveWDFPluginProcessor::loadNamCapture(const juce::String& name, const juce::String& hash) {
+    const std::lock_guard loadLock(loadMutex_);
+    lastError_.clear();
+    namRebuilt_ = false;
+    auto status = NamStatus::missing;
+    auto player = keptNam(name, hash, sampleRate_, status);
+    installNam(std::move(player), name, hash, status);
+    return status == NamStatus::playing;
+}
+
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
     const auto engineLock = lockEngines();
     const std::lock_guard controlLock(controlMutex_);
     hasCircuit_.store(false, std::memory_order_release);
     dsp_.store(Dsp::none, std::memory_order_relaxed);
+    nam_.reset();
     currentDoc_ = {};
     currentFile_ = juce::File();
     potGroupsInCircuit_.clear();
@@ -911,6 +1025,14 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    // A capture that went past what a float holds plays silence until it is built again, once; poisoned again it stays
+    // out as BROKEN. Never while something loads, which the rebuild would push out of the queue.
+    if (auto& queue = host_ ? *host_ : *this; nam_ && nam_->poisoned() && !queue.loading())
+        queue.loadAsync([this, again = namRebuilt_] {
+            const std::lock_guard lock(loadMutex_);
+            again ? installNam(nullptr, namName_, namHash_, NamStatus::broken) : void(loadNamCapture(namName_, namHash_));
+            return namRebuilt_ = true;
+        });
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
@@ -1018,7 +1140,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0 && outNodeIndex_ >= 0 && !potsMoving_ &&
             exactRoutesPrepared_ != std::pair(engineGeneration_, leftEngine_->linearRebuilds())) {
             const auto input = static_cast<size_t>(inSourceIndex_);
-            SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+            SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
             if (leftEngine_->captureLiveTransferSetup(ready.left, true) && rightEngine_->captureLiveTransferSetup(ready.right, true)) {
                 buildSettledTransfer(ready, input, outNodeIndex_, false, false, 0., false);
                 leftEngine_->installLiveTransferSetup(ready.left);
@@ -1065,7 +1187,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
         captureState_.store(CaptureState::requested, std::memory_order_release);
     }
     if (captureState_.load(std::memory_order_acquire) == CaptureState::needsStorage) {
-        capture_.work.emplace(engineGeneration_, settledControlCircuit_);
+        capture_.work.emplace(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
         captureState_.store(CaptureState::requested, std::memory_order_release);
     }
     if (!audioActive && captureState_.load(std::memory_order_acquire) == CaptureState::requested) {
@@ -1164,6 +1286,8 @@ void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
         }
         ready->installedRevision = leftEngine_->linearRebuilds();
         ready->stereo = stereo;
+    } else if (ready->compilePreview && ready->generation == engineGeneration_) {
+        previewPrepared_ = true; // Nothing rebuilds it before a revision moves, so Preview stops waiting.
     }
     // Publish the old transfer for destruction by the timer. The timer
     // cannot submit another job before taking this result back.
@@ -1262,7 +1386,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                                                std::vector<double>& baseSources,
                                                std::vector<AcSource>& acSourcesOut,
                                                wdf::Circuit& settledControlCircuit,
-                                               std::optional<bool>& previewPentodePairs) {
+                                               std::optional<bool>& previewPentodePairs,
+                                               std::optional<wdf::Circuit>* settledRightCircuit) {
     // **A document can be rejected before there is an engine.** `toCircuit`
     // throws for a rail wired to ground, for example, and that is a drawing
     // error the user can fix -- not a reason to take the plugin down. The
@@ -1285,6 +1410,9 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         c = circuitFor(playingUnits_[0]);
         if (unitsDiffer(playingUnits_))
             cRight = circuitFor(playingUnits_[1]);
+        // A unit's DC solve starts from the drawn device's answer; from zero some units find none (BF-2 unit 2 in Preview).
+        if (!playingUnits_[0].ideal() || !playingUnits_[1].ideal())
+            wdf::Engine(circuitFor({}), fs, attemptedGridCurrent_);
         // The Input terminal converts to a source named after itself; an instrument has none.
         inSrcIdx = doc.instrument ? -1 : static_cast<int>(std::ranges::find(c.src, doc.inputId(), &wdf::Src::name) - c.src.begin());
         if (inSrcIdx == static_cast<int>(c.src.size()))
@@ -1356,6 +1484,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                 outputBias = nodes[static_cast<size_t>(outIdx)];
         }
         settledControlCircuit = std::move(circuit);
+        if (settledRightCircuit)
+            *settledRightCircuit = cRight ? std::optional(rightCircuit) : std::nullopt;
     };
     if (c.pent.size() >= 2) {
         std::vector<std::size_t> varyingSources;
@@ -1534,7 +1664,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     liveControlUpdateFailed_.store(false, std::memory_order_relaxed);
 
     if (const auto dsp = doc.name == chain::leslie ? Dsp::leslie : doc.name == chain::noiseGate ? Dsp::gate
-                         : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
+                         : doc.name == chain::namCapture ? Dsp::nam : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
                          : Dsp::none; dsp != Dsp::none) {
         auto groups = wdf::potControlGroups(doc);
         {
@@ -1546,6 +1676,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             rightEngine_.reset();
             lfoEngine_.reset();
             lfoRight_.reset();
+            if (dsp != Dsp::nam || dsp_.load(std::memory_order_relaxed) != Dsp::nam) {
+                nam_.reset();
+                namName_ = namHash_ = {};
+                namStatus_.store(NamStatus::missing, std::memory_order_relaxed);
+            }
             potGroupsInCircuit_.swap(groups);
             switchGroupsInCircuit_.clear();
             switchGroupStates_.clear();
@@ -1556,8 +1691,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 dspKnobs_[i] = i < potGroupsInCircuit_.size() ? knobParameters().getRawParameterValue(potParameterId(static_cast<int>(i))) : nullptr;
             currentFile_ = juce::File();
             currentDoc_ = doc;
+            inputVoltsPerFullScale_ = doc.inputVoltsPerFullScale();
             setCost(doc.name);
-            processingLatencySamples_.store(0, std::memory_order_relaxed);
+            processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
             hasCircuit_.store(true, std::memory_order_release);
         }
@@ -1669,10 +1805,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
 
     wdf::Circuit newSettledControlCircuit;
+    std::optional<wdf::Circuit> newSettledRightCircuit;
     std::optional<bool> newPreviewPentodePairs;
     modeTerms_ = false;
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
-                       acSources, newSettledControlCircuit, newPreviewPentodePairs);
+                       acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit);
 
     if (!newLeft || !newRight) {
         return false;
@@ -1850,6 +1987,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         cacheKey += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
     cacheDocument_ = std::make_shared<const std::string>(std::move(cacheKey));
     settledControlCircuit_ = std::move(newSettledControlCircuit);
+    settledRightCircuit_ = std::move(newSettledRightCircuit);
     // **A meter is a thing on the sheet**: `allProbes()` asks the drawing for
     // its scope parts, keyed by the net each one watches, which is how the
     // schematic canvas wants its voltages.
@@ -1877,7 +2015,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             engine->setParametersByIndex(pots, rheostats, {});
             engine->prepareLiveControls();
         }
-        SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+        SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
         ready.compilePreview = compiledPreviewRequested();
         if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
             buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, outputOnly,
@@ -1999,6 +2137,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         ++engineGeneration_;
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
+        nam_.reset();
         hasCircuit_.store(true, std::memory_order_release);
         setCost(doc.name, factor, eqLight_ || dynamicsControl_ >= 0);
         inSourceIndex_ = inSrcIdx;
@@ -2292,6 +2431,8 @@ bool LiveWDFPluginProcessor::reloadCircuit() {
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (!canReload())
         return false;
+    if (dsp_.load(std::memory_order_relaxed) == Dsp::nam)
+        return loadNamCapture(juce::String(namName_), juce::String(namHash_));
 
     // Keep the path: `loadCircuitDocument` clears it, because a document might
     // have come from anywhere, and this one came from *here*.
@@ -2775,25 +2916,26 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
 // An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
-        if (warpCorrected_ && result.warp) {
+        const auto& right = result.right ? *result.right : result;
+        if (warpCorrected_ && result.warp && right.warp) {
             warpLeft_.offer(*result.warp);
-            warpRight_.offer(*result.warp);
+            warpRight_.offer(*right.warp);
         } else if (warpCorrected_) {
-            lastError_ = "The card plays uncorrected: " + result.warpError;
+            lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
             warpLeft_.drop();
             warpRight_.drop();
         }
         if (!eqLight_)
             return;
-        eqDerived_ = result.model != nullptr;
-        if (!result.model) {
-            lastError_ = "The EQ plays Full: " + result.error;
+        eqDerived_ = result.model && right.model;
+        if (!eqDerived_) {
+            lastError_ = "The EQ plays Full: " + (result.model ? right : result).error;
             eqLeft_.drop();
             eqRight_.drop();
             return;
         }
         eqLeft_.offer(*result.model);
-        eqRight_.offer(*result.model);
+        eqRight_.offer(*right.model);
         eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);
     };
     if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
@@ -2805,14 +2947,20 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     if (key == eqDerivedKey_)
         return;
     eqDerivedKey_ = std::move(key);
-    auto job = [circuit = settledControlCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
+    auto job = [circuit = settledControlCircuit_, rightCircuit = settledRightCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
                 resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
                 output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
-        EqDerivation result;
-        if (eq)
-            result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
-        if (warp)
-            result.warp = EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, result.warpError);
+        const auto derive = [&](const wdf::Circuit& unit) {
+            EqDerivation result;
+            if (eq)
+                result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+            if (warp)
+                result.warp = EqLight::warpCorrection(unit, rate, pots, varRes, resistors, sources, input, output, result.warpError);
+            return result;
+        };
+        auto result = derive(circuit);
+        if (rightCircuit)
+            result.right = std::make_unique<EqDerivation>(derive(*rightCircuit));
         return result;
     };
     if (wait)
@@ -2926,6 +3074,10 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
             ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
             : currentFile_.getFullPathName());
+    if (dsp_.load(std::memory_order_relaxed) == Dsp::nam) {
+        xml->setAttribute("nam_name", namName_);
+        xml->setAttribute("nam_hash", namHash_);
+    }
     xml->setAttribute("trim_fixed", true);
     if (const auto unit = units(); !unit[0].ideal() || unitsDiffer(unit)) {
         xml->setAttribute("unit", juce::String(unit[0].toJson()));
@@ -3098,6 +3250,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The file it came from, so the editor steps on from it and Reload re-reads it.
                 if (loaded && factory)
                     currentFile_ = file;
+                if (loaded && dsp_.load(std::memory_order_relaxed) == Dsp::nam)
+                    loadNamCapture(xmlState->getStringAttribute("nam_name"), xmlState->getStringAttribute("nam_hash"));
             }
         }
         // Builds up to 0.1.37 could leave a trim at -24 dB, a level correction that never belonged in the knob.

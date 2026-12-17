@@ -203,7 +203,7 @@ class InventoryAndRecordingChecks(unittest.TestCase):
                 self.assertFalse(CHECKER.main())
             saved = json.loads((baseline / 'smoke.json').read_text())
             self.assertEqual(saved['version'], 2)
-            self.assertEqual(len(saved['cases']), 3)
+            self.assertEqual(len(saved['cases']), len(CHECKER.MODES))
             self.assertTrue(all(len(record['wave_sha256']) == 64 for record in saved['cases'].values()))
             self.assertEqual(saved['provenance']['renderer_sha256'], hashlib.sha256(b'recording renderer fixture').hexdigest())
 

@@ -1,0 +1,15 @@
+# The default patterns, then Eigen's parts that are not its headers.
+tar-ignore
+tar-ignore = modules/eigen/bench
+tar-ignore = modules/eigen/blas
+tar-ignore = modules/eigen/ci
+tar-ignore = modules/eigen/debug
+tar-ignore = modules/eigen/demos
+tar-ignore = modules/eigen/doc
+tar-ignore = modules/eigen/failtest
+tar-ignore = modules/eigen/lapack
+tar-ignore = modules/eigen/scripts
+tar-ignore = modules/eigen/test
+tar-ignore = modules/eigen/unsupported/bench
+tar-ignore = modules/eigen/unsupported/doc
+tar-ignore = modules/eigen/unsupported/test

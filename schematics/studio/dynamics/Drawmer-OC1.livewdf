@@ -4,7 +4,7 @@
   "name": "Drawmer OC1",
   "category": "Dynamics",
   "author": "LiveWDF",
-  "description": "Drawmer OC1, one channel of the 500-series optical compressor, built from the maker's block diagram and manual ranges, not from a factory schematic (none is public); its timing awaits measurements of a real unit. From the OC1 manual: Input -15 to +15 dB with Crush switched around the input stage; an optical gain cell; Mix from wet to dry with the dry taken from the module input; Output -15 to +15 dB; hard-wired Bypass; 20k input; side chain taken after the cell (feedback): Big/Air (Off, Big, Air, Big & Air), Threshold +20 to -40 dB, Ratio 1:1 to 10:1, Attack and Release Fast to Slow, PGM. Derived, not documented: the cell is our VTL5C3 card (the Diamond CPR-1 cell, LED with a 100 ohm sense resistor) as a shunt between two 220k resistors into a 442k inverting stage, unity with the cell dark and about 23 dB at full light; NE5532 stages on +-16 V rails; the 20k inverting input receiver; Input and Output as inverting stages with a 100k linear pot between 21.5k ends; Crush as 4.7k and three 1N4148 each way across the input stage; Big a first-order 100 Hz high pass (160n into 10k, the Drawmer 1969 Big corner) and Air a first-order 5 kHz low pass (12n at the middle of the 4.99k pair, assumed); Threshold a 1k plus 1M log rheostat over 10k ahead of a fixed threshold of about 1 V peak (a follower and 1N4148 rectifier into a x10 inverting stage offset by 536k from -16 V, which also keeps the timing diode reverse biased at rest); the control voltage into the timing block through a 1N4148; Ratio a 1k log divider on the timed control voltage into a 680 ohm op-amp LED current driver, the envelope read by an ideal buffer; Mix a 1k linear crossfade. Timing block (parts named TIMING_*, to be replaced by fitted values): Attack 1k plus a 20k linear rheostat into TIMING_C 1u (1 to 21 ms, the manual's advice); Release 100k plus a 2.4M log rheostat across TIMING_C (0.1 to 2.5 s, the Drawmer FC1 range); PGM 100k into 10u on the envelope; the VTL5C3 cell's own 2.5 ms attack and 14 ms release. Link, the oven, the I/P VU switch and the meters are outside the audio model.",
+  "description": "Drawmer OC1 is one channel of the 500-series optical compressor; no factory schematic is public. Topology and control ranges follow the maker's manual and block diagram. The 680 nF input capacitor, 47k Crush resistor, threshold and detector network, 1k log ratio divider into a 680 ohm driver, 1k plus 680k linear attack, 100k plus 1.8M linear release, and VTL cell release are fitted to captures of a user's unit; the 12.47 Hz input corner and marked-control time constants are measured from captures. Public VTL5C3 data supplies the resistance/current points and 2.5 ms turn-on; the shunt network, op-amps, Input/Output and Mix pots, individual Big/Air corners, and PGM memory remain derived.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -57,6 +57,50 @@
       }
     },
     {
+      "id": "C_INPUT",
+      "type": "cap",
+      "properties": {
+        "valueNote": "680 nF inferred from a user's unit's measured 12.47 Hz input high-pass and the documented 20k input."
+      },
+      "values": {
+        "value": 6.8E-7
+      },
+      "visual": {
+        "x": 18,
+        "y": 10,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_INPUT_L0",
+      "type": "net_label",
+      "properties": {
+        "name": "IN"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 8,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "C_INPUT_L1",
+      "type": "net_label",
+      "properties": {
+        "name": "IN_AC"
+      },
+      "values": {},
+      "visual": {
+        "x": 20,
+        "y": 12,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
       "id": "R_IN",
       "type": "res",
       "properties": {},
@@ -74,7 +118,7 @@
       "id": "R_IN_L0",
       "type": "net_label",
       "properties": {
-        "name": "IN"
+        "name": "IN_AC"
       },
       "values": {},
       "visual": {
@@ -465,7 +509,7 @@
         "steps": "Off|On",
         "select": "0",
         "throws": "2",
-        "stepsNote": "OC1 manual and block diagram: Crush is switched around the input gain stage and its distortion grows with Input gain. Derived: 4.7k and three 1N4148 each way across that stage, so the stage output soft-limits above about 1.8 V peak."
+        "stepsNote": "OC1 manual and block diagram: Crush is switched around the input gain stage and its distortion grows with Input gain. The 47k series resistance is fitted to captures of a user's unit; three 1N4148 each way retain the derived soft-limit threshold."
       },
       "values": {},
       "visual": {
@@ -522,7 +566,7 @@
       "type": "res",
       "properties": {},
       "values": {
-        "value": 4700
+        "value": 47000
       },
       "visual": {
         "x": 154,
@@ -1027,15 +1071,16 @@
       "id": "LDR",
       "type": "photores",
       "properties": {
-        "label": "VTL5C3"
+        "label": "VTL5C3",
+        "valuesNote": "Public VTL5C3 datasheet: 1k at 10 mA, 10k at 1 mA and 2.5 ms turn-on. The engine has one release state; its 35 ms time constant is measured from capture release steps and does not interpret the datasheet's 35 ms maximum decay-to-100k as a time constant."
       },
       "values": {
         "darkOhms": 18000000.0,
-        "brightOhms": 8200,
-        "referenceVolts": 0.2,
-        "gamma": 1.85,
+        "brightOhms": 1000,
+        "referenceVolts": 1.0,
+        "gamma": 1.0,
         "attackSeconds": 0.0025,
-        "releaseSeconds": 0.014
+        "releaseSeconds": 0.035
       },
       "visual": {
         "x": 10,
@@ -1567,11 +1612,12 @@
       "properties": {
         "label": "Threshold",
         "taper": "Log",
-        "taperNote": "OC1 manual: threshold +20 to -40 dB, soft knee. Derived: side-chain gain stage, 10k in and 1k plus a 1M log rheostat in feedback, -20 to +40 dB, ahead of a fixed threshold of about 1 V peak; knob 0 = +20 dB."
+        "taperNote": "OC1 manual: threshold +20 to -40 dB, soft knee. The 0.0303 mid-track law and 1.09 V peak detector threshold are fitted to captures of a user's unit; the side-chain is 10k in and 1k plus a 1M rheostat."
       },
       "values": {
         "totalR": 1000000,
-        "pos": 0.0
+        "pos": 0.0,
+        "taperMid": 0.0303
       },
       "visual": {
         "x": 10,
@@ -1881,9 +1927,11 @@
     {
       "id": "R_DRA",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "valueNote": "36.5k with 365k feedback and 536k bias is fitted to captures of a user's unit: 1.09 V peak detector threshold and x10 excess gain."
+      },
       "values": {
-        "value": 10000
+        "value": 36500
       },
       "visual": {
         "x": 90,
@@ -1923,7 +1971,9 @@
     {
       "id": "R_DRB",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "valueNote": "536k is fitted to captures of a user's unit for the knee onset."
+      },
       "values": {
         "value": 536000
       },
@@ -1967,9 +2017,11 @@
     {
       "id": "R_DRF",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "valueNote": "365k is fitted to captures of a user's unit with R_DRA."
+      },
       "values": {
-        "value": 100000
+        "value": 365000
       },
       "visual": {
         "x": 122,
@@ -2224,10 +2276,10 @@
       "properties": {
         "label": "Attack",
         "taper": "Linear",
-        "taperNote": "OC1 manual: Attack Fast to Slow, no times published; advice 1 to 20 ms. Derived timing block: 1k plus a 20k linear rheostat into TIMING_C 1u, tau 1 to 21 ms."
+        "taperNote": "OC1 manual: Attack Fast to Slow, no times published. The 1k plus 680k linear law with TIMING_C 1u is fitted to captures of a user's unit; its marked-position time constants are measured from capture steps."
       },
       "values": {
-        "totalR": 20000,
+        "totalR": 680000,
         "pos": 0.25
       },
       "visual": {
@@ -2322,7 +2374,9 @@
     {
       "id": "TIMING_RELEASE_MIN",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "valueNote": "100k fast-release leg is fitted to captures of a user's unit."
+      },
       "values": {
         "value": 100000
       },
@@ -2366,11 +2420,11 @@
       "type": "pot",
       "properties": {
         "label": "Release",
-        "taper": "Log",
-        "taperNote": "OC1 manual: Release Fast to Slow, no times published. Derived timing block: 100k plus a 2.4M log rheostat across TIMING_C 1u, tau 0.1 to 2.5 s, the release range of the Drawmer FC1 manual."
+        "taper": "Linear",
+        "taperNote": "OC1 manual: Release Fast to Slow, no times published. The 100k plus 1.8M linear law with TIMING_C 1u is fitted to captures of a user's unit; the 0 and 5 time constants are measured from capture steps and position 10 remains extrapolated."
       },
       "values": {
-        "totalR": 2400000,
+        "totalR": 1800000,
         "pos": 0.25
       },
       "visual": {
@@ -2622,7 +2676,7 @@
       "properties": {
         "label": "Ratio",
         "taper": "Log",
-        "taperNote": "OC1 manual: ratio 1:1 to 10:1 after the soft knee. Derived: a 1k log divider on the timed control voltage into the LED current driver (680 ohm, up to 1.5 mA per volt of a control voltage that is ten times the excess); 0 gives no light and 1:1, full gives about 10:1 through the cell law."
+        "taperNote": "OC1 manual: ratio 1:1 to 10:1 after the soft knee. The 1k log divider into the 680 ohm LED-driver input is fitted to captures of a user's unit at the marked positions."
       },
       "values": {
         "totalR": 1000,
@@ -2678,7 +2732,9 @@
     {
       "id": "R_V",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "valueNote": "680 ohm LED-driver input is fitted to captures of a user's unit with the Ratio law."
+      },
       "values": {
         "value": 680
       },
