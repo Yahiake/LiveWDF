@@ -919,7 +919,9 @@ struct LiveWDFPluginProcessor::ChunkRun {
     int rightAt = 0;
     size_t voiceAt = 0;
     OutputSample lastLeft{};
-    bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false, fadeCut = false;
+    bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false;
+    // A cut in either lane's warm-up or fade cuts both, so neither plays Full past the cutoff while the other has its Lite.
+    std::atomic<bool> fadeCut = false;
     bool& missed = p.fallbackMissed_;
     float *fallbackTap = nullptr, *fallbackFlag = nullptr, *standbyTap = nullptr, *leftData = nullptr, *rightData = nullptr;
     const double tapScale = 1. / (setup.matchOutput ? p.powerAmpCutVolts_[setup.compiledPreview ? 1 : 0]
@@ -937,7 +939,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
     double rightHeld = 0., rightShadow = 0.;
     long long rightAcSample = 0;
     int rightSteps = 0, rightMissAt = numSamples;
-    bool rightRejected = false, rightFadeCut = false;
+    bool rightRejected = false;
+    std::atomic<bool> rightFadeCut = false;
 
     void retryPaddedPreview() {
         p.leftEngine_->retryBipolarPreviewAfterAttenuation();
@@ -1032,9 +1035,12 @@ struct LiveWDFPluginProcessor::ChunkRun {
         const int warmSamples = static_cast<int>(2. * p.sampleRate_);
         int& warm = p.modulationLanes_[lane].warm;
         const bool warming = !route.modulationLite && mix >= 1. && warm < warmSamples;
-        bool& cut = lane ? rightFadeCut : fadeCut;
-        cut = cut || (!route.modulationLite && mix > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
-            || (p.forcedAbort_ && p.forcedAbort_(blockDone + ((lane ? rightSteps : unitSteps) - 1) / stepsPerSample))));
+        auto& laneCut = lane ? rightFadeCut : fadeCut;
+        if (!laneCut.load(std::memory_order_relaxed) && ((lane ? fadeCut : rightFadeCut).load(std::memory_order_relaxed)
+            || (!route.modulationLite && mix > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
+                || (p.forcedAbort_ && p.forcedAbort_(blockDone + ((lane ? rightSteps : unitSteps) - 1) / stepsPerSample))))))
+            laneCut.store(true, std::memory_order_relaxed);
+        const bool cut = laneCut.load(std::memory_order_relaxed);
         warm = route.modulationLite || cut ? 0 : warm + warming;
         // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
         constexpr double modulationStep = 1. / 8192.;
