@@ -776,7 +776,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // the attack and release scales and the peak frequency's shift stay within a decade of their start: where the pieces leave the
     // detector undetermined they ran off to 1e13
     const auto bounded = [](size_t d) { return d == 1 || d == 2 || d == 4; };
-    const auto within = [&](const Vec& theta, size_t d) { return bounded(d) ? std::numbers::ln10 * std::tanh(theta[d] / std::numbers::ln10) : theta[d]; };
+    const auto within = [&](const Vec& theta, size_t d) { return bounded(d) ? std::clamp(theta[d], -std::numbers::ln10, std::numbers::ln10) : theta[d]; };
     const auto expand = [&](const Vec& theta) {
         auto p = fitted;
         p.back() = theta[0];
@@ -837,7 +837,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         plus[w][a] += move, minus[w][a] -= move;
                     }
             }
-            g[d] = (mapped(plus) - mapped(minus)) / 2e-4 * (bounded(d) ? 1 - std::pow(std::tanh(t[d] / std::numbers::ln10), 2) : 1);
+            g[d] = (mapped(plus) - mapped(minus)) / 2e-4 * (bounded(d) && std::abs(t[d]) > std::numbers::ln10 ? 0 : 1);
         }
         return f;
     }, theta, plan.iterations, [](int, double, int) {});
