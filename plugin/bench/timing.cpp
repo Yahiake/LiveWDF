@@ -28,7 +28,7 @@ struct SlotCosts {
             own += ring == 0 ? us[u].back() : 0.;
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
                                            : (c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && c.liteRequested(c.liteSwitch_))
-                                               || c.modulationMix_ > 0.;
+                                               || c.modulationLanes_[0].mix > 0. || c.modulationLanes_[1].mix > 0.;
             // profileFallbacks_ only counts fade-in onsets, so a held stand-in counts by its fade phase.
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};

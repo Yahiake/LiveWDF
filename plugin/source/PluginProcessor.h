@@ -902,10 +902,14 @@ private:
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
     std::vector<float> voiceVelocity_;
-    double modulationMix_ = 0.;
-    int fullWarm_ = 0;
-    std::array<double, 2> fullHeld_{};
-    bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
+    // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
+    struct alignas(64) ModulationLane {
+        double mix = 0., held = 0.;
+        int warm = 0;
+        bool paused = false;
+    };
+    std::array<ModulationLane, 2> modulationLanes_{};
+    bool shadowStarted_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
