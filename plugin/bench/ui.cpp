@@ -180,7 +180,10 @@ static int uiSnapshot(int argc, char** argv) {
             stage = 3, stoppedAfter = since;
         else if (stage == 3 && settled && since > 5 && thenAmp != juce::File())
             processor.loadAsync([&processor, file = std::exchange(thenAmp, {})] { return processor.slot(livewdf::chain::ampSlot).loadCircuitFromFile(file); },
-                                [&](bool) { pressedAt = juce::Time::getMillisecondCounterHiRes(); }),
+                                [&](bool loaded) {
+                                    std::printf("second amp %s %s\n", loaded ? "loaded" : "not loaded", processor.lastError().c_str());
+                                    pressedAt = juce::Time::getMillisecondCounterHiRes();
+                                }),
                 pressedAt = 1e300;
         if ((settled && stage == 3 && since > 3 && thenAmp == juce::File()) || (stage == 0 && elapsed > 30000))
             juce::MessageManager::getInstance()->stopDispatchLoop();
