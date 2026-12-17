@@ -528,7 +528,11 @@ private:
     NoiseGate noiseGate_;
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
-    std::atomic<int> kind_{chain::ampSlot}, costUs_{0}, powerUs_{0}, liteUs_{0};
+    // Set where a device comes from a file or a session, not on the reloads that only rebuild it, since a document's own
+    // name is often not the factory file's that the tables know.
+    std::atomic<int> kind_;
+    void setKind(std::string_view name) noexcept { kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed); }
+    std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};

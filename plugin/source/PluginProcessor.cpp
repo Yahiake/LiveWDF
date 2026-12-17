@@ -255,7 +255,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       }()),
       apvts_(*this, nullptr, "Parameters", createParameterLayout()), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
-      slotIndex_(slotIndex) {
+      slotIndex_(slotIndex), kind_(slotIndex) {
     liteFallback::load();
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
@@ -567,7 +567,6 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
 void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool liteInEngine) noexcept {
-    kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed);
     costUs_.store(chain::worstUs(slotIndex_, name) * factor, std::memory_order_relaxed);
     liteUs_.store(chain::liteUs(slotIndex_, name) * (liteInEngine ? factor : 1), std::memory_order_relaxed);
     storeLitePlaying();
@@ -2417,6 +2416,7 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
             // it was loaded, and the editor is where the circuit is drawn.
             currentFile_ = file;
             setCost(file.getFileNameWithoutExtension().toStdString());
+            setKind(file.getFileNameWithoutExtension().toStdString());
             return true;
         }
         // `loadCircuitDocument` set its own reason; leave it standing.
@@ -3253,6 +3253,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The file it came from, so the editor steps on from it and Reload re-reads it.
                 if (loaded && factory)
                     currentFile_ = file;
+                if (loaded)
+                    setKind(factory ? file.getFileNameWithoutExtension().toStdString() : doc.name);
                 if (loaded && dsp_.load(std::memory_order_relaxed) == Dsp::nam)
                     loadNamCapture(xmlState->getStringAttribute("nam_name"), xmlState->getStringAttribute("nam_hash"));
             }
