@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 #include "circuit/SignalFlow.h"
@@ -196,7 +197,11 @@ public:
             return d.kind == DeviceKind::Triode ? named(ctx.circuit.tri)
                 : d.kind == DeviceKind::Pentode ? named(ctx.circuit.pent) : d.kind == DeviceKind::Diode && named(ctx.circuit.diode);
         };
-        const auto returnPath = [&](int g, int h) { return slope && !powerAmp(g) && powerAmp(h); };
+        // A device the long-loop check put back on time (slope at max) is read on time here too.
+        const auto returnPath = [&](int g, int h) {
+            const int p = ctx.rootDevices[static_cast<size_t>(h)].portBase;
+            return slope && !powerAmp(g) && powerAmp(h) && (*slope)[static_cast<size_t>(p) * ctx.K + p] != std::numeric_limits<double>::max();
+        };
         const auto lagged = [&](int g, int h) {
             if (returnPath(g, h))
                 return true;
