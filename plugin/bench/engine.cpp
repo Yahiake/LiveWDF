@@ -7,6 +7,7 @@
 #include "format/MidiCv.h"
 #include "runtime/Runtime.h"
 #include "spice/SpiceExport.h"
+#include "format/Calibrate.h"
 
 namespace {
 
@@ -1809,7 +1810,34 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
     return writer != nullptr && writer->writeFromAudioSampleBuffer(buffer, 0, total) ? 0 : 1;
 }
 
+// --unit-dc <serial|0>...: each transistor's drawn hFE factor and DC volts at its pins, per unit (0 is Ideal).
+int runUnitDc(const juce::File& file, int argc, char** argv) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error))
+        return 1;
+    for (int i = 3; i < argc; ++i) {
+        const auto unit = wdf::Unit::parse(argv[i]);
+        const auto drawn = wdf::withUnit(doc, unit);
+        std::printf("%s", argv[i]);
+        for (const auto& part : drawn.components)
+            if (part.type == "bjt") {
+                const auto bf = part.values.contains("bf") ? part.values.at("bf") : 0.;
+                std::printf("  %s bf %.0f", part.id.c_str(), bf);
+                for (const auto& [pin, node] : part.pins)
+                    try {
+                        std::printf(" %s %+.3f", pin.c_str(), wdf::testPointVolts(doc, unit, part.id + "." + pin, kSampleRate));
+                    } catch (const std::exception&) {
+                        std::printf(" %s %s", pin.c_str(), node.c_str());
+                    }
+            }
+        std::printf("\n");
+    }
+    return 0;
+}
+
 const BenchCommand commands[] = {
+    {"--unit-dc", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) { return runUnitDc(f, n, a); }},
     {"--check-external-impedance-defaults", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkExternalImpedanceDefaults()); }},
     {"--check-rigs-load-on-phone-stack", false, 3, 3, [](const juce::File&, int, char** a) { return ok(checkRigsLoadOnPhoneStack(juce::File(a[2]))); }},
     {"--audit", true, 3, 3, [](const juce::File& f, int, char**) { return runAudit(f); }},
