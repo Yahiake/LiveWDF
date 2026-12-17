@@ -574,10 +574,23 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 6. Dual-Trace Oscilloscope
     oscilloscope_.setBuffers(&processor_.getInputScopeBuffer(), &processor_.getOutputScopeBuffer());
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
-    if (!chain::rig) {
-        addAndMakeVisible(schematicCanvas_);
+    addChildComponent(circuitView_);
+    if (!chain::rig)
         addAndMakeVisible(oscilloscope_);
-    }
+    circuitView_.onUnits = [this](const std::array<wdf::Unit, 2>& units) {
+        circuit().setUnits(units[0], units[1]);
+        showUnits();
+    };
+    circuitView_.trial = [this](const wdf::Unit& unit) { return [&circuit = circuit(), unit] { return circuit.unitSolves(unit); }; };
+    circuitView_.onUnplayable = [this] { presetStepper_.setName("No working point with that unit: the last one that works keeps playing"); };
+    circuitBtn_.setClickingTogglesState(true);
+    circuitBtn_.setTooltip("Show the circuit in place of the picture: zoom in, and with a unit other than Ideal adjust its parts within their tolerance");
+    circuitBtn_.onClick = [this] {
+        showCircuit_ = circuitBtn_.getToggleState();
+        refreshCircuitView();
+        resized();
+    };
+    addChildComponent(circuitBtn_);
 
     addChildComponent(previewPadBtn_);
     previewPadAttach_ = std::make_unique<ButtonAttachment>(
@@ -612,7 +625,6 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     }
     addChildComponent(blockLiteCaption_);
     unitBox_.setEditableText(true);
-    unitBox_.addItemList({"Ideal", "Reroll", "Reroll right", "Calibrate", "Service..."}, 1);
     unitBox_.setTooltip("Which build of this device plays: Ideal is the drawing, a serial draws every part inside its tolerance. "
                         "Type a serial, or two for left / right. Calibrate sets the internal trimmers the way the service manual does, "
                         "Service moves them by hand. A Lite plays the Ideal unit.");
@@ -621,6 +633,16 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         auto units = circuit.units();
         const auto reroll = [] { return static_cast<std::uint64_t>(juce::Random::getSystemRandom().nextInt({1, 1000000})); };
         const int picked = unitBox_.getSelectedId();
+        if (picked == 6)
+            return saveUnit();
+        if (picked > 100) {
+            const auto& [file, saved] = savedUnits_[static_cast<size_t>(picked - 101)];
+            if (!saved)
+                presetStepper_.setName("Skipped " + file.getFileName() + ": not a unit file");
+            else
+                circuitView_.play(*saved);
+            return showUnits();
+        }
         if (picked == 1)
             units = {};
         else if (picked == 2)
@@ -1540,10 +1562,27 @@ void LiveWDFPluginEditor::showUnits() {
     juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
     if (!units[0].set.empty() || !units[1].set.empty())
         text << ", trimmed";
+    unitBox_.clear(juce::dontSendNotification);
+    unitBox_.addItemList({"Ideal", "Reroll", "Reroll right", "Calibrate", "Service...", "Save unit..."}, 1);
+    unitBox_.setItemEnabled(6, !ideal);
+    if (!savedUnits_.empty())
+        unitBox_.addSeparator();
+    for (size_t i = 0; i < savedUnits_.size(); ++i) {
+        const auto& [file, saved] = savedUnits_[i];
+        unitBox_.addItem(file.getFileNameWithoutExtension(), 101 + static_cast<int>(i));
+        // Quoted, so a unit named like a menu item never selects that item.
+        if (!ideal && saved && (*saved)[0].toJson() == units[0].toJson() && (*saved)[1].toJson() == units[1].toJson())
+            text = juce::String::fromUTF8("\u201c") + file.getFileNameWithoutExtension() + juce::String::fromUTF8("\u201d");
+    }
+    const auto drawn = circuit().getDocumentSnapshot();
+    const int mods = std::max(CircuitView::mods(drawn, units[0]), CircuitView::mods(drawn, units[1]));
+    if (mods > 0)
+        text << ", " << mods << (mods == 1 ? " mod" : " mods");
     if (!ideal && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0)
         text << ", Lite Ideal";
     unitBox_.setText(text, juce::dontSendNotification);
-    const auto& parts = circuit().getCurrentDocument().components;
+    circuitView_.setUnits(units, (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0);
+    const auto& parts = drawn.components;
     const bool trimmable = std::ranges::any_of(parts, wdf::isTrimmer);
     unitBox_.setItemEnabled(4, std::ranges::any_of(parts, [](const auto& part) { return wdf::isTrimmer(part) && part.properties.contains("calibrate"); }));
     unitBox_.setItemEnabled(5, trimmable);
@@ -1551,6 +1590,57 @@ void LiveWDFPluginEditor::showUnits() {
         unitBox_.setVisible(shown);
         resized();
     }
+}
+
+juce::File LiveWDFPluginEditor::unitFolder() const {
+    const auto file = circuit().getCurrentCircuitFile();
+    const auto device = file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit().getDocumentSnapshot().name);
+    return RigPresetPanel::userFolder().getSiblingFile("Units").getChildFile(juce::File::createLegalFileName(device));
+}
+
+void LiveWDFPluginEditor::readSavedUnits() {
+    auto files = unitFolder().findChildFiles(juce::File::findFiles, false, "*.unit");
+    files.sort();
+    savedUnits_.clear();
+    for (const auto& file : files) {
+        const auto xml = juce::parseXML(file);
+        const auto unit = [&](const char* side) { return wdf::Unit::parse(xml->getStringAttribute(side).toStdString()); };
+        savedUnits_.emplace_back(file, xml == nullptr ? std::nullopt : std::optional(std::array{unit("unit"), unit("unit_right")}));
+    }
+}
+
+void LiveWDFPluginEditor::saveUnit() {
+    showUnits();
+    auto* window = new juce::AlertWindow("Save unit", "Name", juce::MessageBoxIconType::NoIcon, this);
+    window->addTextEditor("name", {});
+    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    window->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safe = juce::Component::SafePointer<LiveWDFPluginEditor>(this), window, slot = circuitSlot_](int result) {
+            const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
+            if (safe == nullptr || result != 1 || name.isEmpty() || slot != safe->circuitSlot_)
+                return;
+            const auto folder = safe->unitFolder();
+            const auto file = folder.getChildFile(name + ".unit");
+            // The answer to the overwrite question may come after the slot changed device.
+            const auto write = [safe, folder, file, name, slot] {
+                if (safe == nullptr || slot != safe->circuitSlot_ || safe->unitFolder() != folder)
+                    return;
+                const auto units = safe->circuit().units();
+                juce::XmlElement xml("Unit");
+                xml.setAttribute("unit", juce::String(units[0].toJson()));
+                xml.setAttribute("unit_right", juce::String(units[1].toJson()));
+                const bool saved = folder.createDirectory().wasOk() && xml.writeTo(file);
+                safe->readSavedUnits();
+                safe->presetStepper_.setName(saved ? "Saved unit " + name : "Could not save unit " + name);
+                safe->showUnits();
+            };
+            if (!file.existsAsFile())
+                return write();
+            juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOkCancel(juce::MessageBoxIconType::QuestionIcon, "Save unit",
+                                                                                      name + " is already saved. Overwrite it?", "Overwrite", "Cancel", safe.getComponent()),
+                                         [write](int overwrite) { if (overwrite == 1) write(); });
+        }), true);
 }
 
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
@@ -1561,14 +1651,18 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
         circuitSlot_ = ChainView::amp;
     }
     const auto doc = circuit().getDocumentSnapshot();
+    circuitView_.setDocument(doc);
+    readSavedUnits();
     showUnits();
-    schematicCanvas_.setDocument(doc);
-    // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none.
-    devicePicture_ = chain::rig ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
-    if (!compactLayout) {
-        schematicCanvas_.setVisible(devicePicture_.isEmpty());
-        repaint(schematicCanvas_.getBounds());
-    }
+    // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none,
+    // unless the player asked for the circuit.
+    const bool drawable = circuit().hasCircuit() && !circuit().playsNamCapture() && !dspUnit(doc.name, 0);
+    const bool circuitShown = chain::rig && showCircuit_ && drawable;
+    circuitBtn_.setVisible(chain::rig && drawable);
+    circuitBtn_.setToggleState(showCircuit_, juce::dontSendNotification);
+    devicePicture_ = chain::rig && !circuitShown ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
+    circuitView_.setVisible(compactLayout ? circuitShown : devicePicture_.isEmpty());
+    repaint(circuitView_.getBounds());
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
@@ -2059,7 +2153,7 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
-    if (!compactLayout && !chain::rig) {
+    if (circuitView_.isShowing()) {
         // 1. Pass live probe voltages to the shared editor canvas
         schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
 
@@ -2154,7 +2248,7 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
     }
 
     if (devicePicture_.isNotEmpty()) {
-        const auto area = schematicCanvas_.getBounds().toFloat().reduced(8.0f);
+        const auto area = circuitView_.getBounds().toFloat().reduced(8.0f);
         editor::DevicePicture::draw(g, area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight() * 1.8f), area.getHeight()), devicePicture_);
     }
 
@@ -2257,6 +2351,7 @@ void LiveWDFPluginEditor::resized() {
         choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
     unitBox_.setBounds(routes.removeFromRight(190).reduced(5, 0));
+    circuitBtn_.setBounds(routes.removeFromRight(90).reduced(5, 0));
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
@@ -2317,13 +2412,7 @@ void LiveWDFPluginEditor::resized() {
     switchStripViewport_.setVisible(!compactLayout && !dynamicSwitchButtons_.empty());
 
     // 5. Central schematic (shared editor canvas, remaining space)
-    schematicCanvas_.setBounds(bounds.reduced(4));
-
-    // The canvas is handed its document before it has a size, so the fit from
-    // setDocument ran against a zero-sized component. Re-fit now that the
-    // bounds are real, and again on every resize -- this is a read-only view,
-    // so there is no user pan/zoom to preserve.
-    schematicCanvas_.frameAll();
+    circuitView_.setBounds(bounds.reduced(4));
     layoutChainPanel(getLocalBounds().withTop(chainBottom_));
     tuner_.toFront(false);
 }
@@ -2436,8 +2525,11 @@ void LiveWDFPluginEditor::resizedMobile() {
                 choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
         bounds.removeFromTop(Ui::gap);
     }
-    if (unitBox_.isVisible()) {
-        unitBox_.setBounds(bounds.removeFromTop(Ui::deviceButton));
+    if (unitBox_.isVisible() || circuitBtn_.isVisible()) {
+        auto row = bounds.removeFromTop(Ui::deviceButton);
+        if (circuitBtn_.isVisible())
+            circuitBtn_.setBounds(row.removeFromRight(fitted("Circuit")).withTrimmedLeft(unitBox_.isVisible() ? Ui::gap : 0));
+        unitBox_.setBounds(row);
         bounds.removeFromTop(Ui::gap);
     }
     auto selector = bounds.removeFromTop(Ui::deviceButton);
@@ -2447,6 +2539,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     bounds.removeFromTop(Ui::gap);
 
     mobileControlsViewport_.setBounds(bounds);
+    mobileControlsViewport_.setVisible(!circuitView_.isVisible());
+    circuitView_.setBounds(circuitView_.isVisible() ? bounds : juce::Rectangle<int>());
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
     const int knobColumns = phoneKnobColumns(width);
     const int switchColumns = juce::jmax(1, width / 120);
