@@ -66,7 +66,7 @@ int main() {
         float* input[1] = {in};
         float* output[1] = {theirs};
         reference->process(input, output, 128);
-        player.process(in, ours, 128, 1.f, 1.f, 1.);
+        player.process(in, ours, 128, 1.f, 1.);
         same = same && std::equal(ours, ours + 128, theirs);
         for (const float y : ours)
             energy += y * y;

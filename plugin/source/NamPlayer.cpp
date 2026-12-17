@@ -311,7 +311,7 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
         for (auto& x : block)
             x = .05f * std::sin(.37f * static_cast<float>(&x - block.data() + kChunk * i));
         const auto begin = std::chrono::steady_clock::now();
-        process(block.data(), block.data(), kChunk, 1.f, 1.f, m.inputPeak > 0. ? m.inputPeak : 1.);
+        process(block.data(), block.data(), kChunk, 1.f, m.inputPeak > 0. ? m.inputPeak : 1.);
         times.push_back(std::chrono::duration<float, std::micro>(std::chrono::steady_clock::now() - begin).count());
     }
     if (poisoned())
@@ -327,9 +327,9 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
 
 NamPlayer::~NamPlayer() = default;
 
-void NamPlayer::process(const float* in, float* out, int count, float inputGain, float outputGain, double voltsPerFullScale) noexcept {
+void NamPlayer::process(const float* in, float* out, int count, float outputGain, double voltsPerFullScale) noexcept {
     auto& m = *model_;
-    const float into = inputGain * static_cast<float>(m.inputPeak > 0. ? voltsPerFullScale / m.inputPeak : 1.);
+    const float into = static_cast<float>(m.inputPeak > 0. ? voltsPerFullScale / m.inputPeak : 1.);
     const float from = outputGain * static_cast<float>(m.outputPeak > 0. ? m.outputPeak / voltsPerFullScale : 1.);
     const auto play = [&m](float** input, float** output, int frames) { m.dsp->process(input, output, frames); };
     for (int at = 0; at < count; at += kChunk) {
