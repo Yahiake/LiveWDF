@@ -59,7 +59,8 @@
     {
       "id": "RG",
       "properties": {
-        "label": "Grid stopper"
+        "label": "Grid stopper",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -443,7 +444,8 @@
       "properties": {
         "label": "Preamp bypass load",
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1041,7 +1043,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1087,7 +1090,8 @@
     {
       "id": "RG2",
       "properties": {
-        "label": "Grid stopper"
+        "label": "Grid stopper",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {

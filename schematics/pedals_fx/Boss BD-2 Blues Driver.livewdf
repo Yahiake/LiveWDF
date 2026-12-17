@@ -127,7 +127,9 @@
     },
     {
       "id": "Q5on",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 60
@@ -198,7 +200,8 @@
     {
       "id": "Q9",
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -604,7 +607,9 @@
     },
     {
       "id": "RleakA",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0
@@ -618,7 +623,9 @@
     },
     {
       "id": "RleakB",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0
@@ -675,7 +682,8 @@
     {
       "id": "Q12",
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1163,7 +1171,9 @@
     },
     {
       "id": "Q4on",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 60

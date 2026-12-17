@@ -121,7 +121,9 @@
     {
       "id": "C15",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -149,7 +151,9 @@
     {
       "id": "Q21_on",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 60
       },
@@ -177,7 +181,9 @@
     {
       "id": "C38",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -320,7 +326,9 @@
     {
       "id": "C42",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -534,7 +542,9 @@
     {
       "id": "R_Q14_Q15",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 60
       },
@@ -619,7 +629,8 @@
       "id": "Q17",
       "type": "bjt",
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -825,7 +836,9 @@
     {
       "id": "R_Q20",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 60
       },
@@ -853,7 +866,9 @@
     {
       "id": "C35",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -911,7 +926,9 @@
     {
       "id": "C36",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -986,7 +1003,9 @@
     {
       "id": "C30",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -1071,7 +1090,9 @@
     {
       "id": "C22",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -1186,7 +1207,9 @@
     {
       "id": "R_Q10",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 60
       },
@@ -1313,7 +1336,9 @@
     {
       "id": "C27",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -1347,7 +1372,9 @@
     {
       "id": "C9",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1375,7 +1402,9 @@
     {
       "id": "Q4_on",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 60
       },
@@ -1389,7 +1418,9 @@
     {
       "id": "C13",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -1446,7 +1477,9 @@
     {
       "id": "C10",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1502,7 +1535,9 @@
     {
       "id": "C23",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1559,7 +1594,9 @@
     {
       "id": "C24",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -2056,7 +2093,9 @@
     }
   ],
   "tolerances": {
+    "cap": "5% gauss3",
     "pot": "20% unif",
+    "res": "5% gauss3",
     "varres": "20% unif"
   },
   "wires": [

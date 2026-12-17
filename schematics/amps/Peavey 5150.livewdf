@@ -207,7 +207,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -435,7 +437,9 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -449,7 +453,9 @@
     },
     {
       "id": "C26",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -765,7 +771,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1227,7 +1235,8 @@
       "properties": {
         "label": "Low",
         "taper": "Log",
-        "taperNote": "Peavey 5150 drawing: Low VR3 1MAVBPS rheostat; no maker printed, 15% (alt 10%)"
+        "taperNote": "Peavey 5150 drawing: Low VR3 1MAVBPS rheostat; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -1337,7 +1346,8 @@
     {
       "id": "R81 load",
       "properties": {
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2231,7 +2241,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2277,7 +2288,8 @@
     {
       "id": "Power screen supply drop",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -2293,7 +2305,8 @@
     {
       "id": "Power screen reservoir",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2326,7 +2339,8 @@
         "label": "Resonance",
         "powerAmp": "1",
         "taper": "Log",
-        "taperNote": "Peavey 5150 drawing: Resonance VR8 1M5%A rheostat, was Linear; 5% audio"
+        "taperNote": "Peavey 5150 drawing: Resonance VR8 1M5%A rheostat, was Linear; 5% audio",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -2360,7 +2374,8 @@
     {
       "id": "Power feedback isolation",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3570,7 +3585,9 @@
   },
   "name": "Peavey 5150",
   "tolerances": {
+    "cap": "10% gauss3",
     "pot": "20% unif",
+    "res": "5% gauss3",
     "varres": "20% unif"
   },
   "version": 3,

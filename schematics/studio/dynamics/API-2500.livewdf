@@ -60,7 +60,9 @@
     {
       "id": "C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-05
       },
@@ -162,7 +164,9 @@
     {
       "id": "C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-05
       },
@@ -321,7 +325,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00047
       },
@@ -1123,7 +1129,8 @@
       "id": "DKH",
       "type": "diode",
       "properties": {
-        "model": "1N5819"
+        "model": "1N5819",
+        "tol": "15% gauss3"
       },
       "values": {},
       "visual": {
@@ -1476,7 +1483,9 @@
     {
       "id": "CENV",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -2699,7 +2708,9 @@
     }
   ],
   "tolerances": {
+    "cap": "5% gauss3",
     "pot": "20% unif",
+    "res": "1% gauss3",
     "varres": "20% unif"
   },
   "wires": [

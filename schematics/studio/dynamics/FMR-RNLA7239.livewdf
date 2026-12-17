@@ -23,7 +23,9 @@
   ]
  },
  "tolerances": {
-  "pot": "20% unif"
+  "cap": "5% gauss3",
+  "pot": "20% unif",
+  "res": "1% gauss3"
  },
  "components": [
   {
@@ -57,7 +59,9 @@
   {
    "id": "C_IN",
    "type": "cap",
-   "properties": {},
+   "properties": {
+    "tol": "20% gauss3"
+   },
    "values": {
     "value": 1e-05
    },
@@ -782,7 +786,8 @@
    "id": "D_H1",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
@@ -824,7 +829,8 @@
    "id": "D_H2",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
@@ -1206,7 +1212,8 @@
    "id": "Q_LOG",
    "type": "bjt",
    "properties": {
-    "model": "2N3904"
+    "model": "2N3904",
+    "tol": "-50%/+50% gauss3"
    },
    "values": {},
    "visual": {
@@ -2194,7 +2201,8 @@
    "id": "D_PK",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {
     "rp": 1000000000000.0
@@ -2426,7 +2434,8 @@
    "properties": {
     "label": "Release",
     "taper": "Log",
-    "taperNote": "RNLA quick start: Release 1 to 11, no times; RNC1773 manual (same board): 0.05 to 5 s for full recovery from 15 dB, factory THD test at 0.5 s. Behaviour: full recovery read as 3.4 time constants, 0.5 s at 12 o'clock assumed."
+    "taperNote": "RNLA quick start: Release 1 to 11, no times; RNC1773 manual (same board): 0.05 to 5 s for full recovery from 15 dB, factory THD test at 0.5 s. Behaviour: full recovery read as 3.4 time constants, 0.5 s at 12 o'clock assumed.",
+    "tol": "30% unif"
    },
    "values": {
     "totalR": 14700000,
@@ -2528,7 +2537,8 @@
    "id": "D_LR",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {
     "rp": 1000000000000.0
