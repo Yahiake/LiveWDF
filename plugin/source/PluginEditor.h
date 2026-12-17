@@ -167,6 +167,7 @@ private:
     LiveWDFPluginProcessor& circuit() const { return processor_.shown().slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
+    unsigned adding_ = 0; // a bit per slot whose first device is still loading, so a quick second add goes elsewhere
     int chainBottom_ = 52;
     juce::TextButton backBtn_{"Back"};
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload

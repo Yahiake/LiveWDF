@@ -172,6 +172,8 @@ public:
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
+    /// Empties a place of the chain: its device, cables and settings, so the next device there starts afresh.
+    void clearSlot(int slot);
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
     juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
     juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
@@ -281,8 +283,9 @@ public:
         };
     }
     /// Runs a load on a worker so only its install touches the message thread; `done` gets the result there. A newer
-    /// request replaces one still waiting. Message thread only, and the timers skip their work while a load runs.
-    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {});
+    /// request replaces one still waiting for the same `target`, others wait their turn. Message thread only, and the
+    /// timers skip their work while a load runs.
+    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {}, const void* target = nullptr);
     bool loading() const noexcept { return loading_.valid(); }
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
@@ -446,6 +449,7 @@ private:
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
+    friend bool checkTwoDrives(const juce::File& pedals);
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -624,7 +628,8 @@ private:
     juce::File activeRigFile() const { return activeRig_ >= 0 ? quickRigFile(activeRig_) : juce::File(); }
     std::future<bool> loading_;
     std::function<void(bool)> loadDone_;
-    std::optional<std::pair<std::function<bool()>, std::function<void(bool)>>> nextLoad_;
+    struct PendingLoad { std::function<bool()> load; std::function<void(bool)> done; const void* target; };
+    std::vector<PendingLoad> nextLoads_;
     bool finishLoad();
     void runTimers(bool run);
     bool settling() const;

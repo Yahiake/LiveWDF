@@ -519,6 +519,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(reloadBtn_);
 
     cpuMeter_.deviceName = [this](int unit) { return processor_.slot(unit).getCurrentCircuitFile().getFileNameWithoutExtension(); };
+    cpuMeter_.tag = [this](int unit) {
+        const auto& circuit = processor_.slot(unit);
+        return circuit.playsNamCapture() ? juce::String("NAM") : juce::String(CpuMeterView::tags[static_cast<size_t>(circuit.kind())]);
+    };
     addAndMakeVisible(cpuMeter_);
 
     // 4. Oversampling ComboBox
@@ -601,7 +605,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addMouseListener(this, true);
     chain_.onSelect = [this](int slot) { selectSlot(slot); };
     chain_.onClear = [this](int slot) {
-        processor_.slot(slot).clearCircuit();
+        processor_.clearSlot(slot);
         refreshCircuitView();
     };
     chain_.onAdd = [this](int before) { showTypeWall(before); };
@@ -1405,15 +1409,17 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
             loadCircuitFile(capture, then);
         });
     auto& circuit = processor_.slot(circuitSlot_);
+    adding_ |= circuit.hasCircuit() ? 0u : 1u << circuitSlot_;
     // Another device starts as its Ideal unit.
     processor_.loadAsync([&circuit, file] {
         return circuit.setUnits({}, {}), file.hasFileExtension("nam") ? circuit.importNamCapture(file) : circuit.loadCircuitFromFile(file);
     },
-                         [safe = juce::Component::SafePointer(this), &circuit, then](bool loaded) {
+                         [safe = juce::Component::SafePointer(this), &circuit, then, slot = circuitSlot_](bool loaded) {
         if (then)
             then(loaded);
         if (safe == nullptr)
             return;
+        safe->adding_ &= ~(1u << slot);
         if (!loaded) {
             // **Say why.** A file that does not load used to fail silently, which is
             // the worst way to fail: the user picked a file and nothing happened.
@@ -1428,7 +1434,7 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
         }
         safe->processor_.getAPVTS().state.removeProperty("preset", nullptr);
         safe->refreshCircuitView();
-    });
+    }, &circuit);
 }
 
 void LiveWDFPluginEditor::chooseNamCapture(std::function<void(const juce::File&)> chosen) {
@@ -1778,8 +1784,9 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
     // A new device takes its kind's own place while that is free, so the names a rig saves stay its kinds where they can.
     const auto place = [this](int kind) {
         const auto& kinds = ChainTypeWall::kinds;
-        const auto free = std::ranges::find_if(kinds, [&](int slot) { return !processor_.slot(slot).hasCircuit(); });
-        return !processor_.slot(kind).hasCircuit() ? kind : free != kinds.end() ? *free : -1;
+        const auto empty = [&](int slot) { return !processor_.slot(slot).hasCircuit() && !(adding_ >> slot & 1u); };
+        const auto free = std::ranges::find_if(kinds, empty);
+        return empty(kind) ? kind : free != kinds.end() ? *free : -1;
     };
     // A capture goes where a drive would.
     const auto lightest = [](int kind) {
