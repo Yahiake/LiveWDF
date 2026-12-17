@@ -151,7 +151,7 @@ public:
         /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
-    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {});
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
@@ -917,10 +917,14 @@ private:
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
     std::vector<float> voiceVelocity_;
-    double modulationMix_ = 0.;
-    int fullWarm_ = 0;
-    std::array<double, 2> fullHeld_{};
-    bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
+    // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
+    struct alignas(64) ModulationLane {
+        double mix = 0., resume = 0., held = 0.;
+        int warm = 0, hold = 0;
+        bool paused = false;
+    };
+    std::array<ModulationLane, 2> modulationLanes_{};
+    bool shadowStarted_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
