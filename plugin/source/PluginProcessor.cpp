@@ -136,20 +136,20 @@ const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const
 
 namespace liteFallback {
 static juce::File file() {
-    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("lite-fallback");
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("lite-fallback-off");
 }
 
 void load() {
     static std::once_flag once;
-    std::call_once(once, [] { on = file().existsAsFile(); });
+    std::call_once(once, [] { on = !file().existsAsFile(); });
 }
 
 void save(bool enabled) {
     on = enabled;
     if (enabled)
-        file().create();
-    else
         file().deleteFile();
+    else
+        file().create();
 }
 }  // namespace liteFallback
 

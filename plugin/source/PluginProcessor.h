@@ -69,7 +69,7 @@ struct LiveMidi final : juce::MidiInputCallback {
 
 /// Experimental: a Lite runs beside Full and plays the rest of a late block. An app setting, never saved in a rig.
 namespace liteFallback {
-inline std::atomic<bool> on{false};
+inline std::atomic<bool> on{true};
 void load();
 void save(bool enabled);
 }
