@@ -985,9 +985,9 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
     const std::string_view lfo = "a free-running LFO starts at a different phase in each solver";
     const std::string_view grid = "a triode grid conducts at the operating point and the export has no triode grid current";
     const Exception exceptions[] = {
-        {"Boss BF-2 Flanger.livewdf", false, noDc}, {"Boss CE-2 Chorus.livewdf", false, noDc},
-        {"EHX Small Clone MN3007.livewdf", false, noDc}, {"EHX Electric Mistress 9V.livewdf", false, noDc},
-        {"Boss TR-2 Tremolo.livewdf", false, noDc}, {"EHX Deluxe Memory Man.livewdf", false, noDc},
+        {"Boss BF-2 Flanger.livewdf", false, noDc}, {"EHX Electric Mistress 9V.livewdf", false, noDc},
+        {"EHX Deluxe Memory Man.livewdf", false, noDc}, {"Boss CE-2 Chorus.livewdf", true, lfo},
+        {"EHX Small Clone MN3007.livewdf", true, lfo}, {"Boss TR-2 Tremolo.livewdf", true, lfo},
         {"MXR M234 Analog Chorus.livewdf", true, lfo}, {"EHX Small Stone Issue J.livewdf", true, lfo},
         {"Shin-ei Univox Uni-Vibe 915.livewdf", true, lfo}, {"MXR Phase 90 Script.livewdf", true, lfo},
         {"MXR Carbon Copy Analog Delay.livewdf", true, lfo},
