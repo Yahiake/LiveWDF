@@ -296,11 +296,11 @@ void LiveWDFPluginProcessor::publishRightLoads() noexcept {
     const auto add = [&](LiveWDFPluginProcessor& p, int unit) {
         const long long now = p.rightWorker_.jobTimes()[0];
         int ring = active - 1;
-        while (ring > 0 && (unit < 0 || !(cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed) >> unit & 1u)))
+        while (ring > 0 && !(cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed) >> unit & 1u))
             --ring;
         ns[static_cast<size_t>(ring)] += now - std::exchange(p.rightSeenNs_, now);
     };
-    add(*this, -1);
+    add(*this, chain::ampSlot);
     for (int unit = 0; unit < static_cast<int>(slots_.size()); ++unit)
         if (slots_[static_cast<size_t>(unit)])
             add(*slots_[static_cast<size_t>(unit)], unit);
