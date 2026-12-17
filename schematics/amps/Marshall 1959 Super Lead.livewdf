@@ -44,7 +44,8 @@
       "id": "R1-R2",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -61,7 +62,8 @@
       "id": "R3-R4",
       "properties": {
         "section": "preamp",
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -843,7 +845,8 @@
     {
       "id": "R-PI-Load",
       "properties": {
-        "preampOnly": "1"
+        "preampOnly": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1226,7 +1229,8 @@
     {
       "id": "Grid stopper A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1242,7 +1246,8 @@
     {
       "id": "Grid stopper B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1338,7 +1343,8 @@
     {
       "id": "Screen A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1354,7 +1360,8 @@
     {
       "id": "Screen B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1456,7 +1463,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {

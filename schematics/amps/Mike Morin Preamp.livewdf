@@ -1071,7 +1071,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1134,7 +1136,9 @@
   },
   "name": "Mike Morin Preamp",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [

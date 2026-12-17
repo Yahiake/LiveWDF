@@ -127,7 +127,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -483,7 +485,8 @@
       "properties": {
         "enabledBy": "K1",
         "section": "preamp",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -799,7 +802,8 @@
       "properties": {
         "enabledBy": "K1",
         "section": "preamp",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2183,7 +2187,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2216,7 +2221,8 @@
         "label": "Resonance",
         "powerAmp": "1",
         "taper": "Log",
-        "taperNote": "EVH 7700254000 drawing: Resonance R33 1M10A rheostat, so 10% audio"
+        "taperNote": "EVH 7700254000 drawing: Resonance R33 1M10A rheostat, so 10% audio",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -2250,7 +2256,8 @@
     {
       "id": "Power feedback isolation",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2382,7 +2389,8 @@
     {
       "id": "0070928000 HV half 1 resistance",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2417,7 +2425,8 @@
     {
       "id": "0070928000 HV half 2 resistance",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2545,7 +2554,8 @@
     {
       "id": "C18 150uF",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2562,7 +2572,8 @@
     {
       "id": "C17 150uF",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2595,7 +2606,8 @@
     {
       "id": "C15 150uF",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2612,7 +2624,8 @@
     {
       "id": "C16 150uF",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2693,7 +2706,8 @@
     {
       "id": "C39 47uF",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2742,7 +2756,8 @@
     {
       "id": "C40 47uF",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2775,7 +2790,8 @@
     {
       "id": "C36 22uF",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2809,7 +2825,8 @@
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
         "enabledBy": "K1",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2828,7 +2845,8 @@
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
         "enabledBy": "K1",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2847,7 +2865,8 @@
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
         "enabledBy": "K1",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2866,7 +2885,8 @@
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
         "enabledBy": "K1",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2885,7 +2905,8 @@
         "powerAmp": "1",
         "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
         "enabledBy": "K1",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2902,7 +2923,8 @@
       "id": "V7-A idle load",
       "properties": {
         "powerAmp": "1",
-        "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current"
+        "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2919,7 +2941,8 @@
       "id": "V7-B idle load",
       "properties": {
         "powerAmp": "1",
-        "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current"
+        "label": "Channel 1-2 or loop stage omitted from the signal path, drawn as its idle current",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -3336,7 +3359,8 @@
       "id": "Ch12 C29",
       "properties": {
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -4093,7 +4117,8 @@
       "id": "Ch12 C18",
       "properties": {
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -4832,7 +4857,8 @@
       "id": "Ch12 C62",
       "properties": {
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -6320,7 +6346,8 @@
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -6365,7 +6392,8 @@
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -6410,7 +6438,8 @@
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -6455,7 +6484,8 @@
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -6500,7 +6530,8 @@
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -6545,7 +6576,8 @@
         "powerAmp": "1",
         "label": "Channel 3 stage omitted while channels 1-2 play, drawn as its idle current",
         "enabledBy": "!K1",
-        "enabledAt": "0|1"
+        "enabledAt": "0|1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -7291,7 +7323,9 @@
   },
   "name": "EVH 5150 III 100S Stealth",
   "tolerances": {
+    "cap": "5% gauss3",
     "pot": "20% unif",
+    "res": "1% gauss3",
     "varres": "20% unif"
   },
   "version": 3,

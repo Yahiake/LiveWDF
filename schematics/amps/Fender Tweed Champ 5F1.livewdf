@@ -93,7 +93,8 @@
       },
       "properties": {
         "section": "preamp",
-        "enabledBy": "!INPUT"
+        "enabledBy": "!INPUT",
+        "tol": "1% gauss3"
       },
       "visual": {
         "x": 12,
@@ -151,7 +152,9 @@
       "values": {
         "value": 8e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "visual": {
         "x": 65,
         "y": 10,
@@ -177,7 +180,9 @@
       "values": {
         "value": 8e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "visual": {
         "x": 44,
         "y": 10,
@@ -448,7 +453,8 @@
         "value": 2.5e-05
       },
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "visual": {
         "x": 83,
@@ -500,7 +506,8 @@
         "value": 4
       },
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "visual": {
         "x": 105,
@@ -714,7 +721,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {

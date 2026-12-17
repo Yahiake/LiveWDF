@@ -89,7 +89,8 @@
       "id": "C1",
       "properties": {
         "enabledBy": "CHANNEL",
-        "section": "preamp-ch2"
+        "section": "preamp-ch2",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -694,7 +695,8 @@
     {
       "id": "C11",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1222,7 +1224,9 @@
     },
     {
       "id": "C17",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1250,7 +1254,9 @@
     },
     {
       "id": "C18",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1304,7 +1310,9 @@
     },
     {
       "id": "L1",
-      "properties": {},
+      "properties": {
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 10
@@ -1332,7 +1340,9 @@
     },
     {
       "id": "C19",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 3.2999999999999996e-05
@@ -1358,7 +1368,9 @@
     },
     {
       "id": "C20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 3.2999999999999996e-05
@@ -1481,7 +1493,8 @@
       "id": "Ch1 C1",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1612,7 +1625,8 @@
       "id": "Ch1 C4",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1954,7 +1968,8 @@
       "id": "C21",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2014,7 +2029,8 @@
       "id": "C22",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2132,7 +2148,8 @@
         "value": 1000000.0
       },
       "properties": {
-        "preampOnly": "1"
+        "preampOnly": "1",
+        "tol": "0"
       },
       "visual": {
         "flipped": false,
@@ -2177,7 +2194,9 @@
   },
   "name": "Matchless DC30",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

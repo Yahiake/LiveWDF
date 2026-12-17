@@ -1350,7 +1350,8 @@
     {
       "id": "R36",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1463,7 +1464,8 @@
         "value": 15556.349186104044
       },
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "visual": {
         "flipped": false,
@@ -1521,7 +1523,8 @@
         "value": 1000000.0
       },
       "properties": {
-        "preampOnly": "1"
+        "preampOnly": "1",
+        "tol": "0"
       },
       "visual": {
         "flipped": false,

@@ -471,7 +471,8 @@
       "id": "C7",
       "properties": {
         "enabledBy": "CHANNEL",
-        "enabledAt": "0"
+        "enabledAt": "0",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -524,7 +525,8 @@
       "properties": {
         "label": "C8",
         "enabledBy": "CHANNEL",
-        "enabledAt": "0"
+        "enabledAt": "0",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -944,7 +946,8 @@
       "id": "C30",
       "properties": {
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1017,7 +1020,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1035,7 +1039,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1132,7 +1137,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1150,7 +1156,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1187,7 +1194,8 @@
         "label": "D5",
         "model": "Red-LED-1V8",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1206,7 +1214,8 @@
         "label": "D5",
         "model": "Red-LED-1V8",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1294,7 +1303,8 @@
       "id": "C33",
       "properties": {
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1445,7 +1455,8 @@
       "id": "C36",
       "properties": {
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1817,7 +1828,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1835,7 +1847,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2445,7 +2458,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2463,7 +2477,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2509,7 +2524,8 @@
       "id": "C17",
       "properties": {
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2635,7 +2651,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2653,7 +2670,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2832,7 +2850,8 @@
       "id": "C21",
       "properties": {
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3197,7 +3216,8 @@
       "id": "C26",
       "properties": {
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3581,7 +3601,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -3599,7 +3620,8 @@
       "properties": {
         "model": "1N4148",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -3834,7 +3856,9 @@
   },
   "name": "Fender MH-500 Metalhead",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

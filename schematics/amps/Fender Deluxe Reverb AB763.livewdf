@@ -66,7 +66,8 @@
     {
       "id": "RG",
       "properties": {
-        "label": "Grid stopper"
+        "label": "Grid stopper",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -380,7 +381,9 @@
     },
     {
       "id": "RPIdle",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -1055,7 +1058,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Neon conduction",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1118,7 +1122,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Neon strike conduction",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -1408,7 +1413,8 @@
       "id": "PA PI A",
       "properties": {
         "model": "12AT7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1425,7 +1431,8 @@
       "id": "PA PI B",
       "properties": {
         "model": "12AT7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1828,7 +1835,8 @@
     {
       "id": "PA Speaker Coil L1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1861,7 +1869,8 @@
     {
       "id": "PA Speaker Coil L2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1894,7 +1903,8 @@
     {
       "id": "PA Speaker Resonance L",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -2162,7 +2172,8 @@
     {
       "id": "TR2 choke",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss2"
       },
       "type": "ind",
       "values": {
@@ -2298,7 +2309,8 @@
       "id": "Bias rectifier",
       "properties": {
         "model": "1N4007",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},

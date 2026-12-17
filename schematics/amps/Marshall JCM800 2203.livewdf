@@ -740,7 +740,8 @@
     {
       "id": "R-PI-Load",
       "properties": {
-        "preampOnly": "1"
+        "preampOnly": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1047,7 +1048,8 @@
     {
       "id": "Grid stopper A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1063,7 +1065,8 @@
     {
       "id": "Grid stopper B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1159,7 +1162,8 @@
     {
       "id": "Screen A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1175,7 +1179,8 @@
     {
       "id": "Screen B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1227,7 +1232,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1243,7 +1249,8 @@
     {
       "id": "Speaker coil L1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1259,7 +1266,8 @@
     {
       "id": "Speaker coil R1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1275,7 +1283,8 @@
     {
       "id": "Speaker coil L2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1291,7 +1300,8 @@
     {
       "id": "Speaker coil R2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1307,7 +1317,8 @@
     {
       "id": "Speaker resonance L",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1323,7 +1334,8 @@
     {
       "id": "Speaker resonance R",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1339,7 +1351,8 @@
     {
       "id": "Speaker resonance C",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "cap",
       "values": {
@@ -1419,7 +1432,8 @@
     {
       "id": "T4105 HT half 1 resistance",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1454,7 +1468,8 @@
     {
       "id": "T4105 HT half 2 resistance",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1570,7 +1585,8 @@
     {
       "id": "1471-263 choke",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss2"
       },
       "type": "ind",
       "values": {
@@ -1586,7 +1602,8 @@
     {
       "id": "1471-263 choke resistance",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {

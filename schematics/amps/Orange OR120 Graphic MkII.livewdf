@@ -118,7 +118,9 @@
     },
     {
       "id": "R-Grid",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
@@ -132,7 +134,9 @@
     },
     {
       "id": "R-Input-Load",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 220000.0
@@ -656,7 +660,8 @@
     {
       "id": "R-PI-Load",
       "properties": {
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1045,7 +1050,8 @@
     {
       "id": "Screen A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1061,7 +1067,8 @@
     {
       "id": "Screen B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1145,7 +1152,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {

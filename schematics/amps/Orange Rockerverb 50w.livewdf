@@ -111,7 +111,8 @@
       "id": "C3",
       "properties": {
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -332,7 +333,8 @@
       "id": "C6",
       "properties": {
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -558,7 +560,8 @@
       "id": "C9",
       "properties": {
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1196,7 +1199,9 @@
     },
     {
       "id": "Dry mixer load",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 820000.0
@@ -1431,7 +1436,8 @@
     {
       "id": "Screen A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1447,7 +1453,8 @@
     {
       "id": "Screen B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1531,7 +1538,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1852,7 +1860,8 @@
       "id": "Clean C2",
       "properties": {
         "label": "C2",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2304,7 +2313,8 @@
       "id": "Clean C4",
       "properties": {
         "label": "C2",
-        "enabledBy": "!CHANNEL"
+        "enabledBy": "!CHANNEL",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2818,7 +2828,8 @@
       "id": "RL",
       "properties": {
         "label": "Preamp bypass load",
-        "preampOnly": "1"
+        "preampOnly": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2864,7 +2875,9 @@
   },
   "name": "Orange Rockerverb 50w",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

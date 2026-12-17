@@ -341,7 +341,9 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -453,7 +455,8 @@
       "id": "LED3",
       "properties": {
         "model": "Red-LED-1V8",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -470,7 +473,8 @@
       "id": "LED2",
       "properties": {
         "model": "Red-LED-1V8",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -566,7 +570,8 @@
     {
       "id": "R D leakage",
       "properties": {
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -594,7 +599,8 @@
     {
       "id": "R LED leakage",
       "properties": {
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1197,7 +1203,8 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
-        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, rheostat gang; no maker printed, 15% (alt 10%)"
+        "taperNote": "2555 drawing: Bass VR6 1M LOG tandem, rheostat gang; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -1261,7 +1268,8 @@
       "id": "R PI load",
       "properties": {
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1857,7 +1865,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1903,7 +1912,8 @@
     {
       "id": "Power supply choke",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss2"
       },
       "type": "ind",
       "values": {
@@ -1935,7 +1945,8 @@
     {
       "id": "Power screen reservoir",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2528,7 +2539,9 @@
   },
   "name": "Marshall 2555 Silver Jubilee",
   "tolerances": {
+    "cap": "10% gauss3",
     "pot": "20% unif",
+    "res": "5% gauss3",
     "varres": "20% unif"
   },
   "version": 3,

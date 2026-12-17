@@ -139,7 +139,9 @@
     },
     {
       "id": "C cath 1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -179,7 +181,9 @@
     },
     {
       "id": "R load 1",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 2200000.0
@@ -315,7 +319,8 @@
       "properties": {
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2|3"
+        "enabledAt": "2|3",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -363,7 +368,8 @@
       "properties": {
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2|3"
+        "enabledAt": "2|3",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -829,7 +835,9 @@
     },
     {
       "id": "C cath 4",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -869,7 +877,9 @@
     },
     {
       "id": "R load 4",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 1000000.0
@@ -1041,7 +1051,8 @@
         "taperNote": "E530 drawing: Post treble 1M A rheostat with 10 nF to ground; no maker printed, 15% (alt 10%)",
         "section": "preamp",
         "enabledBy": "CHANNEL",
-        "enabledAt": "2|3"
+        "enabledAt": "2|3",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -1168,7 +1179,8 @@
     {
       "id": "R send load",
       "properties": {
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1391,7 +1403,8 @@
     {
       "id": "PA Line Out Coupling",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1407,7 +1420,8 @@
     {
       "id": "PA Line Out Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1437,7 +1451,8 @@
     {
       "id": "PA Cabinet Select",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1469,7 +1484,8 @@
     {
       "id": "PA IC Input Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1532,7 +1548,8 @@
     {
       "id": "PA IC Gain Bypass",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1548,7 +1565,8 @@
     {
       "id": "PA IC Output Coupling",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1596,7 +1614,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2991,7 +3010,9 @@
   },
   "name": "ENGL E530",
   "tolerances": {
+    "cap": "5% gauss3",
     "pot": "20% unif",
+    "res": "1% gauss3",
     "varres": "20% unif"
   },
   "version": 3,
