@@ -91,6 +91,13 @@ double softClamp(double r, double lo, double hi, double& slope) {
     slope = sigmoid(4 * (r - lo)) - sigmoid(4 * (r - hi));
     return lo + (softplus(4 * (r - lo)) - softplus(4 * (r - hi))) / 4;
 }
+// softClamp's raw value for a value it gave, by bisection: near a bound it is not the identity
+double rawSoftClamp(double v, double lo, double hi) {
+    double a = lo - 16, b = hi + 16, slope;
+    for (int i = 0; i < 80; i++)
+        (softClamp((a + b) / 2, lo, hi, slope) < v ? a : b) = (a + b) / 2;
+    return (a + b) / 2;
+}
 double rawBounded(double v, double lo, double hi) {
     const double p = std::clamp((v - lo) / (hi - lo), 1e-6, 1 - 1e-6);
     return std::log(p / (1 - p));
@@ -1549,16 +1556,16 @@ Model loadProfile(const std::string& text, int points) {
         for (int r = 0; at.mix >= 0 && r < std::min(6, e["control_mix"].size()); r++)
             for (int k = 0; k < std::min(nc, e["control_mix"][r].size()); k++)
                 set(at.mix + r * nc + k, std::atanh(std::clamp(value(e["control_mix"][r][k]), -1.999999, 1.999999) / 2));
-        set(at.in, std::log(value(e["input_gain"])));
+        set(at.in, rawSoftClamp(std::log(value(e["input_gain"])), std::log(.1), std::log(64.0)));
         set(at.bias, std::atanh(std::clamp(value(e.getProperty("clip_bias", 0.0)) / 1.5, -.999999, .999999)));
         set(at.over, rawBounded(value(e["overshoot_beta"]) / 1.5, 0, 1));
-        set(at.out, std::log(value(e["output_gain"])));
+        set(at.out, rawSoftClamp(std::log(value(e["output_gain"])), std::log(1e-3), std::log(1e3)));
         set(at.shape, rawBounded(value(e.getProperty("clip_shape", 1.0)), .25, 8));
         set(at.threshold, rawBounded(value(e.getProperty("clip_gate_threshold", .55)), .1, 1.5));
         set(at.sharpness, rawBounded(value(e.getProperty("clip_gate_sharpness", 6.0)), 1, 12));
         set(at.texture, rawBounded(value(e.getProperty("texture_amount", 0.0)), 0, 2));
         set(at.leak, rawBounded(value(e.getProperty("post_clip_low_leak", .04)), 0, .35));
-        set(at.knee, std::log(value(e.getProperty("clip_knee", 1.0))));
+        set(at.knee, rawSoftClamp(std::log(value(e.getProperty("clip_knee", 1.0))), std::log(.5), std::log(8.0)));
         for (int c = 0; at.kclip >= 0 && c < 3 && e["knob_clip"]["curve"].isArray(); c++)
             for (int i = 0; i < maxCurve && i < e["knob_clip"]["curve"][c].size(); i++)
                 set(at.kclip + c * maxCurve + i, value(e["knob_clip"]["curve"][c][i]));
