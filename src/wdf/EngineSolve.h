@@ -119,10 +119,9 @@ public:
     bool blockRoots() const {
         if (!plays(route::closed) || groupCount_ <= 0 || explicitRootsActive_)
             return false;
-        // Two blocks with only one scalar block is neutral on joint 3x3; stand down,
-        // unless the other block is an exact closed-form anti-parallel diode pair
-        // or has an affine-device reduction.
-        if (blockCount_ == 2 && scalarBlockCount_ <= 1 && nBjt_ == 0 &&
+        // A block with half the ports, or beside a single scalar one, costs about what the joint solve does; stand
+        // down, unless another block is an exact closed-form anti-parallel diode pair or has an affine-device reduction.
+        if ((halfBlock_ || (blockCount_ == 2 && scalarBlockCount_ <= 1)) && nBjt_ == 0 &&
             !hasAntiParallelBlock_ && !hasLinearReduction_)
             return false;
         if (blockCount_ == 1) {
@@ -144,6 +143,7 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool dearJointFallback_ = false;
+    bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
     std::vector<double> lagHeld_;
@@ -506,11 +506,13 @@ protected:
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();
         solver::RootGroups::refreshRootGroups(ctx);
-        double blockWork = 0.0;
+        double blockWork = 0.0, biggest = 0.0;
         for (int block = 0; block < blockCount_; ++block) {
             const double ports = static_cast<double>(newtonBlocks_[static_cast<size_t>(block)].ports.size());
             blockWork += ports * ports * ports;
+            biggest = std::max(biggest, ports);
         }
+        halfBlock_ = blockCount_ > 1 && 2.0 * biggest >= K_;
         const double ports = static_cast<double>(K_);
         dearJointFallback_ = blockCount_ > 1 && ports * ports * ports > 8.0 * blockWork;
         prepareLinearReductions();
