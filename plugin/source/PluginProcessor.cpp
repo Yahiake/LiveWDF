@@ -604,7 +604,7 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
     std::vector<std::pair<int, double>> units;
     unsigned alone = 0;
     for (const int unit : *order) {
-        alone |= unit < chain::cabUnit && this->slot(unit).alone() ? 1u << unit : 0u;
+        alone |= unit < chain::cabUnit && slotPlaying(unit) && this->slot(unit).alone() ? 1u << unit : 0u;
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
         if (unit == chain::cabUnit && split && power > 0)
