@@ -539,6 +539,7 @@ int unitTune(const juce::File& file, int argc, char** argv) {
     const auto sections = doc.sections();
     const auto section = std::ranges::find(sections, type, &wdf::ProfileSection::type);
     livewdf::SuperSimplePowerAmp lite;
+    livewdf::FactorySchematics::ensureInstalled();
     if (section == sections.end() || !lite.load(livewdf::FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section->modelFile)
                                                     .loadFileAsString().toStdString(), 48000))
         return 1;
