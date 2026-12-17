@@ -1196,7 +1196,7 @@ void LiveWDFPluginEditor::parentHierarchyChanged() {
 }
 
 void LiveWDFPluginEditor::showSettings() {
-    // Recalibrate CPU, the standalone's audio settings, Noise and hum, every block's Lite switch, the host's export choices,
+    // Recalibrate CPU, the standalone's audio settings, Noise and hum, the Lite fallback, every block's Lite switch, the host's export choices,
     // the app's USB audio settings, the standalone synth's computer keyboard, About.
     struct Sheet final : juce::Component, juce::Timer {
         explicit Sheet(LiveWDFPluginEditor& owner) : processor(owner.processor_) {
@@ -1243,6 +1243,9 @@ void LiveWDFPluginEditor::showSettings() {
             }
             noiseHumAttachment = std::make_unique<ButtonAttachment>(owner.processor_.getAPVTS(), "noise_hum", noiseHum);
             noiseHum.setTooltip("Mains hum of amps with a drawn supply, in Accurate. Off: the supply still sags, without ripple.");
+            liteFallbackBtn.setToggleState(liteFallback::on.load(), juce::dontSendNotification);
+            liteFallbackBtn.setTooltip("A Lite runs beside each Full device and plays the rest of a late block, at 16 samples more latency.");
+            liteFallbackBtn.onClick = [this] { liteFallback::save(liteFallbackBtn.getToggleState()); };
             recalibrate.onClick = [] { Calibration::start(true); };
             audio.onClick = [] { juce::StandalonePluginHolder::getInstance()->showAudioSettingsDialog(); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
@@ -1261,11 +1264,11 @@ void LiveWDFPluginEditor::showSettings() {
             if (chain::rig)
                 addAndMakeVisible(linkDevice);
 #endif
-            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &about, hostSettings,
+            for (auto* child : std::initializer_list<juce::Component*>{&recalibrate, &noiseHum, &liteFallbackBtn, &about, hostSettings,
                                                                      juce::StandalonePluginHolder::getInstance() ? &audio : nullptr})
                 if (child != nullptr)
                     addAndMakeVisible(child);
-            const int rows = 4 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
+            const int rows = 5 + audio.isVisible() + linkDevice.isVisible() + static_cast<int>(lite.size())
                            + static_cast<int>(std::ranges::count_if(exportChoices, [](const auto& c) { return c.button.isVisible(); }));
             setSize(juce::jmin(360, owner.getWidth() - 2 * Ui::gutter), juce::jmin(owner.getHeight() - 4 * Ui::globalButton,
                     rows * (Ui::gap + Ui::globalButton) + Ui::gap + (hostSettings != nullptr ? hostSettings->getHeight() + Ui::gap : 0)));
@@ -1297,6 +1300,7 @@ void LiveWDFPluginEditor::showSettings() {
             if (linkDevice.isVisible())
                 linkDevice.setBounds(next());
             noiseHum.setBounds(next());
+            liteFallbackBtn.setBounds(next());
             liteTitle.setBounds(next());
             about.setBounds(area.removeFromBottom(Ui::globalButton));
             area.removeFromBottom(Ui::gap);
@@ -1318,7 +1322,7 @@ void LiveWDFPluginEditor::showSettings() {
             }
         }
         juce::TextButton recalibrate, audio{"Audio / MIDI settings..."}, linkDevice{"Link device..."}, about{"About"};
-        juce::ToggleButton noiseHum{"Noise and hum"};
+        juce::ToggleButton noiseHum{"Noise and hum"}, liteFallbackBtn{"Experimental: Lite fallback"};
         std::unique_ptr<ButtonAttachment> noiseHumAttachment;
         juce::Label liteTitle;
         LiveWDFPluginProcessor& processor;
