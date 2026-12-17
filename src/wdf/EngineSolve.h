@@ -144,7 +144,8 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool dearJointFallback_ = false;
-    census::Engine* census_ = nullptr;
+    census::Handle census_;
+    long long censusSkip_ = 0;
     long long censusRevision_ = -2;
     std::string censusPartition(const std::vector<NewtonBlock>& blocks, const std::vector<int>& order, int count) const {
         std::string out;
