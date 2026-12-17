@@ -728,6 +728,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             double c = 0;
             for (size_t a = 0; a < features; ++a)
                 c += levels[w][a] * map[a];
+            if (!std::isfinite(c))  // a detector the parameters overflowed: no table index from it
+                return HUGE_VAL;
             squares += std::pow(sig[w] * (interpolate(stairLaw, c) - interpolate(stairLaw, target[w])), 2) +
                        (w < stairWindows ? std::pow(.1 * (c - target[w]) / stairSwing, 2) : 0);
         }
@@ -735,6 +737,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     const auto calibrated = [&](const Vec& p) {
         const auto text = unit(p);
+        if (!std::make_unique<DynamicsLight>()->load(text))  // an overflowed parameter: the detector would play its defaults
+            return HUGE_VAL;
         std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
         parallel(threads, runs.size(), &cancel, [&](size_t t, size_t r) {
             auto& detector = detectors[t];
@@ -769,13 +773,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const int gains = pooled(2) ? 9 : 1;
     // the pool barely reaches a gate's threshold, so the clip and peak it leaves held the NS-2's knee off Full's and its closed gate 60 dB open
     constexpr size_t head = 6;
+    // the attack and release scales and the peak frequency's shift stay within a decade of their start: where the pieces leave the
+    // detector undetermined they ran off to 1e13
+    const auto bounded = [](size_t d) { return d == 1 || d == 2 || d == 4; };
+    const auto within = [&](const Vec& theta, size_t d) { return bounded(d) ? std::numbers::ln10 * std::tanh(theta[d] / std::numbers::ln10) : theta[d]; };
     const auto expand = [&](const Vec& theta) {
         auto p = fitted;
         p.back() = theta[0];
         for (const size_t l : std::array<size_t, 3>{0, 1, 3})
             for (int v = 0; v < (pooled(l) ? 3 : 1); ++v)
-                p[static_cast<size_t>(first[l] + v)] += theta[l == 3 ? 5 : 1 + l];
-        p[p.size() - 3] += theta[3], p[p.size() - 2] += theta[4];
+                p[static_cast<size_t>(first[l] + v)] += within(theta, l == 3 ? 5 : 1 + l);
+        p[p.size() - 3] += theta[3], p[p.size() - 2] += within(theta, 4);
         if (gains == 1)
             p[static_cast<size_t>(first[2])] = theta[head];
         else {
@@ -795,7 +803,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 const size_t g = static_cast<size_t>(first[2] + static_cast<int>(i));
                 t.push_back(fitted[g] + (along - i) * (gains == 1 ? 0 : fitted[g + 1] - fitted[g]) + m * std::numbers::ln10 / 2);
             }
-            if (const double f = calibrated(expand(t)); f < calStart)
+            if (const double f = calibrated(expand(t)); f < calStart || theta.empty())
                 calStart = f, theta = t;
         }
     // the window means' derivatives exactly through the detector, then the map's refit on them by central differences: it is cheap
@@ -829,7 +837,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         plus[w][a] += move, minus[w][a] -= move;
                     }
             }
-            g[d] = (mapped(plus) - mapped(minus)) / 2e-4;
+            g[d] = (mapped(plus) - mapped(minus)) / 2e-4 * (bounded(d) ? 1 - std::pow(std::tanh(t[d] / std::numbers::ln10), 2) : 1);
         }
         return f;
     }, theta, plan.iterations, [](int, double, int) {});
@@ -837,8 +845,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return result.outcome = Result::Outcome::cancelled, result;
     const auto calibratedP = expand(theta);
     const double calLoss = calibrated(calibratedP);
+    if (!std::isfinite(calLoss))
+        return result.message = "the calibration overflowed", result;
     log("dynamics calibration: rms dB " + std::to_string(std::sqrt(calStart / target.size())) + " at the start, " + std::to_string(std::sqrt(calLoss / target.size())) +
-        " calibrated, times x" + std::to_string(std::exp(theta[1])) + " / x" + std::to_string(std::exp(theta[2])));
+        " calibrated, times x" + std::to_string(std::exp(within(theta, 1))) + " / x" + std::to_string(std::exp(within(theta, 2))));
     result.profileJson = json(calibratedP, map);
     result.outcome = Result::Outcome::ok;
     report("done", 1);

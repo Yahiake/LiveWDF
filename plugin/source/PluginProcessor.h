@@ -67,6 +67,13 @@ struct LiveMidi final : juce::MidiInputCallback {
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override { inputs.push(message); }
 };
 
+/// Experimental: a Lite runs beside Full and plays the rest of a late block. An app setting, never saved in a rig.
+namespace liteFallback {
+inline std::atomic<bool> on{true};
+void load();
+void save(bool enabled);
+}
+
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
     enum class AmpSection { preamp, powerAmp, both };
@@ -620,7 +627,7 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler8x_;
     int attemptedOversamplingChoice_ = 0;
     static constexpr std::array<int, 6> kOversamplingFactors{1, 2, 4, 8, 2, 4};
-    bool attemptedGridCurrent_ = true;
+    bool attemptedLiteFallback_ = false, attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
     int attemptedPreampLite_ = 1;
     const char* liteSwitch_ = liteSwitches[1];
@@ -743,8 +750,9 @@ private:
     std::future<AffineResult> affineJob_;
     using TransferRevision = std::array<long long, 5>; // transfer, controls, channel affine plans, preview request
     struct SettledTransfer {
-        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit)
-            : generation(currentGeneration), left(circuit), right(left.makePeer()) {}
+        // A right unit with its own values is no peer: a peer shares the left unit's model cards and part values.
+        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& rightCircuit)
+            : generation(currentGeneration), left(circuit), right(rightCircuit ? wdf::Engine::LiveTransferSetup(*rightCircuit) : left.makePeer()) {}
         unsigned long long generation = 0;
         wdf::Engine::LiveTransferSetup left, right;
         bool affine = false;
@@ -774,6 +782,7 @@ private:
     } capture_;
     std::optional<TransferRevision> observedTransferRevision_, preparedTransferRevision_;
     wdf::Circuit settledControlCircuit_;
+    std::optional<wdf::Circuit> settledRightCircuit_;
 
     /// Guards the control-side copies: the pot/switch groups, the switch
     /// throws and the live positions the editor draws.
@@ -902,10 +911,14 @@ private:
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
     std::vector<float> voiceVelocity_;
-    double modulationMix_ = 0.;
-    int fullWarm_ = 0;
-    std::array<double, 2> fullHeld_{};
-    bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
+    // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
+    struct alignas(64) ModulationLane {
+        double mix = 0., resume = 0., held = 0.;
+        int warm = 0, hold = 0;
+        bool paused = false;
+    };
+    std::array<ModulationLane, 2> modulationLanes_{};
+    bool shadowStarted_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
@@ -1043,7 +1056,8 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; };
+    // A right unit with its own values gets its own layers in `right`.
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
@@ -1102,7 +1116,8 @@ private:
                             std::vector<double>& baseSources,
                             std::vector<AcSource>& acSourcesOut,
                             wdf::Circuit& settledControlCircuit,
-                            std::optional<bool>& previewPentodePairs);
+                            std::optional<bool>& previewPentodePairs,
+                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
