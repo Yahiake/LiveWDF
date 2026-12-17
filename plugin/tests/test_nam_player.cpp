@@ -94,6 +94,10 @@ int main() {
         {"one PReLU slope on a gated layer", replaced(tiny, R"("activation":"Tanh","gated":false)", R"("activation":{"type":"PReLU","negative_slopes":[0.1]},"gated":true)")},
         {"two billion input channels", waveNet(weights(131), "[1,2]", "3", R"(,"in_channels":2000000000)")},
         {"a hundred thousand layers", waveNet(weights(131), ones(100000))},
+        {"two output channels in a container", model("SlimmableContainer", R"({"submodels":[{"max_value":1,"model":)"
+            + replaced(waveNet(weights(134)), R"("head_size":1,)", R"("head_size":2,)") + "}]}", "[]")},
+        {"wider head input than the array before gives", replaced(waveNet(weights(153)), R"("channels":2,)", R"("channels":2,"bottleneck":4,)")},
+        {"layer1x1 without its groups", replaced(tiny, R"("head_bias":false})", R"("head_bias":false,"layer1x1":{"active":true}})")},
         {"ConvNet", model("ConvNet", R"({"channels":2,"dilations":[1],"batchnorm":false,"activation":"Tanh"})", weights(8))},
     };
     int refused = 0;

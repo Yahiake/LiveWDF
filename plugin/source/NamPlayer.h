@@ -12,7 +12,7 @@ namespace livewdf {
 /// plugin's Lanczos resampler. Everything but process() allocates, so it is made and dropped off the audio thread.
 class NamPlayer {
 public:
-    static constexpr std::int64_t maxBytes = 64 << 20;
+    static constexpr std::int64_t maxBytes = 16 << 20;
     /// Throws std::runtime_error saying what is wrong with a file that is not a capture this player can check and play.
     NamPlayer(std::string_view bytes, double hostRate);
     ~NamPlayer();
