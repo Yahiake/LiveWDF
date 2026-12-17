@@ -1492,12 +1492,27 @@ Model loadProfile(const std::string& text, int points) {
     if (d["knobs"].isArray())
         for (const auto& k : *d["knobs"].getArray())
             knobs.push_back({k["name"].toString().toStdString(), static_cast<double>(k["default"])});
-    int clipKnob = -1;
-    for (const auto& l : *d["layers"].getArray())
+    int clipKnob = -1, table = Setting{}.table;
+    bool highShelf = false;
+    for (const auto& l : *d["layers"].getArray()) {
         if (l["knob_clip"].isObject())
             clipKnob = static_cast<int>(l["knob_clip"]["knob"]);
-    Model m(shape, knobs, kfirs, points, clipKnob);
+        if (l["clip_table"].isArray())
+            table = l["clip_table"].size() - 1;
+        if (l["biquad_sections"].isArray())
+            for (const auto& sec : *l["biquad_sections"].getArray())
+                highShelf = highShelf || sec["type"].toString() == "high_shelf";
+    }
+    if (d["knobs"].isArray() && d["knobs"].size() > 0 && d["knobs"][0]["curve"].size() > 1)
+        points = d["knobs"][0]["curve"].size();
+    const auto has = [&](const char* feature) { return d["features"].isArray() && d["features"].getArray()->contains(feature); };
+    Model m(shape, knobs, kfirs, points, clipKnob, table, has("knob_pairs"));
     m.tied = false;
+    m.highShelf = highShelf;
+    m.knobWarp = static_cast<bool>(d.getProperty("knob_warp", false));
+    if (d["zero_knobs"].isArray())
+        for (const auto& j : *d["zero_knobs"].getArray())
+            m.zeroKnobs.push_back(static_cast<int>(j));
     m.tapCount = std::clamp(static_cast<int>(d.getProperty("kernel_size", kernelSize)), 1, kernelSize);
     m.polarity = static_cast<double>(d.getProperty("gain_scale", 1.0)) < 0 ? -1 : 1;
     auto& th = m.theta;
@@ -1529,7 +1544,7 @@ Model loadProfile(const std::string& text, int points) {
                 set(at.eq + (i * 2 + 1) * nk + j, value(sec["knob_octaves"][j]));
             }
         }
-        for (int j = 0; at.level >= 0 && j < nk && e["knob_level_db"].isArray(); j++)
+        for (int j = 0; at.level >= 0 && j < (m.knobPairs ? nk * (nk + 1) / 2 : nk) && j < e["knob_level_db"].size(); j++)
             set(at.level + j, value(e["knob_level_db"][j]) / 20);
         for (int r = 0; at.mix >= 0 && r < std::min(6, e["control_mix"].size()); r++)
             for (int k = 0; k < std::min(nc, e["control_mix"][r].size()); k++)
@@ -1547,6 +1562,8 @@ Model loadProfile(const std::string& text, int points) {
         for (int c = 0; at.kclip >= 0 && c < 3 && e["knob_clip"]["curve"].isArray(); c++)
             for (int i = 0; i < maxCurve && i < e["knob_clip"]["curve"][c].size(); i++)
                 set(at.kclip + c * maxCurve + i, value(e["knob_clip"]["curve"][c][i]));
+        for (int j = 0; at.table >= 0 && j <= m.tableN && j < e["clip_table"].size(); j++)
+            set(at.table + j, value(e["clip_table"][j]));
         if (e.hasProperty("sag_depth"))
             m.sagLayer = static_cast<int>(l), set(at.sag, value(e["sag_depth"]));
     }
@@ -2172,8 +2189,10 @@ void tuneTrace(Kind kind, const std::string& shipped, Pool train, std::vector<Po
 #elif defined(LITEFIT_HAS_LANES)
     return tuneTraceLanes(kind, shipped, std::move(train), std::move(evals), optimiser, checkpoints, threads, at);
 #endif
-    const Recipe r = recipe(kind);
+    Recipe r = recipe(kind);
     Model model = loadProfile(shipped, r.curvePoints);
+    r.eqLayer = r.eqLayer < std::ssize(model.pattern) && model.pattern[static_cast<size_t>(std::max(r.eqLayer, 0))] == biquad ? r.eqLayer : -1;
+    model.eqLayer = r.eqLayer;
     const auto view = [&](Pool& pool) {  // the pool's columns in the Lite's knob order, a knob the pool lacks at the Lite's default
         std::vector<float> positions;
         const size_t k = pool.knobs.size();
