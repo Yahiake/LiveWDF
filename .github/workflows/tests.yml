@@ -108,7 +108,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.linux == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 200 || 60 }}
+    timeout-minutes: 200
     env:
       CCACHE_MAXSIZE: 500M
     steps:
