@@ -13470,34 +13470,34 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 103035,
+      "evaluations": 103475,
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 8009,
+      "newton": 8010,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10832542685452921,
-        "mean": 3.519617105784536e-08,
-        "peak": 0.31911365831559235,
-        "max_step": 0.07803899047700275,
-        "band_375": 0.09994660991001254,
-        "band_1500": 0.05996132159936089,
-        "band_6000": 0.03990699441530603
+        "ac_rms": 0.10824358675525422,
+        "mean": -0.0005752879678271377,
+        "peak": 0.32725398652787346,
+        "max_step": 0.07797835664850888,
+        "band_375": 0.09986223543690545,
+        "band_1500": 0.0599506323679535,
+        "band_6000": 0.03990484262445064
       },
       "wave_bounds": {
-        "ac_rms": 0.10832542685452921,
-        "mean": 3.519617105784536e-08,
-        "peak": 0.31911365831559235,
-        "max_step": 0.07803899047700275
+        "ac_rms": 0.10824358675525422,
+        "mean": -0.0005752879678271377,
+        "peak": 0.32725398652787346,
+        "max_step": 0.07797835664850888
       },
-      "circuit_sha256": "cb1fb41e6ff0e2b559ebfa12a96e694d2102961376311bb2eb3fb367866a9e88",
+      "circuit_sha256": "51233d67b83755c2ef70dfab3d6a14f26eb00187ec206d370d3e362631bae673",
       "case": "Drawmer-OC1",
-      "wave": "46fe6f6d6439c213af7f74072a3da6dc8dbdb51fcfb092190270ffaac7369a18.f32.gz",
-      "wave_sha256": "46fe6f6d6439c213af7f74072a3da6dc8dbdb51fcfb092190270ffaac7369a18",
+      "wave": "83a3d87aecaa1d3488979a5cd550cfb230505aa619f42409fb9a3cc0dbb9e0a8.f32.gz",
+      "wave_sha256": "83a3d87aecaa1d3488979a5cd550cfb230505aa619f42409fb9a3cc0dbb9e0a8",
       "reference_stride": 7
     },
     "Drawmer-OC1/preview": {
@@ -13514,24 +13514,24 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.10832542685452276,
-        "mean": 3.5196171067295727e-08,
-        "peak": 0.3191136583155762,
-        "max_step": 0.07803899047699885,
-        "band_375": 0.09994660991000663,
-        "band_1500": 0.05996132159935757,
-        "band_6000": 0.0399069944153031
+        "ac_rms": 0.10824358675525475,
+        "mean": -0.0005752879678268198,
+        "peak": 0.3272539865278741,
+        "max_step": 0.0779783566485089,
+        "band_375": 0.09986223543690549,
+        "band_1500": 0.059950632367953643,
+        "band_6000": 0.03990484262445197
       },
       "wave_bounds": {
-        "ac_rms": 0.10832542685452276,
-        "mean": 3.5196171067295727e-08,
-        "peak": 0.3191136583155762,
-        "max_step": 0.07803899047699885
+        "ac_rms": 0.10824358675525475,
+        "mean": -0.0005752879678268198,
+        "peak": 0.3272539865278741,
+        "max_step": 0.0779783566485089
       },
-      "circuit_sha256": "cb1fb41e6ff0e2b559ebfa12a96e694d2102961376311bb2eb3fb367866a9e88",
+      "circuit_sha256": "51233d67b83755c2ef70dfab3d6a14f26eb00187ec206d370d3e362631bae673",
       "case": "Drawmer-OC1",
-      "wave": "0def6fe621bddd63cc5eaf1e3575c141243917791f84841556c9354f685d0439.f32.gz",
-      "wave_sha256": "0def6fe621bddd63cc5eaf1e3575c141243917791f84841556c9354f685d0439",
+      "wave": "617cd6c19c8efaca7cbe2d62d1317088a2a4e1e628da79facea04a2e0d09e5d4.f32.gz",
+      "wave_sha256": "617cd6c19c8efaca7cbe2d62d1317088a2a4e1e628da79facea04a2e0d09e5d4",
       "reference_stride": 7
     },
     "FMR-RNLA7239/accurate": {
