@@ -1210,7 +1210,7 @@ public:
         laggedIntoOpenCircuit(ctx, view, -1.0);
         RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
+            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, true);
         ctx.lastBlockFallback = false;
         ctx.lastBlockSolveFailed = false;
         ctx.lastBlockResidual = std::numeric_limits<double>::infinity();

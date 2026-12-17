@@ -126,13 +126,17 @@ public:
         unsigned char* LIVEWDF_RESTRICT triodeDomainPin,
         const Compiled& comp,
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
-        int K) noexcept
+        int K,
+        bool skipClosedForms = false) noexcept
     {
         if (comp.of<TriodeDevice>().empty()) return false;
         bool changed = false;
         for (int p = 0; p < view.count; ++p) {
             const int b = (*view.order)[static_cast<size_t>(p)];
             const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
+            // A lone triode's closed form sets its own pin before anything reads it.
+            if (skipClosedForms && isScalarBlock(block, rootDevices) && !block.linearReduction && block.alternateLinearSlopes.empty())
+                continue;
             for (int g : block.devices) {
                 const RootDevice& dev = rootDevices[g];
                 if (dev.kind != DeviceKind::Triode)
