@@ -134,6 +134,10 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/RealtimeHint.h
         source/RigPresets.cpp
         source/RigPresets.h
+        source/CircuitView.cpp
+        source/CircuitView.h
+        source/StandaloneInput.cpp
+        source/StandaloneInput.h
         source/PluginEditor.cpp
         source/PluginEditor.h
         gui/VintageKnob.cpp
@@ -281,6 +285,7 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME livewdf_nam_rig COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/NAM Capture (DSP).livewdf" --check-nam-rig)
     endif()
+    add_test(NAME livewdf_two_drives COMMAND LiveWDF_PluginBench --check-two-drives "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx")
     add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
