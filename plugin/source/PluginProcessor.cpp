@@ -5,6 +5,7 @@
 #include "FactorySchematics.h"
 #include "FastLiveCache.h"
 #include "Calibration.h"
+#include "StandaloneInput.h"
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
@@ -257,6 +258,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
     liteFallback::load();
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance(); standalone && !host && !chain::synth)
+        livewdf::StandaloneInput::follow(*standalone);
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
         slotMakeup_ = host->apvts_.getRawParameterValue(slotPrefix_ + "makeup");
