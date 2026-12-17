@@ -1498,6 +1498,7 @@ Model loadProfile(const std::string& text, int points) {
             clipKnob = static_cast<int>(l["knob_clip"]["knob"]);
     Model m(shape, knobs, kfirs, points, clipKnob);
     m.tied = false;
+    m.tapCount = std::clamp(static_cast<int>(d.getProperty("kernel_size", kernelSize)), 1, kernelSize);
     m.polarity = static_cast<double>(d.getProperty("gain_scale", 1.0)) < 0 ? -1 : 1;
     auto& th = m.theta;
     const int nk = static_cast<int>(knobs.size()), nc = signals + nk;
@@ -1510,13 +1511,13 @@ Model loadProfile(const std::string& text, int points) {
         const auto& at = m.layer[l];
         const auto set = [&](int index, double v) { if (index >= 0) th[static_cast<size_t>(index)] = static_cast<float>(v); };
         set(at.branch, value(e["branch_gain"][0]));
-        for (int j = 0; at.taps >= 0 && j < kernelSize; j++)
-            set(at.taps + j, value(m.pattern[l] == fir ? e["fir_taps"][0][j] : e["kfir_taps"][0][j]));
-        for (int c = 1; m.pattern[l] == kfir && c < 1 << kfirs.size(); c++)
-            for (int j = 0; j < kernelSize; j++)
-                set(at.taps + c * kernelSize + j, value(e["kfir_taps"][c][j]));
+        for (int c = 0; at.taps >= 0 && c < (m.pattern[l] == kfir ? 1 << kfirs.size() : 1); c++)
+            for (int j = 0; j < m.tapCount; j++)  // a shorter kernel is the newest taps, as profileJson writes it
+                set(at.taps + c * kernelSize + kernelSize - m.tapCount + j, value(m.pattern[l] == fir ? e["fir_taps"][0][j] : e["kfir_taps"][c][j]));
         m.shelf = m.shelf || (at.freq >= 0 && e["biquad_sections"][0]["type"].toString() == "low_shelf");
-        for (int i = 0; at.freq >= 0 && i < sections; i++) {
+        if (at.freq >= 0)  // a Lite of fewer sections plays the rest flat
+            m.sectionCount[l] = std::min(sections, e["biquad_sections"].size());
+        for (int i = 0; at.freq >= 0 && i < m.sectionCount[l]; i++) {
             const juce::var& sec = e["biquad_sections"][i];
             const int place = sec["type"].toString() == "high_shelf" ? sections : i;
             const double f = std::clamp(value(sec["freq_hz"]), sectionLo[place], sectionTop(place, m.shelf));
