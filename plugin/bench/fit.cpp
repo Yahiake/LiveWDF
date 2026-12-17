@@ -251,6 +251,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
 int prepare(const juce::File& file, int argc, char** argv) {
     int threads = 1, pieces = 1600;
     std::string only;  // --prepare-lite: this section alone
+    wdf::Unit unit;
     auto signal = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav");
     std::string command = argv[0];
     for (int i = 1; i < argc; ++i)
@@ -261,6 +262,7 @@ int prepare(const juce::File& file, int argc, char** argv) {
         else if (flag == "--pieces" && i + 1 < argc) pieces = std::stoi(argv[++i]);
         else if (flag == "--signal" && i + 1 < argc) signal = juce::File(argv[++i]);
         else if (flag == "--section" && i + 1 < argc) only = argv[++i];
+        else if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
         else return 1;
     }
     if (std::string(argv[2]) == "--prepare-pool")
@@ -270,6 +272,7 @@ int prepare(const juce::File& file, int argc, char** argv) {
     std::string error;
     if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error))
         return 1;
+    doc = wdf::withUnit(doc, unit);
     auto sections = doc.sections();
     if (sections.empty())
         sections.emplace_back();
