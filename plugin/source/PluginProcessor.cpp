@@ -659,7 +659,7 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
 std::pair<juce::String, bool> LiveWDFPluginProcessor::prepareLiteButton() const {
     const auto outcome = prepareLite_.text();
     if (prepareLite_.running())
-        return {outcome, true};
+        return {outcome, outcome != "Cancelling"};
     if (!hasCircuit() || !liteMissing_ || dsp_.load(std::memory_order_relaxed) != Dsp::none)
         return {outcome == "Lite ready" ? outcome : juce::String(), false};
     if (outcome.isNotEmpty())
@@ -672,7 +672,7 @@ std::pair<juce::String, bool> LiveWDFPluginProcessor::prepareLiteButton() const 
 
 void LiveWDFPluginProcessor::pressPrepareLite() {
     if (prepareLite_.running())
-        return prepareLite_.forget();
+        return prepareLite_.cancel();
     // Half the cores, the audio thread's and its helpers' among the rest; the fit runs at idle priority on top of that.
     prepareLite_.start(currentDoc_, std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2 - 1, 1, 4));
 }
@@ -914,7 +914,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     if (prepareLite_.stale(currentDoc_))
-        prepareLite_.forget();
+        prepareLite_.cancel();
     // A finished fit is in the user's Lite cache, where the reload finds it.
     if (!prepareLite_.take().empty())
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);

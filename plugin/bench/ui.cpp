@@ -168,7 +168,7 @@ static int uiSnapshot(int argc, char** argv) {
         }
         settled = elapsed > 2000 && unitPick == 0 && !processor.loading();
         const double since = (juce::Time::getMillisecondCounterHiRes() - pressedAt) / 1000;
-        const bool running = prepare != nullptr && prepare->getButtonText().endsWith("Cancel");
+        const bool running = prepare != nullptr && prepare->getButtonText().contains("Cancel");
         if (settled && stage == 0)
             pressPrepare(), stage = 1;
         else if (stage == 1 && (prepareFor > 0 ? since > prepareFor : since > 1 && !running))

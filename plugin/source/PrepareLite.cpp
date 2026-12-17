@@ -154,8 +154,8 @@ std::vector<wdf::ProfileSection> PrepareLiteJob::take() {
 
 juce::String PrepareLiteJob::text() const {
     const std::lock_guard lock(mutex_);
-    if (!running_)
-        return outcome_;
+    if (!running_ || cancel_)
+        return running_ ? "Cancelling" : outcome_;
     const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
     return juce::String(progress_.stage) + " " + juce::String(juce::roundToInt(progress_.fraction * 100)) + " %"
         + (progress_.secondsLeft > 0 ? dot + "about " + juce::String(std::max(1, juce::roundToInt(progress_.secondsLeft / 60))) + " min left" : juce::String())

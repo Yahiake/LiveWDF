@@ -24,7 +24,9 @@ class PrepareLiteJob {
 public:
     ~PrepareLiteJob() { forget(); }
     void start(const wdf::LiveWDFDocument& doc, int threads);
-    // Cancels a running fit and drops its outcome; the channels fitted stay.
+    // Asks a running fit to stop; it shows "Cancelling" until it has.
+    void cancel() { cancel_ = true; }
+    // Cancels a running fit, waits for it and drops its outcome; the channels fitted stay.
     void forget();
     bool running() const { return running_; }
     // The circuit the job fits for is no longer the one in `doc`.
