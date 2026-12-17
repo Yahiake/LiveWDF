@@ -43,6 +43,7 @@ namespace {
 constexpr int kMaxDepth = 64;
 constexpr long long kMaxSize = 64, kMaxKernel = 32, kMaxLayers = 256, kMaxReach = 1 << 15, kMaxWeights = 1 << 16;
 constexpr int kChunk = 128;
+constexpr double kTargetLoudness = -21.;
 
 struct Budget {
     long long reach = 0, layers = 0, weights = 0;
@@ -269,7 +270,7 @@ struct NamPlayer::Model {
     std::unique_ptr<nam::DSP> dsp;
     std::unique_ptr<dsp::ResamplingContainer<float, 1, 12>> resampler;
     std::array<float, kChunk> scratch;
-    double inputPeak = 0., outputPeak = 0.;
+    double inputPeak = 0., outputPeak = 0., outputGain = 1.;
 };
 
 NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make_unique<Model>()), hostRate_(hostRate) {
@@ -297,6 +298,10 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
     };
     m.inputPeak = peak(m.dsp->HasInputLevel(), m.dsp->HasInputLevel() ? m.dsp->GetInputLevel() : 0.);
     m.outputPeak = peak(m.dsp->HasOutputLevel(), m.dsp->HasOutputLevel() ? m.dsp->GetOutputLevel() : 0.);
+    // Without an output level, a capture's loudness meets the official plugin's Normalized mode at the target that puts it
+    // where our amps play his DI at their default knobs: the median of the 1959, Twin, JCM800 and Deluxe.
+    if (!m.dsp->HasOutputLevel() && m.dsp->HasLoudness() && std::abs(m.dsp->GetLoudness()) <= 60.)
+        m.outputGain = std::pow(10., (kTargetLoudness - m.dsp->GetLoudness()) / 20.);
     int inner = kChunk;
     if (!m.dsp->SupportsArbitrarySampleRate() && fileRate != hostRate) {
         m.resampler = std::make_unique<dsp::ResamplingContainer<float, 1, 12>>(fileRate);
@@ -330,7 +335,7 @@ NamPlayer::~NamPlayer() = default;
 void NamPlayer::process(const float* in, float* out, int count, float outputGain, double voltsPerFullScale) noexcept {
     auto& m = *model_;
     const float into = static_cast<float>(m.inputPeak > 0. ? voltsPerFullScale / m.inputPeak : 1.);
-    const float from = outputGain * static_cast<float>(m.outputPeak > 0. ? m.outputPeak / voltsPerFullScale : 1.);
+    const float from = outputGain * static_cast<float>(m.outputPeak > 0. ? m.outputPeak / voltsPerFullScale : m.outputGain);
     const auto play = [&m](float** input, float** output, int frames) { m.dsp->process(input, output, frames); };
     for (int at = 0; at < count; at += kChunk) {
         const int n = std::min(kChunk, count - at);
