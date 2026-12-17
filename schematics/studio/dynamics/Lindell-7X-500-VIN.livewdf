@@ -4,7 +4,7 @@
  "name": "Lindell 7X-500 VIN",
  "category": "Dynamics",
  "author": "LiveWDF",
- "description": "Lindell 7X-500 VIN, a 500-series FET compressor drawn from a production board (PCB Ver. 1, 2025-10-31, top side only, no copper visible) and the Lindell 7X-500 manual. Read from the board: an INA134 balanced input (the manual's 25k) with relay hard bypass; the UREI 1176 gain cell with its values (27k into the FET drain, the source on the preamp's feedback tap through 100 uF, gate between two 2.2M || 220 pF, 0.22 uF drain feedback, 1 uF coupling and 1k into the preamp, 150 and 180 ohm feedback resistors); two plug-in discrete op-amps (the VIN's OPA1731 modules, drawn as the API2520 op-amp, the 1731's successor) as preamp and line amplifier; an OPA134 Mix stage; a DRV134 driving the Lindell LX0-056 output transformer (the manual's 70 ohm transformer-balanced output); a TL074 side chain fed from after the gain cell (feedback, as Sound On Sound's 77X-500 review states), whose high pass has only C20 15 nF and C21 5.6 nF on the switch, so it is drawn one-pole; C22 1 uF as the timing capacitor; an LM337 negative rail with a bias trim for the gate. The gain FET's footprint is a BF245; its fitted part could not be read, the meter twin beside it is a 2N5484. Assumed, not visible: which FET (chosen against recordings of a real unit), the Input and Output pots (10k log), the preamp's 6.8k feedback resistor (1176 value), the line amplifier's gain (x4.9, so Input and Output fully up give the manual's 45 dB), the transformer's 1:1 ratio and winding values, the side-chain circuit (an inverting side-chain amplifier with a 100k input, a precision full-wave rectifier, an ideal-diode attack into C22, release to the bias), the side-chain gain (200k feedback, fitted on a recording of a real unit at 12:1), the ratio positions (each selects a threshold offset after the rectifier, 0.25, 2 and 8 V, set so the static curves give the manual's 4:1, 12:1 and 100:1 at 10 to 20 dB of reduction; the threshold rises with ratio as on the 1176), the role of the board's 1.2M, 2M and 5.1M resistors beside the RATIO relays (as side-chain feedback they would make every position a limiter, so they are not drawn), the attack and release resistors (manual times over C22), the gate bias (0.2 V past the FET's pinch-off, as the bias trim is set), and the Mix law and dry level. The INA134, OPA134 and DRV134 are drawn as ideal gain blocks: their headroom is above the card's full scale. The gain reduction LED meter and its twin FET are outside the audio model.",
+ "description": "Lindell 7X-500 VIN, a 500-series FET compressor drawn from a production board (PCB Ver. 1, 2025-10-31, top side only, no copper visible) and the Lindell 7X-500 manual. Read from the board: an INA134 balanced input (the manual's 25k) with relay hard bypass; the UREI 1176 gain cell with its values (27k into the FET drain, the source on the preamp's feedback tap through 100 uF, gate between two 2.2M || 220 pF, 0.22 uF drain feedback, 1 uF coupling and 1k into the preamp, 150 and 180 ohm feedback resistors); two plug-in discrete op-amps (the VIN's OPA1731 modules, drawn as the API2520 op-amp, the 1731's successor) as preamp and line amplifier; an OPA134 Mix stage; a DRV134 driving the Lindell LX0-056 output transformer (the manual's 70 ohm transformer-balanced output); a TL074 side chain fed from after the gain cell (feedback, as Sound On Sound's 77X-500 review states), whose high pass has only C20 15 nF and C21 5.6 nF on the switch, so it is drawn one-pole; C22 1 uF as the timing capacitor; an LM337 negative rail with a bias trim for the gate. The gain FET's footprint is a BF245; its fitted part could not be read, the meter twin beside it is a 2N5484. Assumed, not visible: which FET (chosen against recordings of a real unit), the Input and Output pots (10k log), the preamp's 6.8k feedback resistor (1176 value), the line amplifier's gain (x4.9, so Input and Output fully up give the manual's 45 dB), the transformer's 1:1 ratio and winding values, the side-chain circuit (an inverting side-chain amplifier with a 100k input, a precision full-wave rectifier, an ideal-diode attack into C22, release to the bias), the side-chain gain (200k feedback, fitted on a recording of a real unit at 12:1), the ratio positions (each selects a threshold offset after the rectifier, 0.25, 2 and 8 V, set so the static curves give the manual's 4:1, 12:1 and 100:1 at 10 to 20 dB of reduction; the threshold rises with ratio as on the 1176), the role of the board's 1.2M, 2M and 5.1M resistors beside the RATIO relays (as side-chain feedback they would make every position a limiter, so they are not drawn), the attack and release resistors (time over C22: Slow attack 15 ms, Med attack 2 ms, Med release 0.6 s and Fast release 25 ms fitted on recordings of a real unit, slower attack than the panel says; Fast attack 20 us and Slow release 0.7 s from the panel), the gate bias (0.2 V past the FET's pinch-off, as the bias trim is set), and the Mix law and dry level. The INA134, OPA134 and DRV134 are drawn as ideal gain blocks: their headroom is above the card's full scale. The gain reduction LED meter and its twin FET are outside the audio model.",
  "io": {
   "groundNode": "0",
   "inputNode": "in",
@@ -2973,7 +2973,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 2000.0000000000002
+    "value": 15000.0
    },
    "visual": {
     "x": 10,
@@ -3015,7 +3015,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 500.00000000000006
+    "value": 2000.0000000000002
    },
    "visual": {
     "x": 24,
@@ -3102,7 +3102,7 @@
     "steps": "2 ms|0.5 ms|20 us",
     "select": "1",
     "throws": "3",
-    "stepsNote": "Manual panel: Attack 2 ms, 0.5 ms, 20 us. Resistor = time / C22 (1 uF on the board); values assumed."
+    "stepsNote": "Manual panel: Attack 2 ms, 0.5 ms, 20 us. Resistor = time / C22 (1 uF on the board); 15 ms and 2 ms fitted on recordings (slower than the panel), 20 us from the panel."
    },
    "values": {},
    "visual": {
@@ -3215,7 +3215,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 80000.0
+    "value": 600000.0
    },
    "visual": {
     "x": 85,
@@ -3257,7 +3257,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 50000.00000000001
+    "value": 25000.000000000004
    },
    "visual": {
     "x": 99,
@@ -3302,7 +3302,7 @@
     "steps": "0.7 s|80 ms|50 ms",
     "select": "1",
     "throws": "3",
-    "stepsNote": "Manual panel: Release 0.7 s, 80 ms, 50 ms. Resistor = time / C22; values assumed."
+    "stepsNote": "Manual panel: Release 0.7 s, 80 ms, 50 ms. Resistor = time / C22; 0.6 s and 25 ms fitted on recordings, 0.7 s from the panel."
    },
    "values": {},
    "visual": {
