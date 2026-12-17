@@ -1671,21 +1671,27 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
     browser_.reset();
     rigPresetPage_.reset();
     typeWall_ = std::make_unique<ChainTypeWall>();
+    // A new device takes its kind's own place while that is free, so the names a rig saves stay its kinds where they can.
+    const auto place = [this](int kind) {
+        const auto& kinds = ChainTypeWall::kinds;
+        const auto free = std::ranges::find_if(kinds, [&](int slot) { return !processor_.slot(slot).hasCircuit(); });
+        return !processor_.slot(kind).hasCircuit() ? kind : free != kinds.end() ? *free : -1;
+    };
     ChainTypeWall::Reasons reasons;
     for (size_t i = 0; i < reasons.size(); ++i) {
         const int kind = ChainTypeWall::kinds[i];
         const auto& options = chain::circuitSlots[static_cast<size_t>(kind)].options;
         const auto lightest = std::ranges::min_element(options, {}, &chain::Option::worstUs)->name;
-        reasons[i] = processor_.slot(kind).hasCircuit() ? "Already in the chain" : overloadedThread(kind, juce::String(std::string(lightest)));
+        reasons[i] = place(kind) < 0 ? "Every place holds a device" : overloadedThread(place(kind), juce::String(std::string(lightest)));
     }
     typeWall_->setReasons(reasons);
     // Deferred: the wall calls this from its own click, and the device list replaces it.
-    typeWall_->onKind = [this, before](int kind) {
-        juce::MessageManager::callAsync([safe = juce::Component::SafePointer(this), before, kind] {
-            if (safe == nullptr)
+    typeWall_->onKind = [this, before, place](int kind) {
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer(this), before, kind, slot = place(kind)] {
+            if (safe == nullptr || slot < 0)
                 return;
-            safe->processor_.setChainOrder(chain::moved(safe->processor_.chainOrder(), kind, before));
-            safe->selectedSlot_ = safe->circuitSlot_ = kind;
+            safe->processor_.setChainOrder(chain::moved(safe->processor_.chainOrder(), slot, before));
+            safe->selectedSlot_ = safe->circuitSlot_ = slot;
             safe->showFactoryBrowser(kind);
             safe->refreshCircuitView();
         });

@@ -225,10 +225,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("amp_input_trim", 4, "Amp Input Trim", -24.0f, 24.0f, 0.1f, 0.0f, dB);
         addFloat("amp_make_up", 6, "Amp Make Up", -24.0f, 24.0f, 0.1f, 0.0f, dB);
     }
-    for (const auto& slot : chain::circuitSlots) {
+    // A slot is a place in the chain that takes a device of any kind, so its parameters are named by number.
+    for (int place = 1; const auto& slot : chain::circuitSlots) {
         if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
             continue;
-        const juce::String id(slot.id), name = juce::String(slot.title) + " ";
+        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
         for (int i = 0; i < kMaxPotKnobs; ++i)
