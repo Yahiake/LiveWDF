@@ -300,6 +300,12 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
+    {
+        // The chain's worker finishes a tune before it stops, so a quit waits for none.
+        const std::lock_guard lock(unitTunes_->mutex);
+        for (const auto& [key, cancel] : unitTunes_->running)
+            *cancel = true;
+    }
     if (loading_.valid())
         loading_.wait();
     lockEngines();

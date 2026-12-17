@@ -247,23 +247,50 @@ void LiteAdapt::tune(const float* input, const float* exact, int length, int pie
     }
 }
 
+// After the parameters, every corner of each knob FIR moved by what its taps moved from their mix at the knobs, so the tune stays
+// at any knob: the corner weights add up to one.
 std::vector<double> LiteAdapt::values() const {
     std::vector<double> values;
+    if (count_ == 0)
+        return values;
     for (const auto& param : std::span(plays_).first(static_cast<size_t>(count_)))
         values.push_back(param.get());
+    for (const auto& layer : std::span(played_.layers_).first(static_cast<size_t>(std::max(played_.layerCount_, 0)))) {
+        const int corners = layer.kfirKnobCount > 0 ? 1 << layer.kfirKnobCount : 0;
+        const auto weight = [&](int corner) {
+            return lite::cornerWeight(corner, layer.kfirKnobCount,
+                                      [&](int k) { return played_.knobPositions_[static_cast<size_t>(layer.kfirKnobs[static_cast<size_t>(k)])]; });
+        };
+        for (size_t tap = 0; tap < static_cast<size_t>(layer.kernelSize) && corners > 0; ++tap) {
+            double mixed = 0.;
+            for (int corner = 0; corner < corners; ++corner)
+                mixed += weight(corner) * layer.kfirTaps[static_cast<size_t>(corner)][tap];
+            for (int corner = 0; corner < corners; ++corner)
+                values.push_back(layer.kfirTaps[static_cast<size_t>(corner)][tap] + layer.taps[0][tap] - mixed);
+        }
+    }
     return values;
 }
 
 bool LiteAdapt::apply(Model& model, const std::vector<double>& values) {
     auto params = std::make_unique<std::array<Param, maxParams>>();
     std::array<int, Model::maxLayers> offsets{};
-    if (std::cmp_not_equal(enumerate(model, *params, offsets), values.size()))
+    const auto layers = std::span(model.layers_).first(static_cast<size_t>(std::max(model.layerCount_, 0)));
+    auto k = static_cast<size_t>(enumerate(model, *params, offsets));
+    size_t corners = 0;
+    for (const auto& layer : layers)
+        corners += layer.kfirKnobCount > 0 ? (size_t{1} << layer.kfirKnobCount) * static_cast<size_t>(layer.kernelSize) : 0;
+    if (k == 0 || k + corners != values.size())
         return false;
-    for (size_t k = 0; k < values.size(); ++k)
-        (*params)[k].set(values[k]);
-    for (auto& layer : std::span(model.layers_).first(static_cast<size_t>(model.layerCount_)))
-        if (layer.biquad)
+    for (size_t i = 0; i < k; ++i)
+        (*params)[i].set(values[i]);
+    for (auto& layer : layers) {
+        for (size_t tap = 0; layer.kfirKnobCount > 0 && tap < static_cast<size_t>(layer.kernelSize); ++tap)
+            for (size_t corner = 0; corner < size_t{1} << layer.kfirKnobCount; ++corner)
+                layer.kfirTaps[corner][tap] = static_cast<float>(values[k++]);
+        if (layer.biquad || layer.kfirKnobCount > 0)
             layer.follow(model.control_.knobs, model.knobPositions_);
+    }
     return true;
 }
 
