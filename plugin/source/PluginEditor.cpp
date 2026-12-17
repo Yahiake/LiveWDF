@@ -1467,6 +1467,7 @@ void LiveWDFPluginEditor::calibrate(int slot) {
 
 void LiveWDFPluginEditor::showService() {
     struct Row {
+        size_t side;
         std::string key, spec;
         juce::Label name, reading;
         juce::Slider trim{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
@@ -1478,9 +1479,9 @@ void LiveWDFPluginEditor::showService() {
             auto area = getLocalBounds().reduced(8);
             for (auto& row : rows) {
                 auto line = area.removeFromTop(28);
-                row.name.setBounds(line.removeFromLeft(90));
+                row.name.setBounds(line.removeFromLeft(130));
                 row.trim.setBounds(line);
-                row.reading.setBounds(area.removeFromTop(row.spec.empty() ? 0 : 20).withTrimmedLeft(90));
+                row.reading.setBounds(area.removeFromTop(row.spec.empty() ? 0 : 20).withTrimmedLeft(130));
             }
             if (calibrate.isVisible())
                 calibrate.setBounds(area.removeFromTop(32).reduced(0, 4).removeFromRight(110));
@@ -1492,7 +1493,7 @@ void LiveWDFPluginEditor::showService() {
     const auto doc = circuit().getCurrentDocument();
     // The meter reading at the trimmer's test point, the one Calibrate solves for, with the procedure's target.
     const auto read = [this, slot, doc](Row& row) {
-        auto unit = processor_.slot(slot).units()[0];
+        auto unit = processor_.slot(slot).units()[row.side];
         unit.set[row.key] = row.trim.getValue();
         const auto tp = wdf::testPoint(row.spec);
         try {
@@ -1504,11 +1505,14 @@ void LiveWDFPluginEditor::showService() {
             row.reading.setText("no reading", juce::dontSendNotification);
         }
     };
-    const auto apply = [this, slot](const Row& row) {
+    const bool stereo = stereoBtn_.getToggleState();
+    const auto apply = [this, slot, stereo](const Row& row) {
         auto& circuit = processor_.slot(slot);
         auto now = circuit.units();
-        for (auto& unit : now)
-            unit.set[row.key] = row.trim.getValue();
+        const bool both = !stereo && now[0].toJson() == now[1].toJson();
+        now[row.side].set[row.key] = row.trim.getValue();
+        if (both)
+            now[1] = now[0];
         circuit.setUnits(now[0], now[1]);
         showUnits();
     };
@@ -1516,35 +1520,40 @@ void LiveWDFPluginEditor::showService() {
     for (const auto& part : doc.components) {
         if (!wdf::isTrimmer(part))
             continue;
-        auto& row = panel->rows.emplace_back();
-        row.key = part.id + ".pos";
-        const auto label = part.properties.find("label"), spec = part.properties.find("calibrate");
-        row.name.setText(label != part.properties.end() ? label->second : part.id, juce::dontSendNotification);
-        row.trim.setRange(0., 1., 0.001);
-        row.trim.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
-        row.trim.setValue(units[0].set.contains(row.key) ? units[0].set.at(row.key) : part.values.at("pos"), juce::dontSendNotification);
-        if (spec != part.properties.end()) {
-            row.spec = spec->second;
-            read(row);
-            panel->calibrate.setVisible(true);
-        }
-        row.trim.onValueChange = [&row, read, apply] {
-            if (!row.spec.empty())
+        for (size_t side = 0; side < (stereo ? 2u : 1u); ++side) {
+            auto& row = panel->rows.emplace_back();
+            row.side = side;
+            row.key = part.id + ".pos";
+            const auto label = part.properties.find("label"), spec = part.properties.find("calibrate");
+            row.name.setText(juce::String(label != part.properties.end() ? label->second : part.id) + (!stereo ? "" : side == 0 ? ", left" : ", right"),
+                             juce::dontSendNotification);
+            row.trim.setRange(0., 1., 0.001);
+            row.trim.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
+            row.trim.setValue(units[side].set.contains(row.key) ? units[side].set.at(row.key) : part.values.at("pos"), juce::dontSendNotification);
+            if (spec != part.properties.end()) {
+                row.spec = spec->second;
                 read(row);
-            if (!row.trim.isMouseButtonDown())
-                apply(row);
-        };
-        row.trim.onDragEnd = [&row, apply] { apply(row); };
-        for (auto* child : std::initializer_list<juce::Component*>{&row.name, &row.trim, &row.reading})
-            panel->addAndMakeVisible(child);
+                panel->calibrate.setVisible(true);
+            }
+            row.trim.onValueChange = [&row, read, apply] {
+                if (!row.spec.empty())
+                    read(row);
+                if (!row.trim.isMouseButtonDown())
+                    apply(row);
+            };
+            row.trim.onDragEnd = [&row, apply] { apply(row); };
+            for (auto* child : std::initializer_list<juce::Component*>{&row.name, &row.trim, &row.reading})
+                panel->addAndMakeVisible(child);
+        }
     }
     panel->addChildComponent(panel->calibrate);
     panel->calibrate.onClick = [this, slot, shown, read] {
         calibrate(slot);
-        const auto now = processor_.slot(slot).units()[0];
+        const auto now = processor_.slot(slot).units();
         for (auto& row : shown->rows) {
-            if (now.set.contains(row.key))
-                row.trim.setValue(now.set.at(row.key), juce::dontSendNotification);
+            const auto& set = now[row.side].set;
+            if (set.contains(row.key))
+                row.trim.setValue(set.at(row.key), juce::dontSendNotification);
             if (!row.spec.empty())
                 read(row);
         }
@@ -1552,7 +1561,7 @@ void LiveWDFPluginEditor::showService() {
     int height = 16 + (panel->calibrate.isVisible() ? 32 : 0);
     for (const auto& row : panel->rows)
         height += row.spec.empty() ? 28 : 48;
-    panel->setSize(juce::jmin(400, getWidth() - 24), height);
+    panel->setSize(juce::jmin(440, getWidth() - 24), height);
     juce::CallOutBox::launchAsynchronously(std::move(panel), getLocalArea(&unitBox_, unitBox_.getLocalBounds()), this);
 }
 
