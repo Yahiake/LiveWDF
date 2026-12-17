@@ -11,7 +11,13 @@
 #include <vector>
 
 #include "NAM/activations.h"
+#include "NAM/container.h"
+#include "NAM/convnet.h"
 #include "NAM/get_dsp.h"
+#include "NAM/linear.h"
+#include "NAM/lstm.h"
+#include "NAM/sequential.h"
+#include "NAM/wavenet/model.h"
 #include "a2_engine_install.h"
 // The resampler comes from the NAM plugin, whose iPlug headers define these two.
 namespace iplug {
@@ -21,6 +27,13 @@ inline constexpr double PI = 3.14159265358979323846;
 #include "dsp/ResamplingContainer/ResamplingContainer.h"
 
 namespace livewdf {
+
+// Core registers each architecture from a static object in that architecture's file, which a static library drops
+// unless something else in the file is used; naming each parser keeps them.
+extern const decltype(&nam::linear::create_config) namArchitectures[] = {
+    nam::wavenet::create_config, nam::lstm::create_config, nam::convnet::create_config, nam::linear::create_config,
+    nam::container::create_config, nam::sequential::create_config};
+
 namespace {
 
 constexpr std::uintmax_t kMaxFileBytes = 64u << 20;
