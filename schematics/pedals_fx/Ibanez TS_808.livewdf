@@ -115,8 +115,7 @@
     {
       "id": "D2",
       "properties": {
-        "model": "1N914",
-        "tol": "10% gauss3"
+        "model": "1N914"
       },
       "type": "diode",
       "values": {
@@ -132,8 +131,7 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N914",
-        "tol": "10% gauss3"
+        "model": "1N914"
       },
       "type": "diode",
       "values": {
