@@ -1,5 +1,6 @@
 #pragma once
 
+#include "wdf/solver/Census.h"
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -426,6 +427,7 @@ public:
                     // The assembled matrix is scratch. Retain its factors
                     // here for the subsequent modified-Newton steps.
                     solveOk = detail::factorLUData(ctx.blockM.data(), piv, n);
+                    if (census::current) { ++census::current->blockLu; census::current->blockLuN3 += static_cast<long long>(n) * n * n; }
                     if (solveOk) {
                         luValid = true;
                         luReuseCount = 0;
@@ -1225,16 +1227,32 @@ public:
         bool acceptedDeviceCurrents = false;
         bool* saveDeviceCurrentStatus = view.count == 1 && ctx.gridLag.empty()
             ? &acceptedDeviceCurrents : nullptr;
-        for (int s = 0; s < view.count && !failed; ++s)
+        census::Engine* C = census::current;
+        for (int s = 0; s < view.count && !failed; ++s) {
+            const double t0 = C ? census::now() : 0.0;
+            const long long it0 = ctx.newtonIters, ev0 = ctx.deviceEvals;
             failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx,
                                  saveDeviceCurrentStatus);
+            if (C) {
+                C->slot(s);
+                ++C->blkCalls[s];
+                C->blkIters[s] += ctx.newtonIters - it0;
+                C->blkEvals[s] += ctx.deviceEvals - ev0;
+                C->blkNs[s] += census::now() - t0;
+            }
+        }
 
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
         // must ALWAYS be evaluated to verify convergence.
-        if (!failed && !ctx.gridLag.empty() && !ctx.spent())
+        if (!failed && !ctx.gridLag.empty() && !ctx.spent()) {
+            census::Timer t{&census::Engine::resolveNs};
+            if (C) ++C->resolves;
             resolveMissedGrids(ctx, view, maxIter, tol, failed);
+        }
 
+        census::Timer verifyTimer{&census::Engine::verifyNs};
+        if (C && !failed && !std::isfinite(ctx.lastBlockResidual)) ++C->verify;
         if (!failed && !std::isfinite(ctx.lastBlockResidual)) {
             // A later block re-solve can move the voltage of an earlier block.
             // Re-evaluate every root law at the final voltages before the
@@ -1267,7 +1285,10 @@ public:
         const bool resweepWorthwhile = ctx.powerTubes && view.count > 1 &&
             (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
+        if (C) C->verifyNs += census::now() - verifyTimer.t0;
+        verifyTimer.e = nullptr;
         int repairSweeps = 0;
+        census::Timer repairTimer{&census::Engine::repairNs};
         if (resweepWorthwhile && !failed && ctx.lastBlockResidual > effTol) {
             for (int sweep = 0; sweep < ctx.policy.repairSweeps && ctx.lastBlockResidual > effTol && !failed &&
                  !ctx.spent(); ++sweep) {
@@ -1310,6 +1331,8 @@ public:
                 ++repairSweeps;
             }
         }
+        if (C) { C->repairNs += census::now() - repairTimer.t0; C->repairs += repairSweeps; }
+        repairTimer.e = nullptr;
 
         // The pin above is the previous sample's, so a block Newton may have
         // solved a triode in the wrong domain; the joint Newton re-decides it.
@@ -1336,10 +1359,14 @@ public:
         ctx.lastBlockSolveFailed = failed;
         ++ctx.blockFallbacks;
         ctx.lastConverged = false;
+        census::Timer fbTimer{&census::Engine::fallbackNs};
+        const long long fbIt = ctx.newtonIters, fbEv = ctx.deviceEvals;
+        if (C) { ++C->fallbacks; C->failedFallbacks += failed; }
         if (failed)
             RootNewton::solveRootsNewton(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
         else
             RootNewton::solveRootsNewtonSeeded(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
+        if (C) { C->fbIters += ctx.newtonIters - fbIt; C->fbEvals += ctx.deviceEvals - fbEv; }
     }
 
     /// Whether the after-solve pin pass would keep every pin: all triodes on
