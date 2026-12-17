@@ -616,9 +616,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     census::Engine* C = nullptr;
-    if (census::on() && K_ > 0) {
-        if (!census_) census_ = census::make();
-        C = census_;
+    if (census::on() && K_ > 0 && ++censusSkip_ > 750 * 128) {
+        if (!census_.e) census_.e = census::make();
+        C = census_.e;
         if (censusRevision_ != linearRebuilds()) {
             censusRevision_ = linearRebuilds();
             C->K = K_;
