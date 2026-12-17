@@ -655,9 +655,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         vOcTarget_ = vOc_;
         vv_ = vvSafe_;
         vvPrev_ = vvSafe_;
+        const auto spent = [&] {
+            return deviceEvals_ >= evalCap_ || (bounded && std::chrono::steady_clock::now() >= deadline_);
+        };
         double solved = 0.0, step = 0.25;
         for (int tries = 0; solved < 1.0 && tries < 16; ++tries) {
-            if (bounded && std::chrono::steady_clock::now() >= deadline_)
+            if (spent())
                 break;
             const double at = std::min(1.0, solved + step);
             for (int r = 0; r < K_; ++r) {
@@ -674,7 +677,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             }
         }
         vOc_ = vOcTarget_;
-        const bool walked = solved >= 1.0 || !(bounded && std::chrono::steady_clock::now() >= deadline_);
+        const bool walked = solved >= 1.0 || !spent();
         if (solved < 1.0 && walked)
             solveRootsNewtonPass(maxIter, tol, false, true);  // from the last drive that solved
         lastConverged_ = lastConverged_ && walked;
