@@ -1120,7 +1120,7 @@ private:
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
-    void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
+    void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept = {});
     void timerCallback() override;
     void prepareFastLiveAffine(long long audioRevision);
     void prepareSettledLiveTransfer(bool audioActive = false);
