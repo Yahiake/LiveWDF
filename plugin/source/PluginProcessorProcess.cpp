@@ -1106,6 +1106,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
         if (rightShadowTap)
             shadowAfter(engine, result, true, sample * scale / setup.presetInput);
         rightHeld = result.volts;
+        if (unitCut && ((result.nodes && engine.lastAborted()) || p.lfoRight_->lastAborted()))
+            rightMissAt = s;
         if (!rightFlag)
             return result;
         rightRejected |= result.nodes && engine.lastStateRejected();
@@ -1444,8 +1446,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     float* const standbyTap = run.standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
     const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
-    // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound.
-    const bool unitCut = run.unitCut = unitBound && !fallback && !route.processStereo && share > 0.;
+    // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound; a modulation pedal's
+    // warm-up and fade hold both lanes at the cut as in mono.
+    const bool unitCut = run.unitCut = unitBound && !fallback && (!route.processStereo || route.modulationPlays) && share > 0.;
     const auto cutoff = ((fallback && timed) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(share))
         : std::chrono::steady_clock::time_point::max();
