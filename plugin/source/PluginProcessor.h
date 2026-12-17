@@ -907,7 +907,7 @@ private:
     // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
     struct alignas(64) ModulationLane {
         double mix = 0., resume = 0., held = 0.;
-        int warm = 0;
+        int warm = 0, hold = 0;
         bool paused = false;
     };
     std::array<ModulationLane, 2> modulationLanes_{};
