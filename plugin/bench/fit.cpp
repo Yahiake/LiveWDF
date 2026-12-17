@@ -216,6 +216,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     reader->read(&channel, 1, 0, static_cast<int>(signal.size()));
     livewdf::litefit::PoolRender pool;
     const std::atomic<bool> cancel{false};
+    const livewdf::litefit::MessageThreadWaits waits;
     if (!livewdf::litefit::renderPool(doc, livewdf::litefit::Section::device, signal, pieces, threads, true, cancel, {}, pool, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
@@ -276,6 +277,7 @@ int prepare(const juce::File& file, int argc, char** argv) {
     std::erase_if(sections, [&](const auto& section) { return !only.empty() && section.id != only; });
     const juce::File out(argv[3]);
     int failed = 0;
+    const livewdf::litefit::MessageThreadWaits waits;
     for (const auto& section : sections) {
         const std::atomic<bool> cancel{false};
         const auto result = livewdf::litefit::prepareLite(doc, section, threads, cancel, {}, true,

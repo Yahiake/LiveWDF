@@ -73,11 +73,48 @@ std::vector<Control> controls(const wdf::LiveWDFDocument& doc) {
     }
     return groups;
 }
+std::atomic<int> messageThreadWaits{0};
+
+// A processor's parameter tree flushes on a message-thread timer from its construction to its destruction, so the pool builds
+// and takes apart its processors there. The worker waits for the work to be done, and does it itself while the message
+// thread waits for the fit.
+void onMessageThread(std::function<void()> work) {
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        return work();
+    struct Handoff {
+        std::function<void()> work;
+        std::atomic<bool> claimed{false}, done{false};
+    };
+    const auto handoff = std::make_shared<Handoff>();
+    handoff->work = std::move(work);
+    const auto run = [handoff] {
+        if (!handoff->claimed.exchange(true)) {
+            handoff->work();
+            handoff->done = true;
+        }
+    };
+    if (!juce::MessageManager::callAsync(run))
+        run();
+    while (!handoff->done) {
+        if (messageThreadWaits > 0)
+            run();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
 }  // namespace
+
+MessageThreadWaits::MessageThreadWaits() { ++messageThreadWaits; }
+MessageThreadWaits::~MessageThreadWaits() { --messageThreadWaits; }
 
 // One processor rendering pieces of one section, each from its settled state at the piece's knobs.
 struct PoolWorker {
-    LiveWDFPluginProcessor processor{false};
+    std::unique_ptr<LiveWDFPluginProcessor> owned = [] {
+        std::unique_ptr<LiveWDFPluginProcessor> built;
+        // Its own timers stay off: the pool ticks it.
+        onMessageThread([&built] { (built = std::make_unique<LiveWDFPluginProcessor>(false))->runTimers(false); });
+        return built;
+    }();
+    LiveWDFPluginProcessor& processor = *owned;
     wdf::LiveWDFDocument doc;
     juce::AudioBuffer<float> wet{2, block};
     juce::MidiBuffer midi;
@@ -85,14 +122,20 @@ struct PoolWorker {
     const std::atomic<bool>* cancel = nullptr;
     const wdf::LiveWDFDocument* loaded = nullptr;
 
+    ~PoolWorker() {
+        // Its plan builds end on this thread, so the message thread only takes it apart.
+        if (processor.affineJob_.valid())
+            processor.affineJob_.wait();
+        if (processor.settledTransferJob_.valid())
+            processor.settledTransferJob_.wait();
+        onMessageThread([dying = std::shared_ptr<LiveWDFPluginProcessor>(std::move(owned))]() mutable { dying.reset(); });
+    }
     void set(const char* id, float value) {
         auto* p = processor.getAPVTS().getParameter(id);
         p->setValueNotifyingHost(p->convertTo0to1(value));
     }
     // Preview, every device on Full, the section's part of an amp alone (power_amp 0 preamp, 1 power amp, 2 both), unit levels
     bool load(const wdf::LiveWDFDocument& circuit, float section) {
-        // In the app its timers would tick on the message thread while this thread drives and destroys it; settle ticks it.
-        processor.runTimers(false);
         processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
         processor.setNonRealtime(false);
         processor.timedFallback_ = false;

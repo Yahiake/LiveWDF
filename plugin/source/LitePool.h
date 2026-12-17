@@ -13,6 +13,13 @@ struct Value;
 
 namespace livewdf::litefit {
 
+// Held by the message thread while it waits for a fit, and by the bench, whose message loop does not run during one: the
+// pool then builds and takes apart its processors on its own threads.
+struct MessageThreadWaits {
+    MessageThreadWaits();
+    ~MessageThreadWaits();
+};
+
 enum class Section { device, preamp, power, whole };
 
 // A piece pool as tools/lite_pool/gen_pool.py draws it, rendered in process; members and starts are what the bench writes out.

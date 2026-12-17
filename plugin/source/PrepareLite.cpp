@@ -1,4 +1,5 @@
 #include "PrepareLite.h"
+#include "LitePool.h"
 
 #include <algorithm>
 #include <map>
@@ -140,8 +141,10 @@ void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
 
 void PrepareLiteJob::forget() {
     cancel_ = true;
-    if (thread_.joinable())
+    if (thread_.joinable()) {
+        const litefit::MessageThreadWaits waits;
         thread_.join();
+    }
     cancel_ = false;
     const std::lock_guard lock(mutex_);
     targets_.clear(), outcome_.clear();
