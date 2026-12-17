@@ -17,7 +17,8 @@ SHARES = (0.5, 0.2, 0.3)  # corners, around the default, anywhere
 CORNER_SPREAD, DEFAULT_SPREAD = 0.08, 0.12
 LEVEL_LOW = (0.02, 0.15)  # at most one level knob below 0.15 per piece, log-uniform in this range
 PROBE, LEVEL_DB, NO_EFFECT_DB = LEAD_IN + 48000, -40, -100  # each knob at 0 and 1 on the signal's loudest second
-KNOB_SEED, LEVEL_SEED, START_SEED = 1, 2, 3
+KNOB_SEED, LEVEL_SEED, START_SEED, BOOST_SEED = 1, 2, 3, 4
+BOOST_SHARE, BOOST_DB = 0.1, (6, 18)  # amp pools: this share of pieces comes in hotter, as from a boost pedal in front
 ORDER_WORDS = ("gain", "volume", "drive", "master", "level", "loudness", "preamp")
 TONE_GROUPS = (("treble", "high"), ("bass", "low"), ("mid",), ("contour", "tone"))
 SILENT_DB = -100
@@ -129,9 +130,21 @@ def render(bench, doc, ctl, x, pos, flag_sets, work, piece=PIECE):
     return out
 
 
-def write(d, x, y, starts, readme, *tables):
+def boost(n):
+    """dB per piece of an amp pool: BOOST_SHARE of the pieces get a gain uniform in BOOST_DB, the rest 0."""
+    rng = np.random.default_rng(BOOST_SEED)
+    return np.where(rng.random(n) < BOOST_SHARE, rng.uniform(*BOOST_DB, n), 0.0)
+
+
+def gain(db):
+    return (10 ** (db / 20)).astype(np.float32)
+
+
+def write(d, x, y, starts, readme, db, *tables):
     os.makedirs(d, exist_ok=True)
     x.tofile(f"{d}/input.f32"); y.tofile(f"{d}/target.f32"); np.save(f"{d}/starts.npy", starts)
+    if db is not None:
+        np.save(f"{d}/boost.npy", db)
     keys = ("name", "members", "default", "level", "switch")
     for f, p, c in tables:
         np.save(f"{d}/{f}positions.npy", p.astype(np.float32))
@@ -155,7 +168,8 @@ def main():
     pre, ctl = (amp_order(pre), ctl) if section == "power" else ([], amp_order(ctl)) if section == "preamp" else (pre, ctl)
     pos = sample(pre + ctl, n)
     starts = np.random.default_rng(START_SEED).integers(0, len(sig) - PIECE, n)
-    x = np.concatenate([sig[s:s + PIECE] for s in starts])
+    db = boost(n) if section != "device" else None
+    x = np.concatenate([sig[s:s + PIECE] * (gain(db[i]) if db is not None else np.float32(1)) for i, s in enumerate(starts)])
     parts = np.array_split(np.arange(n), min(n, 2 * JOBS))
     with ThreadPoolExecutor(JOBS) as ex:
         res = list(ex.map(lambda k: render(bench, f"{out}/doc.livewdf", pre + ctl, x.reshape(n, PIECE)[parts[k]].ravel(), pos[parts[k]],
@@ -171,14 +185,14 @@ def main():
               f"Document {REF} {sha}; bench {bench}; tool {tool}\nCommand: {shlex.join(sys.argv)}\n"
               f"No effect in this section: {', '.join(dead) or 'none'}\n")
     tables = [("", pos[:, len(pre):], ctl)] + ([("pre_", pos[:, :len(pre)], pre)] if section == "power" else [])
-    write(out, x, y, starts, readme, *tables)
+    write(out, x, y, starts, readme, db, *tables)
     dirs = [out]
     if section == "power":
         X = x.reshape(n, PIECE)[:, LEAD_IN:]
         keep = 10 * np.log10((X.astype(np.float64) ** 2).mean(1) + 1e-30) > SILENT_DB
         dirs.append(out.rstrip("/") + "-nonsilent")
         write(dirs[1], x.reshape(n, PIECE)[keep].ravel(), y.reshape(n, PIECE)[keep].ravel(), starts[keep],
-              readme + f"Copy without the {int((~keep).sum())} pieces whose preamp output is below {SILENT_DB} dBFS.\n", *((f, p[keep], c) for f, p, c in tables))
+              readme + f"Copy without the {int((~keep).sum())} pieces whose preamp output is below {SILENT_DB} dBFS.\n", db[keep], *((f, p[keep], c) for f, p, c in tables))
     from verify_pool import problem
     for d in dirs:
         if p := problem(d):

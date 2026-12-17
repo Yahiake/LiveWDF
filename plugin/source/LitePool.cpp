@@ -42,8 +42,8 @@ std::string category(const wdf::LiveWDFDocument& document, Kind kind) {
 }
 constexpr int piece = 32768, listLength = 16384, probe = leadIn + 48000, block = 128, poolPieces = 1600, dynamicsPieces = 256;
 constexpr double shares[] = {.5, .2, .3}, cornerSpread = .08, defaultSpread = .12, levelLow[] = {.02, .15};
-constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, quietDb = -60, poolShare = .15;
-constexpr std::uint32_t knobSeed = 1, levelSeed = 2, startSeed = 3;
+constexpr double levelDb = -40, noEffectDb = -100, silentDb = -100, quietDb = -60, poolShare = .15, boostShare = .1, boostDb[] = {6, 18};
+constexpr std::uint32_t knobSeed = 1, levelSeed = 2, startSeed = 3, boostSeed = 4;
 
 struct Control {
     std::string name;
@@ -391,6 +391,20 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             }
         jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
+    }
+    // an amp also learns a boost or drive pedal in front of it (owner, 2026-12-17): a tenth of the pieces come in hotter, with no knob for it
+    if (section != Section::device) {
+        const size_t count = x.size() / static_cast<size_t>(length);
+        NumpyRandom boostRng(boostSeed);
+        std::vector<double> boosted(count), gains(count);
+        for (auto& u : boosted)
+            u = boostRng.random();
+        for (auto& g : gains)
+            g = boostRng.uniform(boostDb[0], boostDb[1]);
+        for (size_t i = 0; i < count; ++i)
+            if (boosted[i] < boostShare)
+                std::ranges::for_each(x.begin() + static_cast<std::ptrdiff_t>(i * static_cast<size_t>(length)), x.begin() + static_cast<std::ptrdiff_t>((i + 1) * static_cast<size_t>(length)),
+                                      [g = static_cast<float>(std::pow(10., gains[i] / 20))](float& v) { v *= g; });
     }
     std::vector<float> y;
     if ((section == Section::power && !start(0.f)) || (targets && !render(positions, x, y, length)))

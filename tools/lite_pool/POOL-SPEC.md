@@ -9,7 +9,11 @@ grid-aligned starts that nobody had decided. Pools are made only with `tools/lit
 1. Input is `training-signals/T3K-sweep-v3.wav` (the NAM/T3K v3 capture signal shipped with the app), channel 0, 48 kHz.
 2. Its samples are used exactly as they are in the file. No attenuation, no gain, no normalisation, no filtering,
    no pieces blanked to silence. The generator only cuts pieces. The file has its own loud and soft parts and its own
-   silences; those are the level coverage.
+   silences; those are the level coverage. One exception, for amp pools (preamp, power amp, whole amp; owner 2026-12-17):
+   a tenth of the pieces (each piece with probability 0.1) get one gain drawn uniform in dB from +6 to +18, as from a
+   boost or drive pedal in front of the amp (a Klon flat out is about +18 dB, a Tube Screamer +7 to +13). The gain goes
+   on the piece before the circuit; the Lite gets no knob or input for it, because the real circuit has none. The gains
+   are saved (`boost.npy`, dB per piece, 0 = none). Pedal and other device pools get no gain: they only see a guitar.
 3. DI recordings and the owner's takes are never trained on. They validate (see "Validation").
 
 ## The pieces
@@ -45,7 +49,8 @@ grid-aligned starts that nobody had decided. Pools are made only with `tools/lit
 16. `input.f32`, `target.f32` (float32 mono, pieces back to back), `positions.npy` (pieces × knobs), `controls.json`
     (level knobs flagged; pedal switch groups as constant columns), `starts.npy`, `README.txt` (document sha, bench sha,
     command, knobs left out). A power pool also gets a `-nonsilent` copy without the pieces whose preamp output is
-    below -100 dB. Seeds are fixed (knobs 1, level draws 2, starts 3).
+    below -100 dB. Seeds are fixed (knobs 1, level draws 2, starts 3, boost 4: first the n draws of which pieces, then the
+    n gains).
 17. Pools and reference renders are kept under `~/Documents/livewdf-power-profile-data/<device>/`. Outdated ones are
     labelled and kept, never deleted.
 
@@ -59,4 +64,4 @@ grid-aligned starts that nobody had decided. Pools are made only with `tools/lit
 - `sig * 10 ** (-18 / 20)`: the signal peaked at 0.125 while takes peak at 0.55–1.0; high-gain fits were 5 dB off on hot takes.
 - `x[rng.random(n) < 0.05] = 0`: 5 % of the pieces blanked.
 - `starts = rng.integers(0, len(sig) // CH, n) * CH`: 278 fixed slots, 47 s of the 190 s never scored.
-- A proposed random gain per piece: also wrong, see rule 2.
+- A proposed random gain on every piece: also wrong, see rule 2 (only the amp pools' hotter tenth is allowed).

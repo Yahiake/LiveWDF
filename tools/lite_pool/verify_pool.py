@@ -3,7 +3,7 @@
   verify_pool.py <pool dir>..."""
 import json, os, sys
 import numpy as np
-from gen_pool import LEVEL_LOW, PIECE, signal
+from gen_pool import BOOST_DB, LEVEL_LOW, PIECE, gain, signal
 
 
 def changed(i, p, s):
@@ -69,10 +69,16 @@ def problem(d):
         return f"starts.npy is not one start inside the signal file per piece (rule 5)"
     if (starts % PIECE == 0).all():
         return f"every piece starts on a grid of {PIECE} samples (rule 5)"
+    amp = open(f"{d}/README.txt").read().startswith(("preamp", "power")) if os.path.exists(f"{d}/README.txt") else None
+    db = np.load(f"{d}/boost.npy") if os.path.exists(f"{d}/boost.npy") else np.zeros(n)
+    if amp and not os.path.exists(f"{d}/boost.npy") or amp is False and db.any():
+        return "boost.npy missing in an amp pool, or a gain in a device pool (rule 2)"
+    if db.shape != (n,) or ((db != 0) & ((db < BOOST_DB[0]) | (db > BOOST_DB[1]))).any():
+        return f"boost.npy is not one gain per piece, 0 or {BOOST_DB[0]}..{BOOST_DB[1]} dB (rule 2)"
     if di:
-        bad = next((i for i, s in enumerate(starts) if not np.array_equal(X[i], sig[s:s + PIECE])), None)
+        bad = next((i for i, s in enumerate(starts) if not np.array_equal(X[i], sig[s:s + PIECE] * gain(db[i]))), None)
         if bad is not None:
-            return changed(bad, X[bad], sig[starts[bad]:starts[bad] + PIECE])
+            return changed(bad, X[bad], sig[starts[bad]:starts[bad] + PIECE] * gain(db[bad]))
     elif not x.any():
         return "input.f32 is all zeros (rule 15)"
     if len(y) != len(x) or not np.isfinite(y).all() or not y.any():
