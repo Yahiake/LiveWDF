@@ -131,13 +131,15 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
 }
 
-// A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Input and Output
-// span -24 to +24 dB. A new capture takes over from the old one across its first block.
+// A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Output spans
+// -24 to +24 dB, as Input did before TRIM played in front of a device. A new capture takes over from the old one across its first block.
 void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept {
 #if LIVEWDF_NAM
     if (!nam_)
         return;
-    const auto gain = [&](size_t i) { return juce::Decibels::decibelsToGain(48.f * dspKnobs_[i]->load(std::memory_order_relaxed) - 24.f); };
+    const auto knob = [&](size_t i) { return juce::Decibels::decibelsToGain(48.f * dspKnobs_[i]->load(std::memory_order_relaxed) - 24.f); };
+    const bool input = dspKnobs_[1] != nullptr;
+    const auto gain = [&](size_t i) { return i == 0 ? input ? knob(0) : 1.f : knob(input ? 1 : 0); };
     float* lane = buffer.getWritePointer(0);
     const int n = buffer.getNumSamples();
     if (namFaded_.load(std::memory_order_acquire)) {
@@ -1344,8 +1346,20 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
     if (numChannels == 0 || numSamples == 0) return;
-    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none)
-        return playDsp(buffer);
+    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none) {
+        // A device takes TRIM in front and MIX after, as a circuit does.
+        buffer.applyGain(juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("input_trim")->load(std::memory_order_relaxed)));
+        const float wet = mix_->load(std::memory_order_relaxed) * .01f;
+        const bool dry = wet < .999f && dryBuffer_.getNumSamples() >= numSamples;
+        for (int ch = 0; dry && ch < std::min(numChannels, dryBuffer_.getNumChannels()); ++ch)
+            dryBuffer_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+        playDsp(buffer);
+        for (int ch = 0; dry && ch < std::min(numChannels, dryBuffer_.getNumChannels()); ++ch) {
+            buffer.applyGain(ch, 0, numSamples, wet);
+            buffer.addFrom(ch, 0, dryBuffer_, ch, 0, numSamples, 1.f - wet);
+        }
+        return;
+    }
     const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
     struct PublishLoads {
         LiveWDFPluginProcessor* processor;
