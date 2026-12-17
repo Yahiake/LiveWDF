@@ -154,20 +154,22 @@ static int uiSnapshot(int argc, char** argv) {
     // trusted after those have had time to run.
     const auto start = juce::Time::getMillisecondCounter();
     bool settled = false;
+    juce::uint32 pickedAt = 0;
     juce::TimedCallback poll([&] {
         const auto elapsed = juce::Time::getMillisecondCounter() - start;
         // The unit box's item is picked once the device has loaded, and the reload it starts is waited for too.
         if (unitPick > 0 && elapsed > 2000 && !processor.loading())
             for (auto* child : editor->getChildren())
                 if (auto* box = dynamic_cast<juce::ComboBox*>(child); box != nullptr && box->getItemText(4) == "Service...")
-                    box->setSelectedId(std::exchange(unitPick, 0), juce::sendNotificationSync);
+                    box->setSelectedId(std::exchange(unitPick, 0), juce::sendNotificationSync), pickedAt = elapsed;
         for (int block = 0; tuner && block < 19; ++block) {
             for (int i = 0; i < tone.getNumSamples(); ++i, phase += step)
                 for (int channel = 0; channel < tone.getNumChannels(); ++channel)
                     tone.setSample(channel, i, .3f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase)));
             processor.processBlock(tone, midi);
         }
-        settled = elapsed > 2000 && unitPick == 0 && !processor.loading();
+        // A unit's trial answers off the message thread, so a pick gets a second before the reload is looked for.
+        settled = elapsed > 2000 && elapsed > pickedAt + 1000 && unitPick == 0 && !processor.loading();
         if (settled || elapsed > 30000)
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
