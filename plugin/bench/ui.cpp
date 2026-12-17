@@ -141,6 +141,18 @@ static int uiSnapshot(int argc, char** argv) {
     // trusted after those have had time to run.
     const auto start = juce::Time::getMillisecondCounter();
     bool settled = false;
+    // The block's Prepare Lite button, pressed as a player presses it once the rig has loaded, and with --cancel again once the
+    // fit has run its seconds; a fit running ends the button's text with "Cancel".
+    juce::TextButton* prepare = nullptr;
+    double pressedAt = 0;
+    int stage = prepareFor < 0 ? 3 : 0;  // 1: the fit runs, 2: cancelled, 3: ready for the snapshot
+    const auto pressPrepare = [&] {
+        for (auto* child : editor->getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->isVisible() && button->isEnabled()
+                && (button->getButtonText() == "Prepare Lite" || button->getButtonText().endsWith("Cancel")))
+                (prepare = button)->onClick();
+        pressedAt = juce::Time::getMillisecondCounterHiRes();
+    };
     juce::TimedCallback poll([&] {
         const auto elapsed = juce::Time::getMillisecondCounter() - start;
         // The unit box's item is picked once the device has loaded, and the reload it starts is waited for too.
@@ -155,34 +167,22 @@ static int uiSnapshot(int argc, char** argv) {
             processor.processBlock(tone, midi);
         }
         settled = elapsed > 2000 && unitPick == 0 && !processor.loading();
-        if (settled || elapsed > 30000)
+        const double since = (juce::Time::getMillisecondCounterHiRes() - pressedAt) / 1000;
+        const bool running = prepare != nullptr && prepare->getButtonText().endsWith("Cancel");
+        if (settled && stage == 0)
+            pressPrepare(), stage = 1;
+        else if (stage == 1 && (prepareFor > 0 ? since > prepareFor : since > 1 && !running))
+            stage = cancelFit && running ? (pressPrepare(), 2) : 3;
+        else if (stage == 2 && since > 1 && !running)
+            stage = 3;
+        if ((settled && stage == 3) || (stage == 0 && elapsed > 30000))
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     poll.startTimer(100);
     juce::MessageManager::getInstance()->runDispatchLoop();
     poll.stopTimer();
-    // The block's Prepare Lite button, pressed as a player presses it; a fit still running ends with "Cancel".
-    const auto pressPrepare = [&](double seconds) {
-        juce::TextButton* pressed = nullptr;
-        for (auto* child : editor->getChildren())
-            if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->isVisible() && button->isEnabled()
-                && (button->getButtonText() == "Prepare Lite" || button->getButtonText().endsWith("Cancel")))
-                (pressed = button)->onClick();
-        const auto at = juce::Time::getMillisecondCounterHiRes();
-        juce::TimedCallback wait([&] {
-            const auto since = juce::Time::getMillisecondCounterHiRes() - at;
-            if (pressed == nullptr || (seconds > 0 ? since > seconds * 1000 : since > 1000 && !pressed->getButtonText().endsWith("Cancel")))
-                juce::MessageManager::getInstance()->stopDispatchLoop();
-        });
-        wait.startTimer(100);
-        juce::MessageManager::getInstance()->runDispatchLoop();
-        std::printf("Prepare Lite after %.0f s: %s\n", (juce::Time::getMillisecondCounterHiRes() - at) / 1000,
-                    pressed ? pressed->getButtonText().toRawUTF8() : "no button");
-    };
     if (prepareFor >= 0)
-        pressPrepare(prepareFor);
-    if (cancelFit)
-        pressPrepare(0);
+        std::printf("Prepare Lite: %s\n", prepare ? prepare->getButtonText().toRawUTF8() : "no button");
     // The routing button shows once the editor has read the chain's jacks.
     for (auto* child : editor->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()
