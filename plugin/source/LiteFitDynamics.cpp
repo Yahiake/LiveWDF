@@ -561,21 +561,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t i = 0; i < n; ++i)
         (i % 8 == 7 ? heldOut : train).push_back(i);
     const Setting plan = setting(Kind::dynamics);
-    // the pieces Full's gain moves most on, 5th to 95th percentile in dB of its law: a row that leaves the device at rest says nothing of its detector
-    std::vector<double> moves(n);
-    for (const size_t i : train) {
-        std::vector<double> db;
-        for (size_t s = i * piece + leadIn; s < (i + 1) * piece; s += 7) {
-            const double at = std::clamp((controlVolts[s] - low + .05 * span) / step, 0., grid - 1.);
-            const int g = std::min(static_cast<int>(at), grid - 2);
-            db.push_back(lawDb[static_cast<size_t>(g)] + (at - g) * (lawDb[static_cast<size_t>(g) + 1] - lawDb[static_cast<size_t>(g)]));
-        }
-        std::ranges::sort(db);
-        moves[i] = db[db.size() * 95 / 100] - db[db.size() * 5 / 100];
-    }
-    fast = train;
-    std::ranges::stable_sort(fast, std::greater{}, [&](size_t i) { return moves[i]; });
-    fast.resize(std::min(fast.size(), static_cast<size_t>(std::max(1, plan.pieces))));
+    for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / static_cast<size_t>(std::max(1, plan.pieces))))
+        fast.push_back(train[i]);
     std::array<double, features> map{};
     const auto loss = [&](const std::vector<double>& p) { return solve(normal(p, fast), map); };
     // settle the sidechain gain and the diode on a grid first, then L-BFGS
