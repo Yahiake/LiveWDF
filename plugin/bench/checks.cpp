@@ -1686,6 +1686,8 @@ static bool checkNamRig(const juce::File& stub) {
 
     const auto heard = [&](const juce::File& capture) {
         auto behind = fresh();
+        // As an export plays, so a late block never hands the drive to its Lite.
+        behind->setNonRealtime(true);
         for (const char* id : {"match_output", "cab_enabled", "reverb_mix"})
             behind->getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
         ok &= behind->slot(1).loadCircuitFromFile(stub.getSiblingFile("Ibanez TS_808.livewdf")) && load(*behind, capture);

@@ -879,7 +879,8 @@ bool LiveWDFPluginProcessor::loadNamCapture(const juce::String& name, const juce
     const std::lock_guard loadLock(loadMutex_);
     lastError_.clear();
     auto status = NamStatus::missing;
-    installNam(keptNam(name, hash, sampleRate_, status), name, hash, status);
+    auto player = keptNam(name, hash, sampleRate_, status);
+    installNam(std::move(player), name, hash, status);
     return status == NamStatus::playing;
 }
 
