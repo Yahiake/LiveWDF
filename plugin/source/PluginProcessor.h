@@ -323,6 +323,7 @@ public:
     bool loadNamCapture(const juce::File& capture, const juce::String& savedHash = {});
     /// "missing" or "changed since saved" for a NAM slot whose file is gone or differs from the saved rig's.
     juce::String namNote() const;
+    bool playsNamCapture() const noexcept { return dsp_.load(std::memory_order_relaxed) == Dsp::nam; }
 
     /// The file the circuit was loaded from, or an empty file when it came from
     /// host state rather than a file.

@@ -1542,7 +1542,9 @@ void LiveWDFPluginEditor::refreshChain() {
         if (present(slot) && processor_.slot(slot).hasCircuit()) {
             const auto load = processor_.slot(slot).takeLoad();
             const auto& circuit = processor_.slot(slot);
-            loads[static_cast<size_t>(slot)] = {load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0)};
+            loads[static_cast<size_t>(slot)] = circuit.playsNamCapture()
+                ? ChainView::Load{load.level, load.peak, load.budget, -1, circuit.namNote() == "missing" ? "MISSING" : "NAM"}
+                : ChainView::Load{load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0)};
         }
     chain_.setLoads(loads);
     // An empty slot is full when even its lightest circuit would overload a thread.
@@ -1912,7 +1914,7 @@ void LiveWDFPluginEditor::timerCallback() {
             blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
         blockLite_[i].setEnabled(fitted);
         blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
-        if (const bool shown = circuit.hasCircuit() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
+        if (const bool shown = circuit.hasCircuit() && !circuit.playsNamCapture() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
             blockLite_[i].setVisible(shown);
             blockLiteCaption_.setVisible(blockLite_[0].isVisible());
             resized();

@@ -411,7 +411,11 @@ void ChainView::paint(juce::Graphics& g) {
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         // A phone's short cards have no room beside the name; its detail page shows the switch.
-        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.lite >= 0) {
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.tag.isNotEmpty()) {
+            const auto area = liteBounds(block);
+            editor::DevicePicture::drawDspTag(g, area.getX(), area.getCentreY(), editor::Fonts::bold(13.0f), load.tag,
+                                              load.tag == "NAM" ? juce::Colour(0xFF2A7F92) : juce::Colour(0xFFB5473F));
+        } else if (!touch && !empty && slot < cab && load.lite >= 0) {
             g.setColour(muted);
             g.setFont(editor::Fonts::bold(8.0f));
             const auto area = liteBounds(block).withRight(bypassBounds(block).getCentreX() - 7.0f);
