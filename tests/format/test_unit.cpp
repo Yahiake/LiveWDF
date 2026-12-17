@@ -43,3 +43,17 @@ TEST_CASE("Calibrate moves a trimmer to its nominal only when its test point rea
     doc.components[1].values["pos"] = .35;
     CHECK(wdf::calibrated(doc, {}, 48000.).set.empty());
 }
+
+// A unit file is anyone's text, so what it pins must stay inside what the solver takes before it plays.
+TEST_CASE("A unit file pinning huge, zero or negative values plays inside the solver's limits", "[format][unit]") {
+    wdf::LiveWDFDocument doc;
+    for (const auto* id : {"R1", "R2"}) {
+        auto& part = doc.components.emplace_back();
+        part.id = id, part.type = "res", part.values["value"] = 1e3;
+    }
+    CHECK(wdf::Unit::parse(R"({"serial": 7, "set": {"R1.value": 1e999}})").ideal());
+    const auto unit = wdf::limited(doc, wdf::Unit::parse(R"({"serial": 1e300, "set": {"R1.value": 0, "R2.value": -1}})"));
+    CHECK(unit.serial == 1ull << 53);
+    CHECK(unit.set.at("R1.value") == 100.);
+    CHECK(unit.set.at("R2.value") == 100.);
+}

@@ -34,7 +34,7 @@ struct Unit {
             return {};
         Unit unit;
         const auto& serial = root.isObject() ? root["serial"] : root;
-        unit.serial = serial.isNumber() && serial.numVal >= 1. ? static_cast<std::uint64_t>(serial.numVal) : 0;
+        unit.serial = serial.isNumber() && serial.numVal >= 1. ? static_cast<std::uint64_t>(std::min(serial.numVal, 0x1p53)) : 0;
         for (const auto& [key, value] : root["set"].objVal)
             if (value.isNumber())
                 unit.set[key] = value.numVal;
@@ -120,31 +120,36 @@ struct Spec {
 }  // namespace unit_draw
 
 /// A part parameter a unit draws, with this serial's draw (the drawing for serial 0). hfe, ia and vf are factors.
+/// A parameter without a tolerance has a zero-width spec: every change of it is a mod.
 struct GradedParam {
     unit_draw::Spec spec;
     double nominal = 1., draw = 1.;
     double lo() const { return spec.relative ? nominal * (1. + spec.lo) : spec.lo; }
     double hi() const { return spec.relative ? nominal * (1. + spec.hi) : spec.hi; }
+    bool toleranced() const { return spec.hi > spec.lo; }
+    bool mod(double value) const { return value < lo() - 1e-9 * nominal || value > hi() + 1e-9 * nominal; }
 };
 
+inline bool isFactor(const std::string& param) { return param == "hfe" || param == "ia" || param == "vf"; }
+
+inline std::string mainParam(const std::string& type) {
+    return type == "pot" ? "totalR" : type == "varres" ? "maxR" : type == "bjt" ? "hfe" : type == "triode" ? "ia" : type == "diode" ? "vf" : "value";
+}
+
 inline std::map<std::string, GradedParam> gradedParams(const LiveWDFDocument& drawn, const SchematicComponent& part, std::uint64_t serial) {
-    const auto main = [](const std::string& type) -> std::string {
-        return type == "pot" ? "totalR" : type == "varres" ? "maxR" : type == "bjt" ? "hfe"
-             : type == "triode" ? "ia" : type == "diode" ? "vf" : "value";
-    };
     std::map<std::string, std::string> specs;
     if (const auto it = drawn.tolerances.find(part.type); it != drawn.tolerances.end())
-        specs[main(part.type)] = it->second;
+        specs[mainParam(part.type)] = it->second;
     for (const auto& [key, spec] : drawn.tolerances)
         if (key.starts_with(part.type + '.'))
             specs[key.substr(part.type.size() + 1)] = spec;
     for (const auto& [key, spec] : part.properties)
         if (key == "tol" || key.starts_with("tol."))
-            specs[key == "tol" ? main(part.type) : key.substr(4)] = spec;
+            specs[key == "tol" ? mainParam(part.type) : key.substr(4)] = spec;
     const auto group = part.properties.contains("match") ? part.properties.at("match") : part.id;
     std::map<std::string, GradedParam> graded;
     for (const auto& [param, text] : specs) {
-        const bool factor = param == "hfe" || param == "ia" || param == "vf";
+        const bool factor = isFactor(param);
         const auto spec = unit_draw::Spec::parse(text);
         if (!spec || !(factor || part.values.contains(param)))
             continue;
@@ -152,6 +157,31 @@ inline std::map<std::string, GradedParam> gradedParams(const LiveWDFDocument& dr
         graded[param] = {*spec, nominal, serial != 0 ? spec->draw(std::to_string(serial) + ':' + group + ':' + param, nominal) : nominal};
     }
     return graded;
+}
+
+/// What a unit may pin on a part: its graded parameters, else the main value of a passive part, transistor, tube or diode.
+inline std::map<std::string, GradedParam> pinnableParams(const LiveWDFDocument& drawn, const SchematicComponent& part, std::uint64_t serial) {
+    auto params = gradedParams(drawn, part, serial);
+    const auto main = mainParam(part.type);
+    const bool pinnable = part.type == "res" || part.type == "cap" || part.type == "ind" || part.type == "pot" || part.type == "varres" || isFactor(main);
+    if (params.empty() && pinnable && (isFactor(main) || part.values.contains(main))) {
+        const double nominal = isFactor(main) ? 1. : part.values.at(main);
+        params[main] = {{}, nominal, nominal};
+    }
+    std::erase_if(params, [](const auto& entry) { return !(entry.second.nominal > 0.); });
+    return params;
+}
+
+/// The unit with every pinnable value within what the solver can take: a tenth to ten times the drawing, a quarter to
+/// four times for a factor.
+inline Unit limited(const LiveWDFDocument& drawn, Unit unit) {
+    for (const auto& part : drawn.components)
+        for (const auto& [param, graded] : pinnableParams(drawn, part, 0))
+            if (const auto pin = unit.set.find(part.id + '.' + param); pin != unit.set.end()) {
+                const double wide = isFactor(param) ? 4. : 10.;
+                pin->second = std::clamp(pin->second, graded.nominal / wide, graded.nominal * wide);
+            }
+    return unit;
 }
 
 /// The document as one unit of it plays. Ideal returns the drawn document untouched.

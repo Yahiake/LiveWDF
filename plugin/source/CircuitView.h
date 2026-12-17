@@ -4,6 +4,7 @@
 // A click on a part opens its panel, which pins the part inside its tolerance in the unit's `set`.
 
 #include <array>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -27,15 +28,13 @@ public:
     void zoomAt(juce::Point<float> at, float scale) { move(at, at, scale); }
     std::function<void(const std::array<wdf::Unit, 2>&)> onUnits;
 
-    /// A part parameter a unit may pin; a value outside its tolerance, or any change on a part without one, is a mod.
-    struct Range {
-        double nominal = 1., draw = 1.;
-        std::optional<wdf::GradedParam> graded;
-        double value(const wdf::Unit& unit, const std::string& key) const;
-        bool mod(double value) const;
-    };
     /// How many parts the unit mods.
     static int mods(const wdf::LiveWDFDocument& drawn, const wdf::Unit& unit);
+    /// Binds a unit to the trial that tells whether it plays; the trial runs off the message thread.
+    std::function<std::function<bool()>(const wdf::Unit&)> trial;
+    /// Plays these units once they are inside the solver's limits and their trial finds a working point.
+    void play(std::array<wdf::Unit, 2> units);
+    std::function<void()> onUnplayable;
 
     void resized() override;
     void visibilityChanged() override;
@@ -61,7 +60,9 @@ private:
     size_t side_ = 0;
     bool litePlays_ = false, refit_ = true, pinched_ = false;
     float fitGrid_ = 4.f;
-    std::map<std::string, bool> marked_;  // parts away from the drawing, true for a mod
+    std::vector<std::string> modded_;
+    std::shared_ptr<std::atomic<int>> latest_ = std::make_shared<std::atomic<int>>(0);  // the newest edit's trial
+    juce::ThreadPool trials_{1};
     std::map<int, juce::Point<float>> touches_;
     std::unique_ptr<PartPanel> panel_;
 };

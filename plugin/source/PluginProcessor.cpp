@@ -1377,6 +1377,34 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     requestedAffineKey_ = key;
 }
 
+wdf::Circuit LiveWDFPluginProcessor::unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs,
+                                                const std::array<double, numPorts>& portPositions,
+                                                std::array<std::string, numPorts>* fixtureNames) const {
+    const auto unitDoc = wdf::withUnit(doc, unit);
+    auto built = wdf::circuitWithPortImpedances(unitDoc, &portPositions, fixtureNames);
+    if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
+        wdf::replaceMainsSupplies(built, unitDoc, fs, supply == MainsSupply::stiff);
+        built.useLinearOutputs();
+    }
+    return built;
+}
+
+bool LiveWDFPluginProcessor::unitSolves(const wdf::Unit& unit) const {
+    const auto doc = getDocumentSnapshot();
+    const double fs = sampleRate_ * kOversamplingFactors[static_cast<size_t>(std::clamp(attemptedOversamplingChoice_, 0, 5))];
+    std::array<double, numPorts> portPositions{};
+    for (size_t i = 0; i < numPorts; ++i)
+        portPositions[i] = ports_[i].parameter != nullptr ? ports_[i].parameter->load(std::memory_order_relaxed) : 0.;
+    try {
+        // Seeded from the drawn device, as a load seeds it.
+        const wdf::Engine seed(unitCircuit(doc, {}, fs, portPositions, nullptr), fs, attemptedGridCurrent_);
+        const wdf::Engine engine(unitCircuit(doc, unit, fs, portPositions, nullptr), fs, attemptedGridCurrent_);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                                                const std::array<double, numPorts>& portPositions,
                                                std::array<std::string, numPorts>& fixtureNames,
@@ -1398,13 +1426,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     try {
         // The units' values reach every engine built here; the Lites and the kept document stay the drawn device.
         const auto circuitFor = [&](const wdf::Unit& unit) {
-            const auto unitDoc = wdf::withUnit(doc, unit);
-            auto built = wdf::circuitWithPortImpedances(unitDoc, &portPositions, &fixtureNames);
+            auto built = unitCircuit(doc, unit, fs, portPositions, &fixtureNames);
             modeTerms_ = modeTerms_ || built.hasClassABOutputs();
-            if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
-                wdf::replaceMainsSupplies(built, unitDoc, fs, supply == MainsSupply::stiff);
-                built.useLinearOutputs();
-            }
             return built;
         };
         c = circuitFor(playingUnits_[0]);

@@ -6,7 +6,6 @@
 
 #include "Fonts.h"
 #include "UiLookAndFeel.h"
-#include "format/Calibrate.h"
 #include "format/ValueFormat.h"
 
 namespace livewdf {
@@ -17,40 +16,18 @@ namespace {
 
 const juce::Colour amber(0xFFE3B85E);
 
-bool isFactor(const std::string& param) { return param == "hfe" || param == "ia" || param == "vf"; }
-
-/// What a unit may pin on a part: its graded parameters, and on a part without them its main value, untoleranced.
-std::map<std::string, CircuitView::Range> editable(const wdf::LiveWDFDocument& drawn, const wdf::SchematicComponent& part, std::uint64_t serial) {
-    std::map<std::string, CircuitView::Range> params;
-    for (const auto& [param, graded] : wdf::gradedParams(drawn, part, serial))
-        params[param] = {graded.nominal, graded.draw, graded};
-    const auto& type = part.type;
-    const std::string main = type == "pot" ? "totalR" : type == "varres" ? "maxR" : type == "bjt" ? "hfe" : type == "triode" ? "ia"
-                           : type == "diode" ? "vf" : type == "res" || type == "cap" || type == "ind" ? "value" : "";
-    if (!main.empty() && params.empty() && (isFactor(main) || part.values.contains(main))) {
-        const double nominal = isFactor(main) ? 1. : part.values.at(main);
-        params[main] = {nominal, nominal, std::nullopt};
-    }
-    std::erase_if(params, [](const auto& entry) { return !(entry.second.nominal > 0.); });
-    return params;
+double pinned(const wdf::Unit& unit, const std::string& key, const wdf::GradedParam& graded) {
+    const auto pin = unit.set.find(key);
+    return pin != unit.set.end() ? pin->second : graded.draw;
 }
 
 }  // namespace
-
-double CircuitView::Range::value(const wdf::Unit& unit, const std::string& key) const {
-    const auto pinned = unit.set.find(key);
-    return pinned != unit.set.end() ? pinned->second : draw;
-}
-
-bool CircuitView::Range::mod(double value) const {
-    return graded ? value < graded->lo() * (1. - 1e-9) || value > graded->hi() * (1. + 1e-9) : std::abs(value - nominal) > 1e-9 * nominal;
-}
 
 int CircuitView::mods(const wdf::LiveWDFDocument& drawn, const wdf::Unit& unit) {
     if (unit.set.empty())
         return 0;
     return static_cast<int>(std::ranges::count_if(drawn.components, [&](const auto& part) {
-        return std::ranges::any_of(editable(drawn, part, unit.serial), [&](const auto& entry) {
+        return std::ranges::any_of(wdf::pinnableParams(drawn, part, unit.serial), [&](const auto& entry) {
             const auto key = part.id + '.' + entry.first;
             return unit.set.contains(key) && entry.second.mod(unit.set.at(key));
         });
@@ -91,11 +68,11 @@ struct CircuitView::PartPanel final : juce::Component {
         beyond.setTooltip("Let the slider go past what the real part varies by, to mod the device");
         beyond.onClick = [this] { refresh(); };
         const auto unitSymbol = part.type == "cap" ? "F" : part.type == "ind" ? "H" : part.type == "res" || part.type == "pot" || part.type == "varres" ? "Ω" : "";
-        for (const auto& [param, range] : editable(view.drawn_, part, 0)) {
+        for (const auto& [param, range] : wdf::pinnableParams(view.drawn_, part, 0)) {
             auto& row = rows.emplace_back();
             row.param = param;
             row.key = part.id + '.' + param;
-            const bool factor = isFactor(param);
+            const bool factor = wdf::isFactor(param);
             row.name = param == "hfe" ? "hFE: " : param == "ia" ? "Plate current: " : param == "vf" ? "Forward voltage: "
                      : param == "value" || param == "totalR" || param == "maxR" ? "" : param + ": ";
             // A factor reads as percent of the typical part the drawing's model card describes.
@@ -110,15 +87,15 @@ struct CircuitView::PartPanel final : juce::Component {
                     view.pin({row.key}, row.slider.getValue() / row.scale);
             };
             row.slider.onDragEnd = [this, &row] { view.pin({row.key}, row.slider.getValue() / row.scale); };
+            row.slider.setScrollWheelEnabled(false);
             // Typed values may leave the tolerance without the unlock; only what the solver cannot take is clamped.
             const auto typed = [this, &row, factor] {
                 const auto text = row.field.getText();
                 const double shown = factor ? text.retainCharacters("0123456789.").getDoubleValue() : editor::parseValue(text.toStdString());
-                const double nominal = nominalOf(row);
                 if (text == row.shown)
                     return;
                 if (std::isfinite(shown) && shown > 0.)
-                    view.pin({row.key}, std::clamp(shown / row.scale, nominal / (factor ? 4. : 10.), nominal * (factor ? 4. : 10.)));
+                    view.pin({row.key}, shown / row.scale);
                 else
                     refresh();
             };
@@ -145,24 +122,25 @@ struct CircuitView::PartPanel final : juce::Component {
     }
 
     const wdf::SchematicComponent& part() const { return *std::ranges::find(view.drawn_.components, id, &wdf::SchematicComponent::id); }
-    double nominalOf(const Row& row) const { return editable(view.drawn_, part(), 0).at(row.param).nominal; }
 
     void refresh() {
-        const auto ranges = editable(view.drawn_, part(), view.unit().serial);
+        const auto ranges = wdf::pinnableParams(view.drawn_, part(), view.unit().serial);
         const bool ideal = view.unit().ideal();
         juce::String mod;
         for (auto& row : rows) {
             const auto& range = ranges.at(row.param);
-            const double now = range.value(view.unit(), row.key), wide = isFactor(row.param) ? 4. : 10.;
+            const double now = pinned(view.unit(), row.key, range), wide = wdf::isFactor(row.param) ? 4. : 10.;
             const bool outside = range.mod(now);
+            if (outside)
+                beyond.setToggleState(true, juce::dontSendNotification);
             juce::String caption = (row.name.isEmpty() ? juce::String("Drawn ") : row.name + "drawn ") + row.text(range.nominal * row.scale);
             if (!ideal)
                 caption << ", this unit " << row.text(now * row.scale);
-            caption << "\n" << (range.graded ? "Real part " + row.text(range.graded->lo() * row.scale) + " to " + row.text(range.graded->hi() * row.scale)
+            caption << "\n" << (range.toleranced() ? "Real part " + row.text(range.lo() * row.scale) + " to " + row.text(range.hi() * row.scale)
                                             : juce::String("No tolerance on this part, it plays as drawn"));
             row.caption.setText(caption, juce::dontSendNotification);
-            const bool open = !range.graded || outside || beyond.getToggleState();
-            const double lo = open ? range.nominal / wide : range.graded->lo(), hi = open ? range.nominal * wide : range.graded->hi();
+            const bool open = !range.toleranced() || beyond.getToggleState();
+            const double lo = open ? range.nominal / wide : range.lo(), hi = open ? range.nominal * wide : range.hi();
             row.slider.setRange(lo * row.scale, hi * row.scale, 0.);
             row.slider.setSkewFactorFromMidPoint(open ? range.nominal * row.scale : (lo + hi) / 2. * row.scale);
             row.slider.setValue(now * row.scale, juce::dontSendNotification);
@@ -171,13 +149,14 @@ struct CircuitView::PartPanel final : juce::Component {
             row.field.setColour(juce::TextEditor::textColourId, outside ? amber : juce::Colours::white);
             row.field.applyColourToAllText(outside ? amber : juce::Colours::white);
             if (outside && mod.isEmpty())
-                mod = range.graded ? "Outside the real part's " + spread(*range.graded) + ": a mod, not this unit's spread" : "Changed from the drawing: a mod";
+                mod = range.toleranced() ? "Outside the real part's " + spread(range) + ": a mod, not this unit's spread" : "Changed from the drawing: a mod";
             for (auto* control : std::initializer_list<juce::Component*>{&row.slider, &row.field})
                 control->setVisible(!ideal);
         }
-        warning.setText(failed ? "No working point with that value: the last working value keeps playing" : mod, juce::dontSendNotification);
+        warning.setText(failed ? "The device finds no working point with that value: the last one that works keeps playing" : mod,
+                        juce::dontSendNotification);
         warning.setVisible(!ideal && warning.getText().isNotEmpty());
-        beyond.setVisible(!ideal && std::ranges::any_of(ranges, [](const auto& entry) { return entry.second.graded.has_value(); }));
+        beyond.setVisible(!ideal && std::ranges::any_of(ranges, [](const auto& entry) { return entry.second.toleranced(); }));
         reset.setVisible(!ideal && !rows.empty());
         note.setText(rows.empty() ? "Nothing on this part to adjust."
                      : ideal      ? "The Ideal unit plays the drawing. Reroll or type a serial to adjust parts."
@@ -276,16 +255,11 @@ void CircuitView::show(bool refit) {
     const auto view = canvas_.viewState();
     canvas_.setDocument(wdf::withUnit(drawn_, unit()));
     refit ? fit() : canvas_.setViewState(view);
-    marked_.clear();
-    if (!unit().ideal())
-        for (const auto& part : drawn_.components)
-            for (const auto& [param, range] : editable(drawn_, part, unit().serial)) {
-                const double value = range.value(unit(), part.id + '.' + param);
-                if (range.mod(value) || (range.graded && std::abs(value - range.nominal) > .5 * std::abs((value > range.nominal ? range.graded->hi() : range.graded->lo()) - range.nominal))) {
-                    marked_[part.id] = range.mod(value);
-                    break;
-                }
-            }
+    modded_.clear();
+    for (const auto& part : drawn_.components)
+        if (std::ranges::any_of(wdf::pinnableParams(drawn_, part, unit().serial),
+                                [&](const auto& entry) { return entry.second.mod(pinned(unit(), part.id + '.' + entry.first, entry.second)); }))
+            modded_.push_back(part.id);
     if (panel_ != nullptr) {
         canvas_.setSelection(panel_->id);
         panel_->refresh();
@@ -294,24 +268,8 @@ void CircuitView::show(bool refit) {
     repaint();
 }
 
-// The value is tried on the device first, its DC search seeded from the drawing as the player builds it, so a value
-// with no working point never reaches the player and the last working one keeps playing.
-static bool solves(const wdf::LiveWDFDocument& drawn, const wdf::Unit& unit) {
-    try {
-        const auto circuit = [&](const wdf::Unit& build) {
-            auto built = wdf::withUnit(drawn, build).toCircuit();
-            wdf::replaceMainsSupplies(built, drawn, 48000., true);
-            return built;
-        };
-        const wdf::Engine seed(circuit({}), 48000.);
-        const wdf::Engine engine(circuit(unit), 48000.);
-        std::vector<double> nodes, roots;
-        return engine.solveDc(nodes, roots);
-    } catch (const std::exception&) {
-        return false;
-    }
-}
-
+// Every value is tried on the device before it plays, off the message thread since a big amp takes seconds; only the
+// newest edit's answer counts, and one without a working point leaves the last working unit playing.
 void CircuitView::pin(const std::vector<std::string>& keys, std::optional<double> value) {
     auto units = units_;
     const bool same = units_[0].toJson() == units_[1].toJson();
@@ -319,15 +277,31 @@ void CircuitView::pin(const std::vector<std::string>& keys, std::optional<double
         for (const auto& key : keys)
             if (same || side == side_)
                 value ? void(units[side].set[key] = *value) : void(units[side].set.erase(key));
-    const bool works = !value || solves(drawn_, units[side_]);
-    if (panel_ != nullptr)
-        panel_->failed = !works;
-    if (!works)
-        return panel_->refresh();
-    if (onUnits)
-        onUnits(units);
+    play(units);
 }
 
+void CircuitView::play(std::array<wdf::Unit, 2> units) {
+    for (auto& unit : units)
+        unit = wdf::limited(drawn_, unit);
+    const int ticket = ++*latest_;
+    auto left = trial(units[0]), right = units[0].toJson() == units[1].toJson() ? std::function<bool()>() : trial(units[1]);
+    trials_.addJob([left, right, latest = latest_, ticket, units, safe = juce::Component::SafePointer(this)] {
+        if (*latest != ticket)
+            return;
+        juce::MessageManager::callAsync([safe, latest, ticket, units, playable = left() && (!right || right())] {
+            if (safe == nullptr || *latest != ticket)
+                return;
+            if (safe->panel_ != nullptr) {
+                safe->panel_->failed = !playable;
+                safe->panel_->refresh();
+            }
+            if (!playable && safe->onUnplayable)
+                safe->onUnplayable();
+            if (playable && safe->onUnits)
+                safe->onUnits(units);
+        });
+    });
+}
 
 void CircuitView::openPart(const std::string& id) {
     const auto part = std::ranges::find(drawn_.components, id, &wdf::SchematicComponent::id);
@@ -381,9 +355,9 @@ void CircuitView::visibilityChanged() {
 
 void CircuitView::paintOverChildren(juce::Graphics& g) {
     const float grid = canvas_.viewState().gridSize, radius = juce::jlimit(2.5f, 5.f, grid * .2f);
-    for (const auto& [id, mod] : marked_)
+    g.setColour(amber);
+    for (const auto& id : modded_)
         if (const auto part = std::ranges::find(drawn_.components, id, &wdf::SchematicComponent::id); part != drawn_.components.end()) {
-            g.setColour(mod ? amber : juce::Colour(0xFF94A3B8));
             g.fillEllipse(juce::Rectangle<float>(2 * radius, 2 * radius).withCentre(canvas_.partCentrePixel(*part) + juce::Point(grid, -grid) * .9f));
         }
     if (litePlays_ && !unit().ideal()) {

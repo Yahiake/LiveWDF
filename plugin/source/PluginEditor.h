@@ -19,8 +19,8 @@
 #include <deque>
 #include <functional>
 #include <vector>
-#include <map>
 #include <memory>
+#include <optional>
 
 namespace livewdf {
 
@@ -133,10 +133,10 @@ private:
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
     void showUnits();
     void showService();
-    juce::String unitDevice() const; // the device file's name, which saved units are filed under
-    juce::Array<juce::File> savedUnits() const; // this device's units saved by name, next to the user rigs
+    juce::File unitFolder() const; // this device's saved units, next to the user rigs, under the device file's name
+    void readSavedUnits();
     void saveUnit();
-    std::map<juce::String, juce::String> unitNames_; // slot and device -> the saved unit it last loaded or saved
+    std::vector<std::pair<juce::File, std::optional<std::array<wdf::Unit, 2>>>> savedUnits_; // none: not a unit file
     void calibrate(int slot);
     struct TooHeavy final : juce::Component {
         void paint(juce::Graphics& g) override {

@@ -576,6 +576,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         circuit().setUnits(units[0], units[1]);
         showUnits();
     };
+    circuitView_.trial = [this](const wdf::Unit& unit) { return [&circuit = circuit(), unit] { return circuit.unitSolves(unit); }; };
+    circuitView_.onUnplayable = [this] { presetStepper_.setName("No working point with that unit: the last one that works keeps playing"); };
     circuitBtn_.setClickingTogglesState(true);
     circuitBtn_.setTooltip("Show the circuit in place of the picture: zoom in, and with a unit other than Ideal adjust its parts within their tolerance");
     circuitBtn_.onClick = [this] {
@@ -625,21 +627,17 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         auto units = circuit.units();
         const auto reroll = [] { return static_cast<std::uint64_t>(juce::Random::getSystemRandom().nextInt({1, 1000000})); };
         const int picked = unitBox_.getSelectedId();
-        const auto named = juce::String(circuitSlot_) + unitDevice();
-        if (picked != 4 && picked != 5)
-            unitNames_.erase(named);
         if (picked == 6)
             return saveUnit();
         if (picked > 100) {
-            const auto file = savedUnits()[picked - 101];
-            const auto xml = juce::parseXML(file);
-            if (xml == nullptr || xml->getStringAttribute("device") != unitDevice()) {
-                presetStepper_.setName("Skipped " + file.getFileName() + ": not a unit of this device");
-                return showUnits();
-            }
-            units = {wdf::Unit::parse(xml->getStringAttribute("unit").toStdString()), wdf::Unit::parse(xml->getStringAttribute("unit_right").toStdString())};
-            unitNames_[named] = file.getFileNameWithoutExtension();
-        } else if (picked == 1)
+            const auto& [file, saved] = savedUnits_[static_cast<size_t>(picked - 101)];
+            if (!saved)
+                presetStepper_.setName("Skipped " + file.getFileName() + ": not a unit file");
+            else
+                circuitView_.play(*saved);
+            return showUnits();
+        }
+        if (picked == 1)
             units = {};
         else if (picked == 2)
             units[0].serial = units[1].serial = reroll();
@@ -1550,25 +1548,19 @@ void LiveWDFPluginEditor::showUnits() {
     juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
     if (!units[0].set.empty() || !units[1].set.empty())
         text << ", trimmed";
-    const auto saved = savedUnits();
-    const auto named = unitNames_.find(juce::String(circuitSlot_) + unitDevice());
-    if (!ideal && named != unitNames_.end())
-        text = named->second + ", changed";
     unitBox_.clear(juce::dontSendNotification);
     unitBox_.addItemList({"Ideal", "Reroll", "Reroll right", "Calibrate", "Service...", "Save unit..."}, 1);
     unitBox_.setItemEnabled(6, !ideal);
-    if (!saved.isEmpty())
+    if (!savedUnits_.empty())
         unitBox_.addSeparator();
-    for (int i = 0; i < saved.size(); ++i) {
-        unitBox_.addItem(saved[i].getFileNameWithoutExtension(), 101 + i);
-        const auto xml = juce::parseXML(saved[i]);
-        const auto same = [&](const char* side, const wdf::Unit& unit) {
-            return xml != nullptr && wdf::Unit::parse(xml->getStringAttribute(side).toStdString()).toJson() == unit.toJson();
-        };
-        if (!ideal && same("unit", units[0]) && same("unit_right", units[1]))
-            text = saved[i].getFileNameWithoutExtension();
+    for (size_t i = 0; i < savedUnits_.size(); ++i) {
+        const auto& [file, saved] = savedUnits_[i];
+        unitBox_.addItem(file.getFileNameWithoutExtension(), 101 + static_cast<int>(i));
+        // Quoted, so a unit named like a menu item never selects that item.
+        if (!ideal && saved && (*saved)[0].toJson() == units[0].toJson() && (*saved)[1].toJson() == units[1].toJson())
+            text = juce::String::fromUTF8("\u201c") + file.getFileNameWithoutExtension() + juce::String::fromUTF8("\u201d");
     }
-    const auto& drawn = circuit().getCurrentDocument();
+    const auto drawn = circuit().getDocumentSnapshot();
     const int mods = std::max(CircuitView::mods(drawn, units[0]), CircuitView::mods(drawn, units[1]));
     if (mods > 0)
         text << ", " << mods << (mods == 1 ? " mod" : " mods");
@@ -1576,7 +1568,7 @@ void LiveWDFPluginEditor::showUnits() {
         text << ", Lite Ideal";
     unitBox_.setText(text, juce::dontSendNotification);
     circuitView_.setUnits(units, (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0);
-    const auto& parts = circuit().getCurrentDocument().components;
+    const auto& parts = drawn.components;
     const bool trimmable = std::ranges::any_of(parts, wdf::isTrimmer);
     unitBox_.setItemEnabled(4, std::ranges::any_of(parts, [](const auto& part) { return wdf::isTrimmer(part) && part.properties.contains("calibrate"); }));
     unitBox_.setItemEnabled(5, trimmable);
@@ -1586,16 +1578,21 @@ void LiveWDFPluginEditor::showUnits() {
     }
 }
 
-juce::String LiveWDFPluginEditor::unitDevice() const {
+juce::File LiveWDFPluginEditor::unitFolder() const {
     const auto file = circuit().getCurrentCircuitFile();
-    return file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit().getCurrentDocument().name);
+    const auto device = file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit().getDocumentSnapshot().name);
+    return RigPresetPanel::userFolder().getSiblingFile("Units").getChildFile(juce::File::createLegalFileName(device));
 }
 
-juce::Array<juce::File> LiveWDFPluginEditor::savedUnits() const {
-    auto files = RigPresetPanel::userFolder().getSiblingFile("Units").getChildFile(juce::File::createLegalFileName(unitDevice()))
-                     .findChildFiles(juce::File::findFiles, false, "*.unit");
+void LiveWDFPluginEditor::readSavedUnits() {
+    auto files = unitFolder().findChildFiles(juce::File::findFiles, false, "*.unit");
     files.sort();
-    return files;
+    savedUnits_.clear();
+    for (const auto& file : files) {
+        const auto xml = juce::parseXML(file);
+        const auto unit = [&](const char* side) { return wdf::Unit::parse(xml->getStringAttribute(side).toStdString()); };
+        savedUnits_.emplace_back(file, xml == nullptr ? std::nullopt : std::optional(std::array{unit("unit"), unit("unit_right")}));
+    }
 }
 
 void LiveWDFPluginEditor::saveUnit() {
@@ -1609,20 +1606,18 @@ void LiveWDFPluginEditor::saveUnit() {
             const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
             if (safe == nullptr || result != 1 || name.isEmpty() || slot != safe->circuitSlot_)
                 return;
-            const auto device = safe->unitDevice();
-            const auto folder = RigPresetPanel::userFolder().getSiblingFile("Units").getChildFile(juce::File::createLegalFileName(device));
+            const auto folder = safe->unitFolder();
             const auto file = folder.getChildFile(name + ".unit");
-            const auto write = [safe, folder, file, name, device, slot] {
-                if (safe == nullptr || slot != safe->circuitSlot_)
+            // The answer to the overwrite question may come after the slot changed device.
+            const auto write = [safe, folder, file, name, slot] {
+                if (safe == nullptr || slot != safe->circuitSlot_ || safe->unitFolder() != folder)
                     return;
                 const auto units = safe->circuit().units();
                 juce::XmlElement xml("Unit");
-                xml.setAttribute("device", device);
                 xml.setAttribute("unit", juce::String(units[0].toJson()));
                 xml.setAttribute("unit_right", juce::String(units[1].toJson()));
                 const bool saved = folder.createDirectory().wasOk() && xml.writeTo(file);
-                if (saved)
-                    safe->unitNames_[juce::String(slot) + device] = name;
+                safe->readSavedUnits();
                 safe->presetStepper_.setName(saved ? "Saved unit " + name : "Could not save unit " + name);
                 safe->showUnits();
             };
@@ -1637,6 +1632,7 @@ void LiveWDFPluginEditor::saveUnit() {
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = circuit().getDocumentSnapshot();
     circuitView_.setDocument(doc);
+    readSavedUnits();
     showUnits();
     // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none,
     // unless the player asked for the circuit.
