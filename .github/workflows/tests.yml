@@ -120,7 +120,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ccache ngspice xvfb qemu-user jackd2 pipewire pipewire-jack libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ccache ngspice parallel xvfb qemu-user jackd2 pipewire pipewire-jack libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
 
       # ccache checks every hit against the compiler and preprocessed source, so an old cache only costs misses.
       - uses: actions/cache/restore@v6
@@ -204,15 +204,12 @@ jobs:
             )
           fi
           [[ $AUDIT != fast ]] || circuits=("schematics/amps/Fender Tweed Champ 5F1.livewdf")
-          failed=()
           for circuit in "${circuits[@]}"; do
             # A DSP device has no circuit for the reference solver to check.
             [[ $circuit != *'(DSP)'* ]] || continue
             ! grep -qxF "${circuit#schematics/}" schematics/.factory-hidden || continue
-            printf 'Auditing %s\n' "$circuit"
-            stdbuf -oL build/plugin/LiveWDF_PluginBench_artefacts/Release/LiveWDF_PluginBench "$circuit" --audit || failed+=("$circuit")
-          done
-          ((${#failed[@]} == 0)) || { printf 'Failed: %s\n' "${failed[@]}"; exit 1; }
+            printf '%s\0' "$circuit"
+          done | parallel --will-cite -0 'echo Auditing {}; build/plugin/LiveWDF_PluginBench_artefacts/Release/LiveWDF_PluginBench {} --audit || { echo Failed: {}; false; }'
 
       - name: Start the apps
         if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.fast != 'true' }}
