@@ -242,11 +242,13 @@ inline constexpr int ampSlot = 4, modulationSlot = 5, delaySlot = 8;
 /// A cable from a slot's send jack names its source as this plus the slot.
 inline constexpr int sendSource = 16;
 
-/// The rig's blocks: the circuit slots, then the cab and reverb, played in the player's order. The cab plays
-/// right after the amp's power section; blocks between the amp and the cab sit in the amp's effects loop.
-inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), reverbUnit = cabUnit + 1, unitCount = cabUnit + 2;
+/// The rig's blocks: the circuit slots, then the cab and reverb, played in the player's order, and the loop's end, where
+/// the amp's power section plays: blocks between the amp and it sit in the amp's effects loop.
+inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), reverbUnit = cabUnit + 1, loopEnd = cabUnit + 2, unitCount = cabUnit + 3;
 using Order = std::array<int, unitCount>;
-inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, delaySlot, reverbUnit};
+inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, loopEnd, cabUnit, delaySlot, reverbUnit};
+/// Above the packed order, a bit per unit the player removed from the rig: the cab and the reverb.
+inline constexpr int removedShift = 4 * unitCount;
 
 // One word, so the audio thread takes a whole order with one atomic load.
 inline constexpr std::uint64_t pack(const Order& order) {
@@ -274,15 +276,18 @@ inline constexpr std::uint64_t withoutEcho(std::uint64_t word, int circuits) {
     return kept;
 }
 
-/// An order saved when the rig had fewer circuit slots: the units numbered after them move up, and each new slot goes
-/// in after the unit it follows in the default order.
+/// An order saved when the rig had fewer circuit slots or its loop ended at the cab: the units numbered after the slots
+/// move up, each new slot goes in after the unit it follows in the default order, and the loop ends just before the cab.
 inline constexpr Order upgrade(std::uint64_t word, int circuits) {
     Order order{};
-    auto end = order.begin() + circuits + (unitCount - cabUnit);
+    auto end = order.begin() + circuits + 2;
     for (auto at = order.begin(); at != end; ++at, word >>= 4) {
         const int unit = static_cast<int>(word & 15);
         *at = unit < circuits ? unit : unit + cabUnit - circuits;
     }
+    const auto cab = std::ranges::find(order.begin(), end, cabUnit);
+    std::shift_right(cab, ++end, 1);
+    *cab = loopEnd;
     for (int slot = circuits; slot < cabUnit; ++slot, ++end) {
         const auto after = std::ranges::find(order.begin(), end, *(std::ranges::find(defaultOrder, slot) - 1));
         if (after == end)
@@ -309,7 +314,7 @@ inline bool valid(const Order& order) {
             return false;
         seen[static_cast<size_t>(unit)] = true;
     }
-    return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
+    return std::ranges::find(order, ampSlot) < std::ranges::find(order, loopEnd);
 }
 
 inline bool offers(const CircuitSlot& slot, std::string_view name) {
