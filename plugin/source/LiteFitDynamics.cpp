@@ -782,13 +782,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const int gains = pooled(2) ? 9 : 1;
     // the pool barely reaches a gate's threshold, so the clip and peak it leaves held the NS-2's knee off Full's and its closed gate 60 dB open
     constexpr size_t head = 6;
+    // the attack and release scales and the peak frequency's shift stay within a decade of their start: where the pieces leave the
+    // detector undetermined they ran off to 1e13
+    const auto bounded = [](size_t d) { return d == 1 || d == 2 || d == 4; };
+    const auto within = [&](const Vec& theta, size_t d) { return bounded(d) ? std::numbers::ln10 * std::tanh(theta[d] / std::numbers::ln10) : theta[d]; };
     const auto expand = [&](const Vec& theta) {
         auto p = fitted;
         p.back() = theta[0];
         for (const size_t l : std::array<size_t, 3>{0, 1, 3})
             for (int v = 0; v < (pooled(l) ? 3 : 1); ++v)
-                p[static_cast<size_t>(first[l] + v)] += theta[l == 3 ? 5 : 1 + l];
-        p[p.size() - 3] += theta[3], p[p.size() - 2] += theta[4];
+                p[static_cast<size_t>(first[l] + v)] += within(theta, l == 3 ? 5 : 1 + l);
+        p[p.size() - 3] += theta[3], p[p.size() - 2] += within(theta, 4);
         if (gains == 1)
             p[static_cast<size_t>(first[2])] = theta[head];
         else {
@@ -842,7 +846,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         plus[w][a] += move, minus[w][a] -= move;
                     }
             }
-            g[d] = (mapped(plus) - mapped(minus)) / 2e-4;
+            g[d] = (mapped(plus) - mapped(minus)) / 2e-4 * (bounded(d) ? 1 - std::pow(std::tanh(t[d] / std::numbers::ln10), 2) : 1);
         }
         return f;
     }, theta, plan.iterations, [](int, double, int) {});
@@ -851,7 +855,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto calibratedP = expand(theta);
     const double calLoss = calibrated(calibratedP);
     log("dynamics calibration: rms dB " + std::to_string(std::sqrt(calStart / target.size())) + " at the start, " + std::to_string(std::sqrt(calLoss / target.size())) +
-        " calibrated, times x" + std::to_string(std::exp(theta[1])) + " / x" + std::to_string(std::exp(theta[2])));
+        " calibrated, times x" + std::to_string(std::exp(within(theta, 1))) + " / x" + std::to_string(std::exp(within(theta, 2))));
     result.profileJson = json(calibratedP, map);
     result.outcome = Result::Outcome::ok;
     report("done", 1);
