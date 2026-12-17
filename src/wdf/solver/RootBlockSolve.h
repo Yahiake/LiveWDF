@@ -1207,6 +1207,7 @@ public:
         int maxIter,
         double tol) noexcept
     {
+        census::Timer prepTimer{&census::Engine::prepNs};
         if (!ctx.gridLag.empty())
             predictLaterGrids(ctx, view.frozen);
         laggedIntoOpenCircuit(ctx, view, -1.0);
@@ -1228,6 +1229,8 @@ public:
         bool* saveDeviceCurrentStatus = view.count == 1 && ctx.gridLag.empty()
             ? &acceptedDeviceCurrents : nullptr;
         census::Engine* C = census::current;
+        if (C) C->prepNs += census::now() - prepTimer.t0;
+        prepTimer.e = nullptr;
         for (int s = 0; s < view.count && !failed; ++s) {
             const double t0 = C ? census::now() : 0.0;
             const long long it0 = ctx.newtonIters, ev0 = ctx.deviceEvals;
@@ -1336,11 +1339,13 @@ public:
 
         // The pin above is the previous sample's, so a block Newton may have
         // solved a triode in the wrong domain; the joint Newton re-decides it.
+        const double pinT0 = C ? census::now() : 0.0;
         laggedIntoOpenCircuit(ctx, view, 1.0);
         const bool pinChanged = !(allPorts && !failed && platesClearOfShort(ctx, view)) &&
             RootClosedForms::pinTriodeDomains(
                 view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
                 ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, allPorts);
+        if (C) C->pinNs += census::now() - pinT0;
         const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= ctx.policy.repairedNearMiss) || ctx.lastBlockResidual <= ctx.policy.rootNearMiss;
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
