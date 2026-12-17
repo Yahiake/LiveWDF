@@ -185,7 +185,7 @@ static int uiSnapshot(int argc, char** argv) {
                                     pressedAt = juce::Time::getMillisecondCounterHiRes();
                                 }),
                 pressedAt = 1e300;
-        if ((settled && stage == 3 && since > 3 && thenAmp == juce::File()) || (stage == 0 && elapsed > 30000))
+        if ((settled && stage == 3 && juce::Time::getMillisecondCounterHiRes() - pressedAt > 3000 && thenAmp == juce::File()) || (stage == 0 && elapsed > 30000))
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     poll.startTimer(100);
