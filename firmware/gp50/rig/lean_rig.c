@@ -54,7 +54,9 @@ static const uint8_t rig_lite_index[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 0
 static lean_cab cab;
 static lean_gate gate;
 static uint8_t rig_hold = 1;                      /* silent until the first patch is in: the ADC start-up passes no full-scale samples */
-static uint8_t rig_stale;                         /* blocks after a hold still playing a run answer made under it: dry (lean_firmware.c on_block) */
+static uint8_t rig_stale, rig_on_time;            /* after a hold, quiet until the run answers 8 blocks in a row (the first
+                                                  * made under the hold, dry), at most 64: a change's late blocks and the
+                                                  * exchanges they cost stay muted */
 static uint8_t rig_order[LEAN_SLOTS] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
 static float rig_level = 1.0f, pedal_gain = 1.0f, hold_gain;
 static uint32_t rig_total_worst;
@@ -242,7 +244,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
     unsigned slot = n > 4u ? p[4] : LEAN_SLOTS;
     if (cmd == LEAN_CMD_STATUS) return 0;
     if (cmd == LEAN_CMD_HOLD && n >= 5u) {
-        if (rig_hold && !p[4] && rig_ctl) rig_stale = LEAN_OVF_LAG;
+        if (rig_hold && !p[4] && rig_ctl) rig_stale = 64u, rig_on_time = 0;
         rig_hold = p[4];
         return 1;
     }

@@ -95,11 +95,13 @@ static void fw_link_early(const int32_t *in, int32_t *out)
     }
     in_peak = peak;
     /* out is the frame itself (link_overlap): it goes on the wire now when the placer's bound on the rig before the run
-     * ends LEAN_TX_MARGIN bytes before the wire reaches the run's words and no slot there is set up or moves a knob,
-     * else after it */
+     * ends LEAN_TX_MARGIN bytes before the wire reaches the run's words and no slot there moves a knob, else after it;
+     * a quiet block's always now: a setup there held its go so late that the next block's came before the control
+     * CPU had re-armed, and that exchange was lost (Greenwood, SLO, Yngwie, 2026-12-17) */
     ovf_on = rig_ctl && !tuner_on;
     if (!ovf_on) return;
-    if (!rig_in(dry) && rig_early) gp5_link_go();
+    int busy = rig_in(dry);
+    if (run.quiet || (!busy && rig_early)) gp5_link_go();
     rig_slots(rig_ctl);
     memcpy(ovf_sent[++ovf_n % (LEAN_OVF_LAG + 1u)], run.x, sizeof run.x);
     /* past its worst and too late for the tail: the block goes untagged and plays the miss */
@@ -125,11 +127,13 @@ static const float *ovf_answer(void)
     for (unsigned n = 0; n < GP5_BLOCK; n++) in += u[n] * u[n], out += y[n] * y[n];
     if (back) {
         ovf_in_ms += 0.1f * (in - ovf_in_ms), ovf_out_ms += 0.1f * (out - ovf_out_ms);
+        if (rig_stale && ++rig_on_time >= 8u) rig_stale = 0;
         return y;
     }
     float g = ovf_in_ms > 1e-12f ? sqrtf(ovf_out_ms / ovf_in_ms) : 1.0f;
     for (unsigned n = 0; n < GP5_BLOCK; n++) y[n] = g * u[n];
     ovf_miss += !(run.quiet && hold_gain == 0.0f);       /* a muted block (a patch change's hold) plays none of it */
+    rig_on_time = 0;
     return y;
 }
 
