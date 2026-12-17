@@ -4,7 +4,7 @@
  "name": "Lindell 7X-500 VIN",
  "category": "Dynamics",
  "author": "LiveWDF",
- "description": "Lindell 7X-500 VIN, a 500-series FET compressor drawn from a production board (PCB Ver. 1, 2025-10-31, top side only, no copper visible) and the Lindell 7X-500 manual. Read from the board: an INA134 balanced input (the manual's 25k) with relay hard bypass; the UREI 1176 gain cell with its values (27k into the FET drain, the source on the preamp's feedback tap through 100 uF, gate between two 2.2M || 220 pF, 0.22 uF drain feedback, 1 uF coupling and 1k into the preamp, 150 and 180 ohm feedback resistors); two plug-in discrete op-amps (the VIN's OPA1731 modules, drawn as the API2520 op-amp, the 1731's successor) as preamp and line amplifier; an OPA134 Mix stage; a DRV134 driving the Lindell LX0-056 output transformer (the manual's 70 ohm transformer-balanced output); a TL074 side chain fed from after the gain cell (feedback, as Sound On Sound's 77X-500 review states), whose high pass has only C20 15 nF and C21 5.6 nF on the switch, so it is drawn one-pole; C22 1 uF as the timing capacitor; an LM337 negative rail with a bias trim for the gate. The gain FET's footprint is a BF245; its fitted part could not be read, the meter twin beside it is a 2N5484. Assumed, not visible: which FET (chosen against recordings of a real unit), the Input and Output pots (10k log), the preamp's 6.8k feedback resistor (1176 value), the line amplifier's gain (x4.9, so Input and Output fully up give the manual's 45 dB), the transformer's 1:1 ratio and winding values, the side-chain circuit (an inverting ratio amplifier with a 100k input, a precision full-wave rectifier, an ideal-diode attack into C22, release to the bias), the three ratio resistors (the board's 1.2M, 2M and 5.1M beside the RATIO relays, read as megohms because ohms leave no working point; which ratio each sets is assumed), the threshold (0.5 V of rectified side chain), the attack and release resistors (manual times over C22), the gate bias (0.2 V past the FET's pinch-off, as the bias trim is set), and the Mix law and dry level. The INA134, OPA134 and DRV134 are drawn as ideal gain blocks: their headroom is above the card's full scale. The gain reduction LED meter and its twin FET are outside the audio model.",
+ "description": "Lindell 7X-500 VIN, a 500-series FET compressor drawn from a production board (PCB Ver. 1, 2025-10-31, top side only, no copper visible) and the Lindell 7X-500 manual. Read from the board: an INA134 balanced input (the manual's 25k) with relay hard bypass; the UREI 1176 gain cell with its values (27k into the FET drain, the source on the preamp's feedback tap through 100 uF, gate between two 2.2M || 220 pF, 0.22 uF drain feedback, 1 uF coupling and 1k into the preamp, 150 and 180 ohm feedback resistors); two plug-in discrete op-amps (the VIN's OPA1731 modules, drawn as the API2520 op-amp, the 1731's successor) as preamp and line amplifier; an OPA134 Mix stage; a DRV134 driving the Lindell LX0-056 output transformer (the manual's 70 ohm transformer-balanced output); a TL074 side chain fed from after the gain cell (feedback, as Sound On Sound's 77X-500 review states), whose high pass has only C20 15 nF and C21 5.6 nF on the switch, so it is drawn one-pole; C22 1 uF as the timing capacitor; an LM337 negative rail with a bias trim for the gate. The gain FET's footprint is a BF245; its fitted part could not be read, the meter twin beside it is a 2N5484. Assumed, not visible: which FET (chosen against recordings of a real unit), the Input and Output pots (10k log), the preamp's 6.8k feedback resistor (1176 value), the line amplifier's gain (x4.9, so Input and Output fully up give the manual's 45 dB), the transformer's 1:1 ratio and winding values, the side-chain circuit (an inverting side-chain amplifier with a 100k input, a precision full-wave rectifier, an ideal-diode attack into C22, release to the bias), the side-chain gain (200k feedback, fitted on a recording of a real unit at 12:1), the ratio positions (each selects a threshold offset after the rectifier, 0.25, 2 and 8 V, set so the static curves give the manual's 4:1, 12:1 and 100:1 at 10 to 20 dB of reduction; the threshold rises with ratio as on the 1176), the role of the board's 1.2M, 2M and 5.1M resistors beside the RATIO relays (as side-chain feedback they would make every position a limiter, so they are not drawn), the attack and release resistors (manual times over C22), the gate bias (0.2 V past the FET's pinch-off, as the bias trim is set), and the Mix law and dry level. The INA134, OPA134 and DRV134 are drawn as ideal gain blocks: their headroom is above the card's full scale. The gain reduction LED meter and its twin FET are outside the audio model.",
  "io": {
   "groundNode": "0",
   "inputNode": "in",
@@ -2123,11 +2123,11 @@
    }
   },
   {
-   "id": "R29",
+   "id": "R_SC",
    "type": "res",
    "properties": {},
    "values": {
-    "value": 1200000.0
+    "value": 200000.0
    },
    "visual": {
     "x": 85,
@@ -2154,170 +2154,12 @@
    "id": "NL105",
    "type": "net_label",
    "properties": {
-    "name": "RA0"
+    "name": "A1N"
    },
    "values": {},
    "visual": {
     "x": 87,
     "y": 74,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "R31",
-   "type": "res",
-   "properties": {},
-   "values": {
-    "value": 2000000.0
-   },
-   "visual": {
-    "x": 99,
-    "y": 72,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL106",
-   "type": "net_label",
-   "properties": {
-    "name": "SCA"
-   },
-   "values": {},
-   "visual": {
-    "x": 101,
-    "y": 70,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL107",
-   "type": "net_label",
-   "properties": {
-    "name": "RA1"
-   },
-   "values": {},
-   "visual": {
-    "x": 101,
-    "y": 74,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "R30",
-   "type": "res",
-   "properties": {},
-   "values": {
-    "value": 5100000.0
-   },
-   "visual": {
-    "x": 113,
-    "y": 72,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL108",
-   "type": "net_label",
-   "properties": {
-    "name": "SCA"
-   },
-   "values": {},
-   "visual": {
-    "x": 115,
-    "y": 70,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL109",
-   "type": "net_label",
-   "properties": {
-    "name": "RA2"
-   },
-   "values": {},
-   "visual": {
-    "x": 115,
-    "y": 74,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "RATIO",
-   "type": "switch_res",
-   "properties": {
-    "label": "Ratio",
-    "steps": "4:1|12:1|All",
-    "select": "0",
-    "throws": "3",
-    "stepsNote": "Manual: Ratio 4:1, 12:1, 100:1. Board: relays JDQ1-JDQ3 and three megohm resistors by RATIO (1.2M, 2M, 5.1M; the multiplier band reads gold or yellow, the working point needs megohms) as the ratio amplifier's feedback; which ratio each sets is assumed."
-   },
-   "values": {},
-   "visual": {
-    "x": 130,
-    "y": 72,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL110",
-   "type": "net_label",
-   "properties": {
-    "name": "A1N"
-   },
-   "values": {},
-   "visual": {
-    "x": 132,
-    "y": 74,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL111",
-   "type": "net_label",
-   "properties": {
-    "name": "RA0"
-   },
-   "values": {},
-   "visual": {
-    "x": 130,
-    "y": 68,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL112",
-   "type": "net_label",
-   "properties": {
-    "name": "RA1"
-   },
-   "values": {},
-   "visual": {
-    "x": 132,
-    "y": 66,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL113",
-   "type": "net_label",
-   "properties": {
-    "name": "RA2"
-   },
-   "values": {},
-   "visual": {
-    "x": 134,
-    "y": 64,
     "rotation": 0,
     "flipped": false
    }
@@ -2337,7 +2179,7 @@
    }
   },
   {
-   "id": "NL114",
+   "id": "NL106",
    "type": "net_label",
    "properties": {
     "name": "SCA"
@@ -2351,7 +2193,7 @@
    }
   },
   {
-   "id": "NL115",
+   "id": "NL107",
    "type": "net_label",
    "properties": {
     "name": "HN"
@@ -2379,7 +2221,7 @@
    }
   },
   {
-   "id": "NL116",
+   "id": "NL108",
    "type": "net_label",
    "properties": {
     "name": "HO"
@@ -2393,7 +2235,7 @@
    }
   },
   {
-   "id": "NL117",
+   "id": "NL109",
    "type": "net_label",
    "properties": {
     "name": "HN"
@@ -2407,7 +2249,7 @@
    }
   },
   {
-   "id": "G118",
+   "id": "G110",
    "type": "gnd",
    "properties": {},
    "values": {},
@@ -2419,7 +2261,7 @@
    }
   },
   {
-   "id": "V119",
+   "id": "V111",
    "type": "rail",
    "properties": {
     "label": "+16 V"
@@ -2435,7 +2277,7 @@
    }
   },
   {
-   "id": "V120",
+   "id": "V112",
    "type": "rail",
    "properties": {
     "label": "-16 V"
@@ -2465,7 +2307,7 @@
    }
   },
   {
-   "id": "NL121",
+   "id": "NL113",
    "type": "net_label",
    "properties": {
     "name": "HO"
@@ -2479,7 +2321,7 @@
    }
   },
   {
-   "id": "NL122",
+   "id": "NL114",
    "type": "net_label",
    "properties": {
     "name": "HN"
@@ -2507,7 +2349,7 @@
    }
   },
   {
-   "id": "NL123",
+   "id": "NL115",
    "type": "net_label",
    "properties": {
     "name": "HW"
@@ -2521,7 +2363,7 @@
    }
   },
   {
-   "id": "NL124",
+   "id": "NL116",
    "type": "net_label",
    "properties": {
     "name": "HO"
@@ -2549,7 +2391,7 @@
    }
   },
   {
-   "id": "NL125",
+   "id": "NL117",
    "type": "net_label",
    "properties": {
     "name": "HN"
@@ -2563,7 +2405,7 @@
    }
   },
   {
-   "id": "NL126",
+   "id": "NL118",
    "type": "net_label",
    "properties": {
     "name": "HW"
@@ -2591,7 +2433,7 @@
    }
   },
   {
-   "id": "NL127",
+   "id": "NL119",
    "type": "net_label",
    "properties": {
     "name": "SCA"
@@ -2605,7 +2447,7 @@
    }
   },
   {
-   "id": "NL128",
+   "id": "NL120",
    "type": "net_label",
    "properties": {
     "name": "SN"
@@ -2633,7 +2475,7 @@
    }
   },
   {
-   "id": "NL129",
+   "id": "NL121",
    "type": "net_label",
    "properties": {
     "name": "HW"
@@ -2647,7 +2489,7 @@
    }
   },
   {
-   "id": "NL130",
+   "id": "NL122",
    "type": "net_label",
    "properties": {
     "name": "SN"
@@ -2675,7 +2517,7 @@
    }
   },
   {
-   "id": "NL131",
+   "id": "NL123",
    "type": "net_label",
    "properties": {
     "name": "SN"
@@ -2689,7 +2531,7 @@
    }
   },
   {
-   "id": "NL132",
+   "id": "NL124",
    "type": "net_label",
    "properties": {
     "name": "RECT"
@@ -2703,11 +2545,11 @@
    }
   },
   {
-   "id": "R_VOFF",
+   "id": "R_VOFF0",
    "type": "res",
    "properties": {},
    "values": {
-    "value": 131298.2110618743
+    "value": 146305.7790782736
    },
    "visual": {
     "x": 122,
@@ -2717,7 +2559,7 @@
    }
   },
   {
-   "id": "V133",
+   "id": "V125",
    "type": "rail",
    "properties": {
     "label": "+16 V"
@@ -2733,15 +2575,177 @@
    }
   },
   {
-   "id": "NL134",
+   "id": "NL126",
+   "type": "net_label",
+   "properties": {
+    "name": "VO0"
+   },
+   "values": {},
+   "visual": {
+    "x": 124,
+    "y": 108,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R_VOFF1",
+   "type": "res",
+   "properties": {},
+   "values": {
+    "value": 81276.03372955401
+   },
+   "visual": {
+    "x": 136,
+    "y": 106,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V127",
+   "type": "rail",
+   "properties": {
+    "label": "+16 V"
+   },
+   "values": {
+    "dc": 16.0
+   },
+   "visual": {
+    "x": 136,
+    "y": 104,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL128",
+   "type": "net_label",
+   "properties": {
+    "name": "VO1"
+   },
+   "values": {},
+   "visual": {
+    "x": 138,
+    "y": 108,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R_VOFF2",
+   "type": "res",
+   "properties": {},
+   "values": {
+    "value": 32202.230004427805
+   },
+   "visual": {
+    "x": 150,
+    "y": 106,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V129",
+   "type": "rail",
+   "properties": {
+    "label": "+16 V"
+   },
+   "values": {
+    "dc": 16.0
+   },
+   "visual": {
+    "x": 150,
+    "y": 104,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL130",
+   "type": "net_label",
+   "properties": {
+    "name": "VO2"
+   },
+   "values": {},
+   "visual": {
+    "x": 152,
+    "y": 108,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "RATIO",
+   "type": "switch_res",
+   "properties": {
+    "label": "Ratio",
+    "steps": "4:1|12:1|All",
+    "select": "0",
+    "throws": "3",
+    "stepsNote": "Manual: Ratio 4:1, 12:1, 100:1. Each position sets the threshold offset, which sets the ratio and raises the threshold with it as on the 1176; offsets assumed, from the manual ratios and recordings."
+   },
+   "values": {},
+   "visual": {
+    "x": 167,
+    "y": 106,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL131",
    "type": "net_label",
    "properties": {
     "name": "SN"
    },
    "values": {},
    "visual": {
-    "x": 124,
+    "x": 169,
     "y": 108,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL132",
+   "type": "net_label",
+   "properties": {
+    "name": "VO0"
+   },
+   "values": {},
+   "visual": {
+    "x": 167,
+    "y": 102,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL133",
+   "type": "net_label",
+   "properties": {
+    "name": "VO1"
+   },
+   "values": {},
+   "visual": {
+    "x": 169,
+    "y": 100,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL134",
+   "type": "net_label",
+   "properties": {
+    "name": "VO2"
+   },
+   "values": {},
+   "visual": {
+    "x": 171,
+    "y": 98,
     "rotation": 0,
     "flipped": false
    }
@@ -2754,7 +2758,7 @@
    },
    "values": {},
    "visual": {
-    "x": 136,
+    "x": 183,
     "y": 106,
     "rotation": 0,
     "flipped": false
@@ -2768,7 +2772,7 @@
    },
    "values": {},
    "visual": {
-    "x": 141,
+    "x": 188,
     "y": 106,
     "rotation": 0,
     "flipped": false
@@ -2782,7 +2786,7 @@
    },
    "values": {},
    "visual": {
-    "x": 135,
+    "x": 182,
     "y": 105,
     "rotation": 0,
     "flipped": false
@@ -2794,7 +2798,7 @@
    "properties": {},
    "values": {},
    "visual": {
-    "x": 133,
+    "x": 180,
     "y": 109,
     "rotation": 0,
     "flipped": false
@@ -2810,7 +2814,7 @@
     "dc": 16.0
    },
    "visual": {
-    "x": 136,
+    "x": 183,
     "y": 103,
     "rotation": 0,
     "flipped": false
@@ -2826,7 +2830,7 @@
     "dc": -16.0
    },
    "visual": {
-    "x": 136,
+    "x": 183,
     "y": 109,
     "rotation": 0,
     "flipped": false
@@ -2840,7 +2844,7 @@
    },
    "values": {},
    "visual": {
-    "x": 150,
+    "x": 197,
     "y": 106,
     "rotation": 0,
     "flipped": false
@@ -2854,7 +2858,7 @@
    },
    "values": {},
    "visual": {
-    "x": 155,
+    "x": 202,
     "y": 106,
     "rotation": 0,
     "flipped": false
@@ -2868,7 +2872,7 @@
    },
    "values": {},
    "visual": {
-    "x": 149,
+    "x": 196,
     "y": 105,
     "rotation": 0,
     "flipped": false
@@ -2882,7 +2886,7 @@
    },
    "values": {},
    "visual": {
-    "x": 149,
+    "x": 196,
     "y": 107,
     "rotation": 0,
     "flipped": false
@@ -2898,7 +2902,7 @@
     "dc": 16.0
    },
    "visual": {
-    "x": 150,
+    "x": 197,
     "y": 103,
     "rotation": 0,
     "flipped": false
@@ -2914,7 +2918,7 @@
     "dc": -16.0
    },
    "visual": {
-    "x": 150,
+    "x": 197,
     "y": 109,
     "rotation": 0,
     "flipped": false
@@ -2930,7 +2934,7 @@
     "rp": 1000000000000.0
    },
    "visual": {
-    "x": 164,
+    "x": 211,
     "y": 106,
     "rotation": 0,
     "flipped": false
@@ -2944,7 +2948,7 @@
    },
    "values": {},
    "visual": {
-    "x": 166,
+    "x": 213,
     "y": 104,
     "rotation": 0,
     "flipped": false
@@ -2958,7 +2962,7 @@
    },
    "values": {},
    "visual": {
-    "x": 166,
+    "x": 213,
     "y": 108,
     "rotation": 0,
     "flipped": false
@@ -2973,7 +2977,7 @@
    },
    "visual": {
     "x": 10,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -2987,7 +2991,7 @@
    "values": {},
    "visual": {
     "x": 12,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3001,7 +3005,7 @@
    "values": {},
    "visual": {
     "x": 12,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3015,7 +3019,7 @@
    },
    "visual": {
     "x": 24,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3029,7 +3033,7 @@
    "values": {},
    "visual": {
     "x": 26,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3043,7 +3047,7 @@
    "values": {},
    "visual": {
     "x": 26,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3057,7 +3061,7 @@
    },
    "visual": {
     "x": 38,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3071,7 +3075,7 @@
    "values": {},
    "visual": {
     "x": 40,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3085,7 +3089,7 @@
    "values": {},
    "visual": {
     "x": 40,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3103,7 +3107,7 @@
    "values": {},
    "visual": {
     "x": 55,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3117,7 +3121,7 @@
    "values": {},
    "visual": {
     "x": 57,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3131,7 +3135,7 @@
    "values": {},
    "visual": {
     "x": 55,
-    "y": 116,
+    "y": 136,
     "rotation": 0,
     "flipped": false
    }
@@ -3145,7 +3149,7 @@
    "values": {},
    "visual": {
     "x": 57,
-    "y": 114,
+    "y": 134,
     "rotation": 0,
     "flipped": false
    }
@@ -3159,7 +3163,7 @@
    "values": {},
    "visual": {
     "x": 59,
-    "y": 112,
+    "y": 132,
     "rotation": 0,
     "flipped": false
    }
@@ -3173,7 +3177,7 @@
    },
    "visual": {
     "x": 71,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3187,7 +3191,7 @@
    "values": {},
    "visual": {
     "x": 73,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3201,7 +3205,7 @@
    "values": {},
    "visual": {
     "x": 73,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3215,7 +3219,7 @@
    },
    "visual": {
     "x": 85,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3229,7 +3233,7 @@
    "values": {},
    "visual": {
     "x": 87,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3243,7 +3247,7 @@
    "values": {},
    "visual": {
     "x": 87,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3257,7 +3261,7 @@
    },
    "visual": {
     "x": 99,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3271,7 +3275,7 @@
    "values": {},
    "visual": {
     "x": 101,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3285,7 +3289,7 @@
    "values": {},
    "visual": {
     "x": 101,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3303,7 +3307,7 @@
    "values": {},
    "visual": {
     "x": 116,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3317,7 +3321,7 @@
    "values": {},
    "visual": {
     "x": 118,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3331,7 +3335,7 @@
    "values": {},
    "visual": {
     "x": 116,
-    "y": 116,
+    "y": 136,
     "rotation": 0,
     "flipped": false
    }
@@ -3345,7 +3349,7 @@
    "values": {},
    "visual": {
     "x": 118,
-    "y": 114,
+    "y": 134,
     "rotation": 0,
     "flipped": false
    }
@@ -3359,7 +3363,7 @@
    "values": {},
    "visual": {
     "x": 120,
-    "y": 112,
+    "y": 132,
     "rotation": 0,
     "flipped": false
    }
@@ -3373,7 +3377,7 @@
    },
    "visual": {
     "x": 132,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3387,7 +3391,7 @@
    "values": {},
    "visual": {
     "x": 134,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3399,7 +3403,7 @@
    "values": {},
    "visual": {
     "x": 132,
-    "y": 124,
+    "y": 144,
     "rotation": 0,
     "flipped": false
    }
@@ -3413,7 +3417,7 @@
    },
    "visual": {
     "x": 146,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3429,7 +3433,7 @@
    },
    "visual": {
     "x": 146,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3443,7 +3447,7 @@
    "values": {},
    "visual": {
     "x": 148,
-    "y": 122,
+    "y": 142,
     "rotation": 0,
     "flipped": false
    }
@@ -3457,7 +3461,7 @@
    },
    "visual": {
     "x": 160,
-    "y": 120,
+    "y": 140,
     "rotation": 0,
     "flipped": false
    }
@@ -3471,7 +3475,7 @@
    "values": {},
    "visual": {
     "x": 162,
-    "y": 118,
+    "y": 138,
     "rotation": 0,
     "flipped": false
    }
@@ -3483,7 +3487,7 @@
    "values": {},
    "visual": {
     "x": 160,
-    "y": 124,
+    "y": 144,
     "rotation": 0,
     "flipped": false
    }
@@ -3553,36 +3557,36 @@
   {
    "points": [
     {
-     "x": 128,
-     "y": 70
+     "x": 165,
+     "y": 104
     },
     {
-     "x": 128,
-     "y": 68
+     "x": 165,
+     "y": 102
     }
    ]
   },
   {
    "points": [
     {
-     "x": 130,
-     "y": 70
+     "x": 167,
+     "y": 104
     },
     {
-     "x": 130,
-     "y": 66
+     "x": 167,
+     "y": 100
     }
    ]
   },
   {
    "points": [
     {
-     "x": 132,
-     "y": 70
+     "x": 169,
+     "y": 104
     },
     {
-     "x": 132,
-     "y": 64
+     "x": 169,
+     "y": 98
     }
    ]
   },
@@ -3590,11 +3594,11 @@
    "points": [
     {
      "x": 53,
-     "y": 118
+     "y": 138
     },
     {
      "x": 53,
-     "y": 116
+     "y": 136
     }
    ]
   },
@@ -3602,11 +3606,11 @@
    "points": [
     {
      "x": 55,
-     "y": 118
+     "y": 138
     },
     {
      "x": 55,
-     "y": 114
+     "y": 134
     }
    ]
   },
@@ -3614,11 +3618,11 @@
    "points": [
     {
      "x": 57,
-     "y": 118
+     "y": 138
     },
     {
      "x": 57,
-     "y": 112
+     "y": 132
     }
    ]
   },
@@ -3626,11 +3630,11 @@
    "points": [
     {
      "x": 114,
-     "y": 118
+     "y": 138
     },
     {
      "x": 114,
-     "y": 116
+     "y": 136
     }
    ]
   },
@@ -3638,11 +3642,11 @@
    "points": [
     {
      "x": 116,
-     "y": 118
+     "y": 138
     },
     {
      "x": 116,
-     "y": 114
+     "y": 134
     }
    ]
   },
@@ -3650,11 +3654,11 @@
    "points": [
     {
      "x": 118,
-     "y": 118
+     "y": 138
     },
     {
      "x": 118,
-     "y": 112
+     "y": 132
     }
    ]
   }
