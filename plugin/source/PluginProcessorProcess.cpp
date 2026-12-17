@@ -141,12 +141,12 @@ void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept 
     float* lane = buffer.getWritePointer(0);
     const int n = buffer.getNumSamples();
     if (namFaded_.load(std::memory_order_acquire)) {
-        nam_->process(lane, lane, n, gain(0), gain(1));
+        nam_->process(lane, lane, n, gain(0), gain(1), namVolts_);
     } else {
         for (int at = 0, count; at < n; at += count) {
             count = std::min(static_cast<int>(namOld_.size()), n - at);
-            namOutgoing_->process(lane + at, namOld_.data(), count, gain(0), gain(1));
-            nam_->process(lane + at, lane + at, count, gain(0), gain(1));
+            namOutgoing_->process(lane + at, namOld_.data(), count, gain(0), gain(1), namVolts_);
+            nam_->process(lane + at, lane + at, count, gain(0), gain(1), namVolts_);
             for (int i = 0; i < count; ++i)
                 lane[at + i] = namOld_[static_cast<size_t>(i)] + (lane[at + i] - namOld_[static_cast<size_t>(i)]) * static_cast<float>(at + i) / static_cast<float>(n);
         }
@@ -1799,7 +1799,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (latency != 0)
             conditionInput(dry, inputGain, !wantStereo);
     } else {
-        processDryDelay(block, !canProcess, latency);
+        // A capture delays the amp's sound itself.
+        processDryDelay(block, !canProcess && !(!host_ && !circuitBypassed && lock.owns_lock() && dsp_.load(std::memory_order_relaxed) == Dsp::nam), latency);
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
@@ -1837,6 +1838,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool levelMakeup = !matchOutput && slotMakeup_ && *slotMakeup_ > 0.5f && makeupOffered();
     outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
+    emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
     // Fast and Accurate stop far tighter than Preview, so their normal playing takes up to about four times the iterations.

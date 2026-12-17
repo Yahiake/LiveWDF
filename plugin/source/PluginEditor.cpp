@@ -35,6 +35,11 @@ int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
+const char* namTag(LiveWDFPluginProcessor::NamStatus status) {
+    using enum LiveWDFPluginProcessor::NamStatus;
+    return status == missing ? "MISSING" : status == broken ? "BROKEN" : "NAM";
+}
+
 int switchTextWidth(const juce::String& text) {
     return juce::roundToInt(juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(Ui::bodyFont), text));
 }
@@ -497,7 +502,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 
     // 3. Reload Button
     reloadBtn_.onClick = [this] {
-        if (circuit().namNote() == "missing")
+        if (circuit().namStatus() >= LiveWDFPluginProcessor::NamStatus::missing)
             return chooseNamCapture([this](const juce::File& capture) { loadCircuitFile(capture); });
         if (circuit().reloadCircuit()) {
             refreshCircuitView(" · Reloaded");
@@ -801,7 +806,9 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
     const auto file = circuit().getCurrentCircuitFile();
 
     juce::String base;
-    if (file.existsAsFile() || circuit().namNote() == "missing")
+    if (circuit().playsNamCapture())
+        base = circuit().namName();
+    else if (file.existsAsFile())
         base = file.getFileNameWithoutExtension();
     else if (doc.components.empty())
         base = "No circuit loaded";
@@ -812,8 +819,9 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
     // about it not read cleanly".** A sheet that loads but carries a part the
     // library does not have, or no terminal part, is worth hearing about here
     // rather than nowhere.
-    const auto nam = circuit().namNote();
-    return base + (nam.isEmpty() ? juce::String() : " (" + nam + ")") + loadNoteSuffix(doc);
+    const auto nam = circuit().namStatus();
+    return base + (nam == LiveWDFPluginProcessor::NamStatus::missing ? " (missing)" : nam == LiveWDFPluginProcessor::NamStatus::broken
+        ? " (broken)" : "") + loadNoteSuffix(doc);
 }
 
 // A DSP device's name loses " (DSP)" and keeps room in its right border for the tag, so the stepper's arrows sit after it.
@@ -1345,7 +1353,9 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
         return chooseNamCapture([this, then](const juce::File& capture) { loadCircuitFile(capture, then); });
     auto& circuit = processor_.slot(circuitSlot_);
     // Another device starts as its Ideal unit.
-    processor_.loadAsync([&circuit, file] { return circuit.setUnits({}, {}), circuit.loadCircuitFromFile(file); },
+    processor_.loadAsync([&circuit, file] {
+        return circuit.setUnits({}, {}), file.hasFileExtension("nam") ? circuit.importNamCapture(file) : circuit.loadCircuitFromFile(file);
+    },
                          [safe = juce::Component::SafePointer(this), &circuit, then](bool loaded) {
         if (then)
             then(loaded);
@@ -1544,7 +1554,7 @@ void LiveWDFPluginEditor::refreshChain() {
             const auto load = processor_.slot(slot).takeLoad();
             const auto& circuit = processor_.slot(slot);
             loads[static_cast<size_t>(slot)] = circuit.playsNamCapture()
-                ? ChainView::Load{load.level, load.peak, load.budget, -1, circuit.namNote() == "missing" ? "MISSING" : "NAM"}
+                ? ChainView::Load{load.level, load.peak, load.budget, -1, namTag(circuit.namStatus())}
                 : ChainView::Load{load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0)};
         }
     chain_.setLoads(loads);
@@ -1591,7 +1601,8 @@ juce::String LiveWDFPluginEditor::blockName(int slot) {
     auto& circuit = processor_.shown().slot(slot);
     const auto file = circuit.getCurrentCircuitFile();
     return !circuit.hasCircuit() ? juce::String()
-        : file.existsAsFile() || circuit.namNote() == "missing" ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
+        : circuit.playsNamCapture() ? circuit.namName()
+        : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
 }
 
 void LiveWDFPluginEditor::selectSlot(int slot) {
@@ -1973,7 +1984,7 @@ void LiveWDFPluginEditor::timerCallback() {
     //    restored from host state has none, so the button is dead -- and says
     //    why in its tooltip, rather than being a grey rectangle with no
     //    explanation.
-    const bool locate = circuit().namNote() == "missing", canReload = locate || circuit().canReload();
+    const bool locate = circuit().namStatus() >= LiveWDFPluginProcessor::NamStatus::missing, canReload = locate || circuit().canReload();
     presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     if (reloadBtn_.isEnabled() != canReload)
         reloadBtn_.setEnabled(canReload);

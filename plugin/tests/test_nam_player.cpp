@@ -5,30 +5,46 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <fstream>
 #include <stdexcept>
 #include <string>
 
-// At the file's rate a slot plays exactly what NeuralAmpModelerCore plays, and it refuses a file whose network would
-// make core allocate without bound.
+namespace {
+
+std::string weights(int count, double scale = .3) {
+    std::string list;
+    for (int i = 0; i < count; ++i)
+        list += (i > 0 ? "," : "") + std::to_string(scale * std::sin(1.7 * i));
+    return "[" + list + "]";
+}
+
+std::string model(const std::string& architecture, const std::string& config, const std::string& weightList) {
+    return R"({"version":"0.5.4","architecture":")" + architecture + R"(","sample_rate":48000,"config":)" + config
+        + R"(,"weights":)" + weightList + "}";
+}
+
+// Two layer arrays, 131 weights.
+std::string waveNet(const std::string& weightList, const std::string& dilations = "[1,2]", const std::string& channels = "3",
+                    const std::string& extra = "") {
+    return model("WaveNet", R"({"layers":[{"input_size":1,"condition_size":1,"head_size":2,"channels":)" + channels
+        + R"(,"kernel_size":3,"dilations":)" + dilations + R"(,"activation":"Tanh","gated":false,"head_bias":false},)"
+          R"({"input_size":)" + channels + R"(,"condition_size":1,"head_size":1,"channels":2,"kernel_size":3,"dilations":[8],)"
+          R"("activation":"Tanh","gated":false,"head_bias":true}],"head":null,"head_scale":0.5)" + extra + "}", weightList);
+}
+
+// One layer of two, 39 weights.
+std::string lstm(int count) { return model("LSTM", R"({"num_layers":1,"input_size":1,"hidden_size":2})", weights(count)); }
+
+} // namespace
+
+// At the file's rate a slot plays exactly what NeuralAmpModelerCore plays, and every file that would make core read
+// past its weights, allocate without bound, overflow the stack or play numbers that are not finite is refused instead.
 int main() {
-    std::string weights;
-    for (int i = 0; i < 131; ++i)
-        weights += (i > 0 ? "," : "") + std::to_string(.3 * std::sin(1.7 * i));
-    const auto write = [&](const char* name, const char* dilations) {
-        const auto path = std::filesystem::temp_directory_path() / name;
-        std::ofstream(path) << R"({"version":"0.5.4","architecture":"WaveNet","sample_rate":48000,"config":{"layers":[)"
-            R"({"input_size":1,"condition_size":1,"head_size":2,"channels":3,"kernel_size":3,"dilations":)" << dilations
-            << R"(,"activation":"Tanh","gated":false,"head_bias":false},{"input_size":3,"condition_size":1,"head_size":1,)"
-               R"("channels":2,"kernel_size":3,"dilations":[8],"activation":"Tanh","gated":false,"head_bias":true}],)"
-               R"("head":null,"head_scale":0.02},"weights":[)" << weights << "]}";
-        return path;
-    };
-    const auto tiny = write("livewdf-nam-tiny.nam", "[1,2]"), deep = write("livewdf-nam-deep.nam", "[1,2000000000]");
-    livewdf::NamPlayer player(tiny, 48000., 1.);
-    const auto reference = nam::get_dsp(tiny);
+    const auto tiny = waveNet(weights(131));
+    livewdf::NamPlayer player(tiny, 48000.);
+    const auto reference = nam::get_dsp(nlohmann::json::parse(tiny));
     reference->Reset(48000., 128);
     bool same = true;
+    double energy = 0.;
     for (int block = 0; block < 20; ++block) {
         float in[128], ours[128], theirs[128];
         for (int i = 0; i < 128; ++i)
@@ -36,17 +52,39 @@ int main() {
         float* input[1] = {in};
         float* output[1] = {theirs};
         reference->process(input, output, 128);
-        player.process(in, ours, 128, 1.f, 1.f);
+        player.process(in, ours, 128, 1.f, 1.f, 1.);
         same = same && std::equal(ours, ours + 128, theirs);
+        for (const float y : ours)
+            energy += y * y;
     }
-    bool refused = false;
-    try {
-        livewdf::NamPlayer(deep, 48000., 1.);
-    } catch (const std::runtime_error& e) {
-        refused = std::printf("%s\n", e.what()) > 0;
-    }
-    std::filesystem::remove(tiny);
-    std::filesystem::remove(deep);
-    std::printf("same as core: %d, deep file refused: %d\n", same, refused);
-    return same && refused ? 0 : 1;
+    const double rms = std::sqrt(energy / (20 * 128));
+
+    const std::pair<const char*, std::string> hostile[] = {
+        {"deep nesting", std::string(100000, '[') + std::string(100000, ']')},
+        {"WaveNet one weight short", waveNet(weights(130))},
+        {"LSTM one weight short", lstm(38)},
+        {"Linear one weight short", model("Linear", R"({"receptive_field":4,"bias":false})", weights(3))},
+        {"short model in a container", model("SlimmableContainer", R"({"submodels":[{"max_value":1,"model":)" + lstm(38) + "}]}", "[]")},
+        {"short model in a sequence", model("Sequential", R"({"models":[)" + lstm(39) + "," + lstm(38) + "]}", "[]")},
+        {"short condition model", waveNet(weights(131), "[1,2]", "3", R"(,"condition_dsp":)" + lstm(38))},
+        {"wrapping dilations", waveNet(weights(131), "[9223372036854775807,9223372036854775807,2]")},
+        {"zero dilation", waveNet(weights(131), "[0,2]")},
+        {"far reach", waveNet(weights(131), "[100000,100000]")},
+        {"huge channels", waveNet(weights(131), "[1,2]", "100000")},
+        {"huge LSTM", model("LSTM", R"({"num_layers":1,"input_size":1,"hidden_size":2000000000})", weights(39))},
+        {"weight past float", waveNet("[1e39," + weights(130).substr(1))},
+        {"overflowing weights", waveNet(weights(131, 3e38))},
+        {"ConvNet", model("ConvNet", R"({"channels":2,"dilations":[1],"batchnorm":false,"activation":"Tanh"})", weights(8))},
+    };
+    int refused = 0;
+    for (const auto& [name, bytes] : hostile)
+        try {
+            livewdf::NamPlayer(bytes, 48000.);
+            std::printf("not refused: %s\n", name);
+        } catch (const std::exception& e) {
+            std::printf("%s: %s\n", name, e.what());
+            ++refused;
+        }
+    std::printf("same as core: %d at %.3f rms, refused %d of %zu\n", same, rms, refused, std::size(hostile));
+    return same && rms > .01 && refused == static_cast<int>(std::size(hostile)) ? 0 : 1;
 }

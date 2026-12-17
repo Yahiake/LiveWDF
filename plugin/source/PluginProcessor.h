@@ -318,11 +318,21 @@ public:
     /// playing either way: a failed reload must not take the sound away.
     bool reloadCircuit();
 
-    /// Plays `capture` in this NAM slot, which keeps its old capture when the file does not open. A missing file leaves
-    /// the slot passing the signal through under the file's name, so the rig still loads.
-    bool loadNamCapture(const juce::File& capture, const juce::String& savedHash = {});
-    /// "missing" or "changed since saved" for a NAM slot whose file is gone or differs from the saved rig's.
-    juce::String namNote() const;
+    /// A capture plays from its own copy in this folder, one file per content named by its hash, so a rig names it by
+    /// hash alone and never by a path.
+    static juce::File namCaptures();
+    /// Plays the capture the player chose in this slot, copied into namCaptures(); the old one keeps playing when the
+    /// file does not open.
+    bool importNamCapture(const juce::File& capture);
+    /// Plays the capture `hash` from namCaptures() under `name`. One not there or not opening leaves the slot passing the
+    /// signal through under its name, so the rig still loads.
+    bool loadNamCapture(const juce::String& name, const juce::String& hash);
+    enum class NamStatus { none, playing, missing, broken };
+    NamStatus namStatus() const noexcept { return playsNamCapture() ? namStatus_.load(std::memory_order_relaxed) : NamStatus::none; }
+    juce::String namName() const {
+        std::lock_guard<std::recursive_mutex> lock(loadMutex_);
+        return namName_;
+    }
     bool playsNamCapture() const noexcept { return dsp_.load(std::memory_order_relaxed) == Dsp::nam; }
 
     /// The file the circuit was loaded from, or an empty file when it came from
@@ -533,7 +543,14 @@ private:
     std::shared_ptr<NamPlayer> nam_, namOutgoing_;
     std::atomic<bool> namFaded_{true};
     std::array<float, 128> namOld_{};
-    juce::String namHash_, namSavedHash_;
+    juce::String namName_, namHash_;
+    std::atomic<NamStatus> namStatus_{NamStatus::missing};
+    // The peak volts of a full-scale sample where the capture plays, and of what a circuit last sent on.
+    double namVolts_ = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
+    std::atomic<double> emittedVolts_{wdf::LiveWDFDocument::kChainVoltsPerFullScale};
+    std::shared_ptr<NamPlayer> openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate);
+    std::shared_ptr<NamPlayer> keptNam(const juce::String& name, const juce::String& hash, double sampleRate, NamStatus& status);
+    void installNam(std::shared_ptr<NamPlayer> player, const juce::String& name, const juce::String& hash, NamStatus status);
     void playNam(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.

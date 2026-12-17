@@ -192,7 +192,12 @@ if(LIVEWDF_BUILD_TESTS)
     if(TARGET livewdf_nam)
         add_executable(livewdf_nam_player_test tests/test_nam_player.cpp)
         target_link_libraries(livewdf_nam_player_test PRIVATE livewdf_nam)
-        add_test(NAME livewdf_nam_player COMMAND livewdf_nam_player_test)
+        # A capture nested past any stack is refused before anything recurses, so the test runs in a small one.
+        if(UNIX)
+            add_test(NAME livewdf_nam_player COMMAND sh -c "ulimit -s 512 && exec \"$0\"" $<TARGET_FILE:livewdf_nam_player_test>)
+        else()
+            add_test(NAME livewdf_nam_player COMMAND livewdf_nam_player_test)
+        endif()
     endif()
 
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
