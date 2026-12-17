@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <sstream>
 #include <thread>
 
@@ -73,12 +74,18 @@ std::vector<Control> controls(const wdf::LiveWDFDocument& doc) {
     }
     return groups;
 }
-std::atomic<int> messageThreadWaits{0};
+std::mutex waitingMutex;
+std::vector<const std::atomic<bool>*> waiting;  // the cancel flags of the fits a message thread waits for
+
+bool messageThreadWaits(const std::atomic<bool>& cancel) {
+    const std::lock_guard lock(waitingMutex);
+    return std::ranges::find(waiting, &cancel) != waiting.end();
+}
 
 // A processor's parameter tree flushes on a message-thread timer from its construction to its destruction, so the pool builds
 // and takes apart its processors there. The worker waits for the work to be done, and does it itself while the message
 // thread waits for the fit.
-void onMessageThread(std::function<void()> work) {
+void onMessageThread(const std::atomic<bool>& cancel, std::function<void()> work) {
     if (juce::MessageManager::existsAndIsCurrentThread())
         return work();
     struct Handoff {
@@ -96,29 +103,36 @@ void onMessageThread(std::function<void()> work) {
     if (!juce::MessageManager::callAsync(run))
         run();
     while (!handoff->done) {
-        if (messageThreadWaits > 0)
+        if (messageThreadWaits(cancel))
             run();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
 }  // namespace
 
-MessageThreadWaits::MessageThreadWaits() { ++messageThreadWaits; }
-MessageThreadWaits::~MessageThreadWaits() { --messageThreadWaits; }
+MessageThreadWaits::MessageThreadWaits(const std::atomic<bool>& cancel) : cancel(cancel) {
+    const std::lock_guard lock(waitingMutex);
+    waiting.push_back(&cancel);
+}
+MessageThreadWaits::~MessageThreadWaits() {
+    const std::lock_guard lock(waitingMutex);
+    waiting.erase(std::ranges::find(waiting, &cancel));
+}
 
 // One processor rendering pieces of one section, each from its settled state at the piece's knobs.
 struct PoolWorker {
-    std::unique_ptr<LiveWDFPluginProcessor> owned = [] {
+    explicit PoolWorker(const std::atomic<bool>& cancel) : cancel(&cancel) {}
+    const std::atomic<bool>* cancel;
+    std::unique_ptr<LiveWDFPluginProcessor> owned = [this] {
         std::unique_ptr<LiveWDFPluginProcessor> built;
         // Its own timers stay off: the pool ticks it.
-        onMessageThread([&built] { (built = std::make_unique<LiveWDFPluginProcessor>(false))->runTimers(false); });
+        onMessageThread(*cancel, [&built] { (built = std::make_unique<LiveWDFPluginProcessor>(false))->runTimers(false); });
         return built;
     }();
     LiveWDFPluginProcessor& processor = *owned;
     wdf::LiveWDFDocument doc;
     juce::AudioBuffer<float> wet{2, block};
     juce::MidiBuffer midi;
-    const std::atomic<bool>* cancel = nullptr;
     const wdf::LiveWDFDocument* loaded = nullptr;
 
     ~PoolWorker() {
@@ -127,7 +141,7 @@ struct PoolWorker {
             processor.affineJob_.wait();
         if (processor.settledTransferJob_.valid())
             processor.settledTransferJob_.wait();
-        onMessageThread([dying = std::shared_ptr<LiveWDFPluginProcessor>(std::move(owned))]() mutable { dying.reset(); });
+        onMessageThread(*cancel, [dying = std::shared_ptr<LiveWDFPluginProcessor>(std::move(owned))]() mutable { dying.reset(); });
     }
     void set(const char* id, float value) {
         auto* p = processor.getAPVTS().getParameter(id);
@@ -205,8 +219,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
     return parallel(threads, jobs.size(), &cancel, [&](size_t t, size_t i) {
         auto& worker = workers[t];
         if (!worker || worker->loaded != jobs[i].document) {
-            worker = std::make_unique<PoolWorker>();
-            worker->cancel = &cancel;
+            worker = std::make_unique<PoolWorker>(cancel);
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
         }
@@ -264,8 +277,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     };
     const auto start = [&](float part) {
         return onWorkers(workers.size(), [&](auto& worker, size_t) {
-            worker = std::make_unique<PoolWorker>();
-            worker->cancel = &cancel;
+            worker = std::make_unique<PoolWorker>(cancel);
             return worker->load(doc, part);
         });
     };

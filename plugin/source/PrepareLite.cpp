@@ -121,16 +121,20 @@ void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
                 progress_ = progress;
                 progress_.stage = channel;
             });
-            if (result.outcome == litefit::Result::Outcome::ok) {
+            auto fitted = result.outcome;
+            if (fitted == litefit::Result::Outcome::ok) {
                 section.modelInline = result.profileJson;
                 const auto file = cacheFile(section);
-                file.getParentDirectory().createDirectory();
-                file.replaceWithText(section.modelInline, false, false, "\n");
-                const std::lock_guard doneLock(mutex_);
-                done_.push_back(section);
-            } else if (result.outcome != litefit::Result::Outcome::cancelled && outcome == "Lite ready")
-                outcome = (result.outcome == litefit::Result::Outcome::failed ? "Lite failed" : "No Lite for this kind yet")
-                    + (channel.empty() ? std::string() : " on " + channel) + (result.outcome == litefit::Result::Outcome::failed ? ": Retry" : "");
+                if (file.getParentDirectory().createDirectory().wasOk() && file.replaceWithText(section.modelInline, false, false, "\n")) {
+                    const std::lock_guard doneLock(mutex_);
+                    done_.push_back(section);
+                    continue;
+                }
+                fitted = litefit::Result::Outcome::failed;  // a full disk or a folder it may not write
+            }
+            if (fitted != litefit::Result::Outcome::cancelled && outcome == "Lite ready")
+                outcome = (fitted == litefit::Result::Outcome::failed ? "Lite failed" : "No Lite for this kind yet")
+                    + (channel.empty() ? std::string() : " on " + channel) + (fitted == litefit::Result::Outcome::failed ? ": Retry" : "");
         }
         const std::lock_guard doneLock(mutex_);
         if (!cancel_)
@@ -142,7 +146,7 @@ void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
 void PrepareLiteJob::forget() {
     cancel_ = true;
     if (thread_.joinable()) {
-        const litefit::MessageThreadWaits waits;
+        const litefit::MessageThreadWaits waits(cancel_);
         thread_.join();
     }
     cancel_ = false;
@@ -154,7 +158,7 @@ void PrepareLiteJob::loaded(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(mutex_);
     if (std::ranges::any_of(targets_, [&](const wdf::ProfileSection& section) { return section.fingerprint != doc.sectionFingerprint(section); })) {
         cancel_ = true;
-        targets_.clear(), outcome_.clear();
+        targets_.clear(), done_.clear(), outcome_.clear();
     }
 }
 

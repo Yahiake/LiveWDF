@@ -13,11 +13,12 @@ struct Value;
 
 namespace livewdf::litefit {
 
-// Held by the message thread while it waits for a fit, and by the bench, whose message loop does not run during one: the
-// pool then builds and takes apart its processors on its own threads.
+// Held by the message thread while it waits for the fit with this cancel flag, and by the bench, whose message loop does not
+// run during one: that fit's pool then builds and takes apart its processors on its own threads.
 struct MessageThreadWaits {
-    MessageThreadWaits();
+    explicit MessageThreadWaits(const std::atomic<bool>& cancel);
     ~MessageThreadWaits();
+    const std::atomic<bool>& cancel;
 };
 
 enum class Section { device, preamp, power, whole };

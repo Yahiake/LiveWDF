@@ -216,7 +216,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     reader->read(&channel, 1, 0, static_cast<int>(signal.size()));
     livewdf::litefit::PoolRender pool;
     const std::atomic<bool> cancel{false};
-    const livewdf::litefit::MessageThreadWaits waits;
+    const livewdf::litefit::MessageThreadWaits waits(cancel);
     if (!livewdf::litefit::renderPool(doc, livewdf::litefit::Section::device, signal, pieces, threads, cancel, {}, pool, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
@@ -277,9 +277,9 @@ int prepare(const juce::File& file, int argc, char** argv) {
     std::erase_if(sections, [&](const auto& section) { return !only.empty() && section.id != only; });
     const juce::File out(argv[3]);
     int failed = 0;
-    const livewdf::litefit::MessageThreadWaits waits;
     for (const auto& section : sections) {
         const std::atomic<bool> cancel{false};
+        const livewdf::litefit::MessageThreadWaits waits(cancel);
         const auto result = livewdf::litefit::prepareLite(doc, section, threads, cancel, {},
                                                           [](const std::string& line) { std::printf("%s\n", line.c_str()); });
         const auto target = sections.size() == 1 ? out : out.getSiblingFile(out.getFileNameWithoutExtension() + "-" + section.id + out.getFileExtension());

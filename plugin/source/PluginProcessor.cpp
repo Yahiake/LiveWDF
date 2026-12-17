@@ -704,7 +704,7 @@ void LiveWDFPluginProcessor::pressPrepareLite() {
     if (prepareLite_.running())
         return prepareLite_.cancel();
     // Half the cores, the audio thread's and its helpers' among the rest; the fit runs at idle priority on top of that.
-    prepareLite_.start(currentDoc_, std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2 - 1, 1, 4));
+    prepareLite_.start(getDocumentSnapshot(), std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2 - 1, 1, 4));
 }
 
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
