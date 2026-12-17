@@ -1119,7 +1119,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0 && outNodeIndex_ >= 0 && !potsMoving_ &&
             exactRoutesPrepared_ != std::pair(engineGeneration_, leftEngine_->linearRebuilds())) {
             const auto input = static_cast<size_t>(inSourceIndex_);
-            SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+            SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
             if (leftEngine_->captureLiveTransferSetup(ready.left, true) && rightEngine_->captureLiveTransferSetup(ready.right, true)) {
                 buildSettledTransfer(ready, input, outNodeIndex_, false, false, 0., false);
                 leftEngine_->installLiveTransferSetup(ready.left);
@@ -1166,7 +1166,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
         captureState_.store(CaptureState::requested, std::memory_order_release);
     }
     if (captureState_.load(std::memory_order_acquire) == CaptureState::needsStorage) {
-        capture_.work.emplace(engineGeneration_, settledControlCircuit_);
+        capture_.work.emplace(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
         captureState_.store(CaptureState::requested, std::memory_order_release);
     }
     if (!audioActive && captureState_.load(std::memory_order_acquire) == CaptureState::requested) {
@@ -1265,6 +1265,8 @@ void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
         }
         ready->installedRevision = leftEngine_->linearRebuilds();
         ready->stereo = stereo;
+    } else if (ready->compilePreview && ready->generation == engineGeneration_) {
+        previewPrepared_ = true; // Nothing rebuilds it before a revision moves, so Preview stops waiting.
     }
     // Publish the old transfer for destruction by the timer. The timer
     // cannot submit another job before taking this result back.
@@ -1363,7 +1365,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                                                std::vector<double>& baseSources,
                                                std::vector<AcSource>& acSourcesOut,
                                                wdf::Circuit& settledControlCircuit,
-                                               std::optional<bool>& previewPentodePairs) {
+                                               std::optional<bool>& previewPentodePairs,
+                                               std::optional<wdf::Circuit>* settledRightCircuit) {
     // **A document can be rejected before there is an engine.** `toCircuit`
     // throws for a rail wired to ground, for example, and that is a drawing
     // error the user can fix -- not a reason to take the plugin down. The
@@ -1457,6 +1460,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                 outputBias = nodes[static_cast<size_t>(outIdx)];
         }
         settledControlCircuit = std::move(circuit);
+        if (settledRightCircuit)
+            *settledRightCircuit = cRight ? std::optional(rightCircuit) : std::nullopt;
     };
     if (c.pent.size() >= 2) {
         std::vector<std::size_t> varyingSources;
@@ -1775,10 +1780,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
 
     wdf::Circuit newSettledControlCircuit;
+    std::optional<wdf::Circuit> newSettledRightCircuit;
     std::optional<bool> newPreviewPentodePairs;
     modeTerms_ = false;
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
-                       acSources, newSettledControlCircuit, newPreviewPentodePairs);
+                       acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit);
 
     if (!newLeft || !newRight) {
         return false;
@@ -1956,6 +1962,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         cacheKey += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
     cacheDocument_ = std::make_shared<const std::string>(std::move(cacheKey));
     settledControlCircuit_ = std::move(newSettledControlCircuit);
+    settledRightCircuit_ = std::move(newSettledRightCircuit);
     // **A meter is a thing on the sheet**: `allProbes()` asks the drawing for
     // its scope parts, keyed by the net each one watches, which is how the
     // schematic canvas wants its voltages.
@@ -1983,7 +1990,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             engine->setParametersByIndex(pots, rheostats, {});
             engine->prepareLiveControls();
         }
-        SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+        SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
         ready.compilePreview = compiledPreviewRequested();
         if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
             buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, outputOnly,
