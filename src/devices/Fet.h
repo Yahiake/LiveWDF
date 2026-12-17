@@ -90,9 +90,9 @@ struct FetModel {
     bool valid() const noexcept { return p.valid(); }
 
     /// The forward law, `vds >= 0`.
-    Evaluation evaluateForward(double vgs, double vds) const noexcept {
+    [[gnu::always_inline]] Evaluation evaluateForward(double vgs, double vds) const noexcept {
         Evaluation e;
-        if (!valid() || !std::isfinite(vgs) || !std::isfinite(vds) || vds < 0.0)
+        if (!std::isfinite(vgs) || !std::isfinite(vds) || vds < 0.0)
             return e;
         const double vov = vgs - p.threshold();
         if (!std::isfinite(vov))
@@ -123,7 +123,7 @@ struct FetModel {
     }
 
     /// The forward law plus the reversed extension and the P-channel mirror.
-    Evaluation evaluate(double vgs, double vds) const noexcept {
+    [[gnu::always_inline]] Evaluation evaluate(double vgs, double vds) const noexcept {
         if (!p.pChannel)
             return evaluateN(vgs, vds);
         Evaluation e = evaluateN(-vgs, -vds);
@@ -398,8 +398,8 @@ private:
         return e;
     }
 
-    Evaluation evaluateN(double vgs, double vds) const noexcept {
-        if (!valid() || !std::isfinite(vgs) || !std::isfinite(vds))
+    [[gnu::always_inline]] Evaluation evaluateN(double vgs, double vds) const noexcept {
+        if (!std::isfinite(vgs) || !std::isfinite(vds))
             return {};
         if (vds >= 0.0)
             return evaluateForward(vgs, vds);
