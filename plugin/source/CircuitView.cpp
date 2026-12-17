@@ -111,6 +111,7 @@ struct CircuitView::PartPanel final : juce::Component {
         for (const auto& row : rows)
             height += 34 + (row.slider.isVisible() ? 30 : 0);
         setSize(getWidth(), height);
+        resized();
     }
 
     void resized() override {
@@ -165,6 +166,8 @@ void CircuitView::setUnits(const std::array<wdf::Unit, 2>& units, bool litePlays
     if (!refit_ && units[0].toJson() == units_[0].toJson() && units[1].toJson() == units_[1].toJson())
         return repaint();
     units_ = units;
+    if (units[0].toJson() == units[1].toJson())
+        side_ = 0;
     show(std::exchange(refit_, false));
 }
 
