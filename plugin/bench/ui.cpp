@@ -51,7 +51,7 @@ static int uiSnapshot(int argc, char** argv) {
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     float scale = 1.f;
     juce::String preset = "Gilmour Lead", hover, part;
-    int slot = -1, unitPick = 0;
+    int slot = -1, unitPick = 0, addBefore = -2, addKind = -1;
     bool android = false, circuit = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
@@ -82,6 +82,10 @@ static int uiSnapshot(int argc, char** argv) {
             hover = argv[++i];
         else if (flag == "--slot" && i + 1 < argc)
             slot = slotNamed(argv[++i]);
+        else if (flag == "--add" && i + 1 < argc) {
+            addBefore = juce::String(argv[++i]) == "end" ? -1 : slotNamed(argv[i]);
+        } else if (flag == "--add-type" && i + 1 < argc)
+            addKind = slotNamed(argv[++i]);
         else if (flag == "--unit-pick" && i + 1 < argc)
             unitPick = std::atoi(argv[++i]);
         else if (flag == "--browse") {
@@ -99,7 +103,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--unit-pick <id>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--circuit [part]] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--add <slot>|end [--add-type <slot>]] [--presets] [--circuit [part]] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -119,6 +123,13 @@ static int uiSnapshot(int argc, char** argv) {
     for (auto* child : editor->getChildren())
         if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && slot >= 0)
             chain->onSelect(slot);
+    // A "+" in front of a block opens the type wall, a tile on it the device list.
+    for (auto* child : editor->getChildren())
+        if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && addBefore > -2)
+            chain->onAdd(addBefore);
+    for (auto* child : editor->getChildren())
+        if (auto* wall = dynamic_cast<livewdf::ChainTypeWall*>(child); wall != nullptr && addKind >= 0)
+            wall->onKind(addKind);
     // Pages open the way a player opens them: by clicking their button.
     const auto click = [&](auto&& matches) {
         for (auto* child : editor->getChildren())

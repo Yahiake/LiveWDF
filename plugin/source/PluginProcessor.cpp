@@ -225,10 +225,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addFloat("amp_input_trim", 4, "Amp Input Trim", -24.0f, 24.0f, 0.1f, 0.0f, dB);
         addFloat("amp_make_up", 6, "Amp Make Up", -24.0f, 24.0f, 0.1f, 0.0f, dB);
     }
-    for (const auto& slot : chain::circuitSlots) {
+    // A slot is a place in the chain that takes a device of any kind, so its parameters are named by number.
+    for (int place = 1; const auto& slot : chain::circuitSlots) {
         if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
             continue;
-        const juce::String id(slot.id), name = juce::String(slot.title) + " ";
+        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
         for (int i = 0; i < kMaxPotKnobs; ++i)
@@ -254,7 +255,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       }()),
       apvts_(*this, nullptr, "Parameters", createParameterLayout()), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
-      slotIndex_(slotIndex) {
+      slotIndex_(slotIndex), kind_(slotIndex) {
     liteFallback::load();
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
@@ -592,26 +593,29 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
-std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
-    const bool split = loopHas(chainOrder(), false);
+std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order) {
+    if (!order)
+        order = chainOrder();
+    const bool split = loopHas(*order, false);
     std::vector<std::pair<int, double>> units;
     unsigned alone = 0;
-    for (const int unit : chainOrder()) {
+    for (const int unit : *order) {
         alone |= unit < chain::cabUnit && this->slot(unit).alone() ? 1u << unit : 0u;
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
         if (unit == chain::cabUnit && split && power > 0)
             units.emplace_back(unit, power);
-        else if (unit < chain::cabUnit && (candidate || (unit != slot && this->slot(unit).hasCircuit())))
+        else if (unit < chain::cabUnit && (candidate || (unit != slot && slotPlaying(unit))))
             units.emplace_back(unit, (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
                 + (unit == chain::ampSlot && !split ? power : 0));
     }
     std::vector<Thread> threads;
-    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()), alone)) {
+    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()), blockMicros() * chain::helperShare / Calibration::factor(), alone)) {
         auto& thread = threads.emplace_back();
         thread.us = group.us;
         for (const int unit : group.units) {
-            thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
+            const int kind = unit == chain::cabUnit ? chain::ampSlot : name != nullptr && unit == slot ? chain::kindOf(slot, name->toStdString()) : this->slot(unit).kind();
+            thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(kind)].title;
             if (name != nullptr && unit == slot)
                 thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }
@@ -2437,6 +2441,7 @@ bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
             // it was loaded, and the editor is where the circuit is drawn.
             currentFile_ = file;
             setCost(file.getFileNameWithoutExtension().toStdString());
+            setKind(file.getFileNameWithoutExtension().toStdString());
             return true;
         }
         // `loadCircuitDocument` set its own reason; leave it standing.
@@ -3273,6 +3278,8 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 // The file it came from, so the editor steps on from it and Reload re-reads it.
                 if (loaded && factory)
                     currentFile_ = file;
+                if (loaded)
+                    setKind(factory ? file.getFileNameWithoutExtension().toStdString() : doc.name);
                 if (loaded && dsp_.load(std::memory_order_relaxed) == Dsp::nam)
                     loadNamCapture(xmlState->getStringAttribute("nam_name"), xmlState->getStringAttribute("nam_hash"));
             }

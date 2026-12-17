@@ -177,6 +177,10 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (options.mode != BenchMode::Accurate &&
             !waitForBenchmarkPlan(processor.slot(index), buffer, midi, true))
             return 1;
+    std::printf("thread plan:");
+    for (const auto& thread : processor.chainThreads(-1, nullptr, !processor.liteRequested("lite_power_amp")))
+        std::printf(" %s %.0f us %.0f%%", thread.title.toRawUTF8(), thread.us, 100. * thread.load(thread.us));
+    std::printf("\n");
     const double budgetNs = options.blockSize / fs * 1.0e9;
     // One line per callback, cpu and wall microseconds and the profile spans so far, so stage costs can be summed
     // block by block later; the output's first channel goes beside it as raw float32.
