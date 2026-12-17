@@ -847,9 +847,13 @@ void OutputEffects::takePending() noexcept {
     }
 }
 
-void OutputEffects::clearCabinet() noexcept {
-    if (active_)
+void OutputEffects::clear(int parts) noexcept {
+    if (!active_)
+        return;
+    if (parts & cabinetPart)
         active_->cabinet.reset();
+    if (parts & echoPart)
+        active_->echo.reset(), active_->chorus.reset();
 }
 
 void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {

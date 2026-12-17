@@ -741,13 +741,16 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
-    // A cab moved to the other side of the amp starts empty: what it holds is at the other side's level.
-    const auto beforeAmp = [](const chain::Order& order) {
-        return std::ranges::find(order, chain::cabUnit) < std::ranges::find(order, chain::ampSlot);
-    };
+    // A cab or echo moved to the other side of the amp starts empty: what it holds is at the other side's level.
     const auto order = chainOrder();
-    if (beforeAmp(order) != beforeAmp(order_))
-        outputEffects_.clearCabinet();
+    const auto crossed = [&](int unit) {
+        const auto before = [&](const chain::Order& o) { return std::ranges::find(o, unit) < std::ranges::find(o, chain::ampSlot); };
+        return before(order) != before(order_);
+    };
+    if (crossed(chain::cabUnit))
+        outputEffects_.clear(OutputEffects::cabinetPart);
+    if (slots_[chain::delaySlot] && crossed(chain::delaySlot))
+        slot(chain::delaySlot).outputEffects_.clear(OutputEffects::echoPart);
     order_ = order;
     std::array<int, chain::unitCount> at{};
     for (int i = 0; i < chain::unitCount; ++i)

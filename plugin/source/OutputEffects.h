@@ -58,7 +58,7 @@ public:
     /// parts are 1 << (unit - cabUnit), and the Delay slot's echo devices play the echo part.
     enum Part { cabinetPart = 1, reverbPart = 2, echoPart = 4, allParts = 7 };
     void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts) noexcept;
-    void clearCabinet() noexcept;
+    void clear(int parts) noexcept;
     /// Before the parts play on their own: takes a new prepared set, once per block.
     void takePending() noexcept;
     double tailSeconds(const Settings&) const noexcept;
