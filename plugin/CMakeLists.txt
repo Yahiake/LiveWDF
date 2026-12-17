@@ -134,6 +134,10 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/RealtimeHint.h
         source/RigPresets.cpp
         source/RigPresets.h
+        source/CircuitView.cpp
+        source/CircuitView.h
+        source/StandaloneInput.cpp
+        source/StandaloneInput.h
         source/PluginEditor.cpp
         source/PluginEditor.h
         gui/VintageKnob.cpp

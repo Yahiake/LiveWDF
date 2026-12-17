@@ -5,6 +5,7 @@
 #include "FactorySchematics.h"
 #include "FastLiveCache.h"
 #include "Calibration.h"
+#include "StandaloneInput.h"
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
@@ -257,6 +258,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
     liteFallback::load();
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance(); standalone && !host && !chain::synth)
+        livewdf::StandaloneInput::follow(*standalone);
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
         slotMakeup_ = host->apvts_.getRawParameterValue(slotPrefix_ + "makeup");
@@ -600,7 +603,7 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
     std::vector<std::pair<int, double>> units;
     unsigned alone = 0;
     for (const int unit : *order) {
-        alone |= unit < chain::cabUnit && this->slot(unit).alone() ? 1u << unit : 0u;
+        alone |= unit < chain::cabUnit && slotPlaying(unit) && this->slot(unit).alone() ? 1u << unit : 0u;
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
         if (unit == chain::cabUnit && split && power > 0)
@@ -1396,6 +1399,34 @@ void LiveWDFPluginProcessor::prepareFastLiveAffine(long long audioRevision) {
     requestedAffineKey_ = key;
 }
 
+wdf::Circuit LiveWDFPluginProcessor::unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs,
+                                                const std::array<double, numPorts>& portPositions,
+                                                std::array<std::string, numPorts>* fixtureNames) const {
+    const auto unitDoc = wdf::withUnit(doc, unit);
+    auto built = wdf::circuitWithPortImpedances(unitDoc, &portPositions, fixtureNames);
+    if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
+        wdf::replaceMainsSupplies(built, unitDoc, fs, supply == MainsSupply::stiff);
+        built.useLinearOutputs();
+    }
+    return built;
+}
+
+bool LiveWDFPluginProcessor::unitSolves(const wdf::Unit& unit) const {
+    const auto doc = getDocumentSnapshot();
+    const double fs = sampleRate_ * kOversamplingFactors[static_cast<size_t>(std::clamp(attemptedOversamplingChoice_, 0, 5))];
+    std::array<double, numPorts> portPositions{};
+    for (size_t i = 0; i < numPorts; ++i)
+        portPositions[i] = ports_[i].parameter != nullptr ? ports_[i].parameter->load(std::memory_order_relaxed) : 0.;
+    try {
+        // Seeded from the drawn device, as a load seeds it.
+        const wdf::Engine seed(unitCircuit(doc, {}, fs, portPositions, nullptr), fs, attemptedGridCurrent_);
+        const wdf::Engine engine(unitCircuit(doc, unit, fs, portPositions, nullptr), fs, attemptedGridCurrent_);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                                                const std::array<double, numPorts>& portPositions,
                                                std::array<std::string, numPorts>& fixtureNames,
@@ -1417,13 +1448,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     try {
         // The units' values reach every engine built here; the Lites and the kept document stay the drawn device.
         const auto circuitFor = [&](const wdf::Unit& unit) {
-            const auto unitDoc = wdf::withUnit(doc, unit);
-            auto built = wdf::circuitWithPortImpedances(unitDoc, &portPositions, &fixtureNames);
+            auto built = unitCircuit(doc, unit, fs, portPositions, &fixtureNames);
             modeTerms_ = modeTerms_ || built.hasClassABOutputs();
-            if (const auto supply = mainsSupplyRequested(); supply != MainsSupply::drawn) {
-                wdf::replaceMainsSupplies(built, unitDoc, fs, supply == MainsSupply::stiff);
-                built.useLinearOutputs();
-            }
             return built;
         };
         c = circuitFor(playingUnits_[0]);
