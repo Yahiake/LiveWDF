@@ -96,7 +96,7 @@ private:
             return;
         const int h = selector_.getItemHeight();
         auto row = toggles->getBounds().withHeight(h);
-        if (outputs != nullptr) {
+        if (outputs != nullptr && input_.isVisible()) {
             row.setY(toggles->getY() - h / 4 - outputs->getHeight());
             outputs->setTopLeftPosition(outputs->getX(), row.getBottom() + h / 4);
         }
