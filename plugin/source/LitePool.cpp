@@ -82,6 +82,7 @@ struct PoolWorker {
     juce::AudioBuffer<float> wet{2, block};
     juce::MidiBuffer midi;
     bool callTimers = true;
+    const std::atomic<bool>* cancel = nullptr;
     const wdf::LiveWDFDocument* loaded = nullptr;
 
     void set(const char* id, float value) {
@@ -90,6 +91,8 @@ struct PoolWorker {
     }
     // Preview, every device on Full, the section's part of an amp alone (power_amp 0 preamp, 1 power amp, 2 both), unit levels
     bool load(const wdf::LiveWDFDocument& circuit, float section) {
+        // In the app its timers would tick on the message thread while this thread drives it; settle ticks them itself.
+        processor.runTimers(false);
         processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
         processor.setNonRealtime(false);
         processor.timedFallback_ = false;
@@ -119,7 +122,7 @@ struct PoolWorker {
         if (p.dsp_.load() != LiveWDFPluginProcessor::Dsp::none || doc.instrument)
             return true;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-        while (std::chrono::steady_clock::now() < deadline) {
+        while (std::chrono::steady_clock::now() < deadline && !(cancel && *cancel)) {
             if (callTimers)
                 p.timerCallback();
             if (p.pendingSettledTransfer_.load(std::memory_order_acquire)) {
@@ -162,6 +165,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
         auto& worker = workers[t];
         if (!worker || worker->loaded != jobs[i].document) {
             (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+            worker->cancel = &cancel;
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
         }
@@ -220,6 +224,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     const auto start = [&](float part) {
         return onWorkers(workers.size(), [&](auto& worker, size_t) {
             (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+            worker->cancel = &cancel;
             return worker->load(doc, part);
         });
     };
