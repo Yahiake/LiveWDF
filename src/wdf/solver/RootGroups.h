@@ -79,6 +79,13 @@ public:
             allowsExplicitRoot(ctx.groupCount, ctx.nPent, ctx.nBjt, ctx.nOpAmp);
     }
 
+    /// Whether a root device is part of the document's power amp section.
+    static bool powerAmpDevice(const RootDevice& d, const Circuit& circuit) noexcept {
+        const auto named = [&](const auto& parts) { return d.compIndex < parts.size() && circuit.powerAmpParts.contains(parts[d.compIndex].name); };
+        return d.kind == DeviceKind::Triode ? named(circuit.tri)
+            : d.kind == DeviceKind::Pentode ? named(circuit.pent) : d.kind == DeviceKind::Diode && named(circuit.diode);
+    }
+
     /// A triode's grid current is predicted (`predictLaterGrids`) rather than
     /// ordered, so it does not merge a stage with the one driving it.
     static int partitionPortCount(const RootDevice& dev) noexcept {
@@ -191,12 +198,7 @@ public:
         // gain around it, bounded by Z and the steepest device slopes, is below 1;
         // the margin is far lower because the late coupling also carries signal.
         // Preview hears the power amp's return into the preamp one sample late, so the sections solve apart.
-        const auto powerAmp = [&](int g) {
-            const RootDevice& d = ctx.rootDevices[static_cast<size_t>(g)];
-            const auto named = [&](const auto& parts) { return d.compIndex < parts.size() && ctx.circuit.powerAmpParts.contains(parts[d.compIndex].name); };
-            return d.kind == DeviceKind::Triode ? named(ctx.circuit.tri)
-                : d.kind == DeviceKind::Pentode ? named(ctx.circuit.pent) : d.kind == DeviceKind::Diode && named(ctx.circuit.diode);
-        };
+        const auto powerAmp = [&](int g) { return powerAmpDevice(ctx.rootDevices[static_cast<size_t>(g)], ctx.circuit); };
         // A device the long-loop check put back on time (slope at max) is read on time here too.
         const auto returnPath = [&](int g, int h) {
             const int p = ctx.rootDevices[static_cast<size_t>(h)].portBase;
