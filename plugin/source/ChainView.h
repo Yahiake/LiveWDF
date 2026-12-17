@@ -15,11 +15,11 @@ namespace livewdf {
 
 /// The rig as one signal path from IN to OUT in the player's order, under a strip of the chain-level controls.
 /// Only slots holding a device show; a "+" in each gap adds one there. Blocks are dragged into place (a long press
-/// first on touch). The amp and its cab are one unit; a block dropped on it lands in the amp's effects loop, drawn
-/// between the two. Narrow widths wrap the path onto rows.
+/// first on touch). The amp and its effects loop are one unit, the loop ending where the amp's power section plays; a
+/// block dropped on the amp's right half or among the loop's devices lands in the loop. Narrow widths wrap the path onto rows.
 class ChainView final : public juce::Component, public juce::TooltipClient {
 public:
-    enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, wah, delay, cab, reverb, slotCount };
+    enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, wah, delay, cab, reverb, loopEnd, slotCount };
     using Models = std::array<juce::String, slotCount>; // empty: nothing in a circuit slot
 
     /// The plain LiveWDF has no delay slot and passes none.
@@ -81,7 +81,7 @@ public:
     /// Above zero the knobs end this far from the right edge, so the editor can group its quick rigs left of them.
     int knobsRightInset = 0;
     int knobsLeft() const { return inputKnob_.getX(); }
-    static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DELAY", "CAB", "REVERB"};
+    static constexpr const char* titles[slotCount] = {"COMP", "DRIVE", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DELAY", "CAB", "REVERB", ""};
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -93,8 +93,10 @@ private:
     static constexpr int blockHeight = 156;
     /// Below a desktop window's width the chain wraps onto rows and is played by touch.
     static bool narrow(int width) { return width < 1000; }
-    /// The units that show, in the chain's order: the amp, cab, reverb and every slot holding a device.
+    /// The units that show, in the chain's order: every one holding a device, cab or reverb.
     std::vector<int> shownUnits(const chain::Order& order) const;
+    /// The amp unit's last place among `units`, shown in `order`: its loop's last device, or the amp itself.
+    static int unitLast(const std::vector<int>& units, const chain::Order& order);
     /// Where each row of blocks starts, then the end.
     std::vector<int> rowStarts(const std::vector<int>& units) const;
     /// The block at place `at` and the gap before it, or after the last block for `at` past the end.
@@ -111,7 +113,7 @@ private:
     static juce::Rectangle<float> cpuRingBounds(juce::Rectangle<float> block) { return {block.getX() + 4.0f, block.getBottom() - 22.0f, 18.0f, 18.0f}; }
     static juce::Rectangle<float> liteBounds(juce::Rectangle<float> block) { return cpuRingBounds(block).translated(21.0f, 0.0f).withWidth(52.0f); }
     static juce::String liteText(int lite, bool words);
-    bool clearable(int slot) const { return slot < cab && slot != amp && models_[static_cast<size_t>(slot)].isNotEmpty(); }
+    bool clearable(int slot) const { return models_[static_cast<size_t>(slot)].isNotEmpty(); }
     bool bypassed(int slot) const;
     void toggleBypass(int slot);
 
@@ -156,10 +158,8 @@ public:
     static constexpr std::array<int, 8> kinds{3, 7, 0, 1, 2, 5, 6, 8};
     /// After the kinds, where the build plays captures, a tile for a NAM capture, which any kind's place takes.
     static constexpr int nam = -1;
-    static constexpr size_t tileCount = kinds.size() + (LIVEWDF_NAM ? 1 : 0);
-    static int tileKind(size_t i) { return i < kinds.size() ? kinds[i] : nam; }
-    using Reasons = std::array<juce::String, tileCount>;
-    void setReasons(const Reasons& reasons);
+    /// A tile per kind in `tiles` (amp, cab and reverb first, while the rig has none), each with its reason not to add one.
+    void setTiles(std::vector<int> tiles, std::vector<juce::String> reasons);
     std::function<void(int kind)> onKind;
 
     void paint(juce::Graphics& g) override;
@@ -169,7 +169,8 @@ public:
 private:
     juce::Rectangle<float> tile(size_t i) const;
     int tileAt(juce::Point<float> point) const;
-    Reasons reasons_;
+    std::vector<int> tiles_;
+    std::vector<juce::String> reasons_;
 };
 
 } // namespace livewdf
