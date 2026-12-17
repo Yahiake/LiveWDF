@@ -2416,9 +2416,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
-void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc) {
+void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept) {
     const int potLimit = std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size()));
     for (int i = 0; i < potLimit; ++i) {
+        if (const auto knob = kept.find(potGroupsInCircuit_[static_cast<size_t>(i)].name); knob != kept.end()) {
+            knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(knob->second);
+            continue;
+        }
         double pos = 0.5;
         for (const auto& member : potGroupsInCircuit_[static_cast<size_t>(i)].members) {
             const auto comp = std::find_if(doc.components.begin(), doc.components.end(),
@@ -2501,8 +2505,20 @@ bool LiveWDFPluginProcessor::reloadCircuit() {
     }
 
     nameLegacyAmp(doc, file);
-    if (!loadCircuitDocument(doc))
+    // The player's knobs and switch throws stay; a control the file added starts where it is drawn.
+    std::map<std::string, float> knobs;
+    for (int i = 0; i < std::min(kMaxPotKnobs, static_cast<int>(potGroupsInCircuit_.size())); ++i)
+        knobs[potGroupsInCircuit_[static_cast<size_t>(i)].name] = knobParameters().getParameter(potParameterId(i))->getValue();
+    for (auto& part : doc.components)
+        if (const auto kept = std::ranges::find(currentDoc_.components, part.id, &wdf::SchematicComponent::id);
+            part.type == "switch_res" && kept != currentDoc_.components.end() && kept->properties.contains("select")) {
+            part.properties.try_emplace("drawnSelect", std::to_string(wdf::switchResPosition(part)));
+            part.properties["select"] = kept->properties.at("select");
+        }
+    if (!loadCircuitDocument(doc, false))
         return false;
+    syncPotParametersFromDocument(doc, knobs);
+    updateReportedLatency();
 
     // `loadCircuitDocument` clears the file (a document might have come from
     // anywhere), so put it back: this *is* the file.
