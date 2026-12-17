@@ -647,12 +647,34 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
     const int lites = (playing != nullptr && fitted(*playing) ? 1 : 0) | (amp ? 2 | (fitted(*preamp) ? 4 : 0) : 0);
     // The live run reads this to tell a restored device kept its Lites.
     liteFitted_.store(lites);
+    liteMissing_ = !missingLites(doc).empty();
     juce::Logger::writeToLog(juce::String("Lites of ") + doc.name + ": " + (lites & 1 ? "fitted" : "none")
                              + (lites & 2 ? lites & 4 ? ", preamp fitted" : ", preamp none" : ""));
     std::string pick;
     for (const auto& section : sections)
         pick += section.modelFile + section.modelInline + (fitted(section) ? '1' : '0');
     return std::exchange(litePick_, pick) != pick;
+}
+
+std::pair<juce::String, bool> LiveWDFPluginProcessor::prepareLiteButton() const {
+    const auto outcome = prepareLite_.text();
+    if (prepareLite_.running())
+        return {outcome, true};
+    if (!hasCircuit() || !liteMissing_ || dsp_.load(std::memory_order_relaxed) != Dsp::none)
+        return {outcome == "Lite ready" ? outcome : juce::String(), false};
+    if (outcome.isNotEmpty())
+        return {outcome, outcome.startsWith("Lite failed")};
+    // The fit's pool alone takes about 2 GB.
+    if (juce::SystemStats::getMemorySizeInMegabytes() < 6144)
+        return {"Prepare Lite needs more memory", false};
+    return {"Prepare Lite", true};
+}
+
+void LiveWDFPluginProcessor::pressPrepareLite() {
+    if (prepareLite_.running())
+        return prepareLite_.forget();
+    // Half the cores, the audio thread's and its helpers' among the rest; the fit runs at idle priority on top of that.
+    prepareLite_.start(currentDoc_, std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2 - 1, 1, 4));
 }
 
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
@@ -891,6 +913,11 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    if (prepareLite_.stale(currentDoc_))
+        prepareLite_.forget();
+    // A finished fit is in the user's Lite cache, where the reload finds it.
+    if (!prepareLite_.take().empty())
+        gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
@@ -1493,9 +1520,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     return true;
 }
 
-bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
+bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& loaded,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    const auto doc = withCachedLites(loaded);
     {
         const std::lock_guard lock(unitsMutex_);
         playingUnits_ = units_;

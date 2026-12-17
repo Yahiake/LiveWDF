@@ -52,6 +52,8 @@ static int uiSnapshot(int argc, char** argv) {
     juce::String preset = "Gilmour Lead", hover;
     int slot = -1, unitPick = 0;
     bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
+    double prepareFor = -1;  // --prepare-lite: seconds the fit runs before the snapshot, 0 until it ends
+    bool cancelFit = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -84,6 +86,10 @@ static int uiSnapshot(int argc, char** argv) {
                 slot = slotNamed(argv[++i]);
         } else if (flag == "--presets")
             presets = true;
+        else if (flag == "--prepare-lite" && i + 1 < argc)
+            prepareFor = std::atof(argv[++i]);
+        else if (flag == "--cancel")
+            cancelFit = true;
         else if (const auto sides = juce::StringArray::fromTokens(i + 1 < argc ? argv[i + 1] : "", ",", "");
                  flag == "--insets" && sides.size() == 4) {
             insets = {sides[0].getIntValue(), sides[1].getIntValue(), sides[2].getIntValue(), sides[3].getIntValue()};
@@ -155,6 +161,26 @@ static int uiSnapshot(int argc, char** argv) {
     poll.startTimer(100);
     juce::MessageManager::getInstance()->runDispatchLoop();
     poll.stopTimer();
+    // The block's Prepare Lite button, pressed as a player presses it; a fit still running ends with "Cancel".
+    const auto pressPrepare = [&](double seconds) {
+        juce::TextButton* pressed = nullptr;
+        for (auto* child : editor->getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->isVisible() && button->isEnabled()
+                && (button->getButtonText() == "Prepare Lite" || button->getButtonText().endsWith("Cancel")))
+                (pressed = button)->triggerClick();
+        const auto at = juce::Time::getMillisecondCounterHiRes();
+        juce::TimedCallback wait([&] {
+            const auto since = juce::Time::getMillisecondCounterHiRes() - at;
+            if (pressed == nullptr || (seconds > 0 ? since > seconds * 1000 : since > 1000 && !pressed->getButtonText().endsWith("Cancel")))
+                juce::MessageManager::getInstance()->stopDispatchLoop();
+        });
+        wait.startTimer(100);
+        juce::MessageManager::getInstance()->runDispatchLoop();
+    };
+    if (prepareFor >= 0)
+        pressPrepare(prepareFor);
+    if (cancelFit)
+        pressPrepare(0);
     // The routing button shows once the editor has read the chain's jacks.
     for (auto* child : editor->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()

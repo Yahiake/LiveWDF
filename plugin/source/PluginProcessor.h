@@ -19,6 +19,7 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "VoiceLite.h"
+#include "PrepareLite.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
@@ -155,6 +156,10 @@ public:
     bool storeLiteFitted(const wdf::LiveWDFDocument& doc);
     /// Bit 0: the block has a Lite fitted; bit 1: an amp whose preamp has its own switch.
     int liteFitted() const noexcept { return liteFitted_.load(std::memory_order_relaxed); }
+    /// The block's Prepare Lite button: its text (empty: nothing to show) and whether pressing it acts.
+    std::pair<juce::String, bool> prepareLiteButton() const;
+    /// Starts fitting the block's missing Lites, or cancels the fit running.
+    void pressPrepareLite();
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
     bool litePlaying() const;
@@ -504,6 +509,8 @@ private:
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};
+    std::atomic<bool> liteMissing_{false};
+    PrepareLiteJob prepareLite_;
     void storeLitePlaying();
     // Set once this circuit's measured cost overran a shared thread: it then plays alone, at the higher of the two costs.
     std::atomic<int> learnedUs_{0};

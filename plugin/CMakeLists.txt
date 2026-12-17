@@ -101,6 +101,8 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/LiteFitModulation.cpp
         source/LiteFitVoice.cpp
         source/LitePool.h
+        source/PrepareLite.cpp
+        source/PrepareLite.h
         source/SectionModel.h
         source/FittedRate.h
         source/EqLight.cpp

@@ -125,6 +125,7 @@ private:
     juce::ToggleButton slotMakeupBtn_{"Level match"};
     std::array<juce::ComboBox, 2> blockLite_; // the shown block's Full / Auto / Lite, then an amp's preamp's
     juce::Label blockLiteCaption_{{}, "In Preview"};
+    juce::TextButton prepareLiteBtn_;
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
     void showUnits();
     void showService();

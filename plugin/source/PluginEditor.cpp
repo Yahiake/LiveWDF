@@ -593,6 +593,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         };
         addChildComponent(blockLite_[i]);
     }
+    prepareLiteBtn_.onClick = [this] { processor_.slot(circuitSlot_).pressPrepareLite(); };
+    addChildComponent(prepareLiteBtn_);
     addChildComponent(blockLiteCaption_);
     unitBox_.setEditableText(true);
     unitBox_.addItemList({"Ideal", "Reroll", "Reroll right", "Calibrate", "Service..."}, 1);
@@ -1872,6 +1874,14 @@ void LiveWDFPluginEditor::timerCallback() {
             blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
         blockLite_[i].setEnabled(fitted);
         blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
+        if (const auto [prepare, pressable] = circuit.prepareLiteButton(); i == 0) {
+            prepareLiteBtn_.setButtonText(prepare);
+            prepareLiteBtn_.setEnabled(pressable);
+            if (prepare.isNotEmpty() != prepareLiteBtn_.isVisible()) {
+                prepareLiteBtn_.setVisible(prepare.isNotEmpty());
+                resized();
+            }
+        }
         if (const bool shown = circuit.hasCircuit() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
             blockLite_[i].setVisible(shown);
             blockLiteCaption_.setVisible(blockLite_[0].isVisible());
@@ -2085,6 +2095,8 @@ void LiveWDFPluginEditor::resized() {
     auto files = sources.removeFromRight(206).reduced(0, 6);
     reloadBtn_.setBounds(files.removeFromLeft(78).reduced(4, 0));
     loadFileBtn_.setBounds(files.reduced(4, 0));
+    if (prepareLiteBtn_.isVisible())
+        prepareLiteBtn_.setBounds(sources.removeFromRight(320).reduced(4, 6));
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.
@@ -2286,6 +2298,10 @@ void LiveWDFPluginEditor::resizedMobile() {
         for (auto& choice : blockLite_)
             if (choice.isVisible())
                 choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
+        bounds.removeFromTop(Ui::gap);
+    }
+    if (prepareLiteBtn_.isVisible()) {
+        prepareLiteBtn_.setBounds(bounds.removeFromTop(Ui::deviceButton));
         bounds.removeFromTop(Ui::gap);
     }
     if (unitBox_.isVisible()) {
