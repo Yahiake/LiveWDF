@@ -641,10 +641,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // SPICE's source stepping within one sample: a solve that failed from its seed walks the drive
     // from the one the last accepted root solves to this sample's, each step seeding the next. It
-    // runs where its cost is bounded, before a deadline or offline.
+    // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
+    // that fails is halved and tried again from the last drive that solved.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && (bounded || unboundedRetry_) && deviceEvals_ < evalCap_) {
-        constexpr int steps = 4;
+    if (K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+        deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
             for (int c = 0; c < K_; ++c)
@@ -654,20 +655,34 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         vOcTarget_ = vOc_;
         vv_ = vvSafe_;
         vvPrev_ = vvSafe_;
-        int s = 1;
-        for (; s <= steps; ++s) {
-            if (bounded && std::chrono::steady_clock::now() >= deadline_)
+        const auto spent = [&] {
+            return deviceEvals_ >= evalCap_ || (bounded && std::chrono::steady_clock::now() >= deadline_);
+        };
+        double solved = 0.0, step = 0.25;
+        for (int tries = 0; solved < 1.0 && tries < 16; ++tries) {
+            if (spent())
                 break;
+            const double at = std::min(1.0, solved + step);
             for (int r = 0; r < K_; ++r) {
                 const double start = vOcStart_[static_cast<size_t>(r)], target = vOcTarget_[static_cast<size_t>(r)];
-                vOc_[static_cast<size_t>(r)] = s == steps ? target : start + s * (target - start) / steps;
+                vOc_[static_cast<size_t>(r)] = at == 1.0 ? target : start + at * (target - start);
             }
+            vvStep_ = vv_;
             solveRootsNewtonPass(maxIter, tol, false, true);
-            if (!lastConverged_)
-                break;
+            if (lastConverged_) {
+                solved = at;
+            } else {
+                vv_ = vvStep_;
+                step *= 0.5;
+            }
         }
         vOc_ = vOcTarget_;
-        lastConverged_ = lastConverged_ && s > steps;
+        const bool walked = solved >= 1.0 || !spent();
+        if (solved < 1.0 && walked)
+            solveRootsNewtonPass(maxIter, tol, false, true);  // from the last drive that solved
+        lastConverged_ = lastConverged_ && walked;
+        if (!walked)
+            lastResidual_ = std::numeric_limits<double>::infinity();  // its iterate solves a part of the drive
         if (lastConverged_)
             vvPrev_ = vv_;
     }
@@ -721,7 +736,11 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     capped_ += capped;
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
-    bool stateOk = !lastAborted_ && (capped || stateAcceptable());
+    // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
+    // holding the last state instead drops the sample and leaves the circuit running a sample late.
+    const bool unsolved = !lastAborted_ && !capped && !stateAcceptable();
+    // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
+    bool stateOk = !lastAborted_ && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -747,6 +766,13 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= 1e12) ||
             !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12))
             stateOk = false;
+    }
+    if (stateOk && unsolved) {
+        // As in ACME, the warm start does not extrapolate from a missed sample.
+        vvPrev_ = vv_;
+        vvPrev2_ = vv_;
+        ++stateRejections_;
+        ++consecutiveStateRejects_;
     }
     if (!stateOk) {
         // Without a range violation, name the node the failed solve moved furthest.
@@ -885,7 +911,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
     }
     tock(prof_.post);
-    consecutiveStateRejects_ = 0;
+    if (!unsolved)
+        consecutiveStateRejects_ = 0;
     return node_;
 }
 
