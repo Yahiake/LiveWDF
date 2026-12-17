@@ -1389,6 +1389,9 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         c = circuitFor(playingUnits_[0]);
         if (unitsDiffer(playingUnits_))
             cRight = circuitFor(playingUnits_[1]);
+        // A unit's DC solve starts from the drawn device's answer; from zero some units find none (BF-2 unit 2 in Preview).
+        if (!playingUnits_[0].ideal() || !playingUnits_[1].ideal())
+            wdf::Engine(circuitFor({}), fs, attemptedGridCurrent_);
         // The Input terminal converts to a source named after itself; an instrument has none.
         inSrcIdx = doc.instrument ? -1 : static_cast<int>(std::ranges::find(c.src, doc.inputId(), &wdf::Src::name) - c.src.begin());
         if (inSrcIdx == static_cast<int>(c.src.size()))
