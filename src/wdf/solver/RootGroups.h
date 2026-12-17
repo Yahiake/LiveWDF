@@ -79,15 +79,23 @@ public:
 
     /// The closed forms fold in only the blocks solved before them, so they are exact only when no later block's
     /// current reaches an earlier block's port; a coupling the signal-flow order pruned (a shared supply) does.
+    /// A later grid's current is predicted and its miss re-solved and verified, so it does not count.
     static bool feedsForward(const RootGroupsContext& ctx) noexcept {
         for (int s = 0; s < ctx.blockCount; ++s)
             for (int g : ctx.newtonBlocks[static_cast<size_t>(ctx.groupOrder[static_cast<size_t>(s)])].devices) {
                 const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(g)];
-                for (int later = s + 1; later < ctx.blockCount; ++later)
-                    for (int c : ctx.newtonBlocks[static_cast<size_t>(ctx.groupOrder[static_cast<size_t>(later)])].ports)
+                for (int later = s + 1; later < ctx.blockCount; ++later) {
+                    const NewtonBlock& block = ctx.newtonBlocks[static_cast<size_t>(ctx.groupOrder[static_cast<size_t>(later)])];
+                    for (size_t k = 0; k < block.ports.size(); ++k) {
+                        const int c = block.ports[k];
+                        const RootDevice& od = ctx.rootDevices[static_cast<size_t>(block.portDevice[k])];
+                        if (od.kind == DeviceKind::Triode && c == od.portBase + 2)
+                            continue;
                         for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
                             if (std::abs(ctx.Z[static_cast<size_t>(r) * ctx.K + c]) > 1e-9)
                                 return false;
+                    }
+                }
             }
         return true;
     }
