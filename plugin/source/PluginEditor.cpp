@@ -1669,10 +1669,10 @@ void LiveWDFPluginEditor::selectSlot(int slot) {
 }
 
 // Why circuit `name` cannot go in `slot` on this computer and this chain even with the amp on Light, or nothing.
-juce::String LiveWDFPluginEditor::overloadedThread(int slot, const juce::String& name) const {
+juce::String LiveWDFPluginEditor::overloadedThread(int slot, const juce::String& name, std::optional<chain::Order> order) const {
     if (Calibration::factor() * chain::worstUs(slot, name.toStdString()) > chain::helperShare * processor_.blockMicros())
         return "Too heavy for this computer";
-    const auto thread = processor_.overloaded(processor_.chainThreads(slot, &name, false));
+    const auto thread = processor_.overloaded(processor_.chainThreads(slot, &name, false, order));
     return thread.isEmpty() ? thread : "Would overload the " + thread + " thread";
 }
 
@@ -1694,7 +1694,8 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
     ChainTypeWall::Reasons reasons;
     for (size_t i = 0; i < reasons.size(); ++i) {
         const int kind = ChainTypeWall::tileKind(i), slot = place(kind == ChainTypeWall::nam ? 1 : kind);
-        reasons[i] = slot < 0 ? "Every place holds a device" : overloadedThread(slot, juce::String(std::string(lightest(kind))));
+        reasons[i] = slot < 0 ? "Every place holds a device"
+            : overloadedThread(slot, juce::String(std::string(lightest(kind))), chain::moved(processor_.chainOrder(), slot, before));
     }
     typeWall_->setReasons(reasons);
     // Deferred: the wall calls this from its own click, and the device list or the capture's file chooser replaces it.

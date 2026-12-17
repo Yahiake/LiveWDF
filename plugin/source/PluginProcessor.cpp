@@ -593,22 +593,24 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
-std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full) {
-    const bool split = loopHas(chainOrder(), false);
+std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order) {
+    if (!order)
+        order = chainOrder();
+    const bool split = loopHas(*order, false);
     std::vector<std::pair<int, double>> units;
     unsigned alone = 0;
-    for (const int unit : chainOrder()) {
+    for (const int unit : *order) {
         alone |= unit < chain::cabUnit && this->slot(unit).alone() ? 1u << unit : 0u;
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
         if (unit == chain::cabUnit && split && power > 0)
             units.emplace_back(unit, power);
-        else if (unit < chain::cabUnit && (candidate || (unit != slot && this->slot(unit).hasCircuit())))
+        else if (unit < chain::cabUnit && (candidate || (unit != slot && slotPlaying(unit))))
             units.emplace_back(unit, (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
                 + (unit == chain::ampSlot && !split ? power : 0));
     }
     std::vector<Thread> threads;
-    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()), alone)) {
+    for (const auto& group : chain::group(units, static_cast<size_t>(helperThreads()), blockMicros() * chain::helperShare / Calibration::factor(), alone)) {
         auto& thread = threads.emplace_back();
         thread.us = group.us;
         for (const int unit : group.units) {
