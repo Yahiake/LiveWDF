@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include <juce_cryptography/juce_cryptography.h>
 #include "spice/MatchedPentodes.h"
 #include "PluginEditor.h"
 #include "FactorySchematics.h"
@@ -801,6 +802,8 @@ juce::File LiveWDFPluginProcessor::namCaptures() {
 }
 
 static std::string_view bytesOf(const juce::MemoryBlock& bytes) { return {static_cast<const char*>(bytes.getData()), bytes.getSize()}; }
+
+juce::String LiveWDFPluginProcessor::namHash(std::string_view bytes) { return juce::SHA256(bytes.data(), bytes.size()).toHexString(); }
 
 std::shared_ptr<NamPlayer> LiveWDFPluginProcessor::openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate,
                                                           std::string& error) {

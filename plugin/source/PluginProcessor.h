@@ -321,7 +321,7 @@ public:
     /// A capture plays from its own copy in this folder, one file per content named by its hash, so a rig names it by
     /// hash alone and never by a path.
     static juce::File namCaptures();
-    static juce::String namHash(std::string_view bytes) { return juce::SHA256(bytes.data(), bytes.size()).toHexString(); }
+    static juce::String namHash(std::string_view bytes);
     /// Plays the capture the player chose in this slot, copied into namCaptures(); the old one keeps playing when the
     /// file does not open.
     bool importNamCapture(const juce::File& capture);

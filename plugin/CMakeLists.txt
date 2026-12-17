@@ -172,6 +172,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         livewdf_options
         juce::juce_audio_processors
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_dsp
         juce::juce_gui_basics
         juce::juce_gui_extra
