@@ -723,7 +723,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-06
@@ -749,7 +751,9 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 3.2999999999999996e-05
@@ -1384,7 +1388,9 @@
     },
     {
       "id": "C21",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-06
@@ -1702,7 +1708,8 @@
     {
       "id": "PA C55",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1718,7 +1725,8 @@
     {
       "id": "PA C20",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1734,7 +1742,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1795,7 +1804,9 @@
   },
   "name": "Marshall Valvestate 8100 - Boost Channel",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

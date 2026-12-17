@@ -607,7 +607,8 @@
       "id": "D_CR1",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -649,7 +650,8 @@
       "id": "D_CR2",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -691,7 +693,8 @@
       "id": "D_CR5",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -733,7 +736,8 @@
       "id": "D_CR3",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -775,7 +779,8 @@
       "id": "D_CR4",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -817,7 +822,8 @@
       "id": "D_CR6",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -1612,7 +1618,8 @@
       "properties": {
         "label": "Threshold",
         "taper": "Log",
-        "taperNote": "OC1 manual: threshold +20 to -40 dB, soft knee. The 0.0303 mid-track law and 1.09 V peak detector threshold are fitted to captures of a user's unit; the side-chain is 10k in and 1k plus a 1M rheostat."
+        "taperNote": "OC1 manual: threshold +20 to -40 dB, soft knee. The 0.0303 mid-track law and 1.09 V peak detector threshold are fitted to captures of a user's unit; the side-chain is 10k in and 1k plus a 1M rheostat.",
+        "tol": "30% unif"
       },
       "values": {
         "totalR": 1000000,
@@ -1846,7 +1853,8 @@
       "id": "D_REC",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2148,7 +2156,8 @@
       "id": "D_CLAMP",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2190,7 +2199,8 @@
       "id": "D_ATT",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2334,7 +2344,9 @@
     {
       "id": "TIMING_C",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -2421,7 +2433,8 @@
       "properties": {
         "label": "Release",
         "taper": "Linear",
-        "taperNote": "OC1 manual: Release Fast to Slow, no times published. The 100k plus 1.8M linear law with TIMING_C 1u is fitted to captures of a user's unit; the 0 and 5 time constants are measured from capture steps and position 10 remains extrapolated."
+        "taperNote": "OC1 manual: Release Fast to Slow, no times published. The 100k plus 1.8M linear law with TIMING_C 1u is fitted to captures of a user's unit; the 0 and 5 time constants are measured from capture steps and position 10 remains extrapolated.",
+        "tol": "30% unif"
       },
       "values": {
         "totalR": 1800000,
@@ -2579,7 +2592,9 @@
     {
       "id": "TIMING_PGM_C",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -2863,7 +2878,8 @@
       "id": "D_LED",
       "type": "diode",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -2947,7 +2963,8 @@
       "id": "D_LCL",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -3411,7 +3428,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "wires": []
 }

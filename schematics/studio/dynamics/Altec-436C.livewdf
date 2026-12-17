@@ -77,7 +77,9 @@
     {
       "id": "P1A",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 50000
       },
@@ -91,7 +93,9 @@
     {
       "id": "P1B",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 50000
       },
@@ -107,7 +111,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6BC8 1"
+        "label": "V1A 6BC8 1",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.61214653e-09,
@@ -126,7 +132,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6BC8 1"
+        "label": "V1B 6BC8 1",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.61214653e-09,
@@ -145,7 +153,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6BC8 2"
+        "label": "V1A 6BC8 2",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 9.99285976e-08,
@@ -164,7 +174,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6BC8 2"
+        "label": "V1B 6BC8 2",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 9.99285976e-08,
@@ -183,7 +195,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6BC8 3"
+        "label": "V1A 6BC8 3",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.71967446e-07,
@@ -202,7 +216,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6BC8 3"
+        "label": "V1B 6BC8 3",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.71967446e-07,
@@ -247,7 +263,9 @@
     {
       "id": "R8",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 34
       },
@@ -261,7 +279,9 @@
     {
       "id": "C4",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1e-06
       },
@@ -333,7 +353,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V2A 6CG7"
+        "label": "V2A 6CG7",
+        "tol": "30% gauss3",
+        "match": "V2 6CG7 pair"
       },
       "values": {
         "kp2": 2.3265799e-07,
@@ -352,7 +374,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V2B 6CG7"
+        "label": "V2B 6CG7",
+        "tol": "30% gauss3",
+        "match": "V2 6CG7 pair"
       },
       "values": {
         "kp2": 2.3265799e-07,
@@ -422,7 +446,9 @@
     {
       "id": "RL",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 600
       },
@@ -598,7 +624,8 @@
       "properties": {
         "label": "Release",
         "taper": "Linear",
-        "taperNote": "Altec 8192-1: P2 1M release rheostat, CW = more R = slower; Linear no code, kept \u2014 undecidable"
+        "taperNote": "Altec 8192-1: P2 1M release rheostat, CW = more R = slower; Linear no code, kept \u2014 undecidable",
+        "tol": "30% unif"
       },
       "values": {
         "maxR": 1000000.0,
@@ -658,7 +685,9 @@
     {
       "id": "C8B",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1e-05
       },
@@ -807,7 +836,9 @@
     }
   ],
   "tolerances": {
+    "cap": "10% gauss2",
     "pot": "20% unif",
+    "res": "10% gauss2",
     "varres": "20% unif"
   },
   "wires": [

@@ -153,7 +153,9 @@
     },
     {
       "id": "C cath V1B",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -366,7 +368,8 @@
       "id": "C cath V2A",
       "properties": {
         "section": "preamp",
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -901,7 +904,9 @@
     },
     {
       "id": "C cath V3B",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -986,7 +991,9 @@
     },
     {
       "id": "C FX link",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1097,7 +1104,9 @@
     },
     {
       "id": "C cath V4B",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -1258,7 +1267,8 @@
       "properties": {
         "label": "Bass",
         "taper": "Log",
-        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Bass 1MA rheostat; no maker printed, 15% (alt 10%)"
+        "taperNote": "Robinette SLO redraw (factory drawing prints values only): Bass 1MA rheostat; no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -1388,7 +1398,8 @@
       "id": "R PI load",
       "properties": {
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1714,7 +1725,8 @@
     {
       "id": "Power screen stop 1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1777,7 +1789,8 @@
     {
       "id": "Power screen stop 3",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1840,7 +1853,8 @@
     {
       "id": "Power screen stop 2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1903,7 +1917,8 @@
     {
       "id": "Power screen stop 4",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1969,7 +1984,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2015,7 +2031,8 @@
     {
       "id": "Power supply choke",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss2"
       },
       "type": "ind",
       "values": {
@@ -2047,7 +2064,8 @@
     {
       "id": "Power screen reservoir",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2503,7 +2521,9 @@
   },
   "name": "Soldano SLO-100",
   "tolerances": {
+    "cap": "10% gauss3",
     "pot": "20% unif",
+    "res": "5% gauss3",
     "varres": "20% unif"
   },
   "version": 3,

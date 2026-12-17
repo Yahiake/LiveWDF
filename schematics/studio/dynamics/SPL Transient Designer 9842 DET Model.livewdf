@@ -171,7 +171,9 @@
     },
     {
       "id": "Rload",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 10000
@@ -960,7 +962,9 @@
   "name": "SPL Transient Designer 9842 DET Model",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [
