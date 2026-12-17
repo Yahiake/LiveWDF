@@ -1825,7 +1825,11 @@ int runUnitDc(const juce::File& file, int argc, char** argv) {
                 const auto bf = part.values.contains("bf") ? part.values.at("bf") : 0.;
                 std::printf("  %s bf %.0f", part.id.c_str(), bf);
                 for (const auto& [pin, node] : part.pins)
-                    std::printf(" %s %+.3f", pin.c_str(), wdf::testPointVolts(doc, unit, part.id + "." + pin, kSampleRate));
+                    try {
+                        std::printf(" %s %+.3f", pin.c_str(), wdf::testPointVolts(doc, unit, part.id + "." + pin, kSampleRate));
+                    } catch (const std::exception&) {
+                        std::printf(" %s %s", pin.c_str(), node.c_str());
+                    }
             }
         std::printf("\n");
     }
