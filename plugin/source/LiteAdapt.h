@@ -35,7 +35,7 @@ private:
 /// The fallback's copy of a Lite, fitted on line to the exact circuit it stands in for. While only the exact circuit is
 /// heard, after every 1024 samples one step moves every layer and the shared controls towards it: the layers rerun the
 /// window from the state the copy played it from, scored on the log powers of 512-sample frames plus 30 times the
-/// waveform error, and each parameter moves by 2e-3 over the root of its running mean squared gradient. A copy whose error
+/// waveform error, and each parameter moves by 1e-3 over the root of its running mean squared gradient. A copy whose error
 /// has settled steps on every fourth window only. The steps run on a second copy on the chain's worker, so the audio thread
 /// never waits for one; the playing copy takes the parameters of the last finished step. The loaded profile stays as it is.
 class LiteAdapt {

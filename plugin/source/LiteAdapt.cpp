@@ -454,7 +454,7 @@ void LiteAdapt::step() noexcept {
         if (!std::isfinite(grad_[k] *= valueAndSlope(params_[k], raw_[k]).second))
             return;
     loss_ = frames + 30. * error / std::max(squares, 1e-10);
-    constexpr double rate = 2e-3, decay = .999;
+    constexpr double rate = 1e-3, decay = .999;
     const double debias = 1. - std::pow(decay, ++steps_);
     // Back towards the loaded profile too, so a move no window keeps up halves in about 30 s and a long session cannot wander off.
     constexpr double pull = 1.2e-4 * window / 256;
