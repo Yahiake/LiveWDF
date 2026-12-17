@@ -2096,7 +2096,7 @@ void LiveWDFPluginEditor::resized() {
     reloadBtn_.setBounds(files.removeFromLeft(78).reduced(4, 0));
     loadFileBtn_.setBounds(files.reduced(4, 0));
     if (prepareLiteBtn_.isVisible())
-        prepareLiteBtn_.setBounds(sources.removeFromRight(320).reduced(4, 6));
+        prepareLiteBtn_.setBounds(sources.removeFromRight(juce::jmin(440, sources.getWidth() / 2)).reduced(4, 6));
     layoutSourceSelectors(sources);
 
     // Keep the schematic visible when the host gives the selectors a short window.

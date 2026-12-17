@@ -113,7 +113,7 @@ void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
                 const std::lock_guard progressLock(mutex_);
                 progress_ = progress;
                 if (!channel.empty())
-                    progress_.stage = "Fitting " + channel + ": " + progress_.stage;
+                    progress_.stage = channel + " \xc2\xb7 " + progress_.stage;
             });
             if (result.outcome == litefit::Result::Outcome::ok) {
                 section.modelInline = result.profileJson;
@@ -158,7 +158,7 @@ juce::String PrepareLiteJob::text() const {
         return running_ ? "Cancelling" : outcome_;
     const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
     return juce::String(progress_.stage) + " " + juce::String(juce::roundToInt(progress_.fraction * 100)) + " %"
-        + (progress_.secondsLeft > 0 ? dot + "about " + juce::String(std::max(1, juce::roundToInt(progress_.secondsLeft / 60))) + " min left" : juce::String())
+        + (progress_.secondsLeft > 0 ? dot + juce::String(std::max(1, juce::roundToInt(progress_.secondsLeft / 60))) + " min left" : juce::String())
         + dot + "Cancel";
 }
 
