@@ -153,11 +153,37 @@ protected:
             out += "[" + std::to_string(b.ports.size()) + "p:";
             for (int d : b.devices) {
                 const RootDevice& dev = rootDevices_[static_cast<size_t>(d)];
-                out += " " + (dev.kind == DeviceKind::Triode ? circuit_.tri[dev.compIndex].name
+                out += " " + (dev.kind == DeviceKind::Triode ? "T@" + circuit_.tri[dev.compIndex].p
                               : dev.kind == DeviceKind::Pentode ? circuit_.pent[dev.compIndex].name
                                                                 : "k" + std::to_string(static_cast<int>(dev.kind)));
             }
             out += b.lagged.empty() ? "] " : " lag" + std::to_string(b.lagged.size()) + "] ";
+        }
+        const FlowGraph fg = analyzeSignalFlow(circuit_);
+        const int nG = static_cast<int>(rootDevices_.size());
+        const auto zmax = [&](int g, int h) {
+            double m = 0.0;
+            const RootDevice& dg = rootDevices_[static_cast<size_t>(g)];
+            const RootDevice& dh = rootDevices_[static_cast<size_t>(h)];
+            for (int r = dg.portBase; r < dg.portBase + dg.numPorts; ++r)
+                for (int c = 0; c < solver::RootGroups::partitionPortCount(dh); ++c)
+                    m = std::max(m, std::abs(Z_[static_cast<size_t>(r) * K_ + activePort(dh, c)]));
+            return m;
+        };
+        out += "\n  pairs (g<-h |Z| row-max, flow h->g):";
+        for (int s = 0; s < count; ++s) {
+            const NewtonBlock& b = blocks[static_cast<size_t>(order[static_cast<size_t>(s)])];
+            for (int g : b.devices)
+                for (int h : b.devices)
+                    if (g != h)
+                        out += "\n    blk" + std::to_string(s) + " " + std::to_string(g) + "<-" + std::to_string(h) + " Z=" +
+                               std::to_string(zmax(g, h)) + (fg.numElements == nG && std::ranges::count(fg.flowAdj[static_cast<size_t>(h)], g) ? " flow" : "");
+        }
+        out += "\n  devices:";
+        for (int d = 0; d < nG; ++d) {
+            const RootDevice& dev = rootDevices_[static_cast<size_t>(d)];
+            out += " " + std::to_string(d) + "=" + (dev.kind == DeviceKind::Triode ? "T@" + circuit_.tri[dev.compIndex].p
+                                                   : dev.kind == DeviceKind::Pentode ? "P@" + circuit_.pent[dev.compIndex].p : "k");
         }
         return out;
     }
