@@ -1862,7 +1862,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         return false;
     }
     solveStart = std::chrono::steady_clock::now();
-    solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
+    static const bool strict = std::getenv("LWDF_STRICT_NV") != nullptr;
+    solveTolerance = compiledPreview ? (strict ? 1e-9 : previewTolerance_.load(std::memory_order_relaxed)) : wdf::Engine::kDefaultTolerance;
     const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed) : 1.0;
     // Level match plays a circuit at its level-matched loudness and still hands the next one volts.
     const bool levelMakeup = !matchOutput && slotMakeup_ && *slotMakeup_ > 0.5f && makeupOffered();

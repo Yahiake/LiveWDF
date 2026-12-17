@@ -137,7 +137,8 @@ const SolvePolicy& route::policy(Mode mode) {
          .repairedNearMiss = 3e-2, .repairSweeps = 2, .pushPullSteps = 48, .pushPullStall = 40, .railBacktracks = 10,
          .firstStep = true, .skipIdenticalRetry = true, .mixedEveryBlock = true, .plainBjts = true,
          .storedRecovery = true, .retryClosedTriodes = true}};  // previewLive
-    return table[static_cast<int>(mode)];
+    static const bool strict = std::getenv("LWDF_STRICT_NV") != nullptr;
+    return table[strict ? 0 : static_cast<int>(mode)];
 }
 
 bool Engine::LiveTransferSetup::needsLampRefinement() const noexcept {
