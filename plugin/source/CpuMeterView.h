@@ -56,14 +56,15 @@ public:
             g.setFont(editor::Fonts::monoSemiBold(8.0f));
             g.drawFittedText(devices(i, false), cell.removeFromBottom(labelHeight).toNearestInt(), juce::Justification::centred, 1, .7f);
             auto area = cell.withSizeKeepingCentre(ring, ring).reduced(1.0f);
+            const float size = area.getWidth();
             if (s.right > shownRight) {
                 glow::drawRightRing(g, area, s.right);
                 area = area.reduced(area.getWidth() * .12f);
             }
             glow::drawCpuRing(g, area, s.level, s.hold, meter_.thread[static_cast<size_t>(i)].budget.load(std::memory_order_relaxed));
-            if (area.getWidth() >= 20.0f) {
+            if (size >= 20.0f) {
                 g.setColour(juce::Colour(0xFFEDF3F6));
-                g.setFont(editor::Fonts::monoSemiBold(area.getWidth() * .32f));
+                g.setFont(editor::Fonts::monoSemiBold(size * .32f));
                 g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
             }
             // Red for a late callback or a Lite fallback; a helper's dot is the audio thread taking its stage back, in time.
