@@ -518,6 +518,10 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     addAndMakeVisible(reloadBtn_);
 
     cpuMeter_.deviceName = [this](int unit) { return processor_.slot(unit).getCurrentCircuitFile().getFileNameWithoutExtension(); };
+    cpuMeter_.tag = [this](int unit) {
+        const auto& circuit = processor_.slot(unit);
+        return circuit.playsNamCapture() ? juce::String("NAM") : juce::String(CpuMeterView::tags[static_cast<size_t>(circuit.kind())]);
+    };
     addAndMakeVisible(cpuMeter_);
 
     // 4. Oversampling ComboBox

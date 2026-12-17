@@ -614,9 +614,11 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         auto& thread = threads.emplace_back();
         thread.us = group.us;
         for (const int unit : group.units) {
-            const int kind = unit == chain::cabUnit ? chain::ampSlot : name != nullptr && unit == slot ? chain::kindOf(slot, name->toStdString()) : this->slot(unit).kind();
-            thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(kind)].title;
-            if (name != nullptr && unit == slot)
+            const bool candidate = name != nullptr && unit == slot;
+            const int kind = unit == chain::cabUnit ? chain::ampSlot : candidate ? chain::kindOf(slot, name->toStdString()) : this->slot(unit).kind();
+            const bool nam = unit != chain::cabUnit && (candidate ? *name == juce::String(std::string(chain::namCapture)) : this->slot(unit).playsNamCapture());
+            thread.title << (thread.title.isEmpty() ? "" : "+") << (nam ? "NAM" : chain::circuitSlots[static_cast<size_t>(kind)].title);
+            if (candidate)
                 thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }
     }
