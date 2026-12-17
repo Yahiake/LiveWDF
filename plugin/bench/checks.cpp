@@ -1703,7 +1703,9 @@ static bool checkNamRig(const juce::File& stub) {
         const auto out = play(*behind);
         return out.getMagnitude(0, out.getNumSamples() / 2, out.getNumSamples() / 2);
     };
-    const float peak = heard(write("livewdf-identity.nam", clip("")));
+    // Calibrated at the same level in and out, far above the drive's volts, a clip passes what it hears as it is.
+    const auto identity = clip(R"("input_level_dbu":20,"output_level_dbu":20)");
+    const float peak = heard(write("livewdf-identity.nam", identity));
     const double half = peak * wdf::LiveWDFDocument::kChainVoltsPerFullScale / 2.;
     const float clipped = heard(write("livewdf-clip.nam", clip(R"("input_level_dbu":)" + std::to_string(20. * std::log10(half / (.775 * std::sqrt(2.))))
                                                        + R"(,"output_level_dbu":)" + std::to_string(20. * std::log10(half / (.775 * std::sqrt(2.)))))));
@@ -1713,7 +1715,7 @@ static bool checkNamRig(const juce::File& stub) {
         auto rig = fresh();
         for (const char* id : {"match_output", "cab_enabled", "reverb_mix"})
             rig->getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
-        ok &= load(rig->slot(1), write("livewdf-identity.nam", clip("")));
+        ok &= load(rig->slot(1), write("livewdf-identity.nam", identity));
         rig->getAPVTS().getParameter(rig->slot(1).potParameterId(0))->setValueNotifyingHost(0.f);
         for (const auto& [id, value] : {std::pair{"input_trim", trimDb}, {"mix", mix}})
             rig->slot(1).getAPVTS().getParameter(id)->setValueNotifyingHost(rig->slot(1).getAPVTS().getParameter(id)->convertTo0to1(value));
