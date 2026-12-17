@@ -65,39 +65,72 @@ public:
         const juce::ScopedValueSetter<bool> scope(resizing_, true);
         auto r = getLocalBounds();
         const int h = selector_.getItemHeight();
-        for (auto* row : std::initializer_list<juce::Component*>{&input_, &mute_})
-            if (row->isVisible())
-                row->setBounds(proportionOfWidth(0.35f), r.removeFromTop(h + h / 2).getY() + h / 2, proportionOfWidth(0.6f), h);
+        if (mute_.isVisible())
+            mute_.setBounds(proportionOfWidth(0.35f), r.removeFromTop(h + h / 2).getY() + h / 2, proportionOfWidth(0.6f), h);
         selector_.setBounds(r);
+        placeInput();
     }
     void childBoundsChanged(juce::Component* child) override {
         if (!resizing_ && child == &selector_)
-            setSize(getWidth(), selector_.getHeight() + (input_.isVisible() + mute_.isVisible()) * (selector_.getItemHeight() * 3 / 2));
+            setSize(getWidth(), selector_.getHeight() + mute_.isVisible() * (selector_.getItemHeight() * 3 / 2));
     }
 
 private:
+    // JUCE's device panel has no slot for a row of ours, so the input channel choice takes the slot of JUCE's input
+    // channel toggles, hidden, and swaps places with the output channel toggles to sit right under the input device.
+    // The panel lays these out again and rebuilds them with every device type, so this runs after each of its layouts.
+    void placeInput() {
+        juce::Component *toggles = nullptr, *outputs = nullptr;
+        for (auto* panel : selector_.getChildren())
+            for (auto* child : panel->getChildren())
+                if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getAttachedComponent() != nullptr) {
+                    if (label->getText() == "Active input channels:") {
+                        label->setVisible(false);
+                        (toggles = label->getAttachedComponent())->setVisible(false);
+                    }
+                    if (label->getText() == "Active output channels:")
+                        outputs = label->getAttachedComponent();
+                }
+        input_.setVisible(toggles != nullptr && hasChoice_);
+        if (toggles == nullptr)
+            return;
+        const int h = selector_.getItemHeight();
+        auto row = toggles->getBounds().withHeight(h);
+        if (outputs != nullptr && input_.isVisible()) {
+            row.setY(toggles->getY() - h / 4 - outputs->getHeight());
+            outputs->setTopLeftPosition(outputs->getX(), row.getBottom() + h / 4);
+        }
+        input_.setBounds(getLocalArea(toggles->getParentComponent(), row));
+    }
+
     void changeListenerCallback(juce::ChangeBroadcaster*) override {
         auto* device = holder_.deviceManager.getCurrentAudioDevice();
         const auto names = device != nullptr ? device->getInputChannelNames() : juce::StringArray();
         input_.clear(juce::dontSendNotification);
-        for (int i = 0; i < names.size(); ++i)
+        int inputs = 0;
+        for (int i = 0; i < names.size(); ++i) {
+            if (names[i].startsWith("monitor_"))
+                continue;
+            ++inputs;
             input_.addItem("Input " + juce::String(i + 1)
                                + (names[i].isEmpty() || names[i].endsWith(juce::String(i + 1)) ? "" : " (" + names[i] + ")"), i + 2);
+        }
         input_.addItem("Inputs 1+2 (stereo)", stereoPair + 2);
         const int id = chosen(holder_) + 2;
         input_.setSelectedId(input_.indexOfItemId(id) >= 0 ? id : 2, juce::dontSendNotification);
-        input_.setVisible(names.size() > 1 && holder_.getNumInputChannels() > 0);
+        hasChoice_ = inputs > 1 && holder_.getNumInputChannels() > 0;
         childBoundsChanged(&selector_);
+        placeInput();
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer(this)] { if (safe != nullptr) safe->placeInput(); });
     }
 
     juce::StandalonePluginHolder& holder_;
-    // A minimum above any device's input count hides JUCE's channel toggles; the input choice replaces them.
-    juce::AudioDeviceSelectorComponent selector_{holder_.deviceManager, 256, 256, 0, 2, true, false, true, false};
+    juce::AudioDeviceSelectorComponent selector_{holder_.deviceManager, 0, 2, 0, 2, true, false, true, false};
     juce::ComboBox input_;
     juce::Label inputLabel_{{}, "Input channel:"};
     juce::ToggleButton mute_{"Mute audio input"};
     juce::Label muteLabel_{{}, "Feedback Loop:"};
-    bool resizing_ = false;
+    bool resizing_ = false, hasChoice_ = false;
 };
 
 }
