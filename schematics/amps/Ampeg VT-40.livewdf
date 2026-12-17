@@ -638,7 +638,8 @@
     {
       "id": "V201 unit 1",
       "properties": {
-        "model": "12AU7"
+        "model": "12AU7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -767,7 +768,9 @@
     },
     {
       "id": "L101",
-      "properties": {},
+      "properties": {
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.1
@@ -896,7 +899,8 @@
     {
       "id": "V3A",
       "properties": {
-        "model": "12AU7"
+        "model": "12AU7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1126,7 +1130,8 @@
       "id": "V4A",
       "properties": {
         "powerAmp": "1",
-        "model": "12AU7"
+        "model": "12AU7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1141,7 +1146,8 @@
       "id": "V4B",
       "properties": {
         "powerAmp": "1",
-        "model": "12AU7"
+        "model": "12AU7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -1497,7 +1503,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2069,7 +2076,9 @@
     },
     {
       "id": "L102",
-      "properties": {},
+      "properties": {
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.2
@@ -2123,7 +2132,9 @@
     },
     {
       "id": "L103",
-      "properties": {},
+      "properties": {
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.5

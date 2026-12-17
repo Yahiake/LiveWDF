@@ -180,7 +180,9 @@
     },
     {
       "id": "R2-A",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 250
@@ -194,7 +196,9 @@
     },
     {
       "id": "R2-B",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 250
@@ -3116,7 +3120,9 @@
     },
     {
       "id": "C42",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -3429,7 +3435,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -3515,7 +3522,9 @@
     },
     {
       "id": "R_TERM",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 600
@@ -3587,7 +3596,9 @@
   "name": "UREI 545 Parametric Equalizer",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

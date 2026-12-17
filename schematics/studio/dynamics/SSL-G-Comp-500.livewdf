@@ -41,7 +41,9 @@
     {
       "id": "CIN",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-05
       },
@@ -157,7 +159,9 @@
     {
       "id": "C9",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -311,7 +315,9 @@
     {
       "id": "C14",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.0001
       },
@@ -423,7 +429,9 @@
     {
       "id": "C18",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 6.8e-06
       },
@@ -891,7 +899,8 @@
       "id": "CAUTOSLOW",
       "type": "cap",
       "properties": {
-        "channel": "both"
+        "channel": "both",
+        "tol": "20% gauss3"
       },
       "values": {
         "value": 6.8e-06
@@ -2300,7 +2309,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "wires": [
     {

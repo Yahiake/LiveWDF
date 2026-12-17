@@ -79,7 +79,9 @@
     {
       "id": "P1A",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 50000
       },
@@ -93,7 +95,9 @@
     {
       "id": "P1B",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 50000
       },
@@ -109,7 +113,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6BC8 1"
+        "label": "V1A 6BC8 1",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.61214653e-09,
@@ -128,7 +134,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6BC8 1"
+        "label": "V1B 6BC8 1",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.61214653e-09,
@@ -147,7 +155,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6BC8 2"
+        "label": "V1A 6BC8 2",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 9.99285976e-08,
@@ -166,7 +176,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6BC8 2"
+        "label": "V1B 6BC8 2",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 9.99285976e-08,
@@ -185,7 +197,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6BC8 3"
+        "label": "V1A 6BC8 3",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.71967446e-07,
@@ -204,7 +218,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6BC8 3"
+        "label": "V1B 6BC8 3",
+        "tol": "30% gauss3",
+        "match": "V1 6BC8 pair"
       },
       "values": {
         "kp2": 6.71967446e-07,
@@ -383,7 +399,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V2A 6CG7"
+        "label": "V2A 6CG7",
+        "tol": "30% gauss3",
+        "match": "V2 6CG7 pair"
       },
       "values": {
         "kp2": 3.897e-07,
@@ -402,7 +420,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V2B 6CG7"
+        "label": "V2B 6CG7",
+        "tol": "30% gauss3",
+        "match": "V2 6CG7 pair"
       },
       "values": {
         "kp2": 3.897e-07,
@@ -501,7 +521,9 @@
     {
       "id": "RMIN",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 660
       },
@@ -684,7 +706,9 @@
     {
       "id": "C8B",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1e-05
       },
@@ -926,7 +950,9 @@
     {
       "id": "RECV_R0",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 12580000.0
       },
@@ -954,7 +980,9 @@
     {
       "id": "RECV_R2",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 6980000.0
       },
@@ -982,7 +1010,9 @@
     {
       "id": "RECV_R4",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 3680000.0
       },
@@ -1010,7 +1040,9 @@
     {
       "id": "RECV_R6",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 1680000.0
       },
@@ -1125,7 +1157,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {

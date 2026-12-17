@@ -45,7 +45,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N2222"
+        "model": "2N2222",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -101,7 +102,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2N2222"
+        "model": "2N2222",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -313,7 +315,9 @@
   "name": "Mosrite Fuzzrite Silicon",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [

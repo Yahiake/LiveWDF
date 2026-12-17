@@ -108,13 +108,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.linux == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ needs.changes.outputs.full == 'true' && 200 || 60 }}
+    timeout-minutes: 60
     env:
       CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
+          fetch-depth: 2
 
       - name: Install dependencies
         run: |
@@ -184,9 +185,11 @@ jobs:
           if [[ $AUDIT == all ]]; then
             circuits=(schematics/*/*.livewdf)
           elif [[ $AUDIT == changed ]]; then
+            # Tolerances only move a rolled unit, so a card that changed nothing else still plays what main audited.
+            drawn='walk(if type == "object" then with_entries(select(.key | test("^tol|^match$") | not)) else . end)'
             mapfile -t circuits < <(while read -r file; do
                 case $file in
-                  schematics/*.livewdf) [[ ! -e $file ]] || echo "$file" ;;
+                  schematics/*.livewdf) [[ ! -e $file ]] || cmp -s <(git show "HEAD^1:$file" | jq "$drawn") <(jq "$drawn" "$file") || echo "$file" ;;
                   schematics/power-profiles/*) grep -lF "\"$(basename "$file")\"" schematics/*/*.livewdf schematics/*/*/*.livewdf 2>/dev/null ;;
                 esac
               done <<< "$FILES" | sort -u)

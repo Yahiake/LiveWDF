@@ -153,7 +153,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -451,7 +453,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -585,7 +589,8 @@
       "id": "R22",
       "properties": {
         "section": "preamp",
-        "enabledBy": "MODE"
+        "enabledBy": "MODE",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -684,7 +689,8 @@
       "id": "C23",
       "properties": {
         "section": "preamp",
-        "enabledBy": "MODE"
+        "enabledBy": "MODE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1440,7 +1446,9 @@
     },
     {
       "id": "C15",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1523,7 +1531,8 @@
       "properties": {
         "label": "Master",
         "taper": "Log",
-        "taperNote": "IIC+ factory drawing: Master reads 100K (poor scan), redraw 1M; 1M kept, audio no maker printed, 15% (alt 10%)"
+        "taperNote": "IIC+ factory drawing: Master reads 100K (poor scan), redraw 1M; 1M kept, audio no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -1554,7 +1563,8 @@
       "id": "R PI load",
       "properties": {
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1671,7 +1681,8 @@
     {
       "id": "Power PI plate A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1687,7 +1698,8 @@
     {
       "id": "Power PI plate B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -2167,7 +2179,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2213,7 +2226,8 @@
     {
       "id": "Power supply choke",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss2"
       },
       "type": "ind",
       "values": {
@@ -2245,7 +2259,8 @@
     {
       "id": "Power screen reservoir",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2897,7 +2912,9 @@
   },
   "name": "Mesa Boogie Mark IIC+",
   "tolerances": {
+    "cap": "10% gauss3",
     "pot": "20% unif",
+    "res": "5% gauss3",
     "varres": "20% unif"
   },
   "version": 3,

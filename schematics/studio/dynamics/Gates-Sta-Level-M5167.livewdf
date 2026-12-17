@@ -56,7 +56,9 @@
     {
       "id": "RP1",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 480
       },
@@ -84,7 +86,9 @@
     {
       "id": "RP2",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 480
       },
@@ -151,7 +155,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6386 1"
+        "label": "V1A 6386 1",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 7.46419494e-08,
@@ -170,7 +176,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6386 1"
+        "label": "V1B 6386 1",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 7.46419494e-08,
@@ -189,7 +197,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6386 2"
+        "label": "V1A 6386 2",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 1.70167834e-07,
@@ -208,7 +218,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6386 2"
+        "label": "V1B 6386 2",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 1.70167834e-07,
@@ -227,7 +239,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6386 3"
+        "label": "V1A 6386 3",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 5.22646771e-07,
@@ -246,7 +260,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6386 3"
+        "label": "V1B 6386 3",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 5.22646771e-07,
@@ -265,7 +281,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1A 6386 4"
+        "label": "V1A 6386 4",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 4.59685616e-07,
@@ -284,7 +302,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "V1B 6386 4"
+        "label": "V1B 6386 4",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 4.59685616e-07,
@@ -385,7 +405,9 @@
     {
       "id": "C7A",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1.5e-05
       },
@@ -428,7 +450,8 @@
       "id": "V2A",
       "type": "triode",
       "properties": {
-        "model": "12AT7"
+        "model": "12AT7",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -442,7 +465,8 @@
       "id": "V2B",
       "type": "triode",
       "properties": {
-        "model": "12AT7"
+        "model": "12AT7",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -741,7 +765,9 @@
     {
       "id": "C7C",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1e-05
       },
@@ -826,7 +852,9 @@
     {
       "id": "RL",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 600
       },
@@ -1040,7 +1068,9 @@
     {
       "id": "C11",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1e-06
       },
@@ -1320,7 +1350,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {

@@ -86,7 +86,8 @@
       "id": "V1A",
       "properties": {
         "label": "6SL7GT",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -223,7 +224,8 @@
       "id": "V1B",
       "properties": {
         "label": "6SL7GT",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -439,7 +441,8 @@
       "properties": {
         "label": "Preamp bypass load",
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -569,7 +572,8 @@
       "id": "PA PI A",
       "properties": {
         "model": "Custom",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -588,7 +592,8 @@
       "id": "PA PI B",
       "properties": {
         "model": "Custom",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -700,7 +705,8 @@
     {
       "id": "PA PI Cathode B Bypass",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -1035,7 +1041,8 @@
       "id": "PA Speaker Load",
       "properties": {
         "label": "8 Ω speaker, reflected to 16 Ω tap",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1065,7 +1072,8 @@
     {
       "id": "PA Transformer Damper",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1113,7 +1121,8 @@
     {
       "id": "PA C16 Screen Filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -1156,7 +1165,9 @@
   },
   "name": "Ampeg B-15N Portaflex",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [
