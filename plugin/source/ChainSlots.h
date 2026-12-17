@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -292,6 +293,15 @@ inline constexpr Order upgrade(std::uint64_t word, int circuits) {
     return order;
 }
 
+/// `order` with `unit` moved in just before `before`, or to the end for -1.
+inline Order moved(Order order, int unit, int before) {
+    const auto end = std::remove(order.begin(), order.end(), unit);
+    const auto at = before < 0 ? end : std::find(order.begin(), end, before);
+    std::move_backward(at, end, end + 1);
+    *at = unit;
+    return order;
+}
+
 inline bool valid(const Order& order) {
     std::array<bool, unitCount> seen{};
     for (const int unit : order) {
@@ -300,6 +310,24 @@ inline bool valid(const Order& order) {
         seen[static_cast<size_t>(unit)] = true;
     }
     return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
+}
+
+inline bool offers(const CircuitSlot& slot, std::string_view name) {
+    for (const auto& option : slot.options)
+        if (option.name == name)
+            return true;
+    return false;
+}
+
+/// The kind a device plays as, the slot being only its place in the chain: the slot's own kind when it offers the device,
+/// so a capture several kinds offer keeps the one its slot is named for, else the first kind that offers it.
+inline int kindOf(int slot, std::string_view name) {
+    if (slot == ampSlot || offers(circuitSlots[static_cast<size_t>(slot)], name))
+        return slot;
+    for (int kind = 0; kind < cabUnit; ++kind)
+        if (kind != ampSlot && offers(circuitSlots[static_cast<size_t>(kind)], name))
+            return kind;
+    return slot;
 }
 
 inline const Option* option(std::string_view name) {
@@ -377,35 +405,60 @@ struct Group {
     double us = 0.0;
 };
 
-/// The chain's costed units grouped as playChainPipelined groups them: cheap neighbours share a thread, a heavy one
-/// gets its own, a cheap tail joins the one before, and stages past the helpers join the last helper.
-/// A unit in `alone` (a bit per unit) plays on a thread of its own.
-inline std::vector<Group> group(std::span<const std::pair<int, double>> units, std::size_t helpers, unsigned alone = 0) {
+/// Where the chain's pipeline threads start, for playback and the plan alike (greedy chains-on-chains partitioning):
+/// neighbours share a thread while it is cheaper than its chunk hand-offs and they fit `budgetUs`; a heavy stage, or
+/// one `alone`, gets its own, and a cheap tail joins the thread before where it fits. Past `helpers` helpers the two
+/// neighbouring threads with the smallest sum share one. Per stage: `us`, `alone`, `starts`. Returns the thread count.
+/// Runs on the audio thread, so it allocates nothing.
+inline int split(std::span<const double> us, std::span<const bool> alone, double budgetUs, std::size_t helpers, std::span<bool> starts) {
     constexpr double stageUs = 300.0;
-    std::vector<Group> groups;
-    double cost = 0.0;
+    const int count = static_cast<int>(us.size());
+    int threads = 0, last = 0;
+    double cost = 0.0, before = 0.0;
     bool kept = false, afterAlone = false;
-    const auto join = [&](std::size_t i) {
-        groups[i - 1].units.insert(groups[i - 1].units.end(), groups[i].units.begin(), groups[i].units.end());
-        groups[i - 1].us += groups[i].us;
-        groups.erase(groups.begin() + static_cast<std::ptrdiff_t>(i));
-    };
-    for (const auto& [unit, us] : units) {
-        const bool own = (alone >> unit & 1u) != 0;
-        if (groups.empty() || cost >= stageUs || us >= stageUs || own || afterAlone) {
-            groups.emplace_back();
-            cost = 0.0;
-            kept = own || afterAlone;
+    for (int k = 0; k < count; ++k) {
+        const auto at = static_cast<std::size_t>(k);
+        starts[at] = k == 0 || cost >= stageUs || us[at] >= stageUs || alone[at] || afterAlone || cost + us[at] > budgetUs;
+        if (starts[at]) {
+            ++threads, last = k, before = cost, cost = 0.0;
+            kept = alone[at] || afterAlone;
         }
-        afterAlone = own;
-        groups.back().units.push_back(unit);
-        groups.back().us += us;
-        cost += us;
+        afterAlone = alone[at];
+        cost += us[at];
     }
-    if (groups.size() > 1 && cost < stageUs && !kept)
-        join(groups.size() - 1);
-    while (groups.size() > helpers + 1)
-        join(std::max<std::size_t>(helpers, 1));
+    if (threads > 1 && cost < stageUs && !kept && before + cost <= budgetUs)
+        starts[static_cast<std::size_t>(last)] = false, --threads;
+    for (; threads > static_cast<int>(helpers) + 1; --threads) {
+        int pick = 0, from = 0;
+        double best = std::numeric_limits<double>::max(), previous = -1.0, sum = 0.0;
+        for (int k = 1; k <= count; ++k) {
+            sum += us[static_cast<std::size_t>(k - 1)];
+            if (k < count && !starts[static_cast<std::size_t>(k)])
+                continue;
+            if (previous >= 0.0 && previous + sum <= best)
+                best = previous + sum, pick = from;
+            previous = sum, sum = 0.0, from = k;
+        }
+        starts[static_cast<std::size_t>(pick)] = false;
+    }
+    return threads;
+}
+
+/// The chain's costed units grouped as split() groups them. A unit in `alone` (a bit per unit) plays on a thread of its own.
+inline std::vector<Group> group(std::span<const std::pair<int, double>> units, std::size_t helpers, double budgetUs, unsigned alone = 0) {
+    std::array<double, unitCount> us{};
+    std::array<bool, unitCount> own{}, starts{};
+    const auto count = std::min(units.size(), us.size());
+    for (std::size_t i = 0; i < count; ++i)
+        us[i] = units[i].second, own[i] = (alone >> units[i].first & 1u) != 0;
+    split({us.data(), count}, {own.data(), count}, budgetUs, helpers, {starts.data(), count});
+    std::vector<Group> groups;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (starts[i])
+            groups.emplace_back();
+        groups.back().units.push_back(units[i].first);
+        groups.back().us += units[i].second;
+    }
     return groups;
 }
 
@@ -473,13 +526,6 @@ inline constexpr std::array<std::string_view, 0> experimentalDevices{};
 
 inline bool experimental(std::string_view name) {
     return std::ranges::find(experimentalDevices, name) != experimentalDevices.end();
-}
-
-inline bool offers(const CircuitSlot& slot, std::string_view name) {
-    for (const auto& option : slot.options)
-        if (option.name == name)
-            return true;
-    return false;
 }
 
 } // namespace livewdf::chain
