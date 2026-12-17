@@ -302,6 +302,24 @@ inline bool valid(const Order& order) {
     return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
 }
 
+inline bool offers(const CircuitSlot& slot, std::string_view name) {
+    for (const auto& option : slot.options)
+        if (option.name == name)
+            return true;
+    return false;
+}
+
+/// The kind a device plays as, the slot being only its place in the chain: the slot's own kind when it offers the device,
+/// so a capture several kinds offer keeps the one its slot is named for, else the first kind that offers it.
+inline int kindOf(int slot, std::string_view name) {
+    if (slot == ampSlot || offers(circuitSlots[static_cast<size_t>(slot)], name))
+        return slot;
+    for (int kind = 0; kind < cabUnit; ++kind)
+        if (kind != ampSlot && offers(circuitSlots[static_cast<size_t>(kind)], name))
+            return kind;
+    return slot;
+}
+
 inline const Option* option(std::string_view name) {
     for (const auto& stage : circuitSlots)
         for (const auto& entry : stage.options)
@@ -473,13 +491,6 @@ inline constexpr std::array<std::string_view, 0> experimentalDevices{};
 
 inline bool experimental(std::string_view name) {
     return std::ranges::find(experimentalDevices, name) != experimentalDevices.end();
-}
-
-inline bool offers(const CircuitSlot& slot, std::string_view name) {
-    for (const auto& option : slot.options)
-        if (option.name == name)
-            return true;
-    return false;
 }
 
 } // namespace livewdf::chain

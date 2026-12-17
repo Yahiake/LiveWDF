@@ -832,7 +832,7 @@ void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int a
     // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
     // fallback's fade-out while its state catches up on the real signal.
     const int fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
-    const std::string_view kind = chain::circuitSlots[static_cast<size_t>(slotIndex_)].id;
+    const std::string_view kind = chain::circuitSlots[static_cast<size_t>(kind_.load(std::memory_order_relaxed))].id;
     const bool dynamics = kind == "compressor" || kind == "gate";
     // Before any gain is measured a gate stays closed and a compressor passes its input.
     if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)

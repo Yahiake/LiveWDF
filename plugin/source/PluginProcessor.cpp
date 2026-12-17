@@ -566,6 +566,7 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
 
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
 void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool liteInEngine) noexcept {
+    kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed);
     costUs_.store(chain::worstUs(slotIndex_, name) * factor, std::memory_order_relaxed);
     liteUs_.store(chain::liteUs(slotIndex_, name) * (liteInEngine ? factor : 1), std::memory_order_relaxed);
     storeLitePlaying();
@@ -611,7 +612,8 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         auto& thread = threads.emplace_back();
         thread.us = group.us;
         for (const int unit : group.units) {
-            thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(unit == chain::cabUnit ? chain::ampSlot : unit)].title;
+            const int kind = unit == chain::cabUnit ? chain::ampSlot : name != nullptr && unit == slot ? chain::kindOf(slot, name->toStdString()) : this->slot(unit).kind();
+            thread.title << (thread.title.isEmpty() ? "" : "+") << chain::circuitSlots[static_cast<size_t>(kind)].title;
             if (name != nullptr && unit == slot)
                 thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }

@@ -140,6 +140,8 @@ public:
     /// The circuit in chain slot `index`; the processor itself plays the amp.
     LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
+    /// The circuit slot whose kind the loaded device is (chain::kindOf); an empty slot's own.
+    int kind() const noexcept { return hasCircuit() ? kind_.load(std::memory_order_relaxed) : slotIndex_; }
     int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
     bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost and its core's speed.
@@ -526,7 +528,7 @@ private:
     NoiseGate noiseGate_;
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
-    std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
+    std::atomic<int> kind_{chain::ampSlot}, costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
     std::atomic<int> liteFitted_{0}, playingLite_{0};

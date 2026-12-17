@@ -21,11 +21,14 @@ public:
     enum Slot { compressor, overdrive, distortion, gate, amp, modulation, eq, wah, delay, cab, reverb, slotCount };
     using Models = std::array<juce::String, slotCount>; // empty: nothing in a circuit slot
 
-    /// The DELAY knob is the Delay slot's Mix, from its own parameters; the plain LiveWDF has no slot and passes none.
-    ChainView(juce::AudioProcessorValueTreeState& parameters, juce::AudioProcessorValueTreeState* delaySlot);
+    explicit ChainView(juce::AudioProcessorValueTreeState& parameters);
     ~ChainView() override;
 
-    void setModels(const Models& models, int selected);
+    /// `kinds`: the circuit slot whose kind each slot's device is, which names its card.
+    using Kinds = std::array<int, slotCount>;
+    void setModels(const Models& models, const Kinds& kinds, int selected);
+    /// The DELAY knob is the Mix of the first delay in the chain; none disables it.
+    void setDelay(juce::AudioProcessorValueTreeState* delay);
     /// A circuit's live share of a block, its peak and its budget, drawn along the bottom of its block.
     /// `lite`: bit 0 the device or power amp plays Lite, bit 1 the preamp, bit 2 an amp shows both; -1 shows nothing.
     // A NAM capture has no Lite; its tag stands where the Lite state would.
@@ -107,6 +110,8 @@ private:
     VintageKnob delayKnob_{"DELAY", " %"}, reverbKnob_{"REVERB", " %"};
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
     Models models_;
+    Kinds kinds_{};
+    juce::AudioProcessorValueTreeState* delay_ = nullptr;
     std::array<Load, slotCount> loads_{};
     std::array<juce::String, slotCount> full_{};
     int selected_ = -1;

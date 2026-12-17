@@ -1553,7 +1553,7 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
     if (chain::rig)
-        circuitLabel_.setText(ChainView::titles[circuitSlot_], juce::dontSendNotification);
+        circuitLabel_.setText(ChainView::titles[circuit().kind()], juce::dontSendNotification);
     presetStepper_.setName(currentCircuitDescription(doc) + suffix + " " + juce::String::charToString(0x25BE));
     if (chain::synth)
         rigPresetsBtn_.setButtonText(processor_.getAPVTS().state.getProperty("preset", "Presets").toString() + " " + juce::String::charToString(0x25BE));
@@ -1565,14 +1565,18 @@ void LiveWDFPluginEditor::refreshChain() {
     // The single-circuit app has the amp slot only.
     const auto present = [](int slot) { return chain::rig || slot == chain::ampSlot; };
     ChainView::Models models;
-    for (int slot = 0; slot < ChainView::cab; ++slot) {
-        if (!present(slot))
-            continue;
-        models[static_cast<size_t>(slot)] = blockName(slot);
+    ChainView::Kinds kinds{};
+    for (int slot = 0; slot < ChainView::slotCount; ++slot) {
+        kinds[static_cast<size_t>(slot)] = slot < ChainView::cab ? processor_.shown().slot(slot).kind() : slot;
+        if (slot < ChainView::cab && present(slot))
+            models[static_cast<size_t>(slot)] = blockName(slot);
     }
     models[ChainView::cab] = processor_.outputImpulseName(false);
     models[ChainView::reverb] = processor_.outputImpulseName(true);
-    chain_.setModels(models, selectedSlot_);
+    chain_.setModels(models, kinds, selectedSlot_);
+    const auto order = processor_.chainOrder();
+    const auto delay = std::ranges::find_if(order, [&](int unit) { return chain::rig && unit < chain::cabUnit && models[static_cast<size_t>(unit)].isNotEmpty() && kinds[static_cast<size_t>(unit)] == chain::delaySlot; });
+    chain_.setDelay(delay != order.end() ? &processor_.shown().slot(*delay).getAPVTS() : nullptr);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
     for (int slot = 0; slot < ChainView::cab; ++slot)
         if (present(slot) && processor_.slot(slot).hasCircuit()) {
@@ -1590,7 +1594,7 @@ void LiveWDFPluginEditor::refreshChain() {
             !processor_.slot(slot).hasCircuit() && !options.empty())
             full[static_cast<size_t>(slot)] = overloadedThread(slot, juce::String(std::string(options.front().name)));
     chain_.setFull(full);
-    chain_.setOrder(processor_.chainOrder());
+    chain_.setOrder(order);
     ChainView::Jacks jacks;
     ChainView::Sends sends;
     for (int slot = 0; chain::rig && slot < ChainView::cab; ++slot) {
@@ -1665,18 +1669,19 @@ void LiveWDFPluginEditor::showFactoryBrowser() {
     using Browser = editor::PresetLibraryPanel;
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
     if (chain::rig) {
-        browser_->favouritesKey = chain::circuitSlots[static_cast<size_t>(circuitSlot_)].id;
+        const auto& kind = chain::circuitSlots[static_cast<size_t>(circuit().kind())];
+        browser_->favouritesKey = kind.id;
         browser_->renamed = &LiveWDFPluginProcessor::mergedCircuitName;
-        browser_->accepts = [this, &slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
+        browser_->accepts = [this, &kind](const juce::File& file) {
             const auto name = file.getFileNameWithoutExtension().toStdString();
-            return chain::offers(slot, name) && (!chain::experimental(name)
+            return chain::offers(kind, name) && (!chain::experimental(name)
                 || processor_.getAPVTS().getRawParameterValue("experimental_presets")->load() > 0.5f);
         };
         browser_->note = [](const juce::File& file) {
             return chain::experimental(file.getFileNameWithoutExtension().toStdString()) ? juce::String(" (experimental)") : juce::String();
         };
-        browser_->featured = [&slot = chain::circuitSlots[static_cast<size_t>(circuitSlot_)]](const juce::File& file) {
-            return chain::featured(slot, file.getFileNameWithoutExtension().toStdString());
+        browser_->featured = [&kind](const juce::File& file) {
+            return chain::featured(kind, file.getFileNameWithoutExtension().toStdString());
         };
         browser_->overBudget = [this, slot = circuitSlot_](const juce::File& file) {
             return overloadedThread(slot, file.getFileNameWithoutExtension()).isNotEmpty();

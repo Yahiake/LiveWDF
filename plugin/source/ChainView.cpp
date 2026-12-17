@@ -39,19 +39,20 @@ juce::String circuitBypassId(int slot) {
 
 } // namespace
 
-ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters, juce::AudioProcessorValueTreeState* delaySlot)
+ChainView::ChainView(juce::AudioProcessorValueTreeState& parameters)
     : parameters_(parameters) {
     setOpaque(true);
-    const std::array<std::tuple<VintageKnob*, juce::AudioProcessorValueTreeState*, const char*>, 4> knobs{{
-        {&inputKnob_, &parameters, "input_trim"}, {&outputKnob_, &parameters, "output_master"},
-        {&delayKnob_, delaySlot, "mix"}, {&reverbKnob_, &parameters, "reverb_mix"}}};
+    const std::array<std::pair<VintageKnob*, const char*>, 4> knobs{{
+        {&inputKnob_, "input_trim"}, {&outputKnob_, "output_master"}, {&delayKnob_, nullptr}, {&reverbKnob_, "reverb_mix"}}};
     for (size_t i = 0; i < (chain::rig ? knobs.size() : 2); ++i) {
-        auto& [knob, tree, id] = knobs[i];
+        auto& [knob, id] = knobs[i];
         knob->setAccentColor(gold);
         knob->setViewportIgnoreDragFlag(true);
         addAndMakeVisible(*knob);
-        knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(*tree, id, knob->slider());
+        if (id != nullptr)
+            knobAttachments_[i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(parameters, id, knob->slider());
     }
+    delayKnob_.setEnabled(false);
     inputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
     outputKnob_.slider().setDoubleClickReturnValue(true, 0.0f);
 }
@@ -62,13 +63,21 @@ int ChainView::heightFor(int width) {
     return stripHeight + (!chain::rig ? 0 : narrow(width) ? 2 * blockHeight + 90 : blockHeight + 16);
 }
 
-void ChainView::setModels(const Models& models, int selected) {
-    if (models == models_ && selected == selected_)
+void ChainView::setModels(const Models& models, const Kinds& kinds, int selected) {
+    if (models == models_ && kinds == kinds_ && selected == selected_)
         return;
     models_ = models;
+    kinds_ = kinds;
     selected_ = selected;
-    delayKnob_.setEnabled(models[delay].isNotEmpty());
     repaint();
+}
+
+void ChainView::setDelay(juce::AudioProcessorValueTreeState* delay) {
+    delayKnob_.setEnabled(delay != nullptr);
+    if (delay == nullptr || delay == std::exchange(delay_, delay))
+        return;
+    knobAttachments_[2].reset();
+    knobAttachments_[2] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(*delay, "mix", delayKnob_.slider());
 }
 
 void ChainView::setOrder(const chain::Order& order) {
@@ -380,8 +389,8 @@ void ChainView::paint(juce::Graphics& g) {
             title.setRight(bypassBounds(block).getX() + 6.0f);
         g.setColour(muted);
         // A short card's title row can be too narrow for the kind's name at the smallest size; no title then, not "...".
-        if (juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(9.0f), titles[index]) <= title.getWidth())
-            editor::DevicePicture::drawName(g, titles[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
+        if (juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(9.0f), titles[kinds_[index]]) <= title.getWidth())
+            editor::DevicePicture::drawName(g, titles[kinds_[index]], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
         // Routing mode names the jacks in rows above the bottom row, so the name and picture sit above them.
         if (const int labels = labelRows(slot); !low || labels > 0)
             content.removeFromBottom(20.0f + 14.0f * static_cast<float>(labels));
