@@ -81,9 +81,14 @@ int main(int argc, char **argv) {
     const double wait = argc > 4 ? atof(argv[4]) : .5;
     lead = -rate * step * wait;  // silence first, so the app is settled and the connections are in place
     atomic_store(&start, 1);
-    for (int i = 0; ins[i]; ++i) jack_connect(c, jack_port_name(play[i > 0 && spread > 0]), ins[i]);
-    for (int i = 0; i < 2; ++i) jack_connect(c, outs[outs[1] ? i : 0], jack_port_name(rec[i]));
     for (int ticks = 0; frames < total; ++ticks) {
+        // A device reopen drops the links the app did not make, so ours are made again; standing in for its sound card,
+        // we leave the links to the app.
+        const int relink = !ticks || !getenv("LIVE_DI_NAME");
+        for (int i = 0; relink && ins[i]; ++i)
+            if (!jack_port_connected_to(play[i > 0 && spread > 0], ins[i])) jack_connect(c, jack_port_name(play[i > 0 && spread > 0]), ins[i]);
+        for (int i = 0; relink && i < 2; ++i)
+            if (!jack_port_connected_to(rec[i], outs[outs[1] ? i : 0])) jack_connect(c, outs[outs[1] ? i : 0], jack_port_name(rec[i]));
         usleep(100000);
         if (ticks > 10 * (total / rate + wait + 30)) return fprintf(stderr, "live_di: no recording after %d s\n", ticks / 10), 1;
         if (!ports(c, argv[1], JackPortIsOutput, outs)) return fprintf(stderr, "live_di: the app left the graph after %.1f s\n", frames / rate), 1;
