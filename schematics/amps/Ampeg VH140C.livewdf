@@ -243,7 +243,7 @@
     {
       "id": "C4",
       "properties": {
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -468,7 +468,7 @@
       "id": "C6",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -533,7 +533,7 @@
       "properties": {
         "label": "",
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -696,7 +696,7 @@
       "id": "C8",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -804,7 +804,7 @@
       "id": "C9",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1054,7 +1054,7 @@
       "id": "C11",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1239,7 +1239,7 @@
       "id": "C13",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1312,7 +1312,7 @@
       "id": "C15",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1390,7 +1390,7 @@
       "id": "C17",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1519,7 +1519,7 @@
       "properties": {
         "label": "C13",
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1750,7 +1750,7 @@
       "id": "C25",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2203,7 +2203,7 @@
       "id": "C32",
       "properties": {
         "enabledBy": "CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2268,7 +2268,7 @@
       "properties": {
         "label": "",
         "enabledBy": "CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2431,7 +2431,7 @@
       "id": "C34",
       "properties": {
         "enabledBy": "CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2843,7 +2843,7 @@
       "id": "C42",
       "properties": {
         "enabledBy": "CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3012,7 +3012,7 @@
       "id": "C45",
       "properties": {
         "enabledBy": "CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3213,7 +3213,7 @@
       "id": "C46",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "tol": "-10%/+50% gauss2"
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
