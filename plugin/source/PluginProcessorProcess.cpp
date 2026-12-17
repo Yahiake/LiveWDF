@@ -993,16 +993,19 @@ struct LiveWDFPluginProcessor::ChunkRun {
             followFull(engine, *p.lfoEngine_);
         }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
-        // settle at Rate max with Color on. Past the cutoff the Lite plays the rest of the block alone and Full waits.
-        const bool warming = !route.modulationLite && p.modulationMix_ >= 1. && p.fullWarm_ < static_cast<int>(2. * p.sampleRate_);
+        // settle at Rate max with Color on. A cutoff starts the warm-up over, so Full fades in only after two uncut seconds;
+        // a fade it cuts goes back to the Lite from Full's last sample at the stand-in's fade-in rate.
+        const int warmSamples = static_cast<int>(2. * p.sampleRate_);
+        const bool warming = !route.modulationLite && p.modulationMix_ >= 1. && p.fullWarm_ < warmSamples;
         fadeCut = fadeCut || (!route.modulationLite && p.modulationMix_ > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
             || (p.forcedAbort_ && p.forcedAbort_(blockDone + (unitSteps - 1) / stepsPerSample))));
         const bool cut = fadeCut;
-        p.fullWarm_ = route.modulationLite ? 0 : p.fullWarm_ + (warming && !cut);
+        p.fullWarm_ = route.modulationLite || cut ? 0 : p.fullWarm_ + warming;
         // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
         constexpr double modulationStep = 1. / 8192.;
-        if (!warming && !cut)
-            p.modulationMix_ = std::clamp(p.modulationMix_ + (route.modulationLite ? modulationStep : -modulationStep), 0., 1.);
+        if (!warming)
+            p.modulationMix_ = std::clamp(p.modulationMix_ + (cut ? 1. / (kFallbackFadeIn * p.sampleRate_)
+                                                             : route.modulationLite || p.fullWarm_ < warmSamples ? modulationStep : -modulationStep), 0., 1.);
         const bool runFull = (p.modulationMix_ < 1. || warming) && !cut;
         if (runFull && std::exchange(p.fullPaused_, false))
             for (auto* full : {&engine, right})
@@ -1017,16 +1020,17 @@ struct LiveWDFPluginProcessor::ChunkRun {
             double volts = p.modulationMix_ <= 0. ? 0. : playModulationLite(in * scale / setup.presetInput, control, true);
             if (runFull) {
                 std::ranges::copy(sources, p.svRight_.begin());
-                const double full = p.exactStep(*right, p.svRight_, in * scale, settings).volts;
-                volts = full + p.modulationMix_ * (volts - full);
+                p.fullHeld_[1] = p.exactStep(*right, p.svRight_, in * scale, settings).volts;
             }
+            volts = p.fullHeld_[1] + p.modulationMix_ * (volts - p.fullHeld_[1]);
             out = static_cast<float>(compensate(volts, makeup)) * setup.outputScale;
         }
         if (!runFull) {
             p.fullPaused_ = true;
-            return {lite, nullptr};
+            return {p.fullHeld_[0] + p.modulationMix_ * (lite - p.fullHeld_[0]), nullptr};
         }
         auto result = p.exactStep(engine, sources, sample * scale, settings);
+        p.fullHeld_[0] = result.volts;
         result.volts += p.modulationMix_ * (lite - result.volts);
         return result;
     }

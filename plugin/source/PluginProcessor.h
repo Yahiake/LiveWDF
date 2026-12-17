@@ -870,6 +870,7 @@ private:
     std::vector<float> voiceVelocity_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
+    std::array<double, 2> fullHeld_{};
     bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
