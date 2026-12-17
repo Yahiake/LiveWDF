@@ -3130,7 +3130,7 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto state = apvts_.copyState();
     state.setProperty("power_amp_selector", true, nullptr);
-    state.setProperty("chain_order", static_cast<juce::int64>(chain::pack(chainOrder())), nullptr);
+    state.setProperty("chain_order", static_cast<juce::int64>(chainOrder_.load(std::memory_order_relaxed)), nullptr);
     outputEffects_.save(state);
     if (cabinetFollowsSuggestion_)
         state.setProperty("cabinet_follow_suggested", true, nullptr);
@@ -3143,6 +3143,8 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
         xml->setAttribute("livewdf_file", currentFile_.isAChildOf(FactorySchematics::folder())
             ? currentFile_.getRelativePathFrom(FactorySchematics::folder()).replaceCharacter('\\', '/')
             : currentFile_.getFullPathName());
+    else
+        xml->removeAttribute("livewdf_file"); // a restored session's file stays in the state after its circuit is removed
     if (dsp_.load(std::memory_order_relaxed) == Dsp::nam) {
         xml->setAttribute("nam_name", namName_);
         xml->setAttribute("nam_hash", namHash_);
