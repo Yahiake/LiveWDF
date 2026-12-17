@@ -709,7 +709,7 @@ private:
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
-    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
+    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>(), preampAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;

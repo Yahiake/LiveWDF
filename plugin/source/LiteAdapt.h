@@ -55,7 +55,7 @@ public:
     bool started() const noexcept { return worker_ != nullptr; }
     void setKnob(int index, float position) noexcept { played_.setKnob(index, position); }
     void process(float* samples, int frames) noexcept;
-    void learn(const float* exact, int frames, bool alone) noexcept;
+    void learn(const float* exact, int frames, bool alone, float scale = 1.f) noexcept;
     /// Before process. A finished step plays only when this block teaches too, so a stretch and its fade in, which
     /// starts in the block before, play one parameter set. Offline the steps run here, so a render is repeatable.
     void adapt(bool alone, bool offline) noexcept;

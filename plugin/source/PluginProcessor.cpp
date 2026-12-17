@@ -370,6 +370,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     lightLeft_->reset();
     lightRight_->reset();
     liteAdapt_->load(lightLeft_->layers(), adaptLayers_);
+    preampAdapt_->load(preampStandIn_ ? preampLeft_.get() : nullptr, adaptLayers_);
     preampLeft_->reset();
     preampRight_->reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
@@ -1021,6 +1022,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     // Only an amp playing Full adapts its fallback Lite; one playing its Lite plays the shipped profile as it is.
     if (profileLoaded_ && !powerAmpProfileActive_)
         liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
+    if (preampStandIn_)
+        preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
@@ -2037,6 +2040,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto playedDoc = doc;
     auto lightRight = std::make_unique<SectionModel>(newLight);
     auto preampRight = std::make_unique<SuperSimplePowerAmp>(*preamp);
+    auto preampAdapt = std::make_unique<LiteAdapt>();
+    preampAdapt->load(standIn && !preampLight ? preamp.get() : nullptr, adaptLayers_);
     auto modulationRight = newModulation;
     auto bbdRight = newBbd;
     {
@@ -2067,6 +2072,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_ = std::move(lightKnobs);
         preampLeft_.swap(preamp);
+        preampAdapt_.swap(preampAdapt);
         preampRight_.swap(preampRight);
         preampLight_ = preampLight;
         wholeLite_ = profileActive && lightSection != nullptr && lightSection->type == "amp";

@@ -296,10 +296,10 @@ void LiteAdapt::process(float* samples, int frames) noexcept {
     recorded_ = std::min(recorded_ + frames, ring);
 }
 
-void LiteAdapt::learn(const float* exact, int frames, bool alone) noexcept {
+void LiteAdapt::learn(const float* exact, int frames, bool alone, float scale) noexcept {
     const long long first = written_ - frames, end = written_ / window * window;
     for (int i = 0; i < frames; ++i)
-        exact_[static_cast<size_t>((first + i) & (ring - 1))] = exact[i];
+        exact_[static_cast<size_t>((first + i) & (ring - 1))] = exact[i] * scale;
     exactRun_ = alone ? std::min(exactRun_ + frames, ring) : 0;
     if (first_ >= 0 && alone && end > first && exactRun_ - (written_ - end) >= window && recorded_ - (written_ - end) >= window
         && (fast_ || end / window % 4 == 0))
