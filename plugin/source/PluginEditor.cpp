@@ -1568,6 +1568,10 @@ void LiveWDFPluginEditor::showUnits() {
         if (!ideal && same("unit", units[0]) && same("unit_right", units[1]))
             text = saved[i].getFileNameWithoutExtension();
     }
+    const auto& drawn = circuit().getCurrentDocument();
+    const int mods = std::max(CircuitView::mods(drawn, units[0]), CircuitView::mods(drawn, units[1]));
+    if (mods > 0)
+        text << ", " << mods << (mods == 1 ? " mod" : " mods");
     if (!ideal && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0)
         text << ", Lite Ideal";
     unitBox_.setText(text, juce::dontSendNotification);

@@ -27,6 +27,16 @@ public:
     void zoomAt(juce::Point<float> at, float scale) { move(at, at, scale); }
     std::function<void(const std::array<wdf::Unit, 2>&)> onUnits;
 
+    /// A part parameter a unit may pin; a value outside its tolerance, or any change on a part without one, is a mod.
+    struct Range {
+        double nominal = 1., draw = 1.;
+        std::optional<wdf::GradedParam> graded;
+        double value(const wdf::Unit& unit, const std::string& key) const;
+        bool mod(double value) const;
+    };
+    /// How many parts the unit mods.
+    static int mods(const wdf::LiveWDFDocument& drawn, const wdf::Unit& unit);
+
     void resized() override;
     void visibilityChanged() override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -44,7 +54,6 @@ private:
     void move(juce::Point<float> from, juce::Point<float> to, float scale);
     void pin(const std::vector<std::string>& keys, std::optional<double> value);
     const wdf::Unit& unit() const { return units_[side_]; }
-    double valueOf(const std::string& key, const wdf::GradedParam& graded) const;
 
     editor::SchematicEditor& canvas_;
     wdf::LiveWDFDocument drawn_;
@@ -52,7 +61,7 @@ private:
     size_t side_ = 0;
     bool litePlays_ = false, refit_ = true, pinched_ = false;
     float fitGrid_ = 4.f;
-    std::vector<std::string> marked_;
+    std::map<std::string, bool> marked_;  // parts away from the drawing, true for a mod
     std::map<int, juce::Point<float>> touches_;
     std::unique_ptr<PartPanel> panel_;
 };
