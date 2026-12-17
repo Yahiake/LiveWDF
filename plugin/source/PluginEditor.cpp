@@ -552,6 +552,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     stereoBtn_.setTooltip("Runs every circuit twice, once per side, at double the CPU. Stereo effects like ping pong stay stereo either way.");
     addAndMakeVisible(stereoBtn_);
     stereoAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "stereo", stereoBtn_);
+    stereoBtn_.onClick = [this] { showUnits(); };
     tunerBtn_.setTooltip("Tune up with the output muted; Esc or the button again closes it");
     tunerBtn_.onClick = [this] {
         processor_.setTunerOpen(tunerBtn_.getToggleState());
@@ -646,7 +647,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         if (picked == 1)
             units = {};
         else if (picked == 2)
-            units[0].serial = units[1].serial = reroll();
+            units[0].serial = reroll();
         else if (picked == 3)
             units[1].serial = reroll();
         else if (picked == 4)
@@ -1558,12 +1559,13 @@ void LiveWDFPluginEditor::showService() {
 void LiveWDFPluginEditor::showUnits() {
     const auto units = circuit().units();
     const auto name = [](const wdf::Unit& unit) { return unit.serial == 0 ? juce::String("Ideal") : juce::String(static_cast<juce::int64>(unit.serial)); };
-    const bool ideal = units[0].ideal() && units[1].ideal();
-    juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
+    const bool stereo = stereoBtn_.getToggleState(), ideal = units[0].ideal() && (!stereo || units[1].ideal());
+    juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (stereo && units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
     if (!units[0].set.empty() || !units[1].set.empty())
         text << ", trimmed";
     unitBox_.clear(juce::dontSendNotification);
-    unitBox_.addItemList({"Ideal", "Reroll", "Reroll right", "Calibrate", "Service...", "Save unit..."}, 1);
+    unitBox_.addItemList({"Ideal", "Reroll left/mono", "Reroll right", "Calibrate", "Service...", "Save unit..."}, 1);
+    unitBox_.setItemEnabled(3, stereo);
     unitBox_.setItemEnabled(6, !ideal);
     if (!savedUnits_.empty())
         unitBox_.addSeparator();
@@ -1680,7 +1682,7 @@ void LiveWDFPluginEditor::refreshChain() {
     const auto present = [](int slot) { return chain::rig || slot == chain::ampSlot; };
     ChainView::Models models, titles;
     for (int slot = 0; slot < ChainView::slotCount; ++slot) {
-        titles[static_cast<size_t>(slot)] = slot < ChainView::cab ? blockTitle(slot) : ChainView::titles[slot];
+        titles[static_cast<size_t>(slot)] = slot < ChainView::cab && present(slot) ? blockTitle(slot) : ChainView::titles[slot];
         if (slot < ChainView::cab && present(slot))
             models[static_cast<size_t>(slot)] = blockName(slot);
     }

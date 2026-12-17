@@ -606,6 +606,7 @@ private:
     chain::LitePlan litePlan_;
     std::atomic<bool> liteReplan_{false};
     void publishLoads(long long callbackNs) noexcept;
+    void publishRightLoads() noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<std::int64_t> blockStartNs_{0};
     bool profileLoaded_ = false;
@@ -953,6 +954,7 @@ private:
     std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
+    long long rightSeenNs_ = 0; // the right worker's job time at the last block
     struct OutputSample {
         double volts;
         const std::vector<double>* nodes;

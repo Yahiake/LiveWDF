@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -50,26 +51,30 @@ std::string lstm(int count) { return model("LSTM", R"({"num_layers":1,"input_siz
 
 } // namespace
 
-// At the file's rate a slot plays exactly what NeuralAmpModelerCore plays, and every file that would make core read
+// At the file's rate a slot plays what NeuralAmpModelerCore plays at the one gain that sets its loudness, and every file that would make core read
 // past its weights, allocate without bound, overflow the stack or play numbers that are not finite is refused instead.
 int main() {
     const auto tiny = waveNet(weights(131));
     livewdf::NamPlayer player(tiny, 48000.);
     const auto reference = nam::get_dsp(nlohmann::json::parse(tiny));
     reference->Reset(48000., 128);
-    bool same = true;
-    double energy = 0.;
+    std::vector<float> ours(20 * 128), theirs(ours.size());
     for (int block = 0; block < 20; ++block) {
-        float in[128], ours[128], theirs[128];
+        float in[128];
         for (int i = 0; i < 128; ++i)
             in[i] = .5f * std::sin(.01f * static_cast<float>(128 * block + i));
         float* input[1] = {in};
-        float* output[1] = {theirs};
+        float* output[1] = {theirs.data() + 128 * block};
         reference->process(input, output, 128);
-        player.process(in, ours, 128, 1.f, 1.f, 1.);
-        same = same && std::equal(ours, ours + 128, theirs);
-        for (const float y : ours)
-            energy += y * y;
+        player.process(in, ours.data() + 128 * block, 128, 1.f, 1.);
+    }
+    const auto loudest = std::ranges::max_element(theirs, {}, [](float y) { return std::abs(y); }) - theirs.begin();
+    const double gain = ours[static_cast<size_t>(loudest)] / theirs[static_cast<size_t>(loudest)];
+    bool same = true;
+    double energy = 0.;
+    for (size_t i = 0; i < ours.size(); ++i) {
+        same = same && std::abs(ours[i] - gain * theirs[i]) <= 1e-6 * std::abs(gain * theirs[i]) + 1e-12;
+        energy += ours[i] * ours[i];
     }
     const double rms = std::sqrt(energy / (20 * 128));
 

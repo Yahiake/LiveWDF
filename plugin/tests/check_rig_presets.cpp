@@ -18,7 +18,7 @@ int main() {
         for (const int unit : order)
             if (const auto file = unit < cabUnit ? preset->getStringAttribute(juce::String(circuitSlots[static_cast<size_t>(unit)].id) + "_file") : juce::String(); file.isNotEmpty())
                 units.emplace_back(unit, worstUs(unit, file.fromLastOccurrenceOf("/", false, false).upToLastOccurrenceOf(".", false, false).toStdString()));
-        const auto groups = group(units, helpers);
+        const auto groups = group(units, helpers, blockUs * helperShare * speed);
         for (std::size_t i = 0; i < groups.size(); ++i)
             if (const double us = groups[i].us / speed; us > blockUs * (i + 1 < groups.size() ? helperShare : audioShare)) {
                 std::cout << entry.getFile().getFileNameWithoutExtension() << ": thread " << i + 1 << " at " << static_cast<int>(us) << " us of "

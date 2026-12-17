@@ -3,6 +3,7 @@
     {
       "id": "drive",
       "type": "drive",
+      "fingerprint": "5d85c80506678560",
       "model": {
         "file": "fuzz-face.json"
       }
@@ -32,11 +33,15 @@
       "id": "Q1",
       "properties": {
         "model": "AC128",
-        "tol.hfe": "1.76..2.35 unif"
+        "tol.hfe": "0.933..1.067 unif",
+        "tol.is": "-15/18% unif"
       },
       "type": "bjt",
       "values": {
-        "value": 0
+        "value": 0,
+        "is": 1.88e-06,
+        "bf": 1532.9,
+        "ise": 5.403e-08
       },
       "visual": {
         "flipped": false,
@@ -91,11 +96,15 @@
       "id": "Q2",
       "properties": {
         "model": "AC128",
-        "tol.hfe": "2.63..3.33 unif"
+        "tol.hfe": "0.87..1.13 unif",
+        "tol.is": "-15/18% unif"
       },
       "type": "bjt",
       "values": {
-        "value": 0
+        "value": 0,
+        "is": 1.88e-06,
+        "bf": 2189.9,
+        "ise": 3.7819e-08
       },
       "visual": {
         "flipped": false,

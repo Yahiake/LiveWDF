@@ -604,7 +604,7 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
     std::vector<std::pair<int, double>> units;
     unsigned alone = 0;
     for (const int unit : *order) {
-        alone |= unit < chain::cabUnit && this->slot(unit).alone() ? 1u << unit : 0u;
+        alone |= unit < chain::cabUnit && slotPlaying(unit) && this->slot(unit).alone() ? 1u << unit : 0u;
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
         if (unit == chain::cabUnit && split && power > 0)
@@ -3380,6 +3380,13 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                 const auto merged = std::ranges::find_if(mergedCircuits, [&](const auto& circuit) { return saved == circuit.file; });
                 const auto file = FactorySchematics::folder().getChildFile(merged != std::end(mergedCircuits) ? merged->merged : saved);
                 const bool factory = xmlState->hasAttribute("livewdf_file") && file.existsAsFile();
+                // A capture saved with its own Input knob: TRIM plays that level now, and Output takes the Input's place.
+                if (doc.name == chain::namCapture && std::ranges::count(doc.components, "pot", &wdf::SchematicComponent::type) == 2) {
+                    auto* input = knobParameters().getParameter(potParameterId(0));
+                    auto* trim = apvts_.getParameter("input_trim");
+                    trim->setValueNotifyingHost(trim->convertTo0to1(48.f * input->getValue() - 24.f));
+                    input->setValueNotifyingHost(knobParameters().getParameter(potParameterId(1))->getValue());
+                }
                 // The plugin cannot edit a circuit, so one saved from a factory file plays that file as it ships now.
                 if (wdf::LiveWDFDocument drawn; factory && file.isAChildOf(FactorySchematics::folder())
                     && wdf::LiveWDFDocument::fromJson(file.loadFileAsString().toStdString(), drawn, err)) {
