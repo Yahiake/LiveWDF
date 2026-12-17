@@ -89,6 +89,7 @@ inline void dump() {
 
 inline Engine* make() {
     std::lock_guard<std::mutex> lock(mu());
+    all();
     static const bool registered = (std::atexit(dump), true);
     (void)registered;
     all().push_back(std::make_unique<Engine>());
