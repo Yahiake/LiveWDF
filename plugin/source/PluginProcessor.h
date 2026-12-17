@@ -482,6 +482,7 @@ private:
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
     LiveWDFPluginProcessor* host_ = nullptr;
+    AdaptWorker adaptWorker_; // the chain's; outlives every slot's adapted Lite
     KeepAwake keepAwake_;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;

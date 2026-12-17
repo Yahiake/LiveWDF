@@ -971,11 +971,11 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
         processor.processBlock(block, midi);
     }
     processor.timerCallback();
-    const bool adaptsOnFull = processor.liteAdapt_->worker_.started();
+    const bool adaptsOnFull = processor.liteAdapt_->started();
     lite(1.f);
     processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
     processor.timerCallback();
-    return adaptsOnFull && processor.powerAmpProfileActive_ && !processor.liteAdapt_->worker_.started();
+    return adaptsOnFull && processor.powerAmpProfileActive_ && !processor.liteAdapt_->started();
 }
 
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly,

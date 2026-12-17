@@ -1,22 +1,45 @@
 #pragma once
 
-#include "BlockWorker.h"
 #include "SuperSimplePowerAmp.h"
 
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 namespace livewdf {
+
+class LiteAdapt;
+
+/// One thread steps the fallback copies of every device in a chain, for at most 4 % of its core: the copy whose error
+/// stands highest over its own settled error first, and a copy passed over four times next.
+class AdaptWorker {
+public:
+    ~AdaptWorker();
+    void add(LiteAdapt& adapt);
+    void remove(LiteAdapt& adapt);
+
+private:
+    void loop();
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    std::vector<LiteAdapt*> adapts_;
+    std::thread thread_;
+    bool stopping_ = false;
+};
 
 /// The fallback's copy of a Lite, fitted on line to the exact circuit it stands in for. While only the exact circuit is
 /// heard, after every 1024 samples one step moves every layer and the shared controls towards it: the layers rerun the
 /// window from the state the copy played it from, scored on the log powers of 512-sample frames plus 30 times the
-/// waveform error, and each parameter moves by 2e-3 over the root of its running mean squared gradient. The steps run on
-/// a second copy on a worker, so the audio thread never waits for one; the playing copy takes the parameters of the last
-/// finished step. The loaded profile stays as it is.
+/// waveform error, and each parameter moves by 2e-3 over the root of its running mean squared gradient. A copy whose error
+/// has settled steps on every fourth window only. The steps run on a second copy on the chain's worker, so the audio thread
+/// never waits for one; the playing copy takes the parameters of the last finished step. The loaded profile stays as it is.
 class LiteAdapt {
-    friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
+    friend class AdaptWorker;
 
 public:
     enum class Layers { none, all };
@@ -24,7 +47,12 @@ public:
     LiteAdapt();
     ~LiteAdapt();
     void load(const SuperSimplePowerAmp* base, Layers layers);
-    void start() { worker_.start(false); }
+    /// Message thread.
+    void start(AdaptWorker& worker) {
+        if (worker_ == nullptr)
+            worker.add(*this);
+    }
+    bool started() const noexcept { return worker_ != nullptr; }
     void setKnob(int index, float position) noexcept { played_.setKnob(index, position); }
     void process(float* samples, int frames) noexcept;
     void learn(const float* exact, int frames, bool alone) noexcept;
@@ -71,24 +99,26 @@ private:
         };
         std::array<Layer, Model::maxLayers> layers;
     };
-    struct Job {
-        LiteAdapt* adapt;
-        void operator()() const noexcept { adapt->step(); }
-    };
+    enum State { idle, posted, stepping, stepped };
     char kind(int index) const noexcept;
     void finish(bool keep) noexcept;
     void step() noexcept;
     void forward(int layer) noexcept;
     void backward(int layer, bool input) noexcept;
-    void frameLoss() noexcept;
+    double frameLoss() noexcept;
     void sectionsTo(const Model& model, Sections& sections) const noexcept;
     void sectionsFrom(Model& model, const Sections& sections) const noexcept;
     float* wave(int boundary) noexcept { return waves_[static_cast<size_t>(boundary)].data() + pad; }
 
     Model lite_, played_;
-    bool busy_ = false, restored_ = false;
+    AdaptWorker* worker_ = nullptr;
+    std::atomic<int> state_{idle};
+    std::atomic<float> rank_{1.f};
+    int passed_ = 0;
+    bool restored_ = false, fast_ = true;
     int first_ = -1, last_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0, steps_ = 0;
-    long long written_ = 0, pending_ = -1;
+    long long written_ = 0, pending_ = -1, jobEnd_ = 0, lastEnd_ = 0, lowAt_ = 0;
+    double loss_ = -1., smoothed_ = -1., settled_ = -1., lowest_ = -1.;
     std::array<int, Model::maxLayers> offsets_{};
     std::array<Param, maxParams> params_{}, plays_{};
     std::array<double, maxParams> raw_{}, grad_{}, base_{}, baseRaw_{}, keptRaw_{}, kept_{}, meanSquare_{}, keptMeanSquare_{};
@@ -109,8 +139,6 @@ private:
     std::array<float, 2 * frame> predSpectrum_{}, exactSpectrum_{};
     std::array<std::pair<int, int>, frameBands> frameBins_{};
     juce::dsp::FFT frameFft_{9};
-    Job job_{this};
-    BlockWorker worker_;
 };
 
 } // namespace livewdf
