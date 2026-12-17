@@ -1664,8 +1664,13 @@ static bool checkNamRig(const juce::File& stub) {
             noPath &= !text.contains("livewdf-check.nam") && !text.contains(temp.getFullPathName()) && text.contains("nam_hash");
     }
     capture.deleteFile();
-    for (const int slot : slots)
-        fromFolder += fresh(saved)->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::playing;
+    for (const int slot : slots) {
+        const auto restored = fresh(saved);
+        auto& circuit = restored->slot(slot);
+        fromFolder += circuit.namStatus() == LiveWDFPluginProcessor::NamStatus::playing;
+        if (circuit.namStatus() != LiveWDFPluginProcessor::NamStatus::playing)
+            std::fprintf(stderr, "slot %d restored as %d: %s\n", slot, static_cast<int>(circuit.namStatus()), circuit.lastError().c_str());
+    }
     made[1].deleteFile();
     const auto rig = fresh(saved);
     const auto through = play(*rig);
