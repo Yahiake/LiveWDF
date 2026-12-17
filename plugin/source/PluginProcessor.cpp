@@ -866,7 +866,8 @@ void LiveWDFPluginProcessor::planAutoFull() {
         }
     for (const auto& block : blocks)
         if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-                && autoTick_ >= circuit.autoPlan_.ready && tryFull(block, 1.15 * circuit.autoPlan_.ratio, true))
+                && autoTick_ >= circuit.autoPlan_.ready && circuit.sideState_.load(std::memory_order_relaxed) == 0
+                && tryFull(block, 1.15 * circuit.autoPlan_.ratio, true))
             circuit.autoPlan_.since = autoTick_, autoSettled_ = autoTick_ + ticks(2), circuit.autoPlan_.knobs = knobs(circuit);
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])
@@ -1194,6 +1195,8 @@ void LiveWDFPluginProcessor::timerCallback() {
             again ? installNam(nullptr, namName_, namHash_, NamStatus::broken) : void(loadNamCapture(namName_, namHash_));
             return namRebuilt_ = true;
         });
+    if (copy_)
+        copy_->timerCallback();
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
@@ -1264,7 +1267,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool onAuto = compiledPreviewRequested() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1));
     if (const int state = sideState_.load(std::memory_order_relaxed); (state == 1 || state == 4) && !onAuto)
         sideLeft_.store(0, std::memory_order_relaxed);
-    else if ((state == 4 && copy_ && copy_->litePlaying() == sideFull_) || (state == 7 && litePlaying() == sideFull_))
+    if (const int state = sideState_.load(std::memory_order_relaxed);
+        (state == 1 && settling(false)) || (state == 4 && copy_ && copy_->settling(!sideFull_)) || (state == 7 && settling(!sideFull_)))
         sideLeft_.store(std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)), std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
@@ -1878,7 +1882,8 @@ std::unique_ptr<LiveWDFPluginProcessor::Side> LiveWDFPluginProcessor::buildSide(
     const auto kept = std::pair(attemptedPowerAmpProfile_, attemptedPreampLite_);
     auto lites = chooseLites(doc, sections, sections.end(), wdf::potControlGroups(doc), section, hasPowerAmp, false);
     std::tie(attemptedPowerAmpProfile_, attemptedPreampLite_) = kept;
-    if (!lites.preampLight && !(lites.profileActive && lites.lightSection->type == "amp"))
+    if (!(lites.preampLight && (lites.profileActive || !hasPowerAmp || section != AmpSection::both))
+        && !(lites.profileActive && lites.lightSection->type == "amp"))
         return nullptr;
     const auto& played = hasPowerAmp ? cut : doc;
     return std::make_unique<Side>(Side{std::make_unique<SectionModel>(*lites.light), std::move(lites.light),
@@ -1894,6 +1899,8 @@ std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
     copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
     copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
     copy->prepareToPlay(sampleRate_, samplesPerBlock_);
+    // The slot's timer ticks its copy, so both follow the same ticks wherever the timers run.
+    copy->stopTimer();
     return copy->loadCircuitDocument(currentDoc_, false, true) ? std::move(copy) : nullptr;
 }
 
@@ -2299,7 +2306,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto modulationRight = newModulation;
     auto bbdRight = newBbd;
     // A switch to Lite plays on the Lites that ran beside; one to Full keeps the Lites heard beside it while Full warms up.
-    const bool newLiteOnly = preampLight || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
+    const bool newLiteOnly = (preampLight && (profileActive || !hasPowerAmp || section != AmpSection::both))
+        || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
     const int sideState = sideState_.load(std::memory_order_relaxed);
     const bool carry = side_ && !initializePotParameters && (sideState == 1 || sideState == 6) && newLiteOnly && side_->preampOn == preampLight && side_->lightOn == profileActive;
     std::unique_ptr<Side> retired;

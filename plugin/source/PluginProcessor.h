@@ -759,9 +759,13 @@ private:
     juce::AudioBuffer<float> sideIn_;
     static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kCopyWarm = .5;
     bool liteOnly() const noexcept {
-        return preampLight_ || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
+        return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both))
+            || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
     }
     std::unique_ptr<Side> buildSide();
+    bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
+    // Not yet playing as a switch asked: its Lite not derived, or Preview still loading under it.
+    bool settling(bool lite) const { return litePlaying() != lite || (!lite && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_); }
     std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
     void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
     void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
