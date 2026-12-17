@@ -322,10 +322,15 @@ LEAN_STATUS_RAM static void rig_status(uint32_t *w)
 {
     w[LEAN_ST_TOTAL_WORST] = rig_total_worst;
     w[LEAN_ST_LATE] = GP5_LATE_BLOCKS;
-    w[LEAN_ST_READY] = 0;
+    /* slots ready | on with a model << 12 | held << 24 | in a hold's stale blocks << 25 | 1 + the first ready slot
+     * still to set up or warm up << 26: why a rig plays nothing */
+    unsigned wait = 0;
+    w[LEAN_ST_READY] = (uint32_t)rig_hold << 24 | (uint32_t)(rig_stale != 0u) << 25;
     for (unsigned s = 0; s < LEAN_SLOTS; s++) {
-        w[LEAN_ST_READY] |= (uint32_t)rig[s].ready << s;
+        w[LEAN_ST_READY] |= (uint32_t)rig[s].ready << s | (uint32_t)(rig[s].on && rig[s].token != LEAN_NO_TOKEN) << (12u + s);
+        if (!wait && rig[s].ready && (rig[s].knob_new == 0xFFFFu || rig[s].warm)) wait = 1u + s;
         w[LEAN_ST_SLOT + 2u * s] = rig[s].last;
         w[LEAN_ST_SLOT + 2u * s + 1u] = rig[s].worst;
     }
+    w[LEAN_ST_READY] |= (uint32_t)wait << 26;
 }
