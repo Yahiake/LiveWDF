@@ -804,7 +804,8 @@
     {
       "id": "U303D1",
       "properties": {
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -822,7 +823,8 @@
     {
       "id": "U303D2",
       "properties": {
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {

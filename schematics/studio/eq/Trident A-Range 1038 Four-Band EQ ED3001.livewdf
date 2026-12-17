@@ -27,7 +27,9 @@
     },
     {
       "id": "Rsource",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 47
@@ -624,7 +626,8 @@
       "id": "Q13",
       "properties": {
         "label": "BC413B",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "-38%/+60% unif"
       },
       "type": "bjt",
       "values": {
@@ -741,7 +744,8 @@
       "id": "Q14",
       "properties": {
         "label": "MPSA12",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -955,7 +959,9 @@
     {
       "id": "L1_2",
       "properties": {
-        "label": "L1 tap 2"
+        "label": "L1 tap 2",
+        "match": "L1",
+        "tol": "10% gauss3"
       },
       "type": "ind",
       "values": {
@@ -970,7 +976,9 @@
     },
     {
       "id": "RL1_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 24.093275990427156
@@ -999,7 +1007,9 @@
     {
       "id": "L1_3",
       "properties": {
-        "label": "L1 tap 3"
+        "label": "L1 tap 3",
+        "match": "L1",
+        "tol": "10% gauss3"
       },
       "type": "ind",
       "values": {
@@ -1014,7 +1024,9 @@
     },
     {
       "id": "RL1_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 7.249360066449427
@@ -1057,7 +1069,9 @@
     {
       "id": "L1_8",
       "properties": {
-        "label": "L1 tap 8"
+        "label": "L1 tap 8",
+        "match": "L1",
+        "tol": "10% gauss3"
       },
       "type": "ind",
       "values": {
@@ -1072,7 +1086,9 @@
     },
     {
       "id": "RL1_8",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 13.860356507633409
@@ -1101,7 +1117,9 @@
     {
       "id": "L1_7",
       "properties": {
-        "label": "L1 tap 7"
+        "label": "L1 tap 7",
+        "match": "L1",
+        "tol": "10% gauss3"
       },
       "type": "ind",
       "values": {
@@ -1116,7 +1134,9 @@
     },
     {
       "id": "RL1_7",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 29.447292768692712
@@ -1370,7 +1390,8 @@
       "id": "Q15",
       "properties": {
         "label": "BC413B",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "-38%/+60% unif"
       },
       "type": "bjt",
       "values": {
@@ -1487,7 +1508,8 @@
       "id": "Q16",
       "properties": {
         "label": "BC413B",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "-38%/+60% unif"
       },
       "type": "bjt",
       "values": {
@@ -1578,7 +1600,9 @@
     },
     {
       "id": "Rload",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000

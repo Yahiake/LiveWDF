@@ -67,7 +67,9 @@
     },
     {
       "id": "R124",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 6810
@@ -81,7 +83,9 @@
     },
     {
       "id": "R123",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 6810
@@ -359,7 +363,8 @@
       "id": "Q101",
       "properties": {
         "label": "S39569",
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},

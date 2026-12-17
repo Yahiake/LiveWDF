@@ -1930,7 +1930,9 @@
     },
     {
       "id": "RLOAD",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -1995,7 +1997,9 @@
   "outputNode": "out",
   "oversampling": 4,
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

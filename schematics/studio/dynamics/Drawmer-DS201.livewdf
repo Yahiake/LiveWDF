@@ -60,7 +60,9 @@
     {
       "id": "CIN",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -178,7 +180,9 @@
     {
       "id": "C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -332,7 +336,8 @@
       "type": "bjt",
       "properties": {
         "model": "BC212A",
-        "label": "BC212"
+        "label": "BC212",
+        "tol": "-29%/+41% unif"
       },
       "values": {},
       "visual": {
@@ -347,7 +352,8 @@
       "type": "bjt",
       "properties": {
         "model": "BC212A",
-        "label": "BC212"
+        "label": "BC212",
+        "tol": "-29%/+41% unif"
       },
       "values": {},
       "visual": {
@@ -486,7 +492,9 @@
     {
       "id": "CFET",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00022
       },
@@ -867,7 +875,9 @@
     {
       "id": "CO2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-05
       },
@@ -1176,7 +1186,9 @@
     {
       "id": "CKOUT",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-05
       },
@@ -1209,7 +1221,9 @@
     {
       "id": "CD1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-06
       },
@@ -1596,7 +1610,9 @@
     {
       "id": "CHOLD2",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-06
       },
@@ -1834,7 +1850,9 @@
     {
       "id": "CENV",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -2413,7 +2431,9 @@
     }
   ],
   "tolerances": {
+    "cap": "5% gauss3",
     "pot": "20% unif",
+    "res": "1% gauss3",
     "varres": "20% unif"
   },
   "wires": [

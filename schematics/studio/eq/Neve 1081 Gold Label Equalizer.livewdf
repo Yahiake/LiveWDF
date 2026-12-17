@@ -84,7 +84,9 @@
     },
     {
       "id": "HP_R_CUT_0_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 58946.2752192205
@@ -110,7 +112,9 @@
     },
     {
       "id": "HP_R_CUT_0_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 33862.75384933943
@@ -136,7 +140,9 @@
     },
     {
       "id": "HP_R_CUT_0_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 19409.13940145065
@@ -162,7 +168,9 @@
     },
     {
       "id": "HP_R_CUT_0_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 10610.32953945969
@@ -188,7 +196,9 @@
     },
     {
       "id": "HP_R_CUT_0_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 5894.62752192205
@@ -214,7 +224,9 @@
     },
     {
       "id": "HP_R_CUT_1_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 29473.13760961025
@@ -228,7 +240,9 @@
     },
     {
       "id": "HP_R_CUT_1_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 16931.376924669716
@@ -242,7 +256,9 @@
     },
     {
       "id": "HP_R_CUT_1_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 9704.569700725326
@@ -256,7 +272,9 @@
     },
     {
       "id": "HP_R_CUT_1_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 5305.164769729845
@@ -270,7 +288,9 @@
     },
     {
       "id": "HP_R_CUT_1_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 2947.313760961025
@@ -284,7 +304,9 @@
     },
     {
       "id": "HP_R_CUT_2_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 117892.550438441
@@ -310,7 +332,9 @@
     },
     {
       "id": "HP_R_CUT_2_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 67725.50769867886
@@ -336,7 +360,9 @@
     },
     {
       "id": "HP_R_CUT_2_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 38818.2788029013
@@ -362,7 +388,9 @@
     },
     {
       "id": "HP_R_CUT_2_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 21220.65907891938
@@ -388,7 +416,9 @@
     },
     {
       "id": "HP_R_CUT_2_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 11789.2550438441
@@ -519,7 +549,9 @@
     },
     {
       "id": "LP_R_CUT_0_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 8841.941282883075
@@ -533,7 +565,9 @@
     },
     {
       "id": "LP_R_CUT_0_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 13262.911924324611
@@ -547,7 +581,9 @@
     },
     {
       "id": "LP_R_CUT_0_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 19409.13940145065
@@ -561,7 +597,9 @@
     },
     {
       "id": "LP_R_CUT_0_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 28420.525552124167
@@ -575,7 +613,9 @@
     },
     {
       "id": "LP_R_CUT_0_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 40808.95976715265
@@ -589,7 +629,9 @@
     },
     {
       "id": "LP_R_CUT_1_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 8841.941282883075
@@ -603,7 +645,9 @@
     },
     {
       "id": "LP_R_CUT_1_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 13262.911924324611
@@ -617,7 +661,9 @@
     },
     {
       "id": "LP_R_CUT_1_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 19409.13940145065
@@ -631,7 +677,9 @@
     },
     {
       "id": "LP_R_CUT_1_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 28420.525552124167
@@ -645,7 +693,9 @@
     },
     {
       "id": "LP_R_CUT_1_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 40808.95976715265
@@ -659,7 +709,9 @@
     },
     {
       "id": "LP_R_CUT_2_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 8841.941282883075
@@ -673,7 +725,9 @@
     },
     {
       "id": "LP_R_CUT_2_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 13262.911924324611
@@ -687,7 +741,9 @@
     },
     {
       "id": "LP_R_CUT_2_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 19409.13940145065
@@ -701,7 +757,9 @@
     },
     {
       "id": "LP_R_CUT_2_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 28420.525552124167
@@ -715,7 +773,9 @@
     },
     {
       "id": "LP_R_CUT_2_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 40808.95976715265
@@ -795,7 +855,9 @@
     },
     {
       "id": "A6_C_SUP",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00010001
@@ -861,7 +923,9 @@
     },
     {
       "id": "A6_C2",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -902,7 +966,8 @@
     {
       "id": "A6_TR1",
       "properties": {
-        "model": "BC557B"
+        "model": "BC557B",
+        "tol": "-32%/+47% unif"
       },
       "type": "bjt",
       "values": {},
@@ -915,7 +980,9 @@
     },
     {
       "id": "A6_C_IN",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1080,7 +1147,8 @@
     {
       "id": "A6_TR4",
       "properties": {
-        "model": "2N2907"
+        "model": "2N2907",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1109,7 +1177,8 @@
     {
       "id": "A6_TR5",
       "properties": {
-        "model": "2N2222A"
+        "model": "2N2222A",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -1177,7 +1246,9 @@
     },
     {
       "id": "A6_R13",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 550
@@ -1246,7 +1317,9 @@
     },
     {
       "id": "A6_C_OUT",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00015
@@ -1260,7 +1333,9 @@
     },
     {
       "id": "A6_R_LOAD",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 10000.0
@@ -1698,7 +1773,9 @@
     },
     {
       "id": "A4_C_SUP",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00010001
@@ -1764,7 +1841,9 @@
     },
     {
       "id": "A4_C2",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1805,7 +1884,8 @@
     {
       "id": "A4_TR1",
       "properties": {
-        "model": "BC557B"
+        "model": "BC557B",
+        "tol": "-32%/+47% unif"
       },
       "type": "bjt",
       "values": {},
@@ -1818,7 +1898,9 @@
     },
     {
       "id": "A4_C_IN",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1983,7 +2065,8 @@
     {
       "id": "A4_TR4",
       "properties": {
-        "model": "2N2907"
+        "model": "2N2907",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -2012,7 +2095,8 @@
     {
       "id": "A4_TR5",
       "properties": {
-        "model": "2N2222A"
+        "model": "2N2222A",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -2080,7 +2164,9 @@
     },
     {
       "id": "A4_R13",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 550
@@ -2149,7 +2235,9 @@
     },
     {
       "id": "A4_C_GAIN",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -2189,7 +2277,9 @@
     },
     {
       "id": "A4_C_OUT",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00015
@@ -2203,7 +2293,9 @@
     },
     {
       "id": "A4_R_LOAD",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 10000.0
@@ -2343,7 +2435,10 @@
     },
     {
       "id": "A4_L_0",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.767
@@ -2357,7 +2452,9 @@
     },
     {
       "id": "R_A4_L_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 105
@@ -2385,7 +2482,10 @@
     },
     {
       "id": "A4_L_1",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.767
@@ -2399,7 +2499,9 @@
     },
     {
       "id": "R_A4_L_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 105
@@ -2441,7 +2543,10 @@
     },
     {
       "id": "A4_L_2",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.767
@@ -2455,7 +2560,9 @@
     },
     {
       "id": "R_A4_L_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 105
@@ -2497,7 +2604,10 @@
     },
     {
       "id": "A4_L_3",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.504
@@ -2511,7 +2621,9 @@
     },
     {
       "id": "R_A4_L_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 57
@@ -2553,7 +2665,10 @@
     },
     {
       "id": "A4_L_4",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.504
@@ -2567,7 +2682,9 @@
     },
     {
       "id": "R_A4_L_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 57
@@ -2609,7 +2726,10 @@
     },
     {
       "id": "A4_L_5",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.504
@@ -2623,7 +2743,9 @@
     },
     {
       "id": "R_A4_L_5",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 57
@@ -2665,7 +2787,10 @@
     },
     {
       "id": "A4_L_6",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.296
@@ -2679,7 +2804,9 @@
     },
     {
       "id": "R_A4_L_6",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 46
@@ -2721,7 +2848,10 @@
     },
     {
       "id": "A4_L_7",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.296
@@ -2735,7 +2865,9 @@
     },
     {
       "id": "R_A4_L_7",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 46
@@ -2777,7 +2909,10 @@
     },
     {
       "id": "A4_L_8",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.205
@@ -2833,7 +2968,10 @@
     },
     {
       "id": "A4_L_9",
-      "properties": {},
+      "properties": {
+        "match": "A4_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.205
@@ -2931,7 +3069,9 @@
     },
     {
       "id": "A5_C_SUP",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00010001
@@ -2997,7 +3137,9 @@
     },
     {
       "id": "A5_C2",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -3038,7 +3180,8 @@
     {
       "id": "A5_TR1",
       "properties": {
-        "model": "BC557B"
+        "model": "BC557B",
+        "tol": "-32%/+47% unif"
       },
       "type": "bjt",
       "values": {},
@@ -3051,7 +3194,9 @@
     },
     {
       "id": "A5_C_IN",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -3216,7 +3361,8 @@
     {
       "id": "A5_TR4",
       "properties": {
-        "model": "2N2907"
+        "model": "2N2907",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -3245,7 +3391,8 @@
     {
       "id": "A5_TR5",
       "properties": {
-        "model": "2N2222A"
+        "model": "2N2222A",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -3313,7 +3460,9 @@
     },
     {
       "id": "A5_R13",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 550
@@ -3382,7 +3531,9 @@
     },
     {
       "id": "A5_C_GAIN",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -3422,7 +3573,9 @@
     },
     {
       "id": "A5_C_OUT",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00015
@@ -3436,7 +3589,9 @@
     },
     {
       "id": "A5_R_LOAD",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 10000.0
@@ -3562,7 +3717,10 @@
     },
     {
       "id": "A5_L_0",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 5.11
@@ -3576,7 +3734,9 @@
     },
     {
       "id": "R_A5_L_0",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4336
@@ -3604,7 +3764,10 @@
     },
     {
       "id": "A5_L_1",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 5.11
@@ -3618,7 +3781,9 @@
     },
     {
       "id": "R_A5_L_1",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4336
@@ -3660,7 +3825,10 @@
     },
     {
       "id": "A5_L_2",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 5.11
@@ -3674,7 +3842,9 @@
     },
     {
       "id": "R_A5_L_2",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4336
@@ -3716,7 +3886,10 @@
     },
     {
       "id": "A5_L_3",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 3.56
@@ -3730,7 +3903,9 @@
     },
     {
       "id": "R_A5_L_3",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4104
@@ -3772,7 +3947,10 @@
     },
     {
       "id": "A5_L_4",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 3.56
@@ -3786,7 +3964,9 @@
     },
     {
       "id": "R_A5_L_4",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4104
@@ -3828,7 +4008,10 @@
     },
     {
       "id": "A5_L_5",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 3.56
@@ -3842,7 +4025,9 @@
     },
     {
       "id": "R_A5_L_5",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4104
@@ -3884,7 +4069,10 @@
     },
     {
       "id": "A5_L_6",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 2.06
@@ -3898,7 +4086,9 @@
     },
     {
       "id": "R_A5_L_6",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 3911
@@ -3940,7 +4130,10 @@
     },
     {
       "id": "A5_L_7",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 2.06
@@ -3954,7 +4147,9 @@
     },
     {
       "id": "R_A5_L_7",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 3911
@@ -3996,7 +4191,10 @@
     },
     {
       "id": "A5_L_8",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 1.43
@@ -4010,7 +4208,9 @@
     },
     {
       "id": "R_A5_L_8",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4100
@@ -4052,7 +4252,10 @@
     },
     {
       "id": "A5_L_9",
-      "properties": {},
+      "properties": {
+        "match": "A5_L",
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 1.43
@@ -4066,7 +4269,9 @@
     },
     {
       "id": "R_A5_L_9",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 4100
@@ -4150,7 +4355,9 @@
     },
     {
       "id": "A7_C_SUP",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00010001
@@ -4216,7 +4423,9 @@
     },
     {
       "id": "A7_C2",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -4257,7 +4466,8 @@
     {
       "id": "A7_TR1",
       "properties": {
-        "model": "BC557B"
+        "model": "BC557B",
+        "tol": "-32%/+47% unif"
       },
       "type": "bjt",
       "values": {},
@@ -4270,7 +4480,9 @@
     },
     {
       "id": "A7_C_IN",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -4435,7 +4647,8 @@
     {
       "id": "A7_TR4",
       "properties": {
-        "model": "2N2907"
+        "model": "2N2907",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -4464,7 +4677,8 @@
     {
       "id": "A7_TR5",
       "properties": {
-        "model": "2N2222A"
+        "model": "2N2222A",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -4532,7 +4746,9 @@
     },
     {
       "id": "A7_R13",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 550
@@ -4601,7 +4817,9 @@
     },
     {
       "id": "A7_C_OUT",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00015
@@ -4615,7 +4833,9 @@
     },
     {
       "id": "A7_R_LOAD",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 10000.0
@@ -5091,7 +5311,9 @@
     },
     {
       "id": "A7_SW_C_C4",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1.4030000000000002e-06
@@ -5105,7 +5327,9 @@
     },
     {
       "id": "A7_SW_C_C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.903e-06
@@ -7332,7 +7556,9 @@
   "oversampling": 2,
   "previewPadDb": 12.0,
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

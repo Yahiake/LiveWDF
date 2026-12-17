@@ -156,7 +156,9 @@
     {
       "id": "C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 3.3e-05
       },
@@ -215,7 +217,9 @@
     {
       "id": "R3",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 24200
       },
@@ -332,7 +336,9 @@
     {
       "id": "C4",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00047
       },
@@ -673,7 +679,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 2.2e-06
       },
@@ -1028,7 +1036,9 @@
     {
       "id": "DECAY_R0",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 23454.545454545456
       },
@@ -1042,7 +1052,9 @@
     {
       "id": "DECAY_R1",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 68909.09090909091
       },
@@ -1056,7 +1068,9 @@
     {
       "id": "DECAY_R2",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 159818.18181818182
       },
@@ -1070,7 +1084,9 @@
     {
       "id": "DECAY_R3",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 341636.36363636365
       },
@@ -1084,7 +1100,9 @@
     {
       "id": "DECAY_R4",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 705272.7272727273
       },
@@ -1098,7 +1116,9 @@
     {
       "id": "DECAY_R5",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 1432545.4545454546
       },
@@ -1186,7 +1206,9 @@
     {
       "id": "RATIO_R1",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 712.5
       },
@@ -1200,7 +1222,9 @@
     {
       "id": "RATIO_R2",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 808.3333333333331
       },
@@ -1214,7 +1238,9 @@
     {
       "id": "RATIO_R3",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 1541.6666666666667
       },
@@ -1228,7 +1254,9 @@
     {
       "id": "RATIO_R4",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 46937.5
       },
@@ -1341,7 +1369,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "wires": [
     {

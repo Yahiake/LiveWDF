@@ -303,7 +303,9 @@
     {
       "id": "C7C",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 3e-05
       },
@@ -346,7 +348,8 @@
       "id": "V2A",
       "type": "triode",
       "properties": {
-        "model": "12BH7A"
+        "model": "12BH7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -416,7 +419,8 @@
       "id": "V2B",
       "type": "triode",
       "properties": {
-        "model": "12BH7A"
+        "model": "12BH7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -499,7 +503,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 1e-05
       },
@@ -536,7 +542,9 @@
     {
       "id": "RL",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 600
       },
@@ -857,7 +865,9 @@
     {
       "id": "C7D",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 3e-05
       },
@@ -885,7 +895,9 @@
     {
       "id": "C10",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 0.0001
       },
@@ -1386,7 +1398,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {

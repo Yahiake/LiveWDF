@@ -186,7 +186,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "5670 A"
+        "label": "5670 A",
+        "tol": "30% gauss3",
+        "match": "V1 5670 pair"
       },
       "values": {
         "kp2": 6.52e-07,
@@ -205,7 +207,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "5670 A tail"
+        "label": "5670 A tail",
+        "tol": "30% gauss3",
+        "match": "V1 5670 pair"
       },
       "values": {
         "kp2": 1e-07,
@@ -224,7 +228,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "5670 B"
+        "label": "5670 B",
+        "tol": "30% gauss3",
+        "match": "V1 5670 pair"
       },
       "values": {
         "kp2": 6.52e-07,
@@ -243,7 +249,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "5670 B tail"
+        "label": "5670 B tail",
+        "tol": "30% gauss3",
+        "match": "V1 5670 pair"
       },
       "values": {
         "kp2": 1e-07,
@@ -294,7 +302,9 @@
     {
       "id": "CKA",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.0001
       },
@@ -498,7 +508,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "5687 A"
+        "label": "5687 A",
+        "tol": "30% gauss3",
+        "match": "V3 5687 pair"
       },
       "values": {
         "kp2": 2.72e-06,
@@ -517,7 +529,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "5687 B"
+        "label": "5687 B",
+        "tol": "30% gauss3",
+        "match": "V3 5687 pair"
       },
       "values": {
         "kp2": 2.72e-06,
@@ -548,7 +562,9 @@
     {
       "id": "CKB",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 0.00022
       },
@@ -836,7 +852,9 @@
     {
       "id": "CENV",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -1274,7 +1292,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "wires": [
     {

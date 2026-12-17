@@ -24,7 +24,9 @@
   ]
  },
  "tolerances": {
-  "pot": "20% unif"
+  "cap": "5% gauss3",
+  "pot": "20% unif",
+  "res": "1% gauss3"
  },
  "components": [
   {
@@ -760,7 +762,8 @@
    "id": "D_H1",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
@@ -802,7 +805,8 @@
    "id": "D_H2",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
@@ -1184,7 +1188,8 @@
    "id": "Q_LOG",
    "type": "bjt",
    "properties": {
-    "model": "2N3904"
+    "model": "2N3904",
+    "tol": "-50%/+50% gauss3"
    },
    "values": {},
    "visual": {
@@ -2130,7 +2135,8 @@
    "id": "D_PK",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {
     "rp": 1000000000000.0
@@ -2277,7 +2283,9 @@
   {
    "id": "TIMING_C",
    "type": "cap",
-   "properties": {},
+   "properties": {
+    "tol": "20% gauss3"
+   },
    "values": {
     "value": 1e-06
    },
@@ -2362,7 +2370,8 @@
    "properties": {
     "label": "Release",
     "taper": "Log",
-    "taperNote": "RNLA quick start: Release 1 to 11, no times published; factory THD test at 0.5 s, a dealer quote 0.05 to 5 s (unconfirmed). Derived timing block: knob 6 gives 0.5 s to 63 % recovery."
+    "taperNote": "RNLA quick start: Release 1 to 11, no times published; factory THD test at 0.5 s, a dealer quote 0.05 to 5 s (unconfirmed). Derived timing block: knob 6 gives 0.5 s to 63 % recovery.",
+    "tol": "30% unif"
    },
    "values": {
     "totalR": 4990000,
@@ -2464,7 +2473,8 @@
    "id": "D_LR",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {
     "rp": 1000000000000.0
