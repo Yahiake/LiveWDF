@@ -1671,11 +1671,19 @@ static bool checkNamRig(const juce::File& stub) {
         if (circuit.namStatus() != LiveWDFPluginProcessor::NamStatus::playing)
             std::fprintf(stderr, "slot %d restored as %d: %s\n", slot, static_cast<int>(circuit.namStatus()), circuit.lastError().c_str());
     }
+    // A copy changed in the folder plays dry as BROKEN and keeps its hash.
+    made[1].appendText(" ");
+    const auto broken = fresh(saved);
+    const auto dry = play(*broken);
+    for (const int slot : slots)
+        ok &= broken->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::broken;
+    for (const auto& text : states(*broken))
+        ok &= text.contains(NamPlayer::hashOf(linear));
     made[1].deleteFile();
     const auto rig = fresh(saved);
     const auto through = play(*rig);
     for (int i = 0; i < through.getNumSamples(); ++i)
-        ok &= std::isfinite(through.getSample(0, i));
+        ok &= std::isfinite(through.getSample(0, i)) && std::abs(dry.getSample(0, i) - through.getSample(0, i)) < 1e-6f;
     played.addFrom(0, 0, through, 0, 0, through.getNumSamples(), -1.f);
     for (const int slot : slots)
         missing += rig->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::missing && rig->slot(slot).namName() == "livewdf-check";
