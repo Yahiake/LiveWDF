@@ -521,9 +521,12 @@ void LitePlayer<Real, limits>::Layer::follow(const Table<float, knobControls>& k
             return lite::curveAt(std::span(clipCurves[curve]).first(static_cast<size_t>(clipPoints[curve])),
                                  positions[static_cast<size_t>(clipKnob)]);
         };
-        clipDrive = std::exp(at(0));
-        clipShift = at(1);
-        clipLevel = std::exp(at(2));
+        std::array<float, 3> v;
+        for (size_t curve = 0; curve < v.size(); ++curve)
+            v[curve] = at(curve);
+        clipDrive = std::exp(v[0]);
+        clipShift = v[1];
+        clipLevel = std::exp(v[2]);
         if (rows == 0 && controlMix.size() == 1)
             foldTable();
     }
@@ -542,15 +545,17 @@ void LitePlayer<Real, limits>::Layer::follow(const Table<float, knobControls>& k
                 const float hz = std::min(std::clamp(band.hz * lite::exp2Approx(octaves), band.lowest, band.highest), .45f * rate);
                 const float a = lite::exp2Approx(std::clamp(db, -30.f, 30.f) * (3.32192809f / 40.f)), k = 1.f / std::max(band.q, 1e-3f);
                 const float g = std::tan(3.14159265f * hz / rate);
-                auto& section = biquads[static_cast<size_t>(index)];
+                // one setSvf for the four types: inlined four times it no longer fits the DSP's code RAM
+                float sg = g, sk = k, m0 = 1.f, m1 = k / a * (a * a - 1.f), m2 = 0.f;
                 if (band.type == Band::Type::lowCut)
-                    section.setSvf(g, k, 1.f, -k, -1.f);
+                    m1 = -k, m2 = -1.f;
                 else if (band.type == Band::Type::lowShelf)
-                    section.setSvf(g / std::sqrt(a), k, 1.f, k * (a - 1.f), a * a - 1.f);
+                    sg = g / std::sqrt(a), m1 = k * (a - 1.f), m2 = a * a - 1.f;
                 else if (band.type == Band::Type::highShelf)
-                    section.setSvf(g * std::sqrt(a), k, a * a, k * (1.f - a) * a, 1.f - a * a);
+                    sg = g * std::sqrt(a), m0 = a * a, m1 = k * (1.f - a) * a, m2 = 1.f - a * a;
                 else
-                    section.setSvf(g, k / a, 1.f, k / a * (a * a - 1.f), 0.f);
+                    sk = k / a;
+                biquads[static_cast<size_t>(index)].setSvf(sg, sk, m0, m1, m2);
             }
         return;
     }

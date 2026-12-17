@@ -18,9 +18,9 @@ PLAYER = ['-std=c++20', '-O3', '-fno-exceptions', '-fno-rtti', '-ffunction-secti
 # The responder and the player use the same DSP math. Keep a single copy of the trig functions in RAM.
 TRIG_LINK = [f'-Wl,--wrap={name},--defsym=__wrap_{name}=lite_{name}' for name in ('sinf', 'cosf', 'tanf')]
 # Stay in flash: code RAM is full. Loading, knob moves and the reactive and bass-tap paths, which no pedal Lite has.
-LOAD_TIME = ('lite_player_size', 'lite_player_load', 'lite_player_reset', 'lite_player_set_knob', 'lite_player_follow', 'resetEv',
-             'setKnob', 'knobCurve', 'Layer6follow', 'followRest', 'foldKnobs', 'foldTable', 'mapLevel', 'curveAt', 'exp2Approx',
-             'LiteBiquadIfE4step', 'playReactive', 'clipBass')
+# a knob's layer pieces and the player's rest run in code RAM: from flash a piece missed the fetch cache, 42-46k cycles a block
+LOAD_TIME = ('lite_player_size', 'lite_player_load', 'lite_player_reset', 'lite_player_set_knob', 'resetEv', 'setKnob', 'knobCurve',
+             'mapLevel', 'exp2Approx', 'LiteBiquadIfE4step', 'playReactive', 'clipBass')
 
 
 def run(*cmd, **kw):
