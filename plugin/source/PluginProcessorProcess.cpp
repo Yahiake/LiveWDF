@@ -287,7 +287,6 @@ void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) no
     buffer.applyGainRamp(0, buffer.getNumSamples(), from, ampMakeUpGain_);
 }
 
-// Each circuit's busy time in this block; on one core the amp is what the circuits around it leave.
 // Each unit's right engine runs on its own worker; its time since the last block goes to the ring that plays the unit.
 // A right job the caller took back ran on that ring's thread and is not in the worker's time.
 void LiveWDFPluginProcessor::publishRightLoads() noexcept {
@@ -309,6 +308,7 @@ void LiveWDFPluginProcessor::publishRightLoads() noexcept {
         cpu_.thread[static_cast<size_t>(i)].right.store(static_cast<float>(ns[static_cast<size_t>(i)] / blockNs), std::memory_order_relaxed);
 }
 
+// Each circuit's busy time in this block; on one core the amp is what the circuits around it leave.
 void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
     const auto decay = static_cast<float>(1.0 - hostBlock_ / (2.0 * sampleRate_));
