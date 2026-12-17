@@ -80,8 +80,8 @@ static void slot_knobs(rig_slot *s)
 
 static uint16_t rig_ctl;                  /* slots on the control CPU, one run in signal order (LEAN_CMD_ORDER) */
 static uint8_t rig_early;                 /* the run's exchange may start with the block (lean_patch_early) */
-/* a SLOT is answered after the first block that sets up and warms up nothing: the link is stop-and-wait, so the next
- * frame cannot arrive while a setup holds the block past the 16-byte receive FIFO */
+/* 1 + the slot whose SLOT is answered after the first block that sets up and warms up nothing: the link is
+ * stop-and-wait, so the next frame cannot arrive while a setup holds the block past the 16-byte receive FIFO */
 static uint8_t rig_ack;
 static __attribute__((cold, noinline)) void rig_ack_send(void) { rig_ack = 0; gp5_ack(); }
 /* The control CPU's hall (rig/lean_wet.c) takes its feed at order index rig_wet_at and its wet, mono, comes back to it
@@ -189,7 +189,7 @@ GP5_CODE_RAM static void rig_back(const float *y, float *out)
         if (s->engine == LEAN_ENGINE_CAB && s->token != LEAN_NO_TOKEN && s->on) run.out_gain = 1.0f, run.cabbed = 1;   /* the run's cab took the level */
     }
     rig_slots(0);
-    if (rig_ack > (run.knobbed | run.warmed)) rig_ack_send();   /* knobbed, warmed: 0 or 1 + slot, 1 */
+    if (rig_ack && !(run.knobbed | run.warmed)) rig_ack_send();
 #ifdef GP5_LATE_LATCH
     /* the worst rig block since the status reset, slot by slot (latch extra 32..43; audio.h has 0..31), its total, and
      * the blocks since the rig went live | the slot whose knobs it set up (1 + slot, 0 none) << 8 | their cycles / 16 << 16 */
@@ -305,7 +305,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         s->knob_new = ready ? 0xFFFFu : 0u, s->warm = (uint8_t)ready, s->ready = (uint8_t)ready;
         gp5_release();
     } else if (cmd == LEAN_CMD_SLOT && n >= 12u + LEAN_KNOBS) {
-        if (rig_ack) return rig_ack = 0, 1;                 /* a resend while it waits (no block ran): no second setup */
+        if (rig_ack == 1u + slot) return rig_ack = 0, 1;    /* a resend while it waits (no block ran): no second setup */
         uint8_t engine = p[7];
         s->on = p[6];
         if (p[5] != s->token || engine != s->engine) {    /* a model without data: gate, delay, hall, or none */
@@ -319,7 +319,7 @@ static int rig_command(uint32_t cmd, const uint8_t *p, uint32_t n)
         s->worst = 0;
         s->knob_new = 0xFFFFu;
         rig_wet_point();
-        rig_ack = 1;
+        rig_ack = (uint8_t)(1u + slot);
     }
     return 1;
 }
