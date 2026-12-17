@@ -802,16 +802,17 @@ juce::File LiveWDFPluginProcessor::namCaptures() {
 
 static std::string_view bytesOf(const juce::MemoryBlock& bytes) { return {static_cast<const char*>(bytes.getData()), bytes.getSize()}; }
 
-std::shared_ptr<NamPlayer> LiveWDFPluginProcessor::openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate) {
+std::shared_ptr<NamPlayer> LiveWDFPluginProcessor::openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate,
+                                                          std::string& error) {
 #if LIVEWDF_NAM
     try {
         return std::make_shared<NamPlayer>(bytesOf(bytes), sampleRate);
     } catch (const std::exception& e) {
-        lastError_ = (name + " does not open as a capture: ").toStdString() + e.what();
+        error = (name + " does not open as a capture: ").toStdString() + e.what();
     }
 #else
     juce::ignoreUnused(bytes, name, sampleRate);
-    lastError_ = "NAM captures do not play on this platform yet";
+    error = "NAM captures do not play on this platform yet";
 #endif
     return nullptr;
 }
@@ -843,20 +844,23 @@ void LiveWDFPluginProcessor::installNam(std::shared_ptr<NamPlayer> player, const
 }
 
 bool LiveWDFPluginProcessor::importNamCapture(const juce::File& capture) {
-    const std::lock_guard loadLock(loadMutex_);
-    lastError_.clear();
     const auto name = capture.getFileNameWithoutExtension();
     juce::MemoryBlock bytes;
-    if (capture.getSize() > NamPlayer::maxBytes || !capture.loadFileAsData(bytes))
-        return lastError_ = (name + " does not open as a capture").toStdString(), false;
-    auto player = openNam(bytes, name, sampleRate_);
-    const juce::String hash(NamPlayer::hashOf(bytesOf(bytes)));
+    std::string error;
+    // Built and timed before the lock, so a file taking its time holds up nothing else.
+    auto player = capture.getSize() <= NamPlayer::maxBytes && capture.loadFileAsData(bytes) ? openNam(bytes, name, sampleRate_, error) : nullptr;
+    const std::lock_guard loadLock(loadMutex_);
+    lastError_ = bytes.isEmpty() ? (name + " does not open as a capture").toStdString() : error;
+    if (player && player->hostRate() != sampleRate_)
+        player = openNam(bytes, name, sampleRate_, lastError_);
+    const auto hash = namHash(bytesOf(bytes));
     const auto copy = namCaptures().getChildFile(hash + ".nam");
-    if (player && !copy.existsAsFile() && !(namCaptures().createDirectory() && copy.replaceWithData(bytes.getData(), bytes.getSize())))
+    if (player && !(namCaptures().createDirectory() && copy.replaceWithData(bytes.getData(), bytes.getSize())))
         lastError_ = ("Could not keep a copy of " + name).toStdString();
     if (!lastError_.empty() || (dsp_.load(std::memory_order_relaxed) != Dsp::nam && !loadCircuitFromFile(FactorySchematics::folder()
             .getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::namCapture)) + ".livewdf"))))
         return false;
+    namRebuilt_ = false;
     installNam(std::move(player), name, hash, NamStatus::playing);
     return true;
 }
@@ -866,9 +870,9 @@ std::shared_ptr<NamPlayer> LiveWDFPluginProcessor::keptNam(const juce::String& n
     // The hash comes from a rig, so it must be one before it names a file.
     const auto file = namCaptures().getChildFile(hash + ".nam");
     juce::MemoryBlock bytes;
-    const bool kept = hash.length() == 16 && hash.containsOnly("0123456789abcdef") && file.getSize() <= NamPlayer::maxBytes
+    const bool kept = hash.length() == 64 && hash.containsOnly("0123456789abcdef") && file.getSize() <= NamPlayer::maxBytes
         && file.loadFileAsData(bytes);
-    auto player = kept && NamPlayer::hashOf(bytesOf(bytes)) == hash.toStdString() ? openNam(bytes, name, sampleRate) : nullptr;
+    auto player = kept && namHash(bytesOf(bytes)) == hash ? openNam(bytes, name, sampleRate, lastError_) : nullptr;
     status = player ? NamStatus::playing : kept ? NamStatus::broken : NamStatus::missing;
     if (status == NamStatus::broken && lastError_.empty())
         lastError_ = (name + " changed in the captures folder").toStdString();
@@ -878,6 +882,7 @@ std::shared_ptr<NamPlayer> LiveWDFPluginProcessor::keptNam(const juce::String& n
 bool LiveWDFPluginProcessor::loadNamCapture(const juce::String& name, const juce::String& hash) {
     const std::lock_guard loadLock(loadMutex_);
     lastError_.clear();
+    namRebuilt_ = false;
     auto status = NamStatus::missing;
     auto player = keptNam(name, hash, sampleRate_, status);
     installNam(std::move(player), name, hash, status);
@@ -997,9 +1002,14 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    // A capture that went past what a float holds keeps playing silence until it is built again.
-    if (nam_ && nam_->poisoned())
-        (host_ ? *host_ : *this).loadAsync([this] { return reloadCircuit(); });
+    // A capture that went past what a float holds plays silence until it is built again, once; poisoned again it stays
+    // out as BROKEN. Never while something loads, which the rebuild would push out of the queue.
+    if (auto& queue = host_ ? *host_ : *this; nam_ && nam_->poisoned() && !queue.loading())
+        queue.loadAsync([this, again = namRebuilt_] {
+            const std::lock_guard lock(loadMutex_);
+            again ? installNam(nullptr, namName_, namHash_, NamStatus::broken) : void(loadNamCapture(namName_, namHash_));
+            return namRebuilt_ = true;
+        });
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
     if (std::exchange(calibrating_, Calibration::running()) && !calibrating_)
@@ -1654,7 +1664,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             currentDoc_ = doc;
             inputVoltsPerFullScale_ = doc.inputVoltsPerFullScale();
             setCost(doc.name);
-            processingLatencySamples_.store(0, std::memory_order_relaxed);
+            processingLatencySamples_.store(nam_ ? nam_->latency() : 0, std::memory_order_relaxed);
             dsp_.store(dsp, std::memory_order_relaxed);
             hasCircuit_.store(true, std::memory_order_release);
         }

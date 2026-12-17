@@ -3,7 +3,6 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <string_view>
 
 namespace livewdf {
@@ -17,17 +16,6 @@ public:
     /// Throws std::runtime_error saying what is wrong with a file that is not a capture this player can check and play.
     NamPlayer(std::string_view bytes, double hostRate);
     ~NamPlayer();
-
-    /// FNV-1a of a file's bytes in hex: a capture's name in the captures folder and in a saved rig.
-    static std::string hashOf(std::string_view bytes) {
-        std::uint64_t hash = 14695981039346656037ull;
-        for (const char c : bytes)
-            hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ull;
-        std::string hex(16, '0');
-        for (int i = 15; i >= 0; --i, hash >>= 4)
-            hex[static_cast<size_t>(i)] = "0123456789abcdef"[hash & 15];
-        return hex;
-    }
 
     /// `in` to `out` (they may be the same), any count, gains linear. The file's input_level_dbu and output_level_dbu
     /// meet the chain at `voltsPerFullScale`, the peak volts of a full-scale sample at the slot; a file without them plays

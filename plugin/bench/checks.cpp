@@ -1598,7 +1598,7 @@ static bool checkNamRig(const juce::File& stub) {
     std::vector<juce::File> made;
     const auto write = [&](const char* name, const std::string& text) {
         made.push_back(temp.getChildFile(name));
-        made.push_back(LiveWDFPluginProcessor::namCaptures().getChildFile(juce::String(NamPlayer::hashOf(text)) + ".nam"));
+        made.push_back(LiveWDFPluginProcessor::namCaptures().getChildFile(LiveWDFPluginProcessor::namHash(text) + ".nam"));
         made[made.size() - 2].replaceWithText(text);
         return made[made.size() - 2];
     };
@@ -1633,9 +1633,9 @@ static bool checkNamRig(const juce::File& stub) {
             return std::fprintf(stderr, "%s\n", circuit.lastError().c_str()), false;
         return true;
     };
-    const std::string linear = R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,)"
-                               R"("config":{"receptive_field":4,"bias":false},"weights":[0.0,0.0,0.5,0.25]})";
-    const auto capture = write("livewdf-check.nam", linear);
+    const std::string lstm = R"({"version":"0.5.4","architecture":"LSTM","sample_rate":48000,"config":{"num_layers":1,)"
+                             R"("input_size":1,"hidden_size":1},"weights":[0.9,0.5,0.9,0.5,0.9,0.5,0.9,0.5,0,0,0,0,0,0,1,0]})";
+    const auto capture = write("livewdf-check.nam", lstm);
     // The amp's state and slot 1's, which the rig's holds encoded.
     const auto states = [](LiveWDFPluginProcessor& rig) {
         juce::StringArray texts;
@@ -1660,6 +1660,10 @@ static bool checkNamRig(const juce::File& stub) {
                 played = play(*rig);
         }
         rig->getStateInformation(saved);
+        // At another rate both captures sit in a resampler, whose delay the amp and the rig slot report.
+        const int direct = rig->getLatencySamples(), slotDirect = rig->slot(1).getLatencySamples();
+        rig->prepareToPlay(44100., 128);
+        ok &= rig->getLatencySamples() > direct && rig->slot(1).getLatencySamples() > slotDirect;
         for (const auto& text : states(*rig))
             noPath &= !text.contains("livewdf-check.nam") && !text.contains(temp.getFullPathName()) && text.contains("nam_hash");
     }
@@ -1678,7 +1682,7 @@ static bool checkNamRig(const juce::File& stub) {
     for (const int slot : slots)
         ok &= broken->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::broken;
     for (const auto& text : states(*broken))
-        ok &= text.contains(NamPlayer::hashOf(linear));
+        ok &= text.contains(LiveWDFPluginProcessor::namHash(lstm));
     made[1].deleteFile();
     const auto rig = fresh(saved);
     const auto through = play(*rig);
@@ -1688,7 +1692,7 @@ static bool checkNamRig(const juce::File& stub) {
     for (const int slot : slots)
         missing += rig->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::missing && rig->slot(slot).namName() == "livewdf-check";
     for (const auto& text : states(*rig))
-        ok &= text.contains(NamPlayer::hashOf(linear));
+        ok &= text.contains(LiveWDFPluginProcessor::namHash(lstm));
     ok &= noPath && fromFolder == 2 && missing == 2 && through.getRMSLevel(0, 0, through.getNumSamples()) > 1e-4f
         && played.getRMSLevel(0, 0, played.getNumSamples()) > 1e-4f;
 

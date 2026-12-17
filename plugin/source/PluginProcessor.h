@@ -321,6 +321,7 @@ public:
     /// A capture plays from its own copy in this folder, one file per content named by its hash, so a rig names it by
     /// hash alone and never by a path.
     static juce::File namCaptures();
+    static juce::String namHash(std::string_view bytes) { return juce::SHA256(bytes.data(), bytes.size()).toHexString(); }
     /// Plays the capture the player chose in this slot, copied into namCaptures(); the old one keeps playing when the
     /// file does not open.
     bool importNamCapture(const juce::File& capture);
@@ -545,10 +546,12 @@ private:
     std::array<float, 128> namOld_{};
     juce::String namName_, namHash_;
     std::atomic<NamStatus> namStatus_{NamStatus::missing};
+    // The playing capture was built again after it went past what a float holds.
+    bool namRebuilt_ = false;
     // The peak volts of a full-scale sample where the capture plays, and of what a circuit last sent on.
     double namVolts_ = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     std::atomic<double> emittedVolts_{wdf::LiveWDFDocument::kChainVoltsPerFullScale};
-    std::shared_ptr<NamPlayer> openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate);
+    static std::shared_ptr<NamPlayer> openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate, std::string& error);
     std::shared_ptr<NamPlayer> keptNam(const juce::String& name, const juce::String& hash, double sampleRate, NamStatus& status);
     void installNam(std::shared_ptr<NamPlayer> player, const juce::String& name, const juce::String& hash, NamStatus status);
     void playNam(juce::AudioBuffer<float>& buffer) noexcept;
