@@ -847,6 +847,11 @@ void OutputEffects::takePending() noexcept {
     }
 }
 
+void OutputEffects::clearCabinet() noexcept {
+    if (active_)
+        active_->cabinet.reset();
+}
+
 void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {
     if (parts == allParts)
         takePending();
