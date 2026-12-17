@@ -91,7 +91,7 @@ struct PoolWorker {
     }
     // Preview, every device on Full, the section's part of an amp alone (power_amp 0 preamp, 1 power amp, 2 both), unit levels
     bool load(const wdf::LiveWDFDocument& circuit, float section) {
-        // In the app its timers would tick on the message thread while this thread drives it; settle ticks them itself.
+        // In the app its timers would tick on the message thread while this thread drives and destroys it; settle ticks it.
         processor.runTimers(false);
         processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
         processor.setNonRealtime(false);
@@ -477,7 +477,7 @@ std::vector<ListPiece> bestPieces(Kind kind, int count) {
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress) {
-    return prepareLite(document, section, threads, cancel, progress, false, {});
+    return prepareLite(document, section, threads, cancel, progress, true, {});
 }
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
