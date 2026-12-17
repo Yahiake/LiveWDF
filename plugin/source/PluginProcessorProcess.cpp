@@ -386,8 +386,8 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
-    // In stereo each channel plays its own Lite after the cutoff.
-    const double lanes = *apvts_.getRawParameterValue("stereo") > 0.5f ? 2. : 1.;
+    // In stereo each channel plays its own Lite after the cutoff, on this thread unless the right one has its own core.
+    const double lanes = *apvts_.getRawParameterValue("stereo") > 0.5f && !rightWorker_.canPost() ? 2. : 1.;
     double after = liteStandIn ? std::max(lanes * liteUs_.load(std::memory_order_relaxed) * us, liteReserve_) : 0.;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
@@ -887,7 +887,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     int rightAt = 0;
     size_t voiceAt = 0;
     OutputSample lastLeft{};
-    bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false;
+    bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false, fadeCut = false;
     bool& missed = p.fallbackMissed_;
     float *fallbackTap = nullptr, *fallbackFlag = nullptr, *standbyTap = nullptr, *leftData = nullptr, *rightData = nullptr;
     const double tapScale = 1. / (setup.matchOutput ? p.powerAmpCutVolts_[setup.compiledPreview ? 1 : 0]
@@ -897,7 +897,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     int tapSteps = 0, blockDone = 0, unitSteps = 0, cutStep = -1, chunkFrom = 0;
     const int stepsPerSample = p.useHalfBand_ ? 2 : setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
     const int oversampling = !p.useHalfBand_ && setup.activeOversampler ? p.currentOversamplingFactor_ : 1;
-    clk::time_point blockStart{}, lastTap = setup.solveStart;
+    clk::time_point blockStart{}, lastTap = setup.solveStart, fadeCutoff = clk::time_point::max();
     std::chrono::duration<double> fallbackBudget{};
     float *rightFlag = nullptr, *rightShadowTap = nullptr;
     // What the right lane writes, on its own cache line: the left lane writes its fields on the other core at the same time.
@@ -993,14 +993,20 @@ struct LiveWDFPluginProcessor::ChunkRun {
             followFull(engine, *p.lfoEngine_);
         }
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
-        // settle at Rate max with Color on.
-        const bool warming = !route.modulationLite && p.modulationMix_ >= 1. && p.fullWarm_ < static_cast<int>(2. * p.sampleRate_);
-        p.fullWarm_ = route.modulationLite ? 0 : p.fullWarm_ + warming;
+        // settle at Rate max with Color on. A cutoff starts the warm-up over, so Full fades in only after two uncut seconds;
+        // a fade it cuts goes back to the Lite from Full's last sample at the stand-in's fade-in rate.
+        const int warmSamples = static_cast<int>(2. * p.sampleRate_);
+        const bool warming = !route.modulationLite && p.modulationMix_ >= 1. && p.fullWarm_ < warmSamples;
+        fadeCut = fadeCut || (!route.modulationLite && p.modulationMix_ > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
+            || (p.forcedAbort_ && p.forcedAbort_(blockDone + (unitSteps - 1) / stepsPerSample))));
+        const bool cut = fadeCut;
+        p.fullWarm_ = route.modulationLite || cut ? 0 : p.fullWarm_ + warming;
         // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
         constexpr double modulationStep = 1. / 8192.;
         if (!warming)
-            p.modulationMix_ = std::clamp(p.modulationMix_ + (route.modulationLite ? modulationStep : -modulationStep), 0., 1.);
-        const bool runFull = p.modulationMix_ < 1. || warming;
+            p.modulationMix_ = std::clamp(p.modulationMix_ + (cut ? 1. / (kFallbackFadeIn * p.sampleRate_)
+                                                             : route.modulationLite || p.fullWarm_ < warmSamples ? modulationStep : -modulationStep), 0., 1.);
+        const bool runFull = (p.modulationMix_ < 1. || warming) && !cut;
         if (runFull && std::exchange(p.fullPaused_, false))
             for (auto* full : {&engine, right})
                 if (full != nullptr)
@@ -1014,16 +1020,17 @@ struct LiveWDFPluginProcessor::ChunkRun {
             double volts = p.modulationMix_ <= 0. ? 0. : playModulationLite(in * scale / setup.presetInput, control, true);
             if (runFull) {
                 std::ranges::copy(sources, p.svRight_.begin());
-                const double full = p.exactStep(*right, p.svRight_, in * scale, settings).volts;
-                volts = full + p.modulationMix_ * (volts - full);
+                p.fullHeld_[1] = p.exactStep(*right, p.svRight_, in * scale, settings).volts;
             }
+            volts = p.fullHeld_[1] + p.modulationMix_ * (volts - p.fullHeld_[1]);
             out = static_cast<float>(compensate(volts, makeup)) * setup.outputScale;
         }
         if (!runFull) {
             p.fullPaused_ = true;
-            return {lite, nullptr};
+            return {p.fullHeld_[0] + p.modulationMix_ * (lite - p.fullHeld_[0]), nullptr};
         }
         auto result = p.exactStep(engine, sources, sample * scale, settings);
+        p.fullHeld_[0] = result.volts;
         result.volts += p.modulationMix_ * (lite - result.volts);
         return result;
     }
@@ -1404,6 +1411,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return unitCut && run.cutStep < 0 && (std::chrono::steady_clock::now() > cutoff || (forcedAbort_ && forcedAbort_(blockDone + sample)));
     };
     lastCutoff_ = cutoff;
+    // Leaving its Lite, a modulation device plays the Lite while Full warms up and fades in, so Full gets the cutoff too.
+    if (timed && !isNonRealtime() && route.modulationPlays && !route.modulationLite)
+        run.fadeCutoff = blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+            std::chrono::duration<double>(unitCutoffShare(blockSamples, true)));
     // Time past the cutoff by where it went: the bench splits a cut block by it, and the Lite's share of it is reserved
     // before the cutoff.
     using clk = std::chrono::steady_clock;
