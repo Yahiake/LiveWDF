@@ -318,7 +318,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
             if (thread.units.load() >> unit & 1)
                 units.add(livewdf::chain::circuitSlots[unit].title);
         if (i == 0 || !units.isEmpty())
-            std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * thread.peak.load());
+            std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * (i == 0 ? processor.cpuMeter().wholePeak.load() : thread.peak.load()));
     }
     if (const auto spans = processor.profileFallbacks())
         std::printf("power amp profile covered %lld spans\n", spans);

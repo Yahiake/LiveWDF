@@ -8,16 +8,19 @@
 
 namespace livewdf {
 
-// Busy time per block as a share of the block's real-time budget: slot 0 is the whole callback, the others are the
-// pipeline workers. The audio thread writes, except slot 0's units, which the message thread finds; the editor reads.
+// Busy time per block as a share of the block's real-time budget, waits for other threads left out: slot 0 is the
+// callback's thread, the others are the pipeline workers; `right` is the right engines' time of the units a thread plays,
+// each on a worker of its own. `whole` is the whole callback, waits included.
+// The audio thread writes, except slot 0's units, which the message thread finds; the editor reads.
 struct CpuMeter {
     struct Thread {
-        std::atomic<float> load{0}, peak{0}; // the last block, and the worst one since the editor last took it
+        std::atomic<float> load{0}, peak{0}, right{0}; // the last block, and the worst one since the editor last took it
         std::atomic<float> budget{0};        // what the table expects of the units it plays
         std::atomic<unsigned> units{0};      // bit per chain unit the thread plays; the cab's bit is the amp's power section
         std::atomic<int> misses{0};
     };
-    std::array<Thread, chain::circuitSlots.size() + 3> thread; // the callback, one per worker, the amp's right engine
+    std::array<Thread, chain::circuitSlots.size() + 2> thread; // the callback, one per worker
+    std::atomic<float> whole{0}, wholePeak{0};
     std::atomic<int> active{1};
     std::atomic<int> cuts{0}; // blocks a unit was cut short or played its stand-in in
 
@@ -33,20 +36,31 @@ struct CpuMeter {
     void miss(int i) noexcept { thread[static_cast<size_t>(i)].misses.fetch_add(1, std::memory_order_relaxed); }
     void cut() noexcept { cuts.fetch_add(1, std::memory_order_relaxed); }
 
+    // This thread's time spent waiting for other threads, so far.
+    static long long& waitedNs() noexcept {
+        thread_local long long ns = 0;
+        return ns;
+    }
+
     // The whole callback; a late finish is a miss.
     struct Scope {
         Scope(CpuMeter& m, bool on, double budget) noexcept
-            : meter(on ? &m : nullptr), budgetNs(budget), start(std::chrono::steady_clock::now()) {}
+            : meter(on ? &m : nullptr), budgetNs(budget), waited(waitedNs()), start(std::chrono::steady_clock::now()) {}
         ~Scope() {
             if (!meter)
                 return;
             const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count();
-            meter->publish(0, ns, budgetNs);
+            meter->publish(0, ns - static_cast<double>(waitedNs() - waited), budgetNs);
+            const auto share = static_cast<float>(ns / budgetNs);
+            meter->whole.store(share, std::memory_order_relaxed);
+            if (share > meter->wholePeak.load(std::memory_order_relaxed))
+                meter->wholePeak.store(share, std::memory_order_relaxed);
             if (ns > budgetNs)
                 meter->miss(0);
         }
         CpuMeter* meter;
         double budgetNs;
+        long long waited;
         std::chrono::steady_clock::time_point start;
     };
 };
