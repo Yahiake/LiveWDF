@@ -52,9 +52,6 @@ static int uiSnapshot(int argc, char** argv) {
     juce::String preset = "Gilmour Lead", hover;
     int slot = -1, unitPick = 0;
     bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
-    double prepareFor = -1;  // --prepare-lite: seconds the fit runs before the snapshot, 0 until it ends
-    bool cancelFit = false;
-    juce::File thenAmp;  // --then-amp: loaded into the amp block once the fit is over, as picking it does
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -87,12 +84,6 @@ static int uiSnapshot(int argc, char** argv) {
                 slot = slotNamed(argv[++i]);
         } else if (flag == "--presets")
             presets = true;
-        else if (flag == "--prepare-lite" && i + 1 < argc)
-            prepareFor = std::atof(argv[++i]);
-        else if (flag == "--cancel")
-            cancelFit = true;
-        else if (flag == "--then-amp" && i + 1 < argc)
-            thenAmp = juce::File::getCurrentWorkingDirectory().getChildFile(argv[++i]);
         else if (const auto sides = juce::StringArray::fromTokens(i + 1 < argc ? argv[i + 1] : "", ",", "");
                  flag == "--insets" && sides.size() == 4) {
             insets = {sides[0].getIntValue(), sides[1].getIntValue(), sides[2].getIntValue(), sides[3].getIntValue()};
@@ -144,18 +135,6 @@ static int uiSnapshot(int argc, char** argv) {
     // trusted after those have had time to run.
     const auto start = juce::Time::getMillisecondCounter();
     bool settled = false;
-    // The block's Prepare Lite button, pressed as a player presses it once the rig has loaded, and with --cancel again once the
-    // fit has run its seconds; a fit running ends the button's text with "Cancel".
-    juce::TextButton* prepare = nullptr;
-    double pressedAt = 0, stoppedAfter = -1;
-    int stage = prepareFor < 0 ? 3 : 0;  // 1: the fit runs, 2: cancelled, 3: ready for the snapshot
-    const auto pressPrepare = [&] {
-        for (auto* child : editor->getChildren())
-            if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->isVisible() && button->isEnabled()
-                && (button->getButtonText() == "Prepare Lite" || button->getButtonText().startsWith("Cancel")))
-                (prepare = button)->onClick();
-        pressedAt = juce::Time::getMillisecondCounterHiRes();
-    };
     juce::TimedCallback poll([&] {
         const auto elapsed = juce::Time::getMillisecondCounter() - start;
         // The unit box's item is picked once the device has loaded, and the reload it starts is waited for too.
@@ -170,29 +149,12 @@ static int uiSnapshot(int argc, char** argv) {
             processor.processBlock(tone, midi);
         }
         settled = elapsed > 2000 && unitPick == 0 && !processor.loading();
-        const double since = (juce::Time::getMillisecondCounterHiRes() - pressedAt) / 1000;
-        const bool running = prepare != nullptr && prepare->getButtonText().contains("Cancel");
-        if (settled && stage == 0)
-            pressPrepare(), stage = 1;
-        else if (stage == 1 && (prepareFor > 0 ? since > prepareFor : since > 1 && !running))
-            stage = cancelFit && running ? (pressPrepare(), 2) : (pressedAt = juce::Time::getMillisecondCounterHiRes(), 3);
-        else if (stage == 2 && !running)
-            stage = 3, stoppedAfter = since;
-        else if (stage == 3 && settled && since > 5 && thenAmp != juce::File())
-            processor.loadAsync([&processor, file = std::exchange(thenAmp, {})] { return processor.slot(livewdf::chain::ampSlot).loadCircuitFromFile(file); },
-                                [&](bool loaded) {
-                                    std::printf("second amp %s %s\n", loaded ? "loaded" : "not loaded", processor.lastError().c_str());
-                                    pressedAt = juce::Time::getMillisecondCounterHiRes();
-                                }),
-                pressedAt = 1e300;
-        if ((settled && stage == 3 && juce::Time::getMillisecondCounterHiRes() - pressedAt > 3000 && thenAmp == juce::File()) || (stage == 0 && elapsed > 30000))
+        if (settled || elapsed > 30000)
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     poll.startTimer(100);
     juce::MessageManager::getInstance()->runDispatchLoop();
     poll.stopTimer();
-    if (prepareFor >= 0)
-        std::printf("Prepare Lite: %s, stopped %.1f s after Cancel\n", prepare ? prepare->getButtonText().toRawUTF8() : "no button", stoppedAfter);
     // The routing button shows once the editor has read the chain's jacks.
     for (auto* child : editor->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()
