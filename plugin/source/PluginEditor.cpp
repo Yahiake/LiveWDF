@@ -1555,7 +1555,7 @@ void LiveWDFPluginEditor::refreshChain() {
             const auto& circuit = processor_.slot(slot);
             loads[static_cast<size_t>(slot)] = circuit.playsNamCapture()
                 ? ChainView::Load{load.level, load.peak, load.budget, -1, namTag(circuit.namStatus())}
-                : ChainView::Load{load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0)};
+                : ChainView::Load{load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0), {}};
         }
     chain_.setLoads(loads);
     // An empty slot is full when even its lightest circuit would overload a thread.

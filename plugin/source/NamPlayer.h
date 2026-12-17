@@ -21,8 +21,8 @@ public:
     /// FNV-1a of a file's bytes in hex: a capture's name in the captures folder and in a saved rig.
     static std::string hashOf(std::string_view bytes) {
         std::uint64_t hash = 14695981039346656037ull;
-        for (const unsigned char c : bytes)
-            hash = (hash ^ c) * 1099511628211ull;
+        for (const char c : bytes)
+            hash = (hash ^ static_cast<unsigned char>(c)) * 1099511628211ull;
         std::string hex(16, '0');
         for (int i = 15; i >= 0; --i, hash >>= 4)
             hex[static_cast<size_t>(i)] = "0123456789abcdef"[hash & 15];

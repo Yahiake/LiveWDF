@@ -88,10 +88,8 @@ void checkModel(const nlohmann::json& model, long long& history);
 
 // In the order WaveNet::set_weights_ reads them.
 long long waveNetWeights(const nlohmann::json& model, long long& history) {
+    // A slimmable WaveNet plays at full size, the same network with the same weights; nothing here asks for a slimmer one.
     const auto& config = model.at("config");
-    for (const auto& layers : config.at("layers"))
-        if (layers.contains("slimmable"))
-            refuse("a slimmable WaveNet is not one a slot can check");
     if (config.contains("condition_dsp") && !config.at("condition_dsp").is_null())
         checkModel(config.at("condition_dsp"), history);
     const auto c = nam::wavenet::parse_config_json(config, nam::get_sample_rate_from_nam_file(model));
@@ -124,7 +122,7 @@ long long waveNetWeights(const nlohmann::json& model, long long& history) {
         }
     }
     if (const auto& head = c.head_params) {
-        long long in = head->in_channels;
+        long long in = within(head->in_channels, kMaxSize);
         for (std::size_t i = 0; i < head->kernel_sizes.size(); ++i) {
             const long long out = within(i + 1 == head->kernel_sizes.size() ? head->out_channels : head->channels, kMaxSize);
             const long long kernel = within(head->kernel_sizes[i], kMaxKernel);

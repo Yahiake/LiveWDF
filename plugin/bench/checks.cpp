@@ -1636,10 +1636,21 @@ static bool checkNamRig(const juce::File& stub) {
     const std::string linear = R"({"version":"0.5.4","architecture":"Linear","sample_rate":48000,)"
                                R"("config":{"receptive_field":4,"bias":false},"weights":[0.0,0.0,0.5,0.25]})";
     const auto capture = write("livewdf-check.nam", linear);
+    // The amp's state and slot 1's, which the rig's holds encoded.
+    const auto states = [](LiveWDFPluginProcessor& rig) {
+        juce::StringArray texts;
+        for (auto* processor : {&rig, &rig.slot(1)}) {
+            juce::MemoryBlock state;
+            processor->getStateInformation(state);
+            texts.add(juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()))->toString());
+        }
+        return texts;
+    };
     constexpr int slots[] = {chain::ampSlot, 1};
     juce::MemoryBlock saved;
     juce::AudioBuffer<float> played;
-    bool ok = true;
+    bool ok = true, noPath = true;
+    int fromFolder = 0, missing = 0;
     {
         auto rig = fresh();
         for (const int slot : slots) {
@@ -1649,11 +1660,12 @@ static bool checkNamRig(const juce::File& stub) {
                 played = play(*rig);
         }
         rig->getStateInformation(saved);
+        for (const auto& text : states(*rig))
+            noPath &= !text.contains("livewdf-check.nam") && !text.contains(temp.getFullPathName()) && text.contains("nam_hash");
     }
     capture.deleteFile();
-    const bool noPath = !saved.toString().contains("livewdf-check.nam") && !saved.toString().contains(temp.getFullPathName());
     for (const int slot : slots)
-        ok &= fresh(saved)->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::playing;
+        fromFolder += fresh(saved)->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::playing;
     made[1].deleteFile();
     const auto rig = fresh(saved);
     const auto through = play(*rig);
@@ -1661,10 +1673,10 @@ static bool checkNamRig(const juce::File& stub) {
         ok &= std::isfinite(through.getSample(0, i));
     played.addFrom(0, 0, through, 0, 0, through.getNumSamples(), -1.f);
     for (const int slot : slots)
-        ok &= rig->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::missing && rig->slot(slot).namName() == "livewdf-check";
-    juce::MemoryBlock resaved;
-    rig->getStateInformation(resaved);
-    ok &= noPath && resaved.toString().contains(NamPlayer::hashOf(linear)) && through.getRMSLevel(0, 0, through.getNumSamples()) > 1e-4f
+        missing += rig->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::missing && rig->slot(slot).namName() == "livewdf-check";
+    for (const auto& text : states(*rig))
+        ok &= text.contains(NamPlayer::hashOf(linear));
+    ok &= noPath && fromFolder == 2 && missing == 2 && through.getRMSLevel(0, 0, through.getNumSamples()) > 1e-4f
         && played.getRMSLevel(0, 0, played.getNumSamples()) > 1e-4f;
 
     const auto heard = [&](const juce::File& capture) {
@@ -1682,8 +1694,9 @@ static bool checkNamRig(const juce::File& stub) {
     ok &= std::abs(clipped / peak - .5f) < .1f;
     for (const auto& file : made)
         file.deleteFile();
-    std::printf("NAM rig: no path in the state %s, restored with the capture gone %s, capture against pass-through %.1f dB, "
-                "clip at half the drive's volts leaves %.2f of its peak\n", noPath ? "ok" : "FAILED", ok ? "ok" : "FAILED",
+    std::printf("NAM rig %s: no path in the state %s, %d of 2 restored from the folder, %d of 2 missing once gone, capture against "
+                "pass-through %.1f dB, clip at half the drive's volts leaves %.2f of its peak\n", ok ? "ok" : "FAILED",
+                noPath ? "ok" : "FAILED", fromFolder, missing,
                 juce::Decibels::gainToDecibels(played.getRMSLevel(0, 0, played.getNumSamples())), clipped / peak);
     return ok;
 }

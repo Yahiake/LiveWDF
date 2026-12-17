@@ -31,6 +31,11 @@ std::string waveNet(const std::string& weightList, const std::string& dilations 
           R"("activation":"Tanh","gated":false,"head_bias":true}],"head":null,"head_scale":0.5)" + extra + "}", weightList);
 }
 
+// Plays at full size, so its weights are the same.
+std::string slimmable(std::string waveNet) {
+    return waveNet.replace(waveNet.find(R"("head_bias":false})"), 18, R"("head_bias":false,"slimmable":{"method":"slice_channels_uniform"}})");
+}
+
 // One layer of two, 39 weights.
 std::string lstm(int count) { return model("LSTM", R"({"num_layers":1,"input_size":1,"hidden_size":2})", weights(count)); }
 
@@ -62,6 +67,7 @@ int main() {
     const std::pair<const char*, std::string> hostile[] = {
         {"deep nesting", std::string(100000, '[') + std::string(100000, ']')},
         {"WaveNet one weight short", waveNet(weights(130))},
+        {"slimmable WaveNet one weight short", slimmable(waveNet(weights(130)))},
         {"LSTM one weight short", lstm(38)},
         {"Linear one weight short", model("Linear", R"({"receptive_field":4,"bias":false})", weights(3))},
         {"short model in a container", model("SlimmableContainer", R"({"submodels":[{"max_value":1,"model":)" + lstm(38) + "}]}", "[]")},
