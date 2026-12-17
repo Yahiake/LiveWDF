@@ -131,7 +131,7 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
     first_ = last_ = -1;
     count_ = 0;
     const int last = lite_.layerCount_ - 1;
-    if (layers == Layers::none || last < 0 || lite_.skipKnob_ >= 0)
+    if (layers == Layers::none || last < 0)
         return;
     for (int index = 0; index <= last; ++index)
         if (kind(index) == '\0')
@@ -278,6 +278,7 @@ void LiteAdapt::process(float* samples, int frames) noexcept {
         if (at % window == 0 && first_ >= 0) {
             auto& start = starts_[static_cast<size_t>(at / window)];
             start.signals = {played_.control_.lowState, played_.control_.fastState, played_.control_.slowState};
+            start.skip = played_.skipHistory_;
             for (size_t index = 0; index <= static_cast<size_t>(last_); ++index) {
                 const auto& layer = played_.layers_[index];
                 auto& state = start.layers[index];
@@ -286,7 +287,6 @@ void LiteAdapt::process(float* samples, int frames) noexcept {
                     state.z[s] = {layer.biquads[s].z1, layer.biquads[s].z2};
                 state.previous = layer.previous;
                 state.low = layer.lowState;
-                state.sag = layer.sagLevel;
             }
         }
         played_.process(samples + done, n, first_ >= 0 ? &history_[static_cast<size_t>(at)] : nullptr, first_);
@@ -348,6 +348,7 @@ void LiteAdapt::adapt(bool alone, bool offline) noexcept {
     }
     start_ = starts_[static_cast<size_t>(((end - window) & (ring - 1)) / window)];
     lite_.zeroFade_ = played_.zeroFade_;
+    lite_.skipGain_ = played_.skipGain_;
     jobEnd_ = end;
     if (offline) {
         step();
@@ -398,6 +399,8 @@ void LiteAdapt::step() noexcept {
 
     float* in = wave(first_);
     std::copy(jobIn_.begin(), jobIn_.end(), in);
+    const int skip = lite_.skipKnob_ >= 0 ? lite_.skipSize_ : 0;
+    std::copy_n(start_.skip.begin(), std::max(skip - 1, 0), in - (skip - 1));
     auto& control = lite_.control_;
     const std::array<double, 3> alpha{std::clamp(control.lowAlpha, 0.f, control.maxAlpha), std::clamp(control.fastAlpha, 0.f, control.maxAlpha),
                                       std::clamp(control.slowAlpha, 0.f, control.maxAlpha)};
@@ -411,7 +414,11 @@ void LiteAdapt::step() noexcept {
     const double scale = lite_.gainScale_ * lite_.zeroFade_;
     double error = 0.;
     for (size_t n = 0; n < window; ++n) {
-        pred_[n] = out[n] * scale;
+        // The skip FIR of the input adds after the layers, as it plays; it does not learn.
+        double skipped = 0.;
+        for (int k = 0; k < skip; ++k)
+            skipped += lite_.skipTaps_[static_cast<size_t>(k)] * in[static_cast<int>(n) - k];
+        pred_[n] = (out[n] + lite_.skipGain_ * skipped) * scale;
         gradOut_[n] = 60. * (pred_[n] - target_[n]) / std::max(squares, 1e-10);
         error += (pred_[n] - target_[n]) * (pred_[n] - target_[n]);
     }

@@ -88,14 +88,15 @@ private:
     };
     static std::pair<double, double> valueAndSlope(const Param& param, double raw) noexcept;
     static double toRaw(const Param& param, double value) noexcept;
-    // The playing copy's states at a window's start: the shared signals and, per layer, its FIR's inputs before it, its
-    // sections' states and its clip's last drive, restore and sag level.
+    // The playing copy's states at a window's start: the shared signals, the skip FIR's inputs before it and, per layer,
+    // its FIR's inputs before it, its sections' states and its clip's last drive and restore.
     struct Start {
         std::array<float, 3> signals;
+        std::array<float, Model::maxKernel - 1> skip;
         struct Layer {
             std::array<float, Model::maxKernel - 1> history;
             std::array<std::array<double, 2>, sections> z;
-            float previous, low, sag;
+            float previous, low;
         };
         std::array<Layer, Model::maxLayers> layers;
     };
