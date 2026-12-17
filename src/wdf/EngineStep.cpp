@@ -641,10 +641,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // SPICE's source stepping within one sample: a solve that failed from its seed walks the drive
     // from the one the last accepted root solves to this sample's, each step seeding the next. It
-    // runs where its cost is bounded, before a deadline or offline.
+    // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
+    // that fails is halved and tried again from the last drive that solved.
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && (bounded || unboundedRetry_) && deviceEvals_ < evalCap_) {
-        constexpr int steps = 4;
+    if (K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+        deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
             for (int c = 0; c < K_; ++c)
@@ -654,20 +655,29 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         vOcTarget_ = vOc_;
         vv_ = vvSafe_;
         vvPrev_ = vvSafe_;
-        int s = 1;
-        for (; s <= steps; ++s) {
+        double solved = 0.0, step = 0.25;
+        for (int tries = 0; solved < 1.0 && tries < 16; ++tries) {
             if (bounded && std::chrono::steady_clock::now() >= deadline_)
                 break;
+            const double at = std::min(1.0, solved + step);
             for (int r = 0; r < K_; ++r) {
                 const double start = vOcStart_[static_cast<size_t>(r)], target = vOcTarget_[static_cast<size_t>(r)];
-                vOc_[static_cast<size_t>(r)] = s == steps ? target : start + s * (target - start) / steps;
+                vOc_[static_cast<size_t>(r)] = at == 1.0 ? target : start + at * (target - start);
             }
+            vvStep_ = vv_;
             solveRootsNewtonPass(maxIter, tol, false, true);
-            if (!lastConverged_)
-                break;
+            if (lastConverged_) {
+                solved = at;
+            } else {
+                vv_ = vvStep_;
+                step *= 0.5;
+            }
         }
         vOc_ = vOcTarget_;
-        lastConverged_ = lastConverged_ && s > steps;
+        const bool walked = solved >= 1.0 || !(bounded && std::chrono::steady_clock::now() >= deadline_);
+        if (solved < 1.0 && walked)
+            solveRootsNewtonPass(maxIter, tol, false, true);  // from the last drive that solved
+        lastConverged_ = lastConverged_ && walked;
         if (lastConverged_)
             vvPrev_ = vv_;
     }
