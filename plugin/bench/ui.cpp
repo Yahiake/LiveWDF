@@ -131,6 +131,8 @@ static int uiSnapshot(int argc, char** argv) {
         click([](juce::Button& button) {
             return button.isVisible() && (button.getButtonText() == "Presets" || button.getTooltip().startsWith("Click to play this rig"));
         });
+    if (circuit)
+        click([](juce::Button& button) { return button.isVisible() && button.getButtonText() == "Circuit"; });
     // A steady A2 seven cents flat, so the open tuner shows a real reading.
     juce::AudioBuffer<float> tone(juce::jmax(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 256);
     juce::MidiBuffer midi;
@@ -169,9 +171,7 @@ static int uiSnapshot(int argc, char** argv) {
             button->onClick();
         }
 
-    // The circuit opens by its button, a part zoomed in with its panel open.
-    if (circuit)
-        click([](juce::Button& button) { return button.isVisible() && button.getButtonText() == "Circuit"; });
+    // A part opens zoomed in, with its panel.
     for (auto* child : editor->getChildren())
         if (auto* view = dynamic_cast<livewdf::CircuitView*>(child); view != nullptr && part.isNotEmpty()) {
             view->zoomAt(view->getLocalBounds().getCentre().toFloat(), 2.5f);

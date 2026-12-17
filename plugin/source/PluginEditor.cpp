@@ -2195,8 +2195,8 @@ void LiveWDFPluginEditor::resized() {
     for (auto& choice : blockLite_)
         choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
-    circuitBtn_.setBounds(routes.removeFromRight(90).reduced(5, 0));
     unitBox_.setBounds(routes.removeFromRight(190).reduced(5, 0));
+    circuitBtn_.setBounds(routes.removeFromRight(90).reduced(5, 0));
 
     if (chain::rig)
         slotTrimKnob_.setBounds(knobStrip.removeFromLeft(fixedKnobWidth));
