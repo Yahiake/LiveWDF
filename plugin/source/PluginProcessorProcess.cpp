@@ -927,25 +927,54 @@ void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wan
     for (int c = 0; delayed && !sideDelayed_ && c < lanes; ++c)
         sideTail_[static_cast<size_t>(c)].fill(lite.getSample(c, 0));
     sideDelayed_ = delayed;
-    const int state = sideState_.load(std::memory_order_relaxed), left = sideLeft_.load(std::memory_order_relaxed);
-    const float target = state == 1 || state >= 5 ? 1.f : 0.f, step = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
+    for (int c = 0; delayed && c < lanes; ++c)
+        for (int i = 0, at = sideTailAt_; i < numSamples; ++i, at = (at + 1) % kFallbackCheck)
+            lite.getWritePointer(c)[i] = std::exchange(sideTail_[static_cast<size_t>(c)][static_cast<size_t>(at)], lite.getSample(c, i));
+    sideTailAt_ = (sideTailAt_ + numSamples) % kFallbackCheck;
+    fadeSide(buffer, lite);
+}
+
+// Moves the mix between the main path and the one beside it to where the switch is, equal gain, and steps the switch on.
+void LiveWDFPluginProcessor::fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept {
+    const int numSamples = buffer.getNumSamples(), state = sideState_.load(std::memory_order_relaxed), left = sideLeft_.load(std::memory_order_relaxed);
+    const float target = state == 1 || (state >= 5 && state <= 7) ? 1.f : 0.f, step = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
     float mix = sideMix_;
-    for (int c = 0; c < lanes; ++c) {
+    for (int c = 0; c < std::min(buffer.getNumChannels(), other.getNumChannels()); ++c) {
         float* out = buffer.getWritePointer(c);
-        const float* in = lite.getReadPointer(c);
-        auto& tail = sideTail_[static_cast<size_t>(c)];
+        const float* in = other.getReadPointer(c);
         mix = sideMix_;
-        for (int i = 0, at = sideTailAt_; i < numSamples; ++i, at = (at + 1) % kFallbackCheck) {
-            const float heard = delayed ? std::exchange(tail[static_cast<size_t>(at)], in[i]) : in[i];
+        for (int i = 0; i < numSamples; ++i) {
             mix = target > mix ? std::min(mix + step, 1.f) : std::max(mix - step, 0.f);
-            out[i] += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * mix)) * (heard - out[i]);
+            out[i] += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * mix)) * (in[i] - out[i]);
         }
     }
-    sideTailAt_ = (sideTailAt_ + numSamples) % kFallbackCheck;
     sideMix_ = mix;
     sideLeft_.store(std::max(left - numSamples, 0), std::memory_order_relaxed);
-    if (int from = state; (state == 4 && left <= numSamples) || (state == 5 && mix >= 1.f) || (state == 2 && mix <= 0.f))
-        sideState_.compare_exchange_strong(from, state == 4 ? 5 : state == 5 ? 6 : 3, std::memory_order_relaxed);
+    const bool over = left <= numSamples;
+    if (int from = state; (state == 4 && over && !sideFull_) || (state == 5 && mix >= 1.f) || (state == 7 && over) || (state == 2 && mix <= 0.f))
+        sideState_.compare_exchange_strong(from, state == 4 ? 5 : state == 5 ? 6 : state == 7 ? 2 : 3, std::memory_order_release);
+}
+
+// A slot switching in a rig plays a copy of itself loaded the other way beside it: unheard on the same input for the
+// window, then heard while the slot reloads and warms up under it, then the slot fades back and the copy goes.
+void LiveWDFPluginProcessor::playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept {
+    int state = sideState_.load(std::memory_order_acquire);
+    const int numSamples = buffer.getNumSamples(), lanes = buffer.getNumChannels();
+    if (state == 9)
+        sideState_.compare_exchange_strong(state, 3, std::memory_order_release);
+    if (state == 0 || state == 3 || state == 9 || !copy_ || numSamples > sideIn_.getNumSamples() || lanes > 2)
+        return processBlock(buffer, midi);
+    juce::AudioBuffer<float> other(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
+    for (int ch = 0; ch < lanes; ++ch)
+        other.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+    auto& copy = *copy_;
+    copy.hostBlock_ = hostBlock_, copy.blockAt_ = blockAt_, copy.feed_ = feed_, copy.send_ = nullptr;
+    // The heard one plays first, so the unheard one is what runs out of time.
+    if (sideMix_ >= .5f)
+        copy.processBlock(other, midi), processBlock(buffer, midi);
+    else
+        processBlock(buffer, midi), copy.processBlock(other, midi);
+    fadeSide(buffer, other);
 }
 
 void LiveWDFPluginProcessor::publishProbes(const OutputSample& last, int outIdx) noexcept {
@@ -1486,7 +1515,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return;
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     ChunkRun run{*this, setup, numSamples};
-    const bool side = side_ && numSamples <= sideIn_.getNumSamples();
+    int sideState = sideState_.load(std::memory_order_acquire);
+    if (sideState == 9)
+        sideState_.compare_exchange_strong(sideState, 3, std::memory_order_release);
+    const bool side = sideState != 0 && sideState != 3 && sideState != 9 && side_ && numSamples <= sideIn_.getNumSamples();
     for (int ch = 0; side && ch < std::min(numChannels, 2); ++ch)
         sideIn_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
     run.targetPad = compiledPreview && *apvts_.getRawParameterValue("preview_pad") > 0.5f ? previewPadScale_ : 1.;
@@ -1512,7 +1544,6 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                                                  : preampLeft_->loaded() && (preampStandIn_ || (standbyEngine_ && !useHalfBand_ && !activeOversampler));
     const bool liteOn = liteFallback::on.load(std::memory_order_relaxed);
     // Full tried beside its Lite stops at the cutoff as one with a fallback does, so the try never makes a block late.
-    const int sideState = sideState_.load(std::memory_order_relaxed);
     const bool fallback = run.fallback = (liteOn || sideState == 1 || sideState == 2) && !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();

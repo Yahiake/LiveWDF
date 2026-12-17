@@ -820,10 +820,12 @@ void LiveWDFPluginProcessor::planAutoFull() {
     for (int unit = 0; unit < chain::cabUnit; ++unit) {
         auto& circuit = slot(unit);
         auto& plan = circuit.autoPlan_;
-        const long long cut = circuit.profileFallbacks_ + circuit.cutSamples_;
+        const auto* copy = circuit.copy_.get();
+        const long long cut = circuit.profileFallbacks_ + circuit.cutSamples_ + (copy ? copy->profileFallbacks_ + copy->cutSamples_ : 0);
         // Tried beside its Lite, Full fails on any cut once its first half second has warmed it up.
-        const bool trying = circuit.sideState_.load(std::memory_order_relaxed) == 1;
-        const bool cutNow = std::exchange(plan.cut, cut) != cut && autoTick_ - plan.since > ticks(trying ? .5 : 2);
+        const int side = circuit.sideState_.load(std::memory_order_relaxed);
+        const bool trying = side == 1 || (side == 4 && circuit.sideFull_);
+        const bool cutNow = std::exchange(plan.cut, cut) < cut && autoTick_ - plan.since > ticks(trying ? .5 : 2);
         if (bits[static_cast<size_t>(unit)] == 0 || !slotPlaying(unit))
             continue;
         plan.wait = autoTick_ - std::max(plan.since, plan.cutAt) >= ticks(60) ? 2. : plan.wait;
@@ -840,12 +842,13 @@ void LiveWDFPluginProcessor::planAutoFull() {
             back(block.unit, block.bit);
     // At the end of its try Full is heard only if what it measured fits the room the plan made for it.
     for (int unit = 0; unit < chain::cabUnit; ++unit)
-        if (auto& circuit = slot(unit); bits[static_cast<size_t>(unit)] && circuit.sideState_.load(std::memory_order_relaxed) == 1
-                && circuit.sideLeft_.load(std::memory_order_relaxed) == 0) {
-            if (int trying = 1; measured(unit) > 1.15 * circuit.autoPlan_.ratio)
+        if (auto& circuit = slot(unit); bits[static_cast<size_t>(unit)] && circuit.sideLeft_.load(std::memory_order_relaxed) == 0) {
+            if (int side = circuit.sideState_.load(std::memory_order_relaxed); side != 1 && !(side == 4 && circuit.sideFull_))
+                continue;
+            else if (measured(unit) > 1.15 * circuit.autoPlan_.ratio)
                 back(unit, 3, true);
             else
-                circuit.sideState_.compare_exchange_strong(trying, 2, std::memory_order_relaxed);
+                circuit.sideState_.compare_exchange_strong(side, side == 1 ? 2 : 5, std::memory_order_relaxed);
         }
     for (const auto& block : blocks)
         if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
@@ -928,7 +931,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         // A bypassed echo plays silent, so it comes back without its old repeats.
         else if (circuit && (slotPlaying(unit) || circuit->echoDevice())) {
             const auto begin = std::chrono::steady_clock::now();
-            circuit->processBlock(buffer, slotMidi_);
+            circuit->playWithCopy(buffer, slotMidi_);
             circuit->busyNs_ += (std::chrono::steady_clock::now() - begin).count();
         }
         if (i == gainAt_)
@@ -1240,28 +1243,37 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
-    // A switch while playing runs the Lites beside the main path first (playSide), and the reload waits for them.
-    if (const int state = sideState_.load(std::memory_order_relaxed); state == 3 || (state == 4 && !profileChanged)) {
-        std::unique_ptr<Side> retired;
-        const auto lock = lockEngines();
-        retired.swap(side_);
+    // A switch while playing runs the Lites beside the main path first (playSide), or in a rig's slot a copy of the slot
+    // (playWithCopy), and the reload waits for them.
+    const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
+    // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
+    if (int state = sideState_.load(std::memory_order_acquire); state == 4 && !profileChanged) {
+        sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
+    } else if (state == 3) {
+        const auto retired = std::pair(std::move(side_), std::move(copy_));
         sideState_.store(0, std::memory_order_relaxed);
-    } else if ((state >= 5 && !profileChanged) || (state == 1 && !profileChanged && sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0)) {
+    } else if (((state == 5 || state == 6) && !profileChanged) || (state == 1 && !profileChanged && approve)) {
         sideState_.store(2, std::memory_order_relaxed);
-    } else if (state == 0 && profileChanged && !host_ && !isNonRealtime() && !liteOnly() && !tremolo_) {
+    } else if (state == 4 && sideFull_ && approve) {
+        sideState_.compare_exchange_strong(state, 5, std::memory_order_relaxed);
+    } else if (state == 0 && profileChanged && !isNonRealtime() && (host_ ? chain::rig && slotIndex_ != chain::ampSlot : !liteOnly() && !tremolo_)) {
         // Without the Lite fallback nothing covers Full's late blocks, so an overloaded one does not play on for the window.
         const double window = liteFallback::on.load(std::memory_order_relaxed) ? kSwitchWindow : kOverloadWindow;
-        if (auto side = buildSide()) {
-            const auto lock = lockEngines();
+        auto side = host_ ? nullptr : buildSide();
+        auto copy = host_ ? buildCopy() : nullptr;
+        if (side || copy) {
             side_.swap(side);
+            copy_.swap(copy);
+            sideFull_ = copy_ && litePlaying();
             sideMix_ = 0.f;
             sideDelayed_ = false;
-            sideLeft_.store(static_cast<int>(window * sampleRate_), std::memory_order_relaxed);
-            sideState_.store(4, std::memory_order_relaxed);
+            sideLeft_.store(static_cast<int>((sideFull_ ? kSwitchWindow : window) * sampleRate_), std::memory_order_relaxed);
+            sideState_.store(4, std::memory_order_release);
         }
     }
     const int side = sideState_.load(std::memory_order_relaxed);
     const bool sideWaits = profileChanged && side != 0 && side != 1 && side != 6;
+    const bool reloadUnderCopy = side == 6 && copy_;
     if (!sideWaits && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
@@ -1284,6 +1296,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
                 powerAmp->setValueNotifyingHost(powerAmp->convertTo0to1(static_cast<float>(*ampSection_)));
         }
         currentFile_ = circuitFile;
+        if (reloadUnderCopy)
+            sideLeft_.store(static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed), sideState_.store(7, std::memory_order_relaxed);
     }
     // A headless export can start before the UI timer has prepared a live plan.
     // Only offline processing may perform setup here.
@@ -1849,6 +1863,17 @@ std::unique_ptr<LiveWDFPluginProcessor::Side> LiveWDFPluginProcessor::buildSide(
     return std::make_unique<Side>(Side{std::make_unique<SectionModel>(*lites.light), std::move(lites.light),
         std::make_unique<SuperSimplePowerAmp>(*lites.preamp), std::move(lites.preamp), std::move(lites.lightKnobs), std::move(lites.preampKnobs),
         lites.preampLight, lites.profileActive, !lites.preampLight, played.outputFullScaleVolts(), played.previewTrim()});
+}
+
+// The slot loaded as the pending switch asks, with the knobs and settings it plays now and Preview ready to play at once.
+std::unique_ptr<LiveWDFPluginProcessor> LiveWDFPluginProcessor::buildCopy() {
+    std::unique_ptr<LiveWDFPluginProcessor> copy(new LiveWDFPluginProcessor(host_, slotIndex_, false));
+    copy->apvts_.replaceState(apvts_.copyState());
+    copy->autoFull_.store(autoFull_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    copy->feeds_.store(feeds_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+    copy->firstInChain_ = firstInChain_, copy->lastInChain_ = lastInChain_, copy->afterAmp_ = afterAmp_, copy->afterAmpVolts_ = afterAmpVolts_;
+    copy->prepareToPlay(sampleRate_, samplesPerBlock_);
+    return copy->loadCircuitDocument(currentDoc_, false, true) ? std::move(copy) : nullptr;
 }
 
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc) {

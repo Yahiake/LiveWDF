@@ -745,18 +745,25 @@ private:
         double volts = 1., trim = 1.;
     };
     std::unique_ptr<Side> side_;
-    // 1 old Lite heard while Full is tried, 2 fading to Full, 3 done, 4 new Lite warming up unheard, 5 fading to it, 6 heard.
+    // A slot in a rig plays a copy of itself loaded the other way instead (playWithCopy).
+    std::unique_ptr<LiveWDFPluginProcessor> copy_;
+    // 1 old Lite heard while Full is tried, 2 fading back to the main path, 3 done, 4 the other one running unheard,
+    // 5 fading to it, 6 heard, 7 the reloaded slot warming up under its copy, 9 a dropped copy the audio thread lets go of.
     std::atomic<int> sideState_{0}, sideLeft_{0};
+    bool sideFull_ = false;
     float sideMix_ = 0.f;
     bool sideDelayed_ = false;
     int sideTailAt_ = 0;
     std::array<std::array<float, kFallbackCheck>, 2> sideTail_{};
     juce::AudioBuffer<float> sideIn_;
-    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25;
+    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kCopyWarm = .5;
     bool liteOnly() const noexcept {
         return preampLight_ || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
     }
     std::unique_ptr<Side> buildSide();
+    std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
+    void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
+    void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
