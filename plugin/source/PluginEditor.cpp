@@ -625,7 +625,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         auto units = circuit.units();
         const auto reroll = [] { return static_cast<std::uint64_t>(juce::Random::getSystemRandom().nextInt({1, 1000000})); };
         const int picked = unitBox_.getSelectedId();
-        const auto named = juce::String(circuitSlot_) + circuit.getCurrentDocument().name;
+        const auto named = juce::String(circuitSlot_) + unitDevice();
         if (picked != 4 && picked != 5)
             unitNames_.erase(named);
         if (picked == 6)
@@ -633,7 +633,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         if (picked > 100) {
             const auto file = savedUnits()[picked - 101];
             const auto xml = juce::parseXML(file);
-            if (xml == nullptr || xml->getStringAttribute("device") != juce::String(circuit.getCurrentDocument().name)) {
+            if (xml == nullptr || xml->getStringAttribute("device") != unitDevice()) {
                 presetStepper_.setName("Skipped " + file.getFileName() + ": not a unit of this device");
                 return showUnits();
             }
@@ -1551,7 +1551,7 @@ void LiveWDFPluginEditor::showUnits() {
     if (!units[0].set.empty() || !units[1].set.empty())
         text << ", trimmed";
     const auto saved = savedUnits();
-    const auto named = unitNames_.find(juce::String(circuitSlot_) + circuit().getCurrentDocument().name);
+    const auto named = unitNames_.find(juce::String(circuitSlot_) + unitDevice());
     if (!ideal && named != unitNames_.end())
         text = named->second + ", changed";
     unitBox_.clear(juce::dontSendNotification);
@@ -1582,9 +1582,13 @@ void LiveWDFPluginEditor::showUnits() {
     }
 }
 
+juce::String LiveWDFPluginEditor::unitDevice() const {
+    const auto file = circuit().getCurrentCircuitFile();
+    return file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit().getCurrentDocument().name);
+}
+
 juce::Array<juce::File> LiveWDFPluginEditor::savedUnits() const {
-    auto files = RigPresetPanel::userFolder().getSiblingFile("Units")
-                     .getChildFile(juce::File::createLegalFileName(circuit().getCurrentDocument().name))
+    auto files = RigPresetPanel::userFolder().getSiblingFile("Units").getChildFile(juce::File::createLegalFileName(unitDevice()))
                      .findChildFiles(juce::File::findFiles, false, "*.unit");
     files.sort();
     return files;
@@ -1601,7 +1605,7 @@ void LiveWDFPluginEditor::saveUnit() {
             const auto name = juce::File::createLegalFileName(window->getTextEditorContents("name").trim());
             if (safe == nullptr || result != 1 || name.isEmpty() || slot != safe->circuitSlot_)
                 return;
-            const auto device = juce::String(safe->circuit().getCurrentDocument().name);
+            const auto device = safe->unitDevice();
             const auto folder = RigPresetPanel::userFolder().getSiblingFile("Units").getChildFile(juce::File::createLegalFileName(device));
             const auto file = folder.getChildFile(name + ".unit");
             const auto write = [safe, folder, file, name, device, slot] {

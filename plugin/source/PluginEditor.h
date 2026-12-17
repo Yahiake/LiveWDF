@@ -133,6 +133,7 @@ private:
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
     void showUnits();
     void showService();
+    juce::String unitDevice() const; // the device file's name, which saved units are filed under
     juce::Array<juce::File> savedUnits() const; // this device's units saved by name, next to the user rigs
     void saveUnit();
     std::map<juce::String, juce::String> unitNames_; // slot and device -> the saved unit it last loaded or saved
