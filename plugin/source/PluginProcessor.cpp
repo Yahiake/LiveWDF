@@ -2102,10 +2102,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoFullOut_ = lfoFullOut;
         lfoCaps_ = std::move(lfoCaps);
         lfoOpAmps_ = std::move(lfoOpAmps);
-        modulationMix_ = (lfoEngine_ || voice) && attemptedPowerAmpProfile_ ? 1. : 0.;
-        fullPaused_ = modulationMix_ > 0.;
-        fullPausedRight_ = shadowStartedRight_ = false;
-        fullWarm_ = 0;
+        const double mix = (lfoEngine_ || voice) && attemptedPowerAmpProfile_ ? 1. : 0.;
+        // A circuit just loaded starts settled from its DC point, so Full needs no warm-up and fades in at once.
+        for (auto& lane : modulationLanes_)
+            lane = {mix, mix, lane.held, std::numeric_limits<int>::max(), 0, false};
+        shadowStartedRight_ = false;
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
