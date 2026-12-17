@@ -8,6 +8,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <vector>
 
@@ -19,6 +20,9 @@ class CpuMeterView : public juce::Component, public juce::SettableTooltipClient,
 public:
     static constexpr int width = 220;
     std::function<juce::String(int unit)> deviceName;
+    /// A unit's short tag, the kind of device it plays; the slot's own when unset.
+    std::function<juce::String(int unit)> tag;
+    static constexpr std::array<const char*, chain::cabUnit + 1> tags{"COMP", "DRV", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DLY", "PWR"};
 
     explicit CpuMeterView(CpuMeter& meter) : meter_(meter) {
         setTooltip("CPU budget per core: how much of each core's audio time the work needs; red = would not fit. Click for details.");
@@ -89,13 +93,12 @@ private:
 
     // The slots thread i plays as tags, or `full`, their circuits' names; the audio thread also plays the outputs.
     juce::String devices(int i, bool full) const {
-        static constexpr std::array<const char*, chain::cabUnit + 1> tags{"COMP", "DRV", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DLY", "PWR"};
         const auto units = meter_.thread[static_cast<size_t>(i)].units.load(std::memory_order_relaxed);
         juce::StringArray names;
         for (int unit = 0; unit <= chain::cabUnit; ++unit)
             if (units >> unit & 1u) {
                 const auto name = !full ? juce::String() : unit == chain::cabUnit ? juce::String("power amp") : deviceName ? deviceName(unit) : juce::String();
-                names.add(name.isNotEmpty() ? name : tags[static_cast<size_t>(unit)]);
+                names.add(name.isNotEmpty() ? name : tag && unit < chain::cabUnit ? tag(unit) : juce::String(tags[static_cast<size_t>(unit)]));
             }
         if (i == 0 && chain::rig && (full || names.isEmpty()))
             names.add(full ? "cab, reverb and output" : "OUT");

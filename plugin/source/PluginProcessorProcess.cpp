@@ -504,27 +504,15 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u) && allLite
                           : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
         return false;
-    // Neighbours share a thread until they outweigh its chunk hand-offs, a heavy stage gets its own; a cheap tail joins the stage before.
-    constexpr int stageUs = 300;
-    int cost = 0;
-    bool kept = false, afterAlone = false;
-    for (int k = 0; k < count; ++k) {
-        const bool own = stages[static_cast<size_t>(k)] != tailPlace && slot(unitAt(k)).alone();
-        if (k == 0 || cost >= stageUs || stageCost(k) >= stageUs || own || afterAlone) {
-            starts[static_cast<size_t>(k)] = true;
-            lastStart = k;
-            ++groups;
-            cost = 0;
-            kept = own || afterAlone;
-        }
-        afterAlone = own;
-        cost += stageCost(k);
-    }
-    if (groups > 1 && cost < stageUs && !kept) {
-        starts[static_cast<size_t>(lastStart)] = false;
-        --groups;
-        while (!starts[static_cast<size_t>(lastStart)]) --lastStart;
-    }
+    std::array<double, chain::circuitSlots.size() + 1> costs{};
+    std::array<bool, chain::circuitSlots.size() + 1> own{};
+    for (int k = 0; k < count; ++k)
+        costs[static_cast<size_t>(k)] = stageCost(k), own[static_cast<size_t>(k)] = stages[static_cast<size_t>(k)] != tailPlace && slot(unitAt(k)).alone();
+    const auto stagesOf = [&](auto& perStage) { return std::span(perStage.data(), static_cast<size_t>(count)); };
+    groups = chain::split(stagesOf(costs), stagesOf(own), blockMicros() * chain::helperShare / Calibration::factor(),
+                          static_cast<size_t>(helperThreads()), stagesOf(starts));
+    for (int k = 0; k < count; ++k)
+        lastStart = starts[static_cast<size_t>(k)] ? k : lastStart;
     if (groups < 2)
         return false;
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
@@ -834,7 +822,7 @@ void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int a
     // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
     // fallback's fade-out while its state catches up on the real signal.
     const int fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
-    const std::string_view kind = chain::circuitSlots[static_cast<size_t>(slotIndex_)].id;
+    const std::string_view kind = chain::circuitSlots[static_cast<size_t>(kind_.load(std::memory_order_relaxed))].id;
     const bool dynamics = kind == "compressor" || kind == "gate";
     // Before any gain is measured a gate stays closed and a compressor passes its input.
     if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
