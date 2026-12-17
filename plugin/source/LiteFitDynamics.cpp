@@ -237,21 +237,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (int i = 0; i < rate * 6 / 10; ++i)
             burst[static_cast<size_t>(marks[from] + i)] = static_cast<float>(a * std::sin(2 * std::numbers::pi * hz * i / rate) *
                                                                              std::min({1., i / 96., (rate * 6 / 10 - i) / 96.}));
-    // each knob's bursts at the pool's row where Full's control moves most, the base at the defaults: at a compressor's default threshold its
-    // time knobs do nothing
-    size_t busiest = 0;
-    double most = -1;
-    for (size_t i = 0; i < n; ++i) {
-        std::vector<float> c(controlVolts + i * piece + leadIn, controlVolts + (i + 1) * piece);
-        std::ranges::nth_element(c, c.begin() + c.size() * 95 / 100);
-        const double high = c[c.size() * 95 / 100];
-        std::ranges::nth_element(c, c.begin() + c.size() * 5 / 100);
-        if (std::abs(high - c[c.size() * 5 / 100]) > most)
-            most = std::abs(high - c[c.size() * 5 / 100]), busiest = i;
-    }
-    const auto at = [&](size_t knob, double v) { return row([&](size_t q) { return q == knob ? v : position(q, busiest); }); };
+    const auto at = [&](size_t knob, double v) { return row([&](size_t q) { return q == knob ? v : knobs[q].defaultValue; }); };
     std::vector<float> traces((1 + 5 * knobs.size()) * length);
-    jobs = {{&controlFull, row([&](size_t q) { return knobs[q].defaultValue; }), burst.data(), traces.data()}};
+    jobs = {{&controlFull, at(knobs.size(), 0), burst.data(), traces.data()}};
     for (size_t q = 0; q < 5 * knobs.size(); ++q)
         jobs.push_back({q % 5 % 4 < 2 ? &controlFull : &senseCut, at(q / 5, q % 5 == 4 ? .5 : q % 2), burst.data(), traces.data() + (1 + q) * length});
     if (!renderJobs(jobs, ids, static_cast<int>(length), threads, callTimers, cancel))
