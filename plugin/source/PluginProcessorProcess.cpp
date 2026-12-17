@@ -756,11 +756,7 @@ LiveWDFPluginProcessor::BlockRoute LiveWDFPluginProcessor::chooseRoute(const juc
 void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag,
                                            const float* standbyTap, int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept {
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
-    int switching = switchFade_.load(std::memory_order_relaxed);
     if (fallbackTap == nullptr) {
-        // No Lite runs to fade through.
-        if (switching == 1 || switching == 3)
-            switchFade_.compare_exchange_strong(switching, switching == 1 ? 2 : 0, std::memory_order_relaxed);
         liteAdapt_->interrupt();
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         standInOffset_ = {};
@@ -811,8 +807,7 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
     const auto fadeOut = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
     // Late before a whole fade in is solved, a stand-in takes over at once: the Lite starts offset to the last solved
     // sample and the offset dies away over a fade in.
-    const bool toLite = switching == 1 || switching == 2;
-    const bool jump = !toLite && standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
+    const bool jump = standIn && firstFlag < fadeIn && firstFlag < unplayed && fallbackPhase_ <= 0.f;
     std::array<float, 2> handedOver{};
     for (int c = 0; jump && c < lanes; ++c)
         handedOver[c] = firstFlag > 0 ? outs[c][firstFlag - 1] - lites[c][firstFlag - 1] : lastOut_[c] - lastLite_[c];
@@ -820,12 +815,12 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
     for (int i = 0; i < numSamples; ++i) {
         if (jump && i == firstFlag)
             standInOffset_ = handedOver;
-        fallbackHold_ = flag[i] > 0.f || toLite ? std::max(fallbackHold_, static_cast<int>(kFallbackHold * sampleRate_)) : std::max(fallbackHold_ - 1, 0);
+        fallbackHold_ = flag[i] > 0.f ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(fallbackHold_ - 1, 0);
         // The fade in ends on the first flagged sample, from wherever an earlier fade left it.
         const bool before = !jump && firstFlag < unplayed && i < firstFlag && i >= firstFlag - fadeIn;
-        profileFallbacks_ += fallbackPhase_ <= 0.f && (before || fallbackHold_ > 0) && !toLite;
+        profileFallbacks_ += fallbackPhase_ <= 0.f && (before || fallbackHold_ > 0);
         fallbackPhase_ = before ? fallbackPhase_ + (1.f - fallbackPhase_) / static_cast<float>(firstFlag - i)
-            : toLite ? std::min(fallbackPhase_ + fadeOut, 1.f) : fallbackHold_ > 0 ? 1.f : std::max(fallbackPhase_ - fadeOut, 0.f);
+            : fallbackHold_ > 0 ? 1.f : std::max(fallbackPhase_ - fadeOut, 0.f);
         // Lite and the exact amp are close to in phase, so the fade keeps their gains summing to one.
         const float mix = .5f - .5f * std::cos(juce::MathConstants<float>::pi * fallbackPhase_);
         for (int c = 0; c < lanes; ++c) {
@@ -839,10 +834,8 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
         lastOut_[c] = outs[c][numSamples - 1];
         lastLite_[c] = lites[c][numSamples - 1];
     }
-    if (fallbackPhase_ > 0.f && switching == 0)
+    if (fallbackPhase_ > 0.f)
         (host_ ? host_->cpu_ : cpu_).cut();
-    if ((switching == 1 && fallbackPhase_ >= 1.f) || (switching == 3 && fallbackPhase_ <= 0.f))
-        switchFade_.compare_exchange_strong(switching, switching == 1 ? 2 : 0, std::memory_order_relaxed);
     followRail(out, numSamples);
     // Mono keeps the right lines with the left's, so stereo switching on finds them in step.
     for (int ch = 4; !standIn && ch >= 0; --ch)
@@ -900,14 +893,11 @@ void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int a
 
 void LiveWDFPluginProcessor::blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept {
     if (preampLeft_->loaded()) {
-        const int switching = switchFade_.load(std::memory_order_relaxed);
-        const bool toLite = switching == 1 || switching == 2;
         // A standby that runs out of time hands the power Lite's input to the preamp Lite, switch positions or not, as a
         // late exact amp hands its output over: faded, held while the standby catches up unheard, faded back.
         const int fadeIn = std::min(standbyDone, static_cast<int>(kFallbackFadeIn * sampleRate_));
         for (int i = 0; i < numSamples; ++i) {
-            standbyLiteHold_ = i >= standbyDone || toLite ? std::max(standbyLiteHold_, static_cast<int>(kFallbackHold * sampleRate_))
-                                                          : std::max(standbyLiteHold_ - 1, 0);
+            standbyLiteHold_ = i >= standbyDone ? static_cast<int>(kFallbackHold * sampleRate_) : std::max(standbyLiteHold_ - 1, 0);
             standbyLitePhase_ = standbyLiteHold_ > 0 ? 1.f : std::max(standbyLitePhase_ - static_cast<float>(1. / (kFallbackFadeOut * sampleRate_)), 0.f);
             const float in = standbyDone < numSamples ? std::clamp((i - standbyDone + fadeIn + 1.f) / (fadeIn + 1.f), 0.f, 1.f) : 0.f;
             standbyTap[i] += std::max(in, standbyLitePhase_) * (lite[i] - standbyTap[i]);
@@ -916,6 +906,46 @@ void LiveWDFPluginProcessor::blendStandbyLite(float* standbyTap, const float* li
     }
     if (tremolo_ && !tremolo_->power)
         tremolo_->process(&standbyTap, 1, numSamples);
+}
+
+// The Lites beside a switch play its input as the Lite-only path does, in step with the main path's fallback delay, and
+// the mix moves to whichever side the switch has reached.
+void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept {
+    auto& s = *side_;
+    const int numSamples = buffer.getNumSamples(), lanes = std::min(buffer.getNumChannels(), 2);
+    juce::AudioBuffer<float> lite(sideIn_.getArrayOfWritePointers(), lanes, numSamples);
+    if (s.preampOn) {
+        lite.applyGain(static_cast<float>(inGain));
+        playLayers(*s.preamp, *s.preampRight, s.preampKnobs, lite, wantStereo);
+        lite.applyGain(static_cast<float>(matchOutput ? 1. / s.trim : s.volts * outputScale));
+    }
+    if (s.whole)
+        lite.applyGain(static_cast<float>(inGain));
+    if (s.lightOn)
+        playLayers(*s.light, *s.lightRight, s.lightKnobs, lite, wantStereo);
+    const bool delayed = fallbackDelayed_.load(std::memory_order_relaxed);
+    for (int c = 0; delayed && !sideDelayed_ && c < lanes; ++c)
+        sideTail_[static_cast<size_t>(c)].fill(lite.getSample(c, 0));
+    sideDelayed_ = delayed;
+    const int state = sideState_.load(std::memory_order_relaxed), left = sideLeft_.load(std::memory_order_relaxed);
+    const float target = state == 1 || state >= 5 ? 1.f : 0.f, step = static_cast<float>(1. / (kFallbackFadeOut * sampleRate_));
+    float mix = sideMix_;
+    for (int c = 0; c < lanes; ++c) {
+        float* out = buffer.getWritePointer(c);
+        const float* in = lite.getReadPointer(c);
+        auto& tail = sideTail_[static_cast<size_t>(c)];
+        mix = sideMix_;
+        for (int i = 0, at = sideTailAt_; i < numSamples; ++i, at = (at + 1) % kFallbackCheck) {
+            const float heard = delayed ? std::exchange(tail[static_cast<size_t>(at)], in[i]) : in[i];
+            mix = target > mix ? std::min(mix + step, 1.f) : std::max(mix - step, 0.f);
+            out[i] += (.5f - .5f * std::cos(juce::MathConstants<float>::pi * mix)) * (heard - out[i]);
+        }
+    }
+    sideTailAt_ = (sideTailAt_ + numSamples) % kFallbackCheck;
+    sideMix_ = mix;
+    sideLeft_.store(std::max(left - numSamples, 0), std::memory_order_relaxed);
+    if (int from = state; (state == 4 && left <= numSamples) || (state == 5 && mix >= 1.f) || (state == 2 && mix <= 0.f))
+        sideState_.compare_exchange_strong(from, state == 4 ? 5 : state == 5 ? 6 : 3, std::memory_order_relaxed);
 }
 
 void LiveWDFPluginProcessor::publishProbes(const OutputSample& last, int outIdx) noexcept {
@@ -1456,6 +1486,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         return;
     constexpr double chainVolts = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
     ChunkRun run{*this, setup, numSamples};
+    const bool side = side_ && numSamples <= sideIn_.getNumSamples();
+    for (int ch = 0; side && ch < std::min(numChannels, 2); ++ch)
+        sideIn_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
     run.targetPad = compiledPreview && *apvts_.getRawParameterValue("preview_pad") > 0.5f ? previewPadScale_ : 1.;
     if (isNonRealtime() || !compiledPreview) {
         if (run.targetPad < previewPadGain_.getCurrentValue())
@@ -1478,7 +1511,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool stereoCovered = modulationStandIn ? lfoRight_ != nullptr
                                                  : preampLeft_->loaded() && (preampStandIn_ || (standbyEngine_ && !useHalfBand_ && !activeOversampler));
     const bool liteOn = liteFallback::on.load(std::memory_order_relaxed);
-    const bool fallback = run.fallback = liteOn && !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
+    // Full tried beside its Lite stops at the cutoff as one with a fallback does, so the try never makes a block late.
+    const int sideState = sideState_.load(std::memory_order_relaxed);
+    const bool fallback = run.fallback = (liteOn || sideState == 1 || sideState == 2) && !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
@@ -1724,6 +1759,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
                 part.copyFrom(1, 0, part, 0, 0, part.getNumSamples());
         });
     blendFallback(buffer, fallbackTap, rightTap, fallbackFlag, standbyTap, standbyDone, standIn, timed, moved || targetMoved);
+    if (side)
+        playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);

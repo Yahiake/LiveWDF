@@ -765,8 +765,7 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     processor.processBlock(block, midi);
     return !processor.litePlan_.pipelined;
 }
-// Auto in Preview on fake costs: with room the amp's preamp, the drive and the power amp take Full one at a time, in that
-// order; a drive too heavy to keep goes back to its Lite at once and the amp keeps Full; a drive that fits only without
+// Auto in Preview on fake costs: with room the amp, both sections at once, and then the drive take Full one at a time; a drive too heavy to keep goes back to its Lite at once and the amp keeps Full; a drive that fits only without
 // the promotion margin neither takes nor drops Full for a minute; a late callback sends the heaviest block back.
 bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     LiveWDFPluginProcessor processor(false);
@@ -807,7 +806,7 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     for (const int step : steps)
         std::printf("Auto Full bits %d\n", step);
     std::printf("overloaded %d, border drive %d us changed %d times, after a late callback %d\n", overloaded, driveUs, changes, late);
-    return steps == std::vector{2, 6, 7} && overloaded == 3 && changes == 0 && late == 4;
+    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && late == 4;
 }
 
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on

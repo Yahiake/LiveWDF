@@ -727,12 +727,29 @@ private:
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
-    // A Lite/Full switch while playing (blendFallback): 1 fading into the Lite before the reload, 2 faded, 3 Full warming
-    // up unheard after it, for kSwitchWarm.
-    std::atomic<int> switchFade_{0};
-    bool warmOnLoad_ = false;
-    std::chrono::steady_clock::time_point switchAsked_;
-    static constexpr double kSwitchWarm = .5;
+    // A Lite/Full switch while playing keeps a Lite-only path beside the main one for a window, then fades over (playSide):
+    // the old Lite heard while Full warms up and proves it fits, or the new Lite warming up unheard before it takes over.
+    struct Side {
+        std::unique_ptr<SectionModel> light, lightRight;
+        std::unique_ptr<SuperSimplePowerAmp> preamp, preampRight;
+        std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
+        bool preampOn = false, lightOn = false, whole = false;
+        double volts = 1., trim = 1.;
+    };
+    std::unique_ptr<Side> side_;
+    // 1 old Lite heard while Full is tried, 2 fading to Full, 3 done, 4 new Lite warming up unheard, 5 fading to it, 6 heard.
+    std::atomic<int> sideState_{0}, sideLeft_{0};
+    float sideMix_ = 0.f;
+    bool sideDelayed_ = false;
+    int sideTailAt_ = 0;
+    std::array<std::array<float, kFallbackCheck>, 2> sideTail_{};
+    juce::AudioBuffer<float> sideIn_;
+    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25;
+    bool liteOnly() const noexcept {
+        return preampLight_ || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
+    }
+    std::unique_ptr<Side> buildSide();
+    void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
