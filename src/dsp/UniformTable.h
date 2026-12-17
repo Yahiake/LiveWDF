@@ -25,7 +25,8 @@ struct UniformTable {
     T hi() const noexcept { return lo + static_cast<T>(value.size() - 1) / scale; }
 
     /// Load time: samples f(x, slope&) over [from, to], doubling the knots until the worst error at the
-    /// segment midpoints is within `tolerance` or `maxKnots` is reached, and returns that worst error.
+    /// segment midpoints is within `tolerance` or within f's own rounding, which more knots cannot beat
+    /// (1e-12 of its largest value), or `maxKnots` is reached, and returns that worst error.
     template <class F>
     T fill(F&& f, T from, T to, T tolerance, bool cubic, int maxKnots = 1 << 20) {
         for (int segments = 16;; segments *= 2) {
@@ -33,9 +34,10 @@ struct UniformTable {
             scale = static_cast<T>(segments) / (to - from);
             value.resize(segments + 1);
             std::vector<T> slope(cubic ? segments + 1 : 0);
-            T derivative, worst = 0;
+            T derivative, worst = 0, peak = 0;
             for (int k = 0; k <= segments; ++k) {
                 value[k] = f(from + static_cast<T>(k) / scale, derivative);
+                peak = std::max(peak, std::abs(value[k]));
                 if (cubic) slope[k] = derivative / scale;
             }
             hermite.clear();
@@ -47,7 +49,7 @@ struct UniformTable {
                 const T x = from + (static_cast<T>(k) + T(.5)) / scale;
                 worst = std::max(worst, std::abs(at(x) - f(x, derivative)));
             }
-            if (!(worst > tolerance) || 2 * segments + 1 > maxKnots) return worst;
+            if (!(worst > std::max(tolerance, T(1e-12) * peak)) || 2 * segments + 1 > maxKnots) return worst;
         }
     }
 
