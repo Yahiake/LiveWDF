@@ -59,7 +59,7 @@ std::vector<double> repeats(const float* y, int lag) {
 }  // namespace
 
 Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const std::vector<float>& take, int threads,
-                        bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                        const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& say) {
     Result result;
     J base;
@@ -150,8 +150,8 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
     for (size_t k = 0; k < 3 + chips; ++k)
         quietJobs.push_back({&probes[k < 3 ? 0 : k - 1], k < 3 ? knobs[k] : defaults, silence.data(), calibration.data() + k * quiet});
     report("rendering the delay", 0);
-    if (!renderJobs(jobs, pots, length, threads, callTimers, cancel) || !renderJobs(clockJobs, cutPots, length, threads, callTimers, cancel)
-        || !renderJobs(quietJobs, pots, quiet, threads, callTimers, cancel))
+    if (!renderJobs(jobs, pots, length, threads, cancel) || !renderJobs(clockJobs, cutPots, length, threads, cancel)
+        || !renderJobs(quietJobs, pots, quiet, threads, cancel))
         return result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed, result.message = "the delay did not render", result;
     // the cut's clock onto Full's net by least squares, Full = gain (cut - common); each chip's resting input where its feed ends
     double sc = 0, sf = 0, scc = 0, scf = 0;
@@ -189,7 +189,7 @@ Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::Profile
                     wdf::LiveWDFDocument held;
                     full.makeDynamicsLightDocument(gone, part, pin, v, "LIGHT_CONTROL", held, error);
                     return held;
-                }, low, 1.25 * span, 9, threads, callTimers, cancel);
+                }, low, 1.25 * span, 9, threads, cancel);
                 if (law.empty())
                     return result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed, result.message = "the gain law did not render", result;
                 layer["lo"] = low, layer["hi"] = low + 1.25 * span, layer["control_gain"].arrVal.clear();

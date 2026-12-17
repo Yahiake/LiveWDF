@@ -118,7 +118,6 @@ struct PoolWorker {
     wdf::LiveWDFDocument doc;
     juce::AudioBuffer<float> wet{2, block};
     juce::MidiBuffer midi;
-    bool callTimers = true;
     const std::atomic<bool>* cancel = nullptr;
     const wdf::LiveWDFDocument* loaded = nullptr;
 
@@ -166,8 +165,7 @@ struct PoolWorker {
             return true;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (std::chrono::steady_clock::now() < deadline && !(cancel && *cancel)) {
-            if (callTimers)
-                p.timerCallback();
+            p.timerCallback();
             if (p.pendingSettledTransfer_.load(std::memory_order_acquire)) {
                 wet.setSize(2, block, false, false, true);
                 wet.clear();
@@ -201,13 +199,13 @@ struct PoolWorker {
     }
 };
 
-bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
+bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads,
                 const std::atomic<bool>& cancel) {
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
     return parallel(threads, jobs.size(), &cancel, [&](size_t t, size_t i) {
         auto& worker = workers[t];
         if (!worker || worker->loaded != jobs[i].document) {
-            (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+            worker = std::make_unique<PoolWorker>();
             worker->cancel = &cancel;
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
@@ -242,7 +240,7 @@ std::pair<std::string, int> pinOf(const wdf::LiveWDFDocument& doc, const std::st
 
 wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string& partPin) { return probeAt(doc, pinOf(doc, partPin)); }
 
-bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
+bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& result, std::string& error, const std::vector<ListPiece>& list,
                 const std::vector<float>& take, const Setting& extra, bool targets) {
     wdf::LiveWDFDocument doc = document;
@@ -266,7 +264,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     };
     const auto start = [&](float part) {
         return onWorkers(workers.size(), [&](auto& worker, size_t) {
-            (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
+            worker = std::make_unique<PoolWorker>();
             worker->cancel = &cancel;
             return worker->load(doc, part);
         });
@@ -520,11 +518,11 @@ std::vector<ListPiece> bestPieces(Kind kind, int count) {
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
                    const std::function<void(const Progress&)>& progress) {
-    return prepareLite(document, section, threads, cancel, progress, true, {});
+    return prepareLite(document, section, threads, cancel, progress, {});
 }
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
-                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log) {
+                   const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& log) {
     const auto began = std::chrono::steady_clock::now();
     const auto report = [&](const std::string& stage, double fraction) {
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
@@ -560,7 +558,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         {"delay", "digital and tape delays have no Lite"},
         {"amp", "an amp is prepared per section, its preamp and its power amp"}};
     if (type == "voice")
-        return prepareVoiceLite(document, section, threads, callTimers, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
+        return prepareVoiceLite(document, section, threads, cancel, [&](const std::string& stage, double f) { report(stage, f); }, log);
     if (type == "modulation" && (std::ranges::any_of(document.components, [](const auto& c) { return c.type == "bbd"; }) || tremolo(document)))
         type = "bucket-brigade";
     // a declared amp section is the whole amp, input to speaker, fitted as a preamp is at its own shape
@@ -589,7 +587,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return samples;
     };
     if (kind->second == Kind::delay)
-        return prepareDelayLite(doc, section, flac("livewdf-take-143950-di.flac"), threads, callTimers, cancel, report, log);
+        return prepareDelayLite(doc, section, flac("livewdf-take-143950-di.flac"), threads, cancel, report, log);
     std::vector<float> signal = flac("nam-v3-training-signal.flac"), take;
     if (signal.empty()) {
         result.message = "the training signal is missing";
@@ -626,7 +624,7 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         return stream.good();
     };
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
-    } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics || kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
+    } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics || kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
                            result.message, list, take, plan, kind->second != Kind::dynamics)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
         return result;
@@ -639,10 +637,10 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         log("pool: " + std::to_string(rendered.pool.pieces()) + " pieces in " +
             std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s, no effect: " + rendered.dead);
     if (kind->second == Kind::modulation)
-        return prepareModulationLite(doc, rendered.pool, threads, callTimers, cancel,
+        return prepareModulationLite(doc, rendered.pool, threads, cancel,
                                      [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);
     if (kind->second == Kind::dynamics)
-        return prepareDynamicsLite(doc, section, rendered.pool, threads, callTimers, cancel,
+        return prepareDynamicsLite(doc, section, rendered.pool, threads, cancel,
                                    [&](const std::string& stage, double f) { report(stage, poolShare + (1 - poolShare) * f); }, log);
     // the start's type prior: never this device's own Lites (or their variants), so the start is what a user's own circuit gets
     std::vector<std::string> own{document.powerAmpProfile};

@@ -335,7 +335,7 @@ double median(std::vector<double> v) {
 // The swept stages' numbers fitted to Full over the pool: automod_allpass/fit.py's Model with its base flags, the stage signal
 // terms and the LFO thump, on the core's L-BFGS with ModulationLite's backward pass. Full's control net is recorded per piece and mapped onto
 // the cut's volts, which is what the player feeds: the controlled elements load that node in Full only.
-Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
+Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& pool, int threads, const std::atomic<bool>& cancel,
                   const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log) {
     const auto began = std::chrono::steady_clock::now();
     Result result;
@@ -385,7 +385,7 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
     for (size_t d = 0; d < docs.size(); ++d)
         jobs.push_back({&docs[d], {}, silence.data(), volts.data() + d * silence.size()});
     report("measuring the oscillator", 0);
-    if (!renderJobs(jobs, {}, quiet, threads, callTimers, cancel))
+    if (!renderJobs(jobs, {}, quiet, threads, cancel))
         return result.message = "the oscillator did not render", result;
     std::vector<double> ratios, means;
     for (size_t d = 0; d < docs.size(); d += 2) {
@@ -427,7 +427,7 @@ Result fitAllPass(const wdf::LiveWDFDocument& document, J profile, const Pool& p
         jobs.push_back({&probed, row, pool.input.data() + i * length, recorded.data() + i * length});
     }
     report("recording the oscillator", .1);
-    if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
+    if (!renderJobs(jobs, ids, pool.length, threads, cancel))
         return result.message = "the oscillator did not render over the pool", result;
     std::vector<double> control(recorded.size());
     for (size_t t = 0; t < control.size(); ++t)
@@ -610,7 +610,7 @@ std::string deriveBbdLite(const wdf::LiveWDFDocument& document) {
 
 bool tremolo(const wdf::LiveWDFDocument& document) { return allPass(view(document))["kind"].asString() == "bbd-lite"; }
 
-Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
+Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log) {
     Result result;
     const auto swept = allPass(view(document));
@@ -619,7 +619,7 @@ Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& p
         result.message = "no swept stages in the circuit";
         return result;
     }
-    return fitAllPass(document, swept, pool, threads, callTimers, cancel, report, log);
+    return fitAllPass(document, swept, pool, threads, cancel, report, log);
 }
 
 }  // namespace livewdf::litefit

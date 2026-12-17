@@ -77,7 +77,7 @@ void play(voicelite::Voice& voice, wdf::MidiCv cv, const Note& note, const std::
 }
 }  // namespace
 
-Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, bool callTimers,
+Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads,
                         const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& say) {
     const auto began = std::chrono::steady_clock::now();
@@ -144,7 +144,7 @@ Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::Profile
             jobs.push_back({&full, row, silence.data(), target.data() + i * length, &midi[i]});
         }
         report("rendering the notes", 0);
-        if (!renderJobs(jobs, ids, length, threads, callTimers, cancel)) {
+        if (!renderJobs(jobs, ids, length, threads, cancel)) {
             result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
             result.message = "the voice did not render";
             return result;

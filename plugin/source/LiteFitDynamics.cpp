@@ -55,7 +55,7 @@ struct Trace {
 };
 }  // namespace
 
-std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
+std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads,
                             const std::atomic<bool>& cancel) {
     constexpr int lawSamples = rate / 2;
     const auto tone = tones({{.02, 1000.}}, lawSamples);
@@ -66,7 +66,7 @@ std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& h
     std::vector<RenderJob> jobs;
     for (int g = 0; g < grid; ++g)
         jobs.push_back({&held[static_cast<size_t>(g)], {}, tone.data(), lawOut.data() + g * lawSamples});
-    if (!renderJobs(jobs, {}, lawSamples, threads, callTimers, cancel))
+    if (!renderJobs(jobs, {}, lawSamples, threads, cancel))
         return {};
     std::vector<double> lawDb(static_cast<size_t>(grid));
     for (int g = 0; g < grid; ++g)
@@ -74,7 +74,7 @@ std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& h
     return lawDb;
 }
 
-Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, int threads, bool callTimers,
+Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given, const Pool& pool, int threads,
                            const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& say) {
     Result result;
@@ -152,7 +152,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto x = tones({{.01, 150.}, {.01, 1000.}, {.01, 4000.}}, soft);
     std::vector<Doc> docs{probeAt(doc, controlPin)};
     std::vector<float> y(static_cast<size_t>(soft));
-    if (!renderJobs({{&docs[0], {}, x.data(), y.data()}}, {}, soft, 1, callTimers, cancel))
+    if (!renderJobs({{&docs[0], {}, x.data(), y.data()}}, {}, soft, 1, cancel))
         return result.message = "the circuit did not render", result;
     const double rest = median({y.begin() + soft / 2, y.end()});
     const Doc restCut = cutAt(rest);
@@ -165,7 +165,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     y.assign(docs.size() * soft, 0.f);
     for (size_t d = 1; d < docs.size(); ++d)
         jobs.push_back({&docs[d], {}, x.data(), y.data() + d * soft});
-    if (!renderJobs(jobs, {}, soft, threads, callTimers, cancel))
+    if (!renderJobs(jobs, {}, soft, threads, cancel))
         return result.message = "the cut did not render", result;
     Pin sense = candidates.front();
     std::string choice;
@@ -224,7 +224,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t i = 0; i < 2 * n; ++i)
         jobs.push_back({i < n ? &controlFull : &senseFull, row([&](size_t q) { return position(q, i % n); }),
                         pool.input.data() + i % n * piece, volts.data() + i * piece});
-    if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
+    if (!renderJobs(jobs, ids, pool.length, threads, cancel))
         return result.message = "the pool did not render at the sidechain", result;
     const float *controlVolts = volts.data(), *senseVolts = volts.data() + n * piece;
     report("measuring the knobs", .6);
@@ -242,7 +242,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     jobs = {{&controlFull, at(knobs.size(), 0), burst.data(), traces.data()}};
     for (size_t q = 0; q < 5 * knobs.size(); ++q)
         jobs.push_back({q % 5 % 4 < 2 ? &controlFull : &senseCut, at(q / 5, q % 5 == 4 ? .5 : q % 2), burst.data(), traces.data() + (1 + q) * length});
-    if (!renderJobs(jobs, ids, static_cast<int>(length), threads, callTimers, cancel))
+    if (!renderJobs(jobs, ids, static_cast<int>(length), threads, cancel))
         return result.message = "the knob probe did not render", result;
     std::vector<Trace> measured;
     for (size_t trace = 0; trace < 1 + 5 * knobs.size(); ++trace) {
@@ -315,7 +315,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     constexpr int grid = 12;
     // floored 60 dB under the top as autolite_dyn.py did: a closed gate's cliff to the noise floor outweighs the open level
     const auto law = [&](double from, double width) {
-        auto db = gainLaw(cutAt, from, width, grid, threads, callTimers, cancel);
+        auto db = gainLaw(cutAt, from, width, grid, threads, cancel);
         for (const double top = db.empty() ? 0 : std::ranges::max(db); auto& v : db)
             v = std::max(v, top - 60);
         return db;
@@ -639,7 +639,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t r = 0; r < 2 * rows; ++r)
         jobs.push_back({r < rows ? &controlFull : &senseFull, knobsAt(r % rows), stairs[tone[r % rows]].data(), stairVolts.data() + r * stairLength, nullptr,
                         r % rows ? steps * stepLength : 0});
-    if (!renderJobs(jobs, ids, static_cast<int>(stairLength), threads, callTimers, cancel))
+    if (!renderJobs(jobs, ids, static_cast<int>(stairLength), threads, cancel))
         return result.message = "the staircase did not render", result;
     // a run of Full's sense and control, its means over windows of `window` samples from `start`, each mean over a window's samples from `from`
     struct Run {

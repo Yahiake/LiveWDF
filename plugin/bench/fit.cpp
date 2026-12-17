@@ -217,7 +217,7 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
     livewdf::litefit::PoolRender pool;
     const std::atomic<bool> cancel{false};
     const livewdf::litefit::MessageThreadWaits waits;
-    if (!livewdf::litefit::renderPool(doc, livewdf::litefit::Section::device, signal, pieces, threads, true, cancel, {}, pool, error)) {
+    if (!livewdf::litefit::renderPool(doc, livewdf::litefit::Section::device, signal, pieces, threads, cancel, {}, pool, error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return 1;
     }
@@ -280,7 +280,7 @@ int prepare(const juce::File& file, int argc, char** argv) {
     const livewdf::litefit::MessageThreadWaits waits;
     for (const auto& section : sections) {
         const std::atomic<bool> cancel{false};
-        const auto result = livewdf::litefit::prepareLite(doc, section, threads, cancel, {}, true,
+        const auto result = livewdf::litefit::prepareLite(doc, section, threads, cancel, {},
                                                           [](const std::string& line) { std::printf("%s\n", line.c_str()); });
         const auto target = sections.size() == 1 ? out : out.getSiblingFile(out.getFileNameWithoutExtension() + "-" + section.id + out.getFileExtension());
         std::printf("section %s (%s): %s%s, held-out mel %.2f %%\n", section.id.c_str(), section.type.c_str(),

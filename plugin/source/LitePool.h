@@ -37,9 +37,9 @@ struct ListPiece {
 // The best `count` training pieces of a kind, the first lines of its order (assets/training/lite-order-<kind>.txt: v3 pieces spread
 // over input level, in van der Corput order so every prefix is spread too); fit experiments: LIVEWDF_LITE_LIST=<file>.
 std::vector<ListPiece> bestPieces(Kind kind, int count);
-// callTimers: the plan waits tick the processors' timers, which never run on the message thread; a list renders only its pieces,
+// a list renders only its pieces,
 // then the setting's corners and edges (LiteFit.h) on its first pieces
-bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
+bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads,
                 const std::atomic<bool>& cancel, const std::function<void(double)>& done, PoolRender& out, std::string& error,
                 const std::vector<ListPiece>& list = {}, const std::vector<float>& take = {}, const Setting& extra = {}, bool targets = true);
 
@@ -52,7 +52,7 @@ struct RenderJob {
     const juce::MidiBuffer* midi = nullptr;
     int samples = 0;  // renderJobs' samples if 0
 };
-bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
+bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads,
                 const std::atomic<bool>& cancel);
 
 // The document as the player reads it back; OUT moved onto a part's pin at 1 V full scale, so a render is that net's volts.
@@ -64,15 +64,15 @@ wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string&
 
 // prepareLite's dynamics devices (LiteFitDynamics.cpp)
 Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
-                           bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                           const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
 // and its gain element's law: a soft 1 kHz tone through the document heldAt each of `grid` volts from `from` across `width`, dB
-std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
+std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads,
                             const std::atomic<bool>& cancel);
 
 // Shared modulation topology discovery and all-pass fitting (LiteFitModulation.cpp).
 std::string deriveBbdLite(const wdf::LiveWDFDocument& document);
-Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, bool callTimers, const std::atomic<bool>& cancel,
+Result prepareModulationLite(const wdf::LiveWDFDocument& document, const Pool& pool, int threads, const std::atomic<bool>& cancel,
                              const std::function<void(const std::string&, double)>& report, const std::function<void(const std::string&)>& log);
 // an oscillator on one gain element: prepared as a bucket-brigade device is, without chips
 bool tremolo(const wdf::LiveWDFDocument& document);
@@ -81,17 +81,17 @@ bool tremolo(const wdf::LiveWDFDocument& document);
 wdf::json::Value mixed(const double* p);
 
 // prepareLite's synth voices (LiteFitVoice.cpp)
-Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, bool callTimers,
+Result prepareVoiceLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads,
                         const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& log);
 
 // prepareLite's bucket-brigade delays (LiteFitDelay.cpp), with the owner's take for the repeats' tone
 Result prepareDelayLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const std::vector<float>& take, int threads,
-                        bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
+                        const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                         const std::function<void(const std::string&)>& log);
 
-// prepareLite for the bench: callTimers as above, and the fit's log
+// prepareLite for the bench, with the fit's log
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
-                   const std::function<void(const Progress&)>& progress, bool callTimers, const std::function<void(const std::string&)>& log);
+                   const std::function<void(const Progress&)>& progress, const std::function<void(const std::string&)>& log);
 
 }
