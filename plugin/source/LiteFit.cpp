@@ -2253,10 +2253,24 @@ void tuneTrace(Kind kind, const std::string& shipped, Pool train, std::vector<Po
                 timed(step, loss);
         }
     } else {  // LiteFit's L-BFGS; a checkpoint takes the point the line search accepted, the latest evaluated at that loss
+        // gains: only each layer's input and output gain, the knob levels and the knob curves (the taper) move
+        std::vector<bool> moves(model.theta.size(), optimiser != "gains");
+        for (const auto& l : model.layer)
+            for (const int i : {l.in, l.out})
+                if (i >= 0)
+                    moves[static_cast<size_t>(i)] = true;
+        const int nk = static_cast<int>(model.knobs.size());
+        for (const auto& l : model.layer)
+            for (int j = 0; l.level >= 0 && j < nk; j++)
+                moves[static_cast<size_t>(l.level + j)] = true;
+        for (int i = 0; i < nk * model.curvePoints; i++)
+            moves[static_cast<size_t>(model.curve + i)] = true;
         std::vector<std::pair<double, Vec>> recent;
         const Objective objective = [&](const Vec& x, Vec& gradient) {
             model.theta = x;
             const double l = kernel.evaluate(model, train, batch, &gradient);
+            for (size_t i = 0; i < gradient.size(); i++)
+                gradient[i] = moves[i] ? gradient[i] : 0;
             recent.emplace_back(l, x);
             if (recent.size() > 32)
                 recent.erase(recent.begin());

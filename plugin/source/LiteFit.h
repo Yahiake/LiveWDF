@@ -116,8 +116,8 @@ struct Model {
 double lossAndGradient(const Model& model, Kind kind, const Pool& pool, const std::vector<int>& pieces, int samples, int leadIn,
                        std::vector<double>* gradient, int threads);
 
-// Experiment (unit Lites): the shipped Lite from its own parameters on a unit's pool, `optimiser` norm (LiteAdapt's step), adam, adamlow
-// or lbfgs; at each checkpoint step the steps' seconds, the train loss, and each eval pool's loss and the Lite's output on it.
+// Experiment (unit Lites): the shipped Lite from its own parameters on a unit's pool, `optimiser` norm (LiteAdapt's step), adam, adamlow,
+// lbfgs or gains (L-BFGS on the layer gains, knob levels and knob curves alone); at each checkpoint step the steps' seconds, the train loss, and each eval pool's loss and the Lite's output on it.
 using TraceAt = std::function<void(int step, double seconds, double loss, const std::vector<double>& evalLoss, const std::vector<std::vector<float>>& outputs)>;
 void tuneTrace(Kind kind, const std::string& shipped, Pool train, std::vector<Pool> evals, const std::string& optimiser, const std::vector<int>& checkpoints,
                int threads, const TraceAt& at);
