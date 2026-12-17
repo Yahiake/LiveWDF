@@ -1969,7 +1969,9 @@
     {
       "id": "RVC0",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "values": {
         "value": 10000
       },
