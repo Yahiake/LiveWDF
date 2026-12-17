@@ -691,7 +691,7 @@ TEST_CASE("ngspice oracle: SPICE export of diode clipper matches ngspice DC",
         size_t end = name.find_last_not_of(" \t");
         if (end != std::string::npos) name = name.substr(0, end + 1);
         const double val = std::stod(line.substr(eq + 1));
-        if (name == "v(d1)") {
+        if (name == "v(d1)[0]") {
             ngVd1 = val;
             found = true;
         }
@@ -759,9 +759,9 @@ TEST_CASE("ngspice oracle: SPICE export of Valvestate 8100 Boost preamp matches 
         std::string name = line.substr(0, eq);
         size_t end = name.find_last_not_of(" \t");
         if (end != std::string::npos) name = name.substr(0, end + 1);
-        // strip "v(" prefix and ")" suffix: v(n1) -> n1
-        if (name.size() > 2 && name.front() == 'v' && name[1] == '(' && name.back() == ')')
-            name = name.substr(2, name.size() - 3);
+        // strip "v(" prefix and ")[0]" suffix: v(n1)[0] -> n1
+        if (name.size() > 5 && name.front() == 'v' && name[1] == '(' && name.ends_with(")[0]"))
+            name = name.substr(2, name.size() - 6);
         const double val = std::stod(line.substr(eq + 1));
         ngValues[name] = val;
     }
@@ -951,6 +951,8 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
             if (last == std::string::npos)
                 continue;
             name.resize(last + 1);
+            if (name.ends_with("[0]"))
+                name.resize(name.size() - 3);
             if (name.size() > 3 && name.front() == 'v' && name[1] == '(' && name.back() == ')')
                 name = name.substr(2, name.size() - 3);
             double value = 0.0;
@@ -976,6 +978,20 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         REQUIRE_FALSE(names.empty());
         return names;
     };
+
+    // Devices the limits below do not hold for, and why.
+    struct Exception { std::string_view name; bool dcHolds; std::string_view why; };
+    const std::string_view noDc = "a relaxation-oscillator LFO has no stable operating point, so each solver settles its own";
+    const std::string_view lfo = "a free-running LFO starts at a different phase in each solver";
+    const std::string_view grid = "a triode grid conducts at the operating point and the export has no triode grid current";
+    const Exception exceptions[] = {
+        {"Boss BF-2 Flanger.livewdf", false, noDc}, {"EHX Electric Mistress 9V.livewdf", false, noDc},
+        {"EHX Deluxe Memory Man.livewdf", false, noDc}, {"Boss CE-2 Chorus.livewdf", true, lfo},
+        {"EHX Small Clone MN3007.livewdf", true, lfo}, {"Boss TR-2 Tremolo.livewdf", true, lfo},
+        {"MXR M234 Analog Chorus.livewdf", true, lfo}, {"EHX Small Stone Issue J.livewdf", true, lfo},
+        {"Shin-ei Univox Uni-Vibe 915.livewdf", true, lfo}, {"MXR Phase 90 Script.livewdf", true, lfo},
+        {"MXR Carbon Copy Analog Delay.livewdf", true, lfo},
+        {"Vox AC30.livewdf", false, grid}, {"Matchless DC30.livewdf", false, grid}};
 
     std::vector<std::vector<std::string>> rows;
     double worstDcRel = 0.0;
@@ -1106,6 +1122,12 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
                   << " (" << dcRel << " of scale " << dcScale << "); " << tranSamples
                   << " samples x " << order.size() << " nodes maxAbsErr=" << tranAbs
                   << " (" << tranRel << " of scale " << tranScale << ")");
+        const auto exception = std::ranges::find(exceptions, docs[i].filename().string(), &Exception::name);
+        INFO((exception == std::end(exceptions) ? "" : exception->why));
+        if (exception == std::end(exceptions) || exception->dcHolds)
+            CHECK(dcAbs <= 1e-2 * std::max(dcScale, 1.0));
+        if (exception == std::end(exceptions))
+            CHECK(tranAbs <= 5e-3 * std::max(tranScale, 1.0));
         rows.push_back({docs[i].string(),
                         result.diagnostics,
                         std::to_string(dcNodes),
@@ -1125,13 +1147,4 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         rows);
     WARN("factory sweep report: " << report.string());
     WARN("worst relative error over the factory library: DC " << worstDcRel << ", transient " << worstTranRel);
-    // Accuracy claims for the exporter are carried by the controlled oracles
-    // (diode clipper DC, Valvestate DC/transient, RL lowpass transient) with
-    // hard thresholds. The factory sweep is characterization: every schematic
-    // must export cleanly, compare node-for-node, and run a finite, converged
-    // transient (asserted above); the per-schematic numbers land in the CSV
-    // beside the decks and are summarized above. A handful of factory
-    // schematics (e.g. the Fuzz Face and Cry Baby pedals, and the Orange
-    // Rockerverb Dirty channel's ngspice `.op` convergence) sit outside the
-    // tight band and are reported rather than failed here.
 }
