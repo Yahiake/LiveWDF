@@ -69,6 +69,25 @@ juce_add_binary_data(LiveWDF_FactoryImpulseData
     NAMESPACE FactoryImpulseData
     SOURCES ${factory_impulse_files})
 
+# NAM captures in a slot, desktop only for now: the official core, TONE3000's A2 engine and the NAM plugin's resampler.
+if(NOT ANDROID AND NOT IOS)
+    set(nam_core "${CMAKE_SOURCE_DIR}/modules/NeuralAmpModelerCore")
+    set(nam_a2 "${CMAKE_SOURCE_DIR}/modules/nam-a2-engine")
+    file(GLOB_RECURSE nam_sources CONFIGURE_DEPENDS "${nam_core}/NAM/*.cpp")
+    add_library(livewdf_nam STATIC source/NamPlayer.cpp ${nam_sources} "${nam_a2}/adapters/nam-core/a2_engine_dsp.cpp"
+        "${nam_a2}/engines/simd/a2lite/nam_a2lite.c" "${nam_a2}/engines/simd/a2full/nam_a2full.c")
+    target_include_directories(livewdf_nam PUBLIC source)
+    target_include_directories(livewdf_nam SYSTEM PUBLIC "${nam_core}" "${nam_core}/Dependencies/nlohmann"
+        "${CMAKE_SOURCE_DIR}/modules/eigen" PRIVATE "${CMAKE_SOURCE_DIR}/modules/AudioDSPTools" "${nam_a2}/adapters/nam-core"
+        "${nam_a2}/engines/simd/a2lite" "${nam_a2}/engines/simd/a2full")
+    target_compile_definitions(livewdf_nam PUBLIC NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST EIGEN_MPL2_ONLY
+        PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX> $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>)
+    # Core's parser registry is an inline function's static, which ELF shares between every library that exports it:
+    # the second plugin loaded in a host registered its parsers again and threw while it loaded.
+    set_target_properties(livewdf_nam PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+endif()
+
 foreach(plugin IN LISTS livewdf_plugins)
     target_sources(${plugin} PRIVATE
         source/PluginProcessor.cpp
@@ -155,10 +174,15 @@ foreach(plugin IN LISTS livewdf_plugins)
         livewdf_options
         juce::juce_audio_processors
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_dsp
         juce::juce_gui_basics
         juce::juce_gui_extra
     )
+    if(TARGET livewdf_nam)
+        target_link_libraries(${plugin} PRIVATE livewdf_nam)
+        target_compile_definitions(${plugin} PRIVATE LIVEWDF_NAM=1)
+    endif()
 endforeach()
 
 if(ANDROID)
@@ -170,6 +194,17 @@ if(LIVEWDF_BUILD_TESTS)
     target_compile_definitions(livewdf_block_worker_test PRIVATE JUCE_USE_CURL=0)
     target_link_libraries(livewdf_block_worker_test PRIVATE livewdf_options juce::juce_audio_basics)
     add_test(NAME livewdf_block_worker COMMAND livewdf_block_worker_test)
+
+    if(TARGET livewdf_nam)
+        add_executable(livewdf_nam_player_test tests/test_nam_player.cpp)
+        target_link_libraries(livewdf_nam_player_test PRIVATE livewdf_nam)
+        # A capture nested past any stack is refused before anything recurses, so the test runs in a small one.
+        if(UNIX)
+            add_test(NAME livewdf_nam_player COMMAND sh -c "ulimit -s 512 && exec \"$0\"" $<TARGET_FILE:livewdf_nam_player_test>)
+        else()
+            add_test(NAME livewdf_nam_player COMMAND livewdf_nam_player_test)
+        endif()
+    endif()
 
     add_executable(livewdf_lite_plan_test tests/test_lite_plan.cpp)
     add_test(NAME livewdf_lite_plan COMMAND livewdf_lite_plan_test)
@@ -224,6 +259,7 @@ target_include_directories(LiveWDF_PluginBench PRIVATE
 )
 target_compile_definitions(LiveWDF_PluginBench PRIVATE
     LIVEWDF_RIG=1
+    $<$<TARGET_EXISTS:livewdf_nam>:LIVEWDF_NAM=1>
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
 )
@@ -243,6 +279,10 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_factory_output_irs COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Orange Rockerverb 50w.livewdf"
         --check-factory-output-irs)
+    if(TARGET livewdf_nam)
+        add_test(NAME livewdf_nam_rig COMMAND LiveWDF_PluginBench
+            "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/NAM Capture (DSP).livewdf" --check-nam-rig)
+    endif()
     add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench

@@ -38,6 +38,8 @@ public:
     int buttonWidth = 24;
 
     std::function<void(const juce::File&)> onPresetChosen;
+    /// A file the arrows step over, such as a device that asks for a file of its own.
+    std::function<bool(const juce::File&)> skips;
 
 private:
     void updateButtons();

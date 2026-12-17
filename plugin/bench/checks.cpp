@@ -1577,6 +1577,139 @@ static bool checkMergedSession(const juce::File& merged, const juce::String& old
     return true;
 }
 
+// A rig with a capture in the amp and drive slots saves and loads; with the file gone it still loads, names the file
+// and passes the signal through.
+// A rig names its captures by hash and plays them from the captures folder, never from a path; one gone from there
+// leaves the slot passing through as MISSING under its name and hash. Behind a circuit a calibrated capture hears the
+// volts that circuit sends: a hard clip calibrated to half the drive's peak volts halves its peak.
+static bool checkNamRig(const juce::File& stub) {
+    using namespace livewdf;
+    const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+    std::vector<juce::File> made;
+    const auto write = [&](const char* name, const std::string& text) {
+        made.push_back(temp.getChildFile(name));
+        made.push_back(LiveWDFPluginProcessor::namCaptures().getChildFile(LiveWDFPluginProcessor::namHash(text) + ".nam"));
+        made[made.size() - 2].replaceWithText(text);
+        return made[made.size() - 2];
+    };
+    const auto clip = [](const std::string& metadata) {
+        return R"({"version":"0.5.4","architecture":"WaveNet","sample_rate":48000,"metadata":{)" + metadata + R"(},)"
+               R"("config":{"layers":[{"input_size":1,"condition_size":1,"head_size":1,"channels":1,"kernel_size":1,)"
+               R"("dilations":[1],"activation":"Hardtanh","gated":false,"head_bias":false}],"head":null,"head_scale":1},)"
+               R"("weights":[1,1,0,0,0,0,1,1]})";
+    };
+    const auto play = [](LiveWDFPluginProcessor& processor) {
+        juce::AudioBuffer<float> audio(2, 64 * 128);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            audio.setSample(0, i, .1f * std::sin(.03f * static_cast<float>(i)));
+        audio.copyFrom(1, 0, audio, 0, 0, audio.getNumSamples());
+        juce::MidiBuffer midi;
+        for (int at = 0; at < audio.getNumSamples(); at += 128) {
+            juce::AudioBuffer<float> block(audio.getArrayOfWritePointers(), 2, at, 128);
+            processor.processBlock(block, midi);
+        }
+        return audio;
+    };
+    const auto fresh = [](const juce::MemoryBlock& saved = {}) {
+        auto rig = std::make_unique<LiveWDFPluginProcessor>(false);
+        rig->setPlayConfigDetails(2, 2, kSampleRate, 128);
+        rig->prepareToPlay(kSampleRate, 128);
+        if (saved.getSize() > 0)
+            rig->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        return rig;
+    };
+    const auto load = [&](LiveWDFPluginProcessor& circuit, const juce::File& capture) {
+        if (!circuit.loadCircuitFromFile(stub) || !circuit.importNamCapture(capture))
+            return std::fprintf(stderr, "%s\n", circuit.lastError().c_str()), false;
+        return true;
+    };
+    const std::string lstm = R"({"version":"0.5.4","architecture":"LSTM","sample_rate":48000,"config":{"num_layers":1,)"
+                             R"("input_size":1,"hidden_size":1},"weights":[0.9,0.5,0.9,0.5,0.9,0.5,0.9,0.5,0,0,0,0,0,0,1,0]})";
+    const auto capture = write("livewdf-check.nam", lstm);
+    // The amp's state and slot 1's, which the rig's holds encoded.
+    const auto states = [](LiveWDFPluginProcessor& rig) {
+        juce::StringArray texts;
+        for (auto* processor : {&rig, &rig.slot(1)}) {
+            juce::MemoryBlock state;
+            processor->getStateInformation(state);
+            texts.add(juce::AudioProcessor::getXmlFromBinary(state.getData(), static_cast<int>(state.getSize()))->toString());
+        }
+        return texts;
+    };
+    constexpr int slots[] = {chain::ampSlot, 1};
+    juce::MemoryBlock saved;
+    juce::AudioBuffer<float> played;
+    bool ok = true, noPath = true;
+    int fromFolder = 0, missing = 0;
+    {
+        auto rig = fresh();
+        for (const int slot : slots) {
+            ok &= load(rig->slot(slot), capture);
+            // The amp slot alone, where the host plays the capture itself.
+            if (played.getNumSamples() == 0)
+                played = play(*rig);
+        }
+        rig->getStateInformation(saved);
+        // At another rate both captures sit in a resampler, whose delay the amp and the rig slot report.
+        const int direct = rig->getLatencySamples(), slotDirect = rig->slot(1).getLatencySamples();
+        rig->prepareToPlay(44100., 128);
+        ok &= rig->getLatencySamples() > direct && rig->slot(1).getLatencySamples() > slotDirect;
+        for (const auto& text : states(*rig))
+            noPath &= !text.contains("livewdf-check.nam") && !text.contains(temp.getFullPathName()) && text.contains("nam_hash");
+    }
+    capture.deleteFile();
+    for (const int slot : slots) {
+        const auto restored = fresh(saved);
+        auto& circuit = restored->slot(slot);
+        fromFolder += circuit.namStatus() == LiveWDFPluginProcessor::NamStatus::playing;
+        if (circuit.namStatus() != LiveWDFPluginProcessor::NamStatus::playing)
+            std::fprintf(stderr, "slot %d restored as %d: %s\n", slot, static_cast<int>(circuit.namStatus()), circuit.lastError().c_str());
+    }
+    // A copy changed in the folder plays dry as BROKEN and keeps its hash.
+    made[1].appendText(" ");
+    const auto broken = fresh(saved);
+    const auto dry = play(*broken);
+    for (const int slot : slots)
+        ok &= broken->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::broken;
+    for (const auto& text : states(*broken))
+        ok &= text.contains(LiveWDFPluginProcessor::namHash(lstm));
+    made[1].deleteFile();
+    const auto rig = fresh(saved);
+    const auto through = play(*rig);
+    for (int i = 0; i < through.getNumSamples(); ++i)
+        ok &= std::isfinite(through.getSample(0, i)) && std::abs(dry.getSample(0, i) - through.getSample(0, i)) < 1e-6f;
+    played.addFrom(0, 0, through, 0, 0, through.getNumSamples(), -1.f);
+    for (const int slot : slots)
+        missing += rig->slot(slot).namStatus() == LiveWDFPluginProcessor::NamStatus::missing && rig->slot(slot).namName() == "livewdf-check";
+    for (const auto& text : states(*rig))
+        ok &= text.contains(LiveWDFPluginProcessor::namHash(lstm));
+    ok &= noPath && fromFolder == 2 && missing == 2 && through.getRMSLevel(0, 0, through.getNumSamples()) > 1e-4f
+        && played.getRMSLevel(0, 0, played.getNumSamples()) > 1e-4f;
+
+    const auto heard = [&](const juce::File& capture) {
+        auto behind = fresh();
+        // As an export plays, so a late block never hands the drive to its Lite.
+        behind->setNonRealtime(true);
+        for (const char* id : {"match_output", "cab_enabled", "reverb_mix"})
+            behind->getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        ok &= behind->slot(1).loadCircuitFromFile(stub.getSiblingFile("Ibanez TS_808.livewdf")) && load(*behind, capture);
+        const auto out = play(*behind);
+        return out.getMagnitude(0, out.getNumSamples() / 2, out.getNumSamples() / 2);
+    };
+    const float peak = heard(write("livewdf-identity.nam", clip("")));
+    const double half = peak * wdf::LiveWDFDocument::kChainVoltsPerFullScale / 2.;
+    const float clipped = heard(write("livewdf-clip.nam", clip(R"("input_level_dbu":)" + std::to_string(20. * std::log10(half / (.775 * std::sqrt(2.))))
+                                                       + R"(,"output_level_dbu":)" + std::to_string(20. * std::log10(half / (.775 * std::sqrt(2.)))))));
+    ok &= std::abs(clipped / peak - .5f) < .1f;
+    for (const auto& file : made)
+        file.deleteFile();
+    std::printf("NAM rig %s: no path in the state %s, %d of 2 restored from the folder, %d of 2 missing once gone, capture against "
+                "pass-through %.1f dB, clip at half the drive's volts leaves %.2f of its peak\n", ok ? "ok" : "FAILED",
+                noPath ? "ok" : "FAILED", fromFolder, missing,
+                juce::Decibels::gainToDecibels(played.getRMSLevel(0, 0, played.getNumSamples())), clipped / peak);
+    return ok;
+}
+
 static bool checkOutputEffectsState() {
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 128;
@@ -1899,6 +2032,7 @@ const BenchCommand commands[] = {
     {"--check-live-preview-pot-motion", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewPotMotion(f)); }},
     {"--check-live-preview-capture", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewCapture(f)); }},
     {"--check-factory-output-irs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkFactoryOutputIrState(f)); }},
+    {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
