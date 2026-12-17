@@ -1,5 +1,6 @@
 #pragma once
 
+#include "wdf/solver/Census.h"
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -406,6 +407,7 @@ public:
                 tock(ctx.prof->jacobian);
 
             tPhase = tick();
+            if (census::current) ++census::current->jointLu;
             const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
             const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
                               : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
