@@ -110,7 +110,7 @@ void ChainView::setLoads(const std::array<Load, slotCount>& loads) {
     for (int at = 0; at < slotCount; ++at) {
         const auto i = static_cast<size_t>(shown_[static_cast<size_t>(at)]);
         // The peak holds and falls back slowly, so a single late block stays readable.
-        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget, loads[i].lite};
+        const Load next{loads[i].level, std::max(loads[i].peak, loads_[i].peak * .97f), loads[i].budget, loads[i].lite, loads[i].tag};
         if (std::exchange(loads_[i], next) != next)
             repaint(cpuRingBounds(blockBounds(at, shown_)).getUnion(liteBounds(blockBounds(at, shown_))).getSmallestIntegerContainer());
     }
