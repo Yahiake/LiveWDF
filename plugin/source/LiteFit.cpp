@@ -1492,7 +1492,11 @@ Model loadProfile(const std::string& text, int points) {
     if (d["knobs"].isArray())
         for (const auto& k : *d["knobs"].getArray())
             knobs.push_back({k["name"].toString().toStdString(), static_cast<double>(k["default"])});
-    Model m(shape, knobs, kfirs, points);
+    int clipKnob = -1;
+    for (const auto& l : *d["layers"].getArray())
+        if (l["knob_clip"].isObject())
+            clipKnob = static_cast<int>(l["knob_clip"]["knob"]);
+    Model m(shape, knobs, kfirs, points, clipKnob);
     m.tied = false;
     m.polarity = static_cast<double>(d.getProperty("gain_scale", 1.0)) < 0 ? -1 : 1;
     auto& th = m.theta;
@@ -1539,6 +1543,9 @@ Model loadProfile(const std::string& text, int points) {
         set(at.texture, rawBounded(value(e.getProperty("texture_amount", 0.0)), 0, 2));
         set(at.leak, rawBounded(value(e.getProperty("post_clip_low_leak", .04)), 0, .35));
         set(at.knee, std::log(value(e.getProperty("clip_knee", 1.0))));
+        for (int c = 0; at.kclip >= 0 && c < 3 && e["knob_clip"]["curve"].isArray(); c++)
+            for (int i = 0; i < maxCurve && i < e["knob_clip"]["curve"][c].size(); i++)
+                set(at.kclip + c * maxCurve + i, value(e["knob_clip"]["curve"][c][i]));
         if (e.hasProperty("sag_depth"))
             m.sagLayer = static_cast<int>(l), set(at.sag, value(e["sag_depth"]));
     }
@@ -2145,6 +2152,134 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     } catch (const Cancelled&) {
         result.outcome = Result::Outcome::cancelled;
         return result;
+    }
+}
+
+
+#if defined(LITEFIT_LANES)
+#define tuneTrace tuneTraceLanes
+#elif defined(LITEFIT_HAS_LANES)
+void tuneTraceLanes(Kind kind, const std::string& shipped, Pool train, std::vector<Pool> evals, const std::string& optimiser, const std::vector<int>& checkpoints,
+                    int threads, const TraceAt& at);
+#endif
+void tuneTrace(Kind kind, const std::string& shipped, Pool train, std::vector<Pool> evals, const std::string& optimiser, const std::vector<int>& checkpoints,
+               int threads, const TraceAt& at) {
+    directRun = true;
+#if defined(LITEFIT_HAS_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
+    if (&wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
+        return tuneTraceLanes(kind, shipped, std::move(train), std::move(evals), optimiser, checkpoints, threads, at);
+#elif defined(LITEFIT_HAS_LANES)
+    return tuneTraceLanes(kind, shipped, std::move(train), std::move(evals), optimiser, checkpoints, threads, at);
+#endif
+    const Recipe r = recipe(kind);
+    Model model = loadProfile(shipped, r.curvePoints);
+    const auto view = [&](Pool& pool) {  // the pool's columns in the Lite's knob order, a knob the pool lacks at the Lite's default
+        std::vector<float> positions;
+        const size_t k = pool.knobs.size();
+        for (int i = 0; i < pool.pieces(); i++)
+            for (const auto& knob : model.knobs) {
+                const size_t j = static_cast<size_t>(std::ranges::find(pool.knobs, knob.name, &Knob::name) - pool.knobs.begin());
+                positions.push_back(j < k ? pool.positions[static_cast<size_t>(i) * k + j] : static_cast<float>(knob.defaultValue));
+            }
+        pool.positions = std::move(positions);
+        pool.knobs = model.knobs;
+    };
+    view(train);
+    for (auto& e : evals)
+        view(e);
+    Kernel kernel(threads, nullptr, r);
+    if (r.amount > 0)
+        kernel.setAmount(r.amount * .39);
+    const auto batchOf = [&](const Pool& pool) {
+        std::vector<int> rows(static_cast<size_t>(pool.pieces()));
+        std::iota(rows.begin(), rows.end(), 0);
+        while (rows.size() % 8)
+            rows.push_back(rows[rows.size() % static_cast<size_t>(pool.pieces())]);
+        return kernel.batch(pool, rows, pool.length, leadIn, true);
+    };
+    const Batch batch = batchOf(train);
+    std::vector<Batch> evalBatches;
+    for (const auto& e : evals)
+        evalBatches.push_back(batchOf(e));
+    const auto began = std::chrono::steady_clock::now();
+    // the scoring at a checkpoint is not the tuning's time: keep the clock on the steps alone
+    double scoring = 0;
+    const auto timed = [&](int step, double loss) {
+        const auto t0 = std::chrono::steady_clock::now();
+        const double steps = std::chrono::duration<double>(t0 - began).count() - scoring;
+        std::vector<double> losses;
+        std::vector<std::vector<float>> outputs;
+        for (size_t e = 0; e < evals.size(); e++) {
+            losses.push_back(kernel.evaluate(model, evals[e], evalBatches[e], nullptr));
+            std::vector<int> all(static_cast<size_t>(evals[e].pieces()));
+            std::iota(all.begin(), all.end(), 0);
+            outputs.push_back(kernel.forward(model, evals[e], all, evals[e].length));
+        }
+        at(step, steps, loss, losses, outputs);
+        scoring += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const int last = checkpoints.empty() ? 0 : *std::ranges::max_element(checkpoints);
+    const auto wanted = [&](int step) { return std::ranges::find(checkpoints, step) != checkpoints.end(); };
+    Vec g;
+    double loss = kernel.evaluate(model, train, batch, &g);
+    if (wanted(0))
+        timed(0, loss);
+    const Vec base = model.theta;
+    if (optimiser == "norm") {  // LiteAdapt's step: 1e-2 along the normalised gradient, a weak pull back to the loaded Lite
+        for (int step = 1; step <= last; step++) {
+            double norm = 0;
+            for (const double v : g)
+                norm += v * v;
+            norm = std::sqrt(norm) + 1e-12;
+            for (size_t i = 0; std::isfinite(norm) && i < g.size(); i++)
+                model.theta[i] -= 1e-2 * g[i] / norm + 2.4e-4 * (model.theta[i] - base[i]);
+            loss = kernel.evaluate(model, train, batch, &g);
+            if (wanted(step))
+                timed(step, loss);
+        }
+    } else if (optimiser.starts_with("adam")) {  // torch Adam at the recipe's rate (adamlow a tenth), ten steps' warm-up, then constant
+        const double rate = r.rate * (optimiser == "adamlow" ? .1 : 1);
+        Vec m1(g.size(), 0.0), m2(g.size(), 0.0);
+        for (int step = 1; step <= last; step++) {
+            const double a = rate * std::min(1.0, step / 10.0);
+            const double c1 = 1 - std::pow(.9, step), c2 = std::sqrt(1 - std::pow(.999, step));
+            for (size_t i = 0; i < g.size(); i++) {
+                m1[i] += (g[i] - m1[i]) * .1;
+                m2[i] = m2[i] * .999 + .001 * g[i] * g[i];
+                model.theta[i] -= a / c1 * m1[i] / (std::sqrt(m2[i]) / c2 + 1e-8);
+            }
+            loss = kernel.evaluate(model, train, batch, &g);
+            if (wanted(step))
+                timed(step, loss);
+        }
+    } else {  // LiteFit's L-BFGS; a checkpoint takes the point the line search accepted, the latest evaluated at that loss
+        std::vector<std::pair<double, Vec>> recent;
+        const Objective objective = [&](const Vec& x, Vec& gradient) {
+            model.theta = x;
+            const double l = kernel.evaluate(model, train, batch, &gradient);
+            recent.emplace_back(l, x);
+            if (recent.size() > 32)
+                recent.erase(recent.begin());
+            return l;
+        };
+        int reached = 0;
+        lbfgs(objective, model.theta, last, [&](int it, double l, int) {
+            reached = it + 1;
+            if (!wanted(reached))
+                return;
+            const auto hit = std::find_if(recent.rbegin(), recent.rend(), [&](const auto& e) { return e.first == l; });
+            const Vec keep = model.theta;
+            if (hit != recent.rend())
+                model.theta = hit->second;
+            timed(reached, l);
+            model.theta = keep;
+        });
+        for (const int step : checkpoints)  // stopped early: the later checkpoints are its last point
+            if (step > reached && !recent.empty()) {
+                const auto best = std::ranges::min_element(recent, {}, &std::pair<double, Vec>::first);
+                model.theta = best->second;
+                timed(step, best->first);
+            }
     }
 }
 

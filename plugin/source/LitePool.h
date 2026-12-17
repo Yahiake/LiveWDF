@@ -22,7 +22,8 @@ struct PoolRender {
     std::vector<std::int64_t> starts;
     std::string dead;  // controls with no effect, dropped
 };
-// A training list's piece: 16384 samples from start in its signal (0 the v3 signal, 1 the owner's take 143950), at row of the pool's knob table.
+// A training list's piece: 16384 samples from start in its signal (0 the v3 signal, 1 the owner's take 143950), at row of the pool's knob table
+// (-1: every knob at its default).
 struct ListPiece {
     int source = 0, row = 0;
     std::int64_t start = 0;
