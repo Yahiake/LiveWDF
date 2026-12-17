@@ -594,7 +594,8 @@ int unitTune(const juce::File& file, int argc, char** argv) {
     }
     write("held.player.f32", &lite);
     began = Clock::now();
-    const auto values = tuner->tune(train.input.data(), train.target.data(), train.length, train.pieces(), 100);
+    tuner->tune(train.input.data(), train.target.data(), train.length, train.pieces(), 100);
+    const auto values = tuner->values();
     std::printf("100 steps %.2f s\n", seconds(began));
     auto tuned = std::make_unique<livewdf::SuperSimplePowerAmp>(lite);
     livewdf::LiteAdapt::apply(*tuned, values);

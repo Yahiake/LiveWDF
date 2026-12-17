@@ -1633,10 +1633,11 @@ std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::Live
                     tuner->setKnob(index, position);
                 litefit::Pool pool;
                 const bool tuned = !tuner->values().empty() && litefit::renderAtKnobs(unitDoc, type, {}, {}, false, *cancel, pool) && !*cancel;
-                const auto values = tuned ? tuner->tune(pool.input.data(), pool.target.data(), pool.length, pool.pieces(), steps) : std::vector<double>{};
+                if (tuned)
+                    tuner->tune(pool.input.data(), pool.target.data(), pool.length, pool.pieces(), steps);
                 const std::lock_guard lock(shared->mutex);
                 if (tuned)
-                    shared->values[key] = values;
+                    shared->values[key] = tuner->values();
                 if (shared->running[key] == cancel)
                     shared->running.erase(key);
                 shared->finished = true;

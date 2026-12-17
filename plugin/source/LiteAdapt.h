@@ -64,9 +64,9 @@ public:
     /// starts in the block before, play one parameter set. Offline the steps run here, so a render is repeatable.
     void adapt(bool alone, bool offline) noexcept;
     void restore() noexcept;
-    /// Offline, `steps` steps on pieces of input and the exact output, each played from rest and learnt after its first half,
-    /// the last two held out: a unit's own Lite from the shipped one, the values that did best on those.
-    std::vector<double> tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept;
+    /// Offline, `steps` steps on pieces of input and the exact output, each played from rest and learnt after its first half:
+    /// a unit's own Lite from the shipped one.
+    void tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept;
     std::vector<double> values() const;
     /// The values onto another copy of the same Lite, whose states play on, as a finished step hands over; false for another Lite.
     static bool apply(SuperSimplePowerAmp& model, const std::vector<double>& values);
@@ -130,7 +130,7 @@ private:
     bool restored_ = false, fast_ = true;
     int first_ = -1, last_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0, steps_ = 0;
     long long written_ = 0, pending_ = -1, jobEnd_ = 0, lastEnd_ = 0, lowAt_ = 0;
-    double loss_ = -1., smoothed_ = -1., settled_ = -1., lowest_ = -1.;
+    double loss_ = -1., smoothed_ = -1., settled_ = -1., lowest_ = -1., rateScale_ = 1.;
     std::array<int, Model::maxLayers> offsets_{};
     std::array<Param, maxParams> params_{}, plays_{};
     std::array<double, maxParams> raw_{}, grad_{}, base_{}, baseRaw_{}, keptRaw_{}, kept_{}, meanSquare_{}, keptMeanSquare_{};
