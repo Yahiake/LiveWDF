@@ -987,6 +987,12 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
     // them: the processor owns the state and writes every member's controlled
     // resistors, so the drawing, the document and the sound agree.
     const auto switchGroups = circuit().getSwitchGroups();
+    const auto rotaryStem = [&](size_t g) {
+        const auto words = juce::StringArray::fromTokens(juce::String(switchGroups[g].name), " ", "");
+        const bool position = words.size() > 2 && circuit().getSwitchGroupThrowCount(static_cast<int>(g)) == 2
+            && words[words.size() - 2].containsOnly("0123456789.") && juce::StringArray{"Hz", "kHz", "dB"}.contains(words[words.size() - 1]);
+        return position ? words.joinIntoString(" ", 0, words.size() - 2) : juce::String();
+    };
     for (size_t i = 0; i < switchGroups.size(); ++i) {
         const int groupIndex = static_cast<int>(i);
         const int throws = circuit().getSwitchGroupThrowCount(groupIndex);
@@ -997,6 +1003,34 @@ void LiveWDFPluginEditor::rebuildDynamicControls(const wdf::LiveWDFDocument& doc
         const auto steps = juce::StringArray::fromTokens(
             part != doc.components.end() && part->properties.contains("steps") ? juce::String(part->properties.at("steps")) : "", "|", "");
         auto& parent = compactLayout ? mobileControls_ : switchStrip_;
+        // A rotary still drawn as one toggle per position ("Bass 330 Hz", "Bass 180 Hz") is one selector, so it is
+        // never in two positions; the toggles and their labels stay, so sessions and fitted Lites read as before.
+        size_t end = i + 1;
+        while (rotaryStem(i).isNotEmpty() && end < switchGroups.size() && rotaryStem(end) == rotaryStem(i))
+            ++end;
+        if (end > i + 1) {
+            juce::StringArray positions{"Off"};
+            int position = 0;
+            for (size_t g = i; g < end; ++g) {
+                positions.add(juce::String(switchGroups[g].name).fromFirstOccurrenceOf(rotaryStem(i) + " ", false, false));
+                if (position == 0 && circuit().getSwitchGroupPosition(static_cast<int>(g)) == 1)
+                    position = static_cast<int>(g - i) + 1;
+            }
+            auto selector = std::make_unique<SwitchSelector>(rotaryStem(i).toUpperCase(), positions, position,
+                [this, groupIndex, count = static_cast<int>(end - i)](int picked) {
+                    for (int k = 0; k < count; ++k)
+                        if (k + 1 != picked)
+                            circuit().setSwitchGroupPosition(groupIndex + k, 0);
+                    if (picked > 0)
+                        circuit().setSwitchGroupPosition(groupIndex + picked - 1, 1);
+                    syncSchematicLiveState();
+                });
+            parent.addAndMakeVisible(*selector);
+            dynamicSwitchButtons_.push_back(std::move(selector));
+            dynamicSwitchNames_.resize(end);
+            i = end - 1;
+            continue;
+        }
         // Named positions that are a choice, not an on/off, are all shown at once.
         if (throws > 2 || (steps.size() == 2 && steps != juce::StringArray{"Off", "On"})) {
             juce::StringArray positions = steps;
