@@ -416,9 +416,15 @@ void ChainView::paint(juce::Graphics& g) {
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.tag.isNotEmpty()) {
             const auto area = liteBounds(block).withLeft(silent ? cpuRingBounds(block).getX() : liteBounds(block).getX())
                                   .withRight(bypassBounds(block).getCentreX() - 10.0f);
-            const float fits = juce::jmin(1.0f, area.getWidth() / editor::DevicePicture::dspTagWidth(editor::Fonts::bold(13.0f), load.tag));
-            editor::DevicePicture::drawDspTag(g, area.getX(), area.getCentreY(), editor::Fonts::bold(13.0f * fits), load.tag,
-                                              silent ? juce::Colour(0xFFB5473F) : juce::Colour(0xFF2A7F92));
+            const auto colour = silent ? juce::Colour(0xFFB5473F) : juce::Colour(0xFF2A7F92);
+            // A narrow card has room for the word only.
+            if (editor::DevicePicture::dspTagWidth(editor::Fonts::bold(13.0f), load.tag) <= area.getWidth()) {
+                editor::DevicePicture::drawDspTag(g, area.getX(), area.getCentreY(), editor::Fonts::bold(13.0f), load.tag, colour);
+            } else {
+                g.setColour(colour.brighter(0.6f));
+                g.setFont(editor::Fonts::bold(8.0f));
+                g.drawText(load.tag, area, juce::Justification::centredLeft);
+            }
         } else if (!touch && !empty && slot < cab && load.lite >= 0) {
             g.setColour(muted);
             g.setFont(editor::Fonts::bold(8.0f));
