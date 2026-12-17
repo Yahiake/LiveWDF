@@ -16,6 +16,13 @@
       "model": {
         "file": "vox-ac15-no-3-ef86-normal-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "vox-ac15-no-3-ef86-normal-whole.json"
+      }
     }
   ],
   "components": [
@@ -910,7 +917,6 @@
       "values": {
         "fullScaleVolts": 224.16828,
         "powerAmpFullScaleVolts": 216.14126,
-        "fastTrim": 1.0,
         "previewTrim": 1.0
       },
       "visual": {

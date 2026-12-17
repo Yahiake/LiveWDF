@@ -16,6 +16,13 @@
       "model": {
         "file": "fender-tweed-deluxe-5e3-instrument-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "fender-tweed-deluxe-5e3-instrument-whole.json"
+      }
     }
   ],
   "components": [

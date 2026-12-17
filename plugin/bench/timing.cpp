@@ -27,7 +27,8 @@ struct SlotCosts {
             ++rings[u][static_cast<size_t>(ring)];
             own += ring == 0 ? us[u].back() : 0.;
             lite[u] += u == static_cast<size_t>(chain::ampSlot) ? p.powerAmpProfileActive_ || p.profileFallbacks_ > spans
-                                           : c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && c.liteRequested(c.liteSwitch_);
+                                           : (c.dsp_.load() == LiveWDFPluginProcessor::Dsp::none && c.liteRequested(c.liteSwitch_))
+                                               || c.modulationLanes_[0].mix > 0. || c.modulationLanes_[1].mix > 0.;
             // profileFallbacks_ only counts fade-in onsets, so a held stand-in counts by its fade phase.
             fellBack[u] += std::exchange(slotSpans[u], c.profileFallbacks_) < c.profileFallbacks_ || c.fallbackPhase_ > 0.f;
             armed[u] += c.lastCutoff_ != std::chrono::steady_clock::time_point::max() && c.lastCutoff_ != std::chrono::steady_clock::time_point{};
@@ -169,14 +170,18 @@ int runWav(const juce::File& file, const WavOptions& options) {
     std::optional<livewdf::LikeApp> ticking;
     if (options.likeApp && !ticking.emplace(processor, fs, options.paced).ok)
         return 1;
-    // An instrument's CV sources are inputs the Fast and Preview plans do not take yet, so it plays without them.
+    // An instrument's CV sources are inputs the Preview plan does not take yet, so it plays without them.
     if (options.mode != BenchMode::Accurate && !processor.getCurrentDocument().instrument &&
-        !waitForBenchmarkPlan(processor, buffer, midi, options.mode == BenchMode::CompiledPreview))
+        !waitForBenchmarkPlan(processor, buffer, midi, true))
         return 1;
     for (const auto& [index, slotFile] : options.slots)
         if (options.mode != BenchMode::Accurate &&
-            !waitForBenchmarkPlan(processor.slot(index), buffer, midi, options.mode == BenchMode::CompiledPreview))
+            !waitForBenchmarkPlan(processor.slot(index), buffer, midi, true))
             return 1;
+    std::printf("thread plan:");
+    for (const auto& thread : processor.chainThreads(-1, nullptr, !processor.liteRequested("lite_power_amp")))
+        std::printf(" %s %.0f us %.0f%%", thread.title.toRawUTF8(), thread.us, 100. * thread.load(thread.us));
+    std::printf("\n");
     const double budgetNs = options.blockSize / fs * 1.0e9;
     // One line per callback, cpu and wall microseconds and the profile spans so far, so stage costs can be summed
     // block by block later; the output's first channel goes beside it as raw float32.
@@ -252,7 +257,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (series)
             *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
         if (output)
-            output->write(buffer.getReadPointer(0), static_cast<size_t>(options.blockSize) * sizeof(float));
+            output->write(buffer.getReadPointer(options.rightChannel && buffer.getNumChannels() > 1 ? 1 : 0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
         cpu.push_back(100.0 * cost.cpuNs / budgetNs);
         allocs += cost.allocs;
@@ -313,7 +318,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
             if (thread.units.load() >> unit & 1)
                 units.add(livewdf::chain::circuitSlots[unit].title);
         if (i == 0 || !units.isEmpty())
-            std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * thread.peak.load());
+            std::printf("thread %s: peak %.0f%%\n", i == 0 ? "audio" : units.joinIntoString("+").toRawUTF8(), 100. * (i == 0 ? processor.cpuMeter().wholePeak.load() : thread.peak.load()));
     }
     if (const auto spans = processor.profileFallbacks())
         std::printf("power amp profile covered %lld spans\n", spans);

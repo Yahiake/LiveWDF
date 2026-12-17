@@ -16,6 +16,13 @@
       "model": {
         "file": "evh-5150-iii-100s-stealth-channel-3-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "evh-5150-iii-100s-stealth-channel-3-whole.json"
+      }
     }
   ],
   "components": [
@@ -1599,7 +1606,6 @@
         "fullScaleVolts": 308.89859,
         "powerAmpFullScaleVolts": 338.53998,
         "powerAmpPreviewTrim": 1.0092377,
-        "fastTrim": 1.0091325,
         "previewTrim": 1.0270828
       },
       "visual": {

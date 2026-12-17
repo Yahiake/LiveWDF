@@ -36,7 +36,7 @@ bool appTimerThread = false;
 // Pump the same capture, worker and callback installation used when playing.
 bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<float>& block,
                           juce::MidiBuffer& midi, bool preview, bool report) {
-    const char* mode = preview ? "Compiled Preview" : "Fast Live";
+    const char* mode = preview ? "Compiled Preview" : "Accurate";
     if (processor.dsp_.load() != LiveWDFPluginProcessor::Dsp::none)
         return true;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
@@ -65,9 +65,7 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
 const char* selectMode(livewdf::LiveWDFPluginProcessor& processor, BenchMode mode) {
     auto& params = processor.getAPVTS();
     params.getParameter("solve_quality")->setValueNotifyingHost(mode == BenchMode::Accurate ? 0.f : 1.f);
-    params.getParameter("compiled_preview")->setValueNotifyingHost(mode == BenchMode::CompiledPreview ? 1.f : 0.f);
-    if (mode == BenchMode::CompiledPreview) return "Compiled Preview";
-    return mode == BenchMode::FastLive ? "Fast Live" : "Accurate";
+    return mode == BenchMode::Accurate ? "Accurate" : "Compiled Preview";
 }
 
 double setOversampling(livewdf::LiveWDFPluginProcessor& processor, int choice) {
@@ -88,10 +86,10 @@ void setParameter(livewdf::LiveWDFPluginProcessor& processor, const char* id, fl
 double calibrationRate = kSampleRate;
 
 // What every calibration render sets before the circuit loads, and the levels it sets after.
-void prepareCalibrationProcessor(livewdf::LiveWDFPluginProcessor& processor, bool fastLive, bool livePreview, float section,
+void prepareCalibrationProcessor(livewdf::LiveWDFPluginProcessor& processor, bool livePreview, float section,
                                  bool powerAmpProfile, int blockSize) {
     const auto set = [&](const char* id, float value) { setParameter(processor, id, value); };
-    processor.setNonRealtime(!fastLive);
+    processor.setNonRealtime(!livePreview);
     processor.timedFallback_ = false;
     set("power_amp", section);
     for (const auto* id : livewdf::LiveWDFPluginProcessor::liteSwitches)
@@ -99,8 +97,7 @@ void prepareCalibrationProcessor(livewdf::LiveWDFPluginProcessor& processor, boo
     set("export_4x", 0);
     set("accurate_export", 1);
     set("oversampling", 0);
-    set("solve_quality", fastLive ? 1.f : 0.f);
-    set("compiled_preview", livePreview ? 1.f : 0.f);
+    set("solve_quality", livePreview ? 1.f : 0.f);
     processor.setPlayConfigDetails(2, 2, calibrationRate, blockSize);
     processor.prepareToPlay(calibrationRate, blockSize);
 }

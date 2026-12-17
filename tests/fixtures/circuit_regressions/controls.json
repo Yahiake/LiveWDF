@@ -36,40 +36,6 @@
       "wave_sha256": "57bdcf7876dd5aa673458f117753634aabfa879b277284baf8749606307370a9",
       "reference_stride": 7
     },
-    "MXR Micro Amp/Gain/0.2/fast": {
-      "affine_hits": 8192,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 8192,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.002530627236572356,
-        "mean": 1.3406543281251072e-05,
-        "peak": 0.005343130165134933,
-        "max_step": 0.001307565470472126,
-        "band_375": 0.0029043340111083817,
-        "band_1500": 0.0017421367972985618,
-        "band_6000": 0.0011566977021290716
-      },
-      "wave_bounds": {
-        "ac_rms": 0.012062631019203721,
-        "mean": -1.9775163495043987e-05,
-        "peak": 0.03558144812090083,
-        "max_step": 0.008717123152450297
-      },
-      "circuit_sha256": "9fab8b7c91149e851abdf0d41a61d3838852ab5e421488d0171472b46b03e1d7",
-      "case": "MXR Micro Amp/Gain/0.2",
-      "wave": "201a4f6788d53f171334a4db311ce0497737e6c1cf1ee68c0fe5e70dbe275c87.f32.gz",
-      "wave_sha256": "201a4f6788d53f171334a4db311ce0497737e6c1cf1ee68c0fe5e70dbe275c87",
-      "reference_stride": 7
-    },
     "MXR Micro Amp/Gain/0.2/preview": {
       "affine_hits": 8192,
       "affine_node_hits": 0,
@@ -136,40 +102,6 @@
       "case": "MXR Micro Amp/Gain/0.5",
       "wave": "0f2a547dfbe8dd2b489269d48b8ec48410dba1dd52791982e25e24f639ae0a90.f32.gz",
       "wave_sha256": "0f2a547dfbe8dd2b489269d48b8ec48410dba1dd52791982e25e24f639ae0a90",
-      "reference_stride": 7
-    },
-    "MXR Micro Amp/Gain/0.5/fast": {
-      "affine_hits": 8192,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 8192,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.003737230907206336,
-        "mean": 2.453363165580398e-05,
-        "peak": 0.007901281316145382,
-        "max_step": 0.001942410844223374,
-        "band_375": 0.004291162389683224,
-        "band_1500": 0.00257340954505504,
-        "band_6000": 0.0017021370864543142
-      },
-      "wave_bounds": {
-        "ac_rms": 0.017813977598654076,
-        "mean": -3.1273707754492305e-05,
-        "peak": 0.05244658279460878,
-        "max_step": 0.012949442643321507
-      },
-      "circuit_sha256": "9fab8b7c91149e851abdf0d41a61d3838852ab5e421488d0171472b46b03e1d7",
-      "case": "MXR Micro Amp/Gain/0.5",
-      "wave": "f975bd1bb41513a14d1f00286e423b8c2a59f399529857595902568f2520a0fa.f32.gz",
-      "wave_sha256": "f975bd1bb41513a14d1f00286e423b8c2a59f399529857595902568f2520a0fa",
       "reference_stride": 7
     },
     "MXR Micro Amp/Gain/0.5/preview": {
@@ -240,40 +172,6 @@
       "wave_sha256": "e277555d6cb8d7221b5745316d61f484d5f96242893c1073428ce9dac499dbae",
       "reference_stride": 7
     },
-    "MXR Micro Amp/Gain/0.8/fast": {
-      "affine_hits": 8192,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 8192,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.014212748013771774,
-        "mean": 0.00025199017157886164,
-        "peak": 0.030261175776039356,
-        "max_step": 0.007429632468651682,
-        "band_375": 0.016350330638607833,
-        "band_1500": 0.009794432850514923,
-        "band_6000": 0.006382083318298245
-      },
-      "wave_bounds": {
-        "ac_rms": 0.06773085569581516,
-        "mean": -8.118590970339898e-05,
-        "peak": 0.19931623461343534,
-        "max_step": 0.04953197725181981
-      },
-      "circuit_sha256": "9fab8b7c91149e851abdf0d41a61d3838852ab5e421488d0171472b46b03e1d7",
-      "case": "MXR Micro Amp/Gain/0.8",
-      "wave": "690897658257b21fc69b09b2049e18da5c8ee4eb0b5085e66366fcded950cf1f.f32.gz",
-      "wave_sha256": "690897658257b21fc69b09b2049e18da5c8ee4eb0b5085e66366fcded950cf1f",
-      "reference_stride": 7
-    },
     "MXR Micro Amp/Gain/0.8/preview": {
       "affine_hits": 8192,
       "affine_node_hits": 0,
@@ -340,40 +238,6 @@
       "case": "MXR Micro Amp/Gain/moving",
       "wave": "03f6be62f087c2f25166c6ea1594879d71f10f17b48e3405c4afc11b39c031dd.f32.gz",
       "wave_sha256": "03f6be62f087c2f25166c6ea1594879d71f10f17b48e3405c4afc11b39c031dd",
-      "reference_stride": 7
-    },
-    "MXR Micro Amp/Gain/moving/fast": {
-      "affine_hits": 5136,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 8192,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 0,
-      "plan_hits": 5136,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.003737244885058451,
-        "mean": 2.7877037883466855e-05,
-        "peak": 0.007905140586321255,
-        "max_step": 0.0019424104108549532,
-        "band_375": 0.004291182910382989,
-        "band_1500": 0.0025734146527209368,
-        "band_6000": 0.0017021382730519371
-      },
-      "wave_bounds": {
-        "ac_rms": 0.038729560824642996,
-        "mean": -3.298149456852631e-05,
-        "peak": 0.19898621189326457,
-        "max_step": 0.04953152246778612
-      },
-      "circuit_sha256": "9fab8b7c91149e851abdf0d41a61d3838852ab5e421488d0171472b46b03e1d7",
-      "case": "MXR Micro Amp/Gain/moving",
-      "wave": "dd4c9ece4b75835a19a1d9664a30d8e623ab6f154372ebd9785e0baceb4cf294.f32.gz",
-      "wave_sha256": "dd4c9ece4b75835a19a1d9664a30d8e623ab6f154372ebd9785e0baceb4cf294",
       "reference_stride": 7
     },
     "MXR Micro Amp/Gain/moving/preview": {
@@ -444,40 +308,6 @@
       "wave_sha256": "086bfdcf755243cfe1dcccb5fc43f9ad71402e2dd52e853f815260c5973b136c",
       "reference_stride": 7
     },
-    "Boss SD-1 Super OverDrive/Drive/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 199244,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 28224,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.013028722525333497,
-        "mean": 0.0011603766605603842,
-        "peak": 0.028967205046863218,
-        "max_step": 0.004295727527110923,
-        "band_375": 0.014490318386019005,
-        "band_1500": 0.011185928706828873,
-        "band_6000": 0.0020452724458984066
-      },
-      "wave_bounds": {
-        "ac_rms": 0.04839417693748901,
-        "mean": -3.661936678713643e-05,
-        "peak": 0.15786492294779234,
-        "max_step": 0.02445553242056648
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Drive/0.2",
-      "wave": "383edd7591aabc52ad084d1aa6d71ba7b35cf829dacd2fd46871298f66955e53.f32.gz",
-      "wave_sha256": "383edd7591aabc52ad084d1aa6d71ba7b35cf829dacd2fd46871298f66955e53",
-      "reference_stride": 7
-    },
     "Boss SD-1 Super OverDrive/Drive/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -544,40 +374,6 @@
       "case": "Boss SD-1 Super OverDrive/Drive/0.5",
       "wave": "faca612eeab481a157622236b9faab35c8e9dc318fee0dc5156f7bdb39d1406c.f32.gz",
       "wave_sha256": "faca612eeab481a157622236b9faab35c8e9dc318fee0dc5156f7bdb39d1406c",
-      "reference_stride": 7
-    },
-    "Boss SD-1 Super OverDrive/Drive/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 252188,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 34036,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.020193481717329247,
-        "mean": 0.002216561325373482,
-        "peak": 0.0458452795574114,
-        "max_step": 0.006683323651545548,
-        "band_375": 0.022390717387500834,
-        "band_1500": 0.017418627253787296,
-        "band_6000": 0.0031315598100199495
-      },
-      "wave_bounds": {
-        "ac_rms": 0.05918964877636795,
-        "mean": -5.728772387688968e-05,
-        "peak": 0.19054596885611505,
-        "max_step": 0.031054112863704172
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Drive/0.5",
-      "wave": "ed1eadaa24acb9a47254fd640a095977a138f1dadb9bad04af49ee93ce9177e0.f32.gz",
-      "wave_sha256": "ed1eadaa24acb9a47254fd640a095977a138f1dadb9bad04af49ee93ce9177e0",
       "reference_stride": 7
     },
     "Boss SD-1 Super OverDrive/Drive/0.5/preview": {
@@ -648,40 +444,6 @@
       "wave_sha256": "9e48ccbf87c0e117ccfb4807fb44a8968cc64b7a9d91a93abb98a2a64c115bc4",
       "reference_stride": 7
     },
-    "Boss SD-1 Super OverDrive/Drive/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 272126,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 35959,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.023761588263638753,
-        "mean": 0.002620865436805386,
-        "peak": 0.05433817262635095,
-        "max_step": 0.00789165546480125,
-        "band_375": 0.026301049140512386,
-        "band_1500": 0.020548839523202772,
-        "band_6000": 0.003657751259006852
-      },
-      "wave_bounds": {
-        "ac_rms": 0.06274344408648182,
-        "mean": -6.442631790918637e-05,
-        "peak": 0.19910262545667054,
-        "max_step": 0.03292036722267222
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Drive/0.8",
-      "wave": "885099930c132af02d10f237fc06f3c21e76089763e420fe2b6d1a8177723904.f32.gz",
-      "wave_sha256": "885099930c132af02d10f237fc06f3c21e76089763e420fe2b6d1a8177723904",
-      "reference_stride": 7
-    },
     "Boss SD-1 Super OverDrive/Drive/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -748,40 +510,6 @@
       "case": "Boss SD-1 Super OverDrive/Drive/moving",
       "wave": "d707a0c28c6a7308805d36d6e95c6ee019d03110c96087912cfe958210341fe3.f32.gz",
       "wave_sha256": "d707a0c28c6a7308805d36d6e95c6ee019d03110c96087912cfe958210341fe3",
-      "reference_stride": 7
-    },
-    "Boss SD-1 Super OverDrive/Drive/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 202590,
-      "line_trials": 10383,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 28079,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.020194125635720574,
-        "mean": 0.0023056202086596178,
-        "peak": 0.045939978946495,
-        "max_step": 0.006683363467904805,
-        "band_375": 0.02239106390373285,
-        "band_1500": 0.017418768739367603,
-        "band_6000": 0.003131549222196958
-      },
-      "wave_bounds": {
-        "ac_rms": 0.05855932778201002,
-        "mean": -7.10006205249632e-05,
-        "peak": 0.19054596885611505,
-        "max_step": 0.03291713439776671
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Drive/moving",
-      "wave": "cb5d0352fe713d5c3ca7077e4092c27415b3bd4ba38e8d962c55fb7d1784c7a1.f32.gz",
-      "wave_sha256": "cb5d0352fe713d5c3ca7077e4092c27415b3bd4ba38e8d962c55fb7d1784c7a1",
       "reference_stride": 7
     },
     "Boss SD-1 Super OverDrive/Drive/moving/preview": {
@@ -852,40 +580,6 @@
       "wave_sha256": "3fa04ffc6fd697ba68c0eb95aba406281b130dd517386a7e2161853b26cf41c2",
       "reference_stride": 7
     },
-    "Boss SD-1 Super OverDrive/Tone/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 252540,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 34074,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.015316368639696704,
-        "mean": 0.0022269590349523563,
-        "peak": 0.03473228627083442,
-        "max_step": 0.005019769853770055,
-        "band_375": 0.0183253999375768,
-        "band_1500": 0.011175031343368502,
-        "band_6000": 0.0027588106049814347
-      },
-      "wave_bounds": {
-        "ac_rms": 0.04473542908409133,
-        "mean": -5.765692249740075e-05,
-        "peak": 0.14498119891608408,
-        "max_step": 0.023810491229410334
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Tone/0.2",
-      "wave": "81ebb08e5a3f751216a5af4ada1b31875609db95f1730d4a5850786bd9405d9a.f32.gz",
-      "wave_sha256": "81ebb08e5a3f751216a5af4ada1b31875609db95f1730d4a5850786bd9405d9a",
-      "reference_stride": 7
-    },
     "Boss SD-1 Super OverDrive/Tone/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -952,40 +646,6 @@
       "case": "Boss SD-1 Super OverDrive/Tone/0.5",
       "wave": "faca612eeab481a157622236b9faab35c8e9dc318fee0dc5156f7bdb39d1406c.f32.gz",
       "wave_sha256": "faca612eeab481a157622236b9faab35c8e9dc318fee0dc5156f7bdb39d1406c",
-      "reference_stride": 7
-    },
-    "Boss SD-1 Super OverDrive/Tone/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 252188,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 34036,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.020193481717329247,
-        "mean": 0.002216561325373482,
-        "peak": 0.0458452795574114,
-        "max_step": 0.006683323651545548,
-        "band_375": 0.022390717387500834,
-        "band_1500": 0.017418627253787296,
-        "band_6000": 0.0031315598100199495
-      },
-      "wave_bounds": {
-        "ac_rms": 0.05918964877636795,
-        "mean": -5.728772387688968e-05,
-        "peak": 0.19054596885611505,
-        "max_step": 0.031054112863704172
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Tone/0.5",
-      "wave": "ed1eadaa24acb9a47254fd640a095977a138f1dadb9bad04af49ee93ce9177e0.f32.gz",
-      "wave_sha256": "ed1eadaa24acb9a47254fd640a095977a138f1dadb9bad04af49ee93ce9177e0",
       "reference_stride": 7
     },
     "Boss SD-1 Super OverDrive/Tone/0.5/preview": {
@@ -1056,40 +716,6 @@
       "wave_sha256": "4b3d056f3b5945e9d206c64908eaacc0c7ed4b3358d0990c743a9b5b893abd83",
       "reference_stride": 7
     },
-    "Boss SD-1 Super OverDrive/Tone/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 252560,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 34107,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.027264516431538835,
-        "mean": 0.00220529335304874,
-        "peak": 0.06009053924948842,
-        "max_step": 0.009475714439370992,
-        "band_375": 0.0272905269007554,
-        "band_1500": 0.02694864412487699,
-        "band_6000": 0.003798850661412037
-      },
-      "wave_bounds": {
-        "ac_rms": 0.08031108064139326,
-        "mean": -5.418033091424341e-05,
-        "peak": 0.24853851020662557,
-        "max_step": 0.04301938448616556
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Tone/0.8",
-      "wave": "5776f62ae1f862232ca23dbb9162c6c4b0ae3fac3578799b0b2eb1b3c3f0ea6c.f32.gz",
-      "wave_sha256": "5776f62ae1f862232ca23dbb9162c6c4b0ae3fac3578799b0b2eb1b3c3f0ea6c",
-      "reference_stride": 7
-    },
     "Boss SD-1 Super OverDrive/Tone/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -1156,40 +782,6 @@
       "case": "Boss SD-1 Super OverDrive/Tone/moving",
       "wave": "4279fb017b269b6b162f0d494798d341881327ff6028d143d64cc2e2d42cc6e9.f32.gz",
       "wave_sha256": "4279fb017b269b6b162f0d494798d341881327ff6028d143d64cc2e2d42cc6e9",
-      "reference_stride": 7
-    },
-    "Boss SD-1 Super OverDrive/Tone/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 203892,
-      "line_trials": 10600,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 28296,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.020193472910898073,
-        "mean": 0.0022153552953756224,
-        "peak": 0.04584392948011445,
-        "max_step": 0.006683323394159009,
-        "band_375": 0.02239071222814265,
-        "band_1500": 0.017418625236962137,
-        "band_6000": 0.0031315599722304536
-      },
-      "wave_bounds": {
-        "ac_rms": 0.06401711497473053,
-        "mean": -5.696587891081953e-05,
-        "peak": 0.22800429427309446,
-        "max_step": 0.043019410543264774
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Tone/moving",
-      "wave": "f35814061f39aa8362ec6ae738f72a980f05e62b9b67f81a7e573a763888f335.f32.gz",
-      "wave_sha256": "f35814061f39aa8362ec6ae738f72a980f05e62b9b67f81a7e573a763888f335",
       "reference_stride": 7
     },
     "Boss SD-1 Super OverDrive/Tone/moving/preview": {
@@ -1260,40 +852,6 @@
       "wave_sha256": "5727bda522b8d6daf4127983a167238ed8d6768fba7a0fd2b6580b1e9bd50b45",
       "reference_stride": 7
     },
-    "Boss SD-1 Super OverDrive/Level/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 252176,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 33939,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.006236620600135784,
-        "mean": 0.0004230556703846014,
-        "peak": 0.013837765680628592,
-        "max_step": 0.0020640789802893337,
-        "band_375": 0.006916960908025374,
-        "band_1500": 0.0053797351430045015,
-        "band_6000": 0.0009677963335147084
-      },
-      "wave_bounds": {
-        "ac_rms": 0.01828383736772211,
-        "mean": 5.851665068846342e-05,
-        "peak": 0.058997953299966585,
-        "max_step": 0.00959294063983119
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Level/0.2",
-      "wave": "597908510dbb5194ac6f42238273bf8baac9754c6a5ce4800dfef89945a3cd1d.f32.gz",
-      "wave_sha256": "597908510dbb5194ac6f42238273bf8baac9754c6a5ce4800dfef89945a3cd1d",
-      "reference_stride": 7
-    },
     "Boss SD-1 Super OverDrive/Level/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -1360,40 +918,6 @@
       "case": "Boss SD-1 Super OverDrive/Level/0.5",
       "wave": "a2698aa404a735b6bfd9c3bf50a82a9ddbba915ebd7a02af8d73fb4b2ac3e804.f32.gz",
       "wave_sha256": "a2698aa404a735b6bfd9c3bf50a82a9ddbba915ebd7a02af8d73fb4b2ac3e804",
-      "reference_stride": 7
-    },
-    "Boss SD-1 Super OverDrive/Level/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 252196,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 34036,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.01554275200583414,
-        "mean": 0.001621442783133261,
-        "peak": 0.03518290705872305,
-        "max_step": 0.005144114763244443,
-        "band_375": 0.01723461310955806,
-        "band_1500": 0.013406922784424711,
-        "band_6000": 0.0024105325256602705
-      },
-      "wave_bounds": {
-        "ac_rms": 0.04555802891001606,
-        "mean": -1.8664650585409414e-05,
-        "peak": 0.14670702808642475,
-        "max_step": 0.023903526306665715
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Level/0.5",
-      "wave": "f6e66a072df025a3b1277feee460f73c9e591c6f6219c45fe2d82144987206b2.f32.gz",
-      "wave_sha256": "f6e66a072df025a3b1277feee460f73c9e591c6f6219c45fe2d82144987206b2",
       "reference_stride": 7
     },
     "Boss SD-1 Super OverDrive/Level/0.5/preview": {
@@ -1464,40 +988,6 @@
       "wave_sha256": "6b2881544d1f90c17e6ae3bb0cfe90891b4e330272007617f660c1289f58fb51",
       "reference_stride": 7
     },
-    "Boss SD-1 Super OverDrive/Level/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 252328,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 34045,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.02485006358968496,
-        "mean": 0.0028086503585915217,
-        "peak": 0.05651689937552097,
-        "max_step": 0.008224515690336831,
-        "band_375": 0.027553207393499243,
-        "band_1500": 0.021435549391898977,
-        "band_6000": 0.0038535232048512425
-      },
-      "wave_bounds": {
-        "ac_rms": 0.07283866331173244,
-        "mean": -9.590639263316441e-05,
-        "peak": 0.23444297721905438,
-        "max_step": 0.03821311632088338
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Level/0.8",
-      "wave": "8b124eac15b32b780216899c9f844dc6a1d245d4d9572fd9387b6e81e2320ede.f32.gz",
-      "wave_sha256": "8b124eac15b32b780216899c9f844dc6a1d245d4d9572fd9387b6e81e2320ede",
-      "reference_stride": 7
-    },
     "Boss SD-1 Super OverDrive/Level/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -1564,40 +1054,6 @@
       "case": "Boss SD-1 Super OverDrive/Level/moving",
       "wave": "be86dcb5ffaa5432e45b45a9ae68a3fabfd1a4d432e81933a7e8f8b308c8d918.f32.gz",
       "wave_sha256": "be86dcb5ffaa5432e45b45a9ae68a3fabfd1a4d432e81933a7e8f8b308c8d918",
-      "reference_stride": 7
-    },
-    "Boss SD-1 Super OverDrive/Level/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 203900,
-      "line_trials": 10600,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 28296,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.015542986066087975,
-        "mean": 0.0016049072850212761,
-        "peak": 0.03517580628573406,
-        "max_step": 0.005144100303014648,
-        "band_375": 0.01723478077255459,
-        "band_1500": 0.013406982796132148,
-        "band_6000": 0.002410527490235883
-      },
-      "wave_bounds": {
-        "ac_rms": 0.0520888373497227,
-        "mean": -1.906090838165724e-07,
-        "peak": 0.2100958502777906,
-        "max_step": 0.03821219215675535
-      },
-      "circuit_sha256": "50af42190756e7a9686a7861bab90001119be557f42c86e02144efa401b90159",
-      "case": "Boss SD-1 Super OverDrive/Level/moving",
-      "wave": "06d6edc53bec9075b83905779a1a1cd0180e392ff123e74ddd07c5a47d6abc86.f32.gz",
-      "wave_sha256": "06d6edc53bec9075b83905779a1a1cd0180e392ff123e74ddd07c5a47d6abc86",
       "reference_stride": 7
     },
     "Boss SD-1 Super OverDrive/Level/moving/preview": {
@@ -1668,40 +1124,6 @@
       "wave_sha256": "edf5debe940ce94a7c780d4689d3aa1eb3aa65f93b3a485b6276af2b4811c523",
       "reference_stride": 7
     },
-    "Ibanez TS_808/TONE/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 32768,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.01593919090192089,
-        "mean": -0.00027377603066976636,
-        "peak": 0.03231183416129882,
-        "max_step": 0.005907680915735268,
-        "band_375": 0.01688749035284987,
-        "band_1500": 0.014640302675850246,
-        "band_6000": 0.002882372613963479
-      },
-      "wave_bounds": {
-        "ac_rms": 0.03386936850699824,
-        "mean": 9.218332211790906e-05,
-        "peak": 0.0767842473535329,
-        "max_step": 0.020486970814409998
-      },
-      "circuit_sha256": "255e271bda8762ec9af172a3a4a35c9126ef765074cfe939d3cd3c84234e423d",
-      "case": "Ibanez TS_808/TONE/0.2",
-      "wave": "ccd4dab36127baef3fb8d44cf76e55573e9131846e190d3b6d700eb27df04291.f32.gz",
-      "wave_sha256": "ccd4dab36127baef3fb8d44cf76e55573e9131846e190d3b6d700eb27df04291",
-      "reference_stride": 7
-    },
     "Ibanez TS_808/TONE/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -1768,40 +1190,6 @@
       "case": "Ibanez TS_808/TONE/0.5",
       "wave": "d3f3f88ae842209565f8ee08b62bbdfae4c7c59afc1b4b9c9f92f1223ab3b115.f32.gz",
       "wave_sha256": "d3f3f88ae842209565f8ee08b62bbdfae4c7c59afc1b4b9c9f92f1223ab3b115",
-      "reference_stride": 7
-    },
-    "Ibanez TS_808/TONE/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 32768,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.0164256814798233,
-        "mean": -0.00027365378535928054,
-        "peak": 0.03332397345615638,
-        "max_step": 0.006062448039140212,
-        "band_375": 0.01743769071605685,
-        "band_1500": 0.015053013200979418,
-        "band_6000": 0.002939907359782312
-      },
-      "wave_bounds": {
-        "ac_rms": 0.0348963797704559,
-        "mean": 9.123708614589357e-05,
-        "peak": 0.07922834081300026,
-        "max_step": 0.020969490720407637
-      },
-      "circuit_sha256": "255e271bda8762ec9af172a3a4a35c9126ef765074cfe939d3cd3c84234e423d",
-      "case": "Ibanez TS_808/TONE/0.5",
-      "wave": "20b0a12a1f23461d9e1d129aae4da43d49dd709f159db7e8324cbe57f0e33e9a.f32.gz",
-      "wave_sha256": "20b0a12a1f23461d9e1d129aae4da43d49dd709f159db7e8324cbe57f0e33e9a",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/0.5/preview": {
@@ -1872,40 +1260,6 @@
       "wave_sha256": "5b561f60074d2cfbf05dd593a909c93a5e6b92430d57e646fefe08af2f0a8861",
       "reference_stride": 7
     },
-    "Ibanez TS_808/TONE/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 32768,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.0170180662002661,
-        "mean": -0.0002735337546256299,
-        "peak": 0.034558549927628524,
-        "max_step": 0.006278085554554369,
-        "band_375": 0.018064558973975343,
-        "band_1500": 0.01560063806369077,
-        "band_6000": 0.003033667064960946
-      },
-      "wave_bounds": {
-        "ac_rms": 0.036152595494735644,
-        "mean": 9.02268627398464e-05,
-        "peak": 0.08218386567541575,
-        "max_step": 0.021690720435073155
-      },
-      "circuit_sha256": "255e271bda8762ec9af172a3a4a35c9126ef765074cfe939d3cd3c84234e423d",
-      "case": "Ibanez TS_808/TONE/0.8",
-      "wave": "95fff90701b50d37d8fd72eb33c664117c835961b8020b1c22d0003451634bf4.f32.gz",
-      "wave_sha256": "95fff90701b50d37d8fd72eb33c664117c835961b8020b1c22d0003451634bf4",
-      "reference_stride": 7
-    },
     "Ibanez TS_808/TONE/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -1972,40 +1326,6 @@
       "case": "Ibanez TS_808/TONE/moving",
       "wave": "79d646298892d5debe5ef1b46d241789f2c3de2c549bd80bd73edd7d66a404f7.f32.gz",
       "wave_sha256": "79d646298892d5debe5ef1b46d241789f2c3de2c549bd80bd73edd7d66a404f7",
-      "reference_stride": 7
-    },
-    "Ibanez TS_808/TONE/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 105144,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 14300,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.01642568064713415,
-        "mean": -0.0002738848044109905,
-        "peak": 0.033323783711087594,
-        "max_step": 0.00606244805188877,
-        "band_375": 0.01743768936663663,
-        "band_1500": 0.015053012789449713,
-        "band_6000": 0.0029399074307547577
-      },
-      "wave_bounds": {
-        "ac_rms": 0.03507363191728106,
-        "mean": 9.134561869728167e-05,
-        "peak": 0.0820474864621039,
-        "max_step": 0.02168697147351778
-      },
-      "circuit_sha256": "255e271bda8762ec9af172a3a4a35c9126ef765074cfe939d3cd3c84234e423d",
-      "case": "Ibanez TS_808/TONE/moving",
-      "wave": "2a48164fcef14828214b50d60b7302d62a3f3c3662692ed57fb002959a2f05ac.f32.gz",
-      "wave_sha256": "2a48164fcef14828214b50d60b7302d62a3f3c3662692ed57fb002959a2f05ac",
       "reference_stride": 7
     },
     "Ibanez TS_808/TONE/moving/preview": {
@@ -2076,40 +1396,6 @@
       "wave_sha256": "1c6a6dd1696b54da9e1ec24f1625b0c147b051cb764534926a5f93e40b0b6185",
       "reference_stride": 7
     },
-    "Boss MT-2 Metal Zone/Mid Freq/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 396464,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 29254,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.02820079815013573,
-        "mean": 7.84422822160157e-05,
-        "peak": 0.042954022218037485,
-        "max_step": 0.008755582793383414,
-        "band_375": 0.037262025336692275,
-        "band_1500": 0.011088240794257471,
-        "band_6000": 0.0007197127451232158
-      },
-      "wave_bounds": {
-        "ac_rms": 0.03240956116747795,
-        "mean": -9.203656761464666e-05,
-        "peak": 0.04880898289240988,
-        "max_step": 0.03002287999976902
-      },
-      "circuit_sha256": "8a9b49df3583fedbfc741203da9f75aeb0d00ab245c3f5aad3bd7f8394989394",
-      "case": "Boss MT-2 Metal Zone/Mid Freq/0.2",
-      "wave": "c568d9004bd4bc25aaef63f40b68b6e2a213567404eedf8496013de4fe6459c4.f32.gz",
-      "wave_sha256": "c568d9004bd4bc25aaef63f40b68b6e2a213567404eedf8496013de4fe6459c4",
-      "reference_stride": 7
-    },
     "Boss MT-2 Metal Zone/Mid Freq/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -2176,40 +1462,6 @@
       "case": "Boss MT-2 Metal Zone/Mid Freq/0.5",
       "wave": "cfd8f75a7eed9826ef7e871ec70db5022c5dfcf4cb96e81c8849ae812737337f.f32.gz",
       "wave_sha256": "cfd8f75a7eed9826ef7e871ec70db5022c5dfcf4cb96e81c8849ae812737337f",
-      "reference_stride": 7
-    },
-    "Boss MT-2 Metal Zone/Mid Freq/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 396464,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 29254,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.028221538259219296,
-        "mean": 8.008498929867803e-05,
-        "peak": 0.04295657556265659,
-        "max_step": 0.008728243286948038,
-        "band_375": 0.037297803856724314,
-        "band_1500": 0.01109087723003765,
-        "band_6000": 0.0007052399021167096
-      },
-      "wave_bounds": {
-        "ac_rms": 0.03240834905951372,
-        "mean": -9.1882299081057e-05,
-        "peak": 0.04883349149239324,
-        "max_step": 0.02959656177499978
-      },
-      "circuit_sha256": "8a9b49df3583fedbfc741203da9f75aeb0d00ab245c3f5aad3bd7f8394989394",
-      "case": "Boss MT-2 Metal Zone/Mid Freq/0.5",
-      "wave": "93fc19d44548b970913edb2b271449918f245931aa4df89943e300a5cc9a907b.f32.gz",
-      "wave_sha256": "93fc19d44548b970913edb2b271449918f245931aa4df89943e300a5cc9a907b",
       "reference_stride": 7
     },
     "Boss MT-2 Metal Zone/Mid Freq/0.5/preview": {
@@ -2280,40 +1532,6 @@
       "wave_sha256": "7a1a1a938a261574ebdcde415874f1ba627597498e4835c411213667fa625db4",
       "reference_stride": 7
     },
-    "Boss MT-2 Metal Zone/Mid Freq/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 396464,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 29254,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.028277413856983024,
-        "mean": 8.095512936518541e-05,
-        "peak": 0.0430175037812109,
-        "max_step": 0.00883921335548662,
-        "band_375": 0.03728820876309234,
-        "band_1500": 0.011340454006619823,
-        "band_6000": 0.0006820294840001788
-      },
-      "wave_bounds": {
-        "ac_rms": 0.03247394645556463,
-        "mean": -9.156054869938811e-05,
-        "peak": 0.048900584058613646,
-        "max_step": 0.029041324877848114
-      },
-      "circuit_sha256": "8a9b49df3583fedbfc741203da9f75aeb0d00ab245c3f5aad3bd7f8394989394",
-      "case": "Boss MT-2 Metal Zone/Mid Freq/0.8",
-      "wave": "cac0d74538591d2fe50aee1773c220693c90b457c06a08138a8278fe7a47e095.f32.gz",
-      "wave_sha256": "cac0d74538591d2fe50aee1773c220693c90b457c06a08138a8278fe7a47e095",
-      "reference_stride": 7
-    },
     "Boss MT-2 Metal Zone/Mid Freq/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -2380,40 +1598,6 @@
       "case": "Boss MT-2 Metal Zone/Mid Freq/moving",
       "wave": "1e1976332494074bd37b6fee048429d736f6ac5306157fa3561504277946b37f.f32.gz",
       "wave_sha256": "1e1976332494074bd37b6fee048429d736f6ac5306157fa3561504277946b37f",
-      "reference_stride": 7
-    },
-    "Boss MT-2 Metal Zone/Mid Freq/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 436370,
-      "line_trials": 9959,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 28074,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.028221538005088993,
-        "mean": 8.004875590473069e-05,
-        "peak": 0.04295655657940815,
-        "max_step": 0.008728244184311035,
-        "band_375": 0.03729780281822637,
-        "band_1500": 0.011090877624635388,
-        "band_6000": 0.0007052400281227762
-      },
-      "wave_bounds": {
-        "ac_rms": 0.032423051255459905,
-        "mean": -9.19190701112517e-05,
-        "peak": 0.04883349149239324,
-        "max_step": 0.029689160925864384
-      },
-      "circuit_sha256": "8a9b49df3583fedbfc741203da9f75aeb0d00ab245c3f5aad3bd7f8394989394",
-      "case": "Boss MT-2 Metal Zone/Mid Freq/moving",
-      "wave": "f7499d04132575d2b3c7cb3b46e00be024ccbe3b7b18143c7d1234d8b78ddbab.f32.gz",
-      "wave_sha256": "f7499d04132575d2b3c7cb3b46e00be024ccbe3b7b18143c7d1234d8b78ddbab",
       "reference_stride": 7
     },
     "Boss MT-2 Metal Zone/Mid Freq/moving/preview": {
@@ -2484,40 +1668,6 @@
       "wave_sha256": "1f895ff8bebad62fb04caedab6e880fdd0aa6a6b757cdc04a60287d577e759ba",
       "reference_stride": 7
     },
-    "Dunlop Cry Baby GCB-95/WAH WAH/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 63771,
-      "line_trials": 13065,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 13066,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.005339000561866187,
-        "mean": -2.988328452641813e-06,
-        "peak": 0.009859294786485506,
-        "max_step": 0.0020948874850104104,
-        "band_375": 0.0017510125787453203,
-        "band_1500": 0.007287702886700764,
-        "band_6000": 0.0009127902133790153
-      },
-      "wave_bounds": {
-        "ac_rms": 0.02543960888192587,
-        "mean": 6.536912553692462e-06,
-        "peak": 0.06584073827388393,
-        "max_step": 0.015153192744718602
-      },
-      "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
-      "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.2",
-      "wave": "7df0c929a62c2f1ac27fc889c8cb6556868510fd4c6089cb6b8abb09cde8fa1d.f32.gz",
-      "wave_sha256": "7df0c929a62c2f1ac27fc889c8cb6556868510fd4c6089cb6b8abb09cde8fa1d",
-      "reference_stride": 7
-    },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -2584,40 +1734,6 @@
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.5",
       "wave": "e5549a008fd783dd6e33153c7e7b20fba81a7329a6a9ecd29eddad9cedc8770f.f32.gz",
       "wave_sha256": "e5549a008fd783dd6e33153c7e7b20fba81a7329a6a9ecd29eddad9cedc8770f",
-      "reference_stride": 7
-    },
-    "Dunlop Cry Baby GCB-95/WAH WAH/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 59919,
-      "line_trials": 11781,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 11782,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.0020330568438619748,
-        "mean": 3.077403217266201e-07,
-        "peak": 0.0041031858004907384,
-        "max_step": 0.00061107720190412,
-        "band_375": 0.002138710221615814,
-        "band_1500": 0.001908298090876255,
-        "band_6000": 0.00022573511776371975
-      },
-      "wave_bounds": {
-        "ac_rms": 0.009686279644888747,
-        "mean": 2.200353332511523e-06,
-        "peak": 0.028830687914599196,
-        "max_step": 0.004259156125522523
-      },
-      "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
-      "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.5",
-      "wave": "a0cde460a860a8c4fd1b46cf5215d387bf1d8ea419eaec2d5e726bdc278b549c.f32.gz",
-      "wave_sha256": "a0cde460a860a8c4fd1b46cf5215d387bf1d8ea419eaec2d5e726bdc278b549c",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.5/preview": {
@@ -2688,40 +1804,6 @@
       "wave_sha256": "73d36d4c2adb694c992cba464a124a0c957241ac4ff9d9821c6315af066bf65e",
       "reference_stride": 7
     },
-    "Dunlop Cry Baby GCB-95/WAH WAH/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 75921,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.0026240517834908907,
-        "mean": 5.31692256038746e-07,
-        "peak": 0.0039877706206827845,
-        "max_step": 0.0003033831737875303,
-        "band_375": 0.003689381364901087,
-        "band_1500": 0.0003941065020408357,
-        "band_6000": 6.482357712423394e-05
-      },
-      "wave_bounds": {
-        "ac_rms": 0.012754940965584015,
-        "mean": 4.041862628425218e-06,
-        "peak": 0.03705044260132029,
-        "max_step": 0.00244592038515945
-      },
-      "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
-      "case": "Dunlop Cry Baby GCB-95/WAH WAH/0.8",
-      "wave": "cedb34dfb125b77ec2f844c9995f071b77e8c317ab5a9e87df917e454c748963.f32.gz",
-      "wave_sha256": "cedb34dfb125b77ec2f844c9995f071b77e8c317ab5a9e87df917e454c748963",
-      "reference_stride": 7
-    },
     "Dunlop Cry Baby GCB-95/WAH WAH/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -2788,40 +1870,6 @@
       "case": "Dunlop Cry Baby GCB-95/WAH WAH/moving",
       "wave": "c8781c97700984ce748679743d4f9d6ce6cae3f5e9713d98f6ca4c2925408c1d.f32.gz",
       "wave_sha256": "c8781c97700984ce748679743d4f9d6ce6cae3f5e9713d98f6ca4c2925408c1d",
-      "reference_stride": 7
-    },
-    "Dunlop Cry Baby GCB-95/WAH WAH/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 61173,
-      "line_trials": 12199,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 12200,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.0019732077695800397,
-        "mean": -1.37735838509471e-06,
-        "peak": 0.004005978328184057,
-        "max_step": 0.0006065984745462494,
-        "band_375": 0.0020010790043308944,
-        "band_1500": 0.0019317993285619605,
-        "band_6000": 0.0002256797971348212
-      },
-      "wave_bounds": {
-        "ac_rms": 0.01670942041397345,
-        "mean": 3.195269452870532e-06,
-        "peak": 0.08194389592583176,
-        "max_step": 0.018922620551026684
-      },
-      "circuit_sha256": "ff0c3e43f4229150e20e6696dad540915a04bb19a730c8be3129008901087ba0",
-      "case": "Dunlop Cry Baby GCB-95/WAH WAH/moving",
-      "wave": "d06914cf4530e5ecf965bc264407af630f6f4afa7d96644ed26bbb565623f653.f32.gz",
-      "wave_sha256": "d06914cf4530e5ecf965bc264407af630f6f4afa7d96644ed26bbb565623f653",
       "reference_stride": 7
     },
     "Dunlop Cry Baby GCB-95/WAH WAH/moving/preview": {
@@ -2892,40 +1940,6 @@
       "wave_sha256": "ed1d1107b42ae89815888aeab80d84073819767b8b544c566f7d976b84f8208d",
       "reference_stride": 7
     },
-    "Neve 1081 Gold Label Equalizer/Bass Gain/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 815712,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.0029419856020294973,
-        "mean": 4.677074414732429e-05,
-        "peak": 0.007118769919085111,
-        "max_step": 0.0020366131912954444,
-        "band_375": 0.0024607405090049223,
-        "band_1500": 0.0026868973978334833,
-        "band_6000": 0.002008880281729416
-      },
-      "wave_bounds": {
-        "ac_rms": 0.014009710029069934,
-        "mean": -8.757028821542888e-06,
-        "peak": 0.047854474300104144,
-        "max_step": 0.013577215153475208
-      },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
-      "case": "Neve 1081 Gold Label Equalizer/Bass Gain/0.2",
-      "wave": "e718ac4fd49a6f666678f57b498f468a320ef2732cd82761d72d8e9b8f739a57.f32.gz",
-      "wave_sha256": "e718ac4fd49a6f666678f57b498f468a320ef2732cd82761d72d8e9b8f739a57",
-      "reference_stride": 7
-    },
     "Neve 1081 Gold Label Equalizer/Bass Gain/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -2992,40 +2006,6 @@
       "case": "Neve 1081 Gold Label Equalizer/Bass Gain/0.5",
       "wave": "4a72fc0f73af8db657ddd57aa1e546f049278b1d534fef0c96b97ae02d8dfbaf.f32.gz",
       "wave_sha256": "4a72fc0f73af8db657ddd57aa1e546f049278b1d534fef0c96b97ae02d8dfbaf",
-      "reference_stride": 7
-    },
-    "Neve 1081 Gold Label Equalizer/Bass Gain/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 808448,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.004181180816782111,
-        "mean": 0.00011512682660330415,
-        "peak": 0.008964238022816318,
-        "max_step": 0.002187319647795505,
-        "band_375": 0.004796334774745231,
-        "band_1500": 0.002877573258444553,
-        "band_6000": 0.001917583817819885
-      },
-      "wave_bounds": {
-        "ac_rms": 0.01992228083320759,
-        "mean": -1.3504889646010192e-05,
-        "peak": 0.05926444450676627,
-        "max_step": 0.014582637316941316
-      },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
-      "case": "Neve 1081 Gold Label Equalizer/Bass Gain/0.5",
-      "wave": "4afbd03b7fa10e65b0a7e5c9ad7b5046071a17223c2a668e62ae72a8cbfaeef8.f32.gz",
-      "wave_sha256": "4afbd03b7fa10e65b0a7e5c9ad7b5046071a17223c2a668e62ae72a8cbfaeef8",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/Bass Gain/0.5/preview": {
@@ -3096,40 +2076,6 @@
       "wave_sha256": "7aac2cc9b266d77da3eaf7800e2b3e6252593f43baeeca3ecc4aa5baf00bad4c",
       "reference_stride": 7
     },
-    "Neve 1081 Gold Label Equalizer/Bass Gain/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 817184,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.007086363534573622,
-        "mean": 0.0002647159707925067,
-        "peak": 0.01466258865779757,
-        "max_step": 0.002351660295536462,
-        "band_375": 0.009357350588894493,
-        "band_1500": 0.003082664440497693,
-        "band_6000": 0.0018305985525452794
-      },
-      "wave_bounds": {
-        "ac_rms": 0.03382125989316472,
-        "mean": -3.714979751452208e-06,
-        "peak": 0.09631796404843307,
-        "max_step": 0.015679145302684105
-      },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
-      "case": "Neve 1081 Gold Label Equalizer/Bass Gain/0.8",
-      "wave": "68e588c9f80418ebd22a341898f424a0f02bb64e4ad9e3605975bcc77ad24799.f32.gz",
-      "wave_sha256": "68e588c9f80418ebd22a341898f424a0f02bb64e4ad9e3605975bcc77ad24799",
-      "reference_stride": 7
-    },
     "Neve 1081 Gold Label Equalizer/Bass Gain/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -3196,40 +2142,6 @@
       "case": "Neve 1081 Gold Label Equalizer/Bass Gain/moving",
       "wave": "a79f0b60a67b56c87e4d0232436a799fa7f93510002cec7427d61269c84c36b5.f32.gz",
       "wave_sha256": "a79f0b60a67b56c87e4d0232436a799fa7f93510002cec7427d61269c84c36b5",
-      "reference_stride": 7
-    },
-    "Neve 1081 Gold Label Equalizer/Bass Gain/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 787872,
-      "line_trials": 6112,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 6112,
-      "plan_hits": 5136,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.004181220145235383,
-        "mean": 0.0001247191034216468,
-        "peak": 0.008975084216130469,
-        "max_step": 0.002187318568768859,
-        "band_375": 0.004796384747598496,
-        "band_1500": 0.002877585629888108,
-        "band_6000": 0.0019175867316628163
-      },
-      "wave_bounds": {
-        "ac_rms": 0.0240775500267644,
-        "mean": -2.0637718894368763e-05,
-        "peak": 0.09460026902011152,
-        "max_step": 0.01567872897978673
-      },
-      "circuit_sha256": "81093ad3073d9c5e2868f4658307c651ecd60020d8f0efbeda9981244ccb8505",
-      "case": "Neve 1081 Gold Label Equalizer/Bass Gain/moving",
-      "wave": "86a09408bde216e272e9e9121b2a24d36708c6e053a67b784f1607ece79f4a9e.f32.gz",
-      "wave_sha256": "86a09408bde216e272e9e9121b2a24d36708c6e053a67b784f1607ece79f4a9e",
       "reference_stride": 7
     },
     "Neve 1081 Gold Label Equalizer/Bass Gain/moving/preview": {
@@ -3300,40 +2212,6 @@
       "wave_sha256": "0478ab0a6d2f364ee320fde045a85a0ca56e23fa15f4e6e4bb838af5dd3cbe26",
       "reference_stride": 7
     },
-    "UREI-1176LN-Rev-D/Input/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 377860,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 8192,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.02947724281411388,
-        "mean": -0.00042929488249829513,
-        "peak": 0.06403947905782559,
-        "max_step": 0.01530758975987112,
-        "band_375": 0.03380857297277458,
-        "band_1500": 0.0202564712956818,
-        "band_6000": 0.0134939586643583
-      },
-      "wave_bounds": {
-        "ac_rms": 0.14018964486400956,
-        "mean": 0.0001499101759206323,
-        "peak": 0.4197470439153932,
-        "max_step": 0.10205745828397994
-      },
-      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
-      "case": "UREI-1176LN-Rev-D/Input/0.2",
-      "wave": "5cf93d5607ac568834297d28493d58a0e87e0f0ed30894bea84de01c281659b9.f32.gz",
-      "wave_sha256": "5cf93d5607ac568834297d28493d58a0e87e0f0ed30894bea84de01c281659b9",
-      "reference_stride": 7
-    },
     "UREI-1176LN-Rev-D/Input/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -3400,40 +2278,6 @@
       "case": "UREI-1176LN-Rev-D/Input/0.5",
       "wave": "03ed9fe6ce07a783837c49acdc32ca5d1e4e92bf2cd6c29b1467a2809ac9eb02.f32.gz",
       "wave_sha256": "03ed9fe6ce07a783837c49acdc32ca5d1e4e92bf2cd6c29b1467a2809ac9eb02",
-      "reference_stride": 7
-    },
-    "UREI-1176LN-Rev-D/Input/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 344036,
-      "line_trials": 16382,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 16382,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.09950136148597805,
-        "mean": -0.003336044651595557,
-        "peak": 0.21685602178189,
-        "max_step": 0.05169943322676218,
-        "band_375": 0.11413891930121446,
-        "band_1500": 0.06841093006467705,
-        "band_6000": 0.04557889913035872
-      },
-      "wave_bounds": {
-        "ac_rms": 0.4735357807925979,
-        "mean": 0.0001568000584446622,
-        "peak": 1.4255124911103856,
-        "max_step": 0.3446722291926214
-      },
-      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
-      "case": "UREI-1176LN-Rev-D/Input/0.5",
-      "wave": "6c1a9fa0107618435a37db57bb6adbbbe93ab91c53c80ed7abf947d6cd316cfa.f32.gz",
-      "wave_sha256": "6c1a9fa0107618435a37db57bb6adbbbe93ab91c53c80ed7abf947d6cd316cfa",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/0.5/preview": {
@@ -3504,40 +2348,6 @@
       "wave_sha256": "3b5b2f7dde7e8aaa93d3274cd07982110f336777fceb33571c18201c52278000",
       "reference_stride": 7
     },
-    "UREI-1176LN-Rev-D/Input/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 492128,
-      "line_trials": 19,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 19,
-      "plan_hits": 8183,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.23439335925020977,
-        "mean": -0.008818454029084667,
-        "peak": 0.5107710348944678,
-        "max_step": 0.12181264179273299,
-        "band_375": 0.2688849854062956,
-        "band_1500": 0.16118729632281878,
-        "band_6000": 0.1073982981459855
-      },
-      "wave_bounds": {
-        "ac_rms": 1.1125065803994796,
-        "mean": 9.885534036624876e-05,
-        "peak": 3.335098248299637,
-        "max_step": 0.8120340365847092
-      },
-      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
-      "case": "UREI-1176LN-Rev-D/Input/0.8",
-      "wave": "b3e85eab008f48d609b6a3f399ce2bc675b76c71dc4be82539a5048111f776db.f32.gz",
-      "wave_sha256": "b3e85eab008f48d609b6a3f399ce2bc675b76c71dc4be82539a5048111f776db",
-      "reference_stride": 7
-    },
     "UREI-1176LN-Rev-D/Input/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -3604,40 +2414,6 @@
       "case": "UREI-1176LN-Rev-D/Input/moving",
       "wave": "7e269f528b9ed615f1b6519c7879423721e65c309b88d33df6ed92a0dc66ee35.f32.gz",
       "wave_sha256": "7e269f528b9ed615f1b6519c7879423721e65c309b88d33df6ed92a0dc66ee35",
-      "reference_stride": 7
-    },
-    "UREI-1176LN-Rev-D/Input/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 377244,
-      "line_trials": 6409,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 6409,
-      "plan_hits": 5136,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.09952144587983501,
-        "mean": -0.003251212511891163,
-        "peak": 0.21716785116151627,
-        "max_step": 0.05169908001458978,
-        "band_375": 0.11415701096405788,
-        "band_1500": 0.06841541228325582,
-        "band_6000": 0.04557993839474286
-      },
-      "wave_bounds": {
-        "ac_rms": 0.7009552402525057,
-        "mean": 0.0002488598276549746,
-        "peak": 3.2833211889575256,
-        "max_step": 0.8119710723501149
-      },
-      "circuit_sha256": "631ef01f841c68160af309e8f18e7d9125edeff60a8279081d4bb0c5e68cc86c",
-      "case": "UREI-1176LN-Rev-D/Input/moving",
-      "wave": "3ff63c5bfeb50853c4bd83ad75a84ebbf6c25f16317a17167638109ddd89b62b.f32.gz",
-      "wave_sha256": "3ff63c5bfeb50853c4bd83ad75a84ebbf6c25f16317a17167638109ddd89b62b",
       "reference_stride": 7
     },
     "UREI-1176LN-Rev-D/Input/moving/preview": {
@@ -3708,40 +2484,6 @@
       "wave_sha256": "03a5eb10596689bff64ab9e648185e291b4bbce32697e7696f69f3ff5943a092",
       "reference_stride": 7
     },
-    "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 314384,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 11458,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.001372125691497271,
-        "mean": 1.9137111677620835e-06,
-        "peak": 0.0029821387381755845,
-        "max_step": 0.0006590555405703263,
-        "band_375": 0.0016020931856105553,
-        "band_1500": 0.0009594983330026362,
-        "band_6000": 0.000527368297798603
-      },
-      "wave_bounds": {
-        "ac_rms": 0.006536326742299988,
-        "mean": -4.579674729224248e-06,
-        "peak": 0.021236392761990762,
-        "max_step": 0.004402512792213827
-      },
-      "circuit_sha256": "7e82bb9a991d6b93de693ff90f9b95c0e8b66b2d1a4aecf97b454c42c581a654",
-      "case": "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.2",
-      "wave": "d42ec261cd41b4e0f5f05ef09eed65c2422ad4509568b40f50100bd126a40721.f32.gz",
-      "wave_sha256": "d42ec261cd41b4e0f5f05ef09eed65c2422ad4509568b40f50100bd126a40721",
-      "reference_stride": 7
-    },
     "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -3808,40 +2550,6 @@
       "case": "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.5",
       "wave": "7d90e0bddd7fb5ce5863b5b42f8fc218e793b1757b547d46939caa242123af9c.f32.gz",
       "wave_sha256": "7d90e0bddd7fb5ce5863b5b42f8fc218e793b1757b547d46939caa242123af9c",
-      "reference_stride": 7
-    },
-    "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 449696,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 18621,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.005093410496274206,
-        "mean": 6.73416603593138e-06,
-        "peak": 0.011070027430136421,
-        "max_step": 0.002446505417142054,
-        "band_375": 0.005947082965525133,
-        "band_1500": 0.0035617158923386474,
-        "band_6000": 0.0019575580490913996
-      },
-      "wave_bounds": {
-        "ac_rms": 0.024261796523485157,
-        "mean": -1.6848705695659852e-05,
-        "peak": 0.0788221131072781,
-        "max_step": 0.016341778859029963
-      },
-      "circuit_sha256": "7e82bb9a991d6b93de693ff90f9b95c0e8b66b2d1a4aecf97b454c42c581a654",
-      "case": "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.5",
-      "wave": "fbb0fd2fdcf0e5ca2afcea9b0cf23d62b61871c49b070b8b744d5602352c04ac.f32.gz",
-      "wave_sha256": "fbb0fd2fdcf0e5ca2afcea9b0cf23d62b61871c49b070b8b744d5602352c04ac",
       "reference_stride": 7
     },
     "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.5/preview": {
@@ -3912,40 +2620,6 @@
       "wave_sha256": "3f6f3fd3e26abdddcdc4c335880200701adfe60120ce6566659427dedd534c48",
       "reference_stride": 7
     },
-    "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 507552,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 21274,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.008099882172226803,
-        "mean": -1.3862648082580863e-06,
-        "peak": 0.018556503125462583,
-        "max_step": 0.004082251477753916,
-        "band_375": 0.009451611411728237,
-        "band_1500": 0.005662107483424923,
-        "band_6000": 0.003112264078802852
-      },
-      "wave_bounds": {
-        "ac_rms": 0.036233755223581826,
-        "mean": -2.7796458019462644e-05,
-        "peak": 0.2182134008427584,
-        "max_step": 0.04855576863968589
-      },
-      "circuit_sha256": "7e82bb9a991d6b93de693ff90f9b95c0e8b66b2d1a4aecf97b454c42c581a654",
-      "case": "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.8",
-      "wave": "77b6c2fdf85cd9678760b69bb70a0f5b019d0c267cc762f7266c1b503539443f.f32.gz",
-      "wave_sha256": "77b6c2fdf85cd9678760b69bb70a0f5b019d0c267cc762f7266c1b503539443f",
-      "reference_stride": 7
-    },
     "Boss CS-3 Compression Sustainer (August 1986)/Sustain/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -4012,40 +2686,6 @@
       "case": "Boss CS-3 Compression Sustainer (August 1986)/Sustain/moving",
       "wave": "bf15b8ade46ea7d53ca3e80d9c050f84a121895015079ec46b6e3cbb65d30138.f32.gz",
       "wave_sha256": "bf15b8ade46ea7d53ca3e80d9c050f84a121895015079ec46b6e3cbb65d30138",
-      "reference_stride": 7
-    },
-    "Boss CS-3 Compression Sustainer (August 1986)/Sustain/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 331904,
-      "line_trials": 5774,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 12383,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 0.002340034370131769,
-        "mean": -2.633770827546494e-06,
-        "peak": 0.005505701908088801,
-        "max_step": 0.0012083307590802525,
-        "band_375": 0.002728515402026224,
-        "band_1500": 0.0016347970892028035,
-        "band_6000": 0.0008987035367391841
-      },
-      "wave_bounds": {
-        "ac_rms": 0.01218743621047632,
-        "mean": -8.448989656592622e-06,
-        "peak": 0.0788221131072781,
-        "max_step": 0.016341778859029963
-      },
-      "circuit_sha256": "7e82bb9a991d6b93de693ff90f9b95c0e8b66b2d1a4aecf97b454c42c581a654",
-      "case": "Boss CS-3 Compression Sustainer (August 1986)/Sustain/moving",
-      "wave": "5c329cf25cf353bb53c66e1d048ca4a3bfc608744ddaea59019efec5e770079b.f32.gz",
-      "wave_sha256": "5c329cf25cf353bb53c66e1d048ca4a3bfc608744ddaea59019efec5e770079b",
       "reference_stride": 7
     },
     "Boss CS-3 Compression Sustainer (August 1986)/Sustain/moving/preview": {
@@ -4116,40 +2756,6 @@
       "wave_sha256": "2a4e20b1c1898c5cbccc46e1c63ca1194888f839d86f19015161feb5f3c0694b",
       "reference_stride": 7
     },
-    "Boss DM-2 Analog Delay/Echo/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 2369088,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 118874,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 49152,
-      "features": {
-        "ac_rms": 0.002097173673274319,
-        "mean": -5.970596274415963e-07,
-        "peak": 0.004631859383377346,
-        "max_step": 0.0010873823900444668,
-        "band_375": 0.002440898602660607,
-        "band_1500": 0.0013828572510444608,
-        "band_6000": 0.0009620067848408702
-      },
-      "wave_bounds": {
-        "ac_rms": 0.010481339218792567,
-        "mean": -1.6361096395986552e-06,
-        "peak": 0.033716418824419725,
-        "max_step": 0.008017010694477855
-      },
-      "circuit_sha256": "095dc78882af9f0bd26f143e1a40a9724a6fa16bd088877989bb616c86597db0",
-      "case": "Boss DM-2 Analog Delay/Echo/0.2",
-      "wave": "71327963a8bbb8ad046d36ddf58e80cfd29282c5db65bb8eefb0aefbfa4ccf6c.f32.gz",
-      "wave_sha256": "71327963a8bbb8ad046d36ddf58e80cfd29282c5db65bb8eefb0aefbfa4ccf6c",
-      "reference_stride": 7
-    },
     "Boss DM-2 Analog Delay/Echo/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -4216,40 +2822,6 @@
       "case": "Boss DM-2 Analog Delay/Echo/0.5",
       "wave": "210ccf1f4a877ccb64b0c6bf74a97b89eed1c35c5674436662f02308e8a421fd.f32.gz",
       "wave_sha256": "210ccf1f4a877ccb64b0c6bf74a97b89eed1c35c5674436662f02308e8a421fd",
-      "reference_stride": 7
-    },
-    "Boss DM-2 Analog Delay/Echo/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 2369128,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 118878,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 49152,
-      "features": {
-        "ac_rms": 0.002641965391797764,
-        "mean": -4.249543455486565e-06,
-        "peak": 0.005686128500707044,
-        "max_step": 0.0013622478221688716,
-        "band_375": 0.00250967489562358,
-        "band_1500": 0.002594866716751711,
-        "band_6000": 0.0009619316226150902
-      },
-      "wave_bounds": {
-        "ac_rms": 0.01162224770259729,
-        "mean": -1.548636747283924e-06,
-        "peak": 0.03873457462069557,
-        "max_step": 0.009595246073266173
-      },
-      "circuit_sha256": "095dc78882af9f0bd26f143e1a40a9724a6fa16bd088877989bb616c86597db0",
-      "case": "Boss DM-2 Analog Delay/Echo/0.5",
-      "wave": "bd0eb7b1179ceb42b361883f8847ab3717b34991338ee2e11f8d5d2ba84c003d.f32.gz",
-      "wave_sha256": "bd0eb7b1179ceb42b361883f8847ab3717b34991338ee2e11f8d5d2ba84c003d",
       "reference_stride": 7
     },
     "Boss DM-2 Analog Delay/Echo/0.5/preview": {
@@ -4320,40 +2892,6 @@
       "wave_sha256": "a3f8185df2ca5983476b8b68e0a9f841af7cdcbb5962acffbea7329074bdb356",
       "reference_stride": 7
     },
-    "Boss DM-2 Analog Delay/Echo/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 2369048,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 118870,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 49152,
-      "features": {
-        "ac_rms": 0.0038792495889869256,
-        "mean": -8.259744905164858e-06,
-        "peak": 0.008294478086756818,
-        "max_step": 0.0017284653123426086,
-        "band_375": 0.002770473057043159,
-        "band_1500": 0.004635523018928214,
-        "band_6000": 0.000961789175679317
-      },
-      "wave_bounds": {
-        "ac_rms": 0.014121099831376861,
-        "mean": -1.4228344981652853e-06,
-        "peak": 0.045042861512697374,
-        "max_step": 0.012319724182945524
-      },
-      "circuit_sha256": "095dc78882af9f0bd26f143e1a40a9724a6fa16bd088877989bb616c86597db0",
-      "case": "Boss DM-2 Analog Delay/Echo/0.8",
-      "wave": "cb1d4dcc8b627d6130c1824b8a89c747483df096bb7b0f0b526335ad0a92551e.f32.gz",
-      "wave_sha256": "cb1d4dcc8b627d6130c1824b8a89c747483df096bb7b0f0b526335ad0a92551e",
-      "reference_stride": 7
-    },
     "Boss DM-2 Analog Delay/Echo/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -4420,40 +2958,6 @@
       "case": "Boss DM-2 Analog Delay/Echo/moving",
       "wave": "76334f4fcc0c6581a2c7a61acc1a922b491cd7932ce7e1bd6e81448227f86cc4.f32.gz",
       "wave_sha256": "76334f4fcc0c6581a2c7a61acc1a922b491cd7932ce7e1bd6e81448227f86cc4",
-      "reference_stride": 7
-    },
-    "Boss DM-2 Analog Delay/Echo/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 2197644,
-      "line_trials": 50139,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 106746,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 49152,
-      "features": {
-        "ac_rms": 0.002640249908776003,
-        "mean": -4.1066969705673645e-06,
-        "peak": 0.005685553172779356,
-        "max_step": 0.0013609792259128284,
-        "band_375": 0.0025115446724964,
-        "band_1500": 0.002589563880935325,
-        "band_6000": 0.0009619246148575406
-      },
-      "wave_bounds": {
-        "ac_rms": 0.012553492680888878,
-        "mean": -1.5560676636548917e-06,
-        "peak": 0.03873457462069557,
-        "max_step": 0.009595246073266173
-      },
-      "circuit_sha256": "095dc78882af9f0bd26f143e1a40a9724a6fa16bd088877989bb616c86597db0",
-      "case": "Boss DM-2 Analog Delay/Echo/moving",
-      "wave": "1a11dc4b9921a71f7d0ff8d3fd2d67e382bb06b7972d1a2b1bbfef23181da4ee.f32.gz",
-      "wave_sha256": "1a11dc4b9921a71f7d0ff8d3fd2d67e382bb06b7972d1a2b1bbfef23181da4ee",
       "reference_stride": 7
     },
     "Boss DM-2 Analog Delay/Echo/moving/preview": {
@@ -4524,40 +3028,6 @@
       "wave_sha256": "bba6ec86e91721fbbfe2aa54a2196636a5b10ed2e36e1ad05b4b9b181110b773",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead/Presence/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 567849,
-      "line_trials": 28736,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 60114,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 17.489992123168097,
-        "mean": -1.793499177241129,
-        "peak": 42.744765759829036,
-        "max_step": 16.361182512683357,
-        "band_375": 9.459402848346587,
-        "band_1500": 15.601823745273043,
-        "band_6000": 16.637201479966457
-      },
-      "wave_bounds": {
-        "ac_rms": 41.91019907474834,
-        "mean": 0.02954700002965317,
-        "peak": 87.53961884444422,
-        "max_step": 100.57315529812062
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Presence/0.2",
-      "wave": "c732006307604a783e1bcaade26c43e08143494e04b8f720e5c7ec2ce616b0d5.f32.gz",
-      "wave_sha256": "c732006307604a783e1bcaade26c43e08143494e04b8f720e5c7ec2ce616b0d5",
-      "reference_stride": 7
-    },
     "Marshall 1959 Super Lead/Presence/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -4624,40 +3094,6 @@
       "case": "Marshall 1959 Super Lead/Presence/0.5",
       "wave": "2fe633a8a02b6abef77eef6d9f701162dc68af2154b6ffe907a35bd6bb2f53de.f32.gz",
       "wave_sha256": "2fe633a8a02b6abef77eef6d9f701162dc68af2154b6ffe907a35bd6bb2f53de",
-      "reference_stride": 7
-    },
-    "Marshall 1959 Super Lead/Presence/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 607303,
-      "line_trials": 30311,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 62660,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 23.25087542891888,
-        "mean": -2.461155991285038,
-        "peak": 56.00027818769357,
-        "max_step": 22.838954168694865,
-        "band_375": 10.22266802865393,
-        "band_1500": 21.001836738494013,
-        "band_6000": 23.05821955458268
-      },
-      "wave_bounds": {
-        "ac_rms": 44.42687186192404,
-        "mean": 0.010942522770221978,
-        "peak": 88.58269806136809,
-        "max_step": 106.57958691599384
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Presence/0.5",
-      "wave": "40a2e05b2e70ead79e85fe8ec05063ce7dbe49dfc40beeeb4cf634cd83dbf9a0.f32.gz",
-      "wave_sha256": "40a2e05b2e70ead79e85fe8ec05063ce7dbe49dfc40beeeb4cf634cd83dbf9a0",
       "reference_stride": 7
     },
     "Marshall 1959 Super Lead/Presence/0.5/preview": {
@@ -4728,40 +3164,6 @@
       "wave_sha256": "7d843864e177dba3986a493812f256fb061675c179495711866eee70e3625227",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead/Presence/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 646931,
-      "line_trials": 33521,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 66368,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 36.1190727696874,
-        "mean": -2.2048294175804135,
-        "peak": 74.25103323123042,
-        "max_step": 38.14172278757823,
-        "band_375": 11.583021294927818,
-        "band_1500": 32.09918373859809,
-        "band_6000": 37.89415328740981
-      },
-      "wave_bounds": {
-        "ac_rms": 48.20603984961097,
-        "mean": 0.02572999667650407,
-        "peak": 92.44684477956325,
-        "max_step": 121.94231728718597
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Presence/0.8",
-      "wave": "7b439055b7a7896be981292687504db4398298585a3f11bffbb98a1ca1c78939.f32.gz",
-      "wave_sha256": "7b439055b7a7896be981292687504db4398298585a3f11bffbb98a1ca1c78939",
-      "reference_stride": 7
-    },
     "Marshall 1959 Super Lead/Presence/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -4828,40 +3230,6 @@
       "case": "Marshall 1959 Super Lead/Presence/moving",
       "wave": "97ba967d762af9a6ff6a9125161fbfe27b66d9a6a5dad2d5d0721b0e20088fa4.f32.gz",
       "wave_sha256": "97ba967d762af9a6ff6a9125161fbfe27b66d9a6a5dad2d5d0721b0e20088fa4",
-      "reference_stride": 7
-    },
-    "Marshall 1959 Super Lead/Presence/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 581764,
-      "line_trials": 36644,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 59676,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 23.242389891594183,
-        "mean": -2.509053692617439,
-        "peak": 56.03410102281367,
-        "max_step": 22.87701280474976,
-        "band_375": 10.219671092709143,
-        "band_1500": 20.992915896002664,
-        "band_6000": 23.04791848554628
-      },
-      "wave_bounds": {
-        "ac_rms": 44.36529985225179,
-        "mean": 0.015168979310975227,
-        "peak": 91.96949939159701,
-        "max_step": 110.51035122787744
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Presence/moving",
-      "wave": "8e4b7820f637f0945158798aa270fc08f77f6eeca5d611502788daa8bd062b0c.f32.gz",
-      "wave_sha256": "8e4b7820f637f0945158798aa270fc08f77f6eeca5d611502788daa8bd062b0c",
       "reference_stride": 7
     },
     "Marshall 1959 Super Lead/Presence/moving/preview": {
@@ -4932,40 +3300,6 @@
       "wave_sha256": "95cb74b334d68c8f0fbe7a6908559fa9ac080a68f529a0aec9093f5819be9aa6",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead/Treble/0.2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 506408,
-      "line_trials": 19945,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 56152,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 25.318557982301417,
-        "mean": -0.6415843390529071,
-        "peak": 63.83430870848932,
-        "max_step": 19.54423301372931,
-        "band_375": 25.06154302516604,
-        "band_1500": 19.382969452334766,
-        "band_6000": 16.555681187080197
-      },
-      "wave_bounds": {
-        "ac_rms": 45.74577220797484,
-        "mean": 0.046142744717108164,
-        "peak": 87.74977353021929,
-        "max_step": 88.04674010263108
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Treble/0.2",
-      "wave": "ae0f4265e36b1090817d0ec03f3c721a60e85a6d629ac5f780747f3770b347ce.f32.gz",
-      "wave_sha256": "ae0f4265e36b1090817d0ec03f3c721a60e85a6d629ac5f780747f3770b347ce",
-      "reference_stride": 7
-    },
     "Marshall 1959 Super Lead/Treble/0.2/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -5032,40 +3366,6 @@
       "case": "Marshall 1959 Super Lead/Treble/0.5",
       "wave": "ea55e393819c378bf6ce00423062fe40aa36a6bfef400f700a9c41e004a3b43a.f32.gz",
       "wave_sha256": "ea55e393819c378bf6ce00423062fe40aa36a6bfef400f700a9c41e004a3b43a",
-      "reference_stride": 7
-    },
-    "Marshall 1959 Super Lead/Treble/0.5/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 575372,
-      "line_trials": 23373,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 61079,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 29.54706234244449,
-        "mean": -0.64824198081162,
-        "peak": 73.21717411668514,
-        "max_step": 26.958328722441536,
-        "band_375": 24.06667085941039,
-        "band_1500": 24.67643819058825,
-        "band_6000": 23.503609176760516
-      },
-      "wave_bounds": {
-        "ac_rms": 47.46883888877438,
-        "mean": 0.06016900634896116,
-        "peak": 87.82043901477634,
-        "max_step": 111.02899061849081
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Treble/0.5",
-      "wave": "b3466b1b15ad9e67fd1159715c211b39efa30e862979487c0dfde3c00581d682.f32.gz",
-      "wave_sha256": "b3466b1b15ad9e67fd1159715c211b39efa30e862979487c0dfde3c00581d682",
       "reference_stride": 7
     },
     "Marshall 1959 Super Lead/Treble/0.5/preview": {
@@ -5136,40 +3436,6 @@
       "wave_sha256": "22ebb0a699970f418225919f110b93438d3434aa9d80ff7cc5e456d4b8b1bc4a",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead/Treble/0.8/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 595909,
-      "line_trials": 23989,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 63049,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 34.27216036892363,
-        "mean": -0.6231562245497168,
-        "peak": 75.92658564370217,
-        "max_step": 33.60353913386935,
-        "band_375": 22.54830975446781,
-        "band_1500": 30.23434964435746,
-        "band_6000": 30.317292127945667
-      },
-      "wave_bounds": {
-        "ac_rms": 48.08240253786733,
-        "mean": 0.08735646661506628,
-        "peak": 89.46325548803063,
-        "max_step": 113.58236166608805
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Treble/0.8",
-      "wave": "18899ddfe16c8eaddba8c8f27c3d50e8ab78c4f5dd00cedc9dc1947444e7d131.f32.gz",
-      "wave_sha256": "18899ddfe16c8eaddba8c8f27c3d50e8ab78c4f5dd00cedc9dc1947444e7d131",
-      "reference_stride": 7
-    },
     "Marshall 1959 Super Lead/Treble/0.8/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -5238,40 +3504,6 @@
       "wave_sha256": "e72ea6a0a6609b69197982db1f490f6b4c1f41534a1996f6849d4840939bcac0",
       "reference_stride": 7
     },
-    "Marshall 1959 Super Lead/Treble/moving/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 531468,
-      "line_trials": 30535,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 192,
-      "newton": 55928,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 8192,
-      "features": {
-        "ac_rms": 29.539650546956874,
-        "mean": -0.6919447541026792,
-        "peak": 73.16439042972631,
-        "max_step": 27.024442168011277,
-        "band_375": 24.05922478327652,
-        "band_1500": 24.67037353961053,
-        "band_6000": 23.496422589311397
-      },
-      "wave_bounds": {
-        "ac_rms": 47.07167301375793,
-        "mean": 0.06776508258532923,
-        "peak": 89.28795161932827,
-        "max_step": 111.02899061849081
-      },
-      "circuit_sha256": "b820b305e63d54887f11be9f8ed58b9b0e1d382baa81ee261088b4545eb761b9",
-      "case": "Marshall 1959 Super Lead/Treble/moving",
-      "wave": "0184937b9eb1090772c80650fa4fba9e3e675fb51a322718e5b11db0f223d878.f32.gz",
-      "wave_sha256": "0184937b9eb1090772c80650fa4fba9e3e675fb51a322718e5b11db0f223d878",
-      "reference_stride": 7
-    },
     "Marshall 1959 Super Lead/Treble/moving/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -5314,40 +3546,6 @@
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "accurate",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 2048,
-      "features": {
-        "ac_rms": 0.0062333529631327135,
-        "mean": 1.4801824464763882e-18,
-        "peak": 0.01836241638915296,
-        "max_step": 0.00448962784167163,
-        "band_375": 0.0057499770001756476,
-        "band_1500": 0.0034499862001054083,
-        "band_6000": 0.0022999908000702765
-      },
-      "wave_bounds": {
-        "ac_rms": 0.0062333529631327135,
-        "mean": 1.4801824464763882e-18,
-        "peak": 0.01836241638915296,
-        "max_step": 0.00448962784167163
-      },
-      "circuit_sha256": "b8e0a72eaef82a94cae01d48851b626a6c1f47159aa9a9a6dd264c851a82ed59",
-      "case": "Multi Throw Switch/Route/0",
-      "wave": "557d106cde6ad09db149582f5d5fd222beb6eeeb324ad18dbec1ae7ce4c8cf9d.f32.gz",
-      "wave_sha256": "557d106cde6ad09db149582f5d5fd222beb6eeeb324ad18dbec1ae7ce4c8cf9d",
-      "reference_stride": 7
-    },
-    "Multi Throw Switch/Route/0/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 0,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
       "moves": 0,
       "newton": 0,
       "plan_hits": 0,
@@ -5442,40 +3640,6 @@
       "wave_sha256": "ea0ebbfd16401931fa4e29e10c48f3b85b309c5e582cf2e6510a9328d828d982",
       "reference_stride": 7
     },
-    "Multi Throw Switch/Route/1/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 0,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 2048,
-      "features": {
-        "ac_rms": 0.0038958607957192888,
-        "mean": 9.28153066694004e-19,
-        "peak": 0.011476555001503002,
-        "max_step": 0.0028060283444863374,
-        "band_375": 0.0035937496406450364,
-        "band_1500": 0.00215624978438702,
-        "band_6000": 0.0014374998562580138
-      },
-      "wave_bounds": {
-        "ac_rms": 0.0038958607957192888,
-        "mean": 9.28153066694004e-19,
-        "peak": 0.011476555001503002,
-        "max_step": 0.0028060283444863374
-      },
-      "circuit_sha256": "b8e0a72eaef82a94cae01d48851b626a6c1f47159aa9a9a6dd264c851a82ed59",
-      "case": "Multi Throw Switch/Route/1",
-      "wave": "ea0ebbfd16401931fa4e29e10c48f3b85b309c5e582cf2e6510a9328d828d982.f32.gz",
-      "wave_sha256": "ea0ebbfd16401931fa4e29e10c48f3b85b309c5e582cf2e6510a9328d828d982",
-      "reference_stride": 7
-    },
     "Multi Throw Switch/Route/1/preview": {
       "affine_hits": 0,
       "affine_node_hits": 0,
@@ -5518,40 +3682,6 @@
       "line_trials": 0,
       "loaded_hits": 0,
       "mode": "accurate",
-      "moves": 0,
-      "newton": 0,
-      "plan_hits": 0,
-      "rejected": 0,
-      "samples": 2048,
-      "features": {
-        "ac_rms": 0.002187163254297556,
-        "mean": 5.188383165950754e-19,
-        "peak": 0.006443017525881029,
-        "max_step": 0.0015753237621635313,
-        "band_375": 0.0020175559578002604,
-        "band_1500": 0.0012105335746801535,
-        "band_6000": 0.0008070223831201028
-      },
-      "wave_bounds": {
-        "ac_rms": 0.002187163254297556,
-        "mean": 5.188383165950754e-19,
-        "peak": 0.006443017525881029,
-        "max_step": 0.0015753237621635313
-      },
-      "circuit_sha256": "b8e0a72eaef82a94cae01d48851b626a6c1f47159aa9a9a6dd264c851a82ed59",
-      "case": "Multi Throw Switch/Route/2",
-      "wave": "a8bbaca5a1132f56f1f7163c380d68ef99e1b11fe41c02fe18694f9c1a297ecb.f32.gz",
-      "wave_sha256": "a8bbaca5a1132f56f1f7163c380d68ef99e1b11fe41c02fe18694f9c1a297ecb",
-      "reference_stride": 7
-    },
-    "Multi Throw Switch/Route/2/fast": {
-      "affine_hits": 0,
-      "affine_node_hits": 0,
-      "bipolar_hits": 0,
-      "evaluations": 0,
-      "line_trials": 0,
-      "loaded_hits": 0,
-      "mode": "fast",
       "moves": 0,
       "newton": 0,
       "plan_hits": 0,

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <numeric>
 #include <optional>
@@ -612,26 +613,32 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
 
     // autolite_dyn.py calibrate(): the static law fitted to Full's on a 1 kHz staircase from -90 to +12 dBFS in 1.5 dB steps, at the default
     // and at each eighth of the gain law's knob, with a -40/-10/-40 dBFS burst and program material (the pool) at their own weight. The diode,
-    // the attack and release scales and the gain law outside, the map with its rest volts inside, in dB of the gain law over the staircase's
+    // the clip, the peak, the attack and release scales and the gain law outside, the map with its rest volts inside, in dB of the gain law over the staircase's
     // control range; each error weighs as much as it moves the output (a feedback sense moves less than the input)
     report("calibrating the static law", .95);
     constexpr int steps = 69, stepLength = rate / 4, burstLength = rate * 7 / 2;
-    std::vector<float> stair(static_cast<size_t>(steps * stepLength + burstLength));
-    for (int i = 0; i < steps * stepLength + burstLength; ++i) {
-        const int b = i - steps * stepLength;
-        const double db = b < 0 ? -90 + 1.5 * (i / stepLength) : b >= rate * 2 / 5 && b < rate ? -10 : -40;
-        stair[static_cast<size_t>(i)] = static_cast<float>(std::numbers::sqrt2 * std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * 1000 * i / rate));
-    }
-    std::vector<double> points{-1};  // the gain knob's position per row, -1 every knob at its default
+    std::map<double, std::vector<float>> stairs;
+    for (const double hz : {1000., 150., 4000.})
+        for (int i = 0; i < steps * stepLength + burstLength; ++i) {
+            const int b = i - steps * stepLength;
+            const double db = b < 0 ? -90 + 1.5 * (i / stepLength) : b >= rate * 2 / 5 && b < rate ? -10 : -40;
+            stairs[hz].push_back(static_cast<float>(std::numbers::sqrt2 * std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * hz * i / rate)));
+        }
+    std::vector<double> points{-1}, tone{1000};  // the gain knob's position per row, -1 every knob at its default, and the staircase's tone
     if (pooled(2))
         for (int eighth = 0; eighth <= 8; ++eighth)
-            points.push_back(eighth / 8.);
-    const size_t rows = points.size(), stairLength = stair.size();
+            points.push_back(eighth / 8.), tone.push_back(1000);
+    // the detector's filter sets the threshold per frequency, which a 1 kHz staircase alone cannot tell from its gain
+    for (const double hz : {150., 4000.})
+        points.push_back(-1), tone.push_back(hz);
+    const size_t rows = points.size(), stairLength = stairs[1000].size();
     const auto knobsAt = [&](size_t r) { return points[r] < 0 ? at(knobs.size(), 0) : at(lawKnob[2], points[r]); };
     std::vector<float> stairVolts(2 * rows * stairLength);
     jobs.clear();
+    // only the default row's burst is read
     for (size_t r = 0; r < 2 * rows; ++r)
-        jobs.push_back({r < rows ? &controlFull : &senseFull, knobsAt(r % rows), stair.data(), stairVolts.data() + r * stairLength});
+        jobs.push_back({r < rows ? &controlFull : &senseFull, knobsAt(r % rows), stairs[tone[r % rows]].data(), stairVolts.data() + r * stairLength, nullptr,
+                        r % rows ? steps * stepLength : 0});
     if (!renderJobs(jobs, ids, static_cast<int>(stairLength), threads, callTimers, cancel))
         return result.message = "the staircase did not render", result;
     // a run of Full's sense and control, its means over windows of `window` samples from `start`, each mean over a window's samples from `from`
@@ -721,6 +728,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             double c = 0;
             for (size_t a = 0; a < features; ++a)
                 c += levels[w][a] * map[a];
+            if (!std::isfinite(c))  // a detector the parameters overflowed: no table index from it
+                return HUGE_VAL;
             squares += std::pow(sig[w] * (interpolate(stairLaw, c) - interpolate(stairLaw, target[w])), 2) +
                        (w < stairWindows ? std::pow(.1 * (c - target[w]) / stairSwing, 2) : 0);
         }
@@ -728,6 +737,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     const auto calibrated = [&](const Vec& p) {
         const auto text = unit(p);
+        if (!std::make_unique<DynamicsLight>()->load(text))  // an overflowed parameter: the detector would play its defaults
+            return HUGE_VAL;
         std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
         parallel(threads, runs.size(), &cancel, [&](size_t t, size_t r) {
             auto& detector = detectors[t];
@@ -760,32 +771,39 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return mapped(windowLevels);
     };
     const int gains = pooled(2) ? 9 : 1;
+    // the pool barely reaches a gate's threshold, so the clip and peak it leaves held the NS-2's knee off Full's and its closed gate 60 dB open
+    constexpr size_t head = 6;
+    // the attack and release scales and the peak frequency's shift stay within a decade of their start: where the pieces leave the
+    // detector undetermined they ran off to 1e13
+    const auto bounded = [](size_t d) { return d == 1 || d == 2 || d == 4; };
+    const auto within = [&](const Vec& theta, size_t d) { return bounded(d) ? std::numbers::ln10 * std::tanh(theta[d] / std::numbers::ln10) : theta[d]; };
     const auto expand = [&](const Vec& theta) {
         auto p = fitted;
         p.back() = theta[0];
-        for (size_t l = 0; l < 2; ++l)
+        for (const size_t l : std::array<size_t, 3>{0, 1, 3})
             for (int v = 0; v < (pooled(l) ? 3 : 1); ++v)
-                p[static_cast<size_t>(first[l] + v)] += theta[1 + l];
+                p[static_cast<size_t>(first[l] + v)] += within(theta, l == 3 ? 5 : 1 + l);
+        p[p.size() - 3] += theta[3], p[p.size() - 2] += within(theta, 4);
         if (gains == 1)
-            p[static_cast<size_t>(first[2])] = theta[3];
+            p[static_cast<size_t>(first[2])] = theta[head];
         else {
             gainTable.clear();
-            for (size_t v = 3; v < theta.size(); ++v)
+            for (size_t v = head; v < theta.size(); ++v)
                 gainTable.push_back(std::exp(theta[v]));
         }
         return p;
     };
     Vec theta;
     double calStart = 1e300;
-    for (const double diode : {std::abs(fitted.back()), .05})
+    for (int s = 0; s < 4; ++s)  // two diodes, and the fitted peak or a flat one: a gate's pool leaves the peak's gain undetermined
         for (int m = -4; m <= 4; ++m) {
-            Vec t{diode, 0, 0};
+            Vec t{s % 2 ? .05 : std::abs(fitted.back()), 0, 0, 0, 0, s < 2 ? 0 : -fitted[static_cast<size_t>(first[3])]};
             for (int v = 0; v < gains; ++v) {
                 const double along = gains == 1 ? 0 : v / 4., i = std::min(std::floor(along), 1.);  // on the fitted three-point table
                 const size_t g = static_cast<size_t>(first[2] + static_cast<int>(i));
                 t.push_back(fitted[g] + (along - i) * (gains == 1 ? 0 : fitted[g + 1] - fitted[g]) + m * std::numbers::ln10 / 2);
             }
-            if (const double f = calibrated(expand(t)); f < calStart)
+            if (const double f = calibrated(expand(t)); f < calStart || theta.empty())
                 calStart = f, theta = t;
         }
     // the window means' derivatives exactly through the detector, then the map's refit on them by central differences: it is cheap
@@ -809,17 +827,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             auto plus = windowLevels, minus = windowLevels;
             for (size_t r = 0; r < runs.size(); ++r) {
                 Tangent toward{};
-                if (d < 3)
-                    toward[d ? d - 1 : 6] = d || t[0] >= 0 ? 1 : -1;
-                else if (const auto [i, share] = between(static_cast<size_t>(gains), runs[r].knob[2]); gains == 1 || i + 3 == d || i + 4 == d)
-                    toward[2] = gains == 1 ? 1 : i + 3 == d ? 1 - share : share;
+                if (d < head)
+                    toward[std::array<size_t, head>{6, 0, 1, 4, 5, 3}[d]] = d || t[0] >= 0 ? 1 : -1;
+                else if (const auto [i, share] = between(static_cast<size_t>(gains), runs[r].knob[2]); gains == 1 || i + head == d || i + head + 1 == d)
+                    toward[2] = gains == 1 ? 1 : i + head == d ? 1 - share : share;
                 for (size_t w = firstWindow[r]; w < firstWindow[r + 1]; ++w)
                     for (size_t a = 0; a < features; ++a) {
                         const double move = 1e-4 * std::inner_product(toward.begin(), toward.end(), moves[w][a].begin(), 0.);
                         plus[w][a] += move, minus[w][a] -= move;
                     }
             }
-            g[d] = (mapped(plus) - mapped(minus)) / 2e-4;
+            g[d] = (mapped(plus) - mapped(minus)) / 2e-4 * (bounded(d) ? 1 - std::pow(std::tanh(t[d] / std::numbers::ln10), 2) : 1);
         }
         return f;
     }, theta, plan.iterations, [](int, double, int) {});
@@ -827,8 +845,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return result.outcome = Result::Outcome::cancelled, result;
     const auto calibratedP = expand(theta);
     const double calLoss = calibrated(calibratedP);
+    if (!std::isfinite(calLoss))
+        return result.message = "the calibration overflowed", result;
     log("dynamics calibration: rms dB " + std::to_string(std::sqrt(calStart / target.size())) + " at the start, " + std::to_string(std::sqrt(calLoss / target.size())) +
-        " calibrated, times x" + std::to_string(std::exp(theta[1])) + " / x" + std::to_string(std::exp(theta[2])));
+        " calibrated, times x" + std::to_string(std::exp(within(theta, 1))) + " / x" + std::to_string(std::exp(within(theta, 2))));
     result.profileJson = json(calibratedP, map);
     result.outcome = Result::Outcome::ok;
     report("done", 1);

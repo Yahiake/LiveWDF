@@ -26,6 +26,7 @@
 #include "format/Unit.h"
 #include "gui/DualOscilloscope.h"
 #include "ChainSlots.h"
+#include "NamPlayer.h"
 
 #include <array>
 #include <atomic>
@@ -65,6 +66,13 @@ struct LiveMidi final : juce::MidiInputCallback {
     Fifo inputs, keys;
     void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& message) override { inputs.push(message); }
 };
+
+/// Experimental: a Lite runs beside Full and plays the rest of a late block. An app setting, never saved in a rig.
+namespace liteFallback {
+inline std::atomic<bool> on{true};
+void load();
+void save(bool enabled);
+}
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -132,6 +140,8 @@ public:
     /// The circuit in chain slot `index`; the processor itself plays the amp.
     LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
+    /// The circuit slot whose kind the loaded device is (chain::kindOf); an empty slot's own.
+    int kind() const noexcept { return hasCircuit() ? kind_.load(std::memory_order_relaxed) : slotIndex_; }
     int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
     bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost and its core's speed.
@@ -141,7 +151,7 @@ public:
         /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
-    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {});
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
@@ -162,15 +172,25 @@ public:
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
+    /// Empties a place of the chain: its device, cables and settings, so the next device there starts afresh.
+    void clearSlot(int slot);
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
     juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
     juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
     chain::Order chainOrder() const noexcept { return chain::unpack(chainOrder_.load(std::memory_order_relaxed)); }
     void setChainOrder(const chain::Order& order) noexcept {
         if (chain::valid(order)) {
-            chainOrder_.store(chain::pack(order), std::memory_order_relaxed);
+            chainOrder_.store(chain::pack(order) | chainOrder_.load(std::memory_order_relaxed) >> chain::removedShift << chain::removedShift,
+                              std::memory_order_relaxed);
             chainChanged_ = true;
         }
+    }
+    bool removed(int unit) const noexcept { return chainOrder_.load(std::memory_order_relaxed) >> (chain::removedShift + unit) & 1u; }
+    void setRemoved(int unit, bool removed) noexcept {
+        const auto bit = std::uint64_t{1} << (chain::removedShift + unit);
+        chainOrder_.store(removed ? chainOrder_.load(std::memory_order_relaxed) | bit : chainOrder_.load(std::memory_order_relaxed) & ~bit,
+                          std::memory_order_relaxed);
+        chainChanged_ = true;
     }
     void setNonRealtime(bool nonRealtime) noexcept override;
 
@@ -271,8 +291,9 @@ public:
         };
     }
     /// Runs a load on a worker so only its install touches the message thread; `done` gets the result there. A newer
-    /// request replaces one still waiting. Message thread only, and the timers skip their work while a load runs.
-    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {});
+    /// request replaces one still waiting for the same `target`, others wait their turn. Message thread only, and the
+    /// timers skip their work while a load runs.
+    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {}, const void* target = nullptr);
     bool loading() const noexcept { return loading_.valid(); }
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
@@ -316,6 +337,24 @@ public:
     /// become unloadable -- a half-saved file, say. The current circuit is left
     /// playing either way: a failed reload must not take the sound away.
     bool reloadCircuit();
+
+    /// A capture plays from its own copy in this folder, one file per content named by its hash, so a rig names it by
+    /// hash alone and never by a path.
+    static juce::File namCaptures();
+    static juce::String namHash(std::string_view bytes);
+    /// Plays the capture the player chose in this slot, copied into namCaptures(); the old one keeps playing when the
+    /// file does not open.
+    bool importNamCapture(const juce::File& capture);
+    /// Plays the capture `hash` from namCaptures() under `name`. One not there or not opening leaves the slot passing the
+    /// signal through under its name, so the rig still loads.
+    bool loadNamCapture(const juce::String& name, const juce::String& hash);
+    enum class NamStatus { none, playing, missing, broken };
+    NamStatus namStatus() const noexcept { return playsNamCapture() ? namStatus_.load(std::memory_order_relaxed) : NamStatus::none; }
+    juce::String namName() const {
+        std::lock_guard<std::recursive_mutex> lock(loadMutex_);
+        return namName_;
+    }
+    bool playsNamCapture() const noexcept { return dsp_.load(std::memory_order_relaxed) == Dsp::nam; }
 
     /// The file the circuit was loaded from, or an empty file when it came from
     /// host state rather than a file.
@@ -401,6 +440,8 @@ public:
     /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
     void setUnits(const wdf::Unit& left, const wdf::Unit& right);
     std::array<wdf::Unit, 2> units() const;
+    /// Whether the shown device builds with this unit the way it would play: at the playing rate, with its ports and supply.
+    bool unitSolves(const wdf::Unit& unit) const;
     /// Whether the device grades any part, so a unit can differ from Ideal.
     bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
@@ -416,11 +457,12 @@ private:
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
+    friend bool checkTwoDrives(const juce::File& pedals);
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
-    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
+    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
@@ -493,13 +535,17 @@ private:
     double sendDc_ = 0.;
     std::atomic<bool> hasCircuit_{false};
     // A slot plays DSP instead of an engine while its sheet is a stub: the Leslie, the gate, or an echo from its own output effects.
-    enum class Dsp { none, leslie, gate, digitalEcho, tapeEcho };
+    enum class Dsp { none, leslie, gate, nam, digitalEcho, tapeEcho };
     std::atomic<Dsp> dsp_{Dsp::none};
     bool echoDevice() const noexcept { return dsp_.load(std::memory_order_relaxed) >= Dsp::digitalEcho; }
     Leslie leslie_;
     NoiseGate noiseGate_;
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
+    // Set where a device comes from a file or a session, not on the reloads that only rebuild it, since a document's own
+    // name is often not the factory file's that the tables know.
+    std::atomic<int> kind_;
+    void setKind(std::string_view name) noexcept { kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed); }
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
@@ -521,10 +567,25 @@ private:
     void arrangeChain() noexcept;
     void playUnits(juce::AudioBuffer<float>& buffer, int from, int to) noexcept;
     void playDsp(juce::AudioBuffer<float>& buffer) noexcept;
+    // The NAM slot's capture. The one it replaced plays one more block for the crossfade, then its loader drops it.
+    std::shared_ptr<NamPlayer> nam_, namOutgoing_;
+    std::atomic<bool> namFaded_{true};
+    std::array<float, 128> namOld_{};
+    juce::String namName_, namHash_;
+    std::atomic<NamStatus> namStatus_{NamStatus::missing};
+    // The playing capture was built again after it went past what a float holds.
+    bool namRebuilt_ = false;
+    // The peak volts of a full-scale sample where the capture plays, and of what a circuit last sent on.
+    double namVolts_ = wdf::LiveWDFDocument::kChainVoltsPerFullScale;
+    std::atomic<double> emittedVolts_{wdf::LiveWDFDocument::kChainVoltsPerFullScale};
+    static std::shared_ptr<NamPlayer> openNam(const juce::MemoryBlock& bytes, const juce::String& name, double sampleRate, std::string& error);
+    std::shared_ptr<NamPlayer> keptNam(const juce::String& name, const juce::String& hash, double sampleRate, NamStatus& status);
+    void installNam(std::shared_ptr<NamPlayer> player, const juce::String& name, const juce::String& hash, NamStatus status);
+    void playNam(juce::AudioBuffer<float>& buffer) noexcept;
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;
-    int ampAt_ = chain::ampSlot, cabAt_ = chain::cabUnit, gainAt_ = -1;
+    int ampAt_ = chain::ampSlot, loopEndAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
@@ -541,6 +602,7 @@ private:
     chain::LitePlan litePlan_;
     std::atomic<bool> liteReplan_{false};
     void publishLoads(long long callbackNs) noexcept;
+    void publishRightLoads() noexcept;
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<std::int64_t> blockStartNs_{0};
     bool profileLoaded_ = false;
@@ -575,7 +637,8 @@ private:
     juce::File activeRigFile() const { return activeRig_ >= 0 ? quickRigFile(activeRig_) : juce::File(); }
     std::future<bool> loading_;
     std::function<void(bool)> loadDone_;
-    std::optional<std::pair<std::function<bool()>, std::function<void(bool)>>> nextLoad_;
+    struct PendingLoad { std::function<bool()> load; std::function<void(bool)> done; const void* target; };
+    std::vector<PendingLoad> nextLoads_;
     bool finishLoad();
     void runTimers(bool run);
     bool settling() const;
@@ -586,7 +649,7 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler8x_;
     int attemptedOversamplingChoice_ = 0;
     static constexpr std::array<int, 6> kOversamplingFactors{1, 2, 4, 8, 2, 4};
-    bool attemptedGridCurrent_ = true;
+    bool attemptedLiteFallback_ = false, attemptedGridCurrent_ = true;
     bool attemptedPowerAmpProfile_ = true;
     int attemptedPreampLite_ = 1;
     const char* liteSwitch_ = liteSwitches[1];
@@ -659,7 +722,7 @@ private:
     double railSum_ = 0.;
     int railCount_ = 0;
     void followRail(const float* out, int numSamples) noexcept;
-    std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
+    std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
@@ -709,8 +772,9 @@ private:
     std::future<AffineResult> affineJob_;
     using TransferRevision = std::array<long long, 5>; // transfer, controls, channel affine plans, preview request
     struct SettledTransfer {
-        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit)
-            : generation(currentGeneration), left(circuit), right(left.makePeer()) {}
+        // A right unit with its own values is no peer: a peer shares the left unit's model cards and part values.
+        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& rightCircuit)
+            : generation(currentGeneration), left(circuit), right(rightCircuit ? wdf::Engine::LiveTransferSetup(*rightCircuit) : left.makePeer()) {}
         unsigned long long generation = 0;
         wdf::Engine::LiveTransferSetup left, right;
         bool affine = false;
@@ -736,10 +800,11 @@ private:
     struct TransferCapture {
         std::optional<SettledTransfer> work;
         std::optional<TransferRevision> revision;
-        bool fastLive = false, wantPreview = false;
+        bool wantPreview = false;
     } capture_;
     std::optional<TransferRevision> observedTransferRevision_, preparedTransferRevision_;
     wdf::Circuit settledControlCircuit_;
+    std::optional<wdf::Circuit> settledRightCircuit_;
 
     /// Guards the control-side copies: the pot/switch groups, the switch
     /// throws and the live positions the editor draws.
@@ -779,7 +844,7 @@ private:
     /// the Output terminal, and the circuit is not changed, only scaled.
     ///
     /// 1 when the document has not said, which scales nothing.
-    std::atomic<double> outputFullScaleVolts_{1.0}, outputFastTrim_{1.0}, outputPreviewTrim_{1.0};
+    std::atomic<double> outputFullScaleVolts_{1.0}, outputPreviewTrim_{1.0};
     std::atomic<double> previewTolerance_{wdf::Engine::kPreviewTolerance};
     std::atomic<bool> outputAtSpeakerLevel_{false};
     std::atomic<double> inputVoltsPerFullScale_{1.0};
@@ -855,21 +920,27 @@ private:
     ModulationLite modulation_, modulationRight_;
     BbdLite bbd_, bbdRight_;
     std::unique_ptr<TremoloLite> tremolo_;
-    std::unique_ptr<wdf::Engine> lfoEngine_;
-    std::vector<double> lfoSources_;
+    // Stereo Full gives the right lane's stand-in its own LFO, built with the right unit's values.
+    std::unique_ptr<wdf::Engine> lfoEngine_, lfoRight_;
+    std::vector<double> lfoSources_, lfoSourcesRight_;
     int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;
     std::vector<std::pair<int, int>> lfoPots_;
     std::vector<SwitchTarget> lfoSwitches_;
-    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;
+    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_, lfoRightPotMoves_;
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
     // A synth's voice Lite takes the modulation Lite's place: it plays the same MIDI CV as Full every block.
     livewdf::voicelite::Voice voiceLite_;
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
     std::vector<float> voiceVelocity_;
-    double modulationMix_ = 0.;
-    int fullWarm_ = 0;
-    bool fullPaused_ = false, shadowStarted_ = false;
+    // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
+    struct alignas(64) ModulationLane {
+        double mix = 0., resume = 0., held = 0.;
+        int warm = 0, hold = 0;
+        bool paused = false;
+    };
+    std::array<ModulationLane, 2> modulationLanes_{};
+    bool shadowStarted_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
@@ -879,6 +950,7 @@ private:
     std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
     std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
     BlockWorker rightWorker_;
+    long long rightSeenNs_ = 0; // the right worker's job time at the last block
     struct OutputSample {
         double volts;
         const std::vector<double>* nodes;
@@ -894,7 +966,7 @@ private:
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo) const noexcept;
     // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
     struct BlockSetup {
-        bool fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
+        bool compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
         float outputGain, wetMix, outputScale, dryMix;
         double presetInput, inputScale, inputPower, solveTolerance;
         int inIdx;
@@ -908,6 +980,7 @@ private:
         BlockRoute route;
     };
     bool prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples, BlockSetup& setup);
+    struct ChunkRun;
     double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
@@ -1006,7 +1079,8 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; };
+    // A right unit with its own values gets its own layers in `right`.
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
@@ -1046,7 +1120,7 @@ private:
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
-    void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
+    void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept = {});
     void timerCallback() override;
     void prepareFastLiveAffine(long long audioRevision);
     void prepareSettledLiveTransfer(bool audioActive = false);
@@ -1056,6 +1130,8 @@ private:
     bool advanceLivePots();
     void applyLiveControlsToEngines(bool pots, bool switches);
     void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets) const;
+    wdf::Circuit unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs, const std::array<double, numPorts>& portPositions,
+                             std::array<std::string, numPorts>* fixtureNames) const;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,
@@ -1065,7 +1141,8 @@ private:
                             std::vector<double>& baseSources,
                             std::vector<AcSource>& acSourcesOut,
                             wdf::Circuit& settledControlCircuit,
-                            std::optional<bool>& previewPentodePairs);
+                            std::optional<bool>& previewPentodePairs,
+                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };

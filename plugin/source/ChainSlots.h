@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -14,6 +15,9 @@
 #endif
 #ifndef LIVEWDF_SYNTH
 #define LIVEWDF_SYNTH 0
+#endif
+#ifndef LIVEWDF_NAM
+#define LIVEWDF_NAM 0
 #endif
 
 namespace livewdf::chain {
@@ -70,6 +74,9 @@ inline constexpr Option compressors[] = {
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
     {"UREI-LA-3A", 7421, 0, 766},
 };
+/// A Neural Amp Modeler capture the player loads from a file, offered in the drive and amp slots; desktop only for now.
+/// Its cost is an A1 standard capture's until a file loads and is timed.
+inline constexpr std::string_view namCapture = "NAM Capture (DSP)";
 inline constexpr Option overdrives[] = {
     {"MXR Micro Amp", 66, 0, 112},
     {"Ibanez TS_808", 144, 0, 123},
@@ -87,6 +94,9 @@ inline constexpr Option overdrives[] = {
     {"K-AD1 Azusa Driver", 332}, // the split-rail drawings' Batocera figures scaled by part count, not measured
     {"K-MD1 Mio Driver", 337},
     {"K-YD1 Yui Driver", 191},
+#if LIVEWDF_NAM
+    {namCapture, 312},
+#endif
 };
 inline constexpr Option distortions[] = {
     {"Mosrite Fuzzrite Silicon", 187, 0, 139},
@@ -107,6 +117,9 @@ inline constexpr Option distortions[] = {
     {"Jordan Boss Tone", 257}, // Batocera, scaled by the TS808, Fuzz Face and JCM800 rows; its costliest version
     {"MSA Pedal Steel Fuzz", 253},
     {"UMI Buzz Tone & Volume Expander", 331},
+#if LIVEWDF_NAM
+    {namCapture, 312},
+#endif
 };
 /// The Gate slot's lightest option is the rig's own DSP, not a circuit, like the Leslie.
 inline constexpr std::string_view noiseGate = "NS-2 (DSP)";
@@ -156,6 +169,9 @@ inline constexpr Option amps[] = {
     {"Mike Morin Preamp", 257}, // the Thunderverb's scaled by part count, not measured
     {"Ampeg VH140C", 996}, // the K-AD1's scaled by its heavier channel's part count, not measured
     {"Fender MH-500 Metalhead", 901}, // the K-AD1's scaled by its heaviest channel's part count, not measured
+#if LIVEWDF_NAM
+    {namCapture, 312},
+#endif
 };
 /// The Mod slot's one option that is plain DSP, not a circuit; its stub sheet in schematics/ names the knobs.
 inline constexpr std::string_view leslie = "Leslie Rotary Speaker (DSP)";
@@ -226,11 +242,13 @@ inline constexpr int ampSlot = 4, modulationSlot = 5, delaySlot = 8;
 /// A cable from a slot's send jack names its source as this plus the slot.
 inline constexpr int sendSource = 16;
 
-/// The rig's blocks: the circuit slots, then the cab and reverb, played in the player's order. The cab plays
-/// right after the amp's power section; blocks between the amp and the cab sit in the amp's effects loop.
-inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), reverbUnit = cabUnit + 1, unitCount = cabUnit + 2;
+/// The rig's blocks: the circuit slots, then the cab and reverb, played in the player's order, and the loop's end, where
+/// the amp's power section plays: blocks between the amp and it sit in the amp's effects loop.
+inline constexpr int cabUnit = static_cast<int>(circuitSlots.size()), reverbUnit = cabUnit + 1, loopEnd = cabUnit + 2, unitCount = cabUnit + 3;
 using Order = std::array<int, unitCount>;
-inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, cabUnit, delaySlot, reverbUnit};
+inline constexpr Order defaultOrder{3, 7, 0, 1, 2, ampSlot, 5, 6, loopEnd, cabUnit, delaySlot, reverbUnit};
+/// Above the packed order, a bit per unit the player removed from the rig: the cab and the reverb.
+inline constexpr int removedShift = 4 * unitCount;
 
 // One word, so the audio thread takes a whole order with one atomic load.
 inline constexpr std::uint64_t pack(const Order& order) {
@@ -258,15 +276,18 @@ inline constexpr std::uint64_t withoutEcho(std::uint64_t word, int circuits) {
     return kept;
 }
 
-/// An order saved when the rig had fewer circuit slots: the units numbered after them move up, and each new slot goes
-/// in after the unit it follows in the default order.
+/// An order saved when the rig had fewer circuit slots or its loop ended at the cab: the units numbered after the slots
+/// move up, each new slot goes in after the unit it follows in the default order, and the loop ends just before the cab.
 inline constexpr Order upgrade(std::uint64_t word, int circuits) {
     Order order{};
-    auto end = order.begin() + circuits + (unitCount - cabUnit);
+    auto end = order.begin() + circuits + 2;
     for (auto at = order.begin(); at != end; ++at, word >>= 4) {
         const int unit = static_cast<int>(word & 15);
         *at = unit < circuits ? unit : unit + cabUnit - circuits;
     }
+    const auto cab = std::ranges::find(order.begin(), end, cabUnit);
+    std::shift_right(cab, ++end, 1);
+    *cab = loopEnd;
     for (int slot = circuits; slot < cabUnit; ++slot, ++end) {
         const auto after = std::ranges::find(order.begin(), end, *(std::ranges::find(defaultOrder, slot) - 1));
         if (after == end)
@@ -277,6 +298,15 @@ inline constexpr Order upgrade(std::uint64_t word, int circuits) {
     return order;
 }
 
+/// `order` with `unit` moved in just before `before`, or to the end for -1.
+inline Order moved(Order order, int unit, int before) {
+    const auto end = std::remove(order.begin(), order.end(), unit);
+    const auto at = before < 0 ? end : std::find(order.begin(), end, before);
+    std::move_backward(at, end, end + 1);
+    *at = unit;
+    return order;
+}
+
 inline bool valid(const Order& order) {
     std::array<bool, unitCount> seen{};
     for (const int unit : order) {
@@ -284,7 +314,25 @@ inline bool valid(const Order& order) {
             return false;
         seen[static_cast<size_t>(unit)] = true;
     }
-    return std::ranges::find(order, ampSlot) < std::ranges::find(order, cabUnit);
+    return std::ranges::find(order, ampSlot) < std::ranges::find(order, loopEnd);
+}
+
+inline bool offers(const CircuitSlot& slot, std::string_view name) {
+    for (const auto& option : slot.options)
+        if (option.name == name)
+            return true;
+    return false;
+}
+
+/// The kind a device plays as, the slot being only its place in the chain: the slot's own kind when it offers the device,
+/// so a capture several kinds offer keeps the one its slot is named for, else the first kind that offers it.
+inline int kindOf(int slot, std::string_view name) {
+    if (slot == ampSlot || offers(circuitSlots[static_cast<size_t>(slot)], name))
+        return slot;
+    for (int kind = 0; kind < cabUnit; ++kind)
+        if (kind != ampSlot && offers(circuitSlots[static_cast<size_t>(kind)], name))
+            return kind;
+    return slot;
 }
 
 inline const Option* option(std::string_view name) {
@@ -362,35 +410,60 @@ struct Group {
     double us = 0.0;
 };
 
-/// The chain's costed units grouped as playChainPipelined groups them: cheap neighbours share a thread, a heavy one
-/// gets its own, a cheap tail joins the one before, and stages past the helpers join the last helper.
-/// A unit in `alone` (a bit per unit) plays on a thread of its own.
-inline std::vector<Group> group(std::span<const std::pair<int, double>> units, std::size_t helpers, unsigned alone = 0) {
+/// Where the chain's pipeline threads start, for playback and the plan alike (greedy chains-on-chains partitioning):
+/// neighbours share a thread while it is cheaper than its chunk hand-offs and they fit `budgetUs`; a heavy stage, or
+/// one `alone`, gets its own, and a cheap tail joins the thread before where it fits. Past `helpers` helpers the two
+/// neighbouring threads with the smallest sum share one. Per stage: `us`, `alone`, `starts`. Returns the thread count.
+/// Runs on the audio thread, so it allocates nothing.
+inline int split(std::span<const double> us, std::span<const bool> alone, double budgetUs, std::size_t helpers, std::span<bool> starts) {
     constexpr double stageUs = 300.0;
-    std::vector<Group> groups;
-    double cost = 0.0;
+    const int count = static_cast<int>(us.size());
+    int threads = 0, last = 0;
+    double cost = 0.0, before = 0.0;
     bool kept = false, afterAlone = false;
-    const auto join = [&](std::size_t i) {
-        groups[i - 1].units.insert(groups[i - 1].units.end(), groups[i].units.begin(), groups[i].units.end());
-        groups[i - 1].us += groups[i].us;
-        groups.erase(groups.begin() + static_cast<std::ptrdiff_t>(i));
-    };
-    for (const auto& [unit, us] : units) {
-        const bool own = (alone >> unit & 1u) != 0;
-        if (groups.empty() || cost >= stageUs || us >= stageUs || own || afterAlone) {
-            groups.emplace_back();
-            cost = 0.0;
-            kept = own || afterAlone;
+    for (int k = 0; k < count; ++k) {
+        const auto at = static_cast<std::size_t>(k);
+        starts[at] = k == 0 || cost >= stageUs || us[at] >= stageUs || alone[at] || afterAlone || cost + us[at] > budgetUs;
+        if (starts[at]) {
+            ++threads, last = k, before = cost, cost = 0.0;
+            kept = alone[at] || afterAlone;
         }
-        afterAlone = own;
-        groups.back().units.push_back(unit);
-        groups.back().us += us;
-        cost += us;
+        afterAlone = alone[at];
+        cost += us[at];
     }
-    if (groups.size() > 1 && cost < stageUs && !kept)
-        join(groups.size() - 1);
-    while (groups.size() > helpers + 1)
-        join(std::max<std::size_t>(helpers, 1));
+    if (threads > 1 && cost < stageUs && !kept && before + cost <= budgetUs)
+        starts[static_cast<std::size_t>(last)] = false, --threads;
+    for (; threads > static_cast<int>(helpers) + 1; --threads) {
+        int pick = 0, from = 0;
+        double best = std::numeric_limits<double>::max(), previous = -1.0, sum = 0.0;
+        for (int k = 1; k <= count; ++k) {
+            sum += us[static_cast<std::size_t>(k - 1)];
+            if (k < count && !starts[static_cast<std::size_t>(k)])
+                continue;
+            if (previous >= 0.0 && previous + sum <= best)
+                best = previous + sum, pick = from;
+            previous = sum, sum = 0.0, from = k;
+        }
+        starts[static_cast<std::size_t>(pick)] = false;
+    }
+    return threads;
+}
+
+/// The chain's costed units grouped as split() groups them. A unit in `alone` (a bit per unit) plays on a thread of its own.
+inline std::vector<Group> group(std::span<const std::pair<int, double>> units, std::size_t helpers, double budgetUs, unsigned alone = 0) {
+    std::array<double, unitCount> us{};
+    std::array<bool, unitCount> own{}, starts{};
+    const auto count = std::min(units.size(), us.size());
+    for (std::size_t i = 0; i < count; ++i)
+        us[i] = units[i].second, own[i] = (alone >> units[i].first & 1u) != 0;
+    split({us.data(), count}, {own.data(), count}, budgetUs, helpers, {starts.data(), count});
+    std::vector<Group> groups;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (starts[i])
+            groups.emplace_back();
+        groups.back().units.push_back(units[i].first);
+        groups.back().us += units[i].second;
+    }
     return groups;
 }
 
@@ -458,13 +531,6 @@ inline constexpr std::array<std::string_view, 0> experimentalDevices{};
 
 inline bool experimental(std::string_view name) {
     return std::ranges::find(experimentalDevices, name) != experimentalDevices.end();
-}
-
-inline bool offers(const CircuitSlot& slot, std::string_view name) {
-    for (const auto& option : slot.options)
-        if (option.name == name)
-            return true;
-    return false;
 }
 
 } // namespace livewdf::chain

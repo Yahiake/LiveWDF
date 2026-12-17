@@ -27,11 +27,11 @@
 namespace livewdf::litefit {
 namespace {
 
-// The Lite's fixed shape by circuit (owner, 2026-12-10): a preamp or drive by its card's category (Amps / Clean, Pedals / Fuzz),
+// The Lite's fixed shape by circuit (owner, 2026-12-10): a preamp, or an amp sheet's drive section, by its card's category (Amps / Clean, Pedals / Fuzz),
 // a drive without one by whether an op-amp makes its gain, a preamp without one crunch
 std::string category(const wdf::LiveWDFDocument& document, Kind kind) {
     const auto card = juce::String(document.category).toLowerCase();
-    if (kind == Kind::preamp)
+    if (kind == Kind::preamp || (kind == Kind::drive && card.startsWith("amps /")))
         return card.contains("clean") ? "clean" : card.contains("high gain") ? "high gain" : "crunch";
     if (kind != Kind::drive)
         return kind == Kind::power ? "power" : kind == Kind::eq ? "eq" : "";
@@ -100,7 +100,6 @@ struct PoolWorker {
         set("accurate_export", 1);
         set("oversampling", 0);
         set("solve_quality", 1);
-        set("compiled_preview", 1);
         processor.setPlayConfigDetails(2, 2, 48000, block);
         processor.prepareToPlay(48000, block);
         if (!processor.loadCircuitDocument(circuit))
@@ -166,7 +165,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
         }
-        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, samples, cancel, jobs[i].midi);
+        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi);
     });
 }
 

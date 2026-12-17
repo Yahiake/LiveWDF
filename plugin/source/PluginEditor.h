@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "ChainView.h"
+#include "CircuitView.h"
 #include "CpuMeterView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
@@ -19,6 +20,7 @@
 #include <functional>
 #include <vector>
 #include <memory>
+#include <optional>
 
 namespace livewdf {
 
@@ -112,6 +114,9 @@ private:
     // the plugin plays a circuit, the editor draws it, and both use the same
     // renderer so a file looks identical in either window.
     editor::SchematicEditor schematicCanvas_;
+    CircuitView circuitView_{schematicCanvas_};
+    juce::TextButton circuitBtn_{"Circuit"}; // the rig's device picture or its circuit
+    inline static bool showCircuit_ = false;
     juce::String devicePicture_; // drawn in the canvas's place for a DSP device
 
     // Bottom Dual-Trace Oscilloscope
@@ -128,6 +133,10 @@ private:
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
     void showUnits();
     void showService();
+    juce::File unitFolder() const; // this device's saved units, next to the user rigs, under the device file's name
+    void readSavedUnits();
+    void saveUnit();
+    std::vector<std::pair<juce::File, std::optional<std::array<wdf::Unit, 2>>>> savedUnits_; // none: not a unit file
     void calibrate(int slot);
     struct TooHeavy final : juce::Component {
         void paint(juce::Graphics& g) override {
@@ -158,6 +167,7 @@ private:
     LiveWDFPluginProcessor& circuit() const { return processor_.shown().slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
+    unsigned adding_ = 0; // a bit per slot whose first device is still loading, so a quick second add goes elsewhere
     int chainBottom_ = 52;
     juce::TextButton backBtn_{"Back"};
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload
@@ -170,10 +180,12 @@ private:
     ComputerKeyboard keyboard_;
     juce::Component::SafePointer<juce::Component> keyboardWindow_;
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
+    std::unique_ptr<ChainTypeWall> typeWall_; // the first step of adding a device
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
     void refreshChain();
     juce::String blockName(int slot);
+    juce::String blockTitle(int slot);
     void selectSlot(int slot);
 
     bool detailOpen_ = false;
@@ -207,9 +219,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_, outputRouteAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_, ampMakeUpAttach_;
     std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
-    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_, cardOversamplingAttach_;
-    std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
-    std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
+    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_, cardOversamplingAttach_, solveQualityAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
     std::vector<std::unique_ptr<ButtonAttachment>> dynamicToggleAttachments_; // a DSP device's two-state pots
@@ -219,7 +229,6 @@ private:
     class OutputEffectsPanel;
     std::unique_ptr<OutputEffectsPanel> effectsPanel_;
     void layoutChainPanel(juce::Rectangle<int> bounds);
-    void refreshSolveQuality();
     editor::PresetLibraryPanel::View factoryView_;
     bool isDraggingFile_ = false;
 
@@ -233,8 +242,12 @@ private:
     void showRigPresets(int block = -1);
     /// Save the rig as a preset, and put it on quick rig `block`.
     void saveRigPreset(int block = -1);
-    void showFactoryBrowser();
-    juce::String overloadedThread(int slot, const juce::String& name) const;
+    /// The device list for the kind `kind`, the shown slot's own for -1.
+    void showFactoryBrowser(int kind = -1);
+    /// The type wall for a device going in before unit `before` (-1: at the end).
+    void showTypeWall(int before);
+    /// `order`: the chain the device would play in, the current one by default.
+    juce::String overloadedThread(int slot, const juce::String& name, std::optional<chain::Order> order = {}) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
     void refreshOutputSelectors();
     bool outputEnabled(bool reverb) const;
@@ -246,6 +259,7 @@ private:
     /// Load a file on the processor's worker and update every part of the editor
     /// that depends on it; a rejected document puts the reason in the status line.
     void loadCircuitFile(const juce::File& file, std::function<void(bool)> then = {});
+    void chooseNamCapture(std::function<void(const juce::File&)> chosen);
 
     /// Hand the shared canvas the live knob positions and switch throws.
     void syncSchematicLiveState();

@@ -216,7 +216,7 @@ juce::File FactoryPresetStepper::adjacent(int offset) const {
     for (auto index = current - order.begin() + offset;
          index >= 0 && index < order.end() - order.begin(); index += offset) {
         const auto& file = order[static_cast<size_t>(index)];
-        if (file.existsAsFile())
+        if (file.existsAsFile() && !(skips && skips(file)))
             return file;
     }
     return {};

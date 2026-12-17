@@ -76,7 +76,7 @@ struct Setting {
     std::vector<int> floorSections;
     int taps = 0, table = 8;
     double curvature = 1e-2;
-    bool corners = false, highShelf = false;
+    bool corners = false, highShelf = false, sag = false;  // sag: the last clip plays lite::Sag
     int edges = 0;
 };
 Setting setting(Kind kind, std::string_view category = {});
@@ -97,6 +97,7 @@ struct Model {
     std::vector<int> kfirKnobs, zeroKnobs;
     int curvePoints, eqLayer = -1;  // eqLayer: the one biquad layer knobs move (fastfit.prune); -1 unpruned
     int clipKnob;  // fastfit SHAPE_ROWS=K: this knob's 17-point curves move every clip's drive, bias and output; -1 none
+    int sagLayer = -1;  // the clip that plays lite::Sag
     std::vector<int> sectionCount;  // per layer: the sections it plays, its first ones; the rest stay flat
     std::vector<int> slotFrom;  // per layer: the slot its first section takes (2: grown peaks after a high shelf layer's start)
     int tapCount;  // the newest FIR taps it plays
@@ -111,7 +112,7 @@ struct Model {
     std::vector<double> theta;
     struct Layer {
         int freq = -1, gain = -1, q = -1, eq = -1, level = -1, out = -1, mix = -1, in = -1, over = -1, bias = -1;
-        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, kclip = -1, knee = -1, table = -1;
+        int shape = -1, threshold = -1, sharpness = -1, texture = -1, leak = -1, taps = -1, branch = -1, kclip = -1, knee = -1, table = -1, sag = -1;
     };
     std::vector<Layer> layer;
     int control = 0, curve = 0;

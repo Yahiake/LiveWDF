@@ -156,21 +156,66 @@ template <class T, class C> LITE_LANE_TARGET T lookup(const Knots<C>& table, T u
     return u;
 }
 
-/// The table clip over a block, y may be x.
-template <class T, class S, class C> LITE_LANE_TARGET void clip(const Knots<C>& table, T drive, T bias, T level, const S* x, S* y, int n) {
+/// The gain cell's attack/release peak detector (DynamicsLight's too): one step of `level` toward `x`.
+template <class T> T follow(T level, T x, T attack, T release) { return level + (x > level ? attack : release) * (x - level); }
+
+/// Supply sag on a table clip: the detector on the clip's driven input sets h = 1 + depth level, the input is driven h times
+/// harder and the output is 1 / h, so a held loud note lowers the ceiling while the small-signal gain stays. Depth 0 is no sag.
+struct Sag {
+    static constexpr double attackSeconds = .02, releaseSeconds = .2;
+    double attack = 0, release = 0;
+    explicit Sag(double rate) : attack(1 - std::exp(-1 / (attackSeconds * rate))), release(1 - std::exp(-1 / (releaseSeconds * rate))) {}
+};
+// One sample of the detector per lane from `level`; the headroom h, at least a quarter.
+template <class T, class D> LITE_LANE_TARGET T sagStep(const Sag& sag, D depth, T driven, T& level) {
+    T h = driven;
+    for (int i = 0; i < laneCount(driven); ++i) {
+        const double e = follow<double>(laneOf(level, i), std::fabs(laneOf(driven, i)), sag.attack, sag.release);
+        setLane(level, i, e);
+        setLane(h, i, std::max(1 + laneOf(depth, i) * e, .25));
+    }
+    return h;
+}
+
+/// The table clip over a block, y may be x; with `sag` (its detector level carried in `sagLevel`) the detector level per sample
+/// goes to `envelope` when given, for the adjoint.
+template <class T, class S, class C> LITE_LANE_TARGET void clip(const Knots<C>& table, T drive, T bias, T level, const S* x, S* y, int n,
+                                                                const Sag* sag = nullptr, T depth = {}, T* sagLevel = nullptr, S* envelope = nullptr) {
     const T zero = lookup(table, bias);
-    for (int t = 0; t < n; ++t)
-        y[t] = static_cast<S>((lookup(table, static_cast<T>(x[t]) * drive + bias) - zero) * level);
+    if (sag == nullptr) {
+        for (int t = 0; t < n; ++t)
+            y[t] = static_cast<S>((lookup(table, static_cast<T>(x[t]) * drive + bias) - zero) * level);
+        return;
+    }
+    for (int t = 0; t < n; ++t) {
+        const T driven = static_cast<T>(x[t]) * drive, h = sagStep(*sag, depth, driven, *sagLevel);
+        if (envelope)
+            envelope[t] = static_cast<S>(*sagLevel);
+        y[t] = static_cast<S>((lookup(table, driven * h + bias) - zero) * level / h);
+    }
 }
 /// clip()'s adjoint over [from, n): g holds dL/dy, dL/dx after; gKnots gains dL/dknots over every lane, gDrive, gBias, gLevel
-/// are set per lane.
+/// are set per lane. With sag, `envelope` is the forward's detector level, held fixed (the sidechain teacher-forced, as the
+/// dynamics fit does), and gDepth is set per lane.
 template <class T, class S, class C> LITE_LANE_TARGET void clipBackward(const Knots<C>& table, T drive, T bias, T level, const S* x, S* g,
-                                                                        int from, int n, C* gKnots, T& gDrive, T& gBias, T& gLevel) {
+                                                                        int from, int n, C* gKnots, T& gDrive, T& gBias, T& gLevel,
+                                                                        T depth = {}, const S* envelope = nullptr, T* gDepth = nullptr) {
     const T zero = lookup(table, bias);
     T rest{};
     gDrive = gBias = gLevel = T{};
+    if (gDepth)
+        *gDepth = T{};
     for (int t = from; t < n; ++t) {
-        const T in = static_cast<T>(x[t]), go = static_cast<T>(g[t]), gy = go * level, u = in * drive + bias;
+        T h = T{} + 1, e{};
+        if (envelope) {
+            e = static_cast<T>(envelope[t]);
+            for (int i = 0; i < laneCount(h); ++i)
+                if (const double v = 1 + laneOf(depth, i) * laneOf(e, i); v > .25)
+                    setLane(h, i, v);
+                else
+                    setLane(h, i, .25), setLane(e, i, 0);
+        }
+        const T in = static_cast<T>(x[t]) * h, go = static_cast<T>(g[t]) / h, gy = go * level, u = in * drive + bias;
         T value = u, slope = u;
         for (int i = 0; i < laneCount(u); ++i) {
             const C ui = static_cast<C>(laneOf(u, i));
@@ -183,7 +228,9 @@ template <class T, class S, class C> LITE_LANE_TARGET void clipBackward(const Kn
         rest += gy;
         gDrive += gy * slope * in;
         gBias += gy * slope;
-        g[t] = static_cast<S>(gy * slope * drive);
+        if (gDepth)
+            *gDepth += e * gy * (slope * drive * in - (value - zero)) / h;
+        g[t] = static_cast<S>(gy * slope * drive * h);
     }
     T slope = bias;
     for (int i = 0; i < laneCount(bias); ++i) {

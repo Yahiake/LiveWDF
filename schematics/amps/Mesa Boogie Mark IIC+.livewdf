@@ -16,6 +16,13 @@
       "model": {
         "file": "mesa-boogie-mark-iic-lead-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "mesa-boogie-mark-iic-lead-whole.json"
+      }
     }
   ],
   "components": [

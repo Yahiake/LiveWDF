@@ -49,23 +49,9 @@ EditorAudio::EditorAudio() : processor_(std::make_unique<LiveWDFPluginProcessor>
         transport_.start();
     };
 
-    // The Rig's mode box: Preview is Fast with the compiled preview on.
     auto& parameters = processor_->getAPVTS();
-    mode_.addItemList({"Accurate", "Fast", "Preview"}, 1);
-    const auto showMode = [this](float) {
-        auto& apvts = processor_->getAPVTS();
-        const bool fast = apvts.getParameter("solve_quality")->getValue() > 0.5f;
-        const bool preview = apvts.getParameter("compiled_preview")->getValue() > 0.5f;
-        mode_.setSelectedId(fast ? (preview ? 3 : 2) : 1, juce::dontSendNotification);
-    };
-    qualityAttachment_ = std::make_unique<juce::ParameterAttachment>(*parameters.getParameter("solve_quality"), showMode);
-    previewAttachment_ = std::make_unique<juce::ParameterAttachment>(*parameters.getParameter("compiled_preview"), showMode);
-    mode_.onChange = [this] {
-        const int choice = mode_.getSelectedId();
-        previewAttachment_->setValueAsCompleteGesture(choice == 3 ? 1.0f : 0.0f);
-        qualityAttachment_->setValueAsCompleteGesture(choice == 1 ? 0.0f : 1.0f);
-    };
-    showMode(0.0f);
+    mode_.addItemList({"Accurate", "Preview"}, 1);
+    modeAttachment_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(parameters, "solve_quality", mode_);
 
     power_.addItemList({"Full", "Auto", "Lite"}, 1);
     power_.setTooltip("Power amp: Lite uses a fitted copy, far less CPU; Auto is Lite in Preview");

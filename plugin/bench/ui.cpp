@@ -3,6 +3,7 @@
 #include "DevicePicture.h"
 #include "Fonts.h"
 #include "source/ChainView.h"
+#include "source/CircuitView.h"
 
 // AndroidStandalone.cpp's frame as the shipped USB build lays it out with USB audio stopped: the segmented audio
 // buttons and the status over the editor, which scrolls below 440 in portrait.
@@ -49,9 +50,9 @@ static int uiSnapshot(int argc, char** argv) {
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     float scale = 1.f;
-    juce::String preset = "Gilmour Lead", hover;
-    int slot = -1, unitPick = 0;
-    bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
+    juce::String preset = "Gilmour Lead", hover, part;
+    int slot = -1, unitPick = 0, addBefore = -2, addKind = -1;
+    bool android = false, circuit = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -64,6 +65,11 @@ static int uiSnapshot(int argc, char** argv) {
             android = true;
         else if (flag == "--tuner")
             tuner = true;
+        else if (flag == "--circuit") {
+            circuit = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-')
+                part = argv[++i];
+        }
         else if (flag == "--routing")
             routing = true;
         else if (flag == "--settings")
@@ -76,6 +82,10 @@ static int uiSnapshot(int argc, char** argv) {
             hover = argv[++i];
         else if (flag == "--slot" && i + 1 < argc)
             slot = slotNamed(argv[++i]);
+        else if (flag == "--add" && i + 1 < argc) {
+            addBefore = juce::String(argv[++i]) == "end" ? -1 : slotNamed(argv[i]);
+        } else if (flag == "--add-type" && i + 1 < argc)
+            addKind = slotNamed(argv[++i]);
         else if (flag == "--unit-pick" && i + 1 < argc)
             unitPick = std::atoi(argv[++i]);
         else if (flag == "--browse") {
@@ -93,7 +103,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--unit-pick <id>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--add <slot>|end [--add-type <slot>]] [--presets] [--circuit [part]] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -113,6 +123,13 @@ static int uiSnapshot(int argc, char** argv) {
     for (auto* child : editor->getChildren())
         if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && slot >= 0)
             chain->onSelect(slot);
+    // A "+" in front of a block opens the type wall, a tile on it the device list.
+    for (auto* child : editor->getChildren())
+        if (auto* chain = dynamic_cast<livewdf::ChainView*>(child); chain != nullptr && addBefore > -2)
+            chain->onAdd(addBefore);
+    for (auto* child : editor->getChildren())
+        if (auto* wall = dynamic_cast<livewdf::ChainTypeWall*>(child); wall != nullptr && addKind >= 0)
+            wall->onKind(addKind);
     // Pages open the way a player opens them: by clicking their button.
     const auto click = [&](auto&& matches) {
         for (auto* child : editor->getChildren())
@@ -125,6 +142,8 @@ static int uiSnapshot(int argc, char** argv) {
         click([](juce::Button& button) {
             return button.isVisible() && (button.getButtonText() == "Presets" || button.getTooltip().startsWith("Click to play this rig"));
         });
+    if (circuit)
+        click([](juce::Button& button) { return button.isVisible() && button.getButtonText() == "Circuit"; });
     // A steady A2 seven cents flat, so the open tuner shows a real reading.
     juce::AudioBuffer<float> tone(juce::jmax(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), 256);
     juce::MidiBuffer midi;
@@ -135,20 +154,22 @@ static int uiSnapshot(int argc, char** argv) {
     // trusted after those have had time to run.
     const auto start = juce::Time::getMillisecondCounter();
     bool settled = false;
+    juce::uint32 pickedAt = 0;
     juce::TimedCallback poll([&] {
         const auto elapsed = juce::Time::getMillisecondCounter() - start;
         // The unit box's item is picked once the device has loaded, and the reload it starts is waited for too.
         if (unitPick > 0 && elapsed > 2000 && !processor.loading())
             for (auto* child : editor->getChildren())
                 if (auto* box = dynamic_cast<juce::ComboBox*>(child); box != nullptr && box->getItemText(4) == "Service...")
-                    box->setSelectedId(std::exchange(unitPick, 0), juce::sendNotificationSync);
+                    box->setSelectedId(std::exchange(unitPick, 0), juce::sendNotificationSync), pickedAt = elapsed;
         for (int block = 0; tuner && block < 19; ++block) {
             for (int i = 0; i < tone.getNumSamples(); ++i, phase += step)
                 for (int channel = 0; channel < tone.getNumChannels(); ++channel)
                     tone.setSample(channel, i, .3f * static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase)));
             processor.processBlock(tone, midi);
         }
-        settled = elapsed > 2000 && unitPick == 0 && !processor.loading();
+        // A unit's trial answers off the message thread, so a pick gets a second before the reload is looked for.
+        settled = elapsed > 2000 && elapsed > pickedAt + 1000 && unitPick == 0 && !processor.loading();
         if (settled || elapsed > 30000)
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
@@ -161,6 +182,13 @@ static int uiSnapshot(int argc, char** argv) {
             && button->getButtonText().endsWith(" routing")) {
             button->setToggleState(true, juce::dontSendNotification);
             button->onClick();
+        }
+
+    // A part opens zoomed in, with its panel.
+    for (auto* child : editor->getChildren())
+        if (auto* view = dynamic_cast<livewdf::CircuitView*>(child); view != nullptr && part.isNotEmpty()) {
+            view->zoomAt(view->getLocalBounds().getCentre().toFloat(), 2.5f);
+            view->openPart(part.toStdString());
         }
 
     // The sheet closes itself when the app is in the background, so it opens only for the snapshot.

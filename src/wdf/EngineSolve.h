@@ -119,10 +119,9 @@ public:
     bool blockRoots() const {
         if (!plays(route::closed) || groupCount_ <= 0 || explicitRootsActive_)
             return false;
-        // Two blocks with only one scalar block is neutral on joint 3x3; stand down,
-        // unless the other block is an exact closed-form anti-parallel diode pair
-        // or has an affine-device reduction.
-        if (blockCount_ == 2 && scalarBlockCount_ <= 1 && nBjt_ == 0 &&
+        // A block with half the ports, or beside a single scalar one, costs about what the joint solve does; stand
+        // down, unless another block is an exact closed-form anti-parallel diode pair or has an affine-device reduction.
+        if ((halfBlock_ || (blockCount_ == 2 && scalarBlockCount_ <= 1)) && nBjt_ == 0 &&
             !hasAntiParallelBlock_ && !hasLinearReduction_)
             return false;
         if (blockCount_ == 1) {
@@ -144,6 +143,7 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool dearJointFallback_ = false;
+    bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
     std::vector<double> lagHeld_;
@@ -180,7 +180,7 @@ protected:
             bestFn_, keptBest_, lastConverged_, lastResidual_,
             policy_, landsPowerTubes(), modeTol_, policy_.firstStep && blockCount_ == 0,
             lampFolded() ? lamp_.frozen.data() : lamp_.alone.empty() ? nullptr : lamp_.alone.data(), deadline_,
-            plays(route::zerorows), evalCap_
+            plays(route::zerorows), evalCap_, lampFolded() || Zpanels_.empty() ? nullptr : Zpanels_.data()
         };
     }
 
@@ -198,7 +198,7 @@ protected:
             newtonIters_, deviceEvals_, limitHits_, gridLimitHits_,
             lastBlockFallback_, lastBlockSolveFailed_, lastBlockResidual_, blockFallbacks_,
             lastConverged_,
-            lastResidual_, keptBest_, jfetSolveFailed_, mosfetSolveFailed_, gridLag_,
+            lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
             policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_
@@ -506,11 +506,14 @@ protected:
     void refreshRootGroups() {
         auto ctx = makeRootGroupsContext();
         solver::RootGroups::refreshRootGroups(ctx);
-        double blockWork = 0.0;
+        double blockWork = 0.0, biggest = 0.0;
         for (int block = 0; block < blockCount_; ++block) {
             const double ports = static_cast<double>(newtonBlocks_[static_cast<size_t>(block)].ports.size());
             blockWork += ports * ports * ports;
+            biggest = std::max(biggest, ports);
         }
+        // Past 16 ports outside it, the joint matrix costs more than the small blocks it saves.
+        halfBlock_ = blockCount_ > 1 && 2.0 * biggest >= K_ && K_ - biggest <= 16.0;
         const double ports = static_cast<double>(K_);
         dearJointFallback_ = blockCount_ > 1 && ports * ports * ports > 8.0 * blockWork;
         prepareLinearReductions();

@@ -71,8 +71,6 @@ struct JfetModel : FetModel<JfetParams> {
 };
 
 using JfetRegion = JfetModel::Region;
-using JfetEvaluation = JfetModel::Evaluation;
-using JfetGroupSolution = JfetModel::GroupSolution;
 using JfetRootSet = JfetModel::RootSet;
 namespace jfet_detail = poly;
 

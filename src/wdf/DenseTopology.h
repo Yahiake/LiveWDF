@@ -45,6 +45,13 @@ inline int activePort(const RootDevice& dev, int rr) noexcept {
     return dev.portBase + (dev.kind == DeviceKind::Triode ? 2 * rr : rr);
 }
 
+/// Calls `f` with the square-law model of JFET or MOSFET `index`.
+template <class F>
+auto withFet(const Compiled& comp, DeviceKind kind, size_t index, F&& f) {
+    return kind == DeviceKind::Mosfet ? f(comp.of<MosfetDevice>()[index].model)
+                                      : f(comp.of<JfetDevice>()[index].model);
+}
+
 struct JunctionLimiter {
     int port = 0;
     const DiodeModel* model = nullptr;
@@ -193,7 +200,7 @@ struct PhaseProfile {
     double predict = 0.0;    // extrapolated warm start
     double device = 0.0;     // currentsInto + residualInto, fused
     double jacobian = 0.0;   // reducedAssemble
-    double lu = 0.0;         // reducedFinish: solve + step expansion
+    double lu = 0.0;         // Solve and expand the step
     double linesearch = 0.0; // halving trials, including their evals
     double post = 0.0;       // node reconstruction + capacitor states
     long long samples = 0;

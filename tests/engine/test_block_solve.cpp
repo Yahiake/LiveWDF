@@ -62,13 +62,14 @@ void addDiodeBranch(wdf::Circuit& c, const std::string& suffix) {
     c.addDiode(node, "0", wdf::DiodeModel(1e-9, 1.0, 0.0), "D" + suffix);
 }
 
-// A shared-cathode pair (one two-device block, not scalar) plus two
-// independent diodes. This is the multi-device block Newton path, not just the
-// two-port single-device path above.
+// A shared-cathode pair (one two-device block, not scalar) plus independent
+// diodes. This is the multi-device block Newton path, not just the two-port
+// single-device path above. Five diodes keep the pair under half the root
+// ports; a block with half of them stands the block route down.
 wdf::Circuit sharedCathodePairAndDiodes() {
     wdf::Circuit c = lwdf_test::sharedCathodePair();
-    addDiodeBranch(c, "a");
-    addDiodeBranch(c, "b");
+    for (const char* suffix : {"a", "b", "c", "d", "e"})
+        addDiodeBranch(c, suffix);
     return c;
 }
 
@@ -126,7 +127,7 @@ void requireBlockParity(const char* label, wdf::Circuit (*build)()) {
 
 TEST_CASE("block solve matches joint Newton: shared-cathode pair plus diodes",
           "[blocksolve]") {
-    requireBlockParity("shared-cathode pair + two diodes",
+    requireBlockParity("shared-cathode pair + diodes",
                        &sharedCathodePairAndDiodes);
 }
 
@@ -602,7 +603,7 @@ TEST_CASE("phase2a stored root currents match fresh device evaluation on every r
     REQUIRE(blockEngagements >= 2);
 
     // The genuine multi-device, multi-block re-solve: a shared-cathode pair
-    // (one two-device block, non-scalar) plus two independent diodes gives
+    // (one two-device block, non-scalar) plus independent diodes gives
     // >= 3 blocks, so a later diode block re-solve can move the pair's voltage.
     // This is the case the fresh-current re-evaluation before residual
     // certification exists to protect; the CircuitCases fixtures above never

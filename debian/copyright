@@ -17,6 +17,46 @@ Copyright: JUCE contributors
 License: AGPL-3.0-only
  See modules/JUCE/LICENSE.md in the source package.
 
+Files: modules/NeuralAmpModelerCore/* modules/AudioDSPTools/*
+Copyright: 2023 Steven Atkinson
+License: MIT
+ See THIRD-PARTY-NOTICES.md and each module's LICENSE in the source package.
+
+Files: modules/NeuralAmpModelerCore/Dependencies/nlohmann/*
+Copyright: 2013-2025 Niels Lohmann
+License: MIT
+ See THIRD-PARTY-NOTICES.md in the source package.
+
+Files: modules/nam-a2-engine/*
+Copyright: 2026 TONE3000
+License: MIT
+ See modules/nam-a2-engine/LICENSE and NOTICE in the source package.
+
+Files: modules/AudioDSPTools/dsp/ResamplingContainer/*
+Copyright: the iPlug 2 developers, Cockos Incorporated, 2023 Steven Atkinson
+License: Zlib
+ See the header of each file in the source package.
+
+Files: modules/eigen/*
+Copyright: Eigen contributors
+License: MPL-2.0
+ See modules/eigen/COPYING.MPL2 in the source package.
+
+Files: modules/eigen/Eigen/src/Geometry/AlignedBox.h
+Copyright: Eigen contributors, 2011-2014 Willow Garage, Inc., 2014-2015 Open Source Robotics Foundation
+License: MPL-2.0 and BSD-3-Clause
+ See the file's header in the source package.
+
+Files: modules/eigen/Eigen/src/Core/arch/Default/BFloat16.h
+Copyright: 2017 The TensorFlow Authors
+License: Apache-2.0
+ See modules/eigen/COPYING.APACHE in the source package.
+
+Files: modules/eigen/unsupported/Eigen/src/LevenbergMarquardt/* modules/eigen/unsupported/Eigen/src/NonLinearOptimization/*
+Copyright: Eigen contributors, 1999 University of Chicago
+License: MPL-2.0 and Minpack
+ See modules/eigen/COPYING.MINPACK in the source package.
+
 Files: third_party/catch2/catch2.hpp
 Copyright: Catch2 contributors
 License: BSL-1.0

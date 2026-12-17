@@ -124,14 +124,14 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
 
 }  // namespace livewdf
 
-enum class BenchMode { Accurate, FastLive, CompiledPreview };
+enum class BenchMode { Accurate, CompiledPreview };
 
 const char* selectMode(livewdf::LiveWDFPluginProcessor& processor, BenchMode mode);
 double setOversampling(livewdf::LiveWDFPluginProcessor& processor, int choice);
 void setParameter(livewdf::LiveWDFPluginProcessor& processor, const char* id, float value);
 
 extern double calibrationRate;
-void prepareCalibrationProcessor(livewdf::LiveWDFPluginProcessor& processor, bool fastLive, bool livePreview, float section,
+void prepareCalibrationProcessor(livewdf::LiveWDFPluginProcessor& processor, bool livePreview, float section,
                                  bool powerAmpProfile, int blockSize);
 void setCalibrationLevels(livewdf::LiveWDFPluginProcessor& processor, bool chainInput, bool chainOutput);
 
@@ -156,8 +156,8 @@ std::span<const BenchCommand> uiCommands();
 struct WavOptions {
     juce::File wav;
     int blockSize = 128;
-    BenchMode mode = BenchMode::FastLive;
-    bool powerProfile = true, timedFallback = true, paced = false, likeApp = false, slotCosts = false;
+    BenchMode mode = BenchMode::CompiledPreview;
+    bool powerProfile = true, timedFallback = true, paced = false, likeApp = false, slotCosts = false, rightChannel = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
     juce::String seriesPath, expectPath;

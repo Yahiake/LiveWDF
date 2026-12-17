@@ -16,6 +16,13 @@
       "model": {
         "file": "vox-ac30-top-boost-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "vox-ac30-top-boost-whole.json"
+      }
     }
   ],
   "components": [
@@ -1203,7 +1210,6 @@
       "values": {
         "fullScaleVolts": 463.88478,
         "powerAmpFullScaleVolts": 456.56414,
-        "fastTrim": 1.0,
         "previewTrim": 1.0
       },
       "visual": {

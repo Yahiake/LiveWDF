@@ -26,6 +26,13 @@
       "when": {
         "RED": 1
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "mesa-boogie-dual-rectifier-whole.json"
+      }
     }
   ],
   "components": [
@@ -1609,7 +1616,6 @@
         "fullScaleVolts": 583.36296,
         "powerAmpFullScaleVolts": 595.52782,
         "powerAmpPreviewTrim": 0.99745852,
-        "fastTrim": 0.99602412,
         "previewTrim": 0.99986838
       },
       "visual": {

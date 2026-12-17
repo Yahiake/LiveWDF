@@ -16,6 +16,13 @@
       "model": {
         "file": "fender-bassman-5f6-a-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "fender-bassman-5f6-a-whole.json"
+      }
     }
   ],
   "components": [

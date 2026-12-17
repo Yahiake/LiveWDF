@@ -16,6 +16,13 @@
       "model": {
         "file": "marshall-1959-super-lead-jumped-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "marshall-1959-super-lead-jumped-whole.json"
+      }
     }
   ],
   "components": [

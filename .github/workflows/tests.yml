@@ -119,7 +119,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ccache xvfb qemu-user jackd2 pipewire pipewire-jack libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ccache ngspice xvfb qemu-user jackd2 pipewire pipewire-jack libasound2-dev libjack-jackd2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
 
       # ccache checks every hit against the compiler and preprocessed source, so an old cache only costs misses.
       - uses: actions/cache/restore@v6
@@ -137,7 +137,7 @@ jobs:
           if [[ '${{ needs.changes.outputs.fast }}' == true ]]; then
             cmake --build build --parallel "$(nproc)" --target livewdf_tests livewdf_circuit_render livewdf_test_generated livewdf_test_delayed_codegen \
               LiveWDF_PluginBench livewdf_block_worker_test livewdf_lite_plan_test livewdf_split_reverb_test livewdf_cab_shape_test \
-              livewdf_lite_files_test livewdf_voice_lite_test livewdf_lite_fit_test
+              livewdf_lite_files_test livewdf_voice_lite_test livewdf_lite_fit_test livewdf_nam_player_test
           else
             cmake --build build --parallel "$(nproc)"
           fi

@@ -31,12 +31,11 @@ double sense(const Plan::Term& term, const double* v) {
 }
 
 using detail::dot;
-// JFETs and MOSFETs share the square-law FET evaluation; only the card type differs.
 struct FetPoint { double id, did_ds, did_gs; bool valid; };
-template <class Model>
-FetPoint fetPoint(const Model& model, double vgs, double vds) {
-    const auto e = model.evaluate(vgs, vds);
-    return {e.id, e.did_ds, e.did_gs, e.valid};
+[[gnu::always_inline]] inline FetPoint fetPoint(const Compiled& comp, RootKind kind, int device, double vgs, double vds) {
+    const auto point = [](const auto& e) { return FetPoint{e.id, e.did_ds, e.did_gs, e.valid}; };
+    return kind == DeviceKind::Mosfet ? point(comp.of<MosfetDevice>()[device].model.evaluate(vgs, vds))
+                                      : point(comp.of<JfetDevice>()[device].model.evaluate(vgs, vds));
 }
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
@@ -242,16 +241,14 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
             p.linear.push_back({r, r, g * amp.outputVoltageWeight()});
             p.injection.push_back({r, j, -g});
         } else if (d.kind == RootKind::Jfet || d.kind == RootKind::Mosfet) {
-            const bool mosfet = d.kind == RootKind::Mosfet;
-            const auto e = mosfet ? fetPoint(comp_.of<MosfetDevice>()[ci].model, vv_[r + 1], vv_[r])
-                                  : fetPoint(comp_.of<JfetDevice>()[ci].model, vv_[r + 1], vv_[r]);
+            const auto e = fetPoint(comp_, d.kind, ci, vv_[r + 1], vv_[r]);
             if (!e.valid) return decline("FET model invalid at operating point");
             const double c = e.id - e.did_ds * vv_[r] - e.did_gs * vv_[r + 1];
             p.laws.emplace_back();
             p.laws.back().sense = {r, -1, 1.0};
             p.laws.back().fet = static_cast<int>(p.fets.size());
             p.injection.push_back({r, j, .001});
-            p.fets.push_back({ci, r, e.did_ds, e.did_gs, c, mosfet});
+            p.fets.push_back({ci, r, e.did_ds, e.did_gs, c, d.kind});
             p.linear.push_back({r, r, e.did_ds});
             p.linear.push_back({r, r + 1, e.did_gs});
             p.constant[r] = c;
@@ -535,8 +532,7 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                     const auto& f = p.fets[law.fet];
                     gate = &p.voltageMap[(f.port + 1) * m];
                     const double vgs = p.open[f.port + 1] + dot(gate, p.q.data(), m);
-                    const auto e = f.mosfet ? fetPoint(comp_.of<MosfetDevice>()[f.device].model, vgs, vds)
-                                            : fetPoint(comp_.of<JfetDevice>()[f.device].model, vgs, vds);
+                    const auto e = fetPoint(comp_, f.kind, f.device, vgs, vds);
                     if (!e.valid) return false;
                     y = 1000.0 * (e.id - f.offset - f.conductance*vds - f.transconductance*vgs);
                     dds = 1000.0 * (e.did_ds - f.conductance);
@@ -578,12 +574,12 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 if (law.bjt < 0 && law.fet < 0 && !law.ota) return false;
             }
         }
-        // A junction deep in cutoff has no slope, so its row is the identity: its correction is its residual,
-        // and only the other rows need elimination for what the step adds on top.
+        // A junction deep in cutoff has no slope (under a picosiemens: the cubic tables never give zero), so its row is
+        // the identity: its correction is its residual, and only the other rows need elimination for the step.
         int n = 0;
         for (int i = 0; i < m; ++i) {
             const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;
-            if (!fet && p.slope[i] == 0.0) continue;
+            if (!fet && std::abs(p.slope[i]) < 1e-9) continue;
             p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
                             : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
             p.active[n++] = i;

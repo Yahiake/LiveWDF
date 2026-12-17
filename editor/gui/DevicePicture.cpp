@@ -594,17 +594,17 @@ juce::String shownName(const juce::String& deviceName) { return deviceName.repla
 
 static juce::Font tagFont(const juce::Font& font) { return Fonts::bold(std::max(8.0f, font.getHeight() * 0.6f)); }
 
-float dspTagWidth(const juce::Font& font) { return juce::GlyphArrangement::getStringWidth(tagFont(font), "DSP") + 8.0f; }
+float dspTagWidth(const juce::Font& font, const juce::String& text) { return juce::GlyphArrangement::getStringWidth(tagFont(font), text) + 8.0f; }
 
-void drawDspTag(Graphics& g, float x, float centreY, const juce::Font& font) {
+void drawDspTag(Graphics& g, float x, float centreY, const juce::Font& font, const juce::String& text, Colour fill) {
     const Graphics::ScopedSaveState state(g);
     const auto small = tagFont(font);
-    const Rect tag{x, centreY - small.getHeight() * 0.6f, dspTagWidth(font), small.getHeight() * 1.2f};
-    g.setColour(Colour(0xFF2A7F92));
+    const Rect tag{x, centreY - small.getHeight() * 0.6f, dspTagWidth(font, text), small.getHeight() * 1.2f};
+    g.setColour(fill);
     g.fillRoundedRectangle(tag, 3.0f);
     g.setColour(Colour(0xFFE6F8FC));
     g.setFont(small);
-    g.drawText("DSP", tag, juce::Justification::centred);
+    g.drawText(text, tag, juce::Justification::centred);
 }
 
 void drawName(Graphics& g, const juce::String& deviceName, Rect area, float size, int maxLines, juce::Justification justification) {

@@ -694,13 +694,13 @@ struct LiveWDFDocument {
         return std::isfinite(it->second) && it->second > 0.0 ? it->second : 1.0;
     }
 
-    /// Fast and Preview solve some devices with cheaper laws; their optional
-    /// trims scale the output divisor so every mode lands on the same level.
-    double outputTrim(bool preview) const {
+    /// Preview solves some devices with cheaper laws; its optional trim
+    /// scales the output divisor so both modes land on the same level.
+    double previewTrim() const {
         const auto* out = terminal("out");
         if (out == nullptr)
             return 1.0;
-        const auto it = out->values.find(preview ? "previewTrim" : "fastTrim");
+        const auto it = out->values.find("previewTrim");
         return it != out->values.end() && std::isfinite(it->second) && it->second > 0.0 ? it->second : 1.0;
     }
 

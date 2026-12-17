@@ -16,6 +16,13 @@
       "model": {
         "file": "laney-gh100l-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "laney-gh100l-whole.json"
+      }
     }
   ],
   "components": [

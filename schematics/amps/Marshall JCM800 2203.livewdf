@@ -16,6 +16,13 @@
       "model": {
         "file": "marshall-jcm800-2203-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "marshall-jcm800-2203-whole.json"
+      }
     }
   ],
   "components": [
@@ -1381,7 +1388,6 @@
         "fullScaleVolts": 350.79201,
         "powerAmpFullScaleVolts": 333.96312,
         "powerAmpPreviewTrim": 0.99916489,
-        "fastTrim": 0.99704089,
         "previewTrim": 1.010293
       },
       "visual": {

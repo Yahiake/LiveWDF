@@ -16,7 +16,7 @@ bool reloadAtKnobs(livewdf::LiveWDFPluginProcessor& processor, wdf::LiveWDFDocum
 // Calibration uses mono native float32 streams at 48 kHz. Keep the host's
 // bypass as the digital reference, including the final short callback.
 int renderCalibration(const juce::File& file, const char* inPath, const char* outPath,
-                      bool fastLive, bool livePreview, bool preampOnly, bool powerAmpOnly,
+                      bool livePreview, bool preampOnly, bool powerAmpOnly,
                       bool chainInput, bool chainOutput, bool powerAmpProfile,
                       const juce::String& cabinet, const juce::String& reverb, int channel,
                       const std::vector<std::pair<int, juce::File>>& slots, const std::string& order, const std::string& taps,
@@ -35,7 +35,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     processor.adaptLayers_ = adapt.value_or(processor.adaptLayers_);
     processor.fixedPlanScreen_ = resetEvery > 0 || !likeApp;
     processor.setUnits(unit, unit);
-    prepareCalibrationProcessor(processor, fastLive, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
+    prepareCalibrationProcessor(processor, livePreview, preampOnly ? 0.f : powerAmpOnly ? 1.f : 2.f, powerAmpProfile, blockSize);
     if (!order.empty()) {
         livewdf::chain::Order places{};
         std::istringstream list(order);
@@ -51,7 +51,11 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             auto& stream = tapStreams.try_emplace(place, taps + std::to_string(place) + ".f32", std::ios::binary).first->second;
             stream.write(reinterpret_cast<const char*>(buffer.getReadPointer(0)), buffer.getNumSamples() * static_cast<std::streamsize>(sizeof(float)));
         };
-    if (!processor.loadCircuitFromFile(file)) {
+    // A .rig loads as the player loads it: every slot, its order, cab and reverb; a .state is a session as the host saved it.
+    const bool state = file.hasFileExtension("state"), rig = state || file.hasFileExtension("rig");
+    if (juce::MemoryBlock saved; state && file.loadFileAsData(saved))
+        processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    else if (rig ? !processor.rigPresetLoad(file)() : !processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return 1;
     }
@@ -72,7 +76,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     }
     if (reverb.isNotEmpty() && !processor.selectFactoryOutputImpulse(true, reverb))
         return 1;
-    setCalibrationLevels(processor, chainInput, chainOutput);
+    if (!state)
+        setCalibrationLevels(processor, chainInput, chainOutput);
     for (const auto& [id, value] : settings)
         set(id.c_str(), value);
     // Keep bypass calls from draining the wet processor's effect history.
@@ -85,10 +90,15 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     if (likeApp && !ticking.emplace(processor, calibrationRate, paced).ok)
         return 1;
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
-    if (fastLive && !waitForBenchmarkPlan(processor, wet, midi, livePreview))
+    // A bypassed block of a session prepares no plan until it plays.
+    const auto playing = [&](const juce::String& id) { return !state || *processor.getAPVTS().getRawParameterValue(id) < .5f; };
+    if (livePreview && playing("circuit_bypass") && !waitForBenchmarkPlan(processor, wet, midi, true))
         return 1;
     for (const auto& [index, slotFile] : slots)
-        if (fastLive && !waitForBenchmarkPlan(processor.slot(index), wet, midi, livePreview))
+        if (livePreview && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
+            return 1;
+    for (int index = 0; rig && livePreview && index < livewdf::chain::cabUnit; ++index)
+        if (index != livewdf::chain::ampSlot && processor.slot(index).hasCircuit() && playing(juce::String(livewdf::chain::circuitSlots[static_cast<size_t>(index)].id) + "_bypass") && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
             return 1;
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);
@@ -108,7 +118,7 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             return false;
         for (const auto& [id, value] : settings)
             set(id.c_str(), value);
-        return !fastLive || waitForBenchmarkPlan(processor, wet, midi, livePreview);
+        return !livePreview || waitForBenchmarkPlan(processor, wet, midi, true);
     };
     const auto nextFrames = [&] { return resetEvery > 0 ? std::min<long long>(blockSize, resetEvery - position % resetEvery) : blockSize; };
     while (source.read(reinterpret_cast<char*>(in.data()), nextFrames() * static_cast<std::streamsize>(sizeof(float))) || source.gcount() > 0) {
@@ -130,11 +140,11 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             if (at >= position - frames && at < position) {
                 set(id.c_str(), value);
                 // Live, what follows a knob (an EQ Lite's derivation) lands within a few ticks; give it the ticks it has live.
-                for (int wait = 0; fastLive && !likeApp && wait < 5; ++wait)
+                for (int wait = 0; livePreview && !likeApp && wait < 5; ++wait)
                     livewdf::LikeApp::tick(processor);
             }
         // The timer ticks at audio time and its jobs finish within the tick, so what it starts lands at the same block every run.
-        if (fastLive && !likeApp && position / tickFrames != (position - frames) / tickFrames)
+        if (livePreview && !likeApp && position / tickFrames != (position - frames) / tickFrames)
             livewdf::LikeApp::tick(processor);
         // --paced (with --like-app): blocks at the audio rate; a block over its period and each circuit swap go to stderr.
         const auto blockStart = std::chrono::steady_clock::now();
@@ -290,7 +300,7 @@ int prepare(const juce::File& file, int argc, char** argv) {
 }
 
 int calibrationRender(const juce::File& file, int argc, char** argv) {
-    bool fastLive = false, livePreview = false;
+    bool livePreview = false;
     bool preampOnly = false;
     bool powerAmpOnly = false;
     bool chainInput = false;
@@ -314,10 +324,9 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
     bool calibrate = false;
     for (int i = 5; i < argc; ++i) {
         const std::string flag(argv[i]);
-        if (flag == "--fast-live") fastLive = true;
-        else if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
+        if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
         else if (flag == "--calibrate") calibrate = true;
-        else if (flag == "--live-preview") fastLive = livePreview = true;
+        else if (flag == "--live-preview") livePreview = true;
         else if (flag == "--preamp-only") preampOnly = true;
         else if (flag == "--power-amp-only") powerAmpOnly = true;
         else if (flag == "--chain-input") chainInput = true;
@@ -392,7 +401,7 @@ int calibrationRender(const juce::File& file, int argc, char** argv) {
                 std::printf("  %s: %s reads %.3f V\n", part.id.c_str(), spec->second.c_str(),
                             wdf::testPointVolts(doc, unit, spec->second.substr(spec->second.find(" at ") + 4), kSampleRate));
     }
-    return renderCalibration(file, argv[3], argv[4], fastLive, livePreview,
+    return renderCalibration(file, argv[3], argv[4], livePreview,
                              preampOnly, powerAmpOnly, chainInput, chainOutput,
                              powerAmpProfile, cabinet, reverb, channel, slots, order, taps, settings, moves, resetEvery, knobIds, knobRows,
                              blockSize, forcedFallback, forceAbort, adapt, likeApp, paced, unit);

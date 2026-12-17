@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include "circuit/RootLayout.h"
 #include "dsp/UniformTable.h"
 #include "wdf/LoadedDiodeString.h"
 
@@ -48,7 +49,7 @@ struct LoadedJunctionPlan {
     struct FetStamp {
         int device, port;
         double conductance, transconductance, offset;
-        bool mosfet = false;
+        RootKind kind = RootKind::Jfet;
     };
     struct Entry {
         int row, col;

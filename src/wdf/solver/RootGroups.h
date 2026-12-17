@@ -118,22 +118,13 @@ public:
             if (!(rtot > 0.0))
                 return false;
         }
-        for (int j = 0; j < ctx.nJfet; ++j) {
-            const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(ctx.nTri + ctx.nD + ctx.nCtrl + ctx.nPent + j)];
+        for (int f = 0; f < ctx.nJfet + ctx.nMosfet; ++f) {
+            const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(ctx.nTri + ctx.nD + ctx.nCtrl + ctx.nPent + f)];
             const int o = dev.portBase;
             const double zdd = z[static_cast<size_t>(o) * ctx.K + o];
             if (!(zdd > 0.0))
                 return false;
-            if (!ctx.comp.of<JfetDevice>()[dev.compIndex].model.valid())
-                return false;
-        }
-        for (int m = 0; m < ctx.nMosfet; ++m) {
-            const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(ctx.nTri + ctx.nD + ctx.nCtrl + ctx.nPent + ctx.nJfet + m)];
-            const int o = dev.portBase;
-            const double zdd = z[static_cast<size_t>(o) * ctx.K + o];
-            if (!(zdd > 0.0))
-                return false;
-            if (!ctx.comp.of<MosfetDevice>()[dev.compIndex].model.valid())
+            if (!withFet(ctx.comp, dev.kind, dev.compIndex, [](const auto& m) { return m.valid(); }))
                 return false;
         }
 

@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "wdf/DenseTopology.h"
+#include "wdf/RuntimeKernels.h"
 #include "wdf/solver/RootResidual.h"
 #include "wdf/solver/PentodePlatePair.h"
 #include "wdf/solver/RootJacobian.h"
@@ -87,6 +88,7 @@ struct NewtonContext {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     bool dropZeroCorrections = false;
     long long evalCap = std::numeric_limits<long long>::max();
+    const double* zPanels = nullptr;
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -129,11 +131,35 @@ public:
         }
     }
 
+    // Residual starts at v - vOc. The correction subtracts Z*u from -F after the dot product.
+    template<bool Residual>
+    static void applyPanels(const NewtonContext& ctx, const double* x, const double* v, double* out) noexcept {
+        constexpr int w = detail::transferPanelWidth;
+        const double* z = ctx.zPanels;
+        for (int r = 0; r < ctx.K; r += w) {
+            const int count = std::min(w, ctx.K - r);
+            double sum[w]{};
+            if constexpr (Residual)
+                for (int i = 0; i < count; ++i)
+                    sum[i] = v[r + i] - ctx.vOc[r + i];
+            for (int j = 0; j < ctx.nRed; ++j, z += w) {
+                const double current = x[Residual ? ctx.redCol[j] : j];
+                for (int i = 0; i < w; ++i)
+                    sum[i] += z[i] * current;
+            }
+            for (int i = 0; i < count; ++i)
+                out[r + i] = Residual ? sum[i] : -v[r + i] - sum[i];
+        }
+    }
+
     static inline void residualInto(const NewtonContext& ctx, const std::vector<double>& v,
                                     const std::vector<double>& vOc, const std::vector<double>& Z,
                                     const std::vector<double>& i, std::vector<double>& F) noexcept {
-        RootResidual::residualInto(v.data(), vOc.data(), ctx.Zred.empty() ? Z.data() : ctx.Zred.data(),
-            i.data(), F.data(), ctx.redCol.data(), ctx.nRed, ctx.K, !ctx.Zred.empty());
+        if (ctx.zPanels)
+            applyPanels<true>(ctx, i.data(), v.data(), F.data());
+        else
+            RootResidual::residualInto(v.data(), vOc.data(), ctx.Zred.empty() ? Z.data() : ctx.Zred.data(),
+                i.data(), F.data(), ctx.redCol.data(), ctx.nRed, ctx.K, !ctx.Zred.empty());
         for (int r = 0; ctx.frozen && r < ctx.K; ++r)
             F[static_cast<size_t>(r)] *= !ctx.frozen[r];
     }
@@ -380,15 +406,15 @@ public:
                 tock(ctx.prof->jacobian);
 
             tPhase = tick();
-            bool solved;
-            if (ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty()) {
-                solved = detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
-                if (solved)
-                    RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K,
-                                             ctx.dv.data());
-            } else {
-                solved = RootJacobian::reducedFinish(ctx.Mr.data(), ctx.rN.data(), ctx.nRed, z,
-                                                     ctx.F.data(), colOf, ctx.K, ctx.dv.data());
+            const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
+            const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
+                              : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
+                                              : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
+            if (solved) {
+                if (ctx.zPanels)
+                    applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
+                else
+                    RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
             }
             if (ctx.prof)
                 tock(ctx.prof->lu);
@@ -411,7 +437,8 @@ public:
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.dv[static_cast<size_t>(r)] *= scale;
             }
-            if (landing) {
+            // A landing step over 10 mV crosses a tube's knee, where the linear currents land volts off: iterate instead.
+            if (landing && std::ranges::all_of(ctx.dv, [](double d) { return std::abs(d) <= 1e-2; })) {
                 for (const auto& dev : ctx.rootDevices)
                     for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
                         for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
@@ -504,7 +531,10 @@ public:
                     curValid = true;
                 }
                 reached = curValid && base < roundingFloor(ctx);
-                break;
+                // A full step that still cut the residual tenfold is converging: near a kilovolt its last digits
+                // sit under this step test.
+                if (reached || !(base < 0.1 * firstBase))
+                    break;
             }
         }
 

@@ -440,7 +440,6 @@ bool checkPhysicalRouting() {
 // Every factory rig and device loads with its Lites on a worker thread whose stack is 512 KB, the macOS default.
 bool checkRigsLoadOnPhoneStack(const juce::File& folder) {
     livewdf::LiveWDFPluginProcessor processor;
-    processor.getAPVTS().getParameter("compiled_preview")->setValueNotifyingHost(1.f);
     processor.prepareToPlay(48000.0, 192);
     struct Loader final : juce::Thread {
         explicit Loader(std::function<bool()> job) : juce::Thread("Rig load", 512 << 10), load(std::move(job)) {}
@@ -483,7 +482,6 @@ bool checkPreviewPad(const juce::File& factoryPreset) {
         auto* param = state.getParameter(id);
         param->setValueNotifyingHost(param->convertTo0to1(value));
     };
-    set("compiled_preview", 1);
     set("stereo", 1);
     set("mix", 50);
     set("output_master", 0);

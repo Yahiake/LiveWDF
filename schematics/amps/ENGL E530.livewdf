@@ -16,6 +16,13 @@
       "model": {
         "file": "engl-e530-lead-hi-gain-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "engl-e530-lead-hi-gain-whole.json"
+      }
     }
   ],
   "components": [

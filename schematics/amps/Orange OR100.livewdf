@@ -16,6 +16,13 @@
       "model": {
         "file": "orange-or100-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "orange-or100-whole.json"
+      }
     }
   ],
   "components": [

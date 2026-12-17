@@ -11,9 +11,10 @@ void draw(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& de
 /// The rig's own DSP devices carry " (DSP)" in their file names; shown names drop it for a small DSP tag.
 bool isDsp(const juce::String& deviceName);
 juce::String shownName(const juce::String& deviceName);
-float dspTagWidth(const juce::Font& font);
+float dspTagWidth(const juce::Font& font, const juce::String& text = "DSP");
 /// The tag beside text in `font`, its left edge at `x`, centred on `centreY`.
-void drawDspTag(juce::Graphics& g, float x, float centreY, const juce::Font& font);
+void drawDspTag(juce::Graphics& g, float x, float centreY, const juce::Font& font, const juce::String& text = "DSP",
+                juce::Colour fill = juce::Colour(0xFF2A7F92));
 
 /// A name on up to `maxLines` lines broken between words, at the largest size down to 9 that fits, so no word is ever
 /// split, a DSP device's tag after its last word; what still does not fit ends in an ellipsis.

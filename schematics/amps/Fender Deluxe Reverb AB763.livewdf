@@ -23,6 +23,13 @@
           "INTENSITY"
         ]
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "fender-deluxe-reverb-ab763-whole.json"
+      }
     }
   ],
   "components": [
@@ -1206,7 +1213,6 @@
       "properties": {},
       "type": "out",
       "values": {
-        "fastTrim": 1.0025642,
         "fullScaleVolts": 167.5953,
         "powerAmpFullScaleVolts": 139.75442,
         "previewTrim": 1.0013829

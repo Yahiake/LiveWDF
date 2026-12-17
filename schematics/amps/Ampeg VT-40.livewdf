@@ -66,6 +66,13 @@
       "when": {
         "Midrange Select": 2
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "ampeg-vt-40-whole.json"
+      }
     }
   ],
   "components": [

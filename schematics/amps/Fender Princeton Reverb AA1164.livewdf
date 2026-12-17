@@ -33,6 +33,13 @@
       "model": {
         "file": "fender-princeton-reverb-aa1164-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "fender-princeton-reverb-aa1164-whole.json"
+      }
     }
   ],
   "components": [

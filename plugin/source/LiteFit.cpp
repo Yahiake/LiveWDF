@@ -232,6 +232,7 @@ Shared derive(const Model& m, const Recipe& r) {
         p[5] = bounded(th(at.texture), 0, 2);
         p[6] = bounded(th(at.leak), 0, .35);
         p[kneeAt] = std::exp(softClamp(th(at.knee), std::log(.5), std::log(8.0), slope));
+        p[7] = at.sag >= 0 ? th(at.sag) : 0;
         p[9] = s.og[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
@@ -496,7 +497,7 @@ struct Amount {
 struct Work {
     int n = 0;
     std::vector<int> pattern;
-    std::vector<float> x, out, g, y, gate, s[maxLayers][sections + 1];
+    std::vector<float> x, out, g, y, gate, envelope, s[maxLayers][sections + 1];
     Stft spec[2]{{9, 256, chunk}, {11, 1024, chunk}}, bands{10, 512, chunk}, spectra{10, 512, chunk};
     const MelBank bank[2]{MelBank(spec[0].bins), MelBank(spec[1].bins)};
     std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), specPower = std::vector<double>(static_cast<size_t>(spec[1].frames * spec[1].bins)),
@@ -509,7 +510,7 @@ struct Work {
         n = samples;
         pattern = shape;
         const size_t size = static_cast<size_t>(samples + 2 * pad) * lanes;
-        for (auto* v : {&x, &out, &g, &y, &gate})
+        for (auto* v : {&x, &out, &g, &y, &gate, &envelope})
             v->assign(size, 0);
         for (size_t l = 0; l < shape.size(); l++) {
             for (int j = 0; j < (shape[l] == biquad ? sections + 1 : 1); j++)
@@ -726,16 +727,24 @@ struct Pack {
     LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
     lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange); }
-    LITEFIT_HOT void tableForward(int l, std::vector<float>& out) { lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N); }
+    LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
+        if (l != s.m->sagLayer)
+            return lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N);
+        const lite::Sag sag(sampleRate);
+        V detector;
+        lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N, &sag, V{} + s.p[l][7], &detector, steps(w.envelope));
+    }
     LITEFIT_HOT void tableBackward(int l) {
-        V gDrive, gBias, gLevel;
+        V gDrive, gBias, gLevel, gDepth;
+        const bool sag = l == s.m->sagLayer;
         // every lane shares the knots, so the pack's knot gradient all goes into lane 0's
-        lite::clipBackward(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(w.g), from, N, ln[0].gp[l] + 11, gDrive, gBias, gLevel);
+        lite::clipBackward(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(w.g), from, N, ln[0].gp[l] + 11, gDrive, gBias, gLevel,
+                           V{} + s.p[l][7], sag ? steps(w.envelope) : nullptr, sag ? &gDepth : nullptr);
         for (int i = 0; i < lanes; i++) {
             Lane& a = ln[i];
             const double e0 = std::exp(a.kc[l][0]), e2 = std::exp(a.kc[l][2]);
             a.gkc[l][0] += gDrive.a[i] * s.p[l][0] * e0; a.gkc[l][1] += gBias.a[i]; a.gkc[l][2] += gLevel.a[i] * s.p[l][9] * e2;
-            a.gp[l][0] += gDrive.a[i] * e0; a.gp[l][9] += gLevel.a[i] * e2; a.gp[l][10] += gBias.a[i];
+            a.gp[l][0] += gDrive.a[i] * e0; a.gp[l][9] += gLevel.a[i] * e2; a.gp[l][10] += gBias.a[i]; a.gp[l][7] += gDepth.a[i];
         }
     }
     LITEFIT_HOT void biquadBackward(int l, bool needInputGradient) {
@@ -1041,6 +1050,8 @@ void sharedChain(const Shared& s, Acc& acc) {
             g[at.in] += gp[0] * d[0];
             gog += gp[9];
             g[at.bias] += gp[10] * d[10];
+            if (at.sag >= 0)
+                g[at.sag] += gp[7];
             for (int j = 0; j <= m.tableN; j++)
                 g[at.table + j] += gp[11 + j];
         }
@@ -1451,6 +1462,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
             at.texture = add(p + "texture_amount_raw", {rawBounded(0, 0, 2)});
             at.leak = add(p + "post_clip_low_leak_raw", {rawBounded(.04, 0, .35)});
             at.knee = add(p + "clip_knee_raw", {0.0});
+            at.sag = add(p + "sag_depth", {0.0});
             if (clipKnob >= 0)
                 at.kclip = add(p + "kclip", std::vector<double>(3 * maxCurve, 0.0));
         }
@@ -1534,6 +1546,8 @@ Model loadProfile(const std::string& text, int points) {
         set(at.texture, rawBounded(value(e.getProperty("texture_amount", 0.0)), 0, 2));
         set(at.leak, rawBounded(value(e.getProperty("post_clip_low_leak", .04)), 0, .35));
         set(at.knee, std::log(value(e.getProperty("clip_knee", 1.0))));
+        if (e.hasProperty("sag_depth"))
+            m.sagLayer = static_cast<int>(l), set(at.sag, value(e["sag_depth"]));
     }
     for (int j = 0; j < nk; j++) {  // F.interpolate(align_corners=True) onto the recipe's curve points
         const juce::var& c = d["knobs"][j]["curve"];
@@ -1645,6 +1659,8 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (at.table >= 0)
             json += ", \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
+        if (l == sagLayer)
+            json += ", \"sag_depth\": " + number(s.p[l][7]);
         if (at.kclip >= 0)
             json += ", \"knob_clip\": {\"knob\": " + std::to_string(clipKnob) + ", \"curve\": " +
                 list(3, [&](int c) { return list(maxCurve, [&](int i) { return number(th(at.kclip + c * maxCurve + i)); }); }) + "}";
@@ -1827,6 +1843,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             m.tapCount = plan.taps ? plan.taps : kernelSize;
             m.curvature = plan.curvature;
             m.highShelf = plan.highShelf;
+            for (size_t l = 0; plan.sag && l < layers.size(); l++)
+                if (m.pattern[l] == clip)
+                    m.sagLayer = static_cast<int>(l);
             for (size_t l = 0, k = 0; l < layers.size(); l++) {
                 if (m.pattern[l] == biquad && !counts.empty())
                     m.sectionCount[l] = counts[std::min(k, counts.size() - 1)];

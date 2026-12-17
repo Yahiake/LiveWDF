@@ -58,7 +58,7 @@ inline bool solveDroppingZeroCorrections(double* matrix, double* rhs, int size) 
 }
 
 // Four partial sums let the adds overlap instead of waiting on one chain.
-inline double dot(const double* row, const double* x, int count) noexcept {
+[[gnu::always_inline]] inline double dot(const double* row, const double* x, int count) noexcept {
     double a = 0., b = 0., c = 0., d = 0.;
     int i = 0;
     for (; i + 3 < count; i += 4) {

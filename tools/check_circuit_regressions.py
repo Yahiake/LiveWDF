@@ -19,7 +19,7 @@ import sys
 import tempfile
 
 
-MODES = ('accurate', 'fast', 'preview')
+MODES = ('accurate', 'preview')
 RATE = 48000
 MIN_CONTROL_EFFECT = .005
 CONTROL_CASES = (

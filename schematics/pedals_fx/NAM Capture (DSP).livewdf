@@ -1,0 +1,67 @@
+{
+  "author": "LiveWDF",
+  "category": "Drive",
+  "components": [
+    {
+      "id": "IN1",
+      "properties": {},
+      "type": "in",
+      "values": {
+        "referenceMillivoltsRms": 77.5
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 5,
+        "y": 10
+      }
+    },
+    {
+      "id": "OUT1",
+      "properties": {},
+      "type": "out",
+      "values": {
+        "fullScaleVolts": 0.87059606
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 40,
+        "y": 10
+      }
+    },
+    {
+      "id": "VR2",
+      "properties": {
+        "label": "Output",
+        "taper": "Linear",
+        "taperNote": "DSP: gain out of the capture, -24 to +24 dB"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.5,
+        "totalR": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 20,
+        "y": 30
+      }
+    }
+  ],
+  "description": "A Neural Amp Modeler capture (.nam) played as it was trained, not a circuit: pick the file after choosing this device. Output trims the level out of the capture, from -24 to +24 dB; the file's own calibration levels apply when it has them.",
+  "io": {
+    "groundNode": "0",
+    "inputNode": "in",
+    "outputNode": "out"
+  },
+  "layout": {
+    "pots": [
+      "Output"
+    ]
+  },
+  "name": "NAM Capture (DSP)",
+  "version": 4,
+  "wires": []
+}

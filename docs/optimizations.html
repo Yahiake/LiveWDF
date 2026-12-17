@@ -47,10 +47,10 @@
     </div>
 
     <nav class="toc" aria-label="On this page">
-      <a href="#rule">The three modes and the rule</a>
+      <a href="#rule">The two modes and the rule</a>
       <a href="#reading">Reading the figures</a>
       <a href="#core">Core engine, every mode</a>
-      <a href="#fast">Fast</a>
+      <a href="#fast">Plans under Preview</a>
       <a href="#preview">Preview</a>
       <a href="#newton">Newton stops and near misses</a>
       <a href="#supply">Supplies, lamps and oscillators</a>
@@ -64,16 +64,15 @@
     </nav>
 
     <section id="rule" class="doc-section">
-      <h2>The three modes and the rule behind them</h2>
+      <h2>The two modes and the rule behind them</h2>
       <p>At 48 kHz with 128-sample buffers the engine has 2.67 ms to produce each buffer. A buffer that is late is a dropout, and a dropout is worse than a small, well-behaved error. That one fact drives most of what follows.</p>
       <dl class="doc-list">
         <div><dt>Accurate</dt><dd>Exact routes only. Every solve stops at 1 nV, the drawn power supply runs as drawn, and nothing is skipped because the clock says so. It is the reference every other mode is measured against.</dd></div>
-        <div><dt>Fast</dt><dd>May be less exact than Accurate, but only where that actually buys time. An error that follows the signal (a little gain, a little harmonic shift) is acceptable at small sizes. A residue that stays the same size when you play quietly is never acceptable in Fast, at any size.</dd></div>
-        <div><dt>Preview</dt><dd>The mode you play through, and always the fastest path. It may go further than Fast: a small noise-like difference that only rides on loud playing, with quiet passages clean, is acceptable. Clicks, instability, more solve failures and dropouts are never acceptable.</dd></div>
+        <div><dt>Preview</dt><dd>The mode you play through, and always the fastest path. It may be less exact than Accurate where that buys time: an error that follows the signal (a little gain, a little harmonic shift), or a small noise-like difference that only rides on loud playing, with quiet passages clean, is acceptable. Clicks, instability, more solve failures and dropouts are never acceptable.</dd></div>
       </dl>
       <p>The kind of error matters more than its size. Preview once picked up an audible digital noise three times in one week from accepting a fixed tolerance of 3 mV, each time exposed by a change somewhere else in the circuit, so we now check every shortcut on hum-only and quiet notes as well as loud takes.</p>
       <p>The target for a result is roughly 14-bit quality against Accurate, which is about 84 dB at 6.02 dB per bit. We spend nothing to go past 16-bit, and fall below 14-bit only where it is needed to stay in time. Several Preview stops were set by that line: ten heavy circuits got a looser stop because they stay within 84 dB of Accurate with it.</p>
-      <p>Long term, Preview is the base. The aim is one engine path with Preview's shortcuts, where Fast and Accurate only swap the imprecise parts for exact ones, instead of three separate engines. Until then, every exact shortcut that turns up is promoted to all modes, as matched power tubes were.</p>
+      <p>Long term, Preview is the base. The aim is one engine path with Preview's shortcuts, where Accurate only swaps the imprecise parts for exact ones, instead of two separate engines. Until then, every exact shortcut that turns up is promoted to all modes, as matched power tubes were.</p>
       <p>And a speed-up never overrides you. If you pick a setting, such as the Full power amp, it stays picked. The budget logic may choose a default, sort a list or show a warning, but it never switches your choice back.</p>
     </section>
 
@@ -134,7 +133,14 @@
         <li>A transistor's model is checked once when the circuit compiles and the residual only reads that flag. Checking it on every evaluation (12-10 refactor) made Preview 6.6% slower on the Fuzz Face and 5% on the Neve 1073 on the Batocera; the flag took them to 0.98 and 0.85 of the old cost, renders bit-identical.</li>
         <li>A step that stalls at the rounding floor of the arithmetic counts as converged, so a solve does not grind on noise.</li>
       </ul>
-      <p>Accurate stops at 1 nV with up to 60 iterations. Fast stops at 100 nV, Preview at 20 µV (see <a href="#newton">Newton stops</a>).</p>
+      <p>Accurate stops at 1 nV with up to 60 iterations, Preview at 20 µV (see <a href="#newton">Newton stops</a>).</p>
+
+      <h3>Eight root voltages at a time</h3>
+      <p>With at least 16 unknown currents, the joint Newton solver reads eight rows of the impedance matrix together. Each current contributes to eight voltages in one pass, both when checking the residual and when converting a correction back to volts. Each voltage still adds its terms in the same order. The extra copy is packed when the network changes. Smaller solves and the folded lamp path keep the original rows.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Time</th><td>DS-2 median CPU per 128 samples fell 8% in Fast and 7% in Accurate, still 116% and 130% of the deadline. The JCM800 saved 6% and 8%. The three smaller pedals stayed within 2% either way, with the Fuzz Face 1.6% slower in Accurate. Each run was bracketed by two runs of the old build on the same E-core. Their median difference was 1.5%.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Bit-identical in all three modes on the DS-2, TS-808, DS-1A, Fuzz Face and JCM800 2203 at recorded level and +12 dB. The Newton iterations, factorisations and device evaluations at recorded level were unchanged in Fast and Accurate.</td></tr>
+      </table></div>
 
       <h3>Small dense solves in registers</h3>
       <p>Each Newton step factorises a small matrix. Sizes up to four are fully unrolled so the values stay in registers and use fused multiply-add. The sizes the engine actually reaches get a compile-time bound so the compiler can unroll those too, which matters because at 18 unknowns the factorisation is the single most expensive part of a step. On x86 the AVX2 version is chosen at run time, and ARM builds never touch x86 code.</p>
@@ -146,7 +152,7 @@
       <h3>Matched power tubes</h3>
       <p>When two identical power tubes share plate and cathode and get grid and screen through equal resistors from the same steady feed, they see exactly the same voltages. The engine solves one and counts its current twice. Parts that break the symmetry, such as an unequal screen resistor, keep the pair whole.</p>
       <div class="facts-wrap"><table class="facts">
-        <tr><th scope="row">Mode</th><td>All three, since 27 November 2026 (Preview first, a day earlier).</td></tr>
+        <tr><th scope="row">Mode</th><td>Both, since 27 November 2026 (Preview first, a day earlier).</td></tr>
         <tr><th scope="row">Gains most</th><td>Four-tube push-pull amps.</td></tr>
         <tr><th scope="row">Time</th><td>28 to 30% less solver time on average on the EVH 5150 III, mono and stereo, 1× and 2×.</td></tr>
         <tr><th scope="row">Waveform difference</th><td>At most 61.1 nV.</td></tr>
@@ -189,7 +195,7 @@
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Time</th><td>Not measured here; the solve runs once per oversampled sample.</td></tr>
       </table></div>
-      <p>A studio card whose drawing asks for 2× or 4× gets it in Accurate only. In Preview and Fast it plays at the host rate, and a 128-tap filter after it takes the top end to the same circuit stepped near 192 kHz, which undoes the bend of the trapezoidal step. Both responses come from the engine's own linearisation, worked out again on the timer when a knob moves. The filter is minimum phase so it adds no latency, and its gain is capped at 12 dB.</p>
+      <p>A studio card whose drawing asks for 2× or 4× gets it in Accurate only. In Preview it plays at the host rate, and a 128-tap filter after it takes the top end to the same circuit stepped near 192 kHz, which undoes the bend of the trapezoidal step. Both responses come from the engine's own linearisation, worked out again on the timer when a knob moves. The filter is minimum phase so it adds no latency, and its gain is capped at 12 dB.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Time</th><td>About 2.6 points of a 128-sample block p50 on the Batocera, Full or Lite; the Pultec EQP-1A at 2× costs about 19 points more than at 1×.</td></tr>
         <tr><th scope="row">Accuracy</th><td>Within 0.02 dB of 4× at 10, 15 and 20 kHz on the boosted Harrison 3232, Neve 1073, Pultec EQP-1A, Boss PQ-4, Sontec and API 312 settings at 48 kHz, also at 0.4 V. At a 44.1 kHz host the Harrison's 20 kHz stays 2.2 dB short at the cap.</td></tr>
@@ -197,14 +203,14 @@
     </section>
 
     <section id="fast" class="doc-section">
-      <h2>Fast</h2>
-      <p>Fast plays the same circuit as Accurate. Its savings come from a looser stop and from plans worked out on a background thread while you play.</p>
+      <h2>Plans under Preview</h2>
+      <p>Until 2026-12-17 a third mode, Fast, sat between Accurate and Preview. It played the same circuit as Accurate, with a looser stop and with plans worked out on a background thread while you play. The plans and the fitted supply still run under Preview; the figures below are from when Fast was a mode.</p>
 
       <h3>A 100 nV stop</h3>
-      <p>Fast stops each root solve at 100 nV instead of 1 nV. Not measured on its own.</p>
+      <p>Fast stopped each root solve at 100 nV instead of 1 nV. Not measured on its own.</p>
 
       <h3>Plans prepared in the background</h3>
-      <p>An op-amp inside its rails and slew limits is a straight line, so its current is a fixed function of the network voltages. Fast prepares a small set of exact plans that eliminate those rows before solving the rest. Plans are built on a background thread, one job at a time across all instances, and installed only against the exact network they were made for. A knob move discards a stale plan; until the new one is ready, Fast uses its regular solver. At play time every candidate is checked against the real device laws and the full residual before it is committed. A plan is also proven to have a unique answer while the rails and slew clamps engage.</p>
+      <p>An op-amp inside its rails and slew limits is a straight line, so its current is a fixed function of the network voltages. Preview prepares a small set of exact plans that eliminate those rows before solving the rest. Plans are built on a background thread, one job at a time across all instances, and installed only against the exact network they were made for. A knob move discards a stale plan; until the new one is ready, Preview uses its regular solver. At play time every candidate is checked against the real device laws and the full residual before it is committed. A plan is also proven to have a unique answer while the rails and slew clamps engage.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Op-amp pedals and studio units.</td></tr>
         <tr><th scope="row">Time</th><td>When the reduction was first measured, at a 1 nV stop with all controls at maximum: MT-2 median 1.65 to 1.15 ms and p99 2.59 to 1.93 ms per 96-sample buffer, buffers over 2 ms 289 to 10 of 875. HM-2 median 3.04 to 2.50 ms, p99 5.16 to 4.77 ms.</td></tr>
@@ -213,7 +219,7 @@
       </table></div>
 
       <h3>The combined reduction on multi-block circuits</h3>
-      <p>The same op-amp reduction also runs on the first suitable block of a circuit that solves as several blocks. On a multi-block circuit a failed reduction costs a block solve on top, so Fast only uses it where replaying a calibration signal never fails a reduction and cuts device evaluations by more than 10%.</p>
+      <p>The same op-amp reduction also runs on the first suitable block of a circuit that solves as several blocks. On a multi-block circuit a failed reduction costs a block solve on top, so it is only used where replaying a calibration signal never fails a reduction and cuts device evaluations by more than 10%.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>The Soundcraft Series 600 and the ODR-1. Left off on the DS-1A, Decimator, Compex, BF-2, SSL and UREI 545, where it would fail.</td></tr>
         <tr><th scope="row">Time</th><td>Series 600: fallbacks 8 to 0, worst evaluations per sample 4,999 to 1,069.</td></tr>
@@ -221,7 +227,7 @@
       </table></div>
 
       <h3>The fitted supply</h3>
-      <p>A drawn mains supply ties every stage of an amp together through its filter capacitors, which forces the solver to treat the amp as one big block. Fast and Preview replace the mains side with a fixed source behind a series resistance on each rectified output. Each amp's values are fitted by running the drawn supply alone, at idle and at the current that amp draws when played hard, and cached. Everything after the reservoir stays.</p>
+      <p>A drawn mains supply ties every stage of an amp together through its filter capacitors, which forces the solver to treat the amp as one big block. Preview replaces the mains side with a fixed source behind a series resistance on each rectified output. Each amp's values are fitted by running the drawn supply alone, at idle and at the current that amp draws when played hard, and cached. Everything after the reservoir stays.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Amps with a drawn supply.</td></tr>
         <tr><th scope="row">Time</th><td>Not measured on its own.</td></tr>
@@ -229,7 +235,7 @@
       </table></div>
 
       <h3>Slow supply couplings one sample late</h3>
-      <p>Fast reads weak, slow couplings such as a shared supply node one sample late, the way Preview does (see <a href="#preview-lag">slow couplings</a>), so stages solve on their own.</p>
+      <p>Fast read weak, slow couplings such as a shared supply node one sample late, the way Preview does (see <a href="#preview-lag">slow couplings</a>), so stages solve on their own.</p>
       <div class="facts-wrap"><table class="facts">
         <tr><th scope="row">Gains most</th><td>Amps and pedals with a shared supply node.</td></tr>
         <tr><th scope="row">Time</th><td>NS-2 worst 1% of buffers 19.97 to 12.71 M instructions on the hot take, 19.70 to 10.54 on the recorded take. SLO-100 and AC30 worst 5 to 11% lower. On silent input the worst buffers rose 3 to 9% on those three.</td></tr>
@@ -239,7 +245,7 @@
 
     <section id="preview" class="doc-section">
       <h2>Preview</h2>
-      <p>Preview runs on top of Fast. Each sample tries a chain of routes in a fixed order and takes the first one that works. Every route is either exact or checked against the full circuit before its answer is kept, and every route falls back to the one after it:</p>
+      <p>Preview runs on top of those plans. Each sample tries a chain of routes in a fixed order and takes the first one that works. Every route is either exact or checked against the full circuit before its answer is kept, and every route falls back to the one after it:</p>
       <ol>
         <li>The two-core stage, when an amp is split across two cores.</li>
         <li>The loaded-junction route, for transistors, diodes and op-amps.</li>
@@ -332,7 +338,7 @@
         <tr><td>ENGL E530 dimed, mean / worst 1% / max (M)</td><td class="num">3.67 / 25.40 / 41.52</td><td class="num">2.53 / 5.20 / 5.42</td></tr>
         <tr><td>Same, input +12 dB</td><td class="num">3.70 / 30.44 / 69.85</td><td class="num">2.54 / 5.18 / 5.61</td></tr>
       </table></div>
-      <p>Fast and Accurate are untouched. These are exact: the answer still has to pass the full residual.</p>
+      <p>Accurate is untouched. These are exact: the answer still has to pass the full residual.</p>
 
       <h3>Keep a good first step</h3>
       <p>A circuit that cannot be split pays a whole factorisation for every Newton step. When the first full step already lands, Preview keeps it.</p>
@@ -343,7 +349,7 @@
       </table></div>
 
       <h3>The 6L6GC table</h3>
-      <p>Fast and Accurate use a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>
+      <p>Accurate uses a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>
       <div class="facts-wrap"><table class="facts">
         <thead><tr><th scope="col">With the datasheet table in Preview</th><th scope="col">Older table</th><th scope="col">Datasheet table</th></tr></thead>
         <tr><td>SLO-100 dimed and bright, max (M)</td><td class="num">32.12</td><td class="num">35.34</td></tr>
@@ -361,7 +367,7 @@
       <p>A circuit may offer an input pad for Preview, 0 to 24 dB, with the reciprocal gain on the output. It only applies where the circuit says it has been checked clean over that range. Not measured.</p>
 
       <h3>Level trims per mode</h3>
-      <p>Fast and Preview can come out slightly louder or quieter than Accurate because their tube laws and supplies differ. Each circuit carries a level trim per mode so switching does not jump. This costs nothing at run time.</p>
+      <p>Preview can come out slightly louder or quieter than Accurate because its tube laws and supplies differ. Each circuit carries a level trim so switching does not jump. This costs nothing at run time.</p>
     </section>
 
     <section id="newton" class="doc-section">
@@ -431,7 +437,7 @@
         <tr><th scope="row">Gains most</th><td>Fender-style optical tremolos, the Deluxe Reverb above all. Pedals like the Uni-Vibe replay without folding.</td></tr>
         <tr><th scope="row">Time</th><td>Deluxe with Vibrato on, worst 1% of buffers 43.7 to 32.6 M instructions at intensity 0.5, 42.1 to 29.5 at full. First replay after a change 8.76 to 1.51 s.</td></tr>
         <tr><th scope="row">Accuracy</th><td>Depth within 0.7 dB and rate within 1% of Fast. The recorded rate loses the few percent it would drift while playing.</td></tr>
-        <tr><th scope="row">Falls back to</th><td>Fast and Accurate always solve the lamp.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>Accurate always solves the lamp.</td></tr>
       </table></div>
 
       <h3>Oscillators with no resting point</h3>
@@ -539,16 +545,20 @@
         <li><strong>Shared columns and the triode domain transfer</strong>: parallel parts solved as one summed current, and packed plate and grid rows for the triode domain choice. With either off all 10 renders of the 2026-12-10 path audit were bit-identical and CPU did not rise.</li>
         <li><strong>A straight-line junction table</strong> sized to the same 1 µV. It is a little cheaper per sample, but needs 30k to 500k knots per junction and makes loading the LA-3A three times slower; the cubic needs 2k to 16k.</li>
         <li><strong>Automatic Lite while playing.</strong> It kept switching a chosen Full back to Lite. Now Full or Lite is picked once at load and is yours after that.</li>
+        <li><strong>Splitting an amp ahead of its driver</strong>, so a late block needs the Lite for only part of it. On the 1959 Super Lead the split left 0.12 to 0.22 V spikes on transients against the 20 µV tolerance, and taking the phase inverter into the overlap did not help, while the larger half cost about 4.4 to 4.7 s of CPU per 8 s against 4.6 to 5.0 s unsplit. The Tweed Deluxe 5E3 nulled at 2.6 µV but already fits, so it saved nothing. The error sits at the cut, not in the overlap depth.</li>
+        <li><strong>Compile-time sizes for the joint dense solve</strong>, as the LU factor has. Alone it is 10 to 16% faster at 6 to 12 unknowns but only 1 to 2% from 18 up, and on the DS-2 in Fast, whose joint solve is about 28 unknowns, the gain stayed inside run-to-run noise.</li>
+        <li><strong>Filling the last AVX2 vector in each LU row update</strong> with columns already eliminated. On the DS-2, Fast varied as much between identical builds as it did with the change, and Accurate was slower in all three comparisons.</li>
+        <li><strong>Stepping a modulation pedal's cut LFO only while its Lite plays.</strong> Neither the Small Clone nor the Twin with a Small Clone got faster, so it is not where their time goes.</li>
       </ul>
     </section>
 
     <section id="checks" class="doc-section">
       <h2>How it is checked</h2>
       <ul>
-        <li><strong>Accurate is the reference.</strong> Fast and Preview are compared with it, and with each other where a route changes only one of them.</li>
+        <li><strong>Accurate is the reference.</strong> Preview is compared with it.</li>
         <li><strong>Tolerance changes are judged against a strict version of the same mode</strong>, not against Accurate, which would mix in Lite, LFO phase and route differences.</li>
         <li><strong>Offline renders are deterministic.</strong> No timed fallback runs in them, so the same input always gives the same output and versions can be compared fairly.</li>
-        <li><strong>Every factory preset is rendered in all three modes</strong> and compared with saved recordings, and control suites move every knob, so a change that moves the sound is caught.</li>
+        <li><strong>Every factory preset is rendered in both modes</strong> and compared with saved recordings, and control suites move every knob, so a change that moves the sound is caught.</li>
         <li><strong>Some circuits are compared with a reference circuit simulator</strong> at several frequencies, settings and clipping levels.</li>
         <li><strong>Speed is measured through the real plugin path</strong> with every plugin switch set as it plays, because a probe that skipped one switch once aimed a day of work at the wrong problem. Amps are checked dimed: every level control at maximum, treble and presence up, on a hot take. The single worst buffer is the target, not only the worst one in a hundred.</li>
         <li><strong>Null tests are a guide, ears decide.</strong> A difference is given as what it measures, together with a difference file to listen to.</li>
@@ -570,6 +580,8 @@
         <div><dt>2026-11-29</dt><dd>One 6L6GC table reverted for deadline misses. Two-core amp split off by default. Power profiles in the plexi three-layer shape. The Rig chain is pipelined with a profile safety net.</dd></div>
         <div><dt>2026-11-30</dt><dd>Near-miss accepts at 0.1 mV and 30 µV. Preview stop at 10 µV, then 20 µV after a listening test. The 75% fallback bar stays. Full or Lite is picked once and your choice wins. Calibration per core with performance cores first. Offline calibration renders exclude the timed fallback.</dd></div>
         <div><dt>2026-12-11</dt><dd>OTA and VCA cells join the loaded-junction route: the OTA's tanh evaluated per correction with its held bias, no two-dimensional table. Tubes get no answer table: the quadric triode is already a closed form, and a table read costs the same.</dd></div>
+        <div><dt>2026-12-16</dt><dd>Preview Full is not slower than before the 12-10 device-list refactor once a rig has played a few seconds: the Fuzz Face, Neve 1073, Twin and Triple Rectifier are faster, and the Twin with a Small Clone is level. What still costs time is designed: a modulation pedal switched to Full plays its Lite while Full warms for two seconds, and while playing live its BBD Lite runs beside Full every sample as the stand-in.</dd></div>
+        <div><dt>2026-12-17</dt><dd>Fast goes: you pick Accurate or Preview. A session saved on Fast opens in Preview.</dd></div>
       </dl>
     </section>
   </main>

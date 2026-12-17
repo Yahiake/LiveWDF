@@ -16,6 +16,13 @@
       "model": {
         "file": "diezel-vh4-channel-3-preamp.json"
       }
+    },
+    {
+      "id": "whole",
+      "type": "amp",
+      "model": {
+        "file": "diezel-vh4-channel-3-whole.json"
+      }
     }
   ],
   "components": [

@@ -1010,6 +1010,14 @@ protected:
                 zrRow[j] = zRow[rc[j]];
             }
         }
+        // Keep each dot product in port order, with adjacent rows in adjacent lanes.
+        constexpr int w = transferPanelWidth;
+        const int rows = nRed_ >= 16 ? (K_ + w - 1) / w * w : 0;
+        Zpanels_.assign(static_cast<size_t>(rows) * nRed_, 0.);
+        for (int r = 0; r < rows; r += w)
+            for (int j = 0; j < nRed_; ++j)
+                for (int i = 0; i < std::min(w, K_ - r); ++i)
+                    Zpanels_[r * nRed_ + j * w + i] = zrData[(r + i) * nRed_ + j];
     }
 
     // ------------------------------------------------------------------ //
@@ -1116,7 +1124,7 @@ protected:
     RootLayout rootLayout_;
     int nRed_ = 0;
     std::vector<int> redCol_, redRow_;
-    std::vector<double> Zred_;
+    std::vector<double> Zred_, Zpanels_;
     route::Mode mode_ = route::Mode::accurate;
     unsigned routes_ = route::closed | route::packed | route::mixed;
     bool plays(unsigned route) const noexcept { return routes_ & route; }
