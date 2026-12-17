@@ -783,9 +783,10 @@ void LiveWDFPluginProcessor::planAutoFull() {
             power = unit == chain::ampSlot ? !onLite(false) : power;
             lite |= onLite(false) && (!(circuit.liteFitted() & 2) || onLite(true)) ? 1u << unit : 0u;
         }
+        // The table times one channel; stereo plays each circuit twice, wherever its right side runs.
         auto threads = chainThreads(-1, nullptr, power, order, lite);
         for (auto& thread : threads)
-            thread.us *= scale;
+            thread.us *= scale * (*apvts_.getRawParameterValue("stereo") > 0.5f ? 2. : 1.);
         return overloaded(threads).isEmpty();
     };
     const auto tryFull = [&](const Block& block, double scale) {
