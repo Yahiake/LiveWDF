@@ -167,7 +167,7 @@ static int uiSnapshot(int argc, char** argv) {
         for (auto* child : editor->getChildren())
             if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->isVisible() && button->isEnabled()
                 && (button->getButtonText() == "Prepare Lite" || button->getButtonText().endsWith("Cancel")))
-                (pressed = button)->triggerClick();
+                (pressed = button)->onClick();
         const auto at = juce::Time::getMillisecondCounterHiRes();
         juce::TimedCallback wait([&] {
             const auto since = juce::Time::getMillisecondCounterHiRes() - at;
@@ -176,6 +176,8 @@ static int uiSnapshot(int argc, char** argv) {
         });
         wait.startTimer(100);
         juce::MessageManager::getInstance()->runDispatchLoop();
+        std::printf("Prepare Lite after %.0f s: %s\n", (juce::Time::getMillisecondCounterHiRes() - at) / 1000,
+                    pressed ? pressed->getButtonText().toRawUTF8() : "no button");
     };
     if (prepareFor >= 0)
         pressPrepare(prepareFor);
