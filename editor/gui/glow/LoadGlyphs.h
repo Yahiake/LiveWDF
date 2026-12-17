@@ -55,6 +55,19 @@ inline void drawCpuRing(juce::Graphics& g, juce::Rectangle<float> area, float le
     }
 }
 
+// A thin ring around a thread's ring: the right engines it waits for, in the same colours as their load.
+inline void drawRightRing(juce::Graphics& g, juce::Rectangle<float> area, float level) {
+    const float size = std::min(area.getWidth(), area.getHeight()), stroke = std::max(1.0f, size * .05f), radius = size * .5f - stroke;
+    juce::Path track, fill;
+    track.addCentredArc(area.getCentreX(), area.getCentreY(), radius, radius, 0.0f, -2.356f, 2.356f, true);
+    fill.addCentredArc(area.getCentreX(), area.getCentreY(), radius, radius, 0.0f, -2.356f, -2.356f + 4.712f * std::clamp(level, 0.0f, 1.0f), true);
+    const juce::PathStrokeType pen(stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.setColour(juce::Colour(0xFFEDF3F6).withAlpha(.1f));
+    g.strokePath(track, pen);
+    g.setColour(getColourCpu(level));
+    g.strokePath(fill, pen);
+}
+
 // A small chip with pins, the sign for "this is CPU".
 inline void drawChip(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour) {
     const auto box = area.withSizeKeepingCentre(std::min(area.getWidth(), area.getHeight()), std::min(area.getWidth(), area.getHeight()));
