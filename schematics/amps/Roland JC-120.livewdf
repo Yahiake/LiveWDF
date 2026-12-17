@@ -100,7 +100,8 @@
       "id": "Q1",
       "properties": {
         "label": "2SK117-GR",
-        "model": "Custom"
+        "model": "Custom",
+        "tol.beta": "-41%/+47% unif"
       },
       "type": "jfet",
       "values": {
@@ -205,7 +206,8 @@
       "id": "Q2",
       "properties": {
         "label": "2SK117-GR",
-        "model": "Custom"
+        "model": "Custom",
+        "tol.beta": "-41%/+47% unif"
       },
       "type": "jfet",
       "values": {
@@ -486,7 +488,8 @@
       "id": "Q3",
       "properties": {
         "label": "2SK117-GR",
-        "model": "Custom"
+        "model": "Custom",
+        "tol.beta": "-41%/+47% unif"
       },
       "type": "jfet",
       "values": {
@@ -605,7 +608,8 @@
       "id": "Q4",
       "properties": {
         "label": "2SK117-GR",
-        "model": "Custom"
+        "model": "Custom",
+        "tol.beta": "-41%/+47% unif"
       },
       "type": "jfet",
       "values": {
@@ -769,7 +773,8 @@
     {
       "id": "RL",
       "properties": {
-        "label": "Next stage load"
+        "label": "Next stage load",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1147,7 +1152,8 @@
     {
       "id": "PA Output Coil",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "ind",
       "values": {
@@ -1225,7 +1231,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {

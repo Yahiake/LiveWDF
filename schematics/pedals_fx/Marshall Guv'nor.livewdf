@@ -395,7 +395,8 @@
     {
       "id": "D001",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -421,7 +422,8 @@
     {
       "id": "D002",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},

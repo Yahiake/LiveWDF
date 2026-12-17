@@ -472,7 +472,9 @@
     {
       "id": "C_S1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -3493,7 +3495,9 @@
     {
       "id": "K_C21",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -3653,7 +3657,8 @@
       "id": "K_Q7",
       "type": "bjt",
       "properties": {
-        "model": "2N2222A"
+        "model": "2N2222A",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -3667,7 +3672,8 @@
       "id": "K_Q8",
       "type": "bjt",
       "properties": {
-        "model": "2N2907"
+        "model": "2N2907",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -4895,7 +4901,8 @@
       "id": "D_CR",
       "type": "diode",
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "values": {},
       "visual": {
@@ -4978,7 +4985,9 @@
     {
       "id": "C_CR",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -5437,7 +5446,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "wires": [
     {

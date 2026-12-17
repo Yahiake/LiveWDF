@@ -59,7 +59,8 @@
     {
       "id": "RG",
       "properties": {
-        "label": "Grid stopper"
+        "label": "Grid stopper",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -89,7 +90,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AY7"
+        "model": "12AY7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -130,7 +132,9 @@
     },
     {
       "id": "CKV1A",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 0.00025
@@ -146,7 +150,8 @@
       "id": "V1B",
       "properties": {
         "label": "Bright channel",
-        "model": "12AY7"
+        "model": "12AY7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {},
@@ -159,7 +164,9 @@
     },
     {
       "id": "RPIdle",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -442,7 +449,8 @@
       "properties": {
         "label": "Preamp bypass load",
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1043,7 +1051,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1158,7 +1167,9 @@
     },
     {
       "id": "Bright grid stopper",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
@@ -1291,7 +1302,9 @@
   },
   "name": "Fender Bassman 5F6-A",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [

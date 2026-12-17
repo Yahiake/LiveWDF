@@ -32,7 +32,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -313,7 +315,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N2222A"
+        "model": "2N2222A",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -373,7 +376,9 @@
     },
     {
       "id": "C12",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -404,7 +409,8 @@
     {
       "id": "D3",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -575,7 +581,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -606,7 +613,8 @@
       "id": "D2",
       "properties": {
         "label": "D2",
-        "model": "1N5240B"
+        "model": "1N5240B",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -634,7 +642,8 @@
     {
       "id": "C5",
       "properties": {
-        "label": "C5"
+        "label": "C5",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -692,7 +701,8 @@
     {
       "id": "C9",
       "properties": {
-        "label": "C9"
+        "label": "C9",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -824,7 +834,9 @@
   },
   "name": "K-AD1 Azusa Driver",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [

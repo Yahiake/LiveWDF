@@ -25,7 +25,9 @@
   ]
  },
  "tolerances": {
-  "pot": "20% unif"
+  "cap": "5% gauss3",
+  "pot": "20% unif",
+  "res": "1% gauss3"
  },
  "components": [
   {
@@ -338,7 +340,9 @@
   {
    "id": "C10",
    "type": "cap",
-   "properties": {},
+   "properties": {
+    "tol": "20% gauss3"
+   },
    "values": {
     "value": 0.0001
    },
@@ -590,7 +594,9 @@
   {
    "id": "C4",
    "type": "cap",
-   "properties": {},
+   "properties": {
+    "tol": "20% gauss3"
+   },
    "values": {
     "value": 1e-06
    },
@@ -1296,7 +1302,9 @@
   {
    "id": "C14",
    "type": "cap",
-   "properties": {},
+   "properties": {
+    "tol": "20% gauss3"
+   },
    "values": {
     "value": 1e-06
    },
@@ -2296,7 +2304,8 @@
    "id": "D1",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
@@ -2338,7 +2347,8 @@
    "id": "D2",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
@@ -2928,7 +2938,8 @@
    "id": "D3",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {
     "rp": 1000000000000.0
@@ -3371,7 +3382,9 @@
   {
    "id": "C22",
    "type": "cap",
-   "properties": {},
+   "properties": {
+    "tol": "20% gauss3"
+   },
    "values": {
     "value": 1e-06
    },

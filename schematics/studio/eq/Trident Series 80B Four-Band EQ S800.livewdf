@@ -27,7 +27,9 @@
     },
     {
       "id": "Rsource",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 47
@@ -1339,7 +1341,8 @@
     {
       "id": "C105 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1539,7 +1542,8 @@
     {
       "id": "C7 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -1631,7 +1635,8 @@
     {
       "id": "C6 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2077,7 +2082,8 @@
     {
       "id": "C23 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2121,7 +2127,8 @@
     {
       "id": "C22 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2288,7 +2295,8 @@
     {
       "id": "C37 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2532,7 +2540,8 @@
     {
       "id": "C40 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2632,7 +2641,8 @@
     {
       "id": "C36 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2799,7 +2809,8 @@
     {
       "id": "C43 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3043,7 +3054,8 @@
     {
       "id": "C46 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3143,7 +3155,8 @@
     {
       "id": "C42 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3303,7 +3316,8 @@
     {
       "id": "C49 2002",
       "properties": {
-        "enabledBy": "ISSUE"
+        "enabledBy": "ISSUE",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {

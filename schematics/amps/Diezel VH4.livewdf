@@ -1216,7 +1216,8 @@
     {
       "id": "L1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "10% gauss3"
       },
       "type": "ind",
       "values": {
@@ -1396,7 +1397,8 @@
     {
       "id": "Grid stopper A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1412,7 +1414,8 @@
     {
       "id": "Grid stopper B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1458,7 +1461,8 @@
     {
       "id": "Screen A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1474,7 +1478,8 @@
     {
       "id": "Screen B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1544,7 +1549,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {

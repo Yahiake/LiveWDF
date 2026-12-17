@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include "Calibration.h"
+#include "CpuMeter.h"
 #include "RealtimeHint.h"
 
 #include <array>
@@ -139,8 +140,11 @@ public:
 
     void join() noexcept {
         int state;
+        const long long from = state_.load(std::memory_order_acquire) == running ? nowNs() : 0;
         while ((state = state_.load(std::memory_order_acquire)) == running)
             sleepWhile(running);
+        if (from != 0)
+            CpuMeter::waitedNs() += nowNs() - from;
         state_.store(idle, std::memory_order_relaxed);
     }
 

@@ -999,7 +999,8 @@
     {
       "id": "Speaker Load",
       "properties": {
-        "label": "Speaker Load"
+        "label": "Speaker Load",
+        "tol": "0"
       },
       "type": "res",
       "values": {
