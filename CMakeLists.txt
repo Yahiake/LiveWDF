@@ -154,10 +154,19 @@ if(LIVEWDF_FACTORY_SCHEMATICS AND COMMAND juce_add_binary_data)
 
     set(LIVEWDF_FACTORY_SCHEMATICS_ZIP
         "${CMAKE_CURRENT_BINARY_DIR}/LiveWDF_FactorySchematics.zip")
+    set(factory_files -- .)
+    if(ANDROID OR IOS)
+        # NAM captures play on desktop only.
+        file(GLOB_RECURSE factory_all RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/schematics" "${CMAKE_CURRENT_SOURCE_DIR}/schematics/*")
+        list(REMOVE_ITEM factory_all "pedals_fx/NAM Capture (DSP).livewdf")
+        list(JOIN factory_all "\n" factory_all)
+        file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/LiveWDF_FactoryFiles.txt" "${factory_all}\n")
+        set(factory_files "--files-from=${CMAKE_CURRENT_BINARY_DIR}/LiveWDF_FactoryFiles.txt")
+    endif()
     add_custom_command(
         OUTPUT "${LIVEWDF_FACTORY_SCHEMATICS_ZIP}"
         COMMAND "${CMAKE_COMMAND}" -E tar cf
-            "${LIVEWDF_FACTORY_SCHEMATICS_ZIP}" --format=zip -- .
+            "${LIVEWDF_FACTORY_SCHEMATICS_ZIP}" --format=zip ${factory_files}
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/schematics"
         DEPENDS ${LIVEWDF_FACTORY_SCHEMATICS}
         COMMENT "Packing factory schematics"
