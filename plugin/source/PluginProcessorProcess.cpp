@@ -576,7 +576,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                     return;
                 cpuRelax();
             }
-            waitNs_[2].fetch_add(std::max(0LL, static_cast<long long>((std::chrono::steady_clock::now() - std::max(spun, cutoff)).count())), std::memory_order_relaxed);
+            const auto ready = std::chrono::steady_clock::now();
+            waitNs_[2].fetch_add(std::max(0LL, static_cast<long long>((ready - std::max(spun, cutoff)).count())), std::memory_order_relaxed);
+            CpuMeter::waitedNs() += (ready - spun).count();
             if (chainStall_)
                 chainStall_(lo, from, false);
             for (int k = lo; k <= hi; ++k) {

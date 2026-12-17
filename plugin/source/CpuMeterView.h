@@ -78,13 +78,13 @@ public:
         juce::String text;
         for (int i = 0; i < shown_; ++i) {
             const auto& s = state_[static_cast<size_t>(i)];
-            text << devices(i, true) << ": " << shares(i) << ", peak "
+            text << devices(i, true) << ":\n  " << shares(i) << ", peak "
                  << juce::roundToInt(s.hold * 100) << " %, " << static_cast<int>(s.missTimes.size()) << " misses/min\n";
         }
         auto label = std::make_unique<juce::Label>(juce::String(), text.trimEnd());
         label->setFont(editor::Fonts::monoSemiBold(12.0f));
         label->setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
-        label->setSize(340, shown_ * 16 + 8);
+        label->setSize(340, shown_ * 32 + 8);
         juce::CallOutBox::launchAsynchronously(std::move(label), getScreenBounds(), nullptr);
     }
 
