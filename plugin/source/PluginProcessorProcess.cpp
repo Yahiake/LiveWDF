@@ -1029,9 +1029,9 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 p.bbdRight_.exchange(*right, true);
             followFull(engine, *p.lfoEngine_);
         }
-        // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
-        // settle at Rate max with Color on. A cutoff starts the warm-up over, so Full fades in only after two uncut seconds;
-        // a fade it cuts goes back to the Lite from Full's last sample at the stand-in's fade-in rate.
+        // Leaving Lite, the paused full engine first runs unheard for two seconds of solved samples: its stale states take
+        // that long to settle at Rate max with Color on. Past a cutoff the Lite plays the rest of the block and Full picks up
+        // in the next one; a fade it cuts goes back towards the Lite from Full's last sample and fades on from there.
         const int warmSamples = static_cast<int>(2. * p.sampleRate_);
         int& warm = p.modulationLanes_[lane].warm;
         const bool warming = !route.modulationLite && mix >= 1. && warm < warmSamples;
@@ -1041,7 +1041,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 || (p.forcedAbort_ && p.forcedAbort_(blockDone + ((lane ? rightSteps : unitSteps) - 1) / stepsPerSample))))))
             laneCut.store(true, std::memory_order_relaxed);
         const bool cut = laneCut.load(std::memory_order_relaxed);
-        warm = route.modulationLite || cut ? 0 : warm + warming;
+        warm = route.modulationLite ? 0 : warm + (warming && !cut);
         // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
         constexpr double modulationStep = 1. / 8192.;
         if (!warming)
