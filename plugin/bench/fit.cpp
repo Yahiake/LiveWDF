@@ -51,9 +51,11 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             auto& stream = tapStreams.try_emplace(place, taps + std::to_string(place) + ".f32", std::ios::binary).first->second;
             stream.write(reinterpret_cast<const char*>(buffer.getReadPointer(0)), buffer.getNumSamples() * static_cast<std::streamsize>(sizeof(float)));
         };
-    // A .rig loads as the player loads it: every slot, its order, cab and reverb.
-    const bool rig = file.hasFileExtension("rig");
-    if (rig ? !processor.rigPresetLoad(file)() : !processor.loadCircuitFromFile(file)) {
+    // A .rig loads as the player loads it: every slot, its order, cab and reverb; a .state is a session as the host saved it.
+    const bool state = file.hasFileExtension("state"), rig = state || file.hasFileExtension("rig");
+    if (juce::MemoryBlock saved; state && file.loadFileAsData(saved))
+        processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    else if (rig ? !processor.rigPresetLoad(file)() : !processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return 1;
     }
@@ -74,7 +76,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     }
     if (reverb.isNotEmpty() && !processor.selectFactoryOutputImpulse(true, reverb))
         return 1;
-    setCalibrationLevels(processor, chainInput, chainOutput);
+    if (!state)
+        setCalibrationLevels(processor, chainInput, chainOutput);
     for (const auto& [id, value] : settings)
         set(id.c_str(), value);
     // Keep bypass calls from draining the wet processor's effect history.
@@ -87,13 +90,15 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     if (likeApp && !ticking.emplace(processor, calibrationRate, paced).ok)
         return 1;
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
-    if (livePreview && !waitForBenchmarkPlan(processor, wet, midi, true))
+    // A bypassed block of a session prepares no plan until it plays.
+    const auto playing = [&](const juce::String& id) { return !state || *processor.getAPVTS().getRawParameterValue(id) < .5f; };
+    if (livePreview && playing("circuit_bypass") && !waitForBenchmarkPlan(processor, wet, midi, true))
         return 1;
     for (const auto& [index, slotFile] : slots)
         if (livePreview && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
             return 1;
     for (int index = 0; rig && livePreview && index < livewdf::chain::cabUnit; ++index)
-        if (index != livewdf::chain::ampSlot && processor.slot(index).hasCircuit() && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
+        if (index != livewdf::chain::ampSlot && processor.slot(index).hasCircuit() && playing(juce::String(livewdf::chain::circuitSlots[static_cast<size_t>(index)].id) + "_bypass") && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
             return 1;
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);

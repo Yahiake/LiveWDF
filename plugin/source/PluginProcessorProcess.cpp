@@ -131,22 +131,22 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
 }
 
-// A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Input and Output
-// span -24 to +24 dB. A new capture takes over from the old one across its first block.
+// A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Output spans
+// -24 to +24 dB. A new capture takes over from the old one across its first block.
 void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept {
 #if LIVEWDF_NAM
     if (!nam_)
         return;
-    const auto gain = [&](size_t i) { return juce::Decibels::decibelsToGain(48.f * dspKnobs_[i]->load(std::memory_order_relaxed) - 24.f); };
+    const float output = juce::Decibels::decibelsToGain(48.f * dspKnobs_[0]->load(std::memory_order_relaxed) - 24.f);
     float* lane = buffer.getWritePointer(0);
     const int n = buffer.getNumSamples();
     if (namFaded_.load(std::memory_order_acquire)) {
-        nam_->process(lane, lane, n, gain(0), gain(1), namVolts_);
+        nam_->process(lane, lane, n, output, namVolts_);
     } else {
         for (int at = 0, count; at < n; at += count) {
             count = std::min(static_cast<int>(namOld_.size()), n - at);
-            namOutgoing_->process(lane + at, namOld_.data(), count, gain(0), gain(1), namVolts_);
-            nam_->process(lane + at, lane + at, count, gain(0), gain(1), namVolts_);
+            namOutgoing_->process(lane + at, namOld_.data(), count, output, namVolts_);
+            nam_->process(lane + at, lane + at, count, output, namVolts_);
             for (int i = 0; i < count; ++i)
                 lane[at + i] = namOld_[static_cast<size_t>(i)] + (lane[at + i] - namOld_[static_cast<size_t>(i)]) * static_cast<float>(at + i) / static_cast<float>(n);
         }
@@ -1355,8 +1355,24 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
     if (numChannels == 0 || numSamples == 0) return;
-    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none)
-        return playDsp(buffer);
+    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none) {
+        // A device takes TRIM in front and MIX after, as a circuit does: a step per block, its dry as late as the device.
+        buffer.applyGain(juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("input_trim")->load(std::memory_order_relaxed)));
+        const float wet = mix_->load(std::memory_order_relaxed) * .01f;
+        const int channels = std::min(numChannels, dryBuffer_.getNumChannels());
+        const bool dry = wet < .999f && dryBuffer_.getNumSamples() >= numSamples;
+        for (int ch = 0; dry && ch < channels; ++ch)
+            dryBuffer_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+        if (dry)
+            processDryDelay(juce::dsp::AudioBlock<float>(dryBuffer_).getSubsetChannelBlock(0, static_cast<size_t>(channels))
+                                .getSubBlock(0, static_cast<size_t>(numSamples)), true, processingLatencySamples_.load(std::memory_order_relaxed));
+        playDsp(buffer);
+        for (int ch = 0; dry && ch < channels; ++ch) {
+            buffer.applyGain(ch, 0, numSamples, wet);
+            buffer.addFrom(ch, 0, dryBuffer_, ch, 0, numSamples, 1.f - wet);
+        }
+        return;
+    }
     const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
     struct PublishLoads {
         LiveWDFPluginProcessor* processor;
