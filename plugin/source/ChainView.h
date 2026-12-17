@@ -26,9 +26,8 @@ public:
     ChainView(juce::AudioProcessorValueTreeState& parameters, juce::AudioProcessorValueTreeState* delaySlot);
     ~ChainView() override;
 
-    /// `kinds`: the circuit slot whose kind each slot's device is, which names its card.
-    using Kinds = std::array<int, slotCount>;
-    void setModels(const Models& models, const Kinds& kinds, int selected);
+    /// `titles`: what each card is called, the kind of its device.
+    void setModels(const Models& models, const Models& titles, int selected);
     /// The DELAY knob is the Mix of the first delay in the chain, the Delay slot's at first; none disables it.
     void setDelay(juce::AudioProcessorValueTreeState* delay);
     /// A circuit's live share of a block, its peak and its budget, drawn along the bottom of its block.
@@ -121,7 +120,7 @@ private:
     VintageKnob delayKnob_{"DELAY", " %"}, reverbKnob_{"REVERB", " %"};
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> knobAttachments_;
     Models models_;
-    Kinds kinds_{};
+    Models titles_;
     juce::AudioProcessorValueTreeState* delay_ = nullptr;
     std::array<Load, slotCount> loads_{};
     juce::String addReason_;
@@ -155,7 +154,11 @@ private:
 class ChainTypeWall final : public juce::Component, public juce::TooltipClient {
 public:
     static constexpr std::array<int, 8> kinds{3, 7, 0, 1, 2, 5, 6, 8};
-    using Reasons = std::array<juce::String, kinds.size()>;
+    /// After the kinds, where the build plays captures, a tile for a NAM capture, which any kind's place takes.
+    static constexpr int nam = -1;
+    static constexpr size_t tileCount = kinds.size() + (LIVEWDF_NAM ? 1 : 0);
+    static int tileKind(size_t i) { return i < kinds.size() ? kinds[i] : nam; }
+    using Reasons = std::array<juce::String, tileCount>;
     void setReasons(const Reasons& reasons);
     std::function<void(int kind)> onKind;
 

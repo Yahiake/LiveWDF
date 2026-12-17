@@ -1378,7 +1378,7 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
     // Picking the NAM capture device asks for the capture, which loads the device with it.
     if (file.getFileNameWithoutExtension() == juce::String(std::string(chain::namCapture)))
         return chooseNamCapture([this, then, slot = circuitSlot_](const juce::File& capture) {
-            circuitSlot_ = slot;
+            selectedSlot_ = circuitSlot_ = slot;
             loadCircuitFile(capture, then);
         });
     auto& circuit = processor_.slot(circuitSlot_);
@@ -1564,7 +1564,7 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
     if (chain::rig)
-        circuitLabel_.setText(ChainView::titles[circuit().kind()], juce::dontSendNotification);
+        circuitLabel_.setText(blockTitle(circuitSlot_), juce::dontSendNotification);
     presetStepper_.setName(currentCircuitDescription(doc) + suffix + " " + juce::String::charToString(0x25BE));
     if (chain::synth)
         rigPresetsBtn_.setButtonText(processor_.getAPVTS().state.getProperty("preset", "Presets").toString() + " " + juce::String::charToString(0x25BE));
@@ -1575,18 +1575,19 @@ void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
 void LiveWDFPluginEditor::refreshChain() {
     // The single-circuit app has the amp slot only.
     const auto present = [](int slot) { return chain::rig || slot == chain::ampSlot; };
-    ChainView::Models models;
-    ChainView::Kinds kinds{};
+    ChainView::Models models, titles;
     for (int slot = 0; slot < ChainView::slotCount; ++slot) {
-        kinds[static_cast<size_t>(slot)] = slot < ChainView::cab ? processor_.shown().slot(slot).kind() : slot;
+        titles[static_cast<size_t>(slot)] = slot < ChainView::cab ? blockTitle(slot) : ChainView::titles[slot];
         if (slot < ChainView::cab && present(slot))
             models[static_cast<size_t>(slot)] = blockName(slot);
     }
     models[ChainView::cab] = processor_.outputImpulseName(false);
     models[ChainView::reverb] = processor_.outputImpulseName(true);
-    chain_.setModels(models, kinds, selectedSlot_);
+    chain_.setModels(models, titles, selectedSlot_);
     const auto order = processor_.chainOrder();
-    const auto delay = std::ranges::find_if(order, [&](int unit) { return chain::rig && unit < chain::cabUnit && models[static_cast<size_t>(unit)].isNotEmpty() && kinds[static_cast<size_t>(unit)] == chain::delaySlot; });
+    const auto delay = std::ranges::find_if(order, [&](int unit) {
+        return chain::rig && unit < chain::cabUnit && models[static_cast<size_t>(unit)].isNotEmpty() && processor_.shown().slot(unit).kind() == chain::delaySlot;
+    });
     chain_.setDelay(delay != order.end() ? &processor_.shown().slot(*delay).getAPVTS() : nullptr);
     std::array<ChainView::Load, ChainView::slotCount> loads{};
     for (int slot = 0; slot < ChainView::cab; ++slot)
@@ -1630,6 +1631,12 @@ void LiveWDFPluginEditor::refreshChain() {
         resized();
     }
     chain_.refresh();
+}
+
+// A capture plays whatever it captured, so it is named for what it is, not for the kind that offers it.
+juce::String LiveWDFPluginEditor::blockTitle(int slot) {
+    auto& circuit = processor_.shown().slot(slot);
+    return circuit.playsNamCapture() ? juce::String("NAM") : juce::String(ChainView::titles[circuit.kind()]);
 }
 
 juce::String LiveWDFPluginEditor::blockName(int slot) {
@@ -1677,21 +1684,28 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
         const auto free = std::ranges::find_if(kinds, [&](int slot) { return !processor_.slot(slot).hasCircuit(); });
         return !processor_.slot(kind).hasCircuit() ? kind : free != kinds.end() ? *free : -1;
     };
+    // A capture goes where a drive would.
+    const auto lightest = [](int kind) {
+        return kind == ChainTypeWall::nam ? chain::namCapture
+            : std::ranges::min_element(chain::circuitSlots[static_cast<size_t>(kind)].options, {}, &chain::Option::worstUs)->name;
+    };
     ChainTypeWall::Reasons reasons;
     for (size_t i = 0; i < reasons.size(); ++i) {
-        const int kind = ChainTypeWall::kinds[i];
-        const auto& options = chain::circuitSlots[static_cast<size_t>(kind)].options;
-        const auto lightest = std::ranges::min_element(options, {}, &chain::Option::worstUs)->name;
-        reasons[i] = place(kind) < 0 ? "Every place holds a device" : overloadedThread(place(kind), juce::String(std::string(lightest)));
+        const int kind = ChainTypeWall::tileKind(i), slot = place(kind == ChainTypeWall::nam ? 1 : kind);
+        reasons[i] = slot < 0 ? "Every place holds a device" : overloadedThread(slot, juce::String(std::string(lightest(kind))));
     }
     typeWall_->setReasons(reasons);
-    // Deferred: the wall calls this from its own click, and the device list replaces it.
+    // Deferred: the wall calls this from its own click, and the device list or the capture's file chooser replaces it.
     typeWall_->onKind = [this, before, place](int kind) {
-        juce::MessageManager::callAsync([safe = juce::Component::SafePointer(this), before, kind, slot = place(kind)] {
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer(this), before, kind, slot = place(kind == ChainTypeWall::nam ? 1 : kind)] {
             if (safe == nullptr || slot < 0)
                 return;
             safe->processor_.setChainOrder(chain::moved(safe->processor_.chainOrder(), slot, before));
             safe->selectedSlot_ = safe->circuitSlot_ = slot;
+            if (kind == ChainTypeWall::nam) {
+                safe->loadCircuitFile(FactorySchematics::folder().getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::namCapture)) + ".livewdf"), {});
+                return safe->closeBrowser();
+            }
             safe->showFactoryBrowser(kind);
             safe->refreshCircuitView();
         });

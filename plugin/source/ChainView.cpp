@@ -62,11 +62,11 @@ int ChainView::heightFor(int width) {
     return stripHeight + (!chain::rig ? 0 : narrow(width) ? 2 * blockHeight + 90 : blockHeight + 16);
 }
 
-void ChainView::setModels(const Models& models, const Kinds& kinds, int selected) {
-    if (models == models_ && kinds == kinds_ && selected == selected_)
+void ChainView::setModels(const Models& models, const Models& titles, int selected) {
+    if (models == models_ && titles == titles_ && selected == selected_)
         return;
     models_ = models;
-    kinds_ = kinds;
+    titles_ = titles;
     selected_ = selected;
     repaint();
 }
@@ -449,8 +449,8 @@ void ChainView::paint(juce::Graphics& g) {
             title.setRight(bypassBounds(block).getX() + 6.0f);
         g.setColour(muted);
         // A short card's title row can be too narrow for the kind's name at the smallest size; no title then, not "...".
-        if (juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(9.0f), titles[kinds_[index]]) <= title.getWidth())
-            editor::DevicePicture::drawName(g, titles[kinds_[index]], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
+        if (juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(9.0f), titles_[index]) <= title.getWidth())
+            editor::DevicePicture::drawName(g, titles_[index], title, touch ? editor::Ui::smallFont : titleSize, 1, juce::Justification::centredLeft);
         // Routing mode names the jacks in rows above the bottom row, so the name and picture sit above them.
         if (const int labels = labelRows(slot); !low || labels > 0)
             content.removeFromBottom(20.0f + 14.0f * static_cast<float>(labels));
@@ -831,10 +831,10 @@ void ChainTypeWall::setReasons(const Reasons& reasons) {
     repaint();
 }
 
-// Four tiles a row where they keep a card's width, else two, under a line that says what to do.
+// Four tiles a row, three for nine, where they keep a card's width, else two, under a line that says what to do.
 juce::Rectangle<float> ChainTypeWall::tile(size_t i) const {
     const bool phone = getWidth() < 640;
-    const int columns = phone ? 2 : 4, rows = static_cast<int>(kinds.size()) / columns;
+    const int columns = phone ? 2 : tileCount > 8 ? 3 : 4, rows = (static_cast<int>(tileCount) + columns - 1) / columns;
     auto area = getLocalBounds().toFloat().withTrimmedTop(phone ? 28.0f : 34.0f);
     const float gap = phone ? static_cast<float>(editor::Ui::gap) : 14.0f;
     const float width = (area.getWidth() - static_cast<float>(columns - 1) * gap) / static_cast<float>(columns);
@@ -844,19 +844,19 @@ juce::Rectangle<float> ChainTypeWall::tile(size_t i) const {
 }
 
 int ChainTypeWall::tileAt(juce::Point<float> point) const {
-    for (size_t i = 0; i < kinds.size(); ++i)
+    for (size_t i = 0; i < tileCount; ++i)
         if (tile(i).contains(point))
             return static_cast<int>(i);
     return -1;
 }
 
 void ChainTypeWall::paint(juce::Graphics& g) {
-    static constexpr const char* names[] = {"Noise gate", "Wah", "Compressor", "Overdrive", "Distortion & fuzz", "Modulation", "EQ", "Delay"};
+    static constexpr const char* names[] = {"Noise gate", "Wah", "Compressor", "Overdrive", "Distortion & fuzz", "Modulation", "EQ", "Delay", "NAM capture"};
     const bool phone = getWidth() < 640;
     g.setColour(muted);
     g.setFont(editor::Fonts::semiBold(phone ? editor::Ui::bodyFont : 15.0f));
     g.drawText("Add a device: choose its type", getLocalBounds().removeFromTop(phone ? 22 : 26), juce::Justification::centredLeft);
-    for (size_t i = 0; i < kinds.size(); ++i) {
+    for (size_t i = 0; i < tileCount; ++i) {
         const auto area = tile(i);
         const bool refused = reasons_[i].isNotEmpty();
         g.setColour(juce::Colour(0xFF1D2A34));
@@ -872,12 +872,24 @@ void ChainTypeWall::paint(juce::Graphics& g) {
             g.setFont(editor::Fonts::semiBold(phone ? editor::Ui::smallFont : 12.0f));
             g.drawFittedText(reasons_[i], content.removeFromBottom(phone ? 30.0f : 32.0f).toNearestInt(), juce::Justification::bottomLeft, 2);
         }
+        // The kind's first featured devices, two where a tile is narrow.
+        std::vector<juce::String> typical;
+        for (const auto& [kind, name] : chain::featuredDevices)
+            if (tileKind(i) != nam && kind == chain::circuitSlots[static_cast<size_t>(tileKind(i))].id && typical.size() < (area.getWidth() < 220.0f ? 2u : 3u))
+                typical.emplace_back(std::string(name));
+        if (tileKind(i) == nam)
+            typical.emplace_back(std::string(chain::namCapture));
+        const float each = content.getWidth() / static_cast<float>(typical.size());
+        g.beginTransparencyLayer(refused ? 0.35f : 1.0f);
+        for (const auto& name : typical)
+            editor::DevicePicture::draw(g, content.removeFromLeft(each).reduced(4.0f, 2.0f), name);
+        g.endTransparencyLayer();
     }
 }
 
 void ChainTypeWall::mouseUp(const juce::MouseEvent& event) {
     if (const int i = tileAt(event.position); i >= 0 && event.mouseWasClicked() && reasons_[static_cast<size_t>(i)].isEmpty() && onKind)
-        onKind(kinds[static_cast<size_t>(i)]);
+        onKind(tileKind(static_cast<size_t>(i)));
 }
 
 juce::String ChainTypeWall::getTooltip() {

@@ -175,6 +175,7 @@ private:
     void closeBrowser();
     void refreshChain();
     juce::String blockName(int slot);
+    juce::String blockTitle(int slot);
     void selectSlot(int slot);
 
     bool detailOpen_ = false;
