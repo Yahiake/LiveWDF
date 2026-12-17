@@ -1119,7 +1119,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         if (leftEngine_ && rightEngine_ && inSourceIndex_ >= 0 && outNodeIndex_ >= 0 && !potsMoving_ &&
             exactRoutesPrepared_ != std::pair(engineGeneration_, leftEngine_->linearRebuilds())) {
             const auto input = static_cast<size_t>(inSourceIndex_);
-            SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+            SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
             if (leftEngine_->captureLiveTransferSetup(ready.left, true) && rightEngine_->captureLiveTransferSetup(ready.right, true)) {
                 buildSettledTransfer(ready, input, outNodeIndex_, false, false, 0., false);
                 leftEngine_->installLiveTransferSetup(ready.left);
@@ -1166,7 +1166,7 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
         captureState_.store(CaptureState::requested, std::memory_order_release);
     }
     if (captureState_.load(std::memory_order_acquire) == CaptureState::needsStorage) {
-        capture_.work.emplace(engineGeneration_, settledControlCircuit_);
+        capture_.work.emplace(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
         captureState_.store(CaptureState::requested, std::memory_order_release);
     }
     if (!audioActive && captureState_.load(std::memory_order_acquire) == CaptureState::requested) {
@@ -1265,6 +1265,8 @@ void LiveWDFPluginProcessor::applySettledLiveTransfer(bool stereo) noexcept {
         }
         ready->installedRevision = leftEngine_->linearRebuilds();
         ready->stereo = stereo;
+    } else if (ready->compilePreview && ready->generation == engineGeneration_) {
+        previewPrepared_ = true; // Nothing rebuilds it before a revision moves, so Preview stops waiting.
     }
     // Publish the old transfer for destruction by the timer. The timer
     // cannot submit another job before taking this result back.
@@ -1363,7 +1365,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                                                std::vector<double>& baseSources,
                                                std::vector<AcSource>& acSourcesOut,
                                                wdf::Circuit& settledControlCircuit,
-                                               std::optional<bool>& previewPentodePairs) {
+                                               std::optional<bool>& previewPentodePairs,
+                                               std::optional<wdf::Circuit>* settledRightCircuit) {
     // **A document can be rejected before there is an engine.** `toCircuit`
     // throws for a rail wired to ground, for example, and that is a drawing
     // error the user can fix -- not a reason to take the plugin down. The
@@ -1457,6 +1460,8 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
                 outputBias = nodes[static_cast<size_t>(outIdx)];
         }
         settledControlCircuit = std::move(circuit);
+        if (settledRightCircuit)
+            *settledRightCircuit = cRight ? std::optional(rightCircuit) : std::nullopt;
     };
     if (c.pent.size() >= 2) {
         std::vector<std::size_t> varyingSources;
@@ -1775,10 +1780,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
 
     wdf::Circuit newSettledControlCircuit;
+    std::optional<wdf::Circuit> newSettledRightCircuit;
     std::optional<bool> newPreviewPentodePairs;
     modeTerms_ = false;
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
-                       acSources, newSettledControlCircuit, newPreviewPentodePairs);
+                       acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit);
 
     if (!newLeft || !newRight) {
         return false;
@@ -1956,6 +1962,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         cacheKey += mainsSupply_ == MainsSupply::stiff ? "\nmains-stiff" : "\nmains-dc-equivalent";
     cacheDocument_ = std::make_shared<const std::string>(std::move(cacheKey));
     settledControlCircuit_ = std::move(newSettledControlCircuit);
+    settledRightCircuit_ = std::move(newSettledRightCircuit);
     // **A meter is a thing on the sheet**: `allProbes()` asks the drawing for
     // its scope parts, keyed by the net each one watches, which is how the
     // schematic canvas wants its voltages.
@@ -1983,7 +1990,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             engine->setParametersByIndex(pots, rheostats, {});
             engine->prepareLiveControls();
         }
-        SettledTransfer ready(engineGeneration_, settledControlCircuit_);
+        SettledTransfer ready(engineGeneration_, settledControlCircuit_, settledRightCircuit_);
         ready.compilePreview = compiledPreviewRequested();
         if (newLeft->captureLiveTransferSetup(ready.left, true) && newRight->captureLiveTransferSetup(ready.right, true)) {
             buildSettledTransfer(ready, static_cast<size_t>(inSrcIdx), outIdx, true, outputOnly,
@@ -2884,25 +2891,26 @@ std::vector<double> LiveWDFPluginProcessor::controlMoves(std::vector<std::pair<i
 // An EQ on Light derives its layers again whenever a control moves; offline renders wait for them.
 void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     const auto take = [&](const EqDerivation& result) {
-        if (warpCorrected_ && result.warp) {
+        const auto& right = result.right ? *result.right : result;
+        if (warpCorrected_ && result.warp && right.warp) {
             warpLeft_.offer(*result.warp);
-            warpRight_.offer(*result.warp);
+            warpRight_.offer(*right.warp);
         } else if (warpCorrected_) {
-            lastError_ = "The card plays uncorrected: " + result.warpError;
+            lastError_ = "The card plays uncorrected: " + (result.warp ? right : result).warpError;
             warpLeft_.drop();
             warpRight_.drop();
         }
         if (!eqLight_)
             return;
-        eqDerived_ = result.model != nullptr;
-        if (!result.model) {
-            lastError_ = "The EQ plays Full: " + result.error;
+        eqDerived_ = result.model && right.model;
+        if (!eqDerived_) {
+            lastError_ = "The EQ plays Full: " + (result.model ? right : result).error;
             eqLeft_.drop();
             eqRight_.drop();
             return;
         }
         eqLeft_.offer(*result.model);
-        eqRight_.offer(*result.model);
+        eqRight_.offer(*right.model);
         eqGyratorRatio_.store(result.model->gyratorRatio, std::memory_order_relaxed);
     };
     if (eqJob_.valid() && (wait || eqJob_.wait_for(std::chrono::seconds(0)) == std::future_status::ready))
@@ -2914,14 +2922,20 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
     if (key == eqDerivedKey_)
         return;
     eqDerivedKey_ = std::move(key);
-    auto job = [circuit = settledControlCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
+    auto job = [circuit = settledControlCircuit_, rightCircuit = settledRightCircuit_, rate = eqRate_, pots = std::move(pots), varRes = std::move(varRes),
                 resistors = std::move(resistors), sources = baseSourceValues_, input = static_cast<size_t>(inSourceIndex_),
                 output = outNodeIndex_, series = eqSeries_, eq = eqLight_, warp = warpCorrected_] {
-        EqDerivation result;
-        if (eq)
-            result.model = EqLight::derive(circuit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
-        if (warp)
-            result.warp = EqLight::warpCorrection(circuit, rate, pots, varRes, resistors, sources, input, output, result.warpError);
+        const auto derive = [&](const wdf::Circuit& unit) {
+            EqDerivation result;
+            if (eq)
+                result.model = EqLight::derive(unit, rate, pots, varRes, resistors, sources, input, output, series, result.error);
+            if (warp)
+                result.warp = EqLight::warpCorrection(unit, rate, pots, varRes, resistors, sources, input, output, result.warpError);
+            return result;
+        };
+        auto result = derive(circuit);
+        if (rightCircuit)
+            result.right = std::make_unique<EqDerivation>(derive(*rightCircuit));
         return result;
     };
     if (wait)

@@ -743,8 +743,9 @@ private:
     std::future<AffineResult> affineJob_;
     using TransferRevision = std::array<long long, 5>; // transfer, controls, channel affine plans, preview request
     struct SettledTransfer {
-        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit)
-            : generation(currentGeneration), left(circuit), right(left.makePeer()) {}
+        // A right unit with its own values is no peer: a peer shares the left unit's model cards and part values.
+        SettledTransfer(unsigned long long currentGeneration, const wdf::Circuit& circuit, const std::optional<wdf::Circuit>& rightCircuit)
+            : generation(currentGeneration), left(circuit), right(rightCircuit ? wdf::Engine::LiveTransferSetup(*rightCircuit) : left.makePeer()) {}
         unsigned long long generation = 0;
         wdf::Engine::LiveTransferSetup left, right;
         bool affine = false;
@@ -774,6 +775,7 @@ private:
     } capture_;
     std::optional<TransferRevision> observedTransferRevision_, preparedTransferRevision_;
     wdf::Circuit settledControlCircuit_;
+    std::optional<wdf::Circuit> settledRightCircuit_;
 
     /// Guards the control-side copies: the pot/switch groups, the switch
     /// throws and the live positions the editor draws.
@@ -1047,7 +1049,8 @@ private:
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
-    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; };
+    // A right unit with its own values gets its own layers in `right`.
+    struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;
     EqLight eqLeft_, eqRight_, warpLeft_, warpRight_;
     // A card whose document oversamples plays 1x with the trapezoidal warp undone after it.
@@ -1106,7 +1109,8 @@ private:
                             std::vector<double>& baseSources,
                             std::vector<AcSource>& acSourcesOut,
                             wdf::Circuit& settledControlCircuit,
-                            std::optional<bool>& previewPentodePairs);
+                            std::optional<bool>& previewPentodePairs,
+                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
