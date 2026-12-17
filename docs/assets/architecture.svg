@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 570" width="1200" height="570" role="img" aria-labelledby="t d">
   <title id="t">LiveWDF architecture</title>
-  <desc id="d">The schematic editor saves a schematic file and runs the engine for its scope. The file and the part library become a circuit, which is compiled into stages and blocks with per-mode shortcuts, then run by the engine in Accurate, Fast or Preview mode, which feeds the plugin and the standalone app. Below, reference simulator comparisons, recorded fixtures and level calibration check the engine.</desc>
+  <desc id="d">The schematic editor saves a schematic file and runs the engine for its scope. The file and the part library become a circuit, which is compiled into stages and blocks with per-mode shortcuts, then run by the engine in Accurate or Preview mode, which feeds the plugin and the standalone app. Below, reference simulator comparisons, recorded fixtures and level calibration check the engine.</desc>
   <style>
     .bg { fill: #ffffff; }
     .box { fill: #f3f6f9; stroke: #3b6974; stroke-width: 1.5; }
@@ -63,12 +63,10 @@
   <!-- column 4: engine -->
   <rect class="group" x="740" y="124" width="170" height="242" rx="10"/>
   <text class="label" x="825" y="148" text-anchor="middle">ENGINE</text>
-  <rect class="box" x="756" y="162" width="138" height="54" rx="7"/>
-  <text class="title" x="825" y="195" text-anchor="middle">Accurate</text>
-  <rect class="box" x="756" y="230" width="138" height="54" rx="7"/>
-  <text class="title" x="825" y="263" text-anchor="middle">Fast</text>
-  <rect class="hot" x="756" y="298" width="138" height="54" rx="7"/>
-  <text class="title" x="825" y="331" text-anchor="middle">Preview</text>
+  <rect class="box" x="756" y="196" width="138" height="54" rx="7"/>
+  <text class="title" x="825" y="229" text-anchor="middle">Accurate</text>
+  <rect class="hot" x="756" y="264" width="138" height="54" rx="7"/>
+  <text class="title" x="825" y="297" text-anchor="middle">Preview</text>
 
   <!-- column 5: hosts -->
   <rect class="box" x="980" y="150" width="180" height="80" rx="8"/>

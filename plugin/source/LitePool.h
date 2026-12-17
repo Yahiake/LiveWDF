@@ -43,6 +43,7 @@ struct RenderJob {
     const float* in;
     float* out;
     const juce::MidiBuffer* midi = nullptr;
+    int samples = 0;  // renderJobs' samples if 0
 };
 bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
                 const std::atomic<bool>& cancel);

@@ -420,7 +420,7 @@ private:
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
-    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate);
+    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav);
     friend bool checkModulationLite(const juce::File& pedalFile);
@@ -659,7 +659,7 @@ private:
     double railSum_ = 0.;
     int railCount_ = 0;
     void followRail(const float* out, int numSamples) noexcept;
-    std::array<double, 3> powerAmpCutVolts_{1., 1., 1.};
+    std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
@@ -736,7 +736,7 @@ private:
     struct TransferCapture {
         std::optional<SettledTransfer> work;
         std::optional<TransferRevision> revision;
-        bool fastLive = false, wantPreview = false;
+        bool wantPreview = false;
     } capture_;
     std::optional<TransferRevision> observedTransferRevision_, preparedTransferRevision_;
     wdf::Circuit settledControlCircuit_;
@@ -779,7 +779,7 @@ private:
     /// the Output terminal, and the circuit is not changed, only scaled.
     ///
     /// 1 when the document has not said, which scales nothing.
-    std::atomic<double> outputFullScaleVolts_{1.0}, outputFastTrim_{1.0}, outputPreviewTrim_{1.0};
+    std::atomic<double> outputFullScaleVolts_{1.0}, outputPreviewTrim_{1.0};
     std::atomic<double> previewTolerance_{wdf::Engine::kPreviewTolerance};
     std::atomic<bool> outputAtSpeakerLevel_{false};
     std::atomic<double> inputVoltsPerFullScale_{1.0};
@@ -855,12 +855,13 @@ private:
     ModulationLite modulation_, modulationRight_;
     BbdLite bbd_, bbdRight_;
     std::unique_ptr<TremoloLite> tremolo_;
-    std::unique_ptr<wdf::Engine> lfoEngine_;
-    std::vector<double> lfoSources_;
+    // Stereo Full gives the right lane's stand-in its own LFO, built with the right unit's values.
+    std::unique_ptr<wdf::Engine> lfoEngine_, lfoRight_;
+    std::vector<double> lfoSources_, lfoSourcesRight_;
     int lfoOut_ = -1, lfoFullOut_ = -1, lfoColorGroup_ = -1;
     std::vector<std::pair<int, int>> lfoPots_;
     std::vector<SwitchTarget> lfoSwitches_;
-    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_;
+    std::vector<std::pair<int, double>> lfoPotMoves_, lfoResistorMoves_, lfoRightPotMoves_;
     std::vector<std::pair<size_t, size_t>> lfoCaps_, lfoOpAmps_;
     // A synth's voice Lite takes the modulation Lite's place: it plays the same MIDI CV as Full every block.
     livewdf::voicelite::Voice voiceLite_;
@@ -869,7 +870,7 @@ private:
     std::vector<float> voiceVelocity_;
     double modulationMix_ = 0.;
     int fullWarm_ = 0;
-    bool fullPaused_ = false, shadowStarted_ = false;
+    bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
@@ -894,7 +895,7 @@ private:
     BlockRoute chooseRoute(const juce::AudioBuffer<float>& buffer, bool wantStereo) const noexcept;
     // What prepareBlock settles for the solve. Both functions bind the members by position, so the order is the binding's.
     struct BlockSetup {
-        bool fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
+        bool compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction;
         float outputGain, wetMix, outputScale, dryMix;
         double presetInput, inputScale, inputPower, solveTolerance;
         int inIdx;

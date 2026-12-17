@@ -1606,7 +1606,6 @@
         "fullScaleVolts": 308.89859,
         "powerAmpFullScaleVolts": 338.53998,
         "powerAmpPreviewTrim": 1.0092377,
-        "fastTrim": 1.0091325,
         "previewTrim": 1.0270828
       },
       "visual": {
