@@ -979,6 +979,20 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         return names;
     };
 
+    // Devices the limits below do not hold for, and why.
+    struct Exception { std::string_view name; bool dcHolds; std::string_view why; };
+    const std::string_view noDc = "a relaxation-oscillator LFO has no stable operating point, so each solver settles its own";
+    const std::string_view lfo = "a free-running LFO starts at a different phase in each solver";
+    const std::string_view grid = "a triode grid conducts at the operating point and the export has no triode grid current";
+    const Exception exceptions[] = {
+        {"Boss BF-2 Flanger.livewdf", false, noDc}, {"Boss CE-2 Chorus.livewdf", false, noDc},
+        {"EHX Small Clone MN3007.livewdf", false, noDc}, {"EHX Electric Mistress 9V.livewdf", false, noDc},
+        {"Boss TR-2 Tremolo.livewdf", false, noDc}, {"EHX Deluxe Memory Man.livewdf", false, noDc},
+        {"MXR M234 Analog Chorus.livewdf", true, lfo}, {"EHX Small Stone Issue J.livewdf", true, lfo},
+        {"Shin-ei Univox Uni-Vibe 915.livewdf", true, lfo}, {"MXR Phase 90 Script.livewdf", true, lfo},
+        {"MXR Carbon Copy Analog Delay.livewdf", true, lfo},
+        {"Vox AC30.livewdf", false, grid}, {"Matchless DC30.livewdf", false, grid}};
+
     std::vector<std::vector<std::string>> rows;
     double worstDcRel = 0.0;
     double worstTranRel = 0.0;
@@ -997,9 +1011,7 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         auto result = wdf::spiceExport(c, kFs, 0.05);
         REQUIRE(result.ok);
         // ngspice does not converge on these circuits from zero; it starts at our operating point and still solves its own.
-        const std::string_view seeded[] = {"Drawmer-DS201.livewdf", "FMR-RNLA7239.livewdf", "Marshall Guv'nor.livewdf",
-                                           "Marshall Bluesbreaker Mk I.livewdf", "Mike Morin Preamp.livewdf"};
-        if (std::ranges::find(seeded, docs[i].filename().string()) != std::end(seeded)) {
+        if (docs[i].filename() == "Drawmer-DS201.livewdf" || docs[i].filename() == "FMR-RNLA7239.livewdf") {
             std::ostringstream nodeset;
             for (const auto& name : c.allNodes()) {
                 const int index = e.nodeIndex(name);
@@ -1110,6 +1122,12 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
                   << " (" << dcRel << " of scale " << dcScale << "); " << tranSamples
                   << " samples x " << order.size() << " nodes maxAbsErr=" << tranAbs
                   << " (" << tranRel << " of scale " << tranScale << ")");
+        const auto exception = std::ranges::find(exceptions, docs[i].filename().string(), &Exception::name);
+        INFO((exception == std::end(exceptions) ? "" : exception->why));
+        if (exception == std::end(exceptions) || exception->dcHolds)
+            CHECK(dcAbs <= 1e-2 * std::max(dcScale, 1.0));
+        if (exception == std::end(exceptions))
+            CHECK(tranAbs <= 5e-3 * std::max(tranScale, 1.0));
         rows.push_back({docs[i].string(),
                         result.diagnostics,
                         std::to_string(dcNodes),
@@ -1129,13 +1147,4 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         rows);
     WARN("factory sweep report: " << report.string());
     WARN("worst relative error over the factory library: DC " << worstDcRel << ", transient " << worstTranRel);
-    // Accuracy claims for the exporter are carried by the controlled oracles
-    // (diode clipper DC, Valvestate DC/transient, RL lowpass transient) with
-    // hard thresholds. The factory sweep is characterization: every schematic
-    // must export cleanly, compare node-for-node, and run a finite, converged
-    // transient (asserted above); the per-schematic numbers land in the CSV
-    // beside the decks and are summarized above. A handful of factory
-    // schematics (e.g. the Fuzz Face and Cry Baby pedals, and the Orange
-    // Rockerverb Dirty channel's ngspice `.op` convergence) sit outside the
-    // tight band and are reported rather than failed here.
 }

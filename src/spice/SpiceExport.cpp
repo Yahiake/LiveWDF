@@ -630,12 +630,13 @@ SpiceExportResult spiceExport(const Circuit& c,
             f << " v(" << n << ")=" << spiceNum(v);
         f << "\n";
     }
-    const bool heldStart = !held.empty() && durationSeconds > 0.0;
+    // With a transient the operating point printed is its start, the one a held supply and its continuation reach.
+    const bool dcFromTransient = durationSeconds > 0.0;
 
     // ---- Control / analysis cards ----
     f << "\n.control\n";
     f << "set numdgt=15\n";
-    f << (heldStart ? "run\n" : "op\n");
+    f << (dcFromTransient ? "run\n" : "op\n");
     f << "print ";
     // Collect unique node names from all elements
     std::set<std::string> nodes;
@@ -659,12 +660,12 @@ SpiceExportResult spiceExport(const Circuit& c,
     bool first = true;
     for (const auto& n : nodes) {
         if (!first) f << " ";
-        f << "v(" << n << ")" << (heldStart ? "[0]" : "");
+        f << "v(" << n << ")" << (dcFromTransient ? "[0]" : "");
         first = false;
     }
     f << " > dc_nodes.txt\n";
     if (durationSeconds > 0.0) {
-        f << (heldStart ? "" : "run\n") << "linearize\nwrdata tran_nodes.txt";
+        f << (dcFromTransient ? "" : "run\n") << "linearize\nwrdata tran_nodes.txt";
         for (const auto& n : nodes) {
             f << " v(" << n << ")";
         }
