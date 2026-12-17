@@ -170,10 +170,12 @@ private:
     ComputerKeyboard keyboard_;
     juce::Component::SafePointer<juce::Component> keyboardWindow_;
     std::unique_ptr<editor::PresetLibraryPanel> browser_;
+    std::unique_ptr<ChainTypeWall> typeWall_; // the first step of adding a device
     std::unique_ptr<RigPresetPanel> rigPresetPage_; // the phone's rig presets, a page of their own
     void closeBrowser();
     void refreshChain();
     juce::String blockName(int slot);
+    juce::String blockTitle(int slot);
     void selectSlot(int slot);
 
     bool detailOpen_ = false;
@@ -230,8 +232,12 @@ private:
     void showRigPresets(int block = -1);
     /// Save the rig as a preset, and put it on quick rig `block`.
     void saveRigPreset(int block = -1);
-    void showFactoryBrowser();
-    juce::String overloadedThread(int slot, const juce::String& name) const;
+    /// The device list for the kind `kind`, the shown slot's own for -1.
+    void showFactoryBrowser(int kind = -1);
+    /// The type wall for a device going in before unit `before` (-1: at the end).
+    void showTypeWall(int before);
+    /// `order`: the chain the device would play in, the current one by default.
+    juce::String overloadedThread(int slot, const juce::String& name, std::optional<chain::Order> order = {}) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
     void refreshOutputSelectors();
     bool outputEnabled(bool reverb) const;

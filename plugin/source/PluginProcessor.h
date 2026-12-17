@@ -140,6 +140,8 @@ public:
     /// The circuit in chain slot `index`; the processor itself plays the amp.
     LiveWDFPluginProcessor& slot(int index) noexcept { return index == chain::ampSlot ? *this : *slots_[static_cast<size_t>(index)]; }
     bool hasCircuit() const noexcept { return hasCircuit_.load(std::memory_order_acquire); }
+    /// The circuit slot whose kind the loaded device is (chain::kindOf); an empty slot's own.
+    int kind() const noexcept { return hasCircuit() ? kind_.load(std::memory_order_relaxed) : slotIndex_; }
     int costUs() const noexcept { return std::max(costUs_.load(std::memory_order_relaxed), learnedUs_.load(std::memory_order_relaxed)); }
     bool alone() const noexcept { return learnedUs_.load(std::memory_order_relaxed) > 0; }
     /// The pipeline's threads in the chain's order, the audio thread last, each with the table's cost and its core's speed.
@@ -149,7 +151,7 @@ public:
         /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
-    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {});
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
@@ -526,6 +528,10 @@ private:
     NoiseGate noiseGate_;
     std::array<const std::atomic<float>*, 8> dspKnobs_{};
     int slotIndex_ = chain::ampSlot;
+    // Set where a device comes from a file or a session, not on the reloads that only rebuild it, since a document's own
+    // name is often not the factory file's that the tables know.
+    std::atomic<int> kind_;
+    void setKind(std::string_view name) noexcept { kind_.store(chain::kindOf(slotIndex_, name), std::memory_order_relaxed); }
     std::atomic<int> costUs_{0}, powerUs_{0}, liteUs_{0};
     // Only the chain plan's starting figure sees the Lite cost; Auto keeps the table's Full cost.
     std::atomic<bool> costLite_{false};
