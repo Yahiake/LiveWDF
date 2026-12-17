@@ -575,12 +575,12 @@ bool EngineStep::tryLoadedJunctionRoot() noexcept {
                 if (law.bjt < 0 && law.fet < 0 && !law.ota) return false;
             }
         }
-        // A junction deep in cutoff has no slope, so its row is the identity: its correction is its residual,
-        // and only the other rows need elimination for what the step adds on top.
+        // A junction deep in cutoff has no slope (under a picosiemens: the cubic tables never give zero), so its row is
+        // the identity: its correction is its residual, and only the other rows need elimination for the step.
         int n = 0;
         for (int i = 0; i < m; ++i) {
             const bool fet = p.laws[i].fet >= 0 || p.laws[i].ota;
-            if (!fet && p.slope[i] == 0.0) continue;
+            if (!fet && std::abs(p.slope[i]) < 1e-9) continue;
             p.step[n] = fet ? p.correction[i] - dot(&p.matrix[i * m], p.correction.data(), m)
                             : p.slope[i] * dot(&p.mutual[i * m], p.correction.data(), m);
             p.active[n++] = i;
