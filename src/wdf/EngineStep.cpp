@@ -615,16 +615,72 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
+    census::Engine* C = nullptr;
+    if (census::on() && K_ > 0) {
+        if (!census_) census_ = census::make();
+        C = census_;
+        if (censusRevision_ != linearRebuilds()) {
+            censusRevision_ = linearRebuilds();
+            C->K = K_;
+            C->nRed = nRed_;
+            C->partition = censusPartition(newtonBlocks_, groupOrder_, blockCount_) + (blockRoots() ? "(blockRoots on)" : "(blockRoots OFF)") +
+                (halfBlock_ ? " halfBlock" : "");
+            C->lagPartition = lagRevision_ == linearRebuilds() ? censusPartition(lagBlocks_, lagOrder_, lagCount_) +
+                (slowLagActive() ? "(active)" : "(inactive)") : "none";
+        }
+        census::current = C;
+    }
+    const double cT0 = C ? census::now() : 0.0;
+    const long long cIt0 = newtonIters_, cEv0 = deviceEvals_;
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
+    if (C) {
+        C->routeNs += census::now() - cT0;
+        ++C->steps;
+    }
     if (K_ > 0 && !routed) {
-        if (folded || !latches_.empty())
+        const double cT1 = C ? census::now() : 0.0;
+        const long long cIt1 = newtonIters_, cEv1 = deviceEvals_;
+        bool cJoint = false;
+        if (folded || !latches_.empty()) {
+            if (C) ++C->other;
+            cJoint = true;
             solveRootsNewton(maxIter, tol);
-        else if (explicitRootsActive_ && !adjustedTransfer)
+        } else if (explicitRootsActive_ && !adjustedTransfer) {
+            if (C) ++C->explicitG;
             solveRootGroups(maxIter, tol);
-        else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0)
+        } else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0) {
+            if (C) ++(slowLagActive() ? C->lagBlocks : C->blocks);
             solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer);
-        else
+        } else {
+            if (C) ++(blockFallbackCooldown_ > 0 && (explicitRootsActive_ || blockRoots()) ? C->cooldown : C->joint);
+            cJoint = true;
             solveRootsNewton(maxIter, tol);
+        }
+        if (C && cJoint) {
+            C->jointNs += census::now() - cT1;
+            C->jointIters += newtonIters_ - cIt1;
+            C->jointEvals += deviceEvals_ - cEv1;
+        }
+    } else if (C) {
+        ++C->routed;
+    }
+    if (C) {
+        const double dt = census::now() - cT0;
+        C->stepNs += dt;
+        C->iters += newtonIters_ - cIt0;
+        C->evals += deviceEvals_ - cEv0;
+        C->curNs += dt;
+        C->curEvals += deviceEvals_ - cEv0;
+        C->curFb += blockFallbacks_ - fallbacksBefore;
+        if (++C->inChunk == 128) {
+            C->chunkUs.push_back(static_cast<float>(C->curNs / 1e3));
+            C->chunkEvals.push_back(static_cast<int>(C->curEvals));
+            C->chunkFallbacks.push_back(static_cast<int>(C->curFb));
+            C->curNs = 0; C->curEvals = 0; C->curFb = 0; C->inChunk = 0;
+        }
+        census::current = nullptr;
+    }
+    if (K_ > 0 && routed) {
     } else if (K_ == 0) {
         lastConverged_ = true;
         lastResidual_ = 0.0;

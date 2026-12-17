@@ -23,6 +23,7 @@
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
 #include "wdf/solver/RootNewton.h"
+#include "wdf/solver/Census.h"
 #include "wdf/solver/RootBlockSolve.h"
 #include "wdf/solver/RootGroups.h"
 #include "wdf/solver/RootLinearPlan.h"
@@ -143,6 +144,23 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool dearJointFallback_ = false;
+    census::Engine* census_ = nullptr;
+    long long censusRevision_ = -2;
+    std::string censusPartition(const std::vector<NewtonBlock>& blocks, const std::vector<int>& order, int count) const {
+        std::string out;
+        for (int s = 0; s < count; ++s) {
+            const NewtonBlock& b = blocks[static_cast<size_t>(order[static_cast<size_t>(s)])];
+            out += "[" + std::to_string(b.ports.size()) + "p:";
+            for (int d : b.devices) {
+                const RootDevice& dev = rootDevices_[static_cast<size_t>(d)];
+                out += " " + (dev.kind == DeviceKind::Triode ? circuit_.tri[dev.compIndex].name
+                              : dev.kind == DeviceKind::Pentode ? circuit_.pent[dev.compIndex].name
+                                                                : "k" + std::to_string(static_cast<int>(dev.kind)));
+            }
+            out += b.lagged.empty() ? "] " : " lag" + std::to_string(b.lagged.size()) + "] ";
+        }
+        return out;
+    }
     bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
