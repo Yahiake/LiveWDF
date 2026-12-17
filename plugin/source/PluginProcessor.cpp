@@ -1264,7 +1264,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     // (playWithCopy), and the reload waits for them.
     // A choice by hand, or another mode, wins at once: only Auto waits out the window. What is to play next waits until it
     // plays as asked, as an EQ Lite does until it is derived.
-    const bool onAuto = compiledPreviewRequested() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1));
+    const bool onAuto = switchWaits();
     if (const int state = sideState_.load(std::memory_order_relaxed); (state == 1 || state == 4) && !onAuto)
         sideLeft_.store(0, std::memory_order_relaxed);
     if (const int state = sideState_.load(std::memory_order_relaxed);
@@ -2367,8 +2367,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             side_ = std::move(side);
             sideMix_ = 1.f;
             sideDelayed_ = false;
-            sideLeft_.store(compiledPreviewRequested() && (blockLite(false) == 1 || blockLite(true) == 1) ? static_cast<int>(kSwitchWindow * sampleRate_) : 0,
-                            std::memory_order_relaxed);
+            sideLeft_.store(switchWaits() ? static_cast<int>(kSwitchWindow * sampleRate_) : 0, std::memory_order_relaxed);
             sideState_.store(1, std::memory_order_relaxed);
         }
         dynamicsControl_ = dynamicsControl;

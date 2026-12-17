@@ -762,6 +762,11 @@ private:
         return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both))
             || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
     }
+    // Whether a switch waits out its window: Auto's do. LIVEWDF_SWITCH_WINDOW: every switch does, so a render can script one.
+    bool switchWaits() const {
+        static const bool always = std::getenv("LIVEWDF_SWITCH_WINDOW") != nullptr;
+        return always || (compiledPreviewRequested() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
+    }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
     // Not yet playing as a switch asked: its Lite not derived, or Preview still loading under it.
