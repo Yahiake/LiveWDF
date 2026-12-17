@@ -95,8 +95,8 @@ private:
     static bool narrow(int width) { return width < 1000; }
     /// The units that show, in the chain's order: every one holding a device, cab or reverb.
     std::vector<int> shownUnits(const chain::Order& order) const;
-    /// The amp unit's last place among `units`: its loop's last device, or the amp itself.
-    int unitLast(const std::vector<int>& units) const;
+    /// The amp unit's last place among `units`, shown in `order`: its loop's last device, or the amp itself.
+    static int unitLast(const std::vector<int>& units, const chain::Order& order);
     /// Where each row of blocks starts, then the end.
     std::vector<int> rowStarts(const std::vector<int>& units) const;
     /// The block at place `at` and the gap before it, or after the last block for `at` past the end.

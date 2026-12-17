@@ -171,8 +171,7 @@ std::vector<int> ChainView::shownUnits(const chain::Order& order) const {
     return units;
 }
 
-int ChainView::unitLast(const std::vector<int>& units) const {
-    const auto& order = shownUnits(order_) == units ? order_ : shown_;
+int ChainView::unitLast(const std::vector<int>& units, const chain::Order& order) {
     return indexOf(units, amp) + static_cast<int>(std::count_if(std::ranges::find(order, amp), std::ranges::find(order, loopEnd), [&](int unit) {
         return unit != amp && std::ranges::find(units, unit) != units.end();
     }));
@@ -186,7 +185,7 @@ std::vector<int> ChainView::rowStarts(const std::vector<int>& units) const {
         return {0, count};
     if (count > 6 && static_cast<float>(getHeight() - topStrip() - 16 - 36 - 2 * 28) / 3 >= 110.0f)
         return {0, count / 3, 2 * count / 3, count};
-    return {0, rowBreak(units, unitLast(units)), count};
+    return {0, rowBreak(units, unitLast(units, shownUnits(order_) == units ? order_ : shown_)), count};
 }
 
 // A row's blocks share its width up to a card's most, each with a gap before it and the row's last also after it; the
@@ -334,7 +333,7 @@ void ChainView::paint(juce::Graphics& g) {
     const int count = static_cast<int>(order.size());
     const auto starts = rowStarts(order);
     const int rows = static_cast<int>(starts.size()) - 1;
-    const int ampAt = indexOf(order, amp), endAt = unitLast(order);
+    const int ampAt = indexOf(order, amp), endAt = unitLast(order, shown_);
     g.setFont(editor::Fonts::bold(narrow(getWidth()) ? editor::Ui::smallFont : titleSize));
     g.setColour(gold);
     const auto first = place(0, order).gap, last = place(count, order).gap;
