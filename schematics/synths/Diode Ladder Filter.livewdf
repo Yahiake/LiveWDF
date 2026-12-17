@@ -58,7 +58,9 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 16,
         "y": 0,
@@ -186,7 +188,9 @@
       "values": {
         "value": 1e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 64,
         "y": 0,
@@ -267,7 +271,9 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "match": "Q12 pair",
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 96,
@@ -323,7 +329,9 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "match": "Q12 pair",
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 112,
@@ -463,7 +471,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 32,
@@ -519,7 +528,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 48,
@@ -617,7 +627,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 80,
@@ -673,7 +684,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 96,
@@ -771,7 +783,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 0,
@@ -827,7 +840,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 16,
@@ -925,7 +939,9 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "match": "Q22 pair",
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 48,
@@ -981,7 +997,9 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "match": "Q22 pair",
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 64,
@@ -1080,7 +1098,9 @@
       "values": {
         "value": 1e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 96,
         "y": 32,
@@ -1164,7 +1184,9 @@
       "values": {
         "value": 4.7e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 0,
         "y": 48,
@@ -1456,7 +1478,9 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 112,
         "y": 48,
@@ -2071,7 +2095,9 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 16,
         "y": 80,
@@ -2552,7 +2578,9 @@
       "values": {
         "value": 33333.333333333336
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 48,
         "y": 96,
@@ -2596,7 +2624,9 @@
       "values": {
         "value": 66666.66666666667
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 64,
         "y": 96,
@@ -2848,7 +2878,9 @@
       "values": {
         "value": 6600.0
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 16,
         "y": 112,
@@ -2971,7 +3003,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 64,
@@ -3073,7 +3106,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 96,
@@ -3184,5 +3218,10 @@
       "Resonance"
     ],
     "switches": []
+  },
+  "tolerances": {
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   }
 }

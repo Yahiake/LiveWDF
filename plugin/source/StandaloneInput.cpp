@@ -142,6 +142,8 @@ void follow(juce::StandalonePluginHolder& holder) {
         const int choice = chosen(holder);
         setup->setAttribute("audioDeviceInChans", choice == stereoPair ? "11" : "1" + juce::String::repeatedString("0", choice));
         holder.settings->setValue("audioSetup", setup.get());
+        // That device opens with the choice already, and JUCE's JACK reports the channels linked by then, not the ones it opened.
+        follower.device = setup->getStringAttribute("deviceType") + "/" + setup->getStringAttribute("audioInputDeviceName");
     }
     holder.deviceManager.addChangeListener(&follower);
 }

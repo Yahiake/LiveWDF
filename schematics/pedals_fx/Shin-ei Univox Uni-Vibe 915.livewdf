@@ -232,7 +232,8 @@
       "type": "bjt",
       "properties": {
         "model": "BC547B",
-        "polarity": "NPN"
+        "polarity": "NPN",
+        "tol": "-33%/+50% unif"
       },
       "values": {},
       "visual": {
@@ -686,7 +687,9 @@
     {
       "id": "Follower_Load1",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "values": {
         "value": 100000.0
       },
@@ -929,7 +932,9 @@
     {
       "id": "Follower_Load2",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "values": {
         "value": 100000.0
       },
@@ -1172,7 +1177,9 @@
     {
       "id": "Follower_Load3",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "values": {
         "value": 100000.0
       },
@@ -1657,7 +1664,9 @@
     {
       "id": "Osc_Follower_Load",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "values": {
         "value": 100000.0
       },
@@ -1772,7 +1781,8 @@
       "type": "diode",
       "properties": {
         "model": "Custom",
-        "label": "SM-150 substitute 1"
+        "label": "SM-150 substitute 1",
+        "tol": "10% gauss3"
       },
       "values": {
         "isat": 1e-14,
@@ -1791,7 +1801,8 @@
       "type": "diode",
       "properties": {
         "model": "Custom",
-        "label": "SM-150 substitute 2"
+        "label": "SM-150 substitute 2",
+        "tol": "10% gauss3"
       },
       "values": {
         "isat": 1e-14,

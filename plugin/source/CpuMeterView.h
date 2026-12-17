@@ -15,6 +15,9 @@
 namespace livewdf {
 
 // A chip, the busiest thread's share, then one ring per thread: fill = load, outer mark = peak, dot = budget; a red dot marks a recent late or cut block, an amber one a helper take-over.
+// Every ring is the time its core worked on the devices under it, waits for other cores left out; a thin ring around it
+// is their right engines in stereo, each on a core of its own. Only the chip's share is the whole block, waits included,
+// as that decides a late block.
 // Under each ring the slots its thread plays, their circuits in its tooltip. A click lists every thread.
 class CpuMeterView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
@@ -25,16 +28,17 @@ public:
     static constexpr std::array<const char*, chain::cabUnit + 1> tags{"COMP", "DRV", "DIST", "GATE", "AMP", "MOD", "EQ", "WAH", "DLY", "PWR"};
 
     explicit CpuMeterView(CpuMeter& meter) : meter_(meter) {
-        setTooltip("CPU budget per core: how much of each core's audio time the work needs; red = would not fit. Click for details.");
+        setTooltip("CPU budget per core: how much of each core's audio time the work needs; red = would not fit. "
+                   "The CPU % is the time of the whole block, waiting for other cores included. Click for details.");
         startTimerHz(30);
     }
 
     void paint(juce::Graphics& g) override {
         const double now = juce::Time::getMillisecondCounterHiRes();
         auto rest = getLocalBounds().toFloat();
-        float busiest = 0.0f;
+        float busiest = whole_;
         for (int i = 0; i < shown_; ++i)
-            busiest = std::max(busiest, state_[static_cast<size_t>(i)].level);
+            busiest = std::max({busiest, state_[static_cast<size_t>(i)].level, state_[static_cast<size_t>(i)].right});
         glow::drawChip(g, rest.removeFromLeft(16.0f), juce::Colour(0xFF91A1AC));
         g.setColour(glow::getColourCpu(busiest));
         g.setFont(editor::Fonts::monoSemiBold(11.0f));
@@ -51,11 +55,16 @@ public:
             g.setColour(juce::Colour(0xFF91A1AC));
             g.setFont(editor::Fonts::monoSemiBold(8.0f));
             g.drawFittedText(devices(i, false), cell.removeFromBottom(labelHeight).toNearestInt(), juce::Justification::centred, 1, .7f);
-            const auto area = cell.withSizeKeepingCentre(ring, ring).reduced(1.0f);
+            auto area = cell.withSizeKeepingCentre(ring, ring).reduced(1.0f);
+            const float size = area.getWidth();
+            if (twoSided(s)) {
+                glow::drawRightRing(g, area, s.right);
+                area = area.reduced(area.getWidth() * .12f);
+            }
             glow::drawCpuRing(g, area, s.level, s.hold, meter_.thread[static_cast<size_t>(i)].budget.load(std::memory_order_relaxed));
-            if (area.getWidth() >= 20.0f) {
+            if (size >= 20.0f) {
                 g.setColour(juce::Colour(0xFFEDF3F6));
-                g.setFont(editor::Fonts::monoSemiBold(area.getWidth() * .32f));
+                g.setFont(editor::Fonts::monoSemiBold(size * .32f));
                 g.drawText(juce::String(juce::roundToInt(s.level * 100)), area, juce::Justification::centred);
             }
             // Red for a late callback or a Lite fallback; a helper's dot is the audio thread taking its stage back, in time.
@@ -70,24 +79,30 @@ public:
         juce::String text;
         for (int i = 0; i < shown_; ++i) {
             const auto& s = state_[static_cast<size_t>(i)];
-            text << (i == 0 ? "Audio" : devices(i, true)) << ": " << juce::roundToInt(s.level * 100) << " %, peak "
+            text << devices(i, true) << ":\n  " << shares(i) << ", peak "
                  << juce::roundToInt(s.hold * 100) << " %, " << static_cast<int>(s.missTimes.size()) << " misses/min\n";
         }
         auto label = std::make_unique<juce::Label>(juce::String(), text.trimEnd());
         label->setFont(editor::Fonts::monoSemiBold(12.0f));
         label->setColour(juce::Label::textColourId, juce::Colour(0xFFEDF3F6));
-        label->setSize(340, shown_ * 16 + 8);
+        label->setSize(340, shown_ * 32 + 8);
         juce::CallOutBox::launchAsynchronously(std::move(label), getScreenBounds(), nullptr);
     }
 
     juce::String getTooltip() override {
         const float x = static_cast<float>(getMouseXYRelative().x) - ringsLeft;
         const int i = static_cast<int>(x / column());
-        return x < 0 || i >= shown_ ? SettableTooltipClient::getTooltip() : (i == 0 ? "Audio thread: " : "Helper thread: ") + devices(i, true);
+        return x < 0 || i >= shown_ ? SettableTooltipClient::getTooltip() : devices(i, true) + ": " + shares(i);
     }
 
 private:
     static constexpr float ringsLeft = 68.0f, labelHeight = 9.0f;
+
+    juce::String shares(int i) const {
+        const auto& s = state_[static_cast<size_t>(i)];
+        const auto percent = [](float share) { return juce::String(juce::roundToInt(share * 100)) + " %"; };
+        return twoSided(s) ? "left " + percent(s.level) + ", right " + percent(s.right) : percent(s.level);
+    }
 
     float column() const { return std::min(48.0f, (static_cast<float>(getWidth()) - ringsLeft) / static_cast<float>(std::max(1, shown_))); }
 
@@ -102,24 +117,31 @@ private:
             }
         if (i == 0 && chain::rig && (full || names.isEmpty()))
             names.add(full ? "cab, reverb and output" : "OUT");
-        return names.joinIntoString(full ? ", " : "+");
+        return full && names.isEmpty() ? juce::String("circuit") : names.joinIntoString(full ? ", " : "+");
     }
 
     struct State {
-        float level = 0, hold = 0;
-        double holdAt = 0, missAt = -1.0e9;
+        float level = 0, hold = 0, right = 0;
+        double holdAt = 0, missAt = -1.0e9, rightAt = -1.0e9;
         int seenMisses = 0;
         std::vector<double> missTimes;
     };
 
+    // A light unit's own thread often finishes before the right engine's core wakes and then plays both, so the ring stays a while.
+    static bool twoSided(const State& s) { return juce::Time::getMillisecondCounterHiRes() - s.rightAt < 10000.0; }
+
     void timerCallback() override {
         const double now = juce::Time::getMillisecondCounterHiRes();
         shown_ = meter_.active.load();
+        whole_ = std::max(meter_.whole.load(), whole_ * 0.9f);
         for (int i = 0; i < shown_; ++i) {
             auto& t = meter_.thread[static_cast<size_t>(i)];
             auto& s = state_[static_cast<size_t>(i)];
             const float peak = t.peak.exchange(0);
             s.level = std::max(t.load.load(), s.level * 0.9f);
+            s.right = std::max(t.right.load(), s.right * 0.9f);
+            if (s.right > .005f)
+                s.rightAt = now;
             if (peak >= s.hold || now - s.holdAt > 2000.0) {
                 s.hold = peak;
                 s.holdAt = now;
@@ -137,6 +159,7 @@ private:
     CpuMeter& meter_;
     std::array<State, std::tuple_size_v<decltype(CpuMeter::thread)>> state_;
     int shown_ = 1;
+    float whole_ = 0;
 };
 
 } // namespace livewdf

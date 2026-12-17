@@ -68,7 +68,9 @@
     },
     {
       "id": "R5-R6",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
@@ -110,7 +112,9 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 8e-06
@@ -180,7 +184,9 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -477,7 +483,8 @@
     {
       "id": "PI B+ filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -795,7 +802,8 @@
     {
       "id": "Cathode bypass",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -883,7 +891,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1141,7 +1150,9 @@
   },
   "name": "Vox AC15 No. 3 - EF86 Normal",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [

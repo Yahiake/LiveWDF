@@ -197,7 +197,9 @@
     },
     {
       "id": "Q5on",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 60
@@ -1008,7 +1010,9 @@
     },
     {
       "id": "Q7on",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 60

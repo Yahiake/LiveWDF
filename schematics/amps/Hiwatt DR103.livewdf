@@ -59,7 +59,8 @@
     {
       "id": "RG",
       "properties": {
-        "label": "Grid stopper"
+        "label": "Grid stopper",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -673,7 +674,8 @@
       "id": "PA PI A",
       "properties": {
         "model": "12AT7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -690,7 +692,8 @@
       "id": "PA PI B",
       "properties": {
         "model": "12AT7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -1442,7 +1445,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1589,7 +1593,9 @@
     },
     {
       "id": "Brilliant grid stopper",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
