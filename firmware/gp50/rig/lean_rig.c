@@ -220,7 +220,7 @@ static int blob_check(rig_slot *s, unsigned arena)
 {
     uint32_t magic = rig_get32(s->header), count = rig_get32(s->header + 8);
     if (s->engine == LEAN_ENGINE_LITE) {
-        if (arena == 0xFFu || s->bytes - LEAN_BLOB_HEADER > RIG_LITE_ARENA || !lite_player_size(s->header, s->bytes)) return 0;
+        if (arena == 0xFFu || s->bytes - LEAN_BLOB_HEADER > RIG_ROOM(arena) || !lite_player_size(s->header, s->bytes)) return 0;
         s->lite = (lite_player *)(void *)RIG_ARENA(arena);
         lite_player_reset(s->lite);
         return 1;
