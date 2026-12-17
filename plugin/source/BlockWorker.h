@@ -69,6 +69,9 @@ public:
 #if JUCE_LINUX
             tid_.store(gettid(), std::memory_order_relaxed);
 #endif
+#if !JUCE_WINDOWS
+            handle_ = pthread_self();
+#endif
             started_.store(true, std::memory_order_release);
             loop();
             if (ownRealtime_) RealtimeHint::endHelper();
@@ -169,7 +172,7 @@ private:
         if (thread_policy_get(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
                               reinterpret_cast<thread_policy_t>(&constraint), &count, &callerDefault) == KERN_SUCCESS
             && !callerDefault)
-            return thread_policy_set(pthread_mach_thread_np(thread_.native_handle()), THREAD_TIME_CONSTRAINT_POLICY,
+            return thread_policy_set(pthread_mach_thread_np(handle_), THREAD_TIME_CONSTRAINT_POLICY,
                                      reinterpret_cast<thread_policy_t>(&constraint), THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
 #endif
         int policy = 0;
@@ -182,7 +185,7 @@ private:
             // Pushed, as the worker started before the audio thread made its cookie and so did not inherit it.
             prctl(PR_SCHED_CORE, PR_SCHED_CORE_SHARE_TO, tid_.load(std::memory_order_acquire), PR_SCHED_CORE_SCOPE_THREAD, 0);
 #endif
-            return pthread_setschedparam(thread_.native_handle(), policy, &param) == 0;
+            return pthread_setschedparam(handle_, policy, &param) == 0;
         }
         return false;
 #endif
@@ -235,7 +238,7 @@ private:
                 // Here rather than in canPost, so the audio thread does not read the cpu topology or make the syscall.
                 if (const int rank = rank_.load(std::memory_order_relaxed), audio = Calibration::audioCpu();
                     rank >= 0 && audio >= 0 && (rank != placedRank_ || audio != placedAudio_)) {
-                    Calibration::pin(thread_.native_handle(), Calibration::helperCpu(rank));
+                    Calibration::pin(handle_, Calibration::helperCpu(rank));
                     placedRank_ = rank;
                     placedAudio_ = audio;
                 }
@@ -264,6 +267,9 @@ private:
     void* context_ = nullptr;
 #if JUCE_MAC
     juce::AudioWorkgroup workgroup_;
+#endif
+#if !JUCE_WINDOWS
+    pthread_t handle_{}; // set by the worker before started_: thread_ itself may still be unassigned then
 #endif
     std::thread thread_;
 };

@@ -5,6 +5,7 @@
 #include "FactorySchematics.h"
 #include "FastLiveCache.h"
 #include "Calibration.h"
+#include "StandaloneInput.h"
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
@@ -257,6 +258,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
     liteFallback::load();
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance(); standalone && !host && !chain::synth)
+        livewdf::StandaloneInput::follow(*standalone);
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
         slotMakeup_ = host->apvts_.getRawParameterValue(slotPrefix_ + "makeup");
@@ -931,6 +934,19 @@ void LiveWDFPluginProcessor::clearCircuit() {
     potGroupsInCircuit_.clear();
     switchGroupsInCircuit_.clear();
     (host_ != nullptr ? host_ : this)->chainChanged_ = true;
+}
+
+void LiveWDFPluginProcessor::clearSlot(int slot) {
+    auto& place = this->slot(slot);
+    place.clearCircuit();
+    const juce::String id(chain::circuitSlots[static_cast<size_t>(slot)].id);
+    for (const auto& [parameters, name] : {std::pair{&apvts_, id + "_bypass"}, {&apvts_, id + "_makeup"}, {&place.apvts_, juce::String("input_trim")},
+                                           {&place.apvts_, juce::String("mix")}})
+        if (auto* parameter = parameters->getParameter(name))
+            parameter->setValueNotifyingHost(parameter->getDefaultValue());
+    auto kept = cables();
+    std::erase_if(kept, [slot](const Cable& cable) { return cable.from == slot || cable.to == slot; });
+    setCables(std::move(kept));
 }
 
 bool LiveWDFPluginProcessor::shouldForceAccurate() const {
@@ -3427,16 +3443,19 @@ void LiveWDFPluginProcessor::copyRigSettings(LiveWDFPluginProcessor& from, LiveW
         copyParameters(*from.slots_[i], *to.slots_[i], true, true);
 }
 
-void LiveWDFPluginProcessor::loadAsync(std::function<bool()> load, std::function<void(bool)> done) {
+void LiveWDFPluginProcessor::loadAsync(std::function<bool()> load, std::function<void(bool)> done, const void* target) {
     if (loading_.valid()) {
         // A replaced request is told it failed once the running one is done, so nothing is loading when it hears.
-        if (nextLoad_ && nextLoad_->second)
-            loadDone_ = [first = std::move(loadDone_), replaced = std::move(nextLoad_->second)](bool loaded) {
-                if (first)
-                    first(loaded);
-                replaced(false);
-            };
-        nextLoad_.emplace(std::move(load), std::move(done));
+        if (const auto same = std::ranges::find(nextLoads_, target, &PendingLoad::target); same != nextLoads_.end()) {
+            if (same->done)
+                loadDone_ = [first = std::move(loadDone_), replaced = std::move(same->done)](bool loaded) {
+                    if (first)
+                        first(loaded);
+                    replaced(false);
+                };
+            nextLoads_.erase(same);
+        }
+        nextLoads_.push_back({std::move(load), std::move(done), target});
         return;
     }
     loadDone_ = std::move(done);
@@ -3451,8 +3470,11 @@ bool LiveWDFPluginProcessor::finishLoad() {
     const bool loaded = loading_.get();
     if (const auto done = std::exchange(loadDone_, {}))
         done(loaded);
-    if (auto next = std::exchange(nextLoad_, std::nullopt))
-        loadAsync(std::move(next->first), std::move(next->second));
+    if (!nextLoads_.empty()) {
+        auto next = std::move(nextLoads_.front());
+        nextLoads_.erase(nextLoads_.begin());
+        loadAsync(std::move(next.load), std::move(next.done), next.target);
+    }
     return !loading_.valid();
 }
 
