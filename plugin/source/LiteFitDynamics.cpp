@@ -749,6 +749,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     const auto calibrated = [&](const Vec& p) {
         const auto text = unit(p);
+        if (!std::make_unique<DynamicsLight>()->load(text))  // an overflowed parameter: the detector would play its defaults
+            return HUGE_VAL;
         std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
         parallel(threads, runs.size(), &cancel, [&](size_t t, size_t r) {
             auto& detector = detectors[t];
