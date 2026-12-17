@@ -951,7 +951,7 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
             if (last == std::string::npos)
                 continue;
             name.resize(last + 1);
-            if (name.size() > 4 && name.front() == 'v' && name[1] == '(' && name.back() == ')')
+            if (name.size() > 3 && name.front() == 'v' && name[1] == '(' && name.back() == ')')
                 name = name.substr(2, name.size() - 3);
             double value = 0.0;
             REQUIRE(static_cast<bool>(std::istringstream(line.substr(eq + 1)) >> value));
@@ -1026,11 +1026,18 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
 
         // ---- DC operating point ----
         const auto ng = namedValues(sub / "dc_nodes.txt");
+        std::map<std::string, int> lowerIndex;  // ngspice prints node names in lower case
+        for (const auto& name : c.allNodes()) {
+            std::string lower = name;
+            std::ranges::transform(lower, lower.begin(), [](unsigned char ch) { return std::tolower(ch); });
+            lowerIndex[lower] = e.nodeIndex(name);
+        }
         double dcScale = 0.0;
         double dcAbs = 0.0;
         size_t dcNodes = 0;
         for (const auto& [name, ngVal] : ng) {
-            const int idx = e.nodeIndex(name);
+            const auto found = lowerIndex.find(name);
+            const int idx = found == lowerIndex.end() ? -1 : found->second;
             if (idx < 0)
                 continue;
             dcScale = std::max(dcScale, std::abs(ngVal));
