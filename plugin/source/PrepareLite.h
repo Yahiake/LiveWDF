@@ -15,8 +15,6 @@ namespace livewdf {
 // The sections without a playable Lite at the switches as they sit and at every other channel, each with the fingerprint
 // and `when` it would carry; `channels` gets each one's channel, 0 the one playing.
 std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc, std::vector<int>* channels = nullptr);
-// The document with `section` in it, ahead of the drawn ones, replacing a Lite fitted for the same type and switches.
-void addLite(wdf::LiveWDFDocument& doc, const wdf::ProfileSection& section);
 // The document with every missing Lite this user prepared before.
 wdf::LiveWDFDocument withCachedLites(const wdf::LiveWDFDocument& doc);
 

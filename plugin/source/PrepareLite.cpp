@@ -1,5 +1,6 @@
 #include "PrepareLite.h"
 
+#include <algorithm>
 #include <map>
 
 namespace livewdf {
@@ -74,18 +75,19 @@ std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc, s
     return missing;
 }
 
-void addLite(wdf::LiveWDFDocument& doc, const wdf::ProfileSection& section) {
-    std::erase_if(doc.profileSections, [&](const wdf::ProfileSection& old) { return old.type == section.type && old.when == section.when; });
-    doc.profileSections.insert(doc.profileSections.begin(), section);
-}
-
 wdf::LiveWDFDocument withCachedLites(const wdf::LiveWDFDocument& doc) {
     auto result = doc;
     for (auto section : missingLites(doc))
         if (const auto text = cacheFile(section).loadFileAsString(); text.isNotEmpty()) {
             section.modelInline = text.toStdString();
-            addLite(result, section);
+            std::erase_if(result.profileSections, [&](const auto& old) { return old.type == section.type && old.when == section.when; });
+            result.profileSections.push_back(std::move(section));
         }
+    // The first kind plays in the device's or power amp's place, so the kinds keep the order the sheet has them in.
+    const auto drawn = doc.sections();
+    std::ranges::stable_sort(result.profileSections, {}, [&](const wdf::ProfileSection& section) {
+        return std::ranges::find(drawn, section.type, &wdf::ProfileSection::type) - drawn.begin();
+    });
     return result;
 }
 
