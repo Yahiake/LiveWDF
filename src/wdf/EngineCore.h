@@ -1154,6 +1154,7 @@ protected:
     int consecutiveStateRejects_ = 0;
     std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
     bool unboundedRetry_ = false;
+    bool settling_ = false;
     static constexpr long long kNoCap = std::numeric_limits<long long>::max();
     long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0;
     bool lastAborted_ = false;
