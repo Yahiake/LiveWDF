@@ -1032,20 +1032,21 @@ struct LiveWDFPluginProcessor::ChunkRun {
         // Leaving Lite, the paused full engine first runs unheard for two seconds of solved samples: its stale states take
         // that long to settle at Rate max with Color on. Past a cutoff the Lite plays the rest of the block and Full picks up
         // in the next one. A fade it cuts goes back towards the Lite from Full's last sample and holds there like a late
-        // block's fallback while Full catches up unheard; the fade itself only moves on solved samples, so cuts cannot stall it.
+        // block's fallback while Full catches up unheard; the fade itself only moves on solved samples, so cuts cannot stall it,
+        // and once it is through only the normal fallback covers late blocks.
         const int warmSamples = static_cast<int>(2. * p.sampleRate_);
         int& warm = p.modulationLanes_[lane].warm;
         const bool warming = !route.modulationLite && mix >= 1. && warm < warmSamples;
+        auto& resume = p.modulationLanes_[lane].resume;
         auto& laneCut = lane ? rightFadeCut : fadeCut;
         if (!laneCut.load(std::memory_order_relaxed) && ((lane ? fadeCut : rightFadeCut).load(std::memory_order_relaxed)
-            || (!route.modulationLite && mix > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
+            || (!route.modulationLite && resume > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
                 || (p.forcedAbort_ && p.forcedAbort_(blockDone + ((lane ? rightSteps : unitSteps) - 1) / stepsPerSample))))))
             laneCut.store(true, std::memory_order_relaxed);
         const bool cut = laneCut.load(std::memory_order_relaxed);
         warm = route.modulationLite ? 0 : warm + (warming && !cut);
         // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
         constexpr double modulationStep = 1. / 8192.;
-        auto& resume = p.modulationLanes_[lane].resume;
         int& hold = p.modulationLanes_[lane].hold;
         if (!warming) {
             hold = cut ? static_cast<int>(kFallbackHold * p.sampleRate_) : std::max(hold - 1, 0);
