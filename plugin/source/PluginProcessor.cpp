@@ -794,8 +794,13 @@ void LiveWDFPluginProcessor::planAutoFull() {
         bit &= fits(scale) ? ~0 : ~block.bit;
         return (bit & block.bit) != 0;
     };
-    const auto back = [&](int unit, int bit) {
-        auto& plan = slot(unit).autoPlan_;
+    // Sent back by what it measured, a block takes Full again only with room for that much more than the table says.
+    const auto back = [&](int unit, int bit, bool measured = false) {
+        auto& circuit = slot(unit);
+        auto& plan = circuit.autoPlan_;
+        const int tableUs = circuit.costUs_.load(std::memory_order_relaxed) + (unit == chain::ampSlot ? powerUs_.load(std::memory_order_relaxed) : 0);
+        plan.ratio = measured ? std::max(plan.ratio, circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / (std::max(1, tableUs) * Calibration::factor()))
+                              : plan.ratio;
         bits[static_cast<size_t>(unit)] &= ~bit;
         plan.ready = autoTick_ + ticks(plan.wait);
         plan.wait = std::min(2 * plan.wait, 120.);
@@ -812,12 +817,12 @@ void LiveWDFPluginProcessor::planAutoFull() {
             continue;
         plan.wait = autoTick_ - std::max(plan.since, plan.cutAt) >= ticks(60) ? 2. : plan.wait;
         if (cutNow && autoTick_ - std::exchange(plan.cutAt, autoTick_) <= ticks(1))
-            back(unit, 3);
+            back(unit, 3, true);
         else if (heaviest < 0 || circuit.recentPeak_.load(std::memory_order_relaxed) > slot(heaviest).recentPeak_.load(std::memory_order_relaxed))
             heaviest = unit;
     }
     if (lateNow && heaviest >= 0)
-        back(heaviest, 3);
+        back(heaviest, 3, true);
     // What still plays Full keeps it in the same order, each only while it fits beside those before it.
     for (const auto held = std::exchange(bits, {}); const auto& block : blocks)
         if (held[static_cast<size_t>(block.unit)] & block.bit && !tryFull(block, 1.))
@@ -825,7 +830,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
     const bool rested = inputRest_.load(std::memory_order_relaxed) >= .15 * sampleRate_;
     for (const auto& block : blocks)
         if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-                && autoTick_ >= circuit.autoPlan_.ready && (rested || circuit.lfoEngine_ || circuit.voiceLoaded_) && tryFull(block, 1.15))
+                && autoTick_ >= circuit.autoPlan_.ready && (rested || circuit.lfoEngine_ || circuit.voiceLoaded_) && tryFull(block, 1.15 * circuit.autoPlan_.ratio))
             circuit.autoPlan_.since = autoTick_, autoSettled_ = autoTick_ + ticks(2);
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])

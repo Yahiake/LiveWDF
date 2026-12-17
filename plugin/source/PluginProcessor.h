@@ -590,9 +590,10 @@ private:
     int overTicks_ = 0;
     void splitOverloadedThread();
     // Bit 0: Auto plays this block, or an amp's power amp, Full in Preview; bit 1: an amp's preamp. The timer's plan, in
-    // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, and what it saw cut so far.
+    // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, what it saw cut so far, and the
+    // most it measured on Full over the table's figure.
     std::atomic<int> autoFull_{0};
-    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2; long long cut = 0; } autoPlan_;
+    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1; long long cut = 0; } autoPlan_;
     long autoTick_ = 0, autoSettled_ = 0;
     int lateSeen_ = 0;
     void planAutoFull();
