@@ -678,6 +678,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         if (solved < 1.0 && walked)
             solveRootsNewtonPass(maxIter, tol, false, true);  // from the last drive that solved
         lastConverged_ = lastConverged_ && walked;
+        if (!walked)
+            lastResidual_ = std::numeric_limits<double>::infinity();  // its iterate solves a part of the drive
         if (lastConverged_)
             vvPrev_ = vv_;
     }
@@ -731,7 +733,10 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     capped_ += capped;
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
-    bool stateOk = !lastAborted_ && (capped || stateAcceptable());
+    // A solve that missed its stop still plays its best iterate, as LiveSPICE's does, inside the range checks below;
+    // holding the last state instead drops the sample and leaves the circuit running a sample late.
+    const bool unsolved = !lastAborted_ && !capped && !stateAcceptable();
+    bool stateOk = !lastAborted_ && (!unsolved || std::isfinite(lastResidual_));
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -757,6 +762,13 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         if (!(std::abs(vv_[static_cast<size_t>(k)]) <= 1e12) ||
             !(std::abs(ii_[static_cast<size_t>(k)]) <= 1e12))
             stateOk = false;
+    }
+    if (stateOk && unsolved) {
+        // As in ACME, the warm start does not extrapolate from a missed sample.
+        vvPrev_ = vv_;
+        vvPrev2_ = vv_;
+        ++stateRejections_;
+        ++consecutiveStateRejects_;
     }
     if (!stateOk) {
         // Without a range violation, name the node the failed solve moved furthest.
@@ -895,7 +907,8 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
     }
     tock(prof_.post);
-    consecutiveStateRejects_ = 0;
+    if (!unsolved)
+        consecutiveStateRejects_ = 0;
     return node_;
 }
 
