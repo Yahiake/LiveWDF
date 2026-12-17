@@ -426,7 +426,7 @@ public:
     }
 };
 
-TEST_CASE("phase2a finite unconverged solve cannot commit reactive state",
+TEST_CASE("phase2a finite unconverged solve advances the reactive state from its best iterate",
           "[phase2a][state]") {
     const wdf::Circuit circuit = lwdf_test::diodeClipper();
     StateGuardProbe engine(circuit, kFs);
@@ -440,14 +440,12 @@ TEST_CASE("phase2a finite unconverged solve cannot commit reactive state",
         engine.step(sv);
 
     const auto capBefore = engine.capacitorStates();
-    const auto indBefore = engine.inductorStates();
     sv[0] = 1.0;
     engine.step(sv, 0, 1e-9);
 
     REQUIRE_FALSE(engine.lastConverged());
-    REQUIRE(engine.lastStateRejected());
-    REQUIRE(engine.capacitorStates() == capBefore);
-    REQUIRE(engine.inductorStates() == indBefore);
+    REQUIRE_FALSE(engine.lastStateRejected());
+    REQUIRE(engine.capacitorStates() != capBefore);
 }
 
 TEST_CASE("phase2a state acceptance requires a verified convergence result",
@@ -461,9 +459,8 @@ TEST_CASE("phase2a state acceptance requires a verified convergence result",
     REQUIRE_FALSE(engine.accepts(false, true, std::numeric_limits<double>::quiet_NaN()));
     REQUIRE_FALSE(engine.accepts(false, true, std::numeric_limits<double>::infinity()));
 
-    // Explicit closed form: residual is intentionally unevaluated (NaN), but
-    // only a converged status may use that exception.
-    REQUIRE(engine.accepts(true, true, std::numeric_limits<double>::quiet_NaN()));
+    // The explicit closed form gets no exception.
+    REQUIRE_FALSE(engine.accepts(true, true, std::numeric_limits<double>::quiet_NaN()));
     REQUIRE_FALSE(engine.accepts(true, false, std::numeric_limits<double>::quiet_NaN()));
     REQUIRE_FALSE(engine.accepts(true, true, std::numeric_limits<double>::infinity()));
 }

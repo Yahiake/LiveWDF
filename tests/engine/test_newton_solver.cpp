@@ -347,12 +347,11 @@ TEST_CASE("Preview skips a failed Newton retry only for identical starting volta
     drive[0] = 2.0;
     const auto& expected = reference.step(drive, 1, 1e-12);
     const auto& actual = preview.step(drive, 1, 1e-12);
-    REQUIRE(reference.lastStateRejected());
-    REQUIRE(preview.lastStateRejected());
+    REQUIRE_FALSE(reference.lastConverged());
+    REQUIRE_FALSE(preview.lastConverged());
     CHECK(actual == expected);
     CHECK(preview.lastResidual() == reference.lastResidual());
-    CHECK(reference.newtonIterations() == 2);
-    CHECK(preview.newtonIterations() == (changedHistory ? 2 : 1));
+    CHECK(preview.newtonIterations() == reference.newtonIterations() - (changedHistory ? 0 : 1));
 }
 
 
