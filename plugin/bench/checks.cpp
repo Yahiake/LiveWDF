@@ -779,7 +779,6 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     // Bits: 1 power amp, 2 preamp, 4 drive. A reload sets the table's costs again, so each tick sets the fake ones.
     const auto tick = [&] {
         processor.costUs_ = 100, processor.powerUs_ = 100, processor.liteUs_ = 20, pedal.costUs_ = driveUs, pedal.liteUs_ = 10;
-        processor.inputRest_ = 48'000;
         processor.planAutoFull();
         return processor.autoFull_.load() | pedal.autoFull_.load() << 2;
     };

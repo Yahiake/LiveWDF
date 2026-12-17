@@ -597,9 +597,6 @@ private:
     long autoTick_ = 0, autoSettled_ = 0;
     int lateSeen_ = 0;
     void planAutoFull();
-    // Samples the rig's input has rested under -60 dBFS; a switch that reloads takes Full only after 150 ms of it.
-    std::atomic<int> inputRest_{0};
-    static constexpr float kRestFloor = 1e-3f;
     long long busyNs_ = 0, tailBusyNs_ = 0;
     std::array<long long, 8> planThreadBlocks_{};
     bool pipelinedBlock_ = false;
@@ -730,6 +727,12 @@ private:
     double fallbackTapDc_ = 0.;
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
+    // A Lite/Full switch while playing (blendFallback): 1 fading into the Lite before the reload, 2 faded, 3 Full warming
+    // up unheard after it, for kSwitchWarm.
+    std::atomic<int> switchFade_{0};
+    bool warmOnLoad_ = false;
+    std::chrono::steady_clock::time_point switchAsked_;
+    static constexpr double kSwitchWarm = .5;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};

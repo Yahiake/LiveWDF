@@ -750,8 +750,7 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order;
 // one block per two seconds, so what it measures moves the plan before the next. A Full block cut twice within a
 // second, or the heaviest one when a callback runs late, goes back to its Lite at once and waits before it tries again,
-// 2 s doubling to two minutes, back to 2 s after a minute on Full. A switch that reloads takes Full only once the input
-// rested, so the cold circuit starts on silence; going back to Lite never waits. Times in 10 Hz timer ticks.
+// 2 s doubling to two minutes, back to 2 s after a minute on Full. Times in 10 Hz timer ticks.
 void LiveWDFPluginProcessor::planAutoFull() {
     const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
     ++autoTick_;
@@ -828,10 +827,9 @@ void LiveWDFPluginProcessor::planAutoFull() {
     for (const auto held = std::exchange(bits, {}); const auto& block : blocks)
         if (held[static_cast<size_t>(block.unit)] & block.bit && !tryFull(block, 1.))
             back(block.unit, block.bit);
-    const bool rested = inputRest_.load(std::memory_order_relaxed) >= .15 * sampleRate_;
     for (const auto& block : blocks)
         if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-                && autoTick_ >= circuit.autoPlan_.ready && (rested || circuit.lfoEngine_ || circuit.voiceLoaded_) && tryFull(block, 1.15 * circuit.autoPlan_.ratio))
+                && autoTick_ >= circuit.autoPlan_.ready && tryFull(block, 1.15 * circuit.autoPlan_.ratio))
             circuit.autoPlan_.since = autoTick_, autoSettled_ = autoTick_ + ticks(2);
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])
@@ -1216,7 +1214,18 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
     const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
-    if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
+    // A block going from Full to its Lite while playing first fades into the Lite beside its Full, so the reload starts
+    // on what is heard; a second at most, for one whose Lite does not run.
+    const bool switching = profileChanged && !isNonRealtime() && liteFallback::on.load(std::memory_order_relaxed);
+    const bool toLite = switching && playingLite_.load(std::memory_order_relaxed) == 0;
+    if (int fading = switchFade_.load(std::memory_order_relaxed); toLite && fading != 1 && fading != 2)
+        switchFade_.store(1, std::memory_order_relaxed), switchAsked_ = std::chrono::steady_clock::now();
+    else if (!toLite && (fading == 1 || fading == 2))
+        switchFade_.store(0, std::memory_order_relaxed);
+    const bool fadingToLite = toLite && switchFade_.load(std::memory_order_relaxed) != 2
+        && std::chrono::steady_clock::now() - switchAsked_ < std::chrono::seconds(1);
+    warmOnLoad_ = switching && playingLite_.load(std::memory_order_relaxed) != 0;
+    if (!fadingToLite && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
@@ -1224,7 +1233,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
-        || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_)) {
+        || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_))) {
         const juce::File circuitFile = currentFile_;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
@@ -2272,8 +2281,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             powerAmpCutVolts_ = {cut, cut * sectionDoc.previewTrim()};
         }
         fallbackTapDc_ = std::numeric_limits<double>::quiet_NaN();
-        fallbackPhase_ = 0.f;
-        fallbackHold_ = 0;
+        // Switched from its Lite to Full while playing, a block keeps the Lite heard while Full runs unheard, then the
+        // fallback's fade-out blends it over (blendFallback); an amp's power Lite takes the preamp Lite for its input meanwhile.
+        const bool warm = std::exchange(warmOnLoad_, false) && (preampStandIn_ || powerAmpTapIndex_ >= 0);
+        fallbackPhase_ = warm ? 1.f : 0.f;
+        fallbackHold_ = warm ? static_cast<int>(kSwitchWarm * sampleRate_) : 0;
+        standbyLiteHold_ = warm ? fallbackHold_ : standbyLiteHold_;
+        switchFade_.store(warm ? 3 : 0, std::memory_order_relaxed);
         fallbackDelayed_.store(false, std::memory_order_relaxed);
         previewPrepared_ = previewReady;
         previewLinearRevision_ = leftEngine_->linearRebuilds();
