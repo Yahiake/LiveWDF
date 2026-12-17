@@ -60,7 +60,9 @@
       "values": {
         "value": 1e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 22,
         "y": 6,
@@ -191,7 +193,9 @@
       "values": {
         "value": 50.0
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 64,
         "y": 6,
@@ -235,7 +239,9 @@
       "values": {
         "value": 5.6e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 78,
         "y": 6,
@@ -362,7 +368,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3392"
+        "model": "2N3392",
+        "tol": "-29%/+42% unif"
       },
       "visual": {
         "x": 120,
@@ -510,7 +517,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3392"
+        "model": "2N3392",
+        "tol": "-29%/+42% unif"
       },
       "visual": {
         "x": 162,
@@ -739,7 +747,9 @@
       "values": {
         "value": 25000.0
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 232,
         "y": 6,
@@ -995,7 +1005,9 @@
       "values": {
         "value": 2.5e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 36,
         "y": 20,
@@ -1121,7 +1133,9 @@
       "values": {
         "value": 2.5e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 78,
         "y": 20,
@@ -1164,7 +1178,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3392"
+        "model": "2N3392",
+        "tol": "-29%/+42% unif"
       },
       "visual": {
         "x": 92,
@@ -1309,7 +1324,9 @@
       "values": {
         "value": 2.5e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 134,
         "y": 20,
@@ -1351,7 +1368,9 @@
       "values": {
         "value": 25000.0
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 148,
         "y": 20,
@@ -1477,7 +1496,9 @@
       "values": {
         "value": 2.5e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 190,
         "y": 20,
@@ -1646,7 +1667,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3392"
+        "model": "2N3392",
+        "tol": "-29%/+42% unif"
       },
       "visual": {
         "x": 246,
@@ -1835,7 +1857,9 @@
       "values": {
         "value": 1e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 22,
         "y": 34,
@@ -1943,5 +1967,9 @@
   "wires": [],
   "layout": {
     "pots": []
+  },
+  "tolerances": {
+    "cap": "10% gauss3",
+    "res": "5% gauss3"
   }
 }

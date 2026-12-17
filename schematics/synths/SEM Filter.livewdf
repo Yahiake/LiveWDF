@@ -1602,7 +1602,8 @@
       "type": "diode",
       "values": {},
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "visual": {
         "x": 112,
@@ -1644,7 +1645,8 @@
       "type": "diode",
       "values": {},
       "properties": {
-        "model": "1N4148"
+        "model": "1N4148",
+        "tol": "10% gauss3"
       },
       "visual": {
         "x": 0,
@@ -2126,7 +2128,9 @@
       "values": {
         "value": 33333.333333333336
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 32,
         "y": 80,
@@ -2170,7 +2174,9 @@
       "values": {
         "value": 66666.66666666667
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 48,
         "y": 80,
@@ -2210,7 +2216,9 @@
       "values": {
         "value": 6600.0
       },
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "visual": {
         "x": 64,
         "y": 80,
@@ -2333,7 +2341,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3904"
+        "model": "2N3904",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 112,
@@ -2431,7 +2440,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 16,
@@ -2542,5 +2552,10 @@
       "Resonance"
     ],
     "switches": []
+  },
+  "tolerances": {
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   }
 }
