@@ -143,7 +143,7 @@ protected:
     /// `EngineCore` (topology) and `Engine` (transfer, buffers, seeding).
     using EngineCore::EngineCore;
     bool dearJointFallback_ = false;
-    bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports
+    bool halfBlock_ = false;  ///< one of several blocks holds at least half the root ports, with at most 16 beside it
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
     std::vector<double> lagHeld_;
@@ -512,7 +512,8 @@ protected:
             blockWork += ports * ports * ports;
             biggest = std::max(biggest, ports);
         }
-        halfBlock_ = blockCount_ > 1 && 2.0 * biggest >= K_;
+        // Past 16 ports outside it, the joint matrix costs more than the small blocks it saves.
+        halfBlock_ = blockCount_ > 1 && 2.0 * biggest >= K_ && K_ - biggest <= 16.0;
         const double ports = static_cast<double>(K_);
         dearJointFallback_ = blockCount_ > 1 && ports * ports * ports > 8.0 * blockWork;
         prepareLinearReductions();
