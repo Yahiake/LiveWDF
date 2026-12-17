@@ -28,9 +28,9 @@ int indexOf(const std::vector<int>& units, int slot) {
 }
 
 // Two rows break in the middle, but never inside the amp unit.
-int rowBreak(const std::vector<int>& units) {
-    const int amp = indexOf(units, ChainView::amp), cab = indexOf(units, ChainView::cab), middle = static_cast<int>(units.size()) / 2;
-    return amp >= middle || cab < middle ? middle : amp > 0 ? amp : cab + 1;
+int rowBreak(const std::vector<int>& units, int unitLast) {
+    const int amp = indexOf(units, ChainView::amp), middle = static_cast<int>(units.size()) / 2;
+    return amp >= middle || unitLast < middle ? middle : amp > 0 ? amp : unitLast + 1;
 }
 
 juce::String circuitBypassId(int slot) {
@@ -166,9 +166,15 @@ void ChainView::toggleBypass(int slot) {
 std::vector<int> ChainView::shownUnits(const chain::Order& order) const {
     std::vector<int> units;
     for (const int unit : order)
-        if (unit >= cab || unit == amp || models_[static_cast<size_t>(unit)].isNotEmpty())
+        if (models_[static_cast<size_t>(unit)].isNotEmpty())
             units.push_back(unit);
     return units;
+}
+
+int ChainView::unitLast(const std::vector<int>& units, const chain::Order& order) {
+    return indexOf(units, amp) + static_cast<int>(std::count_if(std::ranges::find(order, amp), std::ranges::find(order, loopEnd), [&](int unit) {
+        return unit != amp && std::ranges::find(units, unit) != units.end();
+    }));
 }
 
 // Rows: one on a desktop window or for a few blocks. Narrower, three when the height lets blocks stay tall enough for
@@ -179,13 +185,16 @@ std::vector<int> ChainView::rowStarts(const std::vector<int>& units) const {
         return {0, count};
     if (count > 6 && static_cast<float>(getHeight() - topStrip() - 16 - 36 - 2 * 28) / 3 >= 110.0f)
         return {0, count / 3, 2 * count / 3, count};
-    return {0, rowBreak(units), count};
+    return {0, rowBreak(units, unitLast(units, shownUnits(order_) == units ? order_ : shown_)), count};
 }
 
 // A row's blocks share its width up to a card's most, each with a gap before it and the row's last also after it; the
 // gaps take what a short chain leaves, so its "+"s grow, and the row sits centred.
 ChainView::Place ChainView::place(int at, const std::vector<int>& units) const {
     const int count = static_cast<int>(units.size());
+    // An empty rig is one gap from IN to OUT.
+    if (count == 0)
+        return {{}, getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(topStrip())).withSizeKeepingCentre(64.0f, 64.0f)};
     const bool end = at >= count;
     at = std::min(at, count - 1);
     auto area = getLocalBounds().toFloat().withTrimmedTop(static_cast<float>(topStrip() + (narrow(getWidth()) ? editor::Ui::gap : 0)))
@@ -243,27 +252,21 @@ int ChainView::nearest(juce::Point<float> point) const {
     return best;
 }
 
-// The order with `slot` dropped at `point`: beside the block nearest to it, on the side the point is. The amp and
-// the cab move as one unit with their loop, and the amp's right or the cab's left half drops into the loop. The slots
-// that do not show follow the rest.
+// The order with `slot` dropped at `point`: just beside the block nearest to it, on the side the point is. The amp
+// moves with its loop, up to the loop's end, so the amp's right half or a loop device's drops into the loop.
 chain::Order ChainView::dropped(int slot, juce::Point<float> point) const {
     const auto units = shownUnits(order_);
-    const int ampAt = indexOf(units, amp), cabAt = indexOf(units, cab), target = nearest(point);
-    const bool unit = slot == amp || slot == cab;
-    const int from = unit ? ampAt : indexOf(units, slot), to = unit ? cabAt + 1 : from + 1;
-    if (target >= from && target < to)
+    const int at = nearest(point), target = units[static_cast<size_t>(at)];
+    std::vector<int> order(order_.begin(), order_.end());
+    const auto from = std::ranges::find(order, slot), to = slot == amp ? std::ranges::find(order, loopEnd) + 1 : from + 1;
+    if (std::find(from, to, target) != to)
         return order_;
-    std::vector<int> rest;
-    for (int at = 0; at < std::ssize(units); ++at)
-        if (at < from || at >= to)
-            rest.push_back(units[static_cast<size_t>(at)]);
-    const bool after = point.x > blockBounds(target, units).getCentreX();
-    rest.insert(rest.begin() + indexOf(rest, units[static_cast<size_t>(target)]) + (after ? 1 : 0), units.begin() + from, units.begin() + to);
-    for (const int hidden : order_)
-        if (std::ranges::find(units, hidden) == units.end())
-            rest.push_back(hidden);
+    const std::vector<int> moving(from, to);
+    order.erase(from, to);
+    const bool after = point.x > blockBounds(at, units).getCentreX();
+    order.insert(std::ranges::find(order, target) + (after ? 1 : 0), moving.begin(), moving.end());
     chain::Order next{};
-    std::copy(rest.begin(), rest.end(), next.begin());
+    std::ranges::copy(order, next.begin());
     return next;
 }
 
@@ -330,7 +333,7 @@ void ChainView::paint(juce::Graphics& g) {
     const int count = static_cast<int>(order.size());
     const auto starts = rowStarts(order);
     const int rows = static_cast<int>(starts.size()) - 1;
-    const int ampAt = indexOf(order, amp), cabAt = indexOf(order, cab);
+    const int ampAt = indexOf(order, amp), endAt = unitLast(order, shown_);
     g.setFont(editor::Fonts::bold(narrow(getWidth()) ? editor::Ui::smallFont : titleSize));
     g.setColour(gold);
     const auto first = place(0, order).gap, last = place(count, order).gap;
@@ -356,20 +359,18 @@ void ChainView::paint(juce::Graphics& g) {
                                                                 rowStart.getCentreX(), bottom - 1.0f); return p; }()));
     }
 
-    // The amp and its cab are one unit: a shared fill behind it and its loop, reaching half a gap into the gaps beside
-    // them but never past the card column's edges; a row break splits it.
+    // The amp and its loop are one unit: a shared fill behind them, reaching half a gap into the gaps on both sides; a
+    // row break splits it.
     for (int row = 0; row < rows; ++row) {
         const int rowFirst = starts[static_cast<size_t>(row)], rowLast = starts[static_cast<size_t>(row) + 1] - 1;
-        if (std::max(ampAt, rowFirst) > std::min(cabAt, rowLast))
+        if (std::max(ampAt, rowFirst) > std::min(endAt, rowLast))
             continue;
-        const int unitFirst = std::max(ampAt, rowFirst), unitLast = std::min(cabAt, rowLast);
+        const int unitFirst = std::max(ampAt, rowFirst), unitEnd = std::min(endAt, rowLast);
         const float half = static_cast<float>(editor::Ui::gap) / 2.0f;
-        const auto unit = blockBounds(unitFirst, order).getUnion(blockBounds(unitLast, order))
-                              .withTrimmedLeft(unitFirst > rowFirst ? -half : 0.0f).withTrimmedRight(unitLast < rowLast ? -half : 0.0f)
-                              .expanded(0.0f, 2.0f * half);
+        const auto unit = blockBounds(unitFirst, order).getUnion(blockBounds(unitEnd, order)).expanded(half, 2.0f * half);
         g.setColour(unitFill);
         g.fillRoundedRectangle(unit, editor::Ui::corner);
-        const int loopFirst = std::max(ampAt + 1, rowFirst), loopLast = std::min(cabAt - 1, rowLast);
+        const int loopFirst = std::max(ampAt + 1, rowFirst), loopLast = std::min(endAt, rowLast);
         if (loopFirst > loopLast)
             continue;
         // The loop is a named bracket over its devices in the unit's top margin, so the cab reads as the unit's end. Split
@@ -378,7 +379,7 @@ void ChainView::paint(juce::Graphics& g) {
         if (loopFirst > ampAt + 1)
             continue;
         const float y = span.getY() - half, edge = editor::Ui::corner;
-        const bool onAfter = loopLast < cabAt - 1;
+        const bool onAfter = loopLast < endAt;
         juce::Path bracket;
         bracket.startNewSubPath(span.getX(), y + 3.0f);
         bracket.lineTo(span.getX(), y);
@@ -400,7 +401,7 @@ void ChainView::paint(juce::Graphics& g) {
     // The signal line through each gap between blocks, but in the amp unit, with a "+" on it.
     for (int at = 0; at <= count && dragged_ < 0 && !routing_; ++at) {
         const auto gap = place(at, order).gap;
-        const bool inUnit = at > ampAt && at <= cabAt;
+        const bool inUnit = at > ampAt && at <= endAt;
         if (at > 0 && at < count && !inUnit && std::ranges::find(starts, at) == starts.end()) {
             g.setColour(gold.withAlpha(0.6f));
             g.fillRect(gap.withSizeKeepingCentre(gap.getWidth(), 2.0f));
@@ -427,11 +428,11 @@ void ChainView::paint(juce::Graphics& g) {
         const auto index = static_cast<size_t>(slot);
         const auto block = blockBounds(at, order);
         const auto& model = models_[index];
-        const bool inUnit = at >= ampAt && at <= cabAt;
+        const bool inUnit = at >= ampAt && at <= endAt;
         if (!g.clipRegionIntersects(block.getSmallestIntegerContainer()))
             continue;
         const bool empty = slot < cab && model.isEmpty();
-        const bool moving = dragged_ == slot || (inUnit && (dragged_ == amp || dragged_ == cab));
+        const bool moving = dragged_ == slot || (inUnit && dragged_ == amp);
         g.beginTransparencyLayer((bypassed_[index] ? 0.42f : 1.0f) * (moving ? 0.6f : 1.0f));
         const bool selected = slot == selected_;
         g.setColour(selected ? juce::Colour(0xFF302C24) : juce::Colour(0xFF1D2A34));
@@ -826,15 +827,16 @@ void ChainView::mouseUp(const juce::MouseEvent& event) {
     }
 }
 
-void ChainTypeWall::setReasons(const Reasons& reasons) {
-    reasons_ = reasons;
+void ChainTypeWall::setTiles(std::vector<int> tiles, std::vector<juce::String> reasons) {
+    tiles_ = std::move(tiles);
+    reasons_ = std::move(reasons);
     repaint();
 }
 
 // Four tiles a row, three for nine, where they keep a card's width, else two, under a line that says what to do.
 juce::Rectangle<float> ChainTypeWall::tile(size_t i) const {
     const bool phone = getWidth() < 640;
-    const int columns = phone ? 2 : tileCount > 8 ? 3 : 4, rows = (static_cast<int>(tileCount) + columns - 1) / columns;
+    const int count = static_cast<int>(tiles_.size()), columns = phone ? 2 : count == 9 ? 3 : 4, rows = (count + columns - 1) / columns;
     auto area = getLocalBounds().toFloat().withTrimmedTop(phone ? 28.0f : 34.0f);
     const float gap = phone ? static_cast<float>(editor::Ui::gap) : 14.0f;
     const float width = (area.getWidth() - static_cast<float>(columns - 1) * gap) / static_cast<float>(columns);
@@ -844,19 +846,22 @@ juce::Rectangle<float> ChainTypeWall::tile(size_t i) const {
 }
 
 int ChainTypeWall::tileAt(juce::Point<float> point) const {
-    for (size_t i = 0; i < tileCount; ++i)
+    for (size_t i = 0; i < tiles_.size(); ++i)
         if (tile(i).contains(point))
             return static_cast<int>(i);
     return -1;
 }
 
 void ChainTypeWall::paint(juce::Graphics& g) {
-    static constexpr const char* names[] = {"Noise gate", "Wah", "Compressor", "Overdrive", "Distortion & fuzz", "Modulation", "EQ", "Delay", "NAM capture"};
+    static constexpr const char* kindNames[] = {"Compressor", "Overdrive", "Distortion & fuzz", "Noise gate", "Amp", "Modulation", "EQ", "Wah", "Delay",
+                                                "Cabinet", "Reverb"};
     const bool phone = getWidth() < 640;
     g.setColour(muted);
     g.setFont(editor::Fonts::semiBold(phone ? editor::Ui::bodyFont : 15.0f));
     g.drawText("Add a device: choose its type", getLocalBounds().removeFromTop(phone ? 22 : 26), juce::Justification::centredLeft);
-    for (size_t i = 0; i < tileCount; ++i) {
+    for (size_t i = 0; i < tiles_.size(); ++i) {
+        const int kind = tiles_[i];
+        const char* name = kind == nam ? "NAM capture" : kindNames[kind];
         const auto area = tile(i);
         g.setColour(juce::Colour(0xFF1D2A34));
         g.fillRoundedRectangle(area, editor::Ui::corner);
@@ -865,10 +870,10 @@ void ChainTypeWall::paint(juce::Graphics& g) {
         auto content = area.reduced(10.0f, 8.0f);
         const auto font = editor::Fonts::bold(phone ? editor::Ui::bodyFont : 16.0f);
         // A short tile (a landscape phone) has its words in a column left of the pictures.
-        auto words = area.getHeight() < 90.0f ? content.removeFromLeft(juce::GlyphArrangement::getStringWidth(font, names[i]) + 12.0f) : content;
+        auto words = area.getHeight() < 90.0f ? content.removeFromLeft(juce::GlyphArrangement::getStringWidth(font, name) + 12.0f) : content;
         g.setColour(juce::Colour(0xFFEDF3F6));
         g.setFont(font);
-        g.drawText(names[i], words.removeFromTop(phone ? 20.0f : 24.0f), juce::Justification::centredLeft);
+        g.drawText(name, words.removeFromTop(phone ? 20.0f : 24.0f), juce::Justification::centredLeft);
         if (reasons_[i].isNotEmpty()) {
             g.setColour(gold);
             g.setFont(editor::Fonts::semiBold(phone ? editor::Ui::smallFont : 12.0f));
@@ -878,20 +883,20 @@ void ChainTypeWall::paint(juce::Graphics& g) {
             content = words;
         // The kind's first featured devices, two where a tile is narrow.
         std::vector<juce::String> typical;
-        for (const auto& [kind, name] : chain::featuredDevices)
-            if (tileKind(i) != nam && kind == chain::circuitSlots[static_cast<size_t>(tileKind(i))].id && typical.size() < (area.getWidth() < 220.0f ? 2u : 3u))
-                typical.emplace_back(std::string(name));
-        if (tileKind(i) == nam)
-            typical.emplace_back(std::string(chain::namCapture));
-        const float each = content.getWidth() / static_cast<float>(typical.size());
-        for (const auto& name : typical)
-            editor::DevicePicture::draw(g, content.removeFromLeft(each).reduced(4.0f, 2.0f), name);
+        for (const auto& [id, device] : chain::featuredDevices)
+            if (kind >= 0 && kind < chain::cabUnit && id == chain::circuitSlots[static_cast<size_t>(kind)].id && typical.size() < (area.getWidth() < 220.0f ? 2u : 3u))
+                typical.emplace_back(std::string(device));
+        if (kind == nam || kind >= chain::cabUnit)
+            typical.emplace_back(kind == nam ? std::string(chain::namCapture) : std::string(kindNames[kind]) + ": " + kindNames[kind]);
+        const float each = content.getWidth() / static_cast<float>(std::max<size_t>(1, typical.size()));
+        for (const auto& device : typical)
+            editor::DevicePicture::draw(g, content.removeFromLeft(each).reduced(4.0f, 2.0f), device);
     }
 }
 
 void ChainTypeWall::mouseUp(const juce::MouseEvent& event) {
     if (const int i = tileAt(event.position); i >= 0 && event.mouseWasClicked() && onKind)
-        onKind(tileKind(static_cast<size_t>(i)));
+        onKind(tiles_[static_cast<size_t>(i)]);
 }
 
 juce::String ChainTypeWall::getTooltip() {
