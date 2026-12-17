@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="How the LiveWDF engine turns a schematic into sound: stages, the three modes, tubes, transistors, transformers, power supplies, delays, tremolo and levels.">
+  <meta name="description" content="How the LiveWDF engine turns a schematic into sound: stages, the two modes, tubes, transistors, transformers, power supplies, delays, tremolo and levels.">
   <title>How it works · LiveWDF</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -37,12 +37,12 @@
 
     <figure class="doc-figure">
       <img src="assets/architecture.svg" width="1200" height="570"
-           alt="The editor saves a schematic file. The file and the part library become a circuit, which is compiled and run by the engine in Accurate, Fast or Preview, feeding the plugin and the standalone app. Reference simulator comparisons, recorded fixtures and level calibration check it.">
+           alt="The editor saves a schematic file. The file and the part library become a circuit, which is compiled and run by the engine in Accurate or Preview, feeding the plugin and the standalone app. Reference simulator comparisons, recorded fixtures and level calibration check it.">
     </figure>
 
     <nav class="toc" aria-label="On this page">
       <a href="#big-picture">The big picture</a>
-      <a href="#modes">Three modes</a>
+      <a href="#modes">Two modes</a>
       <a href="#tubes">Tubes</a>
       <a href="#solid-state">Transistors and op-amps</a>
       <a href="#transformers">Transformers</a>
@@ -68,15 +68,14 @@
     </section>
 
     <section id="modes" class="doc-section">
-      <h2>Three modes</h2>
-      <p>The same circuit can run in three ways. They trade exactness for speed.</p>
+      <h2>Two modes</h2>
+      <p>The same circuit can run in two ways. They trade exactness for speed.</p>
       <dl class="doc-list">
         <div><dt>Accurate</dt><dd>Solves every stage in full with tight tolerances and keeps the drawn power supply. It is the reference, it costs the most, and offline renders can be set to use it.</dd></div>
-        <div><dt>Fast</dt><dd>Same circuit, but solving plans are worked out ahead of time on a background thread, so each sample does less work. Some tubes get a cheaper law and the power supply gets simpler. It gives up the supply ripple and a little exactness.</dd></div>
-        <div><dt>Preview</dt><dd>The one you play through. On top of Fast, it uses shortcuts made for this circuit, each tested with tones and transients before it is used. Where a shortcut fails its test, that part falls back to the full solve. It also holds the supply rails in a cheaper way and replays tremolo lamps, and it stops each solve at 20 µV instead of chasing the last digit: rendered against a strict stop, the difference is silent once the amp has settled.</dd></div>
+        <div><dt>Preview</dt><dd>The one you play through. Solving plans are worked out ahead of time on a background thread, so each sample does less work, some tubes get a cheaper law and the power supply gets simpler. On top of that it uses shortcuts made for this circuit, each tested with tones and transients before it is used. Where a shortcut fails its test, that part falls back to the full solve. It also holds the supply rails in a cheaper way and replays tremolo lamps, and it stops each solve at 20 µV instead of chasing the last digit: rendered against a strict stop, the difference is silent once the amp has settled.</dd></div>
       </dl>
       <p>When a block solve in Preview lands within 0.1 mV of the answer, or a whole-circuit check lands within 30 µV, Preview keeps it instead of falling back to the slow joint solve. The fallback itself caused deviations, so keeping the near-exact result moved Preview closer to Accurate. A noise gate went from 13,000 fallbacks to almost none.</p>
-      <p>All three are calibrated to the same level, so switching modes does not make the sound jump.</p>
+      <p>Both are calibrated to the same level, so switching modes does not make the sound jump.</p>
     </section>
 
     <section id="tubes" class="doc-section">
@@ -108,15 +107,15 @@
       <h2>Power supply</h2>
       <p>A tube amp's supply sags: when you play hard the amp draws more current, the rail voltages drop and the amp compresses. LiveWDF keeps that, in a different form per mode.</p>
       <p>In Accurate, amps with a drawn mains supply run it as drawn: the mains winding, the rectifier, the reservoir and filter capacitors. You get the real ripple, the hum and the sag.</p>
-      <p>In Fast and Preview the mains side is replaced by a cheaper supply: a fixed source behind a series resistance on each rectified output. Both are fitted per amp by running the drawn supply on its own, once at idle and once at the current that amp draws when driven full on, so the cheap supply sags by the right amount where it matters.</p>
+      <p>In Preview the mains side is replaced by a cheaper supply: a fixed source behind a series resistance on each rectified output. Both are fitted per amp by running the drawn supply on its own, once at idle and once at the current that amp draws when driven full on, so the cheap supply sags by the right amount where it matters.</p>
       <p>Everything after the reservoir stays. In Preview, each supply capacitor keeps its own voltage and is updated from the current drawn on the previous sample, so the rails still sag without the stages pulling on each other inside a sample.</p>
-      <p>What is dropped in Fast and Preview: the mains ripple and the hum it makes.</p>
+      <p>What is dropped in Preview: the mains ripple and the hum it makes.</p>
     </section>
 
     <section id="poweramp" class="doc-section">
       <h2>Power amp: Full and Lite</h2>
-      <p>The power amp has two options, separate from the three modes. Full solves the power section as drawn. Lite uses a profile fitted to that power section, which costs much less. Every amp has a Lite profile.</p>
-      <p>Each block has a Full, Auto or Lite switch, the Preview configuration, and it applies in Preview only. Fast and Accurate play every block Full. The choice is made once, when an amp loads, from the CPU budget. After that your choice always wins: it never switches by itself while you play.</p>
+      <p>The power amp has two options, separate from the two modes. Full solves the power section as drawn. Lite uses a profile fitted to that power section, which costs much less. Every amp has a Lite profile.</p>
+      <p>Each block has a Full, Auto or Lite switch, the Preview configuration, and it applies in Preview only. Accurate plays every block Full. The choice is made once, when an amp loads, from the CPU budget. After that your choice always wins: it never switches by itself while you play.</p>
       <p>While playing, on two cores, a block that is predicted to finish late (past 75% of its time) plays through the Lite profile with a crossfade, instead of crackling. Exports never use a Lite. On a heavy amp in Full this is a few percent of the playing, on hard picks. The limit is kept low on purpose: no crackles matters more than always being exact.</p>
     </section>
 
@@ -131,7 +130,7 @@
       <h2>Tremolo</h2>
       <p>Many amp tremolos use an oscillator that drives a lamp or LED, which shines on a light-dependent resistor in the signal path. The oscillator runs by itself; your playing does not change it.</p>
       <p>In Preview, the engine records what that resistor does until two cycles in a row agree, then loops the last cycle. The signal path still runs live, but the oscillator no longer costs anything.</p>
-      <p>Fast and Accurate keep solving the oscillator every sample.</p>
+      <p>Accurate keeps solving the oscillator every sample.</p>
     </section>
 
     <section id="matched" class="doc-section">
@@ -145,7 +144,7 @@
       <h2>Levels</h2>
       <p>A circuit works in volts, your DAW works in samples. Each circuit stores an input reference, how many volts a full-scale sample stands for, so a guitar track hits a pedal at a guitar's level and a line track hits a studio unit at line level.</p>
       <p>On the way out, each circuit has one fixed output divisor. It is fitted by playing guitar or studio passages at three levels and matching the result to the dry signal, so presets sit at a similar loudness. Being fixed, it keeps the circuit's own dynamics.</p>
-      <p>Fast and Preview can come out a little louder or quieter than Accurate, because their tube laws and supplies differ. Each circuit carries a trim per mode that corrects this, so all three modes match.</p>
+      <p>Preview can come out a little louder or quieter than Accurate, because its tube laws and supplies differ. Each circuit carries a trim that corrects this, so both modes match.</p>
     </section>
 
     <section id="knobs" class="doc-section">
@@ -161,7 +160,7 @@
     <section class="doc-section">
       <h2>How it is checked</h2>
       <p>Some circuits are compared against a reference circuit simulator at several frequencies and control settings, and driven into clipping.</p>
-      <p>Every factory preset is rendered in all three modes and compared with saved recordings, so a change that moves the sound is caught.</p>
+      <p>Every factory preset is rendered in both modes and compared with saved recordings, so a change that moves the sound is caught.</p>
       <p>Each mode's output level is measured against the dry signal, which is where the trims come from.</p>
       <p>Offline renders never let the wall clock decide anything, so there is no timed fallback and the same input always renders the same output. That is what makes fair comparisons between versions possible.</p>
     </section>

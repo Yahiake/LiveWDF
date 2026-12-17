@@ -890,7 +890,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false;
     bool& missed = p.fallbackMissed_;
     float *fallbackTap = nullptr, *fallbackFlag = nullptr, *standbyTap = nullptr, *leftData = nullptr, *rightData = nullptr;
-    const double tapScale = 1. / (setup.matchOutput ? p.powerAmpCutVolts_[setup.compiledPreview ? 2 : setup.fastLive ? 1 : 0]
+    const double tapScale = 1. / (setup.matchOutput ? p.powerAmpCutVolts_[setup.compiledPreview ? 1 : 0]
                                                     : wdf::LiveWDFDocument::kChainVoltsPerFullScale);
     const double tapDcAlpha = 10. * juce::MathConstants<double>::pi / p.sampleRate_;
     double tapVolts = 0., tapSum = 0., shadowVolts = 0., linkedRight = 0.;
@@ -1338,7 +1338,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     }
     BlockSetup setup;
-    auto& [fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction,
+    auto& [compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction,
         outputGain, wetMix, outputScale, dryMix, presetInput, inputScale, inputPower, solveTolerance, inIdx,
         cabledCount, cabled, cvPorts, lock, activeOversampler, block, solveStart, route] = setup;
     if (!prepareBlock(buffer, midiMessages, numChannels, numSamples, setup))
@@ -1639,7 +1639,7 @@ double LiveWDFPluginProcessor::meanSquare(const juce::AudioBuffer<float>& buffer
 
 bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, int numChannels, int numSamples,
                                           BlockSetup& setup) {
-    auto& [fastLive, compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction,
+    auto& [compiledPreview, matchOutput, wantStereo, playsCv, voicePlays, dryAvailable, unitBound, meterGainReduction,
         outputGain, wetMix, outputScale, dryMix, presetInput, inputScale, inputPower, solveTolerance, inIdx,
         cabledCount, cabled, cvPorts, lock, activeOversampler, block, solveStart, route] = setup;
     const int hostSamples = hostBlock_ > 0 ? hostBlock_ : numSamples;
@@ -1653,7 +1653,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         applyCabinetShape();
         applyPendingCircuitOptions();
     }
-    fastLive = !shouldForceAccurate() && *apvts_.getRawParameterValue("solve_quality") > 0.5f;
+    compiledPreview = compiledPreviewRequested();
     const float inputTrimDb = *apvts_.getRawParameterValue("input_trim");
     const float outputMasterDb = *apvts_.getRawParameterValue("output_master");
     const float mixPercent = *apvts_.getRawParameterValue("mix");
@@ -1737,7 +1737,6 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const int latency = processingLatencySamples_.load(std::memory_order_relaxed);
     activeOversampler = lock.owns_lock() ? activePolyphaseOversampler() : nullptr;
     block = juce::dsp::AudioBlock<float>(buffer);
-    compiledPreview = fastLive && *apvts_.getRawParameterValue("compiled_preview") > 0.5f;
     // A heavy circuit's full solver can run several times slower than real time,
     // so once it misses the deadline Preview treats the wait for its first plan like a rebuild.
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
@@ -1797,17 +1796,15 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         return false;
     }
     solveStart = std::chrono::steady_clock::now();
-    solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed)
-        : fastLive ? wdf::Engine::kFastLiveTolerance : wdf::Engine::kDefaultTolerance;
-    const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed)
-        : fastLive ? outputFastTrim_.load(std::memory_order_relaxed) : 1.0;
+    solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
+    const double modeTrim = compiledPreview ? outputPreviewTrim_.load(std::memory_order_relaxed) : 1.0;
     // Level match plays a circuit at its level-matched loudness and still hands the next one volts.
     const bool levelMakeup = !matchOutput && slotMakeup_ && *slotMakeup_ > 0.5f && makeupOffered();
     outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
-    // Fast and Accurate stop far tighter than Preview, so their normal playing takes up to about four times the iterations.
+    // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.
     const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
     if (route.processStereo && std::exchange(rightFollowsLeft_, false)) {
         rightEngine_->copyStateFrom(*leftEngine_);
@@ -1820,10 +1817,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         rightStale_ = false;
         rightEngine_->setLiveControls(potMoves_, varResMoves_);
     }
-    // In Fast Live, finish a gesture in the callback that first receives it.
+    // In Preview, finish a gesture in the callback that first receives it.
     // Measure the ramp in host frames for every oversampling setting.
     const int normalRamp = std::max(1, static_cast<int>(sampleRate_ * .015));
-    const int rampSamples = fastLive && !isNonRealtime() ? std::min(hostSamples, normalRamp) : normalRamp;
+    const int rampSamples = compiledPreview && !isNonRealtime() ? std::min(hostSamples, normalRamp) : normalRamp;
     readLivePotTargets(rampSamples);
     applySettledLiveTransfer(route.processStereo);
     audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
@@ -1840,7 +1837,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             cabled[cabledCount++] = {static_cast<size_t>(jackSources_[j]), feed_[j]};
     // Bipolar Preview is a function of the main input alone.
     using Mode = wdf::route::Mode;
-    const Mode mode = !fastLive ? Mode::accurate : !compiledPreview ? Mode::fast : isNonRealtime() ? Mode::preview : Mode::previewLive;
+    const Mode mode = !compiledPreview ? Mode::accurate : isNonRealtime() ? Mode::preview : Mode::previewLive;
     const bool bipolarFits = previewPrepared_ && outputOnlyPreviewAllowed_ && dynamicsControl_ < 0 && cabledCount == 0
         && !route.linked && inIdx == inSourceIndex_;
     for (const auto& [knob, position] : lightKnobs_)

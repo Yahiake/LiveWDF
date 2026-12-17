@@ -81,9 +81,8 @@ void moveControls(wdf::Engine& engine, const std::vector<wdf::LiveControlGroup>&
     if (!engine.setLiveControls(pots, rheostats)) throw std::runtime_error("Live control update failed");
 }
 
-void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
-                 size_t input, int output, bool compiled, bool outputOnly,
-                 double peak, bool allowPad) {
+void preparePreview(wdf::Engine& engine, const wdf::Circuit& circuit,
+                    size_t input, int output, bool outputOnly, double peak, bool allowPad) {
     wdf::Engine peer(circuit, sampleRate);
     peer.prepareLiveControls();
     peer.prepareMixedAffineReduction(input);
@@ -94,11 +93,9 @@ void prepareFast(wdf::Engine& engine, const wdf::Circuit& circuit,
     setup.build(input, wdf::route::mixed);
     peerSetup.build(input, wdf::route::mixed);
     setup.screenCircuitPlan(peerSetup, input, output);
-    if (compiled) setup.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), outputOnly, peak, allowPad);
+    setup.prepareRoutes(input, output, wdf::route::forMode(wdf::route::Mode::previewLive), outputOnly, peak, allowPad);
     if (!engine.installLiveTransferSetup(setup)) throw std::runtime_error("Cannot install Preview preparation");
-    using Mode = wdf::route::Mode;
-    engine.useRoutes(compiled ? Mode::previewLive : Mode::accurate,
-                     compiled ? wdf::route::forMode(Mode::previewLive) : engine.routes() | wdf::route::plan | wdf::route::optical);
+    engine.useRoutes(wdf::route::Mode::previewLive);
 }
 
 void swapWaveBytes(std::vector<double>& wave) {
@@ -156,12 +153,12 @@ void exportDeck(wdf::Circuit circuit, size_t input, const wdf::LiveWDFDocument& 
 } // namespace
 
 int main(int argc, char** argv) try {
-    if (argc != 5) throw std::runtime_error("render_circuit configuration.json accurate|fast|preview output-prefix render|export");
+    if (argc != 5) throw std::runtime_error("render_circuit configuration.json accurate|preview output-prefix render|export");
     const Value configuration = readJson(argv[1]);
     sampleRate = configuration["sample_rate"].asDouble(48000.0);
     const std::string mode = argv[2];
     const bool accurate = mode == "accurate", preview = mode == "preview";
-    if (!accurate && !preview && mode != "fast") throw std::runtime_error("Unknown mode");
+    if (!accurate && !preview) throw std::runtime_error("Unknown mode");
     const std::filesystem::path prefix = argv[3];
     wdf::LiveWDFDocument document;
     std::string error;
@@ -225,8 +222,7 @@ int main(int argc, char** argv) try {
     });
     if (!accurate) {
         engine.prepareMixedAffineReduction(input);
-        prepareFast(engine, circuit, input, output, preview, outputOnly,
-                    document.previewPeakVolts(), document.allowPreviewInputPad);
+        preparePreview(engine, circuit, input, output, outputOnly, document.previewPeakVolts(), document.allowPreviewInputPad);
         engine.useRoutes(engine.mode(), engine.routes() | wdf::route::mixed);
     }
     auto initial = engine.dcValues();

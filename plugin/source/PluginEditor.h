@@ -207,9 +207,7 @@ private:
     std::unique_ptr<ComboBoxAttachment> powerAmpAttach_, inputRouteAttach_, outputRouteAttach_;
     std::unique_ptr<SliderAttachment> mixAttach_, slotTrimAttach_, ampMakeUpAttach_;
     std::unique_ptr<ButtonAttachment> slotMakeupAttach_;
-    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_, cardOversamplingAttach_;
-    std::unique_ptr<juce::ParameterAttachment> solveQualityAttach_;
-    std::unique_ptr<juce::ParameterAttachment> compiledPreviewAttach_;
+    std::unique_ptr<ComboBoxAttachment> oversamplingAttach_, cardOversamplingAttach_, solveQualityAttach_;
     std::unique_ptr<ButtonAttachment> stereoAttach_;
     std::vector<std::unique_ptr<SliderAttachment>> dynamicPotAttachments_;
     std::vector<std::unique_ptr<ButtonAttachment>> dynamicToggleAttachments_; // a DSP device's two-state pots
@@ -219,7 +217,6 @@ private:
     class OutputEffectsPanel;
     std::unique_ptr<OutputEffectsPanel> effectsPanel_;
     void layoutChainPanel(juce::Rectangle<int> bounds);
-    void refreshSolveQuality();
     editor::PresetLibraryPanel::View factoryView_;
     bool isDraggingFile_ = false;
 

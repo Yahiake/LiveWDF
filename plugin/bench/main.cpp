@@ -12,7 +12,6 @@ const WavFlag wavFlags[] = {
     {"--wav", 1, [](WavOptions& o, char** v) { o.wav = juce::File(v[0]); }},
     {"--block", 1, [](WavOptions& o, char** v) { o.blockSize = std::stoi(v[0]); }},
     {"--accurate", 0, [](WavOptions& o, char**) { o.mode = BenchMode::Accurate; }},
-    {"--fast-live", 0, [](WavOptions& o, char**) { o.mode = BenchMode::FastLive; }},
     {"--live-preview", 0, [](WavOptions& o, char**) { o.mode = BenchMode::CompiledPreview; }},
     {"--no-power-profile", 0, [](WavOptions& o, char**) { o.powerProfile = false; }},
     {"--no-fallback", 0, [](WavOptions& o, char**) { o.timedFallback = false; }},
@@ -54,10 +53,10 @@ const BenchCommand* findCommand(bool circuit, int argc, char** argv) {
 }
 
 int usage() {
-    std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> --wav <file> [--block <n>] [--accurate | --fast-live | --live-preview] "
+    std::printf("usage: LiveWDF_PluginBench <circuit.livewdf> --wav <file> [--block <n>] [--accurate | --live-preview] "
                 "[--no-power-profile] [--no-fallback] [--paced] [--like-app] [--slot-costs] [--set <parameter> <value>]... "
                 "[--slot <index> <circuit>]... [--note-at <sample> <note> <velocity>]... [--note-off-at <sample> <note>]... [--force-fallback <period>] [--series <csv> [--expect <f32>]]\n"
-                "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--fast-live | --live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--paced] [--set <parameter> <value>]...\n"
+                "       LiveWDF_PluginBench <circuit.livewdf> --calibration-render <in.f32> <out.f32> [--live-preview] [--preamp-only | --power-amp-only] [--chain-input] [--chain-output] [--power-profile on|off] [--cabinet <id>] [--reverb <id> [--channel 0|1]] [--slot <index> <circuit>]... [--order <units>] [--taps <prefix>] [--reset-every <samples> [--knob-schedule <csv>]] [--set-at <sample> <parameter> <value>]... [--block <n>] [--rate <hz>] [--force-fallback <period>[,<offset>] | --force-fallback-at <list> [--as-abort]] [--unit <serial or unit json>] [--calibrate] [--no-adapt] [--adapt-all] [--like-app] [--paced] [--set <parameter> <value>]...\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --probe | --plugin-probe <csv> [--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>]\n"
                 "       LiveWDF_PluginBench <circuit.livewdf> --prepare-lite | --prepare-pool <out> [--threads <n>] [--pieces <n>] [--signal <wav>] [--section <id>]\n"
                 "       LiveWDF_PluginBench [<circuit.livewdf>] <mode> [<args>...], modes:");
