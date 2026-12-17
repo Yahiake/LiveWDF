@@ -160,8 +160,8 @@ void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept 
 }
 
 namespace {
-template <typename Model>
-void playLayers(Model& left, Model& right, const std::vector<std::pair<int, const std::atomic<float>*>>& knobs,
+template <typename Left, typename Right>
+void playLayers(Left& left, Right& right, const std::vector<std::pair<int, const std::atomic<float>*>>& knobs,
                 juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
     const int numSamples = buffer.getNumSamples();
     for (const auto& [knob, position] : knobs) {
@@ -504,27 +504,15 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     if (wdf::blockBound() ? !litePlan_.helpers(allLite ? units : 0u) && allLite
                           : allLite && liteUs * Calibration::factor() < chain::liteShare * blockMicros())
         return false;
-    // Neighbours share a thread until they outweigh its chunk hand-offs, a heavy stage gets its own; a cheap tail joins the stage before.
-    constexpr int stageUs = 300;
-    int cost = 0;
-    bool kept = false, afterAlone = false;
-    for (int k = 0; k < count; ++k) {
-        const bool own = stages[static_cast<size_t>(k)] != tailPlace && slot(unitAt(k)).alone();
-        if (k == 0 || cost >= stageUs || stageCost(k) >= stageUs || own || afterAlone) {
-            starts[static_cast<size_t>(k)] = true;
-            lastStart = k;
-            ++groups;
-            cost = 0;
-            kept = own || afterAlone;
-        }
-        afterAlone = own;
-        cost += stageCost(k);
-    }
-    if (groups > 1 && cost < stageUs && !kept) {
-        starts[static_cast<size_t>(lastStart)] = false;
-        --groups;
-        while (!starts[static_cast<size_t>(lastStart)]) --lastStart;
-    }
+    std::array<double, chain::circuitSlots.size() + 1> costs{};
+    std::array<bool, chain::circuitSlots.size() + 1> own{};
+    for (int k = 0; k < count; ++k)
+        costs[static_cast<size_t>(k)] = stageCost(k), own[static_cast<size_t>(k)] = stages[static_cast<size_t>(k)] != tailPlace && slot(unitAt(k)).alone();
+    const auto stagesOf = [&](auto& perStage) { return std::span(perStage.data(), static_cast<size_t>(count)); };
+    groups = chain::split(stagesOf(costs), stagesOf(own), blockMicros() * chain::helperShare / Calibration::factor(),
+                          static_cast<size_t>(helperThreads()), stagesOf(starts));
+    for (int k = 0; k < count; ++k)
+        lastStart = starts[static_cast<size_t>(k)] ? k : lastStart;
     if (groups < 2)
         return false;
     const int numSamples = buffer.getNumSamples(), numChannels = buffer.getNumChannels();
@@ -834,7 +822,7 @@ void LiveWDFPluginProcessor::playCutRest(juce::AudioBuffer<float>& buffer, int a
     // from its last played sample over one chunk. Its circuit skipped those samples, so it fades back in over the
     // fallback's fade-out while its state catches up on the real signal.
     const int fade = static_cast<int>(kFallbackFadeOut * sampleRate_);
-    const std::string_view kind = chain::circuitSlots[static_cast<size_t>(slotIndex_)].id;
+    const std::string_view kind = chain::circuitSlots[static_cast<size_t>(kind_.load(std::memory_order_relaxed))].id;
     const bool dynamics = kind == "compressor" || kind == "gate";
     // Before any gain is measured a gate stays closed and a compressor passes its input.
     if (std::exchange(cutFor_, engineGeneration_) != engineGeneration_)
@@ -1622,9 +1610,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         (route.lightOnly ? standInDelay_ : halfBandPadding_).process(context);
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
-    const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
+    const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo, auto& left) {
         lite.applyGain(static_cast<float>(inputScale / presetInput));
-        playLayers(*preampLeft_, *preampRight_, preampKnobs_, lite, stereo);
+        playLayers(left, *preampRight_, preampKnobs_, lite, stereo);
         if (tremolo_ && !tremolo_->power)
             tremolo_->process(lite.getArrayOfWritePointers(), lite.getNumChannels(), lite.getNumSamples());
         lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
@@ -1637,11 +1625,19 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     };
     if (preampLight_) {
-        playInTime([&](auto& part) { playPreampLite(part, wantStereo); });
+        playInTime([&](auto& part) { playPreampLite(part, wantStereo, *preampLeft_); });
     } else if (fallback && preampStandIn_) {
+        // Its copy learns from the exact output while that plays alone, as the power section's does; a preamp tremolo
+        // after the layers would teach it the tremolo.
+        const bool alone = !(tremolo_ && !tremolo_->power) && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
+        preampAdapt_->adapt(alone, !timed);
+        if (moved || targetMoved)
+            preampAdapt_->restore();
         float* lanes[] = {fallbackTap, rightTap};
         juce::AudioBuffer<float> lite(lanes, rightTap ? 2 : 1, numSamples);
-        playPreampLite(lite, rightTap != nullptr);
+        playPreampLite(lite, rightTap != nullptr, *preampAdapt_);
+        preampAdapt_->learn(buffer.getReadPointer(0), numSamples, alone, static_cast<float>(1. / (engineOutputFullScaleVolts_ * outputScale)));
     }
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.

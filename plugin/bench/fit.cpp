@@ -51,7 +51,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             auto& stream = tapStreams.try_emplace(place, taps + std::to_string(place) + ".f32", std::ios::binary).first->second;
             stream.write(reinterpret_cast<const char*>(buffer.getReadPointer(0)), buffer.getNumSamples() * static_cast<std::streamsize>(sizeof(float)));
         };
-    if (!processor.loadCircuitFromFile(file)) {
+    // A .rig loads as the player loads it: every slot, its order, cab and reverb.
+    const bool rig = file.hasFileExtension("rig");
+    if (rig ? !processor.rigPresetLoad(file)() : !processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return 1;
     }
@@ -89,6 +91,9 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
         return 1;
     for (const auto& [index, slotFile] : slots)
         if (livePreview && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
+            return 1;
+    for (int index = 0; rig && livePreview && index < livewdf::chain::cabUnit; ++index)
+        if (index != livewdf::chain::ampSlot && processor.slot(index).hasCircuit() && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
             return 1;
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);

@@ -950,32 +950,36 @@ static bool checkLiteRate(const juce::File& pedalFile) {
 
 namespace livewdf {
 // An amp on Full adapts its fallback Lite on the worker; switched to Lite it plays the shipped profile and starts none.
-bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
+// An amp's power section and a drive pedal adapt their fallback Lite on Full and never while they play it.
+bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
-    LiveWDFPluginProcessor processor;
-    const auto lite = [&](float on) {
-        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(on);
+    const auto adaptsOnFullOnly = [&](const juce::File& device, std::unique_ptr<LiteAdapt> LiveWDFPluginProcessor::*adapt) {
+        LiveWDFPluginProcessor processor;
+        const auto lite = [&](float on) {
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(on);
+        };
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+        lite(0.f);
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (reader == nullptr || !processor.loadCircuitFromFile(device) || !waitForBenchmarkPlan(processor, block, midi, true))
+            return false;
+        for (int at = 0; at < 100 * 128; at += 128) {
+            reader->read(&block, 0, 128, at, true, false);
+            processor.processBlock(block, midi);
+        }
+        processor.timerCallback();
+        const bool adaptsOnFull = (processor.*adapt)->started();
+        lite(1.f);
+        processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
+        processor.timerCallback();
+        return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !(processor.*adapt)->started();
     };
-    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
-    lite(0.f);
-    processor.prepareToPlay(kSampleRate, 128);
-    juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
-    if (reader == nullptr || !processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
-        return false;
-    for (int at = 0; at < 100 * 128; at += 128) {
-        reader->read(&block, 0, 128, at, true, false);
-        processor.processBlock(block, midi);
-    }
-    processor.timerCallback();
-    const bool adaptsOnFull = processor.liteAdapt_->worker_.started();
-    lite(1.f);
-    processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
-    processor.timerCallback();
-    return adaptsOnFull && processor.powerAmpProfileActive_ && !processor.liteAdapt_->worker_.started();
+    return adaptsOnFullOnly(amp, &LiveWDFPluginProcessor::liteAdapt_) && adaptsOnFullOnly(pedal, &LiveWDFPluginProcessor::preampAdapt_);
 }
 
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly,
@@ -2013,6 +2017,54 @@ static bool checkEmptyStart(const juce::File& amp) {
         && restored.hasCircuit() && restored.getCurrentCircuitFile().getFileName() == amp.getFileName();
 }
 
+// Two drives in one rig, the second in the wah's place: after a saved session comes back both are drives, and each
+// changes what passes its place in the chain.
+namespace livewdf {
+bool checkTwoDrives(const juce::File& pedals) {
+    constexpr int wah = 7;
+    juce::MemoryBlock saved;
+    {
+        LiveWDFPluginProcessor rig;
+        if (!rig.slot(1).loadCircuitFromFile(pedals.getChildFile("Klon Centaur.livewdf"))
+            || !rig.slot(wah).loadCircuitFromFile(pedals.getChildFile("Ibanez TS_808.livewdf")))
+            return false;
+        rig.getStateInformation(saved);
+    }
+    LiveWDFPluginProcessor rig;
+    rig.setNonRealtime(true);
+    rig.prepareToPlay(48000.0, 256);
+    rig.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    const auto order = rig.chainOrder();
+    std::map<int, std::vector<float>> taps;
+    std::set<int> changed;
+    rig.unitTap_ = [&](int place, const juce::AudioBuffer<float>& buffer) {
+        taps[place].assign(buffer.getReadPointer(0), buffer.getReadPointer(0) + buffer.getNumSamples());
+        if (place > 0 && taps.contains(place - 1) && taps[place] != taps[place - 1])
+            changed.insert(order[static_cast<size_t>(place)]);
+    };
+    juce::AudioBuffer<float> block(2, 256);
+    juce::MidiBuffer midi;
+    for (int at = 0; at < 64 * 256; at += 256) {
+        taps.clear();
+        for (int i = 0; i < 256; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .2f * std::sin(.03f * static_cast<float>(at + i)));
+        rig.processBlock(block, midi);
+    }
+    // Quick adds into three places all land, and a removed bypassed device leaves its place unbypassed.
+    LiveWDFPluginProcessor adds;
+    for (const int slot : {0, 5, 6})
+        adds.loadAsync([&adds, slot, file = pedals.getChildFile("Ibanez TS_808.livewdf")] { return adds.slot(slot).loadCircuitFromFile(file); }, {}, &adds.slot(slot));
+    while (!adds.finishLoad())
+        juce::Thread::sleep(10);
+    adds.getAPVTS().getParameter("compressor_bypass")->setValueNotifyingHost(1.f);
+    adds.clearSlot(0);
+    return rig.slot(1).kind() == 1 && rig.slot(wah).kind() == 1
+        && rig.slot(wah).getCurrentCircuitFile().getFileName() == "Ibanez TS_808.livewdf" && changed.contains(1) && changed.contains(wah)
+        && adds.slot(5).hasCircuit() && adds.slot(6).hasCircuit() && adds.getAPVTS().getParameter("compressor_bypass")->getValue() == 0.f;
+}
+} // namespace livewdf
+
 static bool checkSingleLegPot() {
     wdf::Circuit circuit;
     circuit.addSrc("in", "0", 1.0);
@@ -2033,6 +2085,7 @@ const BenchCommand commands[] = {
     {"--check-output-effect-controls", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectControls()); }},
     {"--check-output-effects-state", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectsState()); }},
     {"--check-amp-cuts", false, 4, 4, [](const juce::File&, int, char** a) { return ok(livewdf::checkAmpCuts(juce::File(a[2]), juce::File(a[3]))); }},
+    {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(livewdf::checkTwoDrives(juce::File(a[2]))); }},
     {"--check-single-leg-pot", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkSingleLegPot()); }},
     {"--check-knob-curve-length", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkKnobCurveLength()); }},
     {"--check-lite-rectifier", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkLiteRectifier()); }},
@@ -2047,7 +2100,7 @@ const BenchCommand commands[] = {
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
-    {"--check-lite-no-adapt", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]))); }},
+    {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
