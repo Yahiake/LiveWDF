@@ -16,7 +16,7 @@ struct CircuitView::PartPanel final : juce::Component {
     struct Row {
         std::string param, key;
         juce::String name;
-        double scale = 1.;  // shown = value * scale: hFE from the card's Bf, a factor as percent, a value as is
+        double scale = 1.;  // shown = value * scale
         std::function<juce::String(double)> text;
         juce::Label caption;
         juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
@@ -44,19 +44,15 @@ struct CircuitView::PartPanel final : juce::Component {
             auto& row = rows.emplace_back();
             row.param = param;
             row.key = part.id + '.' + param;
-            const auto* card = param == "hfe" ? wdf::findBjtByName(property("model").toStdString()) : nullptr;
-            const double bf = part.values.contains("bf") ? part.values.at("bf") : card != nullptr ? card->model.Bf : 0.;
             const bool factor = param == "hfe" || param == "ia" || param == "vf";
             row.name = param == "hfe" ? "hFE: " : param == "ia" ? "Plate current: " : param == "vf" ? "Forward voltage: "
                      : param == "value" || param == "totalR" || param == "maxR" ? "" : param + ": ";
-            const bool percent = factor && !(param == "hfe" && bf > 0.);
-            row.scale = !factor ? 1. : percent ? 100. : bf;
-            if (!factor)
-                row.text = [unitSymbol](double v) { return juce::String::fromUTF8(editor::formatValue(v, unitSymbol).c_str()); };
-            else if (percent)
-                row.text = [](double v) { return juce::String(v, 0) + " %"; };
+            // A factor reads as percent of the typical part the drawing's model card describes.
+            row.scale = factor ? 100. : 1.;
+            if (factor)
+                row.text = [](double v) { return juce::String(juce::roundToInt(v)) + " %"; };
             else
-                row.text = [](double v) { return juce::String(juce::roundToInt(v)); };
+                row.text = [unitSymbol](double v) { return juce::String::fromUTF8(editor::formatValue(v, unitSymbol).c_str()); };
             row.slider.textFromValueFunction = row.text;
             row.slider.valueFromTextFunction = [factor](const juce::String& typed) {
                 return factor ? typed.retainCharacters("0123456789.-").getDoubleValue() : editor::parseValue(typed.toStdString());
@@ -87,7 +83,7 @@ struct CircuitView::PartPanel final : juce::Component {
         for (auto& row : rows) {
             const auto& range = graded.at(row.param);
             const double lo = range.lo() * row.scale, hi = range.hi() * row.scale;
-            row.caption.setText(row.name + "drawn " + row.text(range.nominal * row.scale)
+            row.caption.setText((row.name.isEmpty() ? juce::String("Drawn ") : row.name + "drawn ") + row.text(range.nominal * row.scale)
                                     + (ideal ? juce::String() : ", this unit " + row.text(view.valueOf(row.key, range) * row.scale))
                                     + "\nAllowed " + row.text(lo) + " to " + row.text(hi),
                                 juce::dontSendNotification);
