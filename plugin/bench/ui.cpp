@@ -175,10 +175,10 @@ static int uiSnapshot(int argc, char** argv) {
         if (settled && stage == 0)
             pressPrepare(), stage = 1;
         else if (stage == 1 && (prepareFor > 0 ? since > prepareFor : since > 1 && !running))
-            stage = cancelFit && running ? (pressPrepare(), 2) : 3;
+            stage = cancelFit && running ? (pressPrepare(), 2) : (pressedAt = juce::Time::getMillisecondCounterHiRes(), 3);
         else if (stage == 2 && !running)
             stage = 3, stoppedAfter = since;
-        else if (stage == 3 && settled && thenAmp != juce::File())
+        else if (stage == 3 && settled && since > 5 && thenAmp != juce::File())
             processor.loadAsync([&processor, file = std::exchange(thenAmp, {})] { return processor.slot(livewdf::chain::ampSlot).loadCircuitFromFile(file); },
                                 [&](bool) { pressedAt = juce::Time::getMillisecondCounterHiRes(); }),
                 pressedAt = 1e300;
