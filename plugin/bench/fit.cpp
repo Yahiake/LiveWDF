@@ -51,9 +51,11 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
             auto& stream = tapStreams.try_emplace(place, taps + std::to_string(place) + ".f32", std::ios::binary).first->second;
             stream.write(reinterpret_cast<const char*>(buffer.getReadPointer(0)), buffer.getNumSamples() * static_cast<std::streamsize>(sizeof(float)));
         };
-    // A .rig loads as the player loads it: every slot, its order, cab and reverb.
-    const bool rig = file.hasFileExtension("rig");
-    if (rig ? !processor.rigPresetLoad(file)() : !processor.loadCircuitFromFile(file)) {
+    // A .rig loads as the player loads it: every slot, its order, cab and reverb; a .state is a session as the host saved it.
+    const bool state = file.hasFileExtension("state"), rig = state || file.hasFileExtension("rig");
+    if (juce::MemoryBlock saved; state && file.loadFileAsData(saved))
+        processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    else if (rig ? !processor.rigPresetLoad(file)() : !processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return 1;
     }
@@ -74,7 +76,8 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     }
     if (reverb.isNotEmpty() && !processor.selectFactoryOutputImpulse(true, reverb))
         return 1;
-    setCalibrationLevels(processor, chainInput, chainOutput);
+    if (!state)
+        setCalibrationLevels(processor, chainInput, chainOutput);
     for (const auto& [id, value] : settings)
         set(id.c_str(), value);
     // Keep bypass calls from draining the wet processor's effect history.
