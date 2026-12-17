@@ -408,13 +408,17 @@ void ChainView::paint(juce::Graphics& g) {
             g.drawEllipse(bypassBounds(block).withSizeKeepingCentre(11.0f, 11.0f), 2.0f);
         }
         // On touch an idle ring reads as broken, and the detail page shows the load anyway.
-        if (const auto& load = loads_[index]; !touch && !empty && slot < cab)
+        // A capture that does not play has no load, so its tag takes the ring's place and stays clear of the switch.
+        const bool silent = loads_[index].tag.isNotEmpty() && loads_[index].tag != "NAM";
+        if (const auto& load = loads_[index]; !touch && !empty && slot < cab && !silent)
             glow::drawCpuRing(g, cpuRingBounds(block), load.level, load.peak, load.budget);
         // A phone's short cards have no room beside the name; its detail page shows the switch.
         if (const auto& load = loads_[index]; !touch && !empty && slot < cab && load.tag.isNotEmpty()) {
-            const auto area = liteBounds(block);
-            editor::DevicePicture::drawDspTag(g, area.getX(), area.getCentreY(), editor::Fonts::bold(13.0f), load.tag,
-                                              load.tag == "NAM" ? juce::Colour(0xFF2A7F92) : juce::Colour(0xFFB5473F));
+            const auto area = liteBounds(block).withLeft(silent ? cpuRingBounds(block).getX() : liteBounds(block).getX())
+                                  .withRight(bypassBounds(block).getCentreX() - 7.0f);
+            const float fits = juce::jmin(1.0f, area.getWidth() / editor::DevicePicture::dspTagWidth(editor::Fonts::bold(13.0f), load.tag));
+            editor::DevicePicture::drawDspTag(g, area.getX(), area.getCentreY(), editor::Fonts::bold(13.0f * fits), load.tag,
+                                              silent ? juce::Colour(0xFFB5473F) : juce::Colour(0xFF2A7F92));
         } else if (!touch && !empty && slot < cab && load.lite >= 0) {
             g.setColour(muted);
             g.setFont(editor::Fonts::bold(8.0f));
