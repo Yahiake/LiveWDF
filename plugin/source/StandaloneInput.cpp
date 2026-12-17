@@ -103,6 +103,13 @@ private:
 }
 
 void follow(juce::StandalonePluginHolder& holder) {
+    // Before the device opens: the saved setup asks for the chosen channels, as a reopen right after a start can leave
+    // PipeWire's JACK playing nothing.
+    if (auto setup = holder.settings != nullptr ? holder.settings->getXmlValue("audioSetup") : nullptr) {
+        const int choice = chosen(holder);
+        setup->setAttribute("audioDeviceInChans", choice == stereoPair ? "11" : "1" + juce::String::repeatedString("0", choice));
+        holder.settings->setValue("audioSetup", setup.get());
+    }
     holder.deviceManager.addChangeListener(&follower);
 }
 
