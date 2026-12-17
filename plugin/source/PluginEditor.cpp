@@ -1680,7 +1680,7 @@ void LiveWDFPluginEditor::refreshChain() {
     const auto present = [](int slot) { return chain::rig || slot == chain::ampSlot; };
     ChainView::Models models, titles;
     for (int slot = 0; slot < ChainView::slotCount; ++slot) {
-        titles[static_cast<size_t>(slot)] = slot < ChainView::cab ? blockTitle(slot) : ChainView::titles[slot];
+        titles[static_cast<size_t>(slot)] = slot < ChainView::cab && present(slot) ? blockTitle(slot) : ChainView::titles[slot];
         if (slot < ChainView::cab && present(slot))
             models[static_cast<size_t>(slot)] = blockName(slot);
     }
