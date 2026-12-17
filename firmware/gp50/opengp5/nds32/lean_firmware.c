@@ -36,6 +36,7 @@ static unsigned blob_slot;
 static int32_t blob_at = -1;               /* the current upload: -1 = not begun */
 static uint8_t last[LEAN_BLOB_CHUNK + 16u];
 static unsigned last_n, resend, fails;
+static uint16_t dropped;                   /* frames dropped unanswered (8 bits) | the last one's command << 8 */
 static uint32_t quiet_until;              /* after a frame went unanswered three times: the UI loop keeps running */
 static uint32_t status_next;
 static uint32_t status[LEAN_STATUS_WORDS];
@@ -268,12 +269,19 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
 {
     (void)max;
     if ((int32_t)(gp5_ms() - quiet_until) < 0) return 0;
-    if (resend && ++fails >= 3u) {
-        unsigned cmd = last[0] | last[1] << 8;
+    if (resend && ++fails >= 3u) {         /* dropped: marked again, so the newest want goes out after the pause */
+        unsigned cmd = last[0] | last[1] << 8, s = last[4];
         if (cmd >= LEAN_CMD_BLOB_BEGIN && cmd <= LEAN_CMD_BLOB_END) {
-            dsp_model[last[4]] = LEAN_NO_MODEL;
+            dsp_model[s] = LEAN_NO_MODEL;
             blob_at = -1;
         }
+        if (cmd == LEAN_CMD_SLOT) slot_dirty |= (uint16_t)(1u << s);
+        if (cmd == LEAN_CMD_ORDER) order_dirty = 1;
+        if (cmd == LEAN_CMD_HOLD) hold_sent = !s;
+        if (cmd == LEAN_CMD_KNOB) knob_dirty[s] |= (uint16_t)(1u << (last[5] == LEAN_KNOB_ON ? 15u : last[5]));
+        if (cmd == LEAN_CMD_CAB_MIX) cab_for_new = 1;
+        if (cmd == LEAN_CMD_SET && q_head - q_tail < 64u) q_tail--;
+        dropped = (uint16_t)((dropped + 1u) & 0xFFu | (cmd & 0xFFu) << 8);
         resend = fails = 0;
         quiet_until = gp5_ms() + 500u;
         return 0;
@@ -287,6 +295,7 @@ unsigned fw_take_frame(uint8_t *p, unsigned max)
 void fw_frame_reply(int ok, const uint8_t *r, unsigned n)
 {
     resend = !ok && (last[0] | last[1] << 8) != LEAN_CMD_STATUS;    /* a lost status query is just the next one */
+    if (!ok && (last[0] | last[1] << 8) == LEAN_CMD_STATUS) status_reset |= last[4];
 #ifdef GP5_SPI_SWEEP
     if (ok && n >= 68u && (r[0] | r[1] << 8) == 0x7F0Fu) memcpy(spi_sweep, r + 4, sizeof spi_sweep);
 #endif
@@ -699,6 +708,7 @@ int fw_param_get(uint32_t id, uint32_t *value)
     if (id == 0x3FCu) { *value = __nds32__fmfcfg() & 0xFFFFu; return 1; }
 #endif
     if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
+    if (id == 0x3FBu) { *value = dropped; return 1; }
     if (id == 0x3FDu) {                            /* the slots wanted on | the patch is a saved one, not the factory one << 15 */
         static uint8_t b[4];
         *value = (uint32_t)(gp5_store_load(store_id(ui.patch_no), b, sizeof b) >= 4u) << 15;
