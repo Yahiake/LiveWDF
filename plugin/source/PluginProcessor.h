@@ -872,7 +872,8 @@ private:
     juce::AudioBuffer<float> cutInput_;
     double cutGain_ = 0.;
     std::array<double, 3> cutSums_{};
-    std::array<float, 2> cutEnd_{}, cutOffset_{};
+    std::array<float, 2> cutEnd_{}, cutOffset_{}, easeOffset_{}, lastHeard_{};
+    unsigned long long heardGeneration_ = ~0ull;
     int cutFade_ = 0, cutEased_ = 0;
     unsigned long long cutFor_ = ~0ull;
     long long cutSamples_ = 0;

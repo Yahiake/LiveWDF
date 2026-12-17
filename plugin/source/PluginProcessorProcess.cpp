@@ -1743,6 +1743,18 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool warpCorrected = warpCorrected_ && apvts_.getRawParameterValue("card_oversampling")->load(std::memory_order_relaxed) < .5f;
     for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch)
         (ch == 0 ? warpLeft_ : warpRight_).process(buffer.getWritePointer(ch), numSamples);
+    // A reload while playing starts from the last sample heard, the step dying away within the fallback's fade in.
+    if (const auto heard = std::exchange(heardGeneration_, engineGeneration_); heard != engineGeneration_ && heard != ~0ull && numSamples > 0)
+        for (int ch = 0; ch < std::min(numChannels, 2); ++ch)
+            easeOffset_[static_cast<size_t>(ch)] = lastHeard_[static_cast<size_t>(ch)] - buffer.getSample(ch, 0);
+    const auto easeDecay = static_cast<float>(std::exp(-4. / (kFallbackFadeIn * sampleRate_)));
+    for (int ch = 0; ch < std::min(numChannels, 2) && numSamples > 0; ++ch) {
+        float* out = buffer.getWritePointer(ch);
+        auto& offset = easeOffset_[static_cast<size_t>(ch)];
+        for (int i = 0; i < numSamples && offset != 0.f; ++i, offset = std::abs(offset) > 1e-9f ? offset * easeDecay : 0.f)
+            out[i] += offset;
+        lastHeard_[static_cast<size_t>(ch)] = out[numSamples - 1];
+    }
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
         playUnits(buffer, ampAt_ + 1, cabAt_);
     processOutputEffects(buffer);
