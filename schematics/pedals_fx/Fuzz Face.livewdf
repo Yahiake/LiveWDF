@@ -9,6 +9,16 @@
       "when": {
         "Transistors": 0
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "fuzz-face-silicon.json"
+      },
+      "when": {
+        "Transistors": 1
+      }
     }
   ],
   "author": "LiveWDF User",
