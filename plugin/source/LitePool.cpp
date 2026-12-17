@@ -297,7 +297,9 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
     // gen_pool.py sample(): corners, around the default, anywhere; at most one level knob low
     const size_t k = all.size();
     const auto learns = [&](const Control& c) { return section == Section::device || section == Section::whole || c.power == (section == Section::power); };
-    NumpyRandom rng(knobSeed), levelRng(levelSeed), startRng(startSeed);
+    // experiment: LIVEWDF_LITE_POOL_SEED=<n> draws a second pool with the same recipe
+    const std::uint32_t reseed = std::getenv("LIVEWDF_LITE_POOL_SEED") ? 3 * static_cast<std::uint32_t>(std::stoul(std::getenv("LIVEWDF_LITE_POOL_SEED"))) : 0;
+    NumpyRandom rng(knobSeed + reseed), levelRng(levelSeed + reseed), startRng(startSeed + reseed);
     std::vector<int> kind(n);
     const double cdf[] = {shares[0], shares[0] + shares[1], shares[0] + shares[1] + shares[2]};
     for (auto& draw : kind) {
@@ -393,11 +395,14 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
         jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
     }
-    // experiment: LIVEWDF_LITE_POOL_PEAK=<dBFS> plays the whole pool in at that peak, one gain for every piece
+    // experiment: LIVEWDF_LITE_POOL_PEAK=<dBFS> plays the pool in at that peak, one gain for every piece, or with
+    // LIVEWDF_LITE_POOL_PEAK_EVERY=<n> for every n-th piece only, the rest as they are
     if (const char* peak = std::getenv("LIVEWDF_LITE_POOL_PEAK"); peak && !x.empty()) {
         const float gain = std::pow(10.f, std::stof(peak) / 20) / std::abs(std::ranges::max(x, {}, [](float v) { return std::abs(v); }));
-        for (auto& v : x)
-            v *= gain;
+        const size_t every = std::getenv("LIVEWDF_LITE_POOL_PEAK_EVERY") ? std::stoul(std::getenv("LIVEWDF_LITE_POOL_PEAK_EVERY")) : 1;
+        for (size_t i = 0; i < x.size(); ++i)
+            if (i / static_cast<size_t>(length) % every == 0)
+                x[i] *= gain;
     }
     std::vector<float> y;
     if ((section == Section::power && !start(0.f)) || (targets && !render(positions, x, y, length)))
