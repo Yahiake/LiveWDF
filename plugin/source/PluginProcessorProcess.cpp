@@ -386,8 +386,8 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     };
     // On a helper this unit runs a chunk ahead of the stages after it, so only their last chunk is left at its end.
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
-    // In stereo each channel plays its own Lite after the cutoff.
-    const double lanes = *apvts_.getRawParameterValue("stereo") > 0.5f ? 2. : 1.;
+    // In stereo each channel plays its own Lite after the cutoff, on this thread unless the right one has its own core.
+    const double lanes = *apvts_.getRawParameterValue("stereo") > 0.5f && !rightWorker_.canPost() ? 2. : 1.;
     double after = liteStandIn ? std::max(lanes * liteUs_.load(std::memory_order_relaxed) * us, liteReserve_) : 0.;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
