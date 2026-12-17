@@ -3,7 +3,7 @@
     {
       "id": "drive",
       "type": "drive",
-      "fingerprint": "8b8637a8031118bf",
+      "fingerprint": "5d85c80506678560",
       "model": {
         "file": "fuzz-face.json"
       }
