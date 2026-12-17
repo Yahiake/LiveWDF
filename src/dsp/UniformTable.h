@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -25,9 +26,11 @@ struct UniformTable {
     T hi() const noexcept { return lo + static_cast<T>(value.size() - 1) / scale; }
 
     /// Load time: samples f(x, slope&) over [from, to], doubling the knots until the worst error at the
-    /// segment midpoints is within `tolerance` or `maxKnots` is reached, and returns that worst error.
+    /// segment midpoints is within `tolerance`, stops falling (rounding in f, which more knots cannot beat)
+    /// or `maxKnots` is reached, and returns that worst error.
     template <class F>
     T fill(F&& f, T from, T to, T tolerance, bool cubic, int maxKnots = 1 << 20) {
+        T previous = std::numeric_limits<T>::infinity();
         for (int segments = 16;; segments *= 2) {
             lo = from;
             scale = static_cast<T>(segments) / (to - from);
@@ -47,7 +50,8 @@ struct UniformTable {
                 const T x = from + (static_cast<T>(k) + T(.5)) / scale;
                 worst = std::max(worst, std::abs(at(x) - f(x, derivative)));
             }
-            if (!(worst > tolerance) || 2 * segments + 1 > maxKnots) return worst;
+            if (!(worst > tolerance) || !(worst < previous) || 2 * segments + 1 > maxKnots) return worst;
+            previous = worst;
         }
     }
 
