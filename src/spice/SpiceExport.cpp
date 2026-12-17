@@ -666,7 +666,7 @@ SpiceExportResult spiceExport(const Circuit& c,
     }
     f << " > dc_nodes.txt\n";
     if (durationSeconds > 0.0) {
-        f << (dcFromTransient ? "" : "run\n") << "linearize\nwrdata tran_nodes.txt";
+        f << "linearize\nwrdata tran_nodes.txt";
         for (const auto& n : nodes) {
             f << " v(" << n << ")";
         }
