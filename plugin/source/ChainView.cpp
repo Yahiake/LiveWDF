@@ -887,7 +887,7 @@ void ChainTypeWall::paint(juce::Graphics& g) {
             if (kind >= 0 && kind < chain::cabUnit && id == chain::circuitSlots[static_cast<size_t>(kind)].id && typical.size() < (area.getWidth() < 220.0f ? 2u : 3u))
                 typical.emplace_back(std::string(device));
         if (kind == nam || kind >= chain::cabUnit)
-            typical.emplace_back(kind == nam ? std::string(chain::namCapture) : std::string(kindNames[kind]) + ": ");
+            typical.emplace_back(kind == nam ? std::string(chain::namCapture) : std::string(kindNames[kind]) + ": " + kindNames[kind]);
         const float each = content.getWidth() / static_cast<float>(std::max<size_t>(1, typical.size()));
         for (const auto& device : typical)
             editor::DevicePicture::draw(g, content.removeFromLeft(each).reduced(4.0f, 2.0f), device);
