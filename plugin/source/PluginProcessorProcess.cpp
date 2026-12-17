@@ -401,8 +401,9 @@ double LiveWDFPluginProcessor::cutoffShare(int blockSamples) const noexcept {
 }
 
 // A unit's own cutoff under the bound: besides the output effects, what the audio thread still plays after it comes off
-// the block's end too: its own Lite stand-in for the whole block and each later unit, at its stand-in's cost when it has a Lite.
-double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandIn) noexcept {
+// the block's end too: its own Lite stand-in for the samples it has not played yet and each later unit, at its stand-in's
+// cost when it has a Lite.
+double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandIn, int blockDone) noexcept {
     auto* top = host_ ? host_ : this;
     if (!wdf::blockBound() || swapStartNs != 0)
         return cutoffShare(blockSamples);
@@ -419,7 +420,8 @@ double LiveWDFPluginProcessor::unitCutoffShare(int blockSamples, bool liteStandI
     const double overlap = helpers >> slotIndex_ & 1u ? static_cast<double>(PIPELINE_CHUNK) / blockSamples : 1.;
     // In stereo each channel plays its own Lite after the cutoff, on this thread unless the right one has its own core.
     const double lanes = *apvts_.getRawParameterValue("stereo") > 0.5f && !rightWorker_.canPost() ? 2. : 1.;
-    double after = liteStandIn ? std::max(lanes * liteUs_.load(std::memory_order_relaxed) * us, liteReserve_) : 0.;
+    double after = liteStandIn ? std::max(lanes * liteUs_.load(std::memory_order_relaxed) * us, liteReserve_)
+            * (blockSamples - blockDone) / blockSamples : 0.;
     for (bool later = false; const int unit : top->order_) {
         if (later && unit < chain::cabUnit && !(helpers >> unit & 1u) && (unit == chain::ampSlot || top->slotPlaying(unit)))
             after += cost(top->slot(unit)) * overlap;
@@ -1452,11 +1454,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = run.blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
     const auto blockStart = run.blockStart = chunked || wdf::blockBound() ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
         (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
-    run.fallbackBudget = std::chrono::duration<double>(fallback && wdf::blockBound() ? unitCutoffShare(blockSamples, true) : kFallbackBudget * blockSamples / sampleRate_);
+    run.fallbackBudget = std::chrono::duration<double>(fallback && wdf::blockBound() ? unitCutoffShare(blockSamples, true, blockDone) : kFallbackBudget * blockSamples / sampleRate_);
     fallbackMissed_ = (fallbackMissed_ && blockDone > 0) || (fallback && forcedFallback_ && forcedFallback_(blockDone));
     float* const standbyTap = run.standbyTap = fallbackTap && standbyEngine_ && !useHalfBand_ && !activeOversampler ? standbyTap_.getWritePointer(0) : nullptr;
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
-    const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
+    const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback, blockDone) : 0.;
     // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound; a modulation pedal's
     // warm-up and fade hold both lanes at the cut as in mono. Without the Lite fallback a Full device solves its whole
     // block, so the work cap alone bounds it.
@@ -1472,7 +1474,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // Leaving its Lite, a modulation device plays the Lite while Full warms up and fades in, so Full gets the cutoff too.
     if (liteOn && timed && !isNonRealtime() && route.modulationPlays && !route.modulationLite)
         run.fadeCutoff = blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-            std::chrono::duration<double>(unitCutoffShare(blockSamples, true)));
+            std::chrono::duration<double>(unitCutoffShare(blockSamples, true, blockDone)));
     // Time past the cutoff by where it went: the bench splits a cut block by it, and the Lite's share of it is reserved
     // before the cutoff.
     using clk = std::chrono::steady_clock;
