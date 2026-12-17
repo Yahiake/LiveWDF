@@ -951,6 +951,8 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
             if (last == std::string::npos)
                 continue;
             name.resize(last + 1);
+            if (name.ends_with("[0]"))
+                name.resize(name.size() - 3);
             if (name.size() > 3 && name.front() == 'v' && name[1] == '(' && name.back() == ')')
                 name = name.substr(2, name.size() - 3);
             double value = 0.0;
@@ -995,7 +997,9 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         auto result = wdf::spiceExport(c, kFs, 0.05);
         REQUIRE(result.ok);
         // ngspice does not converge on these circuits from zero; it starts at our operating point and still solves its own.
-        if (docs[i].filename() == "Drawmer-DS201.livewdf" || docs[i].filename() == "FMR-RNLA7239.livewdf") {
+        const std::string_view seeded[] = {"Drawmer-DS201.livewdf", "FMR-RNLA7239.livewdf", "Marshall Guv'nor.livewdf",
+                                           "Marshall Bluesbreaker Mk I.livewdf", "Mike Morin Preamp.livewdf"};
+        if (std::ranges::find(seeded, docs[i].filename().string()) != std::end(seeded)) {
             std::ostringstream nodeset;
             for (const auto& name : c.allNodes()) {
                 const int index = e.nodeIndex(name);

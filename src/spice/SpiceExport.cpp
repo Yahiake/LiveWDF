@@ -106,7 +106,7 @@ SpiceExportResult spiceElements(const Circuit& c) {
     for (size_t i = 0; i < c.cap.size(); ++i) {
         const auto& e = c.cap[i];
         const std::string base = e.name.empty() ? ("C" + std::to_string(i)) : e.name;
-        if (e.initialVolts)
+        if (e.initialVolts && !e.holdsDc)
             f << "* " << spiceSafe(base) << " LiveWDF initial voltage "
               << spiceNum(*e.initialVolts) << " V omitted; transient uses DC operating point\n";
         f << spiceUnique("C_" + spiceSafe(base), used) << " "
@@ -611,10 +611,31 @@ SpiceExportResult spiceExport(const Circuit& c,
     f << r.netlist;
     const SpiceNodes nodeOrGround(c);
 
+    // The engine holds a mains supply's caps at their charge for the operating point; .ic holds the same nodes
+    // for the transient's bias point and lets go at t = 0, so the amp starts powered.
+    std::map<std::string, double> held{{"0", 0.0}};
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (const auto& e : c.cap)
+            if (e.holdsDc && held.count(nodeOrGround(e.a)) != held.count(nodeOrGround(e.b))) {
+                const bool fromB = held.count(nodeOrGround(e.b));
+                held[nodeOrGround(fromB ? e.a : e.b)] = held[nodeOrGround(fromB ? e.b : e.a)] + (fromB ? 1 : -1) * *e.initialVolts;
+                grew = true;
+            }
+    }
+    held.erase("0");
+    if (!held.empty()) {
+        f << ".ic";
+        for (const auto& [n, v] : held)
+            f << " v(" << n << ")=" << spiceNum(v);
+        f << "\n";
+    }
+    const bool heldStart = !held.empty() && durationSeconds > 0.0;
+
     // ---- Control / analysis cards ----
     f << "\n.control\n";
     f << "set numdgt=15\n";
-    f << "op\n";
+    f << (heldStart ? "run\n" : "op\n");
     f << "print ";
     // Collect unique node names from all elements
     std::set<std::string> nodes;
@@ -638,12 +659,12 @@ SpiceExportResult spiceExport(const Circuit& c,
     bool first = true;
     for (const auto& n : nodes) {
         if (!first) f << " ";
-        f << "v(" << n << ")";
+        f << "v(" << n << ")" << (heldStart ? "[0]" : "");
         first = false;
     }
     f << " > dc_nodes.txt\n";
     if (durationSeconds > 0.0) {
-        f << "run\nlinearize\nwrdata tran_nodes.txt";
+        f << (heldStart ? "" : "run\n") << "linearize\nwrdata tran_nodes.txt";
         for (const auto& n : nodes) {
             f << " v(" << n << ")";
         }
@@ -681,7 +702,7 @@ SpiceExportResult spiceExport(const Circuit& c,
     if (photoCount)
         d << "; " << photoCount << " photoresistor(s) fixed at dark resistance";
     const auto initialCapCount = std::count_if(
-        c.cap.begin(), c.cap.end(), [](const auto& e) { return e.initialVolts.has_value(); });
+        c.cap.begin(), c.cap.end(), [](const auto& e) { return e.initialVolts && !e.holdsDc; });
     if (initialCapCount)
         d << "; " << initialCapCount << " capacitor startup override(s) omitted (DC operating point)";
     const auto vcaCount = std::count_if(c.ctrlRes.begin(), c.ctrlRes.end(),
