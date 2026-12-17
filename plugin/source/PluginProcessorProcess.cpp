@@ -126,7 +126,37 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
     const auto knob = [&](size_t i) { return dspKnobs_[i]->load(std::memory_order_relaxed); };
     if (dsp_.load(std::memory_order_relaxed) == Dsp::gate)
         return noiseGate_.process(juce::dsp::AudioBlock<float>(buffer), knob(0), knob(1), knob(2) > 0.5f);
+    if (dsp_.load(std::memory_order_relaxed) == Dsp::nam)
+        return playNam(buffer);
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
+}
+
+// A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Input and Output
+// span -24 to +24 dB. A new capture takes over from the old one across its first block.
+void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept {
+#if LIVEWDF_NAM
+    if (!nam_)
+        return;
+    const auto gain = [&](size_t i) { return juce::Decibels::decibelsToGain(48.f * dspKnobs_[i]->load(std::memory_order_relaxed) - 24.f); };
+    float* lane = buffer.getWritePointer(0);
+    const int n = buffer.getNumSamples();
+    if (namFaded_.load(std::memory_order_acquire)) {
+        nam_->process(lane, lane, n, gain(0), gain(1), namVolts_);
+    } else {
+        for (int at = 0, count; at < n; at += count) {
+            count = std::min(static_cast<int>(namOld_.size()), n - at);
+            namOutgoing_->process(lane + at, namOld_.data(), count, gain(0), gain(1), namVolts_);
+            nam_->process(lane + at, lane + at, count, gain(0), gain(1), namVolts_);
+            for (int i = 0; i < count; ++i)
+                lane[at + i] = namOld_[static_cast<size_t>(i)] + (lane[at + i] - namOld_[static_cast<size_t>(i)]) * static_cast<float>(at + i) / static_cast<float>(n);
+        }
+        namFaded_.store(true, std::memory_order_release);
+    }
+    for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
+        buffer.copyFrom(ch, 0, buffer, 0, 0, n);
+#else
+    juce::ignoreUnused(buffer);
+#endif
 }
 
 namespace {
@@ -1779,7 +1809,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (latency != 0)
             conditionInput(dry, inputGain, !wantStereo);
     } else {
-        processDryDelay(block, !canProcess, latency);
+        // A capture delays the amp's sound itself.
+        processDryDelay(block, !canProcess && !(!host_ && !circuitBypassed && lock.owns_lock() && dsp_.load(std::memory_order_relaxed) == Dsp::nam), latency);
     }
     if (latency != 0)
         conditionInput(block, inputGain, !wantStereo);
@@ -1801,6 +1832,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         // During a rebuild only pass the dry contribution the player actually requested.
         const bool passThrough = circuitBypassed || (!chainInput && matchOutput) || (lock.owns_lock() && !leftEngine_);
         const float fallbackGain = passThrough ? outputGain : (1.0f - wetMix) * dryScale;
+        if (!host_ && !circuitBypassed && lock.owns_lock() && dsp_.load(std::memory_order_relaxed) == Dsp::nam)
+            playNam(buffer);
         buffer.applyGain(fallbackGain);
         playUnits(buffer, ampAt_ + 1, cabAt_);
         processOutputEffects(buffer);
@@ -1813,6 +1846,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool levelMakeup = !matchOutput && slotMakeup_ && *slotMakeup_ > 0.5f && makeupOffered();
     outputScale = static_cast<float>((levelMakeup ? presetInput / (engineOutputFullScaleVolts_ * modeTrim) : 1.)
         / (afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts));
+    emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
     // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.

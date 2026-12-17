@@ -35,6 +35,11 @@ int phoneKnobColumns(int width) { return juce::jmax(3, width / 120); }
 
 const char* outputParameter(bool reverb) { return reverb ? "reverb_mix" : "cab_enabled"; }
 
+const char* namTag(LiveWDFPluginProcessor::NamStatus status) {
+    using enum LiveWDFPluginProcessor::NamStatus;
+    return status == missing ? "MISSING" : status == broken ? "BROKEN" : "NAM";
+}
+
 int switchTextWidth(const juce::String& text) {
     return juce::roundToInt(juce::GlyphArrangement::getStringWidth(editor::Fonts::semiBold(Ui::bodyFont), text));
 }
@@ -164,6 +169,7 @@ std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
                                        {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 0.0f, 1.0f, "", "Off", "On"}, {0.0f, 0.0f, 1.0f, "", "Stereo", "Mono"}};
     static constexpr DspUnit gate[] = {{0.0f, 1.0f, 0.0f, " dB", nullptr, nullptr, NoiseGate::thresholdDb},
                                        {0.0f, 1.0f, 0.0f, " ms", nullptr, nullptr, NoiseGate::decayMs}, {0.0f, 0.0f, 1.0f, "", "Reduction", "Mute"}};
+    static constexpr DspUnit nam[] = {{-24.0f, 1.0f, 48.0f, " dB"}, {-24.0f, 1.0f, 48.0f, " dB"}};
     static constexpr DspUnit leslie[] = {{0.0f, 0.0f, 1.0f, "", "Slow", "Fast"}, {0.0f, 1.0f, 100.0f, " %"}, {0.0f, 1.0f, 100.0f, " %"}};
     if ((device == chain::digitalEcho || device == chain::tapeEcho) && knob < std::size(echo))
         return echo[knob];
@@ -171,6 +177,8 @@ std::optional<DspUnit> dspUnit(const std::string& device, size_t knob) {
         return gate[knob];
     if (device == chain::leslie && knob < std::size(leslie))
         return leslie[knob];
+    if (device == chain::namCapture && knob < std::size(nam))
+        return nam[knob];
     return std::nullopt;
 }
 
@@ -452,6 +460,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     presetStepper_.setFactoryFolder(FactorySchematics::folder());
     presetStepper_.setCurrentFile(processor_.getCurrentCircuitFile());
     presetStepper_.onPresetChosen = [this](const juce::File& file) { loadCircuitFile(file); };
+    presetStepper_.skips = [](const juce::File& file) { return file.getFileNameWithoutExtension() == juce::String(std::string(chain::namCapture)); };
 
     // 2. Circuit and output selectors
     editor::UiLookAndFeel::setLevel(moreBtn_, editor::UiLookAndFeel::ButtonLevel::device);
@@ -493,6 +502,8 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
 
     // 3. Reload Button
     reloadBtn_.onClick = [this] {
+        if (circuit().namStatus() >= LiveWDFPluginProcessor::NamStatus::missing)
+            return chooseNamCapture([this](const juce::File& capture) { loadCircuitFile(capture); });
         if (circuit().reloadCircuit()) {
             refreshCircuitView(" · Reloaded");
         } else {
@@ -782,7 +793,9 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
     const auto file = circuit().getCurrentCircuitFile();
 
     juce::String base;
-    if (file.existsAsFile())
+    if (circuit().playsNamCapture())
+        base = circuit().namName();
+    else if (file.existsAsFile())
         base = file.getFileNameWithoutExtension();
     else if (doc.components.empty())
         base = "No circuit loaded";
@@ -793,7 +806,9 @@ juce::String LiveWDFPluginEditor::currentCircuitDescription(const wdf::LiveWDFDo
     // about it not read cleanly".** A sheet that loads but carries a part the
     // library does not have, or no terminal part, is worth hearing about here
     // rather than nowhere.
-    return base + loadNoteSuffix(doc);
+    const auto nam = circuit().namStatus();
+    return base + (nam == LiveWDFPluginProcessor::NamStatus::missing ? " (missing)" : nam == LiveWDFPluginProcessor::NamStatus::broken
+        ? " (broken)" : "") + loadNoteSuffix(doc);
 }
 
 // A DSP device's name loses " (DSP)" and keeps room in its right border for the tag, so the stepper's arrows sit after it.
@@ -1088,7 +1103,7 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
     // the .livewdf extension, so allow them to return the document as-is.
     const auto pattern = "*";
 #else
-    const auto pattern = "*.livewdf;*.json";
+    const auto pattern = "*.livewdf;*.json;*.nam";
 #endif
     fileChooser_ = std::make_unique<juce::FileChooser>(
         "Select .livewdf Circuit File",
@@ -1354,9 +1369,14 @@ void LiveWDFPluginEditor::saveRigPreset(int block) {
 }
 
 void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<void(bool)> then) {
+    // Picking the NAM capture device asks for the capture, which loads the device with it.
+    if (file.getFileNameWithoutExtension() == juce::String(std::string(chain::namCapture)))
+        return chooseNamCapture([this, then](const juce::File& capture) { loadCircuitFile(capture, then); });
     auto& circuit = processor_.slot(circuitSlot_);
     // Another device starts as its Ideal unit.
-    processor_.loadAsync([&circuit, file] { return circuit.setUnits({}, {}), circuit.loadCircuitFromFile(file); },
+    processor_.loadAsync([&circuit, file] {
+        return circuit.setUnits({}, {}), file.hasFileExtension("nam") ? circuit.importNamCapture(file) : circuit.loadCircuitFromFile(file);
+    },
                          [safe = juce::Component::SafePointer(this), &circuit, then](bool loaded) {
         if (then)
             then(loaded);
@@ -1375,6 +1395,16 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
         }
         safe->processor_.getAPVTS().state.removeProperty("preset", nullptr);
         safe->refreshCircuitView();
+    });
+}
+
+void LiveWDFPluginEditor::chooseNamCapture(std::function<void(const juce::File&)> chosen) {
+    fileChooser_ = std::make_unique<juce::FileChooser>("Select a NAM capture",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.nam");
+    fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [chosen](const juce::FileChooser& fc) {
+        if (fc.getResult().existsAsFile())
+            chosen(fc.getResult());
     });
 }
 
@@ -1544,7 +1574,9 @@ void LiveWDFPluginEditor::refreshChain() {
         if (present(slot) && processor_.slot(slot).hasCircuit()) {
             const auto load = processor_.slot(slot).takeLoad();
             const auto& circuit = processor_.slot(slot);
-            loads[static_cast<size_t>(slot)] = {load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0)};
+            loads[static_cast<size_t>(slot)] = circuit.playsNamCapture()
+                ? ChainView::Load{load.level, load.peak, load.budget, -1, namTag(circuit.namStatus())}
+                : ChainView::Load{load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0), {}};
         }
     chain_.setLoads(loads);
     // An empty slot is full when even its lightest circuit would overload a thread.
@@ -1590,6 +1622,7 @@ juce::String LiveWDFPluginEditor::blockName(int slot) {
     auto& circuit = processor_.shown().slot(slot);
     const auto file = circuit.getCurrentCircuitFile();
     return !circuit.hasCircuit() ? juce::String()
+        : circuit.playsNamCapture() ? circuit.namName()
         : file.existsAsFile() ? file.getFileNameWithoutExtension() : juce::String(circuit.getDocumentSnapshot().name);
 }
 
@@ -1906,7 +1939,7 @@ void LiveWDFPluginEditor::timerCallback() {
             blockLite_[i].changeItemText(static_cast<int>(choice) + 1, (amp ? i == 1 ? "Preamp " : "Power amp " : "") + juce::String(std::array{"Full", "Auto", "Lite"}[choice]));
         blockLite_[i].setEnabled(fitted);
         blockLite_[i].setSelectedId(fitted ? static_cast<int>(circuit.blockLite(i == 1)) + 1 : 1, juce::dontSendNotification);
-        if (const bool shown = circuit.hasCircuit() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
+        if (const bool shown = circuit.hasCircuit() && !circuit.playsNamCapture() && (i == 0 || amp); shown != blockLite_[i].isVisible()) {
             blockLite_[i].setVisible(shown);
             blockLiteCaption_.setVisible(blockLite_[0].isVisible());
             resized();
@@ -1964,10 +1997,11 @@ void LiveWDFPluginEditor::timerCallback() {
     //    restored from host state has none, so the button is dead -- and says
     //    why in its tooltip, rather than being a grey rectangle with no
     //    explanation.
-    const bool canReload = circuit().canReload();
+    const bool locate = circuit().namStatus() >= LiveWDFPluginProcessor::NamStatus::missing, canReload = locate || circuit().canReload();
     presetStepper_.setCurrentFile(circuit().getCurrentCircuitFile());
     if (reloadBtn_.isEnabled() != canReload)
         reloadBtn_.setEnabled(canReload);
+    reloadBtn_.setButtonText(locate ? "Locate" : "Reload");
 
     reloadBtn_.setTooltip(canReload
                               ? "Re-read " + circuit().getCurrentCircuitFile().getFileName() +
