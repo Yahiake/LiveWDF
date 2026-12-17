@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <mutex>
+#include <numeric>
 #include <string_view>
 #include <thread>
 
@@ -753,6 +754,20 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
                 lightRight_->setKnob(knob, position->load(std::memory_order_relaxed));
             lightRight_->process(rightTap, numSamples);
         }
+    } else if (!preampStandIn_) {
+        // A modulation stand-in learns only its level, from the last second Full played alone; a knob move forgets it.
+        if (knobsMoved)
+            standInPower_ = {};
+        if (fallbackPhase_ <= 0.f && fallbackHold_ == 0 && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; })) {
+            const double share = 1. - std::exp(-numSamples / sampleRate_);
+            const auto power = [numSamples](const float* line) { return std::inner_product(line, line + numSamples, line, 0.); };
+            standInPower_[0] += share * (power(out) - standInPower_[0]);
+            standInPower_[1] += share * (power(fallbackTap) - standInPower_[1]);
+        }
+        const auto gain = static_cast<float>(standInPower_[1] > 0. ? std::clamp(std::sqrt(standInPower_[0] / standInPower_[1]), .25, 4.) : 1.);
+        for (auto* lite : {fallbackTap, rightTap})
+            if (lite)
+                juce::FloatVectorOperations::multiply(lite, gain, numSamples);
     }
     // A stand-in hands over its whole block at once, so it fades in place over its own solved samples, with no delay.
     const int delay = standIn ? 0 : kFallbackCheck;
@@ -1383,7 +1398,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     run.makeup = 1. / previewPadGain_.getCurrentValue();
     float maxAbsOut = 0.0f;
     // Any live solve hands a late span to the profile, so no mode plays a late block; exports stay exact.
-    // A drive pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
+    // A drive or EQ pedal or a preamp alone on Full falls back to its own Lite, played on the block's input.
     // A modulation device on Full runs its Lite alongside, so a miss hands over mid-sweep.
     const bool modulationStandIn = run.modulationStandIn = (lfoEngine_ || voiceLoaded_) && !route.modulationLite && modulationMix_ == 0.;
     const bool standIn = run.standIn = preampStandIn_ || modulationStandIn;

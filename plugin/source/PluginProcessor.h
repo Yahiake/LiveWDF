@@ -712,6 +712,7 @@ private:
     std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>(), preampAdapt_ = std::make_unique<LiteAdapt>();
     float fallbackPhase_ = 0.f;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
+    std::array<double, 2> standInPower_{}; // a modulation stand-in's exact and own output power, over blocks Full plays alone
     int fallbackHold_ = 0;
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
