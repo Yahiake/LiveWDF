@@ -432,6 +432,8 @@ public:
     /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
     void setUnits(const wdf::Unit& left, const wdf::Unit& right);
     std::array<wdf::Unit, 2> units() const;
+    /// Whether the shown device builds with this unit the way it would play: at the playing rate, with its ports and supply.
+    bool unitSolves(const wdf::Unit& unit) const;
     /// Whether the device grades any part, so a unit can differ from Ideal.
     bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
@@ -1118,6 +1120,8 @@ private:
     bool advanceLivePots();
     void applyLiveControlsToEngines(bool pots, bool switches);
     void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets) const;
+    wdf::Circuit unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs, const std::array<double, numPorts>& portPositions,
+                             std::array<std::string, numPorts>* fixtureNames) const;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,
