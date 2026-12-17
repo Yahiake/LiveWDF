@@ -83,7 +83,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -389,7 +391,9 @@
     },
     {
       "id": "C31",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -638,7 +642,9 @@
     },
     {
       "id": "C32",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -767,7 +773,9 @@
     },
     {
       "id": "C25",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1.5e-05
@@ -882,7 +890,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -1002,7 +1012,9 @@
     },
     {
       "id": "C20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -1122,7 +1134,9 @@
     },
     {
       "id": "C19",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -2011,7 +2025,9 @@
   "name": "MXR M108S Ten Band EQ (Rev E Reference)",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [

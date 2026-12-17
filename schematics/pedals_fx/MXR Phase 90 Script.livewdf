@@ -669,7 +669,8 @@
       "type": "bjt",
       "values": {},
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "visual": {
         "x": 193,

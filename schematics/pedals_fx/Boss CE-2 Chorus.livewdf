@@ -93,7 +93,9 @@
       "values": {
         "value": 4.7e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 35,
         "y": 81,
@@ -230,7 +232,9 @@
       "values": {
         "value": 4.7e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 51,
         "y": 34,
@@ -989,7 +993,9 @@
       "values": {
         "value": 1e-06
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 333,
         "y": 51,
@@ -1183,7 +1189,9 @@
       "values": {
         "value": 4.7e-05
       },
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "visual": {
         "x": 48,
         "y": 155,
@@ -1435,7 +1443,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "wires": [
     {

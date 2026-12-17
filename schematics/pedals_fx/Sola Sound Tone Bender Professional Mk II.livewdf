@@ -185,7 +185,8 @@
       "type": "bjt",
       "properties": {
         "model": "OC44",
-        "polarity": "PNP"
+        "polarity": "PNP",
+        "tol": "-55%/+125% gauss3"
       },
       "values": {},
       "visual": {
@@ -226,7 +227,8 @@
       "type": "bjt",
       "properties": {
         "model": "OC44",
-        "polarity": "PNP"
+        "polarity": "PNP",
+        "tol": "-55%/+125% gauss3"
       },
       "values": {},
       "visual": {

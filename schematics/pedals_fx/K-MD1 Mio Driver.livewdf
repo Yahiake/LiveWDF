@@ -451,7 +451,9 @@
     },
     {
       "id": "C10",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -710,7 +712,9 @@
     },
     {
       "id": "C9",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-05
@@ -776,7 +780,9 @@
     },
     {
       "id": "C11",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-05
@@ -818,7 +824,8 @@
     {
       "id": "D1",
       "properties": {
-        "model": "1N5240B"
+        "model": "1N5240B",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -874,7 +881,8 @@
     {
       "id": "D2",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -958,7 +966,9 @@
   },
   "name": "K-MD1 Mio Driver",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [

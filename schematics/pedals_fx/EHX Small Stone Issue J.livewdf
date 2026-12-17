@@ -96,7 +96,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 3.3e-05
@@ -222,7 +224,8 @@
     {
       "id": "Q2",
       "properties": {
-        "model": "2N5087"
+        "model": "2N5087",
+        "tol": "-44%/+79% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -275,7 +278,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -429,7 +434,9 @@
     },
     {
       "id": "IC1_Rleak",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0
@@ -609,7 +616,9 @@
     },
     {
       "id": "IC2_Rleak",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0
@@ -789,7 +798,9 @@
     },
     {
       "id": "IC3_Rleak",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0
@@ -969,7 +980,9 @@
     },
     {
       "id": "IC4_Rleak",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0
@@ -1351,7 +1364,9 @@
     },
     {
       "id": "C12",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "initialVolts": 4.25,
@@ -1536,7 +1551,9 @@
   "name": "EHX Small Stone Issue J",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

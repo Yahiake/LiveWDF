@@ -1118,7 +1118,9 @@
     },
     {
       "id": "R121",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 2500
@@ -1313,7 +1315,9 @@
     },
     {
       "id": "R122",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 2500
@@ -1508,7 +1512,9 @@
     },
     {
       "id": "R123",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 2500
@@ -1703,7 +1709,9 @@
     },
     {
       "id": "R124",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 2500
@@ -2679,7 +2687,9 @@
     },
     {
       "id": "R019",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 420000

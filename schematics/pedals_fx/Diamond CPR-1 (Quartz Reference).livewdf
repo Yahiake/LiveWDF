@@ -37,7 +37,9 @@
     },
     {
       "id": "C26",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00022
@@ -93,7 +95,9 @@
     },
     {
       "id": "C25",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -282,7 +286,9 @@
     },
     {
       "id": "Cell_Leak",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 22000000.0
@@ -384,7 +390,9 @@
     },
     {
       "id": "C6",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1102,7 +1110,9 @@
     },
     {
       "id": "C20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -1116,7 +1126,9 @@
     },
     {
       "id": "C20_Leak",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 4700000.0
@@ -1145,7 +1157,8 @@
     {
       "id": "Vactrol_LED",
       "properties": {
-        "model": "Red-LED-1V8"
+        "model": "Red-LED-1V8",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1184,7 +1197,9 @@
   "name": "Diamond CPR-1 (Quartz Reference)",
   "outputNode": "out",
   "tolerances": {
+    "cap": "5% gauss3",
     "pot": "20% unif",
+    "res": "1% gauss3",
     "varres": "20% unif"
   },
   "version": 3,

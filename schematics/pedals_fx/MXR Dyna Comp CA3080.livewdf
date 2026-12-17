@@ -62,7 +62,9 @@
     {
       "id": "C1",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -226,7 +228,9 @@
     {
       "id": "C3",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -354,7 +358,9 @@
     {
       "id": "C5",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-06
       },
@@ -692,7 +698,9 @@
     {
       "id": "C9",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 1e-05
       },
@@ -734,7 +742,9 @@
     {
       "id": "R_Buffer_Load",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "values": {
         "value": 33000.0
       },
@@ -866,7 +876,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "wires": [
     {

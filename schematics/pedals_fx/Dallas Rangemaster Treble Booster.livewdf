@@ -76,7 +76,8 @@
       "id": "Q1",
       "properties": {
         "model": "OC44",
-        "polarity": "PNP"
+        "polarity": "PNP",
+        "tol": "-55%/+125% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -103,7 +104,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -151,7 +154,9 @@
     },
     {
       "id": "Rload",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 1000000
@@ -256,7 +261,9 @@
   "outputNode": "out",
   "version": 3,
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {

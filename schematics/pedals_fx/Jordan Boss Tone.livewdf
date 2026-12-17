@@ -136,7 +136,8 @@
       "properties": {
         "model": "2N2222A",
         "enabledBy": "VERSION",
-        "enabledAt": "0"
+        "enabledAt": "0",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -245,7 +246,8 @@
       "properties": {
         "model": "2N2222A",
         "enabledBy": "VERSION",
-        "enabledAt": "0"
+        "enabledAt": "0",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -332,7 +334,8 @@
       "id": "C5",
       "properties": {
         "enabledBy": "VERSION",
-        "enabledAt": "0"
+        "enabledAt": "0",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -605,7 +608,8 @@
       "properties": {
         "model": "2N2222A",
         "enabledBy": "VERSION",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -714,7 +718,8 @@
       "properties": {
         "model": "2N2222A",
         "enabledBy": "VERSION",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -784,7 +789,8 @@
       "id": "C5 V2",
       "properties": {
         "enabledBy": "VERSION",
-        "enabledAt": "1"
+        "enabledAt": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -1105,7 +1111,8 @@
       "id": "C5 V3",
       "properties": {
         "enabledBy": "VERSION",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -1362,7 +1369,8 @@
         "label": "",
         "model": "2N2222",
         "enabledBy": "VERSION",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -1386,7 +1394,8 @@
         "label": "Q2",
         "model": "2N3906",
         "enabledBy": "VERSION",
-        "enabledAt": "2"
+        "enabledAt": "2",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -1439,7 +1448,9 @@
   },
   "name": "Jordan Boss Tone",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [

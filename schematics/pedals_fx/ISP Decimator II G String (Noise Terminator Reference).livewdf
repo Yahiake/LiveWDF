@@ -183,7 +183,9 @@
     },
     {
       "id": "C3",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -409,7 +411,9 @@
     },
     {
       "id": "C16",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -526,7 +530,9 @@
     },
     {
       "id": "C10",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-05
@@ -1259,7 +1265,8 @@
     {
       "id": "D12",
       "properties": {
-        "model": "1N5819"
+        "model": "1N5819",
+        "tol": "15% gauss3"
       },
       "type": "diode",
       "values": {},
@@ -1346,7 +1353,9 @@
   "name": "ISP Decimator II G String (Noise Terminator Reference)",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [

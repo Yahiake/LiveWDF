@@ -230,7 +230,9 @@
     },
     {
       "id": "C4",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 9.999999999999999e-06
@@ -405,7 +407,9 @@
   "name": "UMI Buzz Tone & Volume Expander",
   "version": 3,
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {
