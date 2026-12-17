@@ -1608,11 +1608,18 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
         const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
         return folder && *folder ? juce::File(folder).getChildFile(file) : juce::File();
     };
-    const auto modelJson = [&next](const wdf::ProfileSection* found) {
+    // A newer Lite plays where the device ships none, or for a whole amp, once power-profiles-next/playing.txt lists it.
+    const auto factory = [](const std::string& file) {
+        const auto shipped = FactorySchematics::folder().getChildFile("power-profiles").getChildFile(file);
+        const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
+        return shipped.existsAsFile() || !juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(file)
+            ? shipped : newer.getChildFile(file);
+    };
+    const auto modelJson = [&next, &factory](const wdf::ProfileSection* found) {
         return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
             : !found->modelInline.empty() ? found->modelInline
             : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
-            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(found->modelFile).loadFileAsString().toStdString();
+            : factory(found->modelFile).loadFileAsString().toStdString();
     };
     auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
