@@ -630,13 +630,14 @@ SpiceExportResult spiceExport(const Circuit& c,
             f << " v(" << n << ")=" << spiceNum(v);
         f << "\n";
     }
-    // With a transient the operating point printed is its start, the one a held supply and its continuation reach.
+    // With a transient the operating point printed is its start, where .ic holds the supply; ngspice reaches that
+    // start on some decks (Mike Morin, Guv'nor) only after a plain op, so the op runs first either way.
     const bool dcFromTransient = durationSeconds > 0.0;
 
     // ---- Control / analysis cards ----
     f << "\n.control\n";
     f << "set numdgt=15\n";
-    f << (dcFromTransient ? "run\n" : "op\n");
+    f << "op\n" << (dcFromTransient ? "run\n" : "");
     f << "print ";
     // Collect unique node names from all elements
     std::set<std::string> nodes;
