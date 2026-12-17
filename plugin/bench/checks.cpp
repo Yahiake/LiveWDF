@@ -1703,17 +1703,33 @@ static bool checkNamRig(const juce::File& stub) {
         const auto out = play(*behind);
         return out.getMagnitude(0, out.getNumSamples() / 2, out.getNumSamples() / 2);
     };
-    const float peak = heard(write("livewdf-identity.nam", clip("")));
+    // Calibrated at the same level in and out, far above the drive's volts, a clip passes what it hears as it is.
+    const auto identity = clip(R"("input_level_dbu":20,"output_level_dbu":20)");
+    const float peak = heard(write("livewdf-identity.nam", identity));
     const double half = peak * wdf::LiveWDFDocument::kChainVoltsPerFullScale / 2.;
     const float clipped = heard(write("livewdf-clip.nam", clip(R"("input_level_dbu":)" + std::to_string(20. * std::log10(half / (.775 * std::sqrt(2.))))
                                                        + R"(,"output_level_dbu":)" + std::to_string(20. * std::log10(half / (.775 * std::sqrt(2.)))))));
     ok &= std::abs(clipped / peak - .5f) < .1f;
+    // A device in a slot takes TRIM in front and blends its dry back in after it with MIX; Output at -24 dB tells them apart.
+    const auto mixed = [&](float trimDb, float mix) {
+        auto rig = fresh();
+        for (const char* id : {"match_output", "cab_enabled", "reverb_mix"})
+            rig->getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        ok &= load(rig->slot(1), write("livewdf-identity.nam", identity));
+        rig->getAPVTS().getParameter(rig->slot(1).potParameterId(0))->setValueNotifyingHost(0.f);
+        for (const auto& [id, value] : {std::pair{"input_trim", trimDb}, {"mix", mix}})
+            rig->slot(1).getAPVTS().getParameter(id)->setValueNotifyingHost(rig->slot(1).getAPVTS().getParameter(id)->convertTo0to1(value));
+        const auto out = play(*rig);
+        return out.getRMSLevel(0, out.getNumSamples() / 2, out.getNumSamples() / 2);
+    };
+    const float wet = mixed(0.f, 100.f), trimmed = mixed(-6.0206f, 100.f) / wet, blended = mixed(0.f, 50.f) / wet;
+    ok &= std::abs(trimmed - .5f) < .01f && std::abs(blended / (.5f + .5f / juce::Decibels::decibelsToGain(-24.f)) - 1.f) < .01f;
     for (const auto& file : made)
         file.deleteFile();
     std::printf("NAM rig %s: no path in the state %s, %d of 2 restored from the folder, %d of 2 missing once gone, capture against "
-                "pass-through %.1f dB, clip at half the drive's volts leaves %.2f of its peak\n", ok ? "ok" : "FAILED",
-                noPath ? "ok" : "FAILED", fromFolder, missing,
-                juce::Decibels::gainToDecibels(played.getRMSLevel(0, 0, played.getNumSamples())), clipped / peak);
+                "pass-through %.1f dB, clip at half the drive's volts leaves %.2f of its peak, TRIM -6 dB leaves %.3f, MIX 50 %% %.2f\n",
+                ok ? "ok" : "FAILED", noPath ? "ok" : "FAILED", fromFolder, missing,
+                juce::Decibels::gainToDecibels(played.getRMSLevel(0, 0, played.getNumSamples())), clipped / peak, trimmed, blended);
     return ok;
 }
 

@@ -7,6 +7,8 @@
 #include <climits>
 #include <cmath>
 #include <map>
+#include <numbers>
+#include <random>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -43,6 +45,7 @@ namespace {
 constexpr int kMaxDepth = 64;
 constexpr long long kMaxSize = 64, kMaxKernel = 32, kMaxLayers = 256, kMaxReach = 1 << 15, kMaxWeights = 1 << 16;
 constexpr int kChunk = 128;
+constexpr double kTargetLoudness = -21.;
 
 struct Budget {
     long long reach = 0, layers = 0, weights = 0;
@@ -263,13 +266,74 @@ void checkModel(const nlohmann::json& model, Budget& budget, bool nested, long l
 
 double peakVolts(double dbu) { return 0.775 * std::sqrt(2.) * std::pow(10., dbu / 20.); }
 
+// A second-order section from the bilinear transform at `hz`: numerator(K, K / q) with K = tan(pi hz / rate) gives b,
+// as scipy's butter and BS.1770's K-weighting (libebur128) write them.
+struct Biquad {
+    double b0, b1, b2, a1, a2, z1 = 0., z2 = 0.;
+    Biquad(double hz, double q, double rate, auto numerator) {
+        const double K = std::tan(std::numbers::pi * hz / rate), a0 = 1. + K / q + K * K;
+        const auto [n0, n1, n2] = numerator(K, K / q);
+        b0 = n0 / a0, b1 = n1 / a0, b2 = n2 / a0, a1 = 2. * (K * K - 1.) / a0, a2 = (1. - K / q + K * K) / a0;
+    }
+    double operator()(double x) {
+        const double y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
+};
+
+// The trainer's loudness, measured (neural-amp-modeler, nam/models/base.py): seven 0.25 s bursts of pink noise shaped
+// like a guitar (70 Hz high-pass, 1 kHz low-pass) from -39 to -15 dBFS RMS, the output K-weighted (BS.1770), each
+// burst's level without 30 ms at either edge, averaged in dB, plus its 3 dB. Within about 0.2 dB of its own stimulus.
+double loudness(nam::DSP& dsp, double rate) {
+    const int burst = static_cast<int>(rate / 4), edge = static_cast<int>(rate / 100), trim = static_cast<int>(.03 * rate);
+    std::vector<float> x(7 * static_cast<std::size_t>(burst)), y(x.size());
+    std::mt19937 random(1217);
+    for (int b = 0; b < 7; ++b) {
+        Biquad high(70., std::numbers::sqrt2 / 2., rate, [](double, double) { return std::array{1., -2., 1.}; });
+        Biquad low(1000., std::numbers::sqrt2 / 2., rate, [](double K, double) { return std::array{K * K, 2. * K * K, K * K}; });
+        double pink[3] = {}, square = 0.;
+        std::span part(x.data() + static_cast<std::ptrdiff_t>(b) * burst, static_cast<std::size_t>(burst));
+        for (int i = -static_cast<int>(rate); i < burst; ++i) {
+            const double white = random() * (2. / 4294967295.) - 1.;
+            pink[0] = .99765 * pink[0] + white * .0990460, pink[1] = .96300 * pink[1] + white * .2965164;
+            pink[2] = .57000 * pink[2] + white * 1.0526913;
+            const double v = low(high(pink[0] + pink[1] + pink[2] + white * .1848));
+            if (i >= 0)
+                square += v * v, part[static_cast<std::size_t>(i)] = static_cast<float>(v);
+        }
+        const double scale = std::pow(10., (-39. + 4. * b) / 20.) / std::sqrt(square / burst);
+        for (int i = 0; i < burst; ++i)
+            part[static_cast<std::size_t>(i)] *= static_cast<float>(
+                scale * (i < edge ? .5 - .5 * std::cos(std::numbers::pi * i / edge) : burst - 1 - i < edge ? .5 - .5 * std::cos(std::numbers::pi * (burst - 1 - i) / edge) : 1.));
+    }
+    for (std::size_t at = 0; at < x.size(); at += kChunk) {
+        float* in[1] = {x.data() + at};
+        float* out[1] = {y.data() + at};
+        dsp.process(in, out, static_cast<int>(std::min<std::size_t>(kChunk, x.size() - at)));
+    }
+    const double Vh = std::pow(10., 3.999843853973347 / 20.), Vb = std::pow(Vh, .4996667741545416);
+    Biquad shelf(1681.974450955533, .7071752369554196, rate, [&](double K, double k) { return std::array{Vh + Vb * k + K * K, 2. * (K * K - Vh), Vh - Vb * k + K * K}; });
+    Biquad pass(38.13547087602444, .5003270373238773, rate, [](double K, double k) { const double a0 = 1. + k + K * K; return std::array{a0, -2. * a0, a0}; });
+    double sum = 0.;
+    for (int b = 0; b < 7; ++b) {
+        double square = 0.;
+        for (int i = 0; i < burst; ++i)
+            if (const double v = pass(shelf(y[static_cast<std::size_t>(b * burst + i)])); i >= trim && i < burst - trim)
+                square += v * v;
+        sum += -.691 + 10. * std::log10(square / (burst - 2 * trim) + 1e-30);
+    }
+    return sum / 7. + 3.;
+}
+
 } // namespace
 
 struct NamPlayer::Model {
     std::unique_ptr<nam::DSP> dsp;
     std::unique_ptr<dsp::ResamplingContainer<float, 1, 12>> resampler;
     std::array<float, kChunk> scratch;
-    double inputPeak = 0., outputPeak = 0.;
+    double inputPeak = 0., outputPeak = 0., outputGain = 1.;
 };
 
 NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make_unique<Model>()), hostRate_(hostRate) {
@@ -304,6 +368,14 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
         inner = static_cast<int>(std::ceil(kChunk * fileRate / hostRate));
     }
     const double modelRate = m.resampler ? fileRate : hostRate;
+    // Without an output level a capture plays as loud as our amps play a guitar at their default knobs (the median of
+    // the 1959, Twin, JCM800 and Deluxe on a DI), from its loudness as the official plugin's Normalized mode does; a file
+    // without one is measured as the trainer measures it, which matches the file's to 0.1 dB on 37 of 40 captures.
+    if (!m.dsp->HasOutputLevel()) {
+        const double level = m.dsp->HasLoudness() ? m.dsp->GetLoudness() : (m.dsp->Reset(fileRate, kChunk), loudness(*m.dsp, fileRate));
+        if (std::abs(level) <= 120.)
+            m.outputGain = std::pow(10., (kTargetLoudness - level) / 20.);
+    }
     m.dsp->Reset(modelRate, inner);
 
     std::vector<float> block(kChunk), times;
@@ -311,7 +383,7 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
         for (auto& x : block)
             x = .05f * std::sin(.37f * static_cast<float>(&x - block.data() + kChunk * i));
         const auto begin = std::chrono::steady_clock::now();
-        process(block.data(), block.data(), kChunk, 1.f, 1.f, m.inputPeak > 0. ? m.inputPeak : 1.);
+        process(block.data(), block.data(), kChunk, 1.f, m.inputPeak > 0. ? m.inputPeak : 1.);
         times.push_back(std::chrono::duration<float, std::micro>(std::chrono::steady_clock::now() - begin).count());
     }
     if (poisoned())
@@ -327,10 +399,10 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
 
 NamPlayer::~NamPlayer() = default;
 
-void NamPlayer::process(const float* in, float* out, int count, float inputGain, float outputGain, double voltsPerFullScale) noexcept {
+void NamPlayer::process(const float* in, float* out, int count, float outputGain, double voltsPerFullScale) noexcept {
     auto& m = *model_;
-    const float into = inputGain * static_cast<float>(m.inputPeak > 0. ? voltsPerFullScale / m.inputPeak : 1.);
-    const float from = outputGain * static_cast<float>(m.outputPeak > 0. ? m.outputPeak / voltsPerFullScale : 1.);
+    const float into = static_cast<float>(m.inputPeak > 0. ? voltsPerFullScale / m.inputPeak : 1.);
+    const float from = outputGain * static_cast<float>(m.outputPeak > 0. ? m.outputPeak / voltsPerFullScale : m.outputGain);
     const auto play = [&m](float** input, float** output, int frames) { m.dsp->process(input, output, frames); };
     for (int at = 0; at < count; at += kChunk) {
         const int n = std::min(kChunk, count - at);

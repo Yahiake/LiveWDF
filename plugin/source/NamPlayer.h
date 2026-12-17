@@ -17,11 +17,11 @@ public:
     NamPlayer(std::string_view bytes, double hostRate);
     ~NamPlayer();
 
-    /// `in` to `out` (they may be the same), any count, gains linear. The file's input_level_dbu and output_level_dbu
+    /// `in` to `out` (they may be the same), any count, gain linear. The file's input_level_dbu and output_level_dbu
     /// meet the chain at `voltsPerFullScale`, the peak volts of a full-scale sample at the slot; a file without them plays
-    /// its samples as they are. A sample that comes out not finite plays as silence and marks the player poisoned.
+    /// its samples as they are, its output normalised from its loudness when it has one. A sample that comes out not finite plays as silence and marks the player poisoned.
     /// Allocates nothing.
-    void process(const float* in, float* out, int count, float inputGain, float outputGain, double voltsPerFullScale) noexcept;
+    void process(const float* in, float* out, int count, float outputGain, double voltsPerFullScale) noexcept;
     /// Host-rate samples the resampler delays the sound by: 0 at the file's own rate.
     int latency() const noexcept { return latency_; }
     double hostRate() const noexcept { return hostRate_; }
