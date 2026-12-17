@@ -253,7 +253,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (series)
             *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
         if (output)
-            output->write(buffer.getReadPointer(0), static_cast<size_t>(options.blockSize) * sizeof(float));
+            output->write(buffer.getReadPointer(options.rightChannel && buffer.getNumChannels() > 1 ? 1 : 0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
         cpu.push_back(100.0 * cost.cpuNs / budgetNs);
         allocs += cost.allocs;

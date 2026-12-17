@@ -157,7 +157,7 @@ struct WavOptions {
     juce::File wav;
     int blockSize = 128;
     BenchMode mode = BenchMode::CompiledPreview;
-    bool powerProfile = true, timedFallback = true, paced = false, likeApp = false, slotCosts = false;
+    bool powerProfile = true, timedFallback = true, paced = false, likeApp = false, slotCosts = false, rightChannel = false;
     std::vector<std::pair<int, juce::File>> slots;
     std::vector<std::pair<juce::String, float>> settings;
     juce::String seriesPath, expectPath;
