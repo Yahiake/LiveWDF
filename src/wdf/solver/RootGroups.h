@@ -188,7 +188,17 @@ public:
         // bias nodes) one sample late. Delayed, a loop rings at Nyquist unless the
         // gain around it, bounded by Z and the steepest device slopes, is below 1;
         // the margin is far lower because the late coupling also carries signal.
+        // Preview hears the power amp's return into the preamp one sample late, so the sections solve apart.
+        const auto powerAmp = [&](int g) {
+            const RootDevice& d = ctx.rootDevices[static_cast<size_t>(g)];
+            const auto named = [&](const auto& parts) { return d.compIndex < parts.size() && ctx.circuit.powerAmpParts.contains(parts[d.compIndex].name); };
+            return d.kind == DeviceKind::Triode ? named(ctx.circuit.tri)
+                : d.kind == DeviceKind::Pentode ? named(ctx.circuit.pent) : d.kind == DeviceKind::Diode && named(ctx.circuit.diode);
+        };
+        const auto returnPath = [&](int g, int h) { return slope && !powerAmp(g) && powerAmp(h); };
         const auto lagged = [&](int g, int h) {
+            if (returnPath(g, h))
+                return true;
             if (!slope || (useSignalFlow && flowReach[static_cast<size_t>(h) * nGroups + g]))
                 return false;
             const double back = gain(g, h), forward = gain(h, g);
@@ -209,6 +219,8 @@ public:
         };
 
         const auto coupled = [&](int g, int h) -> bool {
+            if (returnPath(g, h))
+                return false;
             if (slope && gridOnPlate(g, h))
                 return true;
             if (lagged(g, h))

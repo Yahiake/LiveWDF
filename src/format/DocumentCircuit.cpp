@@ -71,6 +71,8 @@ Circuit LiveWDFDocument::toCircuit() const {
 
             if (getProp("preampOnly") == "1")
                 continue;
+            if (getProp("powerAmp") == "1")
+                c.powerAmpParts.insert(comp.id);
             // A part switched in by a footswitch is left out while it is off, so an idle
             // effect costs no solver work. A leading `!` keeps the part only while off.
             if (!partEnabled(comp))

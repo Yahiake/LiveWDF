@@ -212,8 +212,8 @@ struct TriodeDevice {
     static Model model(const Values& v, bool) { return quadricTriode(v); }
     static bool pType(const Model&) noexcept { return false; }
     template <class Circuit, class Pins>
-    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string&) {
-        c.addTri(pin[0], pin[1], pin[2], pin[0], m);
+    static void add(Circuit& c, const Pins& pin, const Model& m, const std::string& name) {
+        c.addTri(pin[0], pin[1], pin[2], pin[0], m, name);
     }
 };
 

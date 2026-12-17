@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -510,6 +511,7 @@ struct Circuit {
     // An instrument's oscillator pitch rides on when its comparators flip, so the engine times each flip inside the sample.
     bool timesSwitchEvents = false;
     std::uint64_t unit = 0;  // LiveWDFDocument::unit
+    std::set<std::string> powerAmpParts;  // the document's power amp section, by part id
 
     template <class D>
     const std::vector<typename D::Element>& of() const {
@@ -569,8 +571,8 @@ struct Circuit {
         src.push_back({a, b, dc, ac, std::move(sin), name});
     }
     void addTri(const std::string& g, const std::string& p, const std::string& k,
-                const std::string& gi, const TriodeModel& m) {
-        tri.push_back({g, p, k, gi, m});
+                const std::string& gi, const TriodeModel& m, const std::string& name = {}) {
+        tri.push_back({g, p, k, gi, m, name});
     }
     void addDiode(const std::string& a, const std::string& b, const DiodeModel& m,
                   const std::string& name = {}) {
