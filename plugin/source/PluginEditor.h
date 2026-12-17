@@ -132,6 +132,7 @@ private:
     juce::Label blockLiteCaption_{{}, "In Preview"};
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
     void showUnits();
+    std::pair<bool, bool> unitLites_; // as the unit box shows them
     void showService();
     juce::File unitFolder() const; // this device's saved units, next to the user rigs, under the device file's name
     void readSavedUnits();
