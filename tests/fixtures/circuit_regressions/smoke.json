@@ -13601,11 +13601,79 @@
       "wave": "a246f90e081ae796914f53a5f568121868589b1ff353cdb773f63e4cdfda65c4.f32.gz",
       "wave_sha256": "a246f90e081ae796914f53a5f568121868589b1ff353cdb773f63e4cdfda65c4",
       "reference_stride": 7
+    },
+    "Fuzz Face/Transistors=1/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 23440,
+      "line_trials": 8943,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 7451,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.013450914937407271,
+        "mean": -4.885450016230108e-05,
+        "peak": 0.04099862631304906,
+        "max_step": 0.011030072010874005,
+        "band_375": 0.012540757765249043,
+        "band_1500": 0.007264842482013364,
+        "band_6000": 0.004851947432519083
+      },
+      "wave_bounds": {
+        "ac_rms": 0.013450914937407271,
+        "mean": -4.885450016230108e-05,
+        "peak": 0.04099862631304906,
+        "max_step": 0.011030072010874005
+      },
+      "circuit_sha256": "37f7075380989a5c4c47beb2e4e2873277d5cd9533281fd03b0bd3bdb8e770be",
+      "case": "Fuzz Face/Transistors=1",
+      "wave": "89383639d81e95612e3ae959a05e6fcf0fdd7ff5eaf63c3d834f7b9e622a4181.f32.gz",
+      "wave_sha256": "89383639d81e95612e3ae959a05e6fcf0fdd7ff5eaf63c3d834f7b9e622a4181",
+      "reference_stride": 7
+    },
+    "Fuzz Face/Transistors=1/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 2048,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.013513389826052262,
+        "mean": -4.913363628021182e-05,
+        "peak": 0.04122417762187053,
+        "max_step": 0.011093966114334178,
+        "band_375": 0.012598911363791059,
+        "band_1500": 0.007293747895020173,
+        "band_6000": 0.004875076224227268
+      },
+      "wave_bounds": {
+        "ac_rms": 0.013513389826052262,
+        "mean": -4.913363628021182e-05,
+        "peak": 0.04122417762187053,
+        "max_step": 0.011093966114334178
+      },
+      "circuit_sha256": "37f7075380989a5c4c47beb2e4e2873277d5cd9533281fd03b0bd3bdb8e770be",
+      "case": "Fuzz Face/Transistors=1",
+      "wave": "6c31b2fce87301c56d8fade46172101501a693fde2cd75092dc9b4f33c7d1983.f32.gz",
+      "wave_sha256": "6c31b2fce87301c56d8fade46172101501a693fde2cd75092dc9b4f33c7d1983",
+      "reference_stride": 7
     }
   },
   "provenance": {
-    "declared_core_revision": "d9bbdee40288f451c352aa89700eda007a64cbf9",
-    "renderer_sha256": "10f2f256d28d6f5e7cccc68e196c379c493b4856c60839436686bbae1b5a0c79",
+    "declared_core_revision": "7ed5af0da72b837c208d13a9fa68c8f5e9c4ce88",
+    "renderer_sha256": "cfef2aebc63a7bba117177ab9a6ccfa1b687de120115c9c815c6c56f6c687750",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,

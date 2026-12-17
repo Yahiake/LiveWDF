@@ -57,7 +57,7 @@ public:
             g.drawFittedText(devices(i, false), cell.removeFromBottom(labelHeight).toNearestInt(), juce::Justification::centred, 1, .7f);
             auto area = cell.withSizeKeepingCentre(ring, ring).reduced(1.0f);
             const float size = area.getWidth();
-            if (s.right > shownRight) {
+            if (twoSided(s)) {
                 glow::drawRightRing(g, area, s.right);
                 area = area.reduced(area.getWidth() * .12f);
             }
@@ -96,12 +96,12 @@ public:
     }
 
 private:
-    static constexpr float ringsLeft = 68.0f, labelHeight = 9.0f, shownRight = .005f;
+    static constexpr float ringsLeft = 68.0f, labelHeight = 9.0f;
 
     juce::String shares(int i) const {
         const auto& s = state_[static_cast<size_t>(i)];
         const auto percent = [](float share) { return juce::String(juce::roundToInt(share * 100)) + " %"; };
-        return s.right > shownRight ? "left " + percent(s.level) + ", right " + percent(s.right) : percent(s.level);
+        return twoSided(s) ? "left " + percent(s.level) + ", right " + percent(s.right) : percent(s.level);
     }
 
     float column() const { return std::min(48.0f, (static_cast<float>(getWidth()) - ringsLeft) / static_cast<float>(std::max(1, shown_))); }
@@ -122,10 +122,13 @@ private:
 
     struct State {
         float level = 0, hold = 0, right = 0;
-        double holdAt = 0, missAt = -1.0e9;
+        double holdAt = 0, missAt = -1.0e9, rightAt = -1.0e9;
         int seenMisses = 0;
         std::vector<double> missTimes;
     };
+
+    // A light unit's own thread often finishes before the right engine's core wakes and then plays both, so the ring stays a while.
+    static bool twoSided(const State& s) { return juce::Time::getMillisecondCounterHiRes() - s.rightAt < 10000.0; }
 
     void timerCallback() override {
         const double now = juce::Time::getMillisecondCounterHiRes();
@@ -137,6 +140,8 @@ private:
             const float peak = t.peak.exchange(0);
             s.level = std::max(t.load.load(), s.level * 0.9f);
             s.right = std::max(t.right.load(), s.right * 0.9f);
+            if (s.right > .005f)
+                s.rightAt = now;
             if (peak >= s.hold || now - s.holdAt > 2000.0) {
                 s.hold = peak;
                 s.holdAt = now;

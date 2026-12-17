@@ -180,9 +180,17 @@ public:
     chain::Order chainOrder() const noexcept { return chain::unpack(chainOrder_.load(std::memory_order_relaxed)); }
     void setChainOrder(const chain::Order& order) noexcept {
         if (chain::valid(order)) {
-            chainOrder_.store(chain::pack(order), std::memory_order_relaxed);
+            chainOrder_.store(chain::pack(order) | chainOrder_.load(std::memory_order_relaxed) >> chain::removedShift << chain::removedShift,
+                              std::memory_order_relaxed);
             chainChanged_ = true;
         }
+    }
+    bool removed(int unit) const noexcept { return chainOrder_.load(std::memory_order_relaxed) >> (chain::removedShift + unit) & 1u; }
+    void setRemoved(int unit, bool removed) noexcept {
+        const auto bit = std::uint64_t{1} << (chain::removedShift + unit);
+        chainOrder_.store(removed ? chainOrder_.load(std::memory_order_relaxed) | bit : chainOrder_.load(std::memory_order_relaxed) & ~bit,
+                          std::memory_order_relaxed);
+        chainChanged_ = true;
     }
     void setNonRealtime(bool nonRealtime) noexcept override;
 
@@ -578,7 +586,7 @@ private:
     std::atomic<std::uint64_t> chainOrder_{chain::pack(chain::defaultOrder)};
     // This block's order and the places in it, set by the audio thread before the chain plays.
     chain::Order order_ = chain::defaultOrder;
-    int ampAt_ = chain::ampSlot, cabAt_ = chain::cabUnit, gainAt_ = -1;
+    int ampAt_ = chain::ampSlot, loopEndAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
@@ -1145,7 +1153,7 @@ private:
     bool shouldForceAccurate() const;
     bool powerAmpProfileControlsAtDefaults() const;
     int effectiveOversamplingChoice(const wdf::LiveWDFDocument& doc) const;
-    void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc);
+    void syncPotParametersFromDocument(const wdf::LiveWDFDocument& doc, const std::map<std::string, float>& kept = {});
     void timerCallback() override;
     void prepareFastLiveAffine(long long audioRevision);
     void prepareSettledLiveTransfer(bool audioActive = false);

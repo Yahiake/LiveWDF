@@ -461,6 +461,11 @@ inline const BjtEntry kBjtTable[] = {
     {"2N3391A", withForwardRolloff(withLowCurrentCorrections(makeEM(1.203e-14, 427.8, 4.379, 1.0, 1.0), 37.37, 2.953e-12, 1.971), 0.1072)},
     {"2N3053", withForwardRolloff(withLowCurrentCorrections(makeEM(7.11e-14, 260.0, 4.0, 1.0, 1.0), 113.0, 2.73e-11, 2.0, 20.0), 0.42)},
     {"BC182B", withForwardRolloff(withLowCurrentCorrections(makeEM(1.8e-14, 400.0, 35.5, 0.9955, 1.005), 80.0, 5e-14, 1.46, 12.5), 0.14)},
+    // Philips BC108C (silicon Fuzz Face, also its BC183L): the BC182B die, gain terms scaled to hFE 520 at 2 mA,
+    // 5 V, the typical of the 420-800 grade; Ce 9 pF and Cc 2.5 pF typical from the same sheet.
+    {"BC108C", withJunctionCaps(withForwardRolloff(withLowCurrentCorrections(
+                   makeEM(1.8e-14, 704.7, 35.5, 0.9955, 1.005), 80.0, 2.838e-14, 1.46, 12.5), 0.14),
+               9e-12, 2.5e-12)},
     {"BC212A", withForwardRolloff(withLowCurrentCorrections(makeEM(1.149e-14, 330.0, 13.0, 0.9872, 0.996, true), 84.56, 5e-14, 1.4, 8.15), 0.1)},
 };
 
