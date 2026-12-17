@@ -864,14 +864,19 @@ void ChainTypeWall::paint(juce::Graphics& g) {
         g.setColour(line);
         g.drawRoundedRectangle(area.reduced(0.5f), editor::Ui::corner, 1.0f);
         auto content = area.reduced(10.0f, 8.0f);
+        const auto font = editor::Fonts::bold(phone ? editor::Ui::bodyFont : 16.0f);
+        // A short tile (a landscape phone) has its words in a column left of the pictures.
+        auto words = area.getHeight() < 90.0f ? content.removeFromLeft(juce::GlyphArrangement::getStringWidth(font, names[i]) + 12.0f) : content;
         g.setColour(refused ? muted.withAlpha(0.6f) : juce::Colour(0xFFEDF3F6));
-        g.setFont(editor::Fonts::bold(phone ? editor::Ui::bodyFont : 16.0f));
-        g.drawText(names[i], content.removeFromTop(phone ? 20.0f : 24.0f), juce::Justification::centredLeft);
+        g.setFont(font);
+        g.drawText(names[i], words.removeFromTop(phone ? 20.0f : 24.0f), juce::Justification::centredLeft);
         if (refused) {
             g.setColour(juce::Colour(0xFFE77870));
             g.setFont(editor::Fonts::semiBold(phone ? editor::Ui::smallFont : 12.0f));
-            g.drawFittedText(reasons_[i], content.removeFromBottom(phone ? 30.0f : 32.0f).toNearestInt(), juce::Justification::bottomLeft, 2);
+            g.drawFittedText(reasons_[i], words.removeFromBottom(phone ? 30.0f : 32.0f).toNearestInt(), juce::Justification::bottomLeft, 2);
         }
+        if (area.getHeight() >= 90.0f)
+            content = words;
         // The kind's first featured devices, two where a tile is narrow.
         std::vector<juce::String> typical;
         for (const auto& [kind, name] : chain::featuredDevices)
