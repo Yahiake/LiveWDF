@@ -33,6 +33,13 @@ struct Engine {
     }
 };
 
+struct Handle {
+    Engine* e = nullptr;
+    Handle() = default;
+    Handle(const Handle&) {}
+    Handle& operator=(const Handle&) { return *this; }
+};
+
 inline bool on() {
     static const bool o = std::getenv("LIVEWDF_CENSUS") != nullptr;
     return o;
