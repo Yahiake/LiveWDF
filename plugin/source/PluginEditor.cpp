@@ -1398,6 +1398,7 @@ void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<
             // or which legacy sheet the format refuses outright -- and not the
             // engine's.
             const juce::String reason = circuit.lastError();
+            safe->refreshCircuitView();
             safe->presetStepper_.setName(reason.isEmpty() ? juce::String("Could not open circuit")
                                                           : "Could not open circuit -- " + reason);
             return;
@@ -1412,7 +1413,8 @@ void LiveWDFPluginEditor::chooseNamCapture(std::function<void(const juce::File&)
         juce::File::getSpecialLocation(juce::File::userDocumentsDirectory), "*.nam");
     fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [chosen](const juce::FileChooser& fc) {
-        if (fc.getResult().existsAsFile())
+        // A chosen file that is gone still loads, so the player is told why nothing changed.
+        if (fc.getResult() != juce::File())
             chosen(fc.getResult());
     });
 }
