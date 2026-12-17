@@ -327,8 +327,7 @@ public:
             const double kappa = (prevF > 1e-15) ? (maxF / prevF) : 1.0;
             const bool canReuse = (n >= 3) && (n <= 64) && luValid && (landing || ((luReuseCount < 2) && (kappa < 0.4) && (maxF < 0.05)));
 
-            bool solveOk = false;
-            if (canReuse) {
+            const auto backsolve = [&] {
                 std::fill_n(ctx.blockRhs.data(), static_cast<size_t>(n), 0.0);
                 int row = 0;
                 for (int di : devices) {
@@ -352,9 +351,13 @@ public:
                     tock(ctx.prof->jacobian);
 
                 detail::solveLUData(ctx.blockM.data(), piv, ctx.blockRhs.data(), n);
-                solveOk = true;
                 if (ctx.prof)
                     tock(ctx.prof->lu);
+            };
+            bool solveOk = false;
+            if (canReuse) {
+                backsolve();
+                solveOk = true;
                 ++luReuseCount;
             } else {
                 if (it > 0 && n >= 3) {
@@ -435,30 +438,41 @@ public:
             if (!solveOk)
                 return false;
 
-            int localR = 0;
-            const double* LIVEWDF_RESTRICT rhsData = ctx.blockRhs.data();
-            for (int di : devices) {
-                const RootDevice& dev = ctx.rootDevices[di];
-                for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r, ++localR) {
-                    double d = -ctx.blockF[static_cast<size_t>(r)];
-                    if (!networkZ.empty()) {
-                        const double* LIVEWDF_RESTRICT zr = bz + static_cast<size_t>(localR) * n;
-                        if (n == 1) {
-                            d -= zr[0] * rhsData[0];
-                        } else if (n == 2) {
-                            d -= (zr[0] * rhsData[0] + zr[1] * rhsData[1]);
+            const auto correction = [&](bool trial) {
+                double norm = 0.0, step = 0.0;
+                int localR = 0;
+                const double* LIVEWDF_RESTRICT rhsData = ctx.blockRhs.data();
+                for (int di : devices) {
+                    const RootDevice& dev = ctx.rootDevices[di];
+                    for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r, ++localR) {
+                        double d = -ctx.blockF[static_cast<size_t>(r)];
+                        if (!networkZ.empty()) {
+                            const double* LIVEWDF_RESTRICT zr = bz + static_cast<size_t>(localR) * n;
+                            if (n == 1) {
+                                d -= zr[0] * rhsData[0];
+                            } else if (n == 2) {
+                                d -= (zr[0] * rhsData[0] + zr[1] * rhsData[1]);
+                            } else {
+                                for (int j = 0; j < n; ++j)
+                                    d -= zr[j] * rhsData[j];
+                            }
                         } else {
+                            const double* zr = ctx.Z.data() + static_cast<size_t>(r) * ctx.K;
                             for (int j = 0; j < n; ++j)
-                                d -= zr[j] * rhsData[j];
+                                d -= zr[ports[static_cast<size_t>(j)]] * rhsData[j];
                         }
-                    } else {
-                        const double* zr = ctx.Z.data() + static_cast<size_t>(r) * ctx.K;
-                        for (int j = 0; j < n; ++j)
-                            d -= zr[ports[static_cast<size_t>(j)]] * rhsData[j];
+                        double& dv = ctx.blockDv[static_cast<size_t>(r)];
+                        if (trial) {
+                            norm += d * d;
+                            step += dv * dv;
+                        } else {
+                            dv = d;
+                        }
                     }
-                    ctx.blockDv[static_cast<size_t>(r)] = d;
                 }
-            }
+                return norm < step;
+            };
+            correction(false);
 
             for (int di : devices) {
                 const RootDevice& dev = ctx.rootDevices[di];
@@ -649,6 +663,13 @@ public:
 
                     if (ftNorm <= baseF || h == maxLineTrials - 1 || ctx.spent())
                         break;
+                    // Deuflhard's correction can shrink across the knee while the residual grows.
+                    // Only the 14-port power block passed the paired CPU check.
+                    if (pushPull && !Reduced && n == 14) {
+                        backsolve();
+                        if (correction(true))
+                            break;
+                    }
                     stepSize *= 0.5;
                 }
                 if (ctx.prof)
