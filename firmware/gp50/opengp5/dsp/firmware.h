@@ -271,7 +271,7 @@ static int fw_command(uint32_t cmd, const uint8_t *payload, uint32_t n)
     if (held) gp5_hold();
     int rig = rig_command(cmd, payload, n);
     if (held) gp5_release();
-    if (rig) { gp5_ack(); return 1; }
+    if (rig) { if (!rig_ack || tuner_on) rig_ack_send(); return 1; }   /* the tuner runs no rig: no block would answer */
     if (cmd != LEAN_CMD_SET || n < 10u) return 0;
     uint32_t id = (uint32_t)payload[4] | (uint32_t)payload[5] << 8, v = gp5_get32(payload + 6);
     if (id == LEAN_ID_LOOPER) { gp5_hold(); lean_looper_command(&looper, (int)v); gp5_release(); }
