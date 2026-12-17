@@ -32,11 +32,10 @@ double sense(const Plan::Term& term, const double* v) {
 
 using detail::dot;
 struct FetPoint { double id, did_ds, did_gs; bool valid; };
-FetPoint fetPoint(const Compiled& comp, RootKind kind, int device, double vgs, double vds) {
-    return withFet(comp, kind, device, [&](const auto& m) {
-        const auto e = m.evaluate(vgs, vds);
-        return FetPoint{e.id, e.did_ds, e.did_gs, e.valid};
-    });
+[[gnu::always_inline]] inline FetPoint fetPoint(const Compiled& comp, RootKind kind, int device, double vgs, double vds) {
+    const auto point = [](const auto& e) { return FetPoint{e.id, e.did_ds, e.did_gs, e.valid}; };
+    return kind == DeviceKind::Mosfet ? point(comp.of<MosfetDevice>()[device].model.evaluate(vgs, vds))
+                                      : point(comp.of<JfetDevice>()[device].model.evaluate(vgs, vds));
 }
 // A table error a twentieth of the Preview stop, in volts at the port its current moves most.
 constexpr double tableVolts = 1e-6;
