@@ -6,8 +6,11 @@
 #include <chrono>
 #include <climits>
 #include <cmath>
+#include <map>
+#include <numeric>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "NAM/activations.h"
@@ -36,12 +39,18 @@ extern const decltype(&nam::linear::create_config) namArchitectures[] = {
 
 namespace {
 
-// A capture comes from anyone, and core trusts it: it reads as many weights as the sizes ask for, past the end of a
-// short list, and sizes its buffers before it looks at one weight. So every model in the file, nested ones too, is
-// checked first: sizes and reach within bounds no real capture comes near, weights exactly as many as core will read.
+// A capture comes from anyone, and core trusts it: it reads as many weights as the sizes ask for, sizes its buffers
+// before it looks at one weight, and indexes by whatever the file says. So the file is walked once, nested models too,
+// against what real captures hold (the trainer's A1, LSTM and Linear, A2, slimmable containers, the 59 we have) and
+// refused at the first thing past it: a key none has, an architecture or activation none uses, a size or reach far
+// past theirs, layers that do not connect, or a weight count other than what core will read.
 constexpr int kMaxDepth = 64;
-constexpr long long kMaxSize = 256, kMaxKernel = 64, kMaxHistory = 1 << 17;
+constexpr long long kMaxSize = 64, kMaxKernel = 32, kMaxLayers = 256, kMaxReach = 1 << 16, kMaxWeights = 1 << 20;
 constexpr int kChunk = 128;
+
+struct Budget {
+    long long reach = 0, layers = 0, weights = 0;
+};
 
 [[noreturn]] void refuse(const std::string& why) { throw std::runtime_error(why); }
 
@@ -69,48 +78,123 @@ void checkDepth(std::string_view bytes) {
             --depth;
 }
 
-bool isModel(const nlohmann::json& j) { return j.is_object() && j.contains("architecture"); }
+// Core reads the first `required` keys without looking whether they are there.
+void known(const nlohmann::json& object, std::initializer_list<std::string_view> keys, std::size_t required = 0) {
+    if (!object.is_object())
+        refuse("it is not shaped like a capture");
+    for (const auto& item : object.items())
+        if (std::ranges::find(keys, item.key()) == keys.end())
+            refuse("it has a setting no capture has: " + item.key());
+    for (const auto key : std::span(keys.begin(), required))
+        if (!object.contains(std::string(key)))
+            refuse("it lacks " + std::string(key));
+}
+
+void part(const nlohmann::json& parent, const char* key, std::initializer_list<std::string_view> keys) {
+    if (const auto at = parent.find(key); at != parent.end() && !at->is_null())
+        known(*at, keys);
+}
+
+// One activation or a list of them, named from those captures use; a layer without gating names none as "" or null.
+void checkActivation(const nlohmann::json& activation) {
+    static const std::map<std::string, std::vector<std::string_view>, std::less<>> takes = {
+        {"Tanh", {}}, {"Hardtanh", {}}, {"ReLU", {}}, {"Sigmoid", {}}, {"SiLU", {}}, {"Hardswish", {}}, {"Softsign", {}},
+        {"LeakyReLU", {"negative_slope"}}, {"PReLU", {"negative_slopes"}},
+        {"LeakyHardtanh", {"min_val", "max_val", "min_slope", "max_slope"}}};
+    if (activation.is_array()) {
+        for (const auto& each : activation)
+            checkActivation(each);
+        return;
+    }
+    if (activation.is_null() || activation == "")
+        return;
+    const auto type = activation.is_object() ? activation.value("type", nlohmann::json()) : activation;
+    const auto kind = type.is_string() ? takes.find(type.get<std::string>()) : takes.end();
+    if (kind == takes.end())
+        refuse("it uses an activation no capture uses");
+    if (activation.is_object())
+        for (const auto& item : activation.items())
+            if (item.key() != "type" && std::ranges::find(kind->second, item.key()) == kind->second.end())
+                refuse("its " + kind->first + " has a setting no capture has: " + item.key());
+}
 
 // Core reads its sizes as int, so a bigger number would wrap on the way in.
 void checkNumbers(const nlohmann::json& j) {
     if (j.is_number() && !(std::abs(j.get<double>()) <= INT_MAX))
         refuse("a size in it is out of range");
-    if (j.is_structured() && !isModel(j))
+    if (j.is_structured() && !(j.is_object() && j.contains("architecture")))
         for (const auto& value : j)
             checkNumbers(value);
 }
 
-long long conv(long long in, long long out, long long kernel, bool bias, long long groups) {
-    return out * in / within(groups, kMaxSize) * kernel + (bias ? out : 0);
+void reach(Budget& budget, long long samples) {
+    if ((budget.reach += samples) > kMaxReach)
+        refuse("its network reaches further back than any capture");
 }
 
-void checkModel(const nlohmann::json& model, long long& history);
+long long conv(long long in, long long out, long long kernel, bool bias, long long groups) {
+    if (in % within(groups, kMaxSize) != 0 || out % groups != 0)
+        refuse("its groups do not divide its channels");
+    return out * in / groups * kernel + (bias ? out : 0);
+}
 
-// In the order WaveNet::set_weights_ reads them.
-long long waveNetWeights(const nlohmann::json& model, long long& history) {
-    // A slimmable WaveNet plays at full size, the same network with the same weights; nothing here asks for a slimmer one.
+void checkModel(const nlohmann::json& model, Budget& budget, bool nested);
+
+// In the order WaveNet::set_weights_ reads them. A slimmable WaveNet plays at full size, the same network.
+long long waveNetWeights(const nlohmann::json& model, Budget& budget, bool nested) {
     const auto& config = model.at("config");
-    if (config.contains("condition_dsp") && !config.at("condition_dsp").is_null())
-        checkModel(config.at("condition_dsp"), history);
+    known(config, {"layers", "head_scale", "head", "condition_dsp"}, 2);
+    if (!config.value("head", nlohmann::json()).is_null())
+        refuse("its network ends in a head no capture has");
+    const bool conditioned = !config.value("condition_dsp", nlohmann::json()).is_null();
+    if (conditioned && nested)
+        refuse("its condition model has a condition model");
+    if (conditioned)
+        checkModel(config.at("condition_dsp"), budget, true);
+    for (const auto& layer : config.at("layers")) {
+        known(layer, {"input_size", "condition_size", "head_size", "channels", "bottleneck", "kernel_size", "kernel_sizes", "dilations",
+                      "activation", "secondary_activation", "gated", "gating_mode", "head_bias", "head", "groups_input",
+                      "groups_input_mixin", "layer1x1", "head1x1", "slimmable", "conv_pre_film", "conv_post_film",
+                      "input_mixin_pre_film", "input_mixin_post_film", "activation_pre_film", "activation_post_film",
+                      "layer1x1_post_film", "head1x1_post_film"});
+        for (const char* film : {"conv_pre_film", "conv_post_film", "input_mixin_pre_film", "input_mixin_post_film", "activation_pre_film",
+                                 "activation_post_film", "layer1x1_post_film", "head1x1_post_film"})
+            part(layer, film, {"active", "shift", "groups"});
+        part(layer, "layer1x1", {"active", "groups"});
+        part(layer, "head1x1", {"active", "out_channels", "groups"});
+        part(layer, "head", {"out_channels", "kernel_size", "bias"});
+        part(layer, "slimmable", {"method", "kwargs"});
+        if (const auto slim = layer.value("slimmable", nlohmann::json()); slim.is_object())
+            part(slim, "kwargs", {"allowed_channels"});
+        checkActivation(layer.value("activation", nlohmann::json()));
+        checkActivation(layer.value("secondary_activation", nlohmann::json()));
+    }
     const auto c = nam::wavenet::parse_config_json(config, nam::get_sample_rate_from_nam_file(model));
-    const auto reach = [&history](long long samples) {
-        if ((history += samples) > kMaxHistory)
-            refuse("its network reaches further back than any capture");
-    };
-    long long n = 1;
+    long long n = 1, input = 1;
     for (const auto& p : c.layer_array_params) {
-        for (const int size : {p.input_size, p.condition_size, p.head_size, p.channels, p.bottleneck})
+        for (const int size : {p.channels, p.bottleneck, p.head_size, p.condition_size})
             within(size, kMaxSize);
+        // Each array reads the one before it, and the input itself is the condition unless a model makes one.
+        if (p.input_size != std::exchange(input, p.channels) || (!conditioned && p.condition_size != 1))
+            refuse("its layers do not connect the way a capture's do");
+        if (p.dilations.empty() || (budget.layers += static_cast<long long>(p.dilations.size())) > kMaxLayers)
+            refuse("it has more layers than any capture");
         const long long headIn = p.head1x1_params.active ? within(p.head1x1_params.out_channels, kMaxSize) : p.bottleneck;
         n += conv(p.input_size, p.channels, 1, false, 1) + conv(headIn, p.head_size, within(p.head_kernel_size, kMaxKernel), p.head_bias, 1);
-        reach(within(p.head_dilation, kMaxHistory) * (p.head_kernel_size - 1));
+        reach(budget, p.head_kernel_size - 1);
         const auto film = [&p](const nam::wavenet::_FiLMParams& f, long long channels, bool present) {
             return f.active && present ? conv(p.condition_size, (f.shift ? 2 : 1) * channels, 1, true, f.groups) : 0;
         };
         for (std::size_t i = 0; i < p.dilations.size(); ++i) {
             const long long kernel = within(p.kernel_sizes[i], kMaxKernel);
-            const long long z = (p.gating_modes[i] == nam::wavenet::GatingMode::NONE ? 1 : 2) * p.bottleneck;
-            reach(within(p.dilations[i], kMaxHistory) * (kernel - 1));
+            const bool gated = p.gating_modes[i] != nam::wavenet::GatingMode::NONE;
+            const long long z = (gated ? 2 : 1) * p.bottleneck;
+            // Core takes a PReLU's slopes one per row without counting them.
+            for (const auto* a : {&p.activation_configs[i], gated ? &p.secondary_activation_configs[i] : nullptr})
+                if (a && a->type == nam::activations::ActivationType::PReLU
+                    && (!a->negative_slopes || static_cast<long long>(a->negative_slopes->size()) != p.bottleneck))
+                    refuse("its PReLU has a slope count other than its channels");
+            reach(budget, within(p.dilations[i], kMaxReach) * (kernel - 1));
             n += conv(p.channels, z, kernel, true, p.groups_input) + conv(p.condition_size, z, 1, false, p.groups_input_mixin)
                 + (p.layer1x1_params.active ? conv(p.bottleneck, p.channels, 1, true, p.layer1x1_params.groups) : 0)
                 + (p.head1x1_params.active ? conv(p.bottleneck, headIn, 1, true, p.head1x1_params.groups) : 0)
@@ -121,60 +205,51 @@ long long waveNetWeights(const nlohmann::json& model, long long& history) {
                 + film(p.head1x1_post_film_params, headIn, p.head1x1_params.active);
         }
     }
-    if (const auto& head = c.head_params) {
-        long long in = within(head->in_channels, kMaxSize);
-        for (std::size_t i = 0; i < head->kernel_sizes.size(); ++i) {
-            const long long out = within(i + 1 == head->kernel_sizes.size() ? head->out_channels : head->channels, kMaxSize);
-            const long long kernel = within(head->kernel_sizes[i], kMaxKernel);
-            n += conv(in, out, kernel, true, 1);
-            reach(kernel - 1);
-            in = out;
-        }
-    }
     return n;
 }
 
 // In the order the LSTM constructor reads them.
-long long lstmWeights(const nlohmann::json& config) {
-    const long long layers = within(config.at("num_layers").get<int>(), kMaxSize);
-    const long long input = within(config.at("input_size").get<int>(), kMaxSize);
+long long lstmWeights(const nlohmann::json& config, Budget& budget) {
+    known(config, {"num_layers", "input_size", "hidden_size"}, 3);
+    const long long layers = within(config.at("num_layers").get<int>(), 8);
     const long long hidden = within(config.at("hidden_size").get<int>(), kMaxSize);
-    const long long out = within(config.value("out_channels", 1), kMaxSize);
-    if (config.value("in_channels", 1) != input)
-        refuse("its input size is not its channel count");
-    long long n = out * hidden + out;
+    if (config.at("input_size") != 1 || (budget.layers += layers) > kMaxLayers)
+        refuse("its LSTM is not one a capture has");
+    long long n = hidden + 1;
     for (long long i = 0; i < layers; ++i)
-        n += 4 * hidden * ((i == 0 ? input : hidden) + hidden) + 6 * hidden;
+        n += 4 * hidden * ((i == 0 ? 1 : hidden) + hidden) + 6 * hidden;
     return n;
 }
 
-void checkModel(const nlohmann::json& model, long long& history) {
-    const auto architecture = model.value("architecture", std::string());
+void checkModel(const nlohmann::json& model, Budget& budget, bool nested) {
+    known(model, {"version", "architecture", "config", "weights", "sample_rate", "metadata", "notes"}, 4);
+    const auto architecture = model.at("architecture").is_string() ? model.at("architecture").get<std::string>() : "";
     const auto& config = model.at("config");
     const auto& weights = model.at("weights");
     checkNumbers(config);
+    if ((budget.weights += static_cast<long long>(weights.size())) > kMaxWeights)
+        refuse("it has more weights than any capture");
     for (const auto& weight : weights)
         if (!weight.is_number() || !(std::abs(weight.get<double>()) <= FLT_MAX))
             refuse("a weight in it is not a number a capture holds");
-    long long expected = static_cast<long long>(weights.size());
+    long long expected = 0;
     if (architecture == "WaveNet")
-        expected = waveNetWeights(model, history);
+        expected = waveNetWeights(model, budget, nested);
     else if (architecture == "LSTM")
-        expected = lstmWeights(config);
-    else if (architecture == "Linear") {
-        // Core counts a Linear's weights before it reads one.
-        within(config.value("in_channels", 1), kMaxSize);
-        within(config.value("out_channels", 1), kMaxSize);
-        if ((history += within(config.at("receptive_field").get<int>(), kMaxHistory)) > kMaxHistory)
-            refuse("its network reaches further back than any capture");
-    } else if (architecture == "SlimmableContainer")
-        for (const auto& entry : config.at("submodels"))
-            checkModel(entry.at("model"), history);
-    else if (architecture == "Sequential")
-        for (const auto& child : config.at("models"))
-            checkModel(child, history);
-    else
-        refuse("its architecture " + architecture + " is not one a slot can check");
+        expected = lstmWeights(config, budget);
+    else if (architecture == "Linear" && !nested) {
+        known(config, {"receptive_field", "bias"}, 2);
+        expected = within(config.at("receptive_field").get<int>(), kMaxReach) + (config.at("bias") == true);
+        reach(budget, expected);
+    } else if (architecture == "SlimmableContainer" && !nested) {
+        known(config, {"submodels"}, 1);
+        within(static_cast<long long>(config.at("submodels").size()), 8);
+        for (const auto& entry : config.at("submodels")) {
+            known(entry, {"max_value", "model"}, 2);
+            checkModel(entry.at("model"), budget, true);
+        }
+    } else
+        refuse("its architecture " + architecture + " is not one a slot plays");
     if (expected != static_cast<long long>(weights.size()))
         refuse("it has " + std::to_string(weights.size()) + " weights where its network takes " + std::to_string(expected));
 }
@@ -195,8 +270,8 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
         refuse("it is too big for a capture");
     checkDepth(bytes);
     const auto file = nlohmann::json::parse(bytes);
-    long long history = 0;
-    checkModel(file, history);
+    Budget budget;
+    checkModel(file, budget, false);
     auto& m = *model_;
     // As the official plugin plays: its fast tanh, about -45 dB from the exact one on A1 captures.
     static const bool engine = (nam::activations::Activation::enable_fast_tanh(), nam_a2_engine::install(), true);
@@ -225,12 +300,15 @@ NamPlayer::NamPlayer(std::string_view bytes, double hostRate) : model_(std::make
     m.dsp->Reset(modelRate, inner);
 
     std::vector<float> block(kChunk), times;
+    const double realTime = 40e6 * kChunk / hostRate;
     for (int i = 0; i < 40; ++i) {
         for (auto& x : block)
             x = .05f * std::sin(.37f * static_cast<float>(&x - block.data() + kChunk * i));
         const auto begin = std::chrono::steady_clock::now();
         process(block.data(), block.data(), kChunk, 1.f, 1.f, m.inputPeak > 0. ? m.inputPeak : 1.);
         times.push_back(std::chrono::duration<float, std::micro>(std::chrono::steady_clock::now() - begin).count());
+        if (std::reduce(times.begin(), times.end(), 0.) > realTime)
+            refuse("it takes longer to play than real time");
     }
     if (poisoned())
         refuse("its output is not finite");

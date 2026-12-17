@@ -31,9 +31,18 @@ std::string waveNet(const std::string& weightList, const std::string& dilations 
           R"("activation":"Tanh","gated":false,"head_bias":true}],"head":null,"head_scale":0.5)" + extra + "}", weightList);
 }
 
+std::string replaced(std::string text, const std::string& from, const std::string& to) { return text.replace(text.find(from), from.size(), to); }
+
 // Plays at full size, so its weights are the same.
-std::string slimmable(std::string waveNet) {
-    return waveNet.replace(waveNet.find(R"("head_bias":false})"), 18, R"("head_bias":false,"slimmable":{"method":"slice_channels_uniform"}})");
+std::string slimmable(const std::string& waveNet) {
+    return replaced(waveNet, R"("head_bias":false})", R"("head_bias":false,"slimmable":{"method":"slice_channels_uniform"}})");
+}
+
+std::string ones(int count) {
+    std::string list = "[1";
+    while (--count > 0)
+        list += ",1";
+    return list + "]";
 }
 
 // One layer of two, 39 weights.
@@ -80,6 +89,11 @@ int main() {
         {"huge LSTM", model("LSTM", R"({"num_layers":1,"input_size":1,"hidden_size":2000000000})", weights(39))},
         {"weight past float", waveNet("[1e39," + weights(130).substr(1))},
         {"overflowing weights", waveNet(weights(131, 3e38))},
+        {"model inside a slimmable config", slimmable(waveNet(weights(131), "[1,2]", "3", R"(,"model":{"layers":[{"dilations":[536870912]}]})"))},
+        {"PReLU without slopes", replaced(tiny, R"("activation":"Tanh")", R"("activation":{"type":"PReLU","negative_slopes":[]})")},
+        {"one PReLU slope on a gated layer", replaced(tiny, R"("activation":"Tanh","gated":false)", R"("activation":{"type":"PReLU","negative_slopes":[0.1]},"gated":true)")},
+        {"two billion input channels", waveNet(weights(131), "[1,2]", "3", R"(,"in_channels":2000000000)")},
+        {"a hundred thousand layers", waveNet(weights(131), ones(100000))},
         {"ConvNet", model("ConvNet", R"({"channels":2,"dilations":[1],"batchnorm":false,"activation":"Tanh"})", weights(8))},
     };
     int refused = 0;
