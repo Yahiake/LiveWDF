@@ -887,7 +887,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     int rightAt = 0;
     size_t voiceAt = 0;
     OutputSample lastLeft{};
-    bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false;
+    bool modulationStandIn = false, standIn = false, fallback = false, rejected = false, unitCut = false, fadeCut = false;
     bool& missed = p.fallbackMissed_;
     float *fallbackTap = nullptr, *fallbackFlag = nullptr, *standbyTap = nullptr, *leftData = nullptr, *rightData = nullptr;
     const double tapScale = 1. / (setup.matchOutput ? p.powerAmpCutVolts_[setup.compiledPreview ? 1 : 0]
@@ -995,7 +995,9 @@ struct LiveWDFPluginProcessor::ChunkRun {
         // Leaving Lite, the paused full engine first runs unheard for two seconds: its stale states take that long to
         // settle at Rate max with Color on. Past the cutoff the Lite plays the rest of the block alone and Full waits.
         const bool warming = !route.modulationLite && p.modulationMix_ >= 1. && p.fullWarm_ < static_cast<int>(2. * p.sampleRate_);
-        const bool cut = fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff;
+        fadeCut = fadeCut || (!route.modulationLite && p.modulationMix_ > 0. && ((fadeCutoff != clk::time_point::max() && clk::now() > fadeCutoff)
+            || (p.forcedAbort_ && p.forcedAbort_(blockDone + (unitSteps - 1) / stepsPerSample))));
+        const bool cut = fadeCut;
         p.fullWarm_ = route.modulationLite ? 0 : p.fullWarm_ + (warming && !cut);
         // Lite and Full cross-fade over the fit's lead-in: the out biquad's highpass is slow, so a shorter fade steps.
         constexpr double modulationStep = 1. / 8192.;
