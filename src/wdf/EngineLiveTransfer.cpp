@@ -446,6 +446,8 @@ void EngineStep::prepareSlowLag() {
                         }
                     }
             }
+            if (std::getenv("LIVEWDF_LAG_WHY"))
+                std::fprintf(stderr, "lag gate: point %d ok %d gain %.3g worst column %d\n", point, ok, *std::max_element(t.begin(), t.end()), worst);
             if (ok && *std::max_element(t.begin(), t.end()) < 0.25)
                 continue;
             lagCount_ = 0;
