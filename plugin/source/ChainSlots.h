@@ -292,6 +292,15 @@ inline constexpr Order upgrade(std::uint64_t word, int circuits) {
     return order;
 }
 
+/// `order` with `unit` moved in just before `before`, or to the end for -1.
+inline Order moved(Order order, int unit, int before) {
+    const auto end = std::remove(order.begin(), order.end(), unit);
+    const auto at = before < 0 ? end : std::find(order.begin(), end, before);
+    std::move_backward(at, end, end + 1);
+    *at = unit;
+    return order;
+}
+
 inline bool valid(const Order& order) {
     std::array<bool, unitCount> seen{};
     for (const int unit : order) {

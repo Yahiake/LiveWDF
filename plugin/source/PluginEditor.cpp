@@ -579,7 +579,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         processor_.getAPVTS(), "preview_pad", previewPadBtn_);
 
     backBtn_.onClick = [this] {
-        detailOpen_ = compactLayout && browser_ != nullptr;
+        detailOpen_ = compactLayout && browser_ != nullptr && circuit().hasCircuit();
         closeBrowser();
     };
     addChildComponent(backBtn_);
@@ -590,6 +590,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         processor_.slot(slot).clearCircuit();
         refreshCircuitView();
     };
+    chain_.onAdd = [this](int before) { showTypeWall(before); };
     chain_.onOrder = [this](const chain::Order& order) { processor_.setChainOrder(order); };
 
     mixKnob_.setAccentColor(juce::Colour(0xFFD8DEE9)); // Platinum
@@ -1172,6 +1173,7 @@ void LiveWDFPluginEditor::showRigPresets(int block) {
     panel->onSave = [this, block] { saveRigPreset(block); };
     // A page where the device browser opens, not a pop-up: the factory rigs are a library to look through.
     browser_.reset();
+    typeWall_.reset();
     rigPresetPage_ = std::move(panel);
     addAndMakeVisible(*rigPresetPage_);
     detailOpen_ = compactLayout;
@@ -1375,7 +1377,10 @@ void LiveWDFPluginEditor::saveRigPreset(int block) {
 void LiveWDFPluginEditor::loadCircuitFile(const juce::File& file, std::function<void(bool)> then) {
     // Picking the NAM capture device asks for the capture, which loads the device with it.
     if (file.getFileNameWithoutExtension() == juce::String(std::string(chain::namCapture)))
-        return chooseNamCapture([this, then](const juce::File& capture) { loadCircuitFile(capture, then); });
+        return chooseNamCapture([this, then, slot = circuitSlot_](const juce::File& capture) {
+            circuitSlot_ = slot;
+            loadCircuitFile(capture, then);
+        });
     auto& circuit = processor_.slot(circuitSlot_);
     // Another device starts as its Ideal unit.
     processor_.loadAsync([&circuit, file] {
@@ -1540,6 +1545,12 @@ void LiveWDFPluginEditor::showUnits() {
 }
 
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
+    // A slot left empty (a rig without it, an add given up) does not show, so its page gives way to the amp's.
+    if (chain::rig && circuitSlot_ != ChainView::amp && !circuit().hasCircuit() && browser_ == nullptr && !processor_.loading()) {
+        if (selectedSlot_ == circuitSlot_)
+            selectedSlot_ = ChainView::amp;
+        circuitSlot_ = ChainView::amp;
+    }
     const auto doc = circuit().getDocumentSnapshot();
     showUnits();
     schematicCanvas_.setDocument(doc);
@@ -1587,13 +1598,8 @@ void LiveWDFPluginEditor::refreshChain() {
                 : ChainView::Load{load.level, load.peak, load.budget, circuit.playingLite() | (circuit.liteFitted() & 2 ? 4 : 0), {}};
         }
     chain_.setLoads(loads);
-    // An empty slot is full when even its lightest circuit would overload a thread.
-    std::array<juce::String, ChainView::slotCount> full{};
-    for (int slot = 0; chain::rig && slot < ChainView::cab; ++slot)
-        if (const auto& options = chain::circuitSlots[static_cast<size_t>(slot)].options;
-            !processor_.slot(slot).hasCircuit() && !options.empty())
-            full[static_cast<size_t>(slot)] = overloadedThread(slot, juce::String(std::string(options.front().name)));
-    chain_.setFull(full);
+    chain_.setAddable(std::ranges::any_of(ChainTypeWall::kinds, [&](int kind) { return models[static_cast<size_t>(kind)].isEmpty(); })
+                          ? juce::String() : "Every place holds a device: remove one to add another");
     chain_.setOrder(order);
     ChainView::Jacks jacks;
     ChainView::Sends sends;
@@ -1637,6 +1643,7 @@ juce::String LiveWDFPluginEditor::blockName(int slot) {
 void LiveWDFPluginEditor::selectSlot(int slot) {
     const bool picking = browser_ != nullptr;
     browser_.reset();
+    typeWall_.reset();
     rigPresetPage_.reset();
     selectedSlot_ = slot;
     if (slot < ChainView::cab) {
@@ -1660,16 +1667,46 @@ juce::String LiveWDFPluginEditor::overloadedThread(int slot, const juce::String&
     return thread.isEmpty() ? thread : "Would overload the " + thread + " thread";
 }
 
-void LiveWDFPluginEditor::showFactoryBrowser() {
+void LiveWDFPluginEditor::showTypeWall(int before) {
+    browser_.reset();
+    rigPresetPage_.reset();
+    typeWall_ = std::make_unique<ChainTypeWall>();
+    ChainTypeWall::Reasons reasons;
+    for (size_t i = 0; i < reasons.size(); ++i) {
+        const int kind = ChainTypeWall::kinds[i];
+        const auto& options = chain::circuitSlots[static_cast<size_t>(kind)].options;
+        const auto lightest = std::ranges::min_element(options, {}, &chain::Option::worstUs)->name;
+        reasons[i] = processor_.slot(kind).hasCircuit() ? "Already in the chain" : overloadedThread(kind, juce::String(std::string(lightest)));
+    }
+    typeWall_->setReasons(reasons);
+    // Deferred: the wall calls this from its own click, and the device list replaces it.
+    typeWall_->onKind = [this, before](int kind) {
+        juce::MessageManager::callAsync([safe = juce::Component::SafePointer(this), before, kind] {
+            if (safe == nullptr)
+                return;
+            safe->processor_.setChainOrder(chain::moved(safe->processor_.chainOrder(), kind, before));
+            safe->selectedSlot_ = safe->circuitSlot_ = kind;
+            safe->showFactoryBrowser(kind);
+            safe->refreshCircuitView();
+        });
+    };
+    addAndMakeVisible(*typeWall_);
+    detailOpen_ = compactLayout;
+    resized();
+    refreshChain();
+}
+
+void LiveWDFPluginEditor::showFactoryBrowser(int shownKind) {
     if (const auto factory = FactorySchematics::ensureInstalled(); factory.failed()) {
         presetStepper_.setName("Factory circuits unavailable -- " + factory.getErrorMessage());
         return;
     }
 
     using Browser = editor::PresetLibraryPanel;
+    typeWall_.reset();
     browser_ = std::make_unique<Browser>(Browser::Mode::Factory);
     if (chain::rig) {
-        const auto& kind = chain::circuitSlots[static_cast<size_t>(circuit().kind())];
+        const auto& kind = chain::circuitSlots[static_cast<size_t>(shownKind >= 0 ? shownKind : circuit().kind())];
         browser_->favouritesKey = kind.id;
         browser_->renamed = &LiveWDFPluginProcessor::mergedCircuitName;
         browser_->accepts = [this, &kind](const juce::File& file) {
@@ -1752,8 +1789,8 @@ void LiveWDFPluginEditor::mouseDown(const juce::MouseEvent& event) {
     const auto* target = event.eventComponent;
     if (target == &statusLabel_ && browser_ == nullptr)
         return showFactoryBrowser();
-    if (browser_ != nullptr && target != browser_.get() && !browser_->isParentOf(target) && target != &chain_ && !chain_.isParentOf(target)
-        && target != &backBtn_)
+    if (juce::Component* page = browser_ != nullptr ? static_cast<juce::Component*>(browser_.get()) : typeWall_.get(); page != nullptr && target != page && !page->isParentOf(target)
+        && target != &chain_ && !chain_.isParentOf(target) && target != &backBtn_)
         backBtn_.onClick();
 }
 
@@ -1763,9 +1800,12 @@ void LiveWDFPluginEditor::closeBrowser() {
         if (safe == nullptr)
             return;
         safe->browser_.reset();
+        safe->typeWall_.reset();
         safe->rigPresetPage_.reset();
         if (safe->selectedSlot_ < ChainView::cab)
             safe->selectedSlot_ = safe->circuitSlot_;
+        if (!safe->circuit().hasCircuit())
+            safe->refreshCircuitView();
         safe->resized();
         safe->refreshChain();
     });
@@ -2280,7 +2320,7 @@ void LiveWDFPluginEditor::TunerButton::paintButton(juce::Graphics& g, bool over,
 }
 
 void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
-    const bool page = browser_ != nullptr || rigPresetPage_ != nullptr;
+    const bool page = browser_ != nullptr || typeWall_ != nullptr || rigPresetPage_ != nullptr;
     effectsPanel_->setVisible(selectedSlot_ >= ChainView::cab || page);
     // The cab and reverb pages leave the scope showing, as a circuit's does.
     effectsPanel_->setBounds(page || compactLayout ? bounds : bounds.withBottom(oscilloscope_.getY() - 4));
@@ -2293,7 +2333,7 @@ void LiveWDFPluginEditor::layoutChainPanel(juce::Rectangle<int> bounds) {
             backBtn_.toFront(false);
         }
     }
-    for (auto* shown : std::initializer_list<juce::Component*>{browser_.get(), rigPresetPage_.get()})
+    for (auto* shown : std::initializer_list<juce::Component*>{browser_.get(), typeWall_.get(), rigPresetPage_.get()})
         if (shown != nullptr) {
             shown->setBounds(compactLayout ? bounds : bounds.withTrimmedTop(52).reduced(8, 0));
             shown->toFront(false);
