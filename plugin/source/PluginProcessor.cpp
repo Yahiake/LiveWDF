@@ -548,7 +548,7 @@ bool LiveWDFPluginProcessor::unitPlaying(int unit) const noexcept {
     if (unit < chain::cabUnit)
         return slotPlaying(unit);
     const auto settings = outputEffectSettings();
-    return unit == chain::cabUnit ? settings.cabinet : settings.reverbLevel > 0.0f;
+    return unit == chain::cabUnit ? settings.cabinet : unit == chain::reverbUnit && settings.reverbLevel > 0.0f;
 }
 
 // Without `playing`, a loaded circuit counts even while bypassed, so a bypass toggle never rebuilds the amp. A cable at
@@ -563,7 +563,7 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
         return false;
     if (slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) != 0)
         return true;
-    return std::any_of(std::ranges::find(order, chain::ampSlot) + 1, std::ranges::find(order, chain::cabUnit), [&](int unit) {
+    return std::any_of(std::ranges::find(order, chain::ampSlot) + 1, std::ranges::find(order, chain::loopEnd), [&](int unit) {
         return playing ? unitPlaying(unit) : unit >= chain::cabUnit || slots_[static_cast<size_t>(unit)]->hasCircuit();
     });
 }
@@ -606,7 +606,7 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         alone |= unit < chain::cabUnit && slotPlaying(unit) && this->slot(unit).alone() ? 1u << unit : 0u;
         const bool candidate = name != nullptr && unit == slot;
         const int power = !full ? 0 : candidate && slot == chain::ampSlot ? chain::powerUs(name->toStdString()) : ampSection_ == AmpSection::both ? powerUs_.load() : 0;
-        if (unit == chain::cabUnit && split && power > 0)
+        if (unit == chain::loopEnd && split && power > 0)
             units.emplace_back(unit, power);
         else if (unit < chain::cabUnit && (candidate || (unit != slot && slotPlaying(unit))))
             units.emplace_back(unit, (candidate ? chain::worstUs(slot, name->toStdString()) : this->slot(unit).costUs())
@@ -618,8 +618,8 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
         thread.us = group.us;
         for (const int unit : group.units) {
             const bool candidate = name != nullptr && unit == slot;
-            const int kind = unit == chain::cabUnit ? chain::ampSlot : candidate ? chain::kindOf(slot, name->toStdString()) : this->slot(unit).kind();
-            const bool nam = unit != chain::cabUnit && (candidate ? *name == juce::String(std::string(chain::namCapture)) : this->slot(unit).playsNamCapture());
+            const int kind = unit == chain::loopEnd ? chain::ampSlot : candidate ? chain::kindOf(slot, name->toStdString()) : this->slot(unit).kind();
+            const bool nam = unit != chain::loopEnd && (candidate ? *name == juce::String(std::string(chain::namCapture)) : this->slot(unit).playsNamCapture());
             thread.title << (thread.title.isEmpty() ? "" : "+") << (nam ? "NAM" : chain::circuitSlots[static_cast<size_t>(kind)].title);
             if (candidate)
                 thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
@@ -746,7 +746,7 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
     for (int i = 0; i < chain::unitCount; ++i)
         at[static_cast<size_t>(order_[static_cast<size_t>(i)])] = i;
     ampAt_ = at[chain::ampSlot];
-    cabAt_ = at[chain::cabUnit];
+    loopEndAt_ = at[chain::loopEnd];
     outputEffects_.takePending();
     // Only the first playing circuit takes the input from outside and only the last one sends to outside; between
     // them every circuit hands its output volts straight to the next. The loop plays inside the amp, so neither end.
@@ -758,12 +758,12 @@ void LiveWDFPluginProcessor::arrangeChain() noexcept {
             continue;
         trimBeforeAmp_ |= i < ampAt_;
         // A DSP device plays the volts it is handed, so it neither takes the input nor sends to outside.
-        if (unit < chain::cabUnit && !(i > ampAt_ && i < cabAt_) && slot(unit).dsp_.load(std::memory_order_relaxed) == Dsp::none) {
+        if (unit < chain::cabUnit && !(i > ampAt_ && i < loopEndAt_) && slot(unit).dsp_.load(std::memory_order_relaxed) == Dsp::none) {
             first = first < 0 ? i : first;
             last = i;
         }
     }
-    gainAt_ = last > cabAt_ ? last : -1;
+    gainAt_ = last > loopEndAt_ ? last : -1;
     for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
         if (i == chain::ampSlot || slots_[static_cast<size_t>(i)]) {
             auto& unit = slot(i);
@@ -806,7 +806,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
             if (fits)
                 std::copy_n(buffer.getReadPointer(0), samples, circuit->send_);
         }
-        if (unit >= chain::cabUnit)
+        if (unit == chain::cabUnit || unit == chain::reverbUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(),
                                    1 << (unit - chain::cabUnit));
         // A bypassed echo plays silent, so it comes back without its old repeats.
@@ -937,12 +937,18 @@ void LiveWDFPluginProcessor::clearCircuit() {
 }
 
 void LiveWDFPluginProcessor::clearSlot(int slot) {
+    if (slot >= chain::cabUnit)
+        return setRemoved(slot, true);
+    // Without its amp the loop's devices play where they are, before the amp's place.
+    if (slot == chain::ampSlot)
+        setChainOrder(chain::moved(chainOrder(), chain::ampSlot, chain::loopEnd));
     auto& place = this->slot(slot);
     place.clearCircuit();
     const juce::String id(chain::circuitSlots[static_cast<size_t>(slot)].id);
-    for (const auto& [parameters, name] : {std::pair{&apvts_, id + "_bypass"}, {&apvts_, id + "_makeup"}, {&place.apvts_, juce::String("input_trim")},
-                                           {&place.apvts_, juce::String("mix")}})
-        if (auto* parameter = parameters->getParameter(name))
+    const auto own = slot == chain::ampSlot ? nullptr : &place.apvts_;
+    for (const auto& [parameters, name] : {std::pair{&apvts_, slot == chain::ampSlot ? juce::String("circuit_bypass") : id + "_bypass"},
+                                           {&apvts_, id + "_makeup"}, {own, juce::String("input_trim")}, {own, juce::String("mix")}})
+        if (auto* parameter = parameters ? parameters->getParameter(name) : nullptr)
             parameter->setValueNotifyingHost(parameter->getDefaultValue());
     auto kept = cables();
     std::erase_if(kept, [slot](const Cable& cable) { return cable.from == slot || cable.to == slot; });
@@ -2569,7 +2575,7 @@ bool LiveWDFPluginProcessor::cablePlays(const Cable& cable, const chain::Order& 
     const int from = cable.from % sendSource;
     // The amp's Loop Send plays at its cut and its power section at the cab.
     return cable.from == rigInput || (from >= 0 && from < chain::cabUnit && (from != chain::ampSlot || cable.from >= sendSource)
-        && place(from) < place(cable.to == chain::ampSlot ? chain::cabUnit : cable.to));
+        && place(from) < place(cable.to == chain::ampSlot ? chain::loopEnd : cable.to));
 }
 
 // Message thread: each slot's jacks get their cables' taps, the chain its first free audio input, and a jack's socket
@@ -2620,7 +2626,7 @@ std::optional<LiveWDFPluginProcessor::Loop> LiveWDFPluginProcessor::loopOf(int o
     if (device.sendJack().isEmpty())
         return std::nullopt;
     if (owner == chain::ampSlot)
-        return Loop{place(owner), place(chain::cabUnit), "Loop Return"};
+        return Loop{place(owner), place(chain::loopEnd), "Loop Return"};
     const auto jacks = device.inputJacks();
     const auto back = std::ranges::find_if(jacks.begin() + 1, jacks.end(), [](const Jack& jack) { return !jack.detector; });
     const auto input = std::ranges::find_if(cables, [&](const Cable& c) { return c.to == owner && c.jack == jacks.front().name; });
@@ -3261,9 +3267,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder)))));
         const auto saved = [&](int circuits) { return legacy("echo_mix") && state.hasProperty("chain_order") ? chain::withoutEcho(word, circuits) : word; };
         auto order = chain::unpack(saved(chain::cabUnit));
-        for (int circuits = chain::cabUnit - 1; !chain::valid(order) && circuits >= 7; --circuits)
+        const auto removed = chain::valid(order) ? word >> chain::removedShift << chain::removedShift : 0;
+        for (int circuits = chain::cabUnit; !chain::valid(order) && circuits >= 7; --circuits)
             order = chain::upgrade(saved(circuits), circuits);
-        chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::defaultOrder), std::memory_order_relaxed);
+        chainOrder_.store(chain::pack(chain::valid(order) ? order : chain::defaultOrder) | removed, std::memory_order_relaxed);
 
         const auto unit = xmlState->getStringAttribute("unit");
         setUnits(wdf::Unit::parse(unit.toStdString()), wdf::Unit::parse(xmlState->getStringAttribute("unit_right", unit).toStdString()));
