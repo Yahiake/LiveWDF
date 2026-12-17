@@ -27,8 +27,8 @@ public:
     // Cancels a running fit, waits for it and drops its outcome; the channels fitted stay.
     void forget();
     bool running() const { return running_; }
-    // The circuit the job fits for is no longer the one in `doc`.
-    bool stale(const wdf::LiveWDFDocument& doc) const;
+    // `doc` was loaded: a fit or outcome for another circuit stops and goes, without waiting.
+    void loaded(const wdf::LiveWDFDocument& doc);
     // The sections fitted since the last call, already in the cache.
     std::vector<wdf::ProfileSection> take();
     // What the block shows: the progress, or the outcome.

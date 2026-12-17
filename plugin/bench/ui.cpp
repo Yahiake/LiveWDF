@@ -54,6 +54,7 @@ static int uiSnapshot(int argc, char** argv) {
     bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     double prepareFor = -1;  // --prepare-lite: seconds the fit runs before the snapshot, 0 until it ends
     bool cancelFit = false;
+    juce::File thenAmp;  // --then-amp: loaded into the amp block once the fit is over, as picking it does
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -90,6 +91,8 @@ static int uiSnapshot(int argc, char** argv) {
             prepareFor = std::atof(argv[++i]);
         else if (flag == "--cancel")
             cancelFit = true;
+        else if (flag == "--then-amp" && i + 1 < argc)
+            thenAmp = juce::File::getCurrentWorkingDirectory().getChildFile(argv[++i]);
         else if (const auto sides = juce::StringArray::fromTokens(i + 1 < argc ? argv[i + 1] : "", ",", "");
                  flag == "--insets" && sides.size() == 4) {
             insets = {sides[0].getIntValue(), sides[1].getIntValue(), sides[2].getIntValue(), sides[3].getIntValue()};
@@ -149,7 +152,7 @@ static int uiSnapshot(int argc, char** argv) {
     const auto pressPrepare = [&] {
         for (auto* child : editor->getChildren())
             if (auto* button = dynamic_cast<juce::TextButton*>(child); button != nullptr && button->isVisible() && button->isEnabled()
-                && (button->getButtonText() == "Prepare Lite" || button->getButtonText().endsWith("Cancel")))
+                && (button->getButtonText() == "Prepare Lite" || button->getButtonText().startsWith("Cancel")))
                 (prepare = button)->onClick();
         pressedAt = juce::Time::getMillisecondCounterHiRes();
     };
@@ -175,7 +178,10 @@ static int uiSnapshot(int argc, char** argv) {
             stage = cancelFit && running ? (pressPrepare(), 2) : 3;
         else if (stage == 2 && since > 1 && !running)
             stage = 3;
-        if ((settled && stage == 3) || (stage == 0 && elapsed > 30000))
+        else if (stage == 3 && thenAmp != juce::File())
+            processor.loadAsync([&processor, file = std::exchange(thenAmp, {})] { return processor.slot(livewdf::chain::ampSlot).loadCircuitFromFile(file); }),
+                pressedAt = juce::Time::getMillisecondCounterHiRes();
+        if ((settled && stage == 3 && since > 3) || (stage == 0 && elapsed > 30000))
             juce::MessageManager::getInstance()->stopDispatchLoop();
     });
     poll.startTimer(100);

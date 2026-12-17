@@ -77,12 +77,16 @@ std::vector<wdf::ProfileSection> missingLites(const wdf::LiveWDFDocument& doc, s
 
 wdf::LiveWDFDocument withCachedLites(const wdf::LiveWDFDocument& doc) {
     auto result = doc;
+    bool added = false;
     for (auto section : missingLites(doc))
         if (const auto text = cacheFile(section).loadFileAsString(); text.isNotEmpty()) {
             section.modelInline = text.toStdString();
             std::erase_if(result.profileSections, [&](const auto& old) { return old.type == section.type && old.when == section.when; });
             result.profileSections.push_back(std::move(section));
+            added = true;
         }
+    if (!added)
+        return result;
     // The first kind plays in the device's or power amp's place, so the kinds keep the order the sheet has them in.
     const auto drawn = doc.sections();
     std::ranges::stable_sort(result.profileSections, {}, [&](const wdf::ProfileSection& section) {
@@ -114,8 +118,7 @@ void PrepareLiteJob::start(const wdf::LiveWDFDocument& doc, int threads) {
             const auto result = litefit::prepareLite(doc, asked, threads, cancel_, [&](const litefit::Progress& progress) {
                 const std::lock_guard progressLock(mutex_);
                 progress_ = progress;
-                if (!channel.empty())
-                    progress_.stage = channel + " \xc2\xb7 " + progress_.stage;
+                progress_.stage = channel;
             });
             if (result.outcome == litefit::Result::Outcome::ok) {
                 section.modelInline = result.profileJson;
@@ -144,9 +147,12 @@ void PrepareLiteJob::forget() {
     targets_.clear(), outcome_.clear();
 }
 
-bool PrepareLiteJob::stale(const wdf::LiveWDFDocument& doc) const {
+void PrepareLiteJob::loaded(const wdf::LiveWDFDocument& doc) {
     const std::lock_guard lock(mutex_);
-    return std::ranges::any_of(targets_, [&](const wdf::ProfileSection& section) { return section.fingerprint != doc.sectionFingerprint(section); });
+    if (std::ranges::any_of(targets_, [&](const wdf::ProfileSection& section) { return section.fingerprint != doc.sectionFingerprint(section); })) {
+        cancel_ = true;
+        targets_.clear(), outcome_.clear();
+    }
 }
 
 std::vector<wdf::ProfileSection> PrepareLiteJob::take() {
@@ -159,9 +165,8 @@ juce::String PrepareLiteJob::text() const {
     if (!running_ || cancel_)
         return running_ ? "Cancelling" : outcome_;
     const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
-    return juce::String(progress_.stage) + " " + juce::String(juce::roundToInt(progress_.fraction * 100)) + " %"
-        + (progress_.secondsLeft > 0 ? dot + juce::String(std::max(1, juce::roundToInt(progress_.secondsLeft / 60))) + " min left" : juce::String())
-        + dot + "Cancel";
+    return "Cancel" + (progress_.stage.empty() ? juce::String() : dot + progress_.stage) + dot + juce::String(juce::roundToInt(progress_.fraction * 100)) + " %"
+        + (progress_.secondsLeft > 0 ? dot + juce::String(std::max(1, juce::roundToInt(progress_.secondsLeft / 60))) + " min" : juce::String());
 }
 
 }

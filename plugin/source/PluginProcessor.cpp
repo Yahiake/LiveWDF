@@ -1027,8 +1027,6 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    if (prepareLite_.stale(currentDoc_))
-        prepareLite_.cancel();
     // A finished fit is in the user's Lite cache, where the reload finds it.
     if (!prepareLite_.take().empty())
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
@@ -1645,6 +1643,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& loaded,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    prepareLite_.loaded(loaded);
     const auto doc = withCachedLites(loaded);
     {
         const std::lock_guard lock(unitsMutex_);
