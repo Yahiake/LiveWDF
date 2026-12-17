@@ -22,7 +22,8 @@ struct PoolRender {
     std::vector<std::int64_t> starts;
     std::string dead;  // controls with no effect, dropped
 };
-// A training list's piece: 16384 samples from start in its signal (0 the v3 signal, 1 the owner's take 143950), at row of the pool's knob table.
+// A training list's piece: 16384 samples from start in its signal (0 the v3 signal, 1 the owner's take 143950), at row of the pool's knob table
+// (-1: the document's own knobs).
 struct ListPiece {
     int source = 0, row = 0;
     std::int64_t start = 0;
@@ -30,6 +31,10 @@ struct ListPiece {
 // The best `count` training pieces of a kind, the first lines of its order (assets/training/lite-order-<kind>.txt: v3 pieces spread
 // over input level, in van der Corput order so every prefix is spread too); fit experiments: LIVEWDF_LITE_LIST=<file>.
 std::vector<ListPiece> bestPieces(Kind kind, int count);
+// A Lite section's pieces from the document at its own knobs: the listed ones (empty: the first eight of its kind), from `take` in place of
+// the owner's when given. False for a section no Lite plays from pieces.
+bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type, std::vector<ListPiece> list, std::vector<float> take,
+                   bool callTimers, const std::atomic<bool>& cancel, Pool& pool);
 // callTimers: no message thread runs the processors' timers (the bench), so the plan waits tick them; a list renders only its pieces,
 // then the setting's corners and edges (LiteFit.h) on its first pieces
 bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std::vector<float>& signal, int pieces, int threads, bool callTimers,
