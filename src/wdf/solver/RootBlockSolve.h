@@ -1312,12 +1312,21 @@ public:
         // The pin above is the previous sample's, so a block Newton may have
         // solved a triode in the wrong domain; the joint Newton re-decides it.
         laggedIntoOpenCircuit(ctx, view, 1.0);
-        const bool pinChanged = RootClosedForms::pinTriodeDomains(
-            view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
         const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= ctx.policy.repairedNearMiss) || ctx.lastBlockResidual <= ctx.policy.rootNearMiss;
-        if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
+        const bool accepting = !failed && (ctx.lastBlockResidual <= effTol || acceptNearMiss);
+        // An accepted root's own plate voltage decides like the re-solve does: a conducting plate a volt or more above
+        // its cathode is far outside any accepted residual, so re-solving it on its line lands in the same domain.
+        const bool platesConduct = accepting && std::ranges::all_of(view.order->begin(), view.order->begin() + view.count, [&](int b) {
+            return std::ranges::all_of((*view.blocks)[static_cast<size_t>(b)].devices, [&](int d) {
+                const RootDevice& dev = ctx.rootDevices[static_cast<size_t>(d)];
+                return dev.kind != DeviceKind::Triode || (ctx.triodeDomainPin[dev.portBase] == 0 && ctx.vv[dev.portBase] >= 1.0);
+            });
+        });
+        const bool pinChanged = !platesConduct && RootClosedForms::pinTriodeDomains(
+            view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
+        if (accepting && !pinChanged) {
             ctx.lastConverged = true;
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
