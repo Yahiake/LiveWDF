@@ -119,34 +119,50 @@ struct Spec {
 
 }  // namespace unit_draw
 
+/// A part parameter a unit draws, with this serial's draw (the drawing for serial 0). hfe, ia and vf are factors.
+struct GradedParam {
+    unit_draw::Spec spec;
+    double nominal = 1., draw = 1.;
+    double lo() const { return spec.relative ? nominal * (1. + spec.lo) : spec.lo; }
+    double hi() const { return spec.relative ? nominal * (1. + spec.hi) : spec.hi; }
+};
+
+inline std::map<std::string, GradedParam> gradedParams(const LiveWDFDocument& drawn, const SchematicComponent& part, std::uint64_t serial) {
+    const auto main = [](const std::string& type) -> std::string {
+        return type == "pot" ? "totalR" : type == "varres" ? "maxR" : type == "bjt" ? "hfe"
+             : type == "triode" ? "ia" : type == "diode" ? "vf" : "value";
+    };
+    std::map<std::string, std::string> specs;
+    if (const auto it = drawn.tolerances.find(part.type); it != drawn.tolerances.end())
+        specs[main(part.type)] = it->second;
+    for (const auto& [key, spec] : drawn.tolerances)
+        if (key.starts_with(part.type + '.'))
+            specs[key.substr(part.type.size() + 1)] = spec;
+    for (const auto& [key, spec] : part.properties)
+        if (key == "tol" || key.starts_with("tol."))
+            specs[key == "tol" ? main(part.type) : key.substr(4)] = spec;
+    const auto group = part.properties.contains("match") ? part.properties.at("match") : part.id;
+    std::map<std::string, GradedParam> graded;
+    for (const auto& [param, text] : specs) {
+        const bool factor = param == "hfe" || param == "ia" || param == "vf";
+        const auto spec = unit_draw::Spec::parse(text);
+        if (!spec || !(factor || part.values.contains(param)))
+            continue;
+        const double nominal = factor ? 1. : part.values.at(param);
+        graded[param] = {*spec, nominal, serial != 0 ? spec->draw(std::to_string(serial) + ':' + group + ':' + param, nominal) : nominal};
+    }
+    return graded;
+}
+
 /// The document as one unit of it plays. Ideal returns the drawn document untouched.
 inline LiveWDFDocument withUnit(const LiveWDFDocument& drawn, const Unit& unit) {
     if (unit.ideal())
         return drawn;
     LiveWDFDocument doc = drawn;
-    const auto main = [](const std::string& type) -> std::string {
-        return type == "pot" ? "totalR" : type == "varres" ? "maxR" : type == "bjt" ? "hfe"
-             : type == "triode" ? "ia" : type == "diode" ? "vf" : "value";
-    };
     for (auto& part : doc.components) {
-        std::map<std::string, std::string> specs;
-        if (const auto it = drawn.tolerances.find(part.type); it != drawn.tolerances.end())
-            specs[main(part.type)] = it->second;
-        for (const auto& [key, spec] : drawn.tolerances)
-            if (key.starts_with(part.type + '.'))
-                specs[key.substr(part.type.size() + 1)] = spec;
-        for (const auto& [key, spec] : part.properties)
-            if (key == "tol" || key.starts_with("tol."))
-                specs[key == "tol" ? main(part.type) : key.substr(4)] = spec;
-        const auto group = part.properties.contains("match") ? part.properties.at("match") : part.id;
         std::map<std::string, double> targets;  // a value, or a factor for hfe, ia and vf
-        for (const auto& [param, text] : specs) {
-            const bool factor = param == "hfe" || param == "ia" || param == "vf";
-            const auto spec = unit.serial != 0 ? unit_draw::Spec::parse(text) : std::nullopt;
-            if (spec && (factor || part.values.contains(param)))
-                targets[param] = spec->draw(std::to_string(unit.serial) + ':' + group + ':' + param,
-                                            factor ? 1. : part.values.at(param));
-        }
+        for (const auto& [param, graded] : unit.serial != 0 ? gradedParams(drawn, part, unit.serial) : std::map<std::string, GradedParam>{})
+            targets[param] = graded.draw;
         for (const auto& [key, value] : unit.set)
             if (key.starts_with(part.id + '.') && key.size() > part.id.size() + 1)
                 targets[key.substr(part.id.size() + 1)] = value;

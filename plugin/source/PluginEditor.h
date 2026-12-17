@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "ChainView.h"
+#include "CircuitView.h"
 #include "CpuMeterView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
@@ -112,6 +113,9 @@ private:
     // the plugin plays a circuit, the editor draws it, and both use the same
     // renderer so a file looks identical in either window.
     editor::SchematicEditor schematicCanvas_;
+    CircuitView circuitView_{schematicCanvas_};
+    juce::TextButton circuitBtn_{"Circuit"}; // the rig's device picture or its circuit
+    inline static bool showCircuit_ = false;
     juce::String devicePicture_; // drawn in the canvas's place for a DSP device
 
     // Bottom Dual-Trace Oscilloscope

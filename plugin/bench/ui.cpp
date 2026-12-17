@@ -3,6 +3,7 @@
 #include "DevicePicture.h"
 #include "Fonts.h"
 #include "source/ChainView.h"
+#include "source/CircuitView.h"
 
 // AndroidStandalone.cpp's frame as the shipped USB build lays it out with USB audio stopped: the segmented audio
 // buttons and the status over the editor, which scrolls below 440 in portrait.
@@ -49,9 +50,9 @@ static int uiSnapshot(int argc, char** argv) {
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     float scale = 1.f;
-    juce::String preset = "Gilmour Lead", hover;
+    juce::String preset = "Gilmour Lead", hover, part;
     int slot = -1, unitPick = 0;
-    bool android = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
+    bool android = false, circuit = false, tuner = false, browse = false, presets = false, routing = false, settings = false;
     juce::BorderSize<int> insets;
     const auto slotNamed = [](const char* name) {
         const auto* titles = livewdf::ChainView::titles;
@@ -64,6 +65,11 @@ static int uiSnapshot(int argc, char** argv) {
             android = true;
         else if (flag == "--tuner")
             tuner = true;
+        else if (flag == "--circuit") {
+            circuit = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-')
+                part = argv[++i];
+        }
         else if (flag == "--routing")
             routing = true;
         else if (flag == "--settings")
@@ -93,7 +99,7 @@ static int uiSnapshot(int argc, char** argv) {
     }
     if (width <= 0 || height <= 0 || slot == livewdf::ChainView::slotCount) {
         std::printf("usage: LiveWDF_PluginBench --ui-snapshot <out.png> <width> <height> [--scale <f>] [--unit-pick <id>] [--rig-preset <name|file.rig>] "
-                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
+                    "[--slot comp|drive|dist|gate|amp|mod|eq|wah|delay|cab|echo|reverb] [--browse [slot] [--hover <device>]] [--presets] [--circuit [part]] [--tuner] [--routing] [--settings] [--android [--insets top,left,bottom,right]]\n");
         return 1;
     }
 
@@ -161,6 +167,15 @@ static int uiSnapshot(int argc, char** argv) {
             && button->getButtonText().endsWith(" routing")) {
             button->setToggleState(true, juce::dontSendNotification);
             button->onClick();
+        }
+
+    // The circuit opens by its button, a part zoomed in with its panel open.
+    if (circuit)
+        click([](juce::Button& button) { return button.isVisible() && button.getButtonText() == "Circuit"; });
+    for (auto* child : editor->getChildren())
+        if (auto* view = dynamic_cast<livewdf::CircuitView*>(child); view != nullptr && part.isNotEmpty()) {
+            view->zoomAt(view->getLocalBounds().getCentre().toFloat(), 2.5f);
+            view->openPart(part.toStdString());
         }
 
     // The sheet closes itself when the app is in the background, so it opens only for the snapshot.

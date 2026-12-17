@@ -569,10 +569,21 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     // 6. Dual-Trace Oscilloscope
     oscilloscope_.setBuffers(&processor_.getInputScopeBuffer(), &processor_.getOutputScopeBuffer());
     oscilloscope_.setSampleRate(processor_.getHostSampleRate());
-    if (!chain::rig) {
-        addAndMakeVisible(schematicCanvas_);
+    addChildComponent(circuitView_);
+    if (!chain::rig)
         addAndMakeVisible(oscilloscope_);
-    }
+    circuitView_.onUnits = [this](const std::array<wdf::Unit, 2>& units) {
+        circuit().setUnits(units[0], units[1]);
+        showUnits();
+    };
+    circuitBtn_.setClickingTogglesState(true);
+    circuitBtn_.setTooltip("Show the circuit in place of the picture: zoom in, and with a unit other than Ideal adjust its parts within their tolerance");
+    circuitBtn_.onClick = [this] {
+        showCircuit_ = circuitBtn_.getToggleState();
+        refreshCircuitView();
+        resized();
+    };
+    addChildComponent(circuitBtn_);
 
     addChildComponent(previewPadBtn_);
     previewPadAttach_ = std::make_unique<ButtonAttachment>(
@@ -1529,6 +1540,7 @@ void LiveWDFPluginEditor::showUnits() {
     if (!ideal && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0)
         text << ", Lite Ideal";
     unitBox_.setText(text, juce::dontSendNotification);
+    circuitView_.setUnits(units, (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0);
     const auto& parts = circuit().getCurrentDocument().components;
     const bool trimmable = std::ranges::any_of(parts, wdf::isTrimmer);
     unitBox_.setItemEnabled(4, std::ranges::any_of(parts, [](const auto& part) { return wdf::isTrimmer(part) && part.properties.contains("calibrate"); }));
@@ -1541,14 +1553,17 @@ void LiveWDFPluginEditor::showUnits() {
 
 void LiveWDFPluginEditor::refreshCircuitView(const juce::String& suffix) {
     const auto doc = circuit().getDocumentSnapshot();
+    circuitView_.setDocument(doc);
     showUnits();
-    schematicCanvas_.setDocument(doc);
-    // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none.
-    devicePicture_ = chain::rig ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
-    if (!compactLayout) {
-        schematicCanvas_.setVisible(devicePicture_.isEmpty());
-        repaint(schematicCanvas_.getBounds());
-    }
+    // The rig shows each device's picture where the plugin draws its circuit, as for a DSP device, which has none,
+    // unless the player asked for the circuit.
+    const bool drawable = circuit().hasCircuit() && !circuit().playsNamCapture() && !dspUnit(doc.name, 0);
+    const bool circuitShown = chain::rig && showCircuit_ && drawable;
+    circuitBtn_.setVisible(chain::rig && drawable);
+    circuitBtn_.setToggleState(showCircuit_, juce::dontSendNotification);
+    devicePicture_ = chain::rig && !circuitShown ? blockName(circuitSlot_) : dspUnit(doc.name, 0) ? juce::String(doc.name) : juce::String();
+    circuitView_.setVisible(compactLayout ? circuitShown : devicePicture_.isEmpty());
+    repaint(circuitView_.getBounds());
     powerAmpSelector_.setVisible(doc.preampTap() != nullptr);
     syncSchematicLiveState();
     rebuildDynamicControls(doc);
@@ -1983,7 +1998,7 @@ void LiveWDFPluginEditor::timerCallback() {
     updateScopeScales();
     previewPadBtn_.setEnabled(processor_.compiledPreviewRequested());
 
-    if (!compactLayout && !chain::rig) {
+    if (circuitView_.isShowing()) {
         // 1. Pass live probe voltages to the shared editor canvas
         schematicCanvas_.setNodeVoltages(circuit().getLiveProbeVoltages());
 
@@ -2078,7 +2093,7 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
     }
 
     if (devicePicture_.isNotEmpty()) {
-        const auto area = schematicCanvas_.getBounds().toFloat().reduced(8.0f);
+        const auto area = circuitView_.getBounds().toFloat().reduced(8.0f);
         editor::DevicePicture::draw(g, area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight() * 1.8f), area.getHeight()), devicePicture_);
     }
 
@@ -2180,6 +2195,7 @@ void LiveWDFPluginEditor::resized() {
     for (auto& choice : blockLite_)
         choice.setBounds(routes.removeFromRight(140).reduced(5, 0));
     blockLiteCaption_.setBounds(routes.removeFromRight(80));
+    circuitBtn_.setBounds(routes.removeFromRight(90).reduced(5, 0));
     unitBox_.setBounds(routes.removeFromRight(190).reduced(5, 0));
 
     if (chain::rig)
@@ -2241,13 +2257,7 @@ void LiveWDFPluginEditor::resized() {
     switchStripViewport_.setVisible(!compactLayout && !dynamicSwitchButtons_.empty());
 
     // 5. Central schematic (shared editor canvas, remaining space)
-    schematicCanvas_.setBounds(bounds.reduced(4));
-
-    // The canvas is handed its document before it has a size, so the fit from
-    // setDocument ran against a zero-sized component. Re-fit now that the
-    // bounds are real, and again on every resize -- this is a read-only view,
-    // so there is no user pan/zoom to preserve.
-    schematicCanvas_.frameAll();
+    circuitView_.setBounds(bounds.reduced(4));
     layoutChainPanel(getLocalBounds().withTop(chainBottom_));
     tuner_.toFront(false);
 }
@@ -2360,8 +2370,11 @@ void LiveWDFPluginEditor::resizedMobile() {
                 choice.setBounds(row.removeFromRight(each).withTrimmedLeft(Ui::gap));
         bounds.removeFromTop(Ui::gap);
     }
-    if (unitBox_.isVisible()) {
-        unitBox_.setBounds(bounds.removeFromTop(Ui::deviceButton));
+    if (unitBox_.isVisible() || circuitBtn_.isVisible()) {
+        auto row = bounds.removeFromTop(Ui::deviceButton);
+        if (circuitBtn_.isVisible())
+            circuitBtn_.setBounds(row.removeFromRight(fitted("Circuit")).withTrimmedLeft(unitBox_.isVisible() ? Ui::gap : 0));
+        unitBox_.setBounds(row);
         bounds.removeFromTop(Ui::gap);
     }
     auto selector = bounds.removeFromTop(Ui::deviceButton);
@@ -2371,6 +2384,8 @@ void LiveWDFPluginEditor::resizedMobile() {
     bounds.removeFromTop(Ui::gap);
 
     mobileControlsViewport_.setBounds(bounds);
+    mobileControlsViewport_.setVisible(!circuitView_.isVisible());
+    circuitView_.setBounds(circuitView_.isVisible() ? bounds : juce::Rectangle<int>());
     const int width = juce::jmax(0, bounds.getWidth() - mobileControlsViewport_.getScrollBarThickness());
     const int knobColumns = phoneKnobColumns(width);
     const int switchColumns = juce::jmax(1, width / 120);
