@@ -594,12 +594,34 @@ int unitTune(const juce::File& file, int argc, char** argv) {
     }
     write("held.player.f32", &lite);
     began = Clock::now();
-    for (const int steps : {0, 20, 100}) {
-        tuner->tune(train.input.data(), train.target.data(), train.length, train.pieces(), steps);
-        std::printf("%d steps %.2f s\n", steps, seconds(began));
-        auto tuned = std::make_unique<livewdf::SuperSimplePowerAmp>(lite);
-        livewdf::LiteAdapt::apply(*tuned, tuner->values());
-        write("tune-k" + std::to_string(steps) + ".held.f32", tuned.get());
+    const auto values = tuner->tune(train.input.data(), train.target.data(), train.length, train.pieces(), 100);
+    std::printf("100 steps %.2f s\n", seconds(began));
+    auto tuned = std::make_unique<livewdf::SuperSimplePowerAmp>(lite);
+    livewdf::LiteAdapt::apply(*tuned, values);
+    write("tune-k100.held.f32", tuned.get());
+    // the tuned values going in at the middle of the loudest stretch, played in 256-sample blocks: the largest sample step
+    // within 256 samples of it, and on the same stretch with the shipped values throughout
+    size_t loudest = 0;
+    const auto energy = [&](size_t p) {
+        return std::transform_reduce(held.target.begin() + static_cast<std::ptrdiff_t>(p * static_cast<size_t>(held.length)),
+                                     held.target.begin() + static_cast<std::ptrdiff_t>((p + 1) * static_cast<size_t>(held.length)), 0.,
+                                     std::plus<>(), [](float v) { return static_cast<double>(v) * v; });
+    };
+    for (size_t p = 1; p < static_cast<size_t>(held.pieces()); ++p)
+        loudest = energy(p) > energy(loudest) ? p : loudest;
+    for (const bool handOver : {false, true}) {
+        auto played = std::make_unique<livewdf::SuperSimplePowerAmp>(lite);
+        std::vector<float> y(held.input.begin() + static_cast<std::ptrdiff_t>(loudest * static_cast<size_t>(held.length)),
+                             held.input.begin() + static_cast<std::ptrdiff_t>((loudest + 1) * static_cast<size_t>(held.length)));
+        for (int at = 0; at < held.length; at += 256) {
+            if (handOver && at == held.length / 2)
+                livewdf::LiteAdapt::apply(*played, values);
+            played->process(y.data() + at, 256);
+        }
+        float step = 0.f;
+        for (int n = held.length / 2 - 256; n < held.length / 2 + 256; ++n)
+            step = std::max(step, std::abs(y[static_cast<size_t>(n)] - y[static_cast<size_t>(n - 1)]));
+        std::printf("%s largest step %.6g\n", handOver ? "hand-over" : "shipped", step);
     }
     return 0;
 }

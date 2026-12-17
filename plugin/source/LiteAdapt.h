@@ -64,9 +64,9 @@ public:
     /// starts in the block before, play one parameter set. Offline the steps run here, so a render is repeatable.
     void adapt(bool alone, bool offline) noexcept;
     void restore() noexcept;
-    /// Offline, `steps` steps on pieces of input and the exact output, each played from rest and learnt after its first half:
-    /// a unit's own Lite from the shipped one.
-    void tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept;
+    /// Offline, `steps` steps on pieces of input and the exact output, each played from rest and learnt after its first half,
+    /// the last two held out: a unit's own Lite from the shipped one, the values that did best on those.
+    std::vector<double> tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept;
     std::vector<double> values() const;
     /// The values onto another copy of the same Lite, whose states play on, as a finished step hands over; false for another Lite.
     static bool apply(SuperSimplePowerAmp& model, const std::vector<double>& values);

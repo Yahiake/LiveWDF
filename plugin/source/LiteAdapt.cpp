@@ -230,21 +230,52 @@ void LiteAdapt::restore() noexcept {
     interrupt();
 }
 
-void LiteAdapt::tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept {
+std::vector<double> LiteAdapt::tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept {
     std::array<float, window> block{};
-    for (int piece = 0, windows = 0; first_ >= 0 && windows < 4 * steps; piece = (piece + 1) % pieces) {
+    const int train = std::max(pieces - 2, 1);
+    std::vector<double> best;
+    double lowest = std::numeric_limits<double>::infinity();
+    // The best values seen, step 0 included, by the steps' own loss on the pieces they do not train on.
+    const auto keepBest = [&] {
+        auto probe = std::make_unique<Model>(played_);
+        double loss = 0.;
+        for (int piece = train; piece < pieces; ++piece) {
+            probe->reset();
+            for (int at = 0; at + window <= length; at += window) {
+                const auto from = static_cast<size_t>(piece) * static_cast<size_t>(length) + static_cast<size_t>(at);
+                std::copy_n(input + from, window, block.data());
+                probe->process(block.data(), window);
+                double sum = 0., squares = 0., error = 0.;
+                for (size_t n = 0; n < window; ++n) {
+                    pred_[n] = block[n];
+                    target_[n] = exact[from + n];
+                    sum += target_[n], squares += target_[n] * target_[n], error += (pred_[n] - target_[n]) * (pred_[n] - target_[n]);
+                }
+                if (at >= length / 2 && std::sqrt(std::max(squares - sum * sum / window, 0.) / (window - 1)) >= std::pow(10., -55. / 20.))
+                    loss += frameLoss() + 30. * error / squares;
+            }
+        }
+        if (loss < lowest)
+            lowest = loss, best = values();
+    };
+    for (int piece = 0, windows = 0, scored = -1; first_ >= 0 && windows < 4 * steps + 1; piece = (piece + 1) % train) {
         played_.reset();
         for (int at = 0; at + window <= length; at += window, ++windows) {
             adapt(true, true);
-            if (steps_ >= steps)
-                return;
+            if (steps_ >= steps) {
+                keepBest();
+                return best;
+            }
             const auto from = static_cast<size_t>(piece) * static_cast<size_t>(length) + static_cast<size_t>(at);
             std::copy_n(input + from, window, block.data());
             process(block.data(), window);
+            if (std::exchange(scored, steps_) != steps_)
+                keepBest();
             fast_ = true;  // every window steps: one tuning, not a copy settling in
             learn(exact + from, window, at >= length / 2);
         }
     }
+    return best;
 }
 
 // After the parameters, every corner of each knob FIR moved by what its taps moved from their mix at the knobs, so the tune stays
