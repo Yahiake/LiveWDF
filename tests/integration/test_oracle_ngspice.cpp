@@ -691,7 +691,7 @@ TEST_CASE("ngspice oracle: SPICE export of diode clipper matches ngspice DC",
         size_t end = name.find_last_not_of(" \t");
         if (end != std::string::npos) name = name.substr(0, end + 1);
         const double val = std::stod(line.substr(eq + 1));
-        if (name == "v(d1)") {
+        if (name == "v(d1)[0]") {
             ngVd1 = val;
             found = true;
         }
@@ -759,9 +759,9 @@ TEST_CASE("ngspice oracle: SPICE export of Valvestate 8100 Boost preamp matches 
         std::string name = line.substr(0, eq);
         size_t end = name.find_last_not_of(" \t");
         if (end != std::string::npos) name = name.substr(0, end + 1);
-        // strip "v(" prefix and ")" suffix: v(n1) -> n1
-        if (name.size() > 2 && name.front() == 'v' && name[1] == '(' && name.back() == ')')
-            name = name.substr(2, name.size() - 3);
+        // strip "v(" prefix and ")[0]" suffix: v(n1)[0] -> n1
+        if (name.size() > 5 && name.front() == 'v' && name[1] == '(' && name.ends_with(")[0]"))
+            name = name.substr(2, name.size() - 6);
         const double val = std::stod(line.substr(eq + 1));
         ngValues[name] = val;
     }
