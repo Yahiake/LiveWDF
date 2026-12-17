@@ -2019,8 +2019,8 @@ static bool checkEmptyStart(const juce::File& amp) {
 
 // Two drives in one rig, the second in the wah's place: after a saved session comes back both are drives, and each
 // changes what passes its place in the chain.
-static bool checkTwoDrives(const juce::File& pedals) {
-    using namespace livewdf;
+namespace livewdf {
+bool checkTwoDrives(const juce::File& pedals) {
     constexpr int wah = 7;
     juce::MemoryBlock saved;
     {
@@ -2051,9 +2051,19 @@ static bool checkTwoDrives(const juce::File& pedals) {
                 block.setSample(ch, i, .2f * std::sin(.03f * static_cast<float>(at + i)));
         rig.processBlock(block, midi);
     }
+    // Quick adds into three places all land, and a removed bypassed device leaves its place unbypassed.
+    LiveWDFPluginProcessor adds;
+    for (const int slot : {0, 5, 6})
+        adds.loadAsync([&adds, slot, file = pedals.getChildFile("Ibanez TS_808.livewdf")] { return adds.slot(slot).loadCircuitFromFile(file); }, {}, &adds.slot(slot));
+    while (!adds.finishLoad())
+        juce::Thread::sleep(10);
+    adds.getAPVTS().getParameter("compressor_bypass")->setValueNotifyingHost(1.f);
+    adds.clearSlot(0);
     return rig.slot(1).kind() == 1 && rig.slot(wah).kind() == 1
-        && rig.slot(wah).getCurrentCircuitFile().getFileName() == "Ibanez TS_808.livewdf" && changed.contains(1) && changed.contains(wah);
+        && rig.slot(wah).getCurrentCircuitFile().getFileName() == "Ibanez TS_808.livewdf" && changed.contains(1) && changed.contains(wah)
+        && adds.slot(5).hasCircuit() && adds.slot(6).hasCircuit() && adds.getAPVTS().getParameter("compressor_bypass")->getValue() == 0.f;
 }
+} // namespace livewdf
 
 static bool checkSingleLegPot() {
     wdf::Circuit circuit;
@@ -2075,7 +2085,7 @@ const BenchCommand commands[] = {
     {"--check-output-effect-controls", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectControls()); }},
     {"--check-output-effects-state", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectsState()); }},
     {"--check-amp-cuts", false, 4, 4, [](const juce::File&, int, char** a) { return ok(livewdf::checkAmpCuts(juce::File(a[2]), juce::File(a[3]))); }},
-    {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(checkTwoDrives(juce::File(a[2]))); }},
+    {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(livewdf::checkTwoDrives(juce::File(a[2]))); }},
     {"--check-single-leg-pot", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkSingleLegPot()); }},
     {"--check-knob-curve-length", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkKnobCurveLength()); }},
     {"--check-lite-rectifier", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkLiteRectifier()); }},

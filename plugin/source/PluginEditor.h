@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "ChainView.h"
+#include "CircuitView.h"
 #include "CpuMeterView.h"
 #include "gui/VintageKnob.h"
 #include "gui/DualOscilloscope.h"
@@ -19,6 +20,7 @@
 #include <functional>
 #include <vector>
 #include <memory>
+#include <optional>
 
 namespace livewdf {
 
@@ -112,6 +114,9 @@ private:
     // the plugin plays a circuit, the editor draws it, and both use the same
     // renderer so a file looks identical in either window.
     editor::SchematicEditor schematicCanvas_;
+    CircuitView circuitView_{schematicCanvas_};
+    juce::TextButton circuitBtn_{"Circuit"}; // the rig's device picture or its circuit
+    inline static bool showCircuit_ = false;
     juce::String devicePicture_; // drawn in the canvas's place for a DSP device
 
     // Bottom Dual-Trace Oscilloscope
@@ -128,6 +133,10 @@ private:
     juce::ComboBox unitBox_; // Ideal, or a serial per lane: this build of the shown device
     void showUnits();
     void showService();
+    juce::File unitFolder() const; // this device's saved units, next to the user rigs, under the device file's name
+    void readSavedUnits();
+    void saveUnit();
+    std::vector<std::pair<juce::File, std::optional<std::array<wdf::Unit, 2>>>> savedUnits_; // none: not a unit file
     void calibrate(int slot);
     struct TooHeavy final : juce::Component {
         void paint(juce::Graphics& g) override {
@@ -158,6 +167,7 @@ private:
     LiveWDFPluginProcessor& circuit() const { return processor_.shown().slot(circuitSlot_); }
     int circuitSlot_ = ChainView::amp;
     int selectedSlot_ = ChainView::amp;
+    unsigned adding_ = 0; // a bit per slot whose first device is still loading, so a quick second add goes elsewhere
     int chainBottom_ = 52;
     juce::TextButton backBtn_{"Back"};
     juce::TextButton moreBtn_; // the phone's rare actions: load a file, reload

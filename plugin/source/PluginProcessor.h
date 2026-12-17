@@ -172,6 +172,8 @@ public:
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
     void clearCircuit();
+    /// Empties a place of the chain: its device, cables and settings, so the next device there starts afresh.
+    void clearSlot(int slot);
     /// The parameter that drives knob `index`: a slot's knobs are host parameters of the chain.
     juce::String potParameterId(int index) const { return slotPrefix_ + "pot_" + juce::String(index); }
     juce::AudioProcessorValueTreeState& knobParameters() noexcept { return host_ ? host_->apvts_ : apvts_; }
@@ -281,8 +283,9 @@ public:
         };
     }
     /// Runs a load on a worker so only its install touches the message thread; `done` gets the result there. A newer
-    /// request replaces one still waiting. Message thread only, and the timers skip their work while a load runs.
-    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {});
+    /// request replaces one still waiting for the same `target`, others wait their turn. Message thread only, and the
+    /// timers skip their work while a load runs.
+    void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {}, const void* target = nullptr);
     bool loading() const noexcept { return loading_.valid(); }
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
@@ -429,6 +432,8 @@ public:
     /// The units this device plays left and right, Ideal by default; a change rebuilds its engines at the next options pass.
     void setUnits(const wdf::Unit& left, const wdf::Unit& right);
     std::array<wdf::Unit, 2> units() const;
+    /// Whether the shown device builds with this unit the way it would play: at the playing rate, with its ports and supply.
+    bool unitSolves(const wdf::Unit& unit) const;
     /// Whether the device grades any part, so a unit can differ from Ideal.
     bool unitsOffered() const noexcept { return unitsOffered_.load(std::memory_order_relaxed); }
     bool fixedPlanScreen_ = false; // a pool render takes the same plans every time, see wdf::fixedPlanScreen
@@ -444,6 +449,7 @@ private:
     friend struct SlotCosts;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
+    friend bool checkTwoDrives(const juce::File& pedals);
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
@@ -623,7 +629,8 @@ private:
     juce::File activeRigFile() const { return activeRig_ >= 0 ? quickRigFile(activeRig_) : juce::File(); }
     std::future<bool> loading_;
     std::function<void(bool)> loadDone_;
-    std::optional<std::pair<std::function<bool()>, std::function<void(bool)>>> nextLoad_;
+    struct PendingLoad { std::function<bool()> load; std::function<void(bool)> done; const void* target; };
+    std::vector<PendingLoad> nextLoads_;
     bool finishLoad();
     void runTimers(bool run);
     bool settling() const;
@@ -918,10 +925,14 @@ private:
     bool voiceLoaded_ = false;
     std::vector<double> voiceVolts_;
     std::vector<float> voiceVelocity_;
-    double modulationMix_ = 0.;
-    int fullWarm_ = 0;
-    std::array<double, 2> fullHeld_{};
-    bool fullPaused_ = false, shadowStarted_ = false, fullPausedRight_ = false, shadowStartedRight_ = false;
+    // Each channel's way between its modulation Lite and Full, so stereo plays the two on their own cores.
+    struct alignas(64) ModulationLane {
+        double mix = 0., resume = 0., held = 0.;
+        int warm = 0, hold = 0;
+        bool paused = false;
+    };
+    std::array<ModulationLane, 2> modulationLanes_{};
+    bool shadowStarted_ = false, shadowStartedRight_ = false;
 
     /// Stereo runs the right engine on `rightWorker_`; both engines replay the
     /// same control steps, logged before the block, at the same sample index.
@@ -1110,6 +1121,8 @@ private:
     bool advanceLivePots();
     void applyLiveControlsToEngines(bool pots, bool switches);
     void appendSwitchMoves(std::vector<std::pair<int, double>>& moves, const std::vector<SwitchTarget>& targets) const;
+    wdf::Circuit unitCircuit(const wdf::LiveWDFDocument& doc, const wdf::Unit& unit, double fs, const std::array<double, numPorts>& portPositions,
+                             std::array<std::string, numPorts>* fixtureNames) const;
     void buildEngineFromDoc(const wdf::LiveWDFDocument& doc, double fs,
                             const std::array<double, numPorts>& portPositions,
                             std::array<std::string, numPorts>& fixtureNames,
