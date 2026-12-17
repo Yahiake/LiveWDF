@@ -740,6 +740,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             double c = 0;
             for (size_t a = 0; a < features; ++a)
                 c += levels[w][a] * map[a];
+            if (!std::isfinite(c))  // a detector the parameters overflowed: no table index from it
+                return HUGE_VAL;
             squares += std::pow(sig[w] * (interpolate(stairLaw, c) - interpolate(stairLaw, target[w])), 2) +
                        (w < stairWindows ? std::pow(.1 * (c - target[w]) / stairSwing, 2) : 0);
         }
@@ -811,7 +813,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 const size_t g = static_cast<size_t>(first[2] + static_cast<int>(i));
                 t.push_back(fitted[g] + (along - i) * (gains == 1 ? 0 : fitted[g + 1] - fitted[g]) + m * std::numbers::ln10 / 2);
             }
-            if (const double f = calibrated(expand(t)); f < calStart)
+            if (const double f = calibrated(expand(t)); f < calStart || theta.empty())
                 calStart = f, theta = t;
         }
     // the window means' derivatives exactly through the detector, then the map's refit on them by central differences: it is cheap
@@ -853,6 +855,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return result.outcome = Result::Outcome::cancelled, result;
     const auto calibratedP = expand(theta);
     const double calLoss = calibrated(calibratedP);
+    if (!std::isfinite(calLoss))
+        return result.message = "the calibration overflowed", result;
     log("dynamics calibration: rms dB " + std::to_string(std::sqrt(calStart / target.size())) + " at the start, " + std::to_string(std::sqrt(calLoss / target.size())) +
         " calibrated, times x" + std::to_string(std::exp(within(theta, 1))) + " / x" + std::to_string(std::exp(within(theta, 2))));
     result.profileJson = json(calibratedP, map);
