@@ -1613,10 +1613,13 @@ static bool checkNamRig(const juce::File& stub) {
         LiveWDFPluginProcessor rig(false);
         rig.setPlayConfigDetails(2, 2, kSampleRate, 128);
         rig.prepareToPlay(kSampleRate, 128);
-        for (const int slot : slots)
+        for (const int slot : slots) {
             if (!rig.slot(slot).loadCircuitFromFile(stub) || !rig.slot(slot).loadNamCapture(capture))
                 return std::fprintf(stderr, "%s\n", rig.slot(slot).lastError().c_str()), false;
-        played = play(rig);
+            // The amp slot alone, where the host plays the capture itself.
+            if (played.getNumSamples() == 0)
+                played = play(rig);
+        }
         rig.getStateInformation(saved);
     }
     capture.deleteFile();
