@@ -151,7 +151,8 @@ public:
         /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
-    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {}, unsigned lite = 0);
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {}, unsigned lite = 0,
+                                     unsigned twice = 0);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
@@ -601,7 +602,7 @@ private:
     // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, what it saw cut so far, and the
     // most it measured on Full over the table's figure.
     std::atomic<int> autoFull_{0};
-    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1; long long cut = 0; } autoPlan_;
+    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0; long long cut = 0; } autoPlan_;
     long autoTick_ = 0, autoSettled_ = 0;
     int lateSeen_ = 0;
     void planAutoFull();
