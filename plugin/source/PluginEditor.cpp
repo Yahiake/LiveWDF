@@ -6,6 +6,7 @@
 #include "LinkDevice.h"
 #endif
 #include "RigPresets.h"
+#include "StandaloneInput.h"
 #include "format/Calibrate.h"
 #include "format/PortImpedance.h"
 #include "format/ValueFormat.h"
@@ -1271,7 +1272,7 @@ void LiveWDFPluginEditor::showSettings() {
             liteFallbackBtn.setTooltip("A Lite runs beside each Full device and plays the rest of a late block, at 16 samples more latency.");
             liteFallbackBtn.onClick = [this] { liteFallback::save(liteFallbackBtn.getToggleState()); };
             recalibrate.onClick = [] { Calibration::start(true); };
-            audio.onClick = [] { juce::StandalonePluginHolder::getInstance()->showAudioSettingsDialog(); };
+            audio.onClick = [] { livewdf::StandaloneInput::showSettings(*juce::StandalonePluginHolder::getInstance()); };
             about.onClick = [this, safe = juce::Component::SafePointer(&owner)] {
                 if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
                     box->dismiss();

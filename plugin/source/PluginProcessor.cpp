@@ -5,6 +5,7 @@
 #include "FactorySchematics.h"
 #include "FastLiveCache.h"
 #include "Calibration.h"
+#include "StandaloneInput.h"
 
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
@@ -257,6 +258,8 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
     liteFallback::load();
+    if (auto* standalone = juce::StandalonePluginHolder::getInstance(); standalone && !host && !chain::synth)
+        livewdf::StandaloneInput::follow(*standalone);
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
         slotMakeup_ = host->apvts_.getRawParameterValue(slotPrefix_ + "makeup");
@@ -2129,10 +2132,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         lfoFullOut_ = lfoFullOut;
         lfoCaps_ = std::move(lfoCaps);
         lfoOpAmps_ = std::move(lfoOpAmps);
-        modulationMix_ = (lfoEngine_ || voice) && attemptedPowerAmpProfile_ ? 1. : 0.;
-        fullPaused_ = modulationMix_ > 0.;
-        fullPausedRight_ = shadowStartedRight_ = false;
-        fullWarm_ = 0;
+        const double mix = (lfoEngine_ || voice) && attemptedPowerAmpProfile_ ? 1. : 0.;
+        // A circuit just loaded starts settled from its DC point, so Full needs no warm-up and fades in at once.
+        for (auto& lane : modulationLanes_)
+            lane = {mix, mix, lane.held, std::numeric_limits<int>::max(), 0, false};
+        shadowStartedRight_ = false;
         const auto* tap = doc.preampTap();
         powerAmpTapIndex_ = cutReady && !profileActive && !loopSplit
             ? leftEngine_->nodeIndex(tap->pins.at(tap->properties.at("preampTap"))) : -1;
