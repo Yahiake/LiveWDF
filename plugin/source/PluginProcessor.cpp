@@ -2307,12 +2307,12 @@ void LiveWDFPluginProcessor::syncPotParametersFromDocument(const wdf::LiveWDFDoc
 
 bool LiveWDFPluginProcessor::loadCircuitFromFile(const juce::File& file) {
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    if (!file.existsAsFile()) return false;
     // A capture plays in the stub sheet that names its knobs; another capture keeps the stub and its knobs.
     if (file.hasFileExtension("nam"))
         return (dsp_.load(std::memory_order_relaxed) == Dsp::nam || loadCircuitFromFile(FactorySchematics::folder()
                     .getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::namCapture)) + ".livewdf")))
             && loadNamCapture(file);
+    if (!file.existsAsFile()) return false;
 
     wdf::LiveWDFDocument doc;
     std::string err;
