@@ -3,6 +3,7 @@
     {
       "id": "drive",
       "type": "drive",
+      "fingerprint": "8b8637a8031118bf",
       "model": {
         "file": "fuzz-face.json"
       }
@@ -33,7 +34,7 @@
       "properties": {
         "model": "AC128",
         "tol.hfe": "0.933..1.067 unif",
-        "tol.is": "-50/100% unif"
+        "tol.is": "-15/18% unif"
       },
       "type": "bjt",
       "values": {
@@ -96,7 +97,7 @@
       "properties": {
         "model": "AC128",
         "tol.hfe": "0.87..1.13 unif",
-        "tol.is": "-50/100% unif"
+        "tol.is": "-15/18% unif"
       },
       "type": "bjt",
       "values": {
