@@ -971,7 +971,7 @@ TEST_CASE("ngspice oracle: every factory schematic exports and matches in DC and
         std::istringstream ls(netlist.substr(at, eol == std::string::npos ? std::string::npos : eol - at));
         std::string tok;
         while (ls >> tok)
-            if (tok.size() > 4 && tok.rfind("v(", 0) == 0 && tok.back() == ')')
+            if (tok.size() > 3 && tok.rfind("v(", 0) == 0 && tok.back() == ')')
                 names.push_back(tok.substr(2, tok.size() - 3));
         REQUIRE_FALSE(names.empty());
         return names;
