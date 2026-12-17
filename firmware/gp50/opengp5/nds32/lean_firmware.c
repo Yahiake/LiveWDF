@@ -699,6 +699,12 @@ int fw_param_get(uint32_t id, uint32_t *value)
     if (id == 0x3FCu) { *value = __nds32__fmfcfg() & 0xFFFFu; return 1; }
 #endif
     if (id == 0x3FFu) { *value = (uint32_t)(hold_sent || blob_at >= 0) << 15 | ui.patch_no; return 1; }
+    if (id == 0x3FDu) {                            /* the slots wanted on | the patch is a saved one, not the factory one << 15 */
+        static uint8_t b[4];
+        *value = (uint32_t)(gp5_store_load(store_id(ui.patch_no), b, sizeof b) >= 4u) << 15;
+        for (unsigned s = 0; s < LEAN_SLOTS; s++) *value |= (uint32_t)(rig_want.slot[s].on && rig_want.slot[s].model < lean_model_count) << s;
+        return 1;
+    }
     return 0;
 }
 
