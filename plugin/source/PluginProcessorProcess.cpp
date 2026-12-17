@@ -236,7 +236,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
     if (loopSplit_) {
         // The profile plays the loop's return beside the exact power section and takes over while it runs late.
         const int numSamples = buffer.getNumSamples();
-        const bool covered = profileLoaded_ && numSamples <= profileFallback_.getNumSamples();
+        const bool covered = profileLoaded_ && (liteFallback::on.load(std::memory_order_relaxed) || powerAmpProfileActive_)
+            && numSamples <= profileFallback_.getNumSamples();
         float* light = covered ? profileFallback_.getWritePointer(0) : nullptr;
         if (covered) {
             std::copy_n(buffer.getReadPointer(0), numSamples, light);
@@ -1426,7 +1427,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // In stereo the right channel's own Lite plays its own input: the preamp Lite, then the power Lite after an amp's.
     const bool stereoCovered = modulationStandIn ? lfoRight_ != nullptr
                                                  : preampLeft_->loaded() && (preampStandIn_ || (standbyEngine_ && !useHalfBand_ && !activeOversampler));
-    const bool fallback = run.fallback = !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
+    const bool liteOn = liteFallback::on.load(std::memory_order_relaxed);
+    const bool fallback = run.fallback = liteOn && !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
@@ -1456,8 +1458,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // The exact amp stops solving at the fallback budget, so a slow sample hands the rest of the block to the Lite.
     const double share = (fallback && timed) || unitBound ? unitCutoffShare(blockSamples, fallback) : 0.;
     // A stereo unit runs both engines outside the cut's path, so it plays uncut as before the bound; a modulation pedal's
-    // warm-up and fade hold both lanes at the cut as in mono.
-    const bool unitCut = run.unitCut = unitBound && !fallback && (!route.processStereo || route.modulationPlays) && share > 0.;
+    // warm-up and fade hold both lanes at the cut as in mono. Without the Lite fallback a Full device solves its whole
+    // block, so the work cap alone bounds it.
+    const bool unitCut = run.unitCut = unitBound && !fallback && (!route.processStereo || route.modulationPlays) && share > 0.
+        && (liteOn || route.lightOnly);
     const auto cutoff = ((fallback && timed) || unitCut) && deadlineShare(kFallbackBudget) > 0. ? blockStart
         + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(share))
         : std::chrono::steady_clock::time_point::max();
@@ -1466,7 +1470,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     };
     lastCutoff_ = cutoff;
     // Leaving its Lite, a modulation device plays the Lite while Full warms up and fades in, so Full gets the cutoff too.
-    if (timed && !isNonRealtime() && route.modulationPlays && !route.modulationLite)
+    if (liteOn && timed && !isNonRealtime() && route.modulationPlays && !route.modulationLite)
         run.fadeCutoff = blockStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(unitCutoffShare(blockSamples, true)));
     // Time past the cutoff by where it went: the bench splits a cut block by it, and the Lite's share of it is reserved

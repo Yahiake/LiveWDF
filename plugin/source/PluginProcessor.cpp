@@ -134,6 +134,25 @@ const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const
 
 }  // namespace
 
+namespace liteFallback {
+static juce::File file() {
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("lite-fallback-off");
+}
+
+void load() {
+    static std::once_flag once;
+    std::call_once(once, [] { on = !file().existsAsFile(); });
+}
+
+void save(bool enabled) {
+    on = enabled;
+    if (enabled)
+        file().deleteFile();
+    else
+        file().create();
+}
+}  // namespace liteFallback
+
 // ==============================================================================
 // Parameter Layout
 // ==============================================================================
@@ -236,6 +255,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       apvts_(*this, nullptr, "Parameters", createParameterLayout()), host_(host),
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex) {
+    liteFallback::load();
     if (host) {
         slotBypass_ = host->apvts_.getRawParameterValue(slotPrefix_ + "bypass");
         slotMakeup_ = host->apvts_.getRawParameterValue(slotPrefix_ + "makeup");
@@ -1077,6 +1097,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     if ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
+        liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
@@ -1389,6 +1410,9 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
         c = circuitFor(playingUnits_[0]);
         if (unitsDiffer(playingUnits_))
             cRight = circuitFor(playingUnits_[1]);
+        // A unit's DC solve starts from the drawn device's answer; from zero some units find none (BF-2 unit 2 in Preview).
+        if (!playingUnits_[0].ideal() || !playingUnits_[1].ideal())
+            wdf::Engine(circuitFor({}), fs, attemptedGridCurrent_);
         // The Input terminal converts to a source named after itself; an instrument has none.
         inSrcIdx = doc.instrument ? -1 : static_cast<int>(std::ranges::find(c.src, doc.inputId(), &wdf::Src::name) - c.src.begin());
         if (inSrcIdx == static_cast<int>(c.src.size()))
@@ -1687,6 +1711,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     attemptedPowerAmpIn_ = powerAmpIn();
     attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
+    attemptedLiteFallback_ = liteFallback::on.load(std::memory_order_relaxed);
     attemptedStereoLink_ = *apvts_.getRawParameterValue("stereo") > 0.5f && doc.linkable();
     // A linked unit's knobs and switches move both lanes.
     const auto linkedDoc = attemptedStereoLink_ ? doc.linkedStereo() : wdf::LiveWDFDocument{};
@@ -1911,7 +1936,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::unique_ptr<wdf::Engine> newStandby;
     std::vector<double> standbySources;
     int standbyIn = -1, standbyOut = -1;
-    if (cutReady && !profileActive && !loopSplit) {
+    if (cutReady && !profileActive && !loopSplit && attemptedLiteFallback_) {
         std::unique_ptr<wdf::Engine> standbyRight;
         std::array<std::string, numPorts> standbyFixtures;
         std::vector<AcSource> standbyAc;

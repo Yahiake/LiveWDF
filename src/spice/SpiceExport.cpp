@@ -405,11 +405,16 @@ SpiceExportResult spiceElements(const Circuit& c) {
     // Exported as behavioural subcircuits. Intermediate island potential E1 is
     // held on an internal node by a behavioural voltage source; plate and
     // screen currents are then behavioural current sources reading that node.
+    // The engine's pentode grid diode: exp clamped at 500 thermal voltages, -Is below -37, scaled by the tube count.
+    const auto gridCurrent = [](const std::string& gk, double is, double vt, double count) {
+        const std::string x = "V(" + gk + ")/" + spiceNum(vt);
+        return spiceNum(count * is) + "*((" + x + ")<-37?-1:(exp(min(" + x + ",500))-1))";
+    };
     for (size_t i = 0; i < c.pent.size(); ++i) {
         const auto& p = c.pent[i];
         const std::string base = p.name.empty() ? ("P" + std::to_string(i)) : p.name;
         const std::string subName = spiceUnique("X_" + spiceSafe(base), used);
-        const std::string pk = "plate cathode", sk = "screen cathode", gk = "grid cathode", pg = "plate grid";
+        const std::string pk = "plate cathode", sk = "screen cathode", gk = "grid cathode";
 
         const auto& pent = p.model;
         const bool useReefman = pent.useReefman;
@@ -429,8 +434,7 @@ SpiceExportResult spiceElements(const Circuit& c) {
             f << ")*V(" << sk << ")^2/(V(" << sk << ")^2+" << spiceNum(q.screenFade * q.screenFade) << ")}\n";
 
             f << "B" << spiceUnique("ig_" + spiceSafe(base), used) << " " << gk
-              << " I = {" << spiceNum(reef.grid_is) << "*(exp(V(" << gk
-              << ")/" << spiceNum(reef.grid_vt) << ")-1)}\n";
+              << " I = {" << gridCurrent(gk, reef.grid_is, reef.grid_vt, reef.count) << "}\n";
 
             // K = 1/(1 + beta*Vpk); both currents vanish for Vsk <= 0 and the plate's for Vpk < 0,
             // where the screen keeps its Vpk = 0 current, as in the engine.
@@ -466,18 +470,18 @@ SpiceExportResult spiceElements(const Circuit& c) {
 
             // Grid current (plain Shockley, no Rp on Reefman grid diode)
             f << "B" << spiceUnique("ig_" + spiceSafe(base), used) << " " << gk
-              << " I = {" << spiceNum(grid_is) << "*(exp(V(" << gk
-              << ")/" << spiceNum(grid_vt) << ")-1)}\n";
+              << " I = {" << gridCurrent(gk, grid_is, grid_vt, reef.count) << "}\n";
 
-            // I_space = E1^ex
+            // I_space = E1^ex, zero outside Vpk >= 0, Vsk > 0 as in the engine
             const std::string iSpaceNode = "x_" + spiceSafe(base) + "_ispace";
             f << "E" << spiceUnique("ispace_" + spiceSafe(base), used) << " " << iSpaceNode
-              << " 0 VALUE = {pow(V(" << e1Node << ")," << spiceNum(ex) << ")}\n";
+              << " 0 VALUE = {(V(" << pk << ")>=0&&V(" << sk << ")>0&&V(" << e1Node << ")>0)?" << spiceNum(reef.count)
+              << "*pow(V(" << e1Node << ")," << spiceNum(ex) << "):0}\n";
 
             // DerkD knee: kap = 1/(1 + beta*Vpk)
             const std::string kapNode = "x_" + spiceSafe(base) + "_kap";
             f << "E" << spiceUnique("kap_" + spiceSafe(base), used) << " " << kapNode
-              << " 0 VALUE = {1/(1+" << spiceNum(beta) << "*V(" << pg << "))}\n";
+              << " 0 VALUE = {1/(1+" << spiceNum(beta) << "*V(" << pk << "))}\n";
 
             // Secondary emission (disabled by default; se = 0 when off)
             const std::string seNode = "x_" + spiceSafe(base) + "_se";
@@ -489,10 +493,10 @@ SpiceExportResult spiceElements(const Circuit& c) {
                   << " 0 VALUE = {V(" << sk << ")/" << spiceNum(reef.lamv) << "-"
                   << spiceNum(reef.nu) << "*V(" << gk << ")-" << spiceNum(reef.wv) << "}\n";
                 f << "E" << spiceUnique("q_" + spiceSafe(base), used) << " " << qNode
-                  << " 0 VALUE = {-" << spiceNum(reef.ap) << "*(V(" << pg << ")-V("
+                  << " 0 VALUE = {-" << spiceNum(reef.ap) << "*(V(" << pk << ")-V("
                   << vcNode << "))}\n";
                 f << "E" << spiceUnique("se_" + spiceSafe(base), used) << " " << seNode
-                  << " 0 VALUE = {" << spiceNum(reef.sC) << "*V(" << pg
+                  << " 0 VALUE = {" << spiceNum(reef.sC) << "*V(" << pk
                   << ")*(1+tanh(V(" << qNode << ")))}\n";
             } else {
                 f << "E" << spiceUnique("se_zero_" + spiceSafe(base), used) << " " << seNode
@@ -503,7 +507,7 @@ SpiceExportResult spiceElements(const Circuit& c) {
             f << "B" << spiceUnique("ip_" + spiceSafe(base), used) << " " << pk
               << " I = {V(" << iSpaceNode << ")*((1/" << spiceNum(kg1) << "-1/"
               << spiceNum(kg2) << ")*(1-V(" << kapNode << "))+" << spiceNum(a)
-              << "*V(" << pg << ")/" << spiceNum(kg1) << "-V(" << seNode << ")/"
+              << "*V(" << pk << ")/" << spiceNum(kg1) << "-V(" << seNode << ")/"
               << spiceNum(kg2) << ")}\n";
 
             // Screen current: Is = I_space * (1 + alpha_s*kap + Ise) / Kg2
@@ -523,26 +527,21 @@ SpiceExportResult spiceElements(const Circuit& c) {
             const double grid_is = k.grid_is;
             const double grid_vt = k.grid_vt;
 
-            // E1 = (Vsk/kp) * softplus(kp * (1/mu + Vgk/Vsk))
-            f << "E" << spiceUnique("e1_" + spiceSafe(base), used) << " " << e1Node
-              << " 0 VALUE = {ln(1+exp(" << spiceNum(kp) << "*(" << spiceNum(1.0/mu)
-              << "+V(" << gk << ")/V(" << sk << "))))*V(" << sk << ")/"
-              << spiceNum(kp) << "}\n";
-
-            // Grid current
+            // E1 = (Vs/kp) * softplus(kp * (1/mu + Vgk/Vs)) with Vs = max(Vsk, 1e-6), as in the engine
+            const std::string vs = "max(V(" + sk + ")," + spiceNum(1e-6) + ")";
+            const std::string w = spiceNum(kp) + "*(" + spiceNum(1.0 / mu) + "+V(" + gk + ")/" + vs + ")";
+            f << "E" << spiceUnique("e1_" + spiceSafe(base), used) << " " << e1Node << " 0 VALUE = {(max(" << w
+              << ",0)+ln(1+exp(-abs(" << w << "))))*" << vs << "/" << spiceNum(kp) << "}\n";
             f << "B" << spiceUnique("ig_" + spiceSafe(base), used) << " " << gk
-              << " I = {" << spiceNum(grid_is) << "*(exp(V(" << gk
-              << ")/" << spiceNum(grid_vt) << ")-1)}\n";
+              << " I = {" << gridCurrent(gk, grid_is, grid_vt, k.count) << "}\n";
 
-            // Ip = (E1^ex / Kg1) * atan(Vpk / Kvb)
-            f << "B" << spiceUnique("ip_" + spiceSafe(base), used) << " " << pk
-              << " I = {pow(V(" << e1Node << ")," << spiceNum(ex) << ")/"
-              << spiceNum(kg1) << "*atan(V(" << pg << ")/" << spiceNum(kvb) << ")}\n";
-
-            // Is = (1/Kg2) * (Vsk/mu + Vgk)^ex
-            f << "B" << spiceUnique("is_" + spiceSafe(base), used) << " " << sk
-              << " I = {pow(V(" << sk << ")/" << spiceNum(mu) << "+V(" << gk
-              << ")," << spiceNum(ex) << ")/" << spiceNum(kg2) << "}\n";
+            // Ip = (E1^ex / Kg1) * atan(Vpk / Kvb), Is = (1/Kg2) * (Vs/mu + Vgk)^ex, each zero where the engine's is
+            f << "B" << spiceUnique("ip_" + spiceSafe(base), used) << " " << pk << " I = {(V(" << e1Node << ")>0&&V("
+              << pk << ")>0&&V(" << sk << ")>0)?" << spiceNum(k.count) << "*pow(V(" << e1Node << ")," << spiceNum(ex)
+              << ")/" << spiceNum(kg1) << "*atan(V(" << pk << ")/" << spiceNum(kvb) << "):0}\n";
+            const std::string b = "(" + vs + "/" + spiceNum(mu) + "+V(" + gk + "))";
+            f << "B" << spiceUnique("is_" + spiceSafe(base), used) << " " << sk << " I = {(" << b << ">1e-12&&V(" << sk
+              << ")>0)?" << spiceNum(k.count) << "*pow(" << b << "," << spiceNum(ex) << ")/" << spiceNum(kg2) << ":0}\n";
         }
 
         f << ".ends " << subName << "\n";
