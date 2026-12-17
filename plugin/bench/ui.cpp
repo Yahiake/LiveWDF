@@ -147,7 +147,7 @@ static int uiSnapshot(int argc, char** argv) {
     // The block's Prepare Lite button, pressed as a player presses it once the rig has loaded, and with --cancel again once the
     // fit has run its seconds; a fit running ends the button's text with "Cancel".
     juce::TextButton* prepare = nullptr;
-    double pressedAt = 0;
+    double pressedAt = 0, stoppedAfter = -1;
     int stage = prepareFor < 0 ? 3 : 0;  // 1: the fit runs, 2: cancelled, 3: ready for the snapshot
     const auto pressPrepare = [&] {
         for (auto* child : editor->getChildren())
@@ -176,8 +176,8 @@ static int uiSnapshot(int argc, char** argv) {
             pressPrepare(), stage = 1;
         else if (stage == 1 && (prepareFor > 0 ? since > prepareFor : since > 1 && !running))
             stage = cancelFit && running ? (pressPrepare(), 2) : 3;
-        else if (stage == 2 && since > 1 && !running)
-            stage = 3;
+        else if (stage == 2 && !running)
+            stage = 3, stoppedAfter = since;
         else if (stage == 3 && thenAmp != juce::File())
             processor.loadAsync([&processor, file = std::exchange(thenAmp, {})] { return processor.slot(livewdf::chain::ampSlot).loadCircuitFromFile(file); }),
                 pressedAt = juce::Time::getMillisecondCounterHiRes();
@@ -188,7 +188,7 @@ static int uiSnapshot(int argc, char** argv) {
     juce::MessageManager::getInstance()->runDispatchLoop();
     poll.stopTimer();
     if (prepareFor >= 0)
-        std::printf("Prepare Lite: %s\n", prepare ? prepare->getButtonText().toRawUTF8() : "no button");
+        std::printf("Prepare Lite: %s, stopped %.1f s after Cancel\n", prepare ? prepare->getButtonText().toRawUTF8() : "no button", stoppedAfter);
     // The routing button shows once the editor has read the chain's jacks.
     for (auto* child : editor->getChildren())
         if (auto* button = dynamic_cast<juce::Button*>(child); routing && button != nullptr && button->isVisible()
