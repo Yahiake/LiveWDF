@@ -91,13 +91,6 @@ double softClamp(double r, double lo, double hi, double& slope) {
     slope = sigmoid(4 * (r - lo)) - sigmoid(4 * (r - hi));
     return lo + (softplus(4 * (r - lo)) - softplus(4 * (r - hi))) / 4;
 }
-// softClamp's raw value for a value it gave, by bisection: near a bound it is not the identity
-double rawSoftClamp(double v, double lo, double hi) {
-    double a = lo - 16, b = hi + 16, slope;
-    for (int i = 0; i < 80; i++)
-        (softClamp((a + b) / 2, lo, hi, slope) < v ? a : b) = (a + b) / 2;
-    return (a + b) / 2;
-}
 double rawBounded(double v, double lo, double hi) {
     const double p = std::clamp((v - lo) / (hi - lo), 1e-6, 1 - 1e-6);
     return std::log(p / (1 - p));
@@ -1499,28 +1492,8 @@ Model loadProfile(const std::string& text, int points) {
     if (d["knobs"].isArray())
         for (const auto& k : *d["knobs"].getArray())
             knobs.push_back({k["name"].toString().toStdString(), static_cast<double>(k["default"])});
-    int clipKnob = -1, table = Setting{}.table;
-    bool highShelf = false;
-    for (const auto& l : *d["layers"].getArray()) {
-        if (l["knob_clip"].isObject())
-            clipKnob = static_cast<int>(l["knob_clip"]["knob"]);
-        if (l["clip_table"].isArray())
-            table = l["clip_table"].size() - 1;
-        if (l["biquad_sections"].isArray())
-            for (const auto& sec : *l["biquad_sections"].getArray())
-                highShelf = highShelf || sec["type"].toString() == "high_shelf";
-    }
-    if (d["knobs"].isArray() && d["knobs"].size() > 0 && d["knobs"][0]["curve"].size() > 1)
-        points = d["knobs"][0]["curve"].size();
-    const auto has = [&](const char* feature) { return d["features"].isArray() && d["features"].getArray()->contains(feature); };
-    Model m(shape, knobs, kfirs, points, clipKnob, table, has("knob_pairs"));
+    Model m(shape, knobs, kfirs, points);
     m.tied = false;
-    m.highShelf = highShelf;
-    m.knobWarp = static_cast<bool>(d.getProperty("knob_warp", false));
-    if (d["zero_knobs"].isArray())
-        for (const auto& j : *d["zero_knobs"].getArray())
-            m.zeroKnobs.push_back(static_cast<int>(j));
-    m.tapCount = std::clamp(static_cast<int>(d.getProperty("kernel_size", kernelSize)), 1, kernelSize);
     m.polarity = static_cast<double>(d.getProperty("gain_scale", 1.0)) < 0 ? -1 : 1;
     auto& th = m.theta;
     const int nk = static_cast<int>(knobs.size()), nc = signals + nk;
@@ -1533,13 +1506,13 @@ Model loadProfile(const std::string& text, int points) {
         const auto& at = m.layer[l];
         const auto set = [&](int index, double v) { if (index >= 0) th[static_cast<size_t>(index)] = static_cast<float>(v); };
         set(at.branch, value(e["branch_gain"][0]));
-        for (int c = 0; at.taps >= 0 && c < (m.pattern[l] == kfir ? 1 << kfirs.size() : 1); c++)
-            for (int j = 0; j < m.tapCount; j++)  // a shorter kernel is the newest taps, as profileJson writes it
-                set(at.taps + c * kernelSize + kernelSize - m.tapCount + j, value(m.pattern[l] == fir ? e["fir_taps"][0][j] : e["kfir_taps"][c][j]));
+        for (int j = 0; at.taps >= 0 && j < kernelSize; j++)
+            set(at.taps + j, value(m.pattern[l] == fir ? e["fir_taps"][0][j] : e["kfir_taps"][0][j]));
+        for (int c = 1; m.pattern[l] == kfir && c < 1 << kfirs.size(); c++)
+            for (int j = 0; j < kernelSize; j++)
+                set(at.taps + c * kernelSize + j, value(e["kfir_taps"][c][j]));
         m.shelf = m.shelf || (at.freq >= 0 && e["biquad_sections"][0]["type"].toString() == "low_shelf");
-        if (at.freq >= 0)  // a Lite of fewer sections plays the rest flat
-            m.sectionCount[l] = std::min(sections, e["biquad_sections"].size());
-        for (int i = 0; at.freq >= 0 && i < m.sectionCount[l]; i++) {
+        for (int i = 0; at.freq >= 0 && i < sections; i++) {
             const juce::var& sec = e["biquad_sections"][i];
             const int place = sec["type"].toString() == "high_shelf" ? sections : i;
             const double f = std::clamp(value(sec["freq_hz"]), sectionLo[place], sectionTop(place, m.shelf));
@@ -1551,26 +1524,21 @@ Model loadProfile(const std::string& text, int points) {
                 set(at.eq + (i * 2 + 1) * nk + j, value(sec["knob_octaves"][j]));
             }
         }
-        for (int j = 0; at.level >= 0 && j < (m.knobPairs ? nk * (nk + 1) / 2 : nk) && j < e["knob_level_db"].size(); j++)
+        for (int j = 0; at.level >= 0 && j < nk && e["knob_level_db"].isArray(); j++)
             set(at.level + j, value(e["knob_level_db"][j]) / 20);
         for (int r = 0; at.mix >= 0 && r < std::min(6, e["control_mix"].size()); r++)
             for (int k = 0; k < std::min(nc, e["control_mix"][r].size()); k++)
                 set(at.mix + r * nc + k, std::atanh(std::clamp(value(e["control_mix"][r][k]), -1.999999, 1.999999) / 2));
-        set(at.in, rawSoftClamp(std::log(value(e["input_gain"])), std::log(.1), std::log(64.0)));
+        set(at.in, std::log(value(e["input_gain"])));
         set(at.bias, std::atanh(std::clamp(value(e.getProperty("clip_bias", 0.0)) / 1.5, -.999999, .999999)));
         set(at.over, rawBounded(value(e["overshoot_beta"]) / 1.5, 0, 1));
-        set(at.out, rawSoftClamp(std::log(value(e["output_gain"])), std::log(1e-3), std::log(1e3)));
+        set(at.out, std::log(value(e["output_gain"])));
         set(at.shape, rawBounded(value(e.getProperty("clip_shape", 1.0)), .25, 8));
         set(at.threshold, rawBounded(value(e.getProperty("clip_gate_threshold", .55)), .1, 1.5));
         set(at.sharpness, rawBounded(value(e.getProperty("clip_gate_sharpness", 6.0)), 1, 12));
         set(at.texture, rawBounded(value(e.getProperty("texture_amount", 0.0)), 0, 2));
         set(at.leak, rawBounded(value(e.getProperty("post_clip_low_leak", .04)), 0, .35));
-        set(at.knee, rawSoftClamp(std::log(value(e.getProperty("clip_knee", 1.0))), std::log(.5), std::log(8.0)));
-        for (int c = 0; at.kclip >= 0 && c < 3 && e["knob_clip"]["curve"].isArray(); c++)
-            for (int i = 0; i < maxCurve && i < e["knob_clip"]["curve"][c].size(); i++)
-                set(at.kclip + c * maxCurve + i, value(e["knob_clip"]["curve"][c][i]));
-        for (int j = 0; at.table >= 0 && j <= m.tableN && j < e["clip_table"].size(); j++)
-            set(at.table + j, value(e["clip_table"][j]));
+        set(at.knee, std::log(value(e.getProperty("clip_knee", 1.0))));
         if (e.hasProperty("sag_depth"))
             m.sagLayer = static_cast<int>(l), set(at.sag, value(e["sag_depth"]));
     }
@@ -2177,150 +2145,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
     } catch (const Cancelled&) {
         result.outcome = Result::Outcome::cancelled;
         return result;
-    }
-}
-
-
-#if defined(LITEFIT_LANES)
-#define tuneTrace tuneTraceLanes
-#elif defined(LITEFIT_HAS_LANES)
-void tuneTraceLanes(Kind kind, const std::string& shipped, Pool train, std::vector<Pool> evals, const std::string& optimiser, const std::vector<int>& checkpoints,
-                    int threads, const TraceAt& at);
-#endif
-void tuneTrace(Kind kind, const std::string& shipped, Pool train, std::vector<Pool> evals, const std::string& optimiser, const std::vector<int>& checkpoints,
-               int threads, const TraceAt& at) {
-    directRun = true;
-#if defined(LITEFIT_HAS_LANES) && defined(LIVEWDF_HAS_AVX2_KERNELS)
-    if (&wdf::detail::runtimeKernels() == &wdf::detail::avx2Kernels)
-        return tuneTraceLanes(kind, shipped, std::move(train), std::move(evals), optimiser, checkpoints, threads, at);
-#elif defined(LITEFIT_HAS_LANES)
-    return tuneTraceLanes(kind, shipped, std::move(train), std::move(evals), optimiser, checkpoints, threads, at);
-#endif
-    Recipe r = recipe(kind);
-    Model model = loadProfile(shipped, r.curvePoints);
-    r.eqLayer = r.eqLayer < std::ssize(model.pattern) && model.pattern[static_cast<size_t>(std::max(r.eqLayer, 0))] == biquad ? r.eqLayer : -1;
-    model.eqLayer = r.eqLayer;
-    const auto view = [&](Pool& pool) {  // the pool's columns in the Lite's knob order, a knob the pool lacks at the Lite's default
-        std::vector<float> positions;
-        const size_t k = pool.knobs.size();
-        for (int i = 0; i < pool.pieces(); i++)
-            for (const auto& knob : model.knobs) {
-                const size_t j = static_cast<size_t>(std::ranges::find(pool.knobs, knob.name, &Knob::name) - pool.knobs.begin());
-                positions.push_back(j < k ? pool.positions[static_cast<size_t>(i) * k + j] : static_cast<float>(knob.defaultValue));
-            }
-        pool.positions = std::move(positions);
-        pool.knobs = model.knobs;
-    };
-    view(train);
-    for (auto& e : evals)
-        view(e);
-    Kernel kernel(threads, nullptr, r);
-    if (r.amount > 0)
-        kernel.setAmount(r.amount * .39);
-    const auto batchOf = [&](const Pool& pool) {
-        std::vector<int> rows(static_cast<size_t>(pool.pieces()));
-        std::iota(rows.begin(), rows.end(), 0);
-        while (rows.size() % 8)
-            rows.push_back(rows[rows.size() % static_cast<size_t>(pool.pieces())]);
-        return kernel.batch(pool, rows, pool.length, leadIn, true);
-    };
-    const Batch batch = batchOf(train);
-    std::vector<Batch> evalBatches;
-    for (const auto& e : evals)
-        evalBatches.push_back(batchOf(e));
-    const auto began = std::chrono::steady_clock::now();
-    // the scoring at a checkpoint is not the tuning's time: keep the clock on the steps alone
-    double scoring = 0;
-    const auto timed = [&](int step, double loss) {
-        const auto t0 = std::chrono::steady_clock::now();
-        const double steps = std::chrono::duration<double>(t0 - began).count() - scoring;
-        std::vector<double> losses;
-        std::vector<std::vector<float>> outputs;
-        for (size_t e = 0; e < evals.size(); e++) {
-            losses.push_back(kernel.evaluate(model, evals[e], evalBatches[e], nullptr));
-            std::vector<int> all(static_cast<size_t>(evals[e].pieces()));
-            std::iota(all.begin(), all.end(), 0);
-            outputs.push_back(kernel.forward(model, evals[e], all, evals[e].length));
-        }
-        at(step, steps, loss, losses, outputs);
-        scoring += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    };
-    const int last = checkpoints.empty() ? 0 : *std::ranges::max_element(checkpoints);
-    const auto wanted = [&](int step) { return std::ranges::find(checkpoints, step) != checkpoints.end(); };
-    Vec g;
-    double loss = kernel.evaluate(model, train, batch, &g);
-    if (wanted(0))
-        timed(0, loss);
-    const Vec base = model.theta;
-    if (optimiser == "norm") {  // LiteAdapt's step: 1e-2 along the normalised gradient, a weak pull back to the loaded Lite
-        for (int step = 1; step <= last; step++) {
-            double norm = 0;
-            for (const double v : g)
-                norm += v * v;
-            norm = std::sqrt(norm) + 1e-12;
-            for (size_t i = 0; std::isfinite(norm) && i < g.size(); i++)
-                model.theta[i] -= 1e-2 * g[i] / norm + 2.4e-4 * (model.theta[i] - base[i]);
-            loss = kernel.evaluate(model, train, batch, &g);
-            if (wanted(step))
-                timed(step, loss);
-        }
-    } else if (optimiser.starts_with("adam")) {  // torch Adam at the recipe's rate (adamlow a tenth), ten steps' warm-up, then constant
-        const double rate = r.rate * (optimiser == "adamlow" ? .1 : 1);
-        Vec m1(g.size(), 0.0), m2(g.size(), 0.0);
-        for (int step = 1; step <= last; step++) {
-            const double a = rate * std::min(1.0, step / 10.0);
-            const double c1 = 1 - std::pow(.9, step), c2 = std::sqrt(1 - std::pow(.999, step));
-            for (size_t i = 0; i < g.size(); i++) {
-                m1[i] += (g[i] - m1[i]) * .1;
-                m2[i] = m2[i] * .999 + .001 * g[i] * g[i];
-                model.theta[i] -= a / c1 * m1[i] / (std::sqrt(m2[i]) / c2 + 1e-8);
-            }
-            loss = kernel.evaluate(model, train, batch, &g);
-            if (wanted(step))
-                timed(step, loss);
-        }
-    } else {  // LiteFit's L-BFGS; a checkpoint takes the point the line search accepted, the latest evaluated at that loss
-        // gains: only each layer's input and output gain, the knob levels and the knob curves (the taper) move
-        std::vector<bool> moves(model.theta.size(), optimiser != "gains");
-        for (const auto& l : model.layer)
-            for (const int i : {l.in, l.out})
-                if (i >= 0)
-                    moves[static_cast<size_t>(i)] = true;
-        const int nk = static_cast<int>(model.knobs.size());
-        for (const auto& l : model.layer)
-            for (int j = 0; l.level >= 0 && j < nk; j++)
-                moves[static_cast<size_t>(l.level + j)] = true;
-        for (int i = 0; i < nk * model.curvePoints; i++)
-            moves[static_cast<size_t>(model.curve + i)] = true;
-        std::vector<std::pair<double, Vec>> recent;
-        const Objective objective = [&](const Vec& x, Vec& gradient) {
-            model.theta = x;
-            const double l = kernel.evaluate(model, train, batch, &gradient);
-            for (size_t i = 0; i < gradient.size(); i++)
-                gradient[i] = moves[i] ? gradient[i] : 0;
-            recent.emplace_back(l, x);
-            if (recent.size() > 32)
-                recent.erase(recent.begin());
-            return l;
-        };
-        int reached = 0;
-        lbfgs(objective, model.theta, last, [&](int it, double l, int) {
-            reached = it + 1;
-            if (!wanted(reached))
-                return;
-            const auto hit = std::find_if(recent.rbegin(), recent.rend(), [&](const auto& e) { return e.first == l; });
-            const Vec keep = model.theta;
-            if (hit != recent.rend())
-                model.theta = hit->second;
-            timed(reached, l);
-            model.theta = keep;
-        });
-        for (const int step : checkpoints)  // stopped early: the later checkpoints are its last point
-            if (step > reached && !recent.empty()) {
-                const auto best = std::ranges::min_element(recent, {}, &std::pair<double, Vec>::first);
-                model.theta = best->second;
-                timed(step, best->first);
-            }
     }
 }
 

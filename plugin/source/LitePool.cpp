@@ -350,20 +350,20 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             listed.push_back(std::move(row));
             result.starts.push_back(p.start);
         };
+        for (const auto& p : list) {
+            const auto& from = p.source ? take : signal;
+            if (p.start < 0 || p.start + length > std::ssize(from) || p.row < 0 || static_cast<size_t>(p.row) >= n) {
+                error = "the training list does not fit its signals";
+                return false;
+            }
+            add(p, positions[static_cast<size_t>(p.row)]);
+        }
         std::vector<size_t> turned;
         std::vector<double> rest;
         for (size_t j = 0; j < k; ++j) {
             rest.push_back(all[j].defaultValue);
             if (!all[j].isSwitch && learns(all[j]))
                 turned.push_back(j);
-        }
-        for (const auto& p : list) {
-            const auto& from = p.source ? take : signal;
-            if (p.start < 0 || p.start + length > std::ssize(from) || p.row < -1 || p.row >= std::ssize(positions)) {
-                error = "the training list does not fit its signals";
-                return false;
-            }
-            add(p, p.row < 0 ? rest : positions[static_cast<size_t>(p.row)]);
         }
         for (size_t c = 0; extra.corners && c < size_t{1} << turned.size(); ++c) {
             auto row = rest;

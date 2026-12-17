@@ -251,7 +251,6 @@ int preparePool(const juce::File& file, const juce::File& out, int threads, int 
 int prepare(const juce::File& file, int argc, char** argv) {
     int threads = 1, pieces = 1600;
     std::string only;  // --prepare-lite: this section alone
-    wdf::Unit unit;
     auto signal = juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Documents/livewdf-power-profile-data/training-signals/T3K-sweep-v3.wav");
     std::string command = argv[0];
     for (int i = 1; i < argc; ++i)
@@ -262,7 +261,6 @@ int prepare(const juce::File& file, int argc, char** argv) {
         else if (flag == "--pieces" && i + 1 < argc) pieces = std::stoi(argv[++i]);
         else if (flag == "--signal" && i + 1 < argc) signal = juce::File(argv[++i]);
         else if (flag == "--section" && i + 1 < argc) only = argv[++i];
-        else if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
         else return 1;
     }
     if (std::string(argv[2]) == "--prepare-pool")
@@ -272,7 +270,6 @@ int prepare(const juce::File& file, int argc, char** argv) {
     std::string error;
     if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error))
         return 1;
-    doc = wdf::withUnit(doc, unit);
     auto sections = doc.sections();
     if (sections.empty())
         sections.emplace_back();
@@ -513,188 +510,11 @@ int liteScore(const juce::File&, int, char** argv) {
     return 0;
 }
 
-// Experiment (unit Lites): <outdir> gets the unit's Full on the training list and on two eval sets (held-out list pieces at their own knobs,
-// the owner's take at -26 dBFS peak at the default knobs), the same eval sets of the Ideal unit, the shipped Lite as the player plays it on
-// them, and per optimiser, pool size and slice the tuned Lite's output at each checkpoint; trace.csv the losses and seconds.
-int unitTune(const juce::File& file, int argc, char** argv) {
-    int threads = 1;
-    std::string sectionId, rules = "norm,adam,adamlow,lbfgs", sizes = "32", litePath, assets = "plugin/assets/training";
-    int slices = 2, heldFrom = 192, heldCount = 32, defaultCount = 16;
-    wdf::Unit unit;
-    std::vector<int> checkpoints{0, 10, 30, 100, 300, 1000};
-    for (int i = 4; i < argc; ++i) {
-        const std::string flag(argv[i]);
-        if (flag == "--threads" && i + 1 < argc) threads = std::max(1, std::stoi(argv[++i]));
-        else if (flag == "--section" && i + 1 < argc) sectionId = argv[++i];
-        else if (flag == "--lite" && i + 1 < argc) litePath = argv[++i];
-        else if (flag == "--unit" && i + 1 < argc) unit = wdf::Unit::parse(argv[++i]);
-        else if (flag == "--rules" && i + 1 < argc) rules = argv[++i];
-        else if (flag == "--sizes" && i + 1 < argc) sizes = argv[++i];
-        else if (flag == "--slices" && i + 1 < argc) slices = std::stoi(argv[++i]);
-        else if (flag == "--assets" && i + 1 < argc) assets = argv[++i];
-        else if (flag == "--steps" && i + 1 < argc) {
-            checkpoints.clear();
-            std::istringstream list(argv[++i]);
-            for (std::string item; std::getline(list, item, ',');)
-                checkpoints.push_back(std::stoi(item));
-        } else return 1;
-    }
-    const auto split = [](const std::string& text) {
-        std::vector<std::string> out;
-        std::istringstream list(text);
-        for (std::string item; std::getline(list, item, ',');)
-            out.push_back(item);
-        return out;
-    };
-    wdf::LiveWDFDocument drawn;
-    std::string error;
-    if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), drawn, error))
-        return std::fprintf(stderr, "%s\n", error.c_str()), 1;
-    auto sections = drawn.sections();
-    const auto section = std::ranges::find(sections, sectionId, &wdf::ProfileSection::id);
-    if (section == sections.end())
-        return std::fprintf(stderr, "no section %s\n", sectionId.c_str()), 1;
-    for (auto& part : drawn.components)
-        if (const auto throwAt = section->when.find(part.properties.contains("label") ? part.properties.at("label") : ""); part.type == "switch_res" && throwAt != section->when.end())
-            part.properties["select"] = std::to_string(throwAt->second);
-    using livewdf::litefit::Kind;
-    using livewdf::litefit::Section;
-    const Kind kind = section->type == "power-amp" ? Kind::power : section->type == "preamp" ? Kind::preamp : Kind::drive;
-    const Section part = kind == Kind::power ? Section::power : kind == Kind::preamp ? Section::preamp : Section::device;
-    const std::string shipped = juce::File(litePath).loadFileAsString().toStdString();
-    const auto flac = [&](const char* name) {
-        std::vector<float> samples;
-        std::unique_ptr<juce::AudioFormatReader> reader(juce::FlacAudioFormat().createReaderFor(juce::File(assets).getChildFile(name).createInputStream().release(), true));
-        if (reader) {
-            samples.resize(static_cast<size_t>(reader->lengthInSamples));
-            float* channel = samples.data();
-            reader->read(&channel, 1, 0, static_cast<int>(samples.size()));
-        }
-        return samples;
-    };
-    const auto signal = flac("nam-v3-training-signal.flac"), take = flac("livewdf-take-143950-di.flac");
-    auto quiet = take;  // the take at -26 dBFS peak
-    const float peak = std::ranges::max(take, {}, [](float v) { return std::fabs(v); });
-    for (auto& v : quiet)
-        v *= std::pow(10.f, -26.f / 20) / std::fabs(peak);
-    int largest = 0;
-    for (const auto& n : split(sizes))
-        largest = std::max(largest, std::stoi(n));
-    const auto best = livewdf::litefit::bestPieces(kind, std::max(heldFrom + heldCount, largest * slices));
-    const std::vector<livewdf::litefit::ListPiece> trainList(best.begin(), best.begin() + largest * slices),
-        heldList(best.begin() + heldFrom, best.begin() + heldFrom + heldCount);
-    std::vector<livewdf::litefit::ListPiece> defaultList;
-    for (int i = 0; i < defaultCount; i++) {  // evenly over the take, each the loudest of its stretch
-        const std::int64_t span = (static_cast<std::int64_t>(quiet.size()) - 16384) / defaultCount;
-        std::int64_t at = i * span, top = at;
-        double loudest = -1;
-        for (std::int64_t s = at; s + 16384 <= at + span + 16384 && s + 16384 <= std::ssize(quiet); s += 4800) {
-            double e = 0;
-            for (std::int64_t t = s + 8192; t < s + 16384; t++)
-                e += quiet[static_cast<size_t>(t)] * quiet[static_cast<size_t>(t)];
-            if (e > loudest)
-                loudest = e, top = s;
-        }
-        defaultList.push_back({1, -1, top});
-    }
-    const juce::File out(argv[3]);
-    out.createDirectory();
-    const std::atomic<bool> cancel{false};
-    const auto render = [&](const wdf::LiveWDFDocument& doc, const std::vector<livewdf::litefit::ListPiece>& list, const std::vector<float>& from,
-                            const char* name) {
-        livewdf::litefit::PoolRender pool;
-        const auto began = std::chrono::steady_clock::now();
-        if (!livewdf::litefit::renderPool(doc, part, signal, 1600, threads, true, cancel, {}, pool, error, list, from))
-            std::fprintf(stderr, "%s: %s\n", name, error.c_str()), std::exit(1);
-        std::printf("render %s: %d pieces in %.2f s on %d threads\n", name, pool.pool.pieces(),
-                    std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(), threads);
-        return pool;
-    };
-    const auto docU = wdf::withUnit(drawn, unit);
-    auto train = render(docU, trainList, take, "train");
-    std::vector<std::pair<std::string, livewdf::litefit::PoolRender>> evals;
-    evals.emplace_back("held", render(docU, heldList, take, "held"));
-    evals.emplace_back("default", render(docU, defaultList, quiet, "default"));
-    if (!unit.ideal()) {
-        evals.emplace_back("held-ideal", render(drawn, heldList, take, "held-ideal"));
-        evals.emplace_back("default-ideal", render(drawn, defaultList, quiet, "default-ideal"));
-    }
-    const auto scoredHalf = [](const std::vector<float>& v, int length) {
-        std::vector<float> half;
-        for (size_t at = 0; at < v.size(); at += static_cast<size_t>(length))
-            half.insert(half.end(), v.begin() + static_cast<std::ptrdiff_t>(at + static_cast<size_t>(length / 2)), v.begin() + static_cast<std::ptrdiff_t>(at + static_cast<size_t>(length)));
-        return half;
-    };
-    const auto write = [&](const std::string& name, const std::vector<float>& v) {
-        out.getChildFile(name).replaceWithData(v.data(), v.size() * sizeof(float));
-    };
-    // the shipped Lite as the player plays it, knobs by name
-    const juce::var lite = juce::JSON::parse(juce::String(shipped));
-    for (auto& [name, eval] : evals) {
-        const auto& pool = eval.pool;
-        write(name + ".target.f32", scoredHalf(pool.target, pool.length));
-        write(name + ".input.f32", scoredHalf(pool.input, pool.length));
-        std::string starts;
-        for (const auto s : eval.starts)
-            starts += std::to_string(s) + "\n";
-        out.getChildFile(name + ".starts.txt").replaceWithText(starts);
-        std::vector<float> played(pool.input.size());
-        for (int i = 0; i < pool.pieces(); i++) {
-            livewdf::SuperSimplePowerAmp player;
-            if (!player.load(shipped))
-                return std::fprintf(stderr, "the player refused the Lite\n"), 1;
-            for (int k = 0; lite["knobs"].isArray() && k < lite["knobs"].size(); k++) {
-                const auto name = lite["knobs"][k]["name"].toString().toStdString();
-                const auto j = static_cast<size_t>(std::ranges::find(pool.knobs, name, &livewdf::litefit::Knob::name) - pool.knobs.begin());
-                player.setKnob(k, j < pool.knobs.size() ? pool.positions[static_cast<size_t>(i) * pool.knobs.size() + j]
-                                                         : static_cast<float>(static_cast<double>(lite["knobs"][k]["default"])));
-            }
-            float* y = played.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.length);
-            std::copy_n(pool.input.data() + static_cast<size_t>(i) * static_cast<size_t>(pool.length), pool.length, y);
-            for (int t = 0; t < pool.length; t += 128)
-                player.process(y + t, std::min(128, pool.length - t));
-        }
-        write(name + ".player.f32", scoredHalf(played, pool.length));
-    }
-    std::ofstream trace(out.getChildFile("trace.csv").getFullPathName().toStdString());
-    trace << "rule,size,slice,step,seconds,train_loss";
-    for (const auto& [name, eval] : evals)
-        trace << "," << name << "_loss";
-    trace << "\n";
-    for (const auto& size : split(sizes))
-        for (int slice = 0; slice < slices; slice++)
-            for (const auto& rule : split(rules)) {
-                const int n = std::stoi(size);
-                livewdf::litefit::Pool pool = train.pool;
-                const size_t k = pool.knobs.size(), L = static_cast<size_t>(pool.length);
-                const size_t from = static_cast<size_t>(slice * n);
-                pool.input.assign(train.pool.input.begin() + static_cast<std::ptrdiff_t>(from * L), train.pool.input.begin() + static_cast<std::ptrdiff_t>((from + n) * L));
-                pool.target.assign(train.pool.target.begin() + static_cast<std::ptrdiff_t>(from * L), train.pool.target.begin() + static_cast<std::ptrdiff_t>((from + n) * L));
-                pool.positions.assign(train.pool.positions.begin() + static_cast<std::ptrdiff_t>(from * k), train.pool.positions.begin() + static_cast<std::ptrdiff_t>((from + n) * k));
-                std::vector<livewdf::litefit::Pool> pools;
-                for (const auto& [name, eval] : evals)
-                    pools.push_back(eval.pool);
-                livewdf::litefit::tuneTrace(kind, shipped, std::move(pool), pools, rule, checkpoints, threads,
-                    [&](int step, double seconds, double loss, const std::vector<double>& evalLoss, const std::vector<std::vector<float>>& outputs) {
-                        trace << rule << "," << n << "," << slice << "," << step << "," << seconds << "," << loss;
-                        for (const double l : evalLoss)
-                            trace << "," << l;
-                        trace << "\n" << std::flush;
-                        for (size_t e = 0; e < outputs.size(); e++)
-                            write(rule + "-n" + size + "-s" + std::to_string(slice) + "-k" + std::to_string(step) + "." + evals[e].first + ".f32",
-                                  scoredHalf(outputs[e], evals[e].second.pool.length));
-                        std::printf("%s n%d s%d step %d: %.2f s, loss %.5g\n", rule.c_str(), n, slice, step, seconds, loss);
-                    });
-            }
-    return 0;
-}
-
 const BenchCommand commands[] = {
     {"--lite-score", false, 4, 4, liteScore},
     {"--prepare-pool", true, 4, std::numeric_limits<int>::max(), prepare},
     {"--prepare-lite", true, 4, std::numeric_limits<int>::max(), prepare},
     {"--calibration-render", true, 5, std::numeric_limits<int>::max(), calibrationRender},
-    {"--unit-tune", true, 4, std::numeric_limits<int>::max(), unitTune},
 };
 
 }  // namespace
