@@ -232,7 +232,11 @@ CircuitView::CircuitView(editor::SchematicEditor& canvas) : canvas_(canvas) {
     setViewportIgnoreDragFlag(true);
 }
 
-CircuitView::~CircuitView() = default;
+CircuitView::~CircuitView() {
+    // A trial reads the processor, so it ends here; the pool's own destructor kills it after five seconds.
+    ++*latest_;
+    trials_.removeAllJobs(true, -1);
+}
 
 void CircuitView::setDocument(const wdf::LiveWDFDocument& drawn) {
     drawn_ = drawn;
@@ -288,7 +292,7 @@ void CircuitView::play(std::array<wdf::Unit, 2> units) {
     trials_.addJob([left, right, latest = latest_, ticket, units, safe = juce::Component::SafePointer(this)] {
         if (*latest != ticket)
             return;
-        juce::MessageManager::callAsync([safe, latest, ticket, units, playable = left() && (!right || right())] {
+        juce::MessageManager::callAsync([safe, latest, ticket, units, playable = left() && *latest == ticket && (!right || right())] {
             if (safe == nullptr || *latest != ticket)
                 return;
             if (safe->panel_ != nullptr) {
