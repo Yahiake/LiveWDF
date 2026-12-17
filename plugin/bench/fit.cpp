@@ -90,13 +90,14 @@ int renderCalibration(const juce::File& file, const char* inPath, const char* ou
     if (likeApp && !ticking.emplace(processor, calibrationRate, paced).ok)
         return 1;
     // Install the worker's plan before the take instead of pacing it at real time, so its wall-clock arrival never decides what plays.
-    if (livePreview && !waitForBenchmarkPlan(processor, wet, midi, true))
+    // A bypassed block of a session prepares no plan until it plays.
+    if (livePreview && (!state || processor.unitPlaying(livewdf::chain::ampSlot)) && !waitForBenchmarkPlan(processor, wet, midi, true))
         return 1;
     for (const auto& [index, slotFile] : slots)
         if (livePreview && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
             return 1;
     for (int index = 0; rig && livePreview && index < livewdf::chain::cabUnit; ++index)
-        if (index != livewdf::chain::ampSlot && processor.slot(index).hasCircuit() && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
+        if (index != livewdf::chain::ampSlot && processor.slot(index).hasCircuit() && (!state || processor.unitPlaying(index)) && !waitForBenchmarkPlan(processor.slot(index), wet, midi, true))
             return 1;
     long long position = 0;
     auto generation = livewdf::LikeApp::generation(processor);
