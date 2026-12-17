@@ -455,6 +455,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     presetStepper_.setFactoryFolder(FactorySchematics::folder());
     presetStepper_.setCurrentFile(processor_.getCurrentCircuitFile());
     presetStepper_.onPresetChosen = [this](const juce::File& file) { loadCircuitFile(file); };
+    presetStepper_.skips = [](const juce::File& file) { return file.getFileNameWithoutExtension() == juce::String(std::string(chain::namCapture)); };
 
     // 2. Circuit and output selectors
     editor::UiLookAndFeel::setLevel(moreBtn_, editor::UiLookAndFeel::ButtonLevel::device);
