@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 
 #include "circuit/SignalFlow.h"
@@ -436,8 +437,9 @@ public:
         for (int g = 0; g < nGroups && everyPrunedCouplingLagged; ++g)
             for (int h = 0; h < nGroups && everyPrunedCouplingLagged; ++h)
                 everyPrunedCouplingLagged = g == h || !zCoupled(g, h) || coupled(g, h) || lagged(g, h);
+        static const bool diagKeepPrune = std::getenv("LIVEWDF_DIAG_PRUNE") != nullptr;
         if (allowSignalFlowPruning &&
-            (!ctx.allClosedFormBlocks || cutCouplingIntoPair) && !(useSignalFlow && everyPrunedCouplingLagged))
+            (!ctx.allClosedFormBlocks || cutCouplingIntoPair) && !(useSignalFlow && (everyPrunedCouplingLagged || (diagKeepPrune && !cutCouplingIntoPair))))
             return buildRootOrder(ctx, false, slope, lag);
 
         compileBlockZAndPredFold(ctx.newtonBlocks, ctx.groupOrder.data(), nb, ctx.rootDevices.data(), ctx.Z.data(), ctx.K,

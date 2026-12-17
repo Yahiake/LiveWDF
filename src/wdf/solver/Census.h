@@ -17,7 +17,7 @@ struct Engine {
     long long steps = 0, routed = 0, explicitG = 0, blocks = 0, lagBlocks = 0, joint = 0, cooldown = 0, other = 0;
     long long fallbacks = 0, failedFallbacks = 0, verify = 0, repairs = 0, resolves = 0;
     long long iters = 0, evals = 0, jointIters = 0, jointEvals = 0, jointLu = 0, blockLu = 0, blockLuN3 = 0;
-    double stepNs = 0, routeNs = 0, passNs = 0, resolveNs = 0, verifyNs = 0, repairNs = 0, fallbackNs = 0, jointNs = 0;
+    double prepNs = 0, pinNs = 0, stepNs = 0, routeNs = 0, passNs = 0, resolveNs = 0, verifyNs = 0, repairNs = 0, fallbackNs = 0, jointNs = 0;
     long long fbIters = 0, fbEvals = 0;
     std::vector<long long> blkCalls, blkIters, blkEvals;
     std::vector<double> blkNs;
@@ -64,6 +64,7 @@ inline void dump() {
         std::fprintf(stderr, "  per sample: ns %.0f (route-try %.0f pass %.0f resolve %.0f verify %.0f repair %.0f fallback %.0f joint %.0f)\n",
                      e->stepNs / n, e->routeNs / n, e->passNs / n, e->resolveNs / n, e->verifyNs / n, e->repairNs / n,
                      e->fallbackNs / n, e->jointNs / n);
+        std::fprintf(stderr, "  per sample: prep ns %.0f pin ns %.0f\n", e->prepNs / n, e->pinNs / n);
         std::fprintf(stderr, "  per sample: iters %.2f evals %.2f | joint(non-block) iters %.2f evals %.2f LU %.3f | fallback iters %.2f evals %.2f\n",
                      e->iters / n, e->evals / n, e->jointIters / n, e->jointEvals / n, e->jointLu / n, e->fbIters / n, e->fbEvals / n);
         std::fprintf(stderr, "  per sample: fallbacks %.4f failedBlock %.4f verify %.3f repairs %.4f resolves %.4f blockLU %.3f (mean n^3 %.0f)\n",
