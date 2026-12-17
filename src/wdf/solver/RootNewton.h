@@ -531,7 +531,10 @@ public:
                     curValid = true;
                 }
                 reached = curValid && base < roundingFloor(ctx);
-                break;
+                // A full step that still cut the residual tenfold is converging: near a kilovolt its last digits
+                // sit under this step test.
+                if (reached || !(base < 0.1 * firstBase))
+                    break;
             }
         }
 
