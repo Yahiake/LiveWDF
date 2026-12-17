@@ -147,6 +147,9 @@ protected:
     std::vector<NewtonBlock> lagBlocks_;  ///< Preview partition with slow couplings read one sample late
     std::vector<int> lagOrder_;
     std::vector<double> lagHeld_;
+    /// The preamp's own share of the power amp's response, linearised at rest: Z plus it is what the lag partition
+    /// solves in the sample, minus it read one sample late, so only the power amp's deviation from it is late.
+    std::vector<double> lagNorton_, lagZ_;
     int lagCount_ = 0;
     long long lagRevision_ = -1;
     double modeTol_ = 0.0;
@@ -184,11 +187,13 @@ protected:
         };
     }
 
-    solver::BlockSolveContext makeBlockSolveContext() {
+    solver::BlockSolveContext makeBlockSolveContext() { return makeBlockSolveContext(Z_); }
+
+    solver::BlockSolveContext makeBlockSolveContext(const std::vector<double>& z) {
         return solver::BlockSolveContext{
             blockBase_, blockI_, blockJ_, blockF_, blockV_, blockVOld_,
             blockDv_, blockM_, blockRhs_,
-            vv_, ii_, iv_, J_, F_, vOc_, Z_, Zred_, vvPrev_, vvPrev2_,
+            vv_, ii_, iv_, J_, F_, vOc_, z, Zred_, vvPrev_, vvPrev2_,
             stepUp_, stepDown_, redCol_,
             K_, nRed_,
             rootDevices_, comp_, solveBjts(), ctrlResValues_, pentodes_,
@@ -400,7 +405,7 @@ protected:
             solveRootsNewton(maxIter, tol);
             return;
         }
-        auto ctx = makeBlockSolveContext();
+        auto ctx = makeBlockSolveContext(slowLag && !lagZ_.empty() ? lagZ_ : Z_);
         // A live transfer update refreshes only the gathered Z, not the affine reductions built from it.
         ctx.mixedEnabled &= !adjusted;
         ctx.reductions = !adjusted;
@@ -533,9 +538,23 @@ protected:
         }
     }
 
+    void refreshLagNorton() {
+        for (size_t e = 0; e < lagZ_.size(); ++e)
+            lagZ_[e] = Z_[e] + lagNorton_[e];
+        solver::RootGroups::refreshBlockZValues(lagBlocks_, lagCount_, rootDevices_.data(), (lagZ_.empty() ? Z_ : lagZ_).data(), K_);
+        // A device never lags itself, so a late entry within one device is the Norton share.
+        const auto device = [&](int port) {
+            return std::ranges::find_if(rootDevices_, [&](const RootDevice& d) { return port >= d.portBase && port < d.portBase + d.numPorts; });
+        };
+        for (int b = 0; b < lagCount_ && !lagZ_.empty(); ++b)
+            for (auto& [r, d] : lagBlocks_[static_cast<size_t>(b)].lagged)
+                if (device(r) == device(d.col))
+                    d.z = -lagNorton_[static_cast<size_t>(r) * K_ + d.col];
+    }
+
     void refreshBlockZValues() {
         solver::RootGroups::refreshBlockZValues(newtonBlocks_, blockCount_, rootDevices_.data(), Z_.data(), K_);
-        solver::RootGroups::refreshBlockZValues(lagBlocks_, lagCount_, rootDevices_.data(), Z_.data(), K_);
+        refreshLagNorton();
         for (int q = 0; q < nD_ && static_cast<int>(grpDiode_.size()) == nD_; ++q) {
             const RootDevice& dev = rootDevices_[static_cast<size_t>(nTri_ + q)];
             const DiodeModel& m = comp_.of<DiodeDevice>()[dev.compIndex].model;

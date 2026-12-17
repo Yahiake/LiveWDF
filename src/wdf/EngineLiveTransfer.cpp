@@ -392,6 +392,47 @@ void EngineStep::prepareSlowLag() {
             }
         }
     }
+    // EMTP's decoupling (Bergeron lines, stublines): each side sees the other's linearised response in the sample
+    // and only the deviation from it arrives one step late. Here the preamp's devices take the power amp's response
+    // to their own currents, linearised at rest, as part of their Z.
+    lagNorton_.clear();
+    lagZ_.clear();
+    std::vector<int> power;
+    for (const auto& d : rootDevices_)
+        for (int r = 0; r < d.numPorts && solver::RootGroups::powerAmpDevice(d, circuit_); ++r)
+            power.push_back(d.portBase + r);
+    if (!power.empty() && std::ssize(power) < K_) {
+        const int n = static_cast<int>(power.size());
+        solver::RootNewton::currentsInto(newton, vv_, i, J_);
+        std::vector<double> a(size_t(n) * n), y(n);
+        for (int r = 0; r < n; ++r)
+            for (int c = 0; c < n; ++c) {
+                double s = r == c;
+                for (int k = 0; k < n; ++k)
+                    s += J_[size_t(power[r]) * K_ + power[k]] * Z_[size_t(power[k]) * K_ + power[c]];
+                a[size_t(r) * n + c] = s;
+            }
+        if (detail::factorLUData(a.data(), pivots.data(), n)) {
+            lagNorton_.assign(size_t(K_) * K_, 0.0);
+            for (const auto& d : rootDevices_) {
+                if (solver::RootGroups::powerAmpDevice(d, circuit_))
+                    continue;
+                for (int q = 0; q < activePortCount(d); ++q) {
+                    const int col = activePort(d, q);
+                    for (int r = 0; r < n; ++r) {
+                        y[r] = 0.0;
+                        for (int k = 0; k < n; ++k)
+                            y[r] += J_[size_t(power[r]) * K_ + power[k]] * Z_[size_t(power[k]) * K_ + col];
+                    }
+                    detail::solveLUData(a.data(), pivots.data(), y.data(), n);
+                    for (int row = d.portBase; row < d.portBase + d.numPorts; ++row)
+                        for (int c = 0; c < n; ++c)
+                            lagNorton_[size_t(row) * K_ + col] -= Z_[size_t(row) * K_ + power[c]] * y[c];
+                }
+            }
+            lagZ_ = Z_;
+        }
+    }
     std::vector<uint8_t> lag;
     std::vector<int> owner;
     bool closed = false, antiParallel = false;
@@ -407,12 +448,22 @@ void EngineStep::prepareSlowLag() {
         for (int b = 0; b < lagCount_; ++b)
             solver::RootLinearPlan::build(lagBlocks_[size_t(b)], rootDevices_.data(), Z_.data(), K_, comp_, opAmps_,
                                           ctrlResValues_, fs_);
+        for (int b = 0; b < lagCount_ && !lagNorton_.empty(); ++b) {
+            auto& block = lagBlocks_[size_t(b)];
+            for (size_t j = 0; j < block.ports.size() && !block.linearReduction && !block.lagged.empty(); ++j) {
+                const RootDevice& d = rootDevices_[size_t(block.portDevice[j])];
+                for (int r = d.portBase; r < d.portBase + d.numPorts; ++r)
+                    if (lagNorton_[size_t(r) * K_ + block.ports[j]] != 0.0)
+                        block.lagged.push_back({r, PredecessorPort{block.ports[j], 0.0}});
+            }
+        }
+        refreshLagNorton();
         // The pairwise rule misses a long loop: a late column closing around the solved
         // forward path. Refuse unless |J (I + Zs J)^-1 Zl| stays below 1/4 over the sweep.
         std::fill(late.begin(), late.end(), 0.0);
         for (int b = 0; b < lagCount_; ++b)
             for (const auto& [r, d] : lagBlocks_[size_t(b)].lagged)
-                late[size_t(r) * K_ + d.col] = d.z;
+                late[size_t(r) * K_ + d.col] += d.z;
         for (int point = 0; point < 4096 && lagCount_ > 1; point += 29) {
             at(point);
             std::fill(m.begin(), m.end(), 0.0);
@@ -506,6 +557,8 @@ bool Engine::installLiveTransferSetup(LiveTransferSetup& setup) noexcept {
             std::swap(lagBlocks_, preparedEngine.lagBlocks_);
             std::swap(lagOrder_, preparedEngine.lagOrder_);
             std::swap(lagHeld_, preparedEngine.lagHeld_);
+            std::swap(lagNorton_, preparedEngine.lagNorton_);
+            std::swap(lagZ_, preparedEngine.lagZ_);
             lagCount_ = preparedEngine.lagCount_;
             lagRevision_ = lagPrepared ? linearRebuilds() : -1;
         }
