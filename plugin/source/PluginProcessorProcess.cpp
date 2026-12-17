@@ -923,7 +923,9 @@ void LiveWDFPluginProcessor::playSide(juce::AudioBuffer<float>& buffer, bool wan
         lite.applyGain(static_cast<float>(inGain));
     if (s.lightOn)
         playLayers(*s.light, *s.lightRight, s.lightKnobs, lite, wantStereo);
-    const bool delayed = fallbackDelayed_.load(std::memory_order_relaxed);
+    // A Lite heard while Full is tried keeps its own timing, so a dropped try plays exactly the Lite; it takes Full's
+    // fallback delay once Full goes over.
+    const bool delayed = fallbackDelayed_.load(std::memory_order_relaxed) && sideState_.load(std::memory_order_relaxed) != 1;
     for (int c = 0; delayed && !sideDelayed_ && c < lanes; ++c)
         sideTail_[static_cast<size_t>(c)].fill(lite.getSample(c, 0));
     sideDelayed_ = delayed;
