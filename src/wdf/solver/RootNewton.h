@@ -437,7 +437,8 @@ public:
                 for (int r = 0; r < ctx.K; ++r)
                     ctx.dv[static_cast<size_t>(r)] *= scale;
             }
-            if (landing) {
+            // A landing step over 10 mV crosses a tube's knee, where the linear currents land volts off: iterate instead.
+            if (landing && std::ranges::all_of(ctx.dv, [](double d) { return std::abs(d) <= 1e-2; })) {
                 for (const auto& dev : ctx.rootDevices)
                     for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
                         for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
