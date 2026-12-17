@@ -858,20 +858,24 @@ void ChainTypeWall::paint(juce::Graphics& g) {
     g.drawText("Add a device: choose its type", getLocalBounds().removeFromTop(phone ? 22 : 26), juce::Justification::centredLeft);
     for (size_t i = 0; i < tileCount; ++i) {
         const auto area = tile(i);
-        const bool refused = reasons_[i].isNotEmpty();
         g.setColour(juce::Colour(0xFF1D2A34));
         g.fillRoundedRectangle(area, editor::Ui::corner);
         g.setColour(line);
         g.drawRoundedRectangle(area.reduced(0.5f), editor::Ui::corner, 1.0f);
         auto content = area.reduced(10.0f, 8.0f);
-        g.setColour(refused ? muted.withAlpha(0.6f) : juce::Colour(0xFFEDF3F6));
-        g.setFont(editor::Fonts::bold(phone ? editor::Ui::bodyFont : 16.0f));
-        g.drawText(names[i], content.removeFromTop(phone ? 20.0f : 24.0f), juce::Justification::centredLeft);
-        if (refused) {
-            g.setColour(juce::Colour(0xFFE77870));
+        const auto font = editor::Fonts::bold(phone ? editor::Ui::bodyFont : 16.0f);
+        // A short tile (a landscape phone) has its words in a column left of the pictures.
+        auto words = area.getHeight() < 90.0f ? content.removeFromLeft(juce::GlyphArrangement::getStringWidth(font, names[i]) + 12.0f) : content;
+        g.setColour(juce::Colour(0xFFEDF3F6));
+        g.setFont(font);
+        g.drawText(names[i], words.removeFromTop(phone ? 20.0f : 24.0f), juce::Justification::centredLeft);
+        if (reasons_[i].isNotEmpty()) {
+            g.setColour(gold);
             g.setFont(editor::Fonts::semiBold(phone ? editor::Ui::smallFont : 12.0f));
-            g.drawFittedText(reasons_[i], content.removeFromBottom(phone ? 30.0f : 32.0f).toNearestInt(), juce::Justification::bottomLeft, 2);
+            g.drawFittedText(reasons_[i], words.removeFromBottom(phone ? 30.0f : 32.0f).toNearestInt(), juce::Justification::bottomLeft, 2);
         }
+        if (area.getHeight() >= 90.0f)
+            content = words;
         // The kind's first featured devices, two where a tile is narrow.
         std::vector<juce::String> typical;
         for (const auto& [kind, name] : chain::featuredDevices)
@@ -880,15 +884,13 @@ void ChainTypeWall::paint(juce::Graphics& g) {
         if (tileKind(i) == nam)
             typical.emplace_back(std::string(chain::namCapture));
         const float each = content.getWidth() / static_cast<float>(typical.size());
-        g.beginTransparencyLayer(refused ? 0.35f : 1.0f);
         for (const auto& name : typical)
             editor::DevicePicture::draw(g, content.removeFromLeft(each).reduced(4.0f, 2.0f), name);
-        g.endTransparencyLayer();
     }
 }
 
 void ChainTypeWall::mouseUp(const juce::MouseEvent& event) {
-    if (const int i = tileAt(event.position); i >= 0 && event.mouseWasClicked() && reasons_[static_cast<size_t>(i)].isEmpty() && onKind)
+    if (const int i = tileAt(event.position); i >= 0 && event.mouseWasClicked() && onKind)
         onKind(tileKind(static_cast<size_t>(i)));
 }
 

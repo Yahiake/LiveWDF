@@ -151,7 +151,7 @@ public:
         /// Table microseconds on this thread's core, in its share of a block: every CPU bar and the fit test.
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
-    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full);
+    std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {});
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.

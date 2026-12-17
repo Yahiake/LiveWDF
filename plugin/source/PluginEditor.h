@@ -236,7 +236,8 @@ private:
     void showFactoryBrowser(int kind = -1);
     /// The type wall for a device going in before unit `before` (-1: at the end).
     void showTypeWall(int before);
-    juce::String overloadedThread(int slot, const juce::String& name) const;
+    /// `order`: the chain the device would play in, the current one by default.
+    juce::String overloadedThread(int slot, const juce::String& name, std::optional<chain::Order> order = {}) const;
     void layoutSourceSelectors(juce::Rectangle<int> bounds);
     void refreshOutputSelectors();
     bool outputEnabled(bool reverb) const;

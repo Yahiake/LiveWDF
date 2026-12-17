@@ -149,8 +149,8 @@ private:
     void paintCables(juce::Graphics& g);
 };
 
-/// Adding a device starts here: one tile per kind, in the order a pedalboard runs. A kind that cannot go in now is
-/// greyed with the reason.
+/// Adding a device starts here: one tile per kind, in the order a pedalboard runs. A kind that may crackle where it
+/// would go says why, and can still be chosen.
 class ChainTypeWall final : public juce::Component, public juce::TooltipClient {
 public:
     static constexpr std::array<int, 8> kinds{3, 7, 0, 1, 2, 5, 6, 8};
