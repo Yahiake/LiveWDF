@@ -596,7 +596,8 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
-std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order) {
+std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order,
+                                                                                 unsigned lite) {
     if (!order)
         order = chainOrder();
     const bool split = loopHas(*order, false);
@@ -623,6 +624,9 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
             thread.title << (thread.title.isEmpty() ? "" : "+") << (nam ? "NAM" : chain::circuitSlots[static_cast<size_t>(kind)].title);
             if (candidate)
                 thread.candidate = true, thread.candidateUs = std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
+            // Playback groups the threads on Full costs whatever plays, so a unit on its Lite only lightens its thread.
+            if (const int liteUs = unit < chain::cabUnit && lite >> unit & 1u ? this->slot(unit).liteUs_.load(std::memory_order_relaxed) : 0; liteUs > 0)
+                thread.us += liteUs - std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }
     }
     // Each thread at the speed of the core it plays on: a helper's core by its rank, the audio thread's own.
@@ -653,13 +657,14 @@ void LiveWDFPluginProcessor::forcePhoneSettings() {
             parameter->setValueNotifyingHost(value);
 }
 
-// The block choices are the Preview configuration: Auto and Lite play the Lite in Preview, which the phone always
-// plays; Accurate plays every block Full and only borrows its Lite for a late block.
+// The block choices are the Preview configuration: Lite plays the Lite in Preview, which the phone always plays, and Auto
+// too unless planAutoFull gave the block Full; Accurate plays every block Full and only borrows its Lite for a late block.
 bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
-    const auto choice = preamp || std::string_view(liteSwitch) == liteSwitch_ ? blockLite(preamp)
-        : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
-    return choice >= 1 && compiledPreviewRequested();
+    const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
+    const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
+    const bool autoFull = own && !isNonRealtime() && (autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
+    return choice >= 1 + int(autoFull) && compiledPreviewRequested();
 }
 
 long LiveWDFPluginProcessor::blockLite(bool preamp) const {
@@ -738,6 +743,99 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
     auto& circuit = slot(heaviest);
     const auto measuredUs = static_cast<int>(std::lround(circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / Calibration::factor()));
     circuit.learnedUs_.store(std::max({1, measuredUs, circuit.costUs_.load(std::memory_order_relaxed)}), std::memory_order_relaxed);
+}
+
+// Auto blocks play Full in Preview while the chain plan, the other Auto blocks on their Lite, keeps every thread in its
+// share at 1.15 times the table's cost, and stay Full while it does at 1. Full goes worst Lite first: no fit records its
+// own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order;
+// one block per two seconds, so what it measures moves the plan before the next. A Full block cut twice within a
+// second, or the heaviest one when a callback runs late, goes back to its Lite at once and waits before it tries again,
+// 2 s doubling to two minutes, back to 2 s after a minute on Full. A switch that reloads takes Full only once the input
+// rested, so the cold circuit starts on silence; going back to Lite never waits. Times in 10 Hz timer ticks.
+void LiveWDFPluginProcessor::planAutoFull() {
+    const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
+    ++autoTick_;
+    std::array<int, chain::cabUnit> bits{};
+    const bool preview = compiledPreviewRequested();
+    const auto order = chainOrder();
+    struct Block { int unit, bit, rank; long at; };
+    std::vector<Block> blocks;
+    for (int unit = 0; unit < chain::cabUnit; ++unit) {
+        auto& circuit = slot(unit);
+        for (const int bit : {1, 2})
+            if (const bool preamp = bit == 2; preview && circuit.hasCircuit() && circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) == 1
+                    && (!preamp || circuit.liteFitted() & 2)) {
+                static constexpr std::array rank{0, 2, 5, 4, 1, 3};
+                const auto kind = preamp ? 0 : std::ranges::find(liteSwitches, circuit.liteSwitch_) - std::begin(liteSwitches);
+                blocks.push_back({unit, bit, rank[static_cast<size_t>(kind)], static_cast<long>(std::ranges::find(order, unit) - order.begin())});
+                bits[static_cast<size_t>(unit)] |= circuit.autoFull_.load(std::memory_order_relaxed) & bit;
+            }
+    }
+    std::ranges::sort(blocks, {}, [](const Block& b) { return std::pair(b.rank, b.at); });
+    const auto fits = [&](double scale) {
+        unsigned lite = 0;
+        bool power = true;
+        for (int unit = 0; unit < chain::cabUnit; ++unit) {
+            const auto& circuit = slot(unit);
+            const auto onLite = [&](bool preamp) {
+                return circuit.liteFitted() & (preamp ? 4 : 1) && circuit.blockLite(preamp) >= 1 + (bits[static_cast<size_t>(unit)] >> int(preamp) & 1);
+            };
+            power = unit == chain::ampSlot ? !onLite(false) : power;
+            lite |= onLite(false) && (!(circuit.liteFitted() & 2) || onLite(true)) ? 1u << unit : 0u;
+        }
+        // The table times one channel; stereo plays each circuit twice, wherever its right side runs.
+        auto threads = chainThreads(-1, nullptr, power, order, lite);
+        for (auto& thread : threads)
+            thread.us *= scale * (*apvts_.getRawParameterValue("stereo") > 0.5f ? 2. : 1.);
+        return overloaded(threads).isEmpty();
+    };
+    const auto tryFull = [&](const Block& block, double scale) {
+        auto& bit = bits[static_cast<size_t>(block.unit)];
+        bit |= block.bit;
+        bit &= fits(scale) ? ~0 : ~block.bit;
+        return (bit & block.bit) != 0;
+    };
+    // Sent back by what it measured, a block takes Full again only with room for that much more than the table says.
+    const auto back = [&](int unit, int bit, bool measured = false) {
+        auto& circuit = slot(unit);
+        auto& plan = circuit.autoPlan_;
+        const int tableUs = circuit.costUs_.load(std::memory_order_relaxed) + (unit == chain::ampSlot ? powerUs_.load(std::memory_order_relaxed) : 0);
+        plan.ratio = measured ? std::max(plan.ratio, circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / (std::max(1, tableUs) * Calibration::factor()))
+                              : plan.ratio;
+        bits[static_cast<size_t>(unit)] &= ~bit;
+        plan.ready = autoTick_ + ticks(plan.wait);
+        plan.wait = std::min(2 * plan.wait, 120.);
+    };
+    const int late = cpu_.thread[0].misses.load(std::memory_order_relaxed);
+    const bool lateNow = std::exchange(lateSeen_, late) != late;
+    int heaviest = -1;
+    for (int unit = 0; unit < chain::cabUnit; ++unit) {
+        auto& circuit = slot(unit);
+        auto& plan = circuit.autoPlan_;
+        const long long cut = circuit.profileFallbacks_ + circuit.cutSamples_;
+        const bool cutNow = std::exchange(plan.cut, cut) != cut && autoTick_ - plan.since > ticks(2);
+        if (bits[static_cast<size_t>(unit)] == 0 || !slotPlaying(unit))
+            continue;
+        plan.wait = autoTick_ - std::max(plan.since, plan.cutAt) >= ticks(60) ? 2. : plan.wait;
+        if (cutNow && autoTick_ - std::exchange(plan.cutAt, autoTick_) <= ticks(1))
+            back(unit, 3, true);
+        else if (heaviest < 0 || circuit.recentPeak_.load(std::memory_order_relaxed) > slot(heaviest).recentPeak_.load(std::memory_order_relaxed))
+            heaviest = unit;
+    }
+    if (lateNow && heaviest >= 0)
+        back(heaviest, 3, true);
+    // What still plays Full keeps it in the same order, each only while it fits beside those before it.
+    for (const auto held = std::exchange(bits, {}); const auto& block : blocks)
+        if (held[static_cast<size_t>(block.unit)] & block.bit && !tryFull(block, 1.))
+            back(block.unit, block.bit);
+    const bool rested = inputRest_.load(std::memory_order_relaxed) >= .15 * sampleRate_;
+    for (const auto& block : blocks)
+        if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
+                && autoTick_ >= circuit.autoPlan_.ready && (rested || circuit.lfoEngine_ || circuit.voiceLoaded_) && tryFull(block, 1.15 * circuit.autoPlan_.ratio))
+            circuit.autoPlan_.since = autoTick_, autoSettled_ = autoTick_ + ticks(2);
+    for (int unit = 0; unit < chain::cabUnit; ++unit)
+        if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])
+            circuit.applyPendingCircuitOptions();
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
@@ -1070,6 +1168,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     if (chain::rig && !host_ && !isNonRealtime())
         splitOverloadedThread();
+    if (chain::rig && !host_ && !isNonRealtime() && &shown() == this)
+        planAutoFull();
     if (chain::rig && !host_)
         routeCables();
     if (liveControlUpdateFailed_.exchange(false, std::memory_order_relaxed))

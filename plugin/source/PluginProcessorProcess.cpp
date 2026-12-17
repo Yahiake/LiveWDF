@@ -1424,6 +1424,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             Calibration::noteAudioCpu(wrapperType == wrapperType_Standalone);
            #endif
         hostBlock_ = numSamples;
+        inputRest_.store(buffer.getMagnitude(0, 0, numSamples) > kRestFloor ? 0 : std::min(inputRest_.load(std::memory_order_relaxed) + numSamples, 1 << 30),
+                         std::memory_order_relaxed);
         blockStartNs_.store(swapStartNs != 0 ? swapStartNs : std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
         outputBlockNs_ = 0;
         blockAt_ = 0;

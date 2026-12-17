@@ -765,6 +765,52 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     processor.processBlock(block, midi);
     return !processor.litePlan_.pipelined;
 }
+// Auto in Preview on fake costs: with room the amp's preamp, the drive and the power amp take Full one at a time, in that
+// order; a drive too heavy to keep goes back to its Lite at once and the amp keeps Full; a drive that fits only without
+// the promotion margin neither takes nor drops Full for a minute; a late callback sends the heaviest block back.
+bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    processor.prepareToPlay(48000., 128);
+    auto& pedal = processor.slot(1);
+    if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive))
+        return false;
+    int driveUs = 100;
+    // Bits: 1 power amp, 2 preamp, 4 drive. A reload sets the table's costs again, so each tick sets the fake ones.
+    const auto tick = [&] {
+        processor.costUs_ = 100, processor.powerUs_ = 100, processor.liteUs_ = 20, pedal.costUs_ = driveUs, pedal.liteUs_ = 10;
+        processor.inputRest_ = 48'000;
+        processor.planAutoFull();
+        return processor.autoFull_.load() | pedal.autoFull_.load() << 2;
+    };
+    std::vector<int> steps;
+    for (int t = 0, last = 0; t < 100; ++t)
+        if (const int now = tick(); now != std::exchange(last, now))
+            steps.push_back(now);
+    driveUs = 1'000'000;
+    const int overloaded = tick();
+    // The heaviest drive whose chain still fits with every block Full.
+    int fit = 100;
+    for (int step = 1 << 20; step > 0; step /= 2) {
+        processor.costUs_ = 100, processor.powerUs_ = 100, pedal.costUs_ = fit + step;
+        fit += processor.overloaded(processor.chainThreads(-1, nullptr, true)).isEmpty() ? step : 0;
+    }
+    driveUs = static_cast<int>(fit / 1.07);
+    int changes = 0, last = tick();
+    for (int t = 0; t < 1200; ++t) {
+        if (t == 600)
+            pedal.autoFull_ = 1, last = tick();
+        const int now = tick();
+        changes += now != std::exchange(last, now);
+    }
+    processor.recentPeak_ = 1.f, pedal.recentPeak_ = 0.f, ++processor.cpu_.thread[0].misses;
+    const int late = tick();
+    for (const int step : steps)
+        std::printf("Auto Full bits %d\n", step);
+    std::printf("overloaded %d, border drive %d us changed %d times, after a late callback %d\n", overloaded, driveUs, changes, late);
+    return steps == std::vector{2, 6, 7} && overloaded == 3 && changes == 0 && late == 4;
+}
+
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
 // either channel, never cuts the amp, plays them again the next block, and is unchanged up to the cut: all Lite, and
 // Full at 2x oversampling. A compressor cut from its first sample passes its input. At 16 samples and 96 kHz a unit
@@ -2108,6 +2154,7 @@ const BenchCommand commands[] = {
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
+    {"--check-auto-full", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]))); }},
     {"--check-amp-only-session", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkAmpOnlySession(f, juce::File(a[3]))); }},
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
