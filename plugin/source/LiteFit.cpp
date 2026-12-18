@@ -1896,6 +1896,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
+            kernel.setAmount(r.amount);  // the list batch takes its amount weight from the kernel: every pass at the recipe's, scaled once below
             if (!grown)
                 model = fresh(shape);
             const bool resplit = grown && keepGrown == 3;  // every clip back to its start, the split scan and table solve fit them again
@@ -2172,6 +2173,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 kernel.setAmount(r.amount * f);
                 for (double& v : first.amountScale)
                     v *= f;
+                log("amount weight " + number(first.amountScale[0]));
             }
             const Objective objective = [&](const Vec& x, Vec& g) {
                 model.theta = x;
