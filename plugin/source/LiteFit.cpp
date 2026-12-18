@@ -1924,6 +1924,19 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 model.tied = false;
             }
             Batch first = kernel.batch(pool, pieces, 2 * chunk, chunk, true);
+            // =5: a clip growth never trained keeps bias 0, a knot of its trained table, where the loss has a kink: 0.05 off it, the side
+            // the list rows prefer (a fresh table is odd, so its knot at 0 has no kink and a fresh fit leaves 0 freely)
+            for (size_t l = 0; grown && keepGrown == 5 && l < model.pattern.size(); l++)
+                if (const size_t b = static_cast<size_t>(model.layer[l].bias); model.pattern[l] == clip && model.theta[b] == 0) {
+                    double best = INFINITY, chosen = 0;
+                    for (const double v : {.05, -.05}) {
+                        model.theta[b] = std::atanh(v / 1.5);
+                        if (const double loss = kernel.evaluate(model, pool, first, nullptr); loss < best)
+                            best = loss, chosen = model.theta[b];
+                    }
+                    model.theta[b] = chosen;
+                    log("clip " + std::to_string(l) + " bias off the knot: " + number(1.5 * std::tanh(chosen)) + ", list loss " + number(best));
+                }
             if (kind != Kind::power && !grown) {  // a power amp fits from the fresh model
                 const auto seed = [&](Model seeded, const Pool& from, const std::vector<int>& on) {
                     // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
