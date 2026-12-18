@@ -164,6 +164,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
             std::printf("slot load failed: %s\n", processor.slot(index).lastError().c_str());
             return 1;
         }
+    // A preamp Lite before the exact power section splits the amp, whose power section then waits for its own plan below.
+    processor.applyPendingCircuitOptions();
     juce::AudioBuffer<float> buffer(2, options.blockSize);
     juce::MidiBuffer midi;
     // Before the first block: a worker settles once whether it may take jobs, by the priority of the first caller.

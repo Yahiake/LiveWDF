@@ -233,42 +233,8 @@ void LiveWDFPluginProcessor::finishSplitAmp(juce::AudioBuffer<float>& buffer) no
         lockMissed();
         return buffer.clear();
     }
-    if (loopSplit_) {
-        // The profile plays the loop's return beside the exact power section and takes over while it runs late.
-        const int numSamples = buffer.getNumSamples();
-        const bool covered = profileLoaded_ && (liteFallback::on.load(std::memory_order_relaxed) || powerAmpProfileActive_)
-            && numSamples <= profileFallback_.getNumSamples();
-        float* light = covered ? profileFallback_.getWritePointer(0) : nullptr;
-        if (covered) {
-            std::copy_n(buffer.getReadPointer(0), numSamples, light);
-            for (const auto& [knob, position] : lightKnobs_)
-                liteAdapt_->setKnob(knob, position->load(std::memory_order_relaxed));
-            liteAdapt_->process(light, numSamples);
-            const bool live = !isNonRealtime() && timedFallback_;
-            const auto elapsed = std::chrono::steady_clock::now().time_since_epoch()
-                - std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed));
-            // The tail's first chunk waits for every stage before it, so pacing it against the block would read the
-            // pipeline filling as a miss; what the profile can save is the exact power section's rest of the block.
-            const int done = tailChunkEnd - numSamples;
-            const auto rest = std::chrono::nanoseconds(done > 0 ? tailBusyNs_ * (hostBlock_ - done) / done : 0);
-            if (live && hostBlock_ > 0 && std::chrono::duration<double>(elapsed + rest).count()
-                    > kFallbackBudget * hostBlock_ / sampleRate_)
-                splitSettle_ = hostBlock_ - tailChunkEnd + numSamples;
-        }
-        const bool lightOnly = covered && splitSettle_ > 0 && splitLightMix_ >= 1.f;
-        if (!lightOnly)
-            slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
-        for (int i = 0; covered && (splitSettle_ > 0 || splitLightMix_ > 0.f) && i < numSamples; ++i) {
-            // One chunk of fade: a late tail has no block left to fade over.
-            splitLightMix_ = std::clamp(splitLightMix_ + (splitSettle_ > 0 ? 1.f : -1.f) / PIPELINE_CHUNK, 0.f, 1.f);
-            const float angle = splitLightMix_ * juce::MathConstants<float>::halfPi;
-            const float exact = lightOnly ? 0.f : buffer.getSample(0, i);
-            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-                buffer.setSample(ch, i, std::cos(angle) * exact + std::sin(angle) * light[i]);
-        }
-        if (covered && splitSettle_ > 0)
-            splitSettle_ = std::max(0, splitSettle_ - numSamples);
-    }
+    if (loopSplit_)
+        slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
     if (powerAmpProfileActive_)
         playPowerProfile(buffer, *apvts_.getRawParameterValue("stereo") > 0.5f && buffer.getNumChannels() > 1);
     applyAmpMakeUp(buffer);
@@ -1491,7 +1457,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     // A pipelined chain hands the amp its host block in chunks, so the budget and a miss span the whole block.
     // A device in a rig plays chunks of the host's block too, so it shares the host's budget and cutoff.
     const bool chunked = pipelineChunk_ || host_;
-    const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = run.blockDone = pipelineChunk_ ? tailChunkEnd - numSamples : host_ ? blockAt_ : 0;
+    // The amp's loop return moves its power section's place on before that section plays.
+    const int blockSamples = chunked ? hostBlock_ : numSamples, blockDone = run.blockDone = pipelineChunk_ ? tailChunkEnd - numSamples
+        : host_ ? blockAt_ - (slotIndex_ == chain::ampSlot ? numSamples : 0) : 0;
     const auto blockStart = run.blockStart = chunked || wdf::blockBound() ? std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(
         (host_ ? host_ : this)->blockStartNs_.load(std::memory_order_relaxed))) : solveStart;
     run.fallbackBudget = std::chrono::duration<double>(fallback && wdf::blockBound() ? unitCutoffShare(blockSamples, true) : kFallbackBudget * blockSamples / sampleRate_);
