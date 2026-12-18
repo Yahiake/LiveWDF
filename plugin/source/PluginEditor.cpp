@@ -2280,7 +2280,8 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
 
     if (devicePicture_.isNotEmpty()) {
         const auto area = circuitView_.getBounds().toFloat().reduced(8.0f);
-        editor::DevicePicture::draw(g, area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight() * 1.8f), area.getHeight()), devicePicture_);
+        editor::DevicePicture::draw(g, area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight() * 1.8f), area.getHeight()), devicePicture_,
+                                  processor_.shown().slot(circuitSlot_).kind() == chain::ampSlot);
     }
 
     // File Drag & Drop visual indicator
