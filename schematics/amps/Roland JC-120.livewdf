@@ -759,7 +759,7 @@
       },
       "type": "res",
       "values": {
-        "fullCircuitTapGain": 1.0435,
+        "fullCircuitTapGain": 1.0003,
         "preampFullScaleVolts": 1.8051906,
         "value": 100000.0
       },
@@ -785,6 +785,37 @@
         "rotation": 0,
         "x": 229,
         "y": 24
+      }
+    },
+    {
+      "id": "RL PA",
+      "properties": {
+        "label": "Preamp bypass load",
+        "preampOnly": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 68000.0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 233,
+        "y": 15
+      }
+    },
+    {
+      "id": "GND RL PA",
+      "properties": {
+        "preampOnly": "1"
+      },
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 233,
+        "y": 11
       }
     },
     {

@@ -1589,10 +1589,12 @@ void LiveWDFPluginEditor::showUnits() {
     const int mods = std::max(CircuitView::mods(drawn, units[0]), CircuitView::mods(drawn, units[1]));
     if (mods > 0)
         text << ", " << mods << (mods == 1 ? " mod" : " mods");
-    if (!ideal && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0)
-        text << ", Lite Ideal";
+    const auto [tuning, tuned] = unitLites_ = circuit().unitLites();
+    const bool liteIdeal = !tuned && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0;
+    if (!ideal && (tuning || liteIdeal))
+        text << (tuning ? ", Lite tuning" : ", Lite Ideal");
     unitBox_.setText(text, juce::dontSendNotification);
-    circuitView_.setUnits(units, (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0);
+    circuitView_.setUnits(units, liteIdeal);
     const auto& parts = drawn.components;
     const bool trimmable = std::ranges::any_of(parts, wdf::isTrimmer);
     unitBox_.setItemEnabled(4, std::ranges::any_of(parts, [](const auto& part) { return wdf::isTrimmer(part) && part.properties.contains("calibrate"); }));
@@ -2122,6 +2124,8 @@ void LiveWDFPluginEditor::timerCallback() {
         quickRigBtns_[static_cast<size_t>(i)].setToggleState(processor_.activeQuickRig() == i, juce::dontSendNotification);
     }
     refreshChain();
+    if (circuit().unitLites() != unitLites_)
+        showUnits();
     const auto revision = processor_.getRestoredDocumentRevision();
     // A quick switch shows the stand-in's rig from the click on, and this chain's again once it has loaded it.
     if (const auto* shown = &processor_.shown(); revision != restoredDocumentRevision_ || shown != std::exchange(shown_, shown)) {
