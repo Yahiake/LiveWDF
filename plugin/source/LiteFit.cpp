@@ -1908,7 +1908,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         std::copy(start.theta.begin() + at, start.theta.begin() + end, model.theta.begin() + at);
                     }
             }
-            std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
+            std::vector<int> pieces(static_cast<size_t>(std::min(directPieces, K)));
+            std::iota(pieces.begin(), pieces.end(), 0);  // the list's best, in list order: an earlier pass left kept in content order
             {
                 // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
                 // are put in an order of their content (FNV-1a of knobs and input, never the rendered target: its last bits vary with
