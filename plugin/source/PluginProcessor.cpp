@@ -1772,9 +1772,10 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool preampChosen = device ? attemptedPowerAmpProfile_
         : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive && !wholeLite) || beforeExactPower);
     // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late;
-    // so does a Full preamp before a power Lite, or a Full power section, while the Lite fallback is on.
+    // so does a Full preamp before a power Lite or split by its loop, or a Full power section, while the Lite fallback is on.
     const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive")
-        || (section == AmpSection::both && profileActive && !wholeLite && attemptedLiteFallback_) || (powerStandIn && !profileActive);
+        || (section == AmpSection::both && (profileActive || attemptedLoopSplit_) && !wholeLite && attemptedLiteFallback_)
+        || (powerStandIn && !profileActive);
     // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
     const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
@@ -2230,7 +2231,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         tuneKeys_.swap(tuneKeys);
         preampLight_ = preampLight;
         wholeLite_ = profileActive && lightSection != nullptr && lightSection->type == "amp";
-        preampStandIn_ = preampLoaded && standIn && !preampLight;
+        preampStandIn_ = preampLoaded && standIn && !preampLight && (loopSplit || profileActive || section != AmpSection::both);
         preampKnobs_ = std::move(preampKnobs);
         dynamicsControl_ = dynamicsControl;
         rightFollowsLeft_ = dynamicsControl >= 0;
