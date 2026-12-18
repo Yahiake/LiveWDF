@@ -76,7 +76,8 @@
     {
       "id": "RG",
       "properties": {
-        "label": "Grid stopper"
+        "label": "Grid stopper",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -148,7 +149,9 @@
     },
     {
       "id": "CKV1A",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -205,7 +208,9 @@
     },
     {
       "id": "CKV1B",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -379,7 +384,8 @@
     {
       "id": "RREV",
       "properties": {
-        "label": "Reverb send load"
+        "label": "Reverb send load",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -426,7 +432,8 @@
     {
       "id": "RRETURN",
       "properties": {
-        "label": "Dry reverb return"
+        "label": "Dry reverb return",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -490,7 +497,8 @@
     {
       "id": "CKV3B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -980,7 +988,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -996,7 +1005,8 @@
     {
       "id": "PA Speaker Coil L1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1012,7 +1022,8 @@
     {
       "id": "PA Speaker Coil R1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1028,7 +1039,8 @@
     {
       "id": "PA Speaker Coil L2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1044,7 +1056,8 @@
     {
       "id": "PA Speaker Coil R2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1060,7 +1073,8 @@
     {
       "id": "PA Speaker Resonance L",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "ind",
       "values": {
@@ -1076,7 +1090,8 @@
     {
       "id": "PA Speaker Resonance R",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1092,7 +1107,8 @@
     {
       "id": "PA Speaker Resonance C",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "cap",
       "values": {
@@ -1168,7 +1184,8 @@
     {
       "id": "PA Screen Filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -1466,7 +1483,8 @@
       "id": "C osc cathode",
       "properties": {
         "powerAmp": "1",
-        "enabledBy": "VIBRATO"
+        "enabledBy": "VIBRATO",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -2129,7 +2147,9 @@
   },
   "name": "Fender Princeton Reverb AA1164",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [

@@ -8,8 +8,8 @@
 // reads what the forward kept (each stage's input; sections and FIRs need zeros before it, FIRs also after the gradient).
 // The player (LitePlayer.h) and the fit (LiteFit.cpp) call these; the fit keeps its parametrisation, loss and optimiser. The
 // player's older clips (rational, knee, gate, rect, sag) stay there for the shipped Lites. The online adapter (LiteAdapt)
-// should end as a caller of these forwards and adjoints on its own short window, not of the fit's loss (8192-sample chunks,
-// raw parameters); it still adapts the shipped Lites' rational clip, so only its sections and FIR forward call here so far.
+// calls these forwards and adjoints on its own short window, not the fit's loss (8192-sample chunks, raw parameters); the
+// shipped Lites' rational clip it adapts with its own.
 
 #include "dsp/UniformTable.h"
 

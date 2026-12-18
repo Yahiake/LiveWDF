@@ -116,6 +116,8 @@ bool checkPowerAmp(const juce::File& file) {
             return false;
         }
     }
+    // An amp with a whole-amp Lite plays it in place of its preamp Lite, at the same throws.
+    const auto preampLitePlays = [&] { return processor.preampLight_ || processor.wholeLite_; };
     const auto sections = doc.sections();
     if (const auto preampSection = std::ranges::find_if(sections, [](const auto& s) { return s.type == "preamp" && !s.detected; });
         preampSection != sections.end() && !preampSection->switches.empty()) {
@@ -130,9 +132,9 @@ bool checkPowerAmp(const juce::File& file) {
         const auto preampLiteAt = [&](int position) {
             processor.setSwitchGroupPosition(index, position);
             processor.applyPendingCircuitOptions();
-            return processor.preampLight_;
+            return preampLitePlays();
         };
-        if (!processor.preampLight_ || preampLiteAt(other(drawn)) != variant || !preampLiteAt(drawn)) {
+        if (!preampLitePlays() || preampLiteAt(other(drawn)) != variant || !preampLiteAt(drawn)) {
             std::fprintf(stderr, "The preamp Lite plays off the throws it was fitted at\n");
             return false;
         }
@@ -171,7 +173,7 @@ bool checkPowerAmp(const juce::File& file) {
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
     auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
-    const bool preampLite = processor.preampLight_;
+    const bool preampLite = preampLitePlays();
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.timerCallback();
     if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
@@ -1012,32 +1014,36 @@ static bool checkLiteRate(const juce::File& pedalFile) {
 
 namespace livewdf {
 // An amp on Full adapts its fallback Lite on the worker; switched to Lite it plays the shipped profile and starts none.
-bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav) {
+// An amp's power section and a drive pedal adapt their fallback Lite on Full and never while they play it.
+bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
-    LiveWDFPluginProcessor processor;
-    const auto lite = [&](float on) {
-        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-            processor.getAPVTS().getParameter(id)->setValueNotifyingHost(on);
+    const auto adaptsOnFullOnly = [&](const juce::File& device, std::unique_ptr<LiteAdapt> LiveWDFPluginProcessor::*adapt) {
+        LiveWDFPluginProcessor processor;
+        const auto lite = [&](float on) {
+            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                processor.getAPVTS().getParameter(id)->setValueNotifyingHost(on);
+        };
+        processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+        lite(0.f);
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (reader == nullptr || !processor.loadCircuitFromFile(device) || !waitForBenchmarkPlan(processor, block, midi, true))
+            return false;
+        for (int at = 0; at < 100 * 128; at += 128) {
+            reader->read(&block, 0, 128, at, true, false);
+            processor.processBlock(block, midi);
+        }
+        processor.timerCallback();
+        const bool adaptsOnFull = (processor.*adapt)->started();
+        lite(1.f);
+        processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
+        processor.timerCallback();
+        return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !(processor.*adapt)->started();
     };
-    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
-    lite(0.f);
-    processor.prepareToPlay(kSampleRate, 128);
-    juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
-    if (reader == nullptr || !processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, block, midi, true))
-        return false;
-    for (int at = 0; at < 100 * 128; at += 128) {
-        reader->read(&block, 0, 128, at, true, false);
-        processor.processBlock(block, midi);
-    }
-    processor.timerCallback();
-    const bool adaptsOnFull = processor.liteAdapt_->worker_.started();
-    lite(1.f);
-    processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
-    processor.timerCallback();
-    return adaptsOnFull && processor.powerAmpProfileActive_ && !processor.liteAdapt_->worker_.started();
+    return adaptsOnFullOnly(amp, &LiveWDFPluginProcessor::liteAdapt_) && adaptsOnFullOnly(pedal, &LiveWDFPluginProcessor::preampAdapt_);
 }
 
 // A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly,
@@ -2175,7 +2181,7 @@ const BenchCommand commands[] = {
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
-    {"--check-lite-no-adapt", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]))); }},
+    {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";

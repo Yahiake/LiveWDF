@@ -345,7 +345,7 @@ if(LIVEWDF_BUILD_TESTS)
         --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     add_test(NAME livewdf_lite_no_adapt COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-lite-no-adapt
-        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
     add_test(NAME livewdf_factory_rigs_load COMMAND LiveWDF_PluginBench
         --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
@@ -383,6 +383,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/dbx-160-VU.livewdf" --check-dynamics-lite -6)
     add_test(NAME livewdf_dynamics_lite_ratio_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/UREI-1176LN-Rev-D.livewdf" --check-dynamics-lite -12 "Ratio=4,Input=0.6")
+    add_test(NAME livewdf_next_lite COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/Gates-Sta-Level-M5167.livewdf" --check-dynamics-lite -6)
     add_test(NAME livewdf_stereo_link COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-stereo-link)

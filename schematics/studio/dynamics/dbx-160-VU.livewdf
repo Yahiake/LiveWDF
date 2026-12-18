@@ -351,7 +351,9 @@
     {
       "id": "C21",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "values": {
         "value": 4.7e-06
       },
@@ -396,7 +398,9 @@
     {
       "id": "R84",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 22100
       },
@@ -511,7 +515,8 @@
       "id": "Q7",
       "type": "bjt",
       "properties": {
-        "model": "2N2222A"
+        "model": "2N2222A",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -525,7 +530,8 @@
       "id": "Q8",
       "type": "bjt",
       "properties": {
-        "model": "2N2907"
+        "model": "2N2907",
+        "tol": "-50%/+50% gauss3"
       },
       "values": {},
       "visual": {
@@ -626,7 +632,9 @@
     {
       "id": "R38",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 23200
       },
@@ -905,7 +913,9 @@
     {
       "id": "RatioCal",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 1908
       },
@@ -969,7 +979,9 @@
     {
       "id": "R31",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 24900.0
       },
@@ -1226,7 +1238,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "wires": [
     {

@@ -5,6 +5,7 @@
 #include "FactorySchematics.h"
 #include "FastLiveCache.h"
 #include "Calibration.h"
+#include "LitePool.h"
 #include "StandaloneInput.h"
 
 #include "format/AcSource.h"
@@ -299,6 +300,12 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
+    {
+        // The chain's worker finishes a tune before it stops, so a quit waits for none.
+        const std::lock_guard lock(unitTunes_->mutex);
+        for (const auto& [key, cancel] : unitTunes_->running)
+            *cancel = true;
+    }
     if (loading_.valid())
         loading_.wait();
     lockEngines();
@@ -373,6 +380,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     lightLeft_->reset();
     lightRight_->reset();
     liteAdapt_->load(lightLeft_->layers(), adaptLayers_);
+    preampAdapt_->load(preampStandIn_ ? preampLeft_.get() : nullptr, adaptLayers_);
     preampLeft_->reset();
     preampRight_->reset();
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
@@ -875,7 +883,17 @@ void LiveWDFPluginProcessor::planAutoFull() {
 }
 
 void LiveWDFPluginProcessor::arrangeChain() noexcept {
-    order_ = chainOrder();
+    // A cab or echo moved to the other side of the amp starts empty: what it holds is at the other side's level.
+    const auto order = chainOrder();
+    const auto crossed = [&](int unit) {
+        const auto before = [&](const chain::Order& o) { return std::ranges::find(o, unit) < std::ranges::find(o, chain::ampSlot); };
+        return before(order) != before(order_);
+    };
+    if (crossed(chain::cabUnit))
+        outputEffects_.clear(OutputEffects::cabinetPart);
+    if (slots_[chain::delaySlot] && crossed(chain::delaySlot))
+        slot(chain::delaySlot).outputEffects_.clear(OutputEffects::echoPart);
+    order_ = order;
     std::array<int, chain::unitCount> at{};
     for (int i = 0; i < chain::unitCount; ++i)
         at[static_cast<size_t>(order_[static_cast<size_t>(i)])] = i;
@@ -1178,7 +1196,9 @@ void LiveWDFPluginProcessor::timerCallback() {
         standbyWorker_.start();
     // Only an amp playing Full adapts its fallback Lite; one playing its Lite plays the shipped profile as it is.
     if (profileLoaded_ && !powerAmpProfileActive_)
-        liteAdapt_->start();
+        liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
+    if (preampStandIn_)
+        preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
@@ -1187,6 +1207,15 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    if (unitTunes_->finished.exchange(false)) {
+        const auto lock = lockEngines();
+        const std::lock_guard tailLock(tailMutex_);
+        const std::lock_guard tunesLock(unitTunes_->mutex);
+        SuperSimplePowerAmp* const playing[] = {lightLeft_->layers(), lightRight_->layers(), preampLeft_.get(), preampRight_.get()};
+        for (size_t i = 0; i < tuneKeys_.size(); ++i)
+            if (const auto tuned = unitTunes_->values.find(tuneKeys_[i]); tuned != unitTunes_->values.end() && playing[i] != nullptr)
+                LiteAdapt::apply(*playing[i], tuned->second);
+    }
     // A capture that went past what a float holds plays silence until it is built again, once; poisoned again it stays
     // out as BROKEN. Never while something loads, which the rebuild would push out of the queue.
     if (auto& queue = host_ ? *host_ : *this; nam_ && nam_->poisoned() && !queue.loading())
@@ -1762,6 +1791,71 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
     }
 }
 
+// A unit other than Ideal plays its Lite tuned to its own Full: at once when that unit was tuned before, else after the chain's
+// worker has stepped it towards renders of the unit at the knobs, while the Lite plays. A lane per differing unit in stereo.
+std::array<std::string, 4> LiveWDFPluginProcessor::tuneUnitLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::LiveControlGroup>& groups,
+        const std::array<SuperSimplePowerAmp*, 4>& models, const std::array<const wdf::ProfileSection*, 2>& found, std::array<bool, 2> plays,
+        const std::array<const std::vector<std::pair<int, const std::atomic<float>*>>*, 2>& knobs) {
+    constexpr int steps = 100;
+    const bool stereo = *apvts_.getRawParameterValue("stereo") > 0.5f;
+    std::array<std::string, 4> keys;
+    auto& shared = *unitTunes_;
+    const std::lock_guard lock(shared.mutex);
+    auto knobbed = doc;
+    for (size_t group = 0; group < std::min<size_t>(kMaxPotKnobs, groups.size()); ++group)
+        for (const auto& member : groups[group].members)
+            if (const auto part = std::ranges::find(knobbed.components, member.id, &wdf::SchematicComponent::id); part != knobbed.components.end())
+                part->values["pos"] = knobParameters().getRawParameterValue(potParameterId(static_cast<int>(group)))->load();
+    for (size_t i = 0; i < keys.size(); ++i) {
+        const auto* section = found[i / 2];
+        const auto& unit = playingUnits_[stereo ? i % 2 : 0];
+        if (models[i] == nullptr || section == nullptr || unit.ideal())
+            continue;
+        const auto& key = keys[i] = doc.name + "/" + section->type + "/" + unit.toJson();
+        const auto running = shared.running.find(key);
+        if (const auto tuned = shared.values.find(key); tuned != shared.values.end()) {
+            LiteAdapt::apply(*models[i], tuned->second);
+        } else if (plays[i / 2] && (running == shared.running.end() || *running->second)) {
+            std::vector<std::pair<int, float>> positions;
+            for (const auto& [index, position] : *knobs[i / 2])
+                positions.emplace_back(index, position->load(std::memory_order_relaxed));
+            auto cancel = shared.running[key] = std::make_shared<std::atomic<bool>>(false);
+            (host_ ? host_ : this)->adaptWorker_.run([shared = unitTunes_, key, cancel, positions, type = section->type,
+                                                    shipped = std::make_shared<SuperSimplePowerAmp>(*models[i]), unitDoc = wdf::withUnit(knobbed, unit)] {
+                auto tuner = std::make_unique<LiteAdapt>();
+                tuner->load(shipped.get(), LiteAdapt::Layers::all);
+                for (const auto& [index, position] : positions)
+                    tuner->setKnob(index, position);
+                litefit::Pool pool;
+                const bool tuned = !tuner->values().empty() && litefit::renderAtKnobs(unitDoc, type, {}, {}, false, *cancel, pool) && !*cancel;
+                if (tuned)
+                    tuner->tune(pool.input.data(), pool.target.data(), pool.length, pool.pieces(), steps);
+                const std::lock_guard lock(shared->mutex);
+                if (tuned)
+                    shared->values[key] = tuner->values();
+                if (shared->running[key] == cancel)
+                    shared->running.erase(key);
+                shared->finished = true;
+            });
+        }
+    }
+    // The latest roll wins: a unit no Lite plays any more stops tuning.
+    for (const auto& [key, cancel] : shared.running)
+        if (std::ranges::find(keys, key) == keys.end())
+            *cancel = true;
+    return keys;
+}
+
+std::pair<bool, bool> LiveWDFPluginProcessor::unitLites() const {
+    const std::lock_guard lock(unitTunes_->mutex);
+    bool tuning = false, tuned = false, shipped = false;
+    for (const auto& key : tuneKeys_) {
+        tuning |= unitTunes_->running.contains(key);
+        (unitTunes_->values.contains(key) ? tuned : shipped) |= !key.empty();
+    }
+    return {tuning, tuned && !shipped};
+}
+
 LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
     std::vector<wdf::ProfileSection>::const_iterator tremoloSection, const std::vector<wdf::LiveControlGroup>& groups, AmpSection section,
     bool hasPowerAmp, bool initializePotParameters) {
@@ -1777,11 +1871,18 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
         const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
         return folder && *folder ? juce::File(folder).getChildFile(file) : juce::File();
     };
-    const auto modelJson = [&next](const wdf::ProfileSection* found) {
+    // A newer Lite plays where the device ships none, or for a whole amp, once power-profiles-next/playing.txt lists it.
+    const auto factory = [](const std::string& file) {
+        const auto shipped = FactorySchematics::folder().getChildFile("power-profiles").getChildFile(file);
+        const auto newer = FactorySchematics::folder().getChildFile("power-profiles-next");
+        return shipped.existsAsFile() || !juce::StringArray::fromLines(newer.getChildFile("playing.txt").loadFileAsString()).contains(file)
+            ? shipped : newer.getChildFile(file);
+    };
+    const auto modelJson = [&next, &factory](const wdf::ProfileSection* found) {
         return found == nullptr || !FactorySchematics::ensureInstalled().wasOk() ? std::string()
             : !found->modelInline.empty() ? found->modelInline
             : next(found->modelFile).existsAsFile() ? next(found->modelFile).loadFileAsString().toStdString()
-            : FactorySchematics::folder().getChildFile("power-profiles").getChildFile(found->modelFile).loadFileAsString().toStdString();
+            : factory(found->modelFile).loadFileAsString().toStdString();
     };
     auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
@@ -2298,11 +2399,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     // Wait for the workers and copy here, and destroy what the swap retires after the locks, so audio skips no block.
     eqJob_ = {};
+    auto lightRight = std::make_unique<SectionModel>(newLight);
+    auto preampRight = std::make_unique<SuperSimplePowerAmp>(*preamp);
+    auto tuneKeys = tuneUnitLites(doc, groups, {newLight.layers(), lightRight->layers(), preamp.get(), preampRight.get()},
+                                  {profileLoaded ? lightSection : nullptr, preampLoaded ? &*preampSection : nullptr}, {profileActive, preampLight},
+                                  {&lightKnobs, &preampKnobs});
     auto adapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
     auto playedDoc = doc;
-    auto lightRight = std::make_unique<SectionModel>(newLight);
-    auto preampRight = std::make_unique<SuperSimplePowerAmp>(*preamp);
+    auto preampAdapt = std::make_unique<LiteAdapt>();
+    preampAdapt->load(standIn && !preampLight ? preamp.get() : nullptr, adaptLayers_);
     auto modulationRight = newModulation;
     auto bbdRight = newBbd;
     // A switch to Lite plays on the Lites that ran beside; one to Full keeps the Lites heard beside it while Full warms up.
@@ -2356,7 +2462,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_.swap(lightKnobs);
         preampLeft_.swap(preamp);
+        preampAdapt_.swap(preampAdapt);
         preampRight_.swap(preampRight);
+        tuneKeys_.swap(tuneKeys);
         preampLight_ = preampLight;
         wholeLite_ = profileActive && lightSection != nullptr && lightSection->type == "amp";
         preampStandIn_ = preampLoaded && standIn && !preampLight;

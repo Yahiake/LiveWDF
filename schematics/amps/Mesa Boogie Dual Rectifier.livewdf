@@ -121,7 +121,9 @@
     },
     {
       "id": "C1",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -520,7 +522,9 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -895,7 +899,9 @@
     },
     {
       "id": "C12",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1208,7 +1214,8 @@
       "properties": {
         "label": "Orange Bass",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: Orange bass 1M rheostat, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: Orange bass 1M rheostat, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -1292,7 +1299,8 @@
       "properties": {
         "label": "Red Bass",
         "taper": "Log",
-        "taperNote": "RP-1F drawing: Red bass 1M rheostat, no code; audio, no maker printed, 15% (alt 10%)"
+        "taperNote": "RP-1F drawing: Red bass 1M rheostat, no code; audio, no maker printed, 15% (alt 10%)",
+        "tol": "30% unif"
       },
       "type": "varres",
       "values": {
@@ -1696,7 +1704,8 @@
     {
       "id": "Power PI plate B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -2192,7 +2201,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2222,7 +2232,8 @@
     {
       "id": "Power supply choke",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss2"
       },
       "type": "ind",
       "values": {
@@ -2254,7 +2265,8 @@
     {
       "id": "Power screen reservoir",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2481,7 +2493,8 @@
     {
       "id": "561136 winding resistance 1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2513,7 +2526,8 @@
     {
       "id": "561136 winding resistance 2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2733,7 +2747,8 @@
     {
       "id": "Reservoir A upper capacitor",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2750,7 +2765,8 @@
     {
       "id": "Reservoir A lower capacitor",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2860,7 +2876,8 @@
     {
       "id": "C63 phase inverter filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2907,7 +2924,8 @@
     {
       "id": "Rail D 30uF filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2954,7 +2972,8 @@
     {
       "id": "Rail E 30uF filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3033,7 +3052,8 @@
     {
       "id": "R107 bias limiter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -3065,7 +3085,8 @@
     {
       "id": "C71 bias reservoir",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3082,7 +3103,8 @@
     {
       "id": "C72 bias filter",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -3213,7 +3235,9 @@
   },
   "name": "Mesa Boogie Dual Rectifier",
   "tolerances": {
+    "cap": "10% gauss3",
     "pot": "20% unif",
+    "res": "5% gauss3",
     "varres": "20% unif"
   },
   "version": 3,

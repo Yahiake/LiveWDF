@@ -168,7 +168,9 @@
     },
     {
       "id": "R8",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 1540
@@ -202,7 +204,9 @@
     },
     {
       "id": "R9",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 1540
@@ -368,7 +372,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -382,7 +388,9 @@
     },
     {
       "id": "R14",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 6980
@@ -427,7 +435,9 @@
     },
     {
       "id": "R16",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 8250
@@ -455,7 +465,9 @@
     },
     {
       "id": "C7",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -469,7 +481,9 @@
     },
     {
       "id": "R17",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 9530
@@ -483,7 +497,9 @@
     },
     {
       "id": "C8",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -497,7 +513,9 @@
     },
     {
       "id": "R18",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 9530
@@ -528,7 +546,9 @@
     },
     {
       "id": "R28",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 14000.0
@@ -570,7 +590,9 @@
     },
     {
       "id": "Rload",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 10000.0
@@ -602,7 +624,9 @@
     },
     {
       "id": "C13",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2.2e-06
@@ -634,7 +658,9 @@
     },
     {
       "id": "C23",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-06
@@ -819,7 +845,9 @@
     },
     {
       "id": "R52",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 249000.0
@@ -833,7 +861,9 @@
     },
     {
       "id": "R55",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 24900
@@ -847,7 +877,9 @@
     },
     {
       "id": "Rcv",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 865
@@ -987,7 +1019,9 @@
     },
     {
       "id": "RgateFb",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 1250000.0
@@ -1292,7 +1326,9 @@
   "name": "dbx 902 De-Esser",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss3",
+    "pot": "20% unif",
+    "res": "5% gauss3"
   },
   "version": 3,
   "wires": [

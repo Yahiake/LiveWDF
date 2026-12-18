@@ -56,7 +56,9 @@
     },
     {
       "id": "C-Filter-PI",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1.6e-05
@@ -84,7 +86,9 @@
     },
     {
       "id": "C-Filter-V1B",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 1.6e-05
@@ -112,7 +116,9 @@
     },
     {
       "id": "C-Filter-V1A",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 3.2e-05
@@ -154,7 +160,9 @@
     },
     {
       "id": "R-Grid",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 34000.0
@@ -211,7 +219,9 @@
     },
     {
       "id": "V1A-CK",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 5e-05
@@ -317,7 +327,9 @@
     },
     {
       "id": "V1B-CK",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 5e-05
@@ -500,7 +512,8 @@
       "id": "RL",
       "properties": {
         "label": "Preamp bypass load",
-        "preampOnly": "1"
+        "preampOnly": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -837,7 +850,8 @@
     {
       "id": "Screen A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -853,7 +867,8 @@
     {
       "id": "Screen B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -923,7 +938,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2074,7 +2090,9 @@
   },
   "name": "Orange OR100",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "5% gauss2"
   },
   "version": 3,
   "wires": [

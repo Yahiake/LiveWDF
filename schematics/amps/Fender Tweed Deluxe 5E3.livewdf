@@ -73,7 +73,8 @@
       "id": "R-Grid-Instrument",
       "properties": {
         "enabledBy": "!INPUT",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -103,7 +104,8 @@
     {
       "id": "V1A",
       "properties": {
-        "model": "12AY7"
+        "model": "12AY7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -133,7 +135,8 @@
     {
       "id": "V1B",
       "properties": {
-        "model": "12AY7"
+        "model": "12AY7",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -164,7 +167,8 @@
       "id": "R-Grid-Microphone",
       "properties": {
         "enabledBy": "!INPUT",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -205,7 +209,9 @@
     },
     {
       "id": "C-Shared-Cathode",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -428,7 +434,9 @@
     },
     {
       "id": "V2A-CK",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -473,7 +481,8 @@
     {
       "id": "R-Cathodyne-Load",
       "properties": {
-        "preampOnly": "1"
+        "preampOnly": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -775,7 +784,8 @@
     {
       "id": "Output cathodes",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -791,7 +801,8 @@
     {
       "id": "Cathode bypass",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -843,7 +854,8 @@
     {
       "id": "Speaker load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1356,7 +1368,9 @@
   },
   "name": "Fender Tweed Deluxe 5E3",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [
