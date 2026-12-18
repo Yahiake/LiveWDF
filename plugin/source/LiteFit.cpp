@@ -1894,6 +1894,15 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
             if (!grown)
                 model = fresh(shape);
+            const bool resplit = grown && keepGrown == 3;  // every clip back to its start, the split scan and table solve fit them again
+            if (resplit) {
+                const Model start = fresh(shape);
+                for (size_t i = 0; i < start.names.size(); i++)
+                    if (const auto& [name, at] = start.names[i]; name.starts_with("layers.") && start.pattern[std::stoul(name.substr(7))] == clip) {
+                        const int end = i + 1 < start.names.size() ? start.names[i + 1].second : static_cast<int>(start.theta.size());
+                        std::copy(start.theta.begin() + at, start.theta.begin() + end, model.theta.begin() + at);
+                    }
+            }
             std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
             {
                 // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
@@ -2083,7 +2092,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     m = std::move(solved);
                 return std::min(before, after);
             };
-            for (size_t l = model.pattern.size(); l-- > 0 && model.tableN && !grown;)
+            for (size_t l = model.pattern.size(); l-- > 0 && model.tableN && (!grown || resplit);)
                 if (model.pattern[l] == clip) {
                     std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
                     std::iota(knots.begin(), knots.end(), model.layer[l].table);
@@ -2103,7 +2112,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             best = loss, model = std::move(m);
                     }
                     stage("table solve", 0, best);
-                    break;
+                    if (!resplit)
+                        break;
                 }
 
             constexpr double f = .39;  // it swung from x.1 to x7.5 and fourfold between two copies of one pool: .39 is their median
