@@ -2146,16 +2146,41 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 model = trials[loss[1] < loss[0]];
                 log("first sections " + std::string(model.shelf ? "low_shelf" : "low_cut") + ", trial loss low_cut " + number(loss[0]) + " low_shelf " + number(loss[1]));
             }
-            int evaluations = 0;
+            int evaluations = 0, iterationsDone = 0;
             double lbfgsLoss = 0;
-            model.theta = lbfgs(objective, model.theta, (search ? directIterations / 4 : directIterations) - (grown ? 0 : trialIterations), [&](int it, double loss, int evals) {
-                report("L-BFGS", (evals - evaluations) * unit);
-                evaluations = evals;
-                lbfgsLoss = loss;
-                log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
-                    number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
-                    list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
-            });
+            // =4: a stopped run starts again with its history reset (steepest descent) until the iteration budget is spent
+            for (const int budget = (search ? directIterations / 4 : directIterations) - (grown ? 0 : trialIterations);;) {
+                const int before = iterationsDone;
+                evaluations = 0;
+                model.theta = lbfgs(objective, model.theta, budget - iterationsDone, [&](int it, double loss, int evals) {
+                    report("L-BFGS", (evals - evaluations) * unit);
+                    evaluations = evals;
+                    lbfgsLoss = loss;
+                    iterationsDone++;
+                    log("lbfgs iter " + std::to_string(it) + " loss " + number(loss) + " evals " + std::to_string(evals) + " seconds " +
+                        number(std::chrono::duration<double>(Clock::now() - began).count()) + " phase thread-s copy/forward/loss/backward/chain/reduce/amount" +
+                        list(7, [](int i) { return number(phaseNs[i] * 1e-9); }));
+                });
+                if (!grown || keepGrown != 4 || iterationsDone == before || iterationsDone >= budget)
+                    break;
+                log("lbfgs restart, history reset, after " + std::to_string(iterationsDone) + " iterations");
+            }
+            if (grown && std::getenv("LIVEWDF_LITE_LBFGS_TRACE")) {  // the largest gradient parts at the end, and the clip amount term's share
+                Vec g;
+                const double withAmount = kernel.evaluate(model, pool, first, &g);
+                kernel.setAmount(0);
+                const double without = kernel.evaluate(model, pool, first, nullptr);
+                kernel.setAmount(r.amount * f);
+                log("lbfgs end: loss " + number(withAmount) + " without the amount term " + number(without));
+                std::vector<int> order(g.size());
+                std::iota(order.begin(), order.end(), 0);
+                std::ranges::partial_sort(order, order.begin() + 6, [&](int a, int b) { return std::fabs(g[a]) > std::fabs(g[b]); });
+                for (int k = 0; k < 6; k++) {
+                    const int i = order[k];
+                    const auto at = std::ranges::upper_bound(model.names, i, {}, [](const auto& n) { return n.second; }) - 1;
+                    log("lbfgs end gradient " + at->first + "[" + std::to_string(i - at->second) + "] " + number(g[i]) + " at " + number(model.theta[i]));
+                }
+            }
             report("L-BFGS", (1.25 * directIterations - evaluations) * unit);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * 2 * chunk, lbfgsLoss);
             polarityCheck();

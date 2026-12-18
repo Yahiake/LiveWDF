@@ -168,6 +168,12 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
     double loss = obj(x, g);
     std::vector<Vec> steps, diffs;
     int evals = 1;
+    const bool trace = std::getenv("LIVEWDF_LITE_LBFGS_TRACE");  // experiment keep-grown-2026-12-18: why a run stops
+    const auto stop = [&](const char* why, int it, double gtd, double t, double stepMax) {
+        if (trace)
+            std::printf("lbfgs stop %s: iter %d loss %.9g |g| %.4g gtd %.4g t %.4g step max %.4g evals %d history %zu\n", why, it, loss,
+                         std::sqrt(dot(g, g)), gtd, t, stepMax, evals, steps.size()), std::fflush(stdout);
+    };
     for (int it = 0; it < iterations; it++) {
         Vec q(g.size());
         for (size_t i = 0; i < g.size(); i++)
@@ -190,14 +196,18 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
                 q[j] += c * steps[i][j];
         }
         const double gtd = dot(g, q);
-        if (gtd > -1e-9)
+        if (gtd > -1e-9) {
+            stop("no descent (gtd > -1e-9)", it, gtd, 0, 0);
             break;
+        }
         double gAbs = 0;
         for (const double v : g)
             gAbs += std::fabs(v);
         const Step s = strongWolfe(obj, x, it || !steps.empty() ? 1.0 : std::min(1.0, 1.0 / gAbs), q, loss, g, gtd);
-        if (!std::isfinite(s.f))  // the line search ended on an overflow: keep the last finite point
+        if (!std::isfinite(s.f)) {  // the line search ended on an overflow: keep the last finite point
+            stop("line search not finite", it, gtd, s.t, 0);
             break;
+        }
         Vec step(q.size()), diff(q.size());
         double stepMax = 0;
         for (size_t j = 0; j < q.size(); j++) {
@@ -218,8 +228,10 @@ Vec lbfgs(const Objective& obj, Vec x, int iterations, const std::function<void(
         g = s.g;
         evals += s.evals;
         progress(it, loss, evals);
-        if (evals >= iterations * 1.25 || stepMax <= 1e-12)
+        if (evals >= iterations * 1.25 || stepMax <= 1e-12) {
+            stop(stepMax <= 1e-12 ? "step under 1e-12" : "evaluation cap", it, gtd, s.t, stepMax);
             break;
+        }
     }
     return x;
 }
