@@ -43,8 +43,5 @@
 
     <!-- Emitter arrow: away from the bar -->
     <path d="M 9.28 13.46 L 1.08 11.06 L 4.68 6.26 Z" fill="#000" stroke="none"/>
-    <g fill="#000" stroke="none" font-family="sans-serif" font-size="5">
-      <text x="-27" y="-3">B</text><text x="13" y="-26">C</text><text x="13" y="32">E</text>
-    </g>
   </g>
 </svg>
