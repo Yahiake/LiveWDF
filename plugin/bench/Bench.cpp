@@ -43,6 +43,8 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
     while (std::chrono::steady_clock::now() < deadline) {
         if (!appTimerThread)
             processor.timerCallback();
+        if (processor.liteOnly())  // diag: an amp on Lite in both sections never installs a Preview plan
+            return true;
         if (processor.pendingSettledTransfer_.load(std::memory_order_acquire)) {
             block.clear();
             processor.processBlock(block, midi);
