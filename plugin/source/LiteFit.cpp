@@ -2109,6 +2109,40 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     m = std::move(solved);
                 return std::min(before, after);
             };
+            // =6: a clip growth never trained (bias still 0) gets a start scan: 28 fixed points over its drive/output split and bias,
+            // each scored forward on the list rows, the best three with their table solved directly, the best of those goes on
+            for (size_t l = 0; grown && keepGrown == 6 && model.tableN && l < model.pattern.size(); l++)
+                if (const auto& at = model.layer[l]; model.pattern[l] == clip && model.theta[static_cast<size_t>(at.bias)] == 0) {
+                    const auto scanBegan = Clock::now();
+                    struct Candidate {
+                        double loss;
+                        int db;
+                        double bias;
+                        Model m;
+                    };
+                    std::vector<Candidate> scored;
+                    for (const int db : {0, 12, 24, 36})
+                        for (const double bias : {0.0, .1, -.1, .3, -.3, .9, -.9}) {
+                            Model m = model;
+                            m.theta[static_cast<size_t>(at.in)] += db * std::numbers::ln10 / 20;
+                            m.theta[static_cast<size_t>(at.out)] -= db * std::numbers::ln10 / 20;
+                            m.theta[static_cast<size_t>(at.bias)] = std::atanh(bias / 1.5);
+                            scored.push_back({kernel.evaluate(m, pool, first, nullptr), db, bias, std::move(m)});
+                        }
+                    std::ranges::sort(scored, {}, &Candidate::loss);
+                    std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
+                    std::iota(knots.begin(), knots.end(), at.table);
+                    double best = INFINITY;
+                    for (size_t k = 0; k < 3; k++) {
+                        const double loss = solve(scored[k].m, knots, 0, true);
+                        log("clip " + std::to_string(l) + " start " + std::to_string(scored[k].db) + " dB bias " + number(scored[k].bias) + ": list loss " +
+                            number(scored[k].loss) + ", table solved " + number(loss));
+                        if (loss < best)
+                            best = loss, model = scored[k].m;
+                    }
+                    stage("clip start scan", 0, best);
+                    log("clip start scan " + number(std::chrono::duration<double>(Clock::now() - scanBegan).count()) + " s");
+                }
             for (size_t l = model.pattern.size(); l-- > 0 && model.tableN && (!grown || resplit);)
                 if (model.pattern[l] == clip) {
                     std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
