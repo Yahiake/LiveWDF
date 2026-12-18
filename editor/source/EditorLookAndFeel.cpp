@@ -269,23 +269,40 @@ void drawTransistorTerminalLetters(juce::Graphics& g,
 void drawIcPinLabels(juce::Graphics& g, const wdf::SchematicComponent& part,
                      const SheetView& view, const std::vector<const char*>& labels) {
     const auto offsets = Schematic::pinOffsets(part);
+    const size_t count = std::min(offsets.size(), labels.size());
     const LocalSpace s = localSpaceFor(part, view);
     const auto centre = s(0.0f, 0.0f);
     const float grid = view.gridSize;
     const auto font = Fonts::semiBold(juce::jmax(9.0f, grid * 0.5f));
     const float h = font.getHeight();
 
+    std::vector<juce::Point<float>> pins;
+    std::vector<bool> horizontal;
+    for (size_t i = 0; i < count; ++i) {
+        pins.push_back(s(static_cast<float>(offsets[i].x), static_cast<float>(offsets[i].y)));
+        const bool sideLead = std::abs(offsets[i].x) > std::abs(offsets[i].y);
+        horizontal.push_back(sideLead == ((s.orientation & 1) == 0));
+    }
+    // Whether another vertical lead on the same edge sits on that side of pin `i`.
+    const auto neighbour = [&](size_t i, float side) {
+        for (size_t j = 0; j < count; ++j)
+            if (j != i && !horizontal[j] && std::abs(pins[j].y - pins[i].y) < grid
+                && (pins[j].x - pins[i].x) * side > 0.0f)
+                return true;
+        return false;
+    };
+
     g.setColour(EditorLookAndFeel::partColour().withAlpha(0.8f));
     g.setFont(font);
-    for (size_t i = 0; i < std::min(offsets.size(), labels.size()); ++i) {
-        const auto pin = s(static_cast<float>(offsets[i].x), static_cast<float>(offsets[i].y));
+    for (size_t i = 0; i < count; ++i) {
+        const auto pin = pins[i];
         const auto text = juce::String::fromUTF8(labels[i]);
         const float w = juce::GlyphArrangement::getStringWidth(font, text) + 2.0f;
-        const bool sideLead = std::abs(offsets[i].x) > std::abs(offsets[i].y);
-        const bool horizontal = sideLead == ((s.orientation & 1) == 0);
-        const bool left = pin.x < centre.x - 0.5f;
+        const bool middle = std::abs(pin.x - centre.x) < grid * 0.5f;
+        const bool left = middle && !horizontal[i] ? neighbour(i, 1.0f) && !neighbour(i, -1.0f)
+                                                   : pin.x < centre.x;
 
-        const auto box = horizontal
+        const auto box = horizontal[i]
             ? juce::Rectangle<float>(left ? pin.x + grid * 0.2f - w : pin.x - grid * 0.2f,
                                      pin.y - grid * 0.15f - h, w, h)
             : juce::Rectangle<float>(left ? pin.x - grid * 0.3f - w : pin.x + grid * 0.3f,
@@ -800,8 +817,14 @@ std::vector<juce::Point<float>> pinPixels(const wdf::SchematicComponent& part,
 float lowestReachBelowCentre(const wdf::SchematicComponent& part) {
     float reach = 0.0f;
 
-    for (const auto& p : Schematic::pinOffsets(part))
-        reach = std::max(reach, static_cast<float>(p.y));
+    // The pins as turned too, so a wide part stood on end keeps its caption off
+    // the lead that now points down.
+    const int turns = (part.visual.rotation / 90) & 3;
+    for (const auto& p : Schematic::pinOffsets(part)) {
+        const auto x = static_cast<float>(part.visual.flipped ? -p.x : p.x);
+        reach = std::max({reach, static_cast<float>(p.y),
+                          rotateGrid(x, static_cast<float>(p.y), turns).y});
+    }
 
     if (const auto* art = artworkForPart(part)) {
         // `bounds` is in grid units with (0,0) at the part centre, so its bottom
