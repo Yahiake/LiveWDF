@@ -399,8 +399,9 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     if (!host_) {
-        chainBlock_.storage.setSize(static_cast<int>(chainBlock_.plane.size()), dryBuffer_.getNumSamples(), false, false, true);
+        chainBlock_.storage.setSize(static_cast<int>(chainBlock_.plane.size() + chainBlock_.standIn.size()), dryBuffer_.getNumSamples(), false, false, true);
         std::copy_n(chainBlock_.storage.getArrayOfWritePointers(), chainBlock_.plane.size(), chainBlock_.plane.begin());
+        std::copy_n(chainBlock_.storage.getArrayOfWritePointers() + chainBlock_.plane.size(), chainBlock_.standIn.size(), chainBlock_.standIn.begin());
     }
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
