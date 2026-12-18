@@ -1908,9 +1908,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // growth only proposes the shape (search then retrain, as DARTS does): its weights go and the found shape fits from the start
         // experiment (keep-grown-2026-12-18): LIVEWDF_LITE_KEEP_GROWN=1 exports the search's weights, =2 fits on from them;
         // 8 and 9 grow from the whole section menu (any type in any biquad layer, frequency and Q trained in the trial), 8 then as 6, 9 refits;
-        // 10: that menu with the clip first, drop tests and a noise-and-price stop, then as 6
+        // 10: that menu with the clip first, drop tests and a noise-and-price stop, then as 6; 11: 10 with the price alone as the bar
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
-        const bool fairMenu = keepGrown >= 8 && keepGrown <= 10, pruned = keepGrown == 10;
+        const bool fairMenu = keepGrown >= 8 && keepGrown <= 11, pruned = keepGrown == 10 || keepGrown == 11;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
             kernel.setAmount(r.amount);  // the list batch takes its amount weight from the kernel: every pass at the recipe's, scaled once below
@@ -2402,7 +2402,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 };
                 // =10: a part stays only if its fold drop beats the noise, 1.8 % (jcm800-pre's fixed fit on two pools 1e-6 apart), and its
                 // price, the stop share per section's pedal slots; the same bar keeps every part already in (drop test)
-                const double noise = .018, perSlot = plan.growStop / (slotsBiquad[2] - slotsBiquad[1]);
+                const double noise = keepGrown == 10 ? .018 : 0, perSlot = plan.growStop / (slotsBiquad[2] - slotsBiquad[1]);
                 const auto keep = [&](double slots) { return std::max(noise, perSlot * slots); };
                 bool clipFirst = pruned;
                 std::vector<size_t> clipLayers;  // the grown clip and the layers that came with it
