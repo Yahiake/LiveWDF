@@ -43,6 +43,10 @@ namespace {
 
 constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satWave = 2, satEdge = 4, satThr = 1.5, satSoft = .25, wLevel = .002,
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
+// experiment keep-grown-2026-12-18: the gradient check switches loss terms off one by one (bits: wave+edge, level, dc, mel, amount, bands, regularisers)
+enum Term { termWave, termLevel, termDc, termMel, termAmount, termBands, termReg, terms };
+int termMask = ~0;
+double on(Term k) { return termMask >> k & 1; }
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
@@ -808,17 +812,17 @@ struct Pack {
                 const Row& r = row(i);
                 const Target& T = tg[i];
                 const double wv = wave.a[i], z = r.z;
-                total += (s.r.waveLog ? r.weight * z * std::log1p(wv / z) : r.weight * wv) + r.weight * edge.a[i];
-                cw.a[i] = s.r.waveLog ? r.weight * z / (z + wv) : r.weight;
+                total += on(termWave) * ((s.r.waveLog ? r.weight * z * std::log1p(wv / z) : r.weight * wv) + r.weight * edge.a[i]);
+                cw.a[i] = on(termWave) * (s.r.waveLog ? r.weight * z / (z + wv) : r.weight);
                 for (int f = 0; f < levelFrames; f++) {
                     const double ml = m2[f].a[i] / levelFrame + T.levelFloor, lv = 10 * std::log10(ml) - T.levelDb[static_cast<size_t>(c * levelFrames + f)];
-                    total += wLevel * r.weight * lv * lv / R / levelFrames;
-                    dl[f].a[i] = wLevel / R / levelFrames * r.weight * 2 * lv * 10 / (ln10 * ml) * 2.0 / levelFrame;
+                    total += on(termLevel) * wLevel * r.weight * lv * lv / R / levelFrames;
+                    dl[f].a[i] = on(termLevel) * wLevel / R / levelFrames * r.weight * 2 * lv * 10 / (ln10 * ml) * 2.0 / levelFrame;
                 }
                 const double dv = m1.a[i] / chunk - T.mean[static_cast<size_t>(c)];
-                total += wDc * dv * dv / r.den / R;
-                dcc.a[i] = wDc / R * 2 * dv / r.den / chunk;
-                rw2.a[i] = 2 * r.weight;
+                total += on(termDc) * wDc * dv * dv / r.den / R;
+                dcc.a[i] = on(termDc) * wDc / R * 2 * dv / r.den / chunk;
+                rw2.a[i] = on(termWave) * 2 * r.weight;
             }
             for (int t = 0; t < chunk; t++) {
                 const V pv = load(at(w.out, o + t)), yv = load(at(w.y, oy + t)), gv = load(at(w.gate, oy + t));
@@ -838,7 +842,7 @@ struct Pack {
                 for (int t = 0; t < chunk; t++)
                     w.frame[static_cast<size_t>(t)] = at(w.out, o + t)[lane];
                 std::fill(w.gframe.begin(), w.gframe.end(), 0.0);
-                for (int z = 0; z < 2; z++) {
+                for (int z = 0; z < 2 && on(termMel); z++) {
                     // Huber at melKnee, L1's value beyond it: the IRLS weight 1 / max(|e|, .1) of the LM solver (cpp-lm/README.md)
                     Stft& st = w.spec[z];
                     const MelBank& mb = w.bank[z];
@@ -857,13 +861,13 @@ struct Pack {
                     }
                     st.adjoint(w.specGradient.data(), w.gframe.data());
                 }
-                if (s.r.amount > 0) {
+                if (s.r.amount > 0 && on(termAmount)) {
                     Amount a;
                     const long long since = nowNs();
                     total += w.amount(tg[lane].amountX.data() + Work::amountSpectra * static_cast<size_t>(c), tg[lane].amountLx.data() + amountFrames * c, w.frame.data(), a, &tg[lane].amount[static_cast<size_t>(c)], b.amountScale, w.gframe.data());
                     phaseNs[6] += nowNs() - since;
                 }
-                if (s.r.bands > 0) {  // fastfit.band_db against the target's, under the target's floor
+                if (s.r.bands > 0 && on(termBands)) {  // fastfit.band_db against the target's, under the target's floor
                     double powers[64 * bandCount], gB[64 * bandCount];
                     w.bandPowers(w.frame.data(), powers, true);
                     const double floor = tg[lane].floor[static_cast<size_t>(c)], *td = tg[lane].bands.data() + static_cast<size_t>(c) * bandFrames * bandCount;
@@ -1292,7 +1296,7 @@ public:
             addPhase(4, since);
         });
         long long since = nowNs();
-        double loss = lateTap(m, accs[0].g) + tableCurvature(m, accs[0].g);
+        double loss = on(termReg) ? lateTap(m, accs[0].g) + tableCurvature(m, accs[0].g) : 0;
         for (const double l : losses)
             loss += l;
         if (gradient) {
@@ -2146,6 +2150,47 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 model = trials[loss[1] < loss[0]];
                 log("first sections " + std::string(model.shelf ? "low_shelf" : "low_cut") + ", trial loss low_cut " + number(loss[0]) + " low_shelf " + number(loss[1]));
             }
+            // experiment keep-grown-2026-12-18, LIVEWDF_LITE_GRADCHECK: per loss term and parameter group, the analytic directional derivative
+            // along the group's gradient against central differences at steps 1e-2..1e-5 on the L-BFGS rows
+            const auto gradCheck = [&](const char* where) {
+                static const char* termName[] = {"wave+edge", "level", "dc", "mel", "amount", "bands", "regularisers"};
+                std::map<std::string, std::vector<int>> groups;
+                for (size_t i = 0; i < model.names.size(); i++) {
+                    const auto& name = model.names[i].first;
+                    std::string group = "other clip";
+                    for (const char* g : {"control.", "clip_bias", "kclip", "clip_table", "biquad_", "eq_mix", "kfir_taps", "fir_taps", "input_gain", "output_gain", "level_mix", "control_mix", "knob_curve"})
+                        if (name.find(g) != std::string::npos) {
+                            group = g;
+                            break;
+                        }
+                    for (int j = model.names[i].second; j < (i + 1 < model.names.size() ? model.names[i + 1].second : static_cast<int>(model.theta.size())); j++)
+                        groups[group].push_back(j);
+                }
+                for (int k = -1; k < terms; k++) {
+                    termMask = k < 0 ? ~0 : 1 << k;
+                    Vec g;
+                    const double value = kernel.evaluate(model, pool, first, &g);
+                    for (const auto& [name, idx] : groups) {
+                        double norm = 0;
+                        for (const int j : idx)
+                            norm += g[static_cast<size_t>(j)] * g[static_cast<size_t>(j)];
+                        if (norm == 0)
+                            continue;
+                        norm = std::sqrt(norm);
+                        std::string line = std::string("gradcheck ") + where + " | " + (k < 0 ? "all" : termName[k]) + " " + number(value) + " | " + name + " | analytic " + number(norm) + " | central";
+                        for (const double h : {1e-2, 1e-3, 1e-4, 1e-5}) {
+                            Model up = model, down = model;
+                            for (const int j : idx)
+                                up.theta[static_cast<size_t>(j)] += h * g[static_cast<size_t>(j)] / norm, down.theta[static_cast<size_t>(j)] -= h * g[static_cast<size_t>(j)] / norm;
+                            line += " " + number((kernel.evaluate(up, pool, first, nullptr) - kernel.evaluate(down, pool, first, nullptr)) / (2 * h));
+                        }
+                        log(line);
+                    }
+                }
+                termMask = ~0;
+            };
+            if (grown && std::getenv("LIVEWDF_LITE_GRADCHECK"))
+                gradCheck("search end");
             int evaluations = 0, iterationsDone = 0;
             double lbfgsLoss = 0;
             // =4: a stopped run starts again with its history reset (steepest descent) until the iteration budget is spent
@@ -2165,6 +2210,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     break;
                 log("lbfgs restart, history reset, after " + std::to_string(iterationsDone) + " iterations");
             }
+            if (!grown && !search && std::getenv("LIVEWDF_LITE_GRADCHECK"))
+                gradCheck("L-BFGS end");
             if (grown && std::getenv("LIVEWDF_LITE_LBFGS_TRACE")) {  // the largest gradient parts at the end, and the clip amount term's share
                 Vec g;
                 const double withAmount = kernel.evaluate(model, pool, first, &g);
