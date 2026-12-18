@@ -11,7 +11,7 @@
      in this series, so the N and P files differ by the arrow alone, as the sheet's
      pair does.
 
-     That sheet is MIT (© 2023 Sam Gallagher); this repo is AGPL-3.0, and MIT
+     The sheet is MIT (© 2023 Sam Gallagher); this repo is AGPL-3.0, and MIT
      licenses are compatible with it. The group's transforms are flattened and the
      glyph is rescaled into this frame, so the proportions are the sheet's: the base
      bar is 1.95x the distance between it and the two legs, it overhangs each leg
@@ -28,7 +28,7 @@
      stroke-linecap="round" stroke-linejoin="round"
      role="img" aria-labelledby="title desc">
   <title id="title">NPN bipolar junction transistor</title>
-  <desc id="desc">National Semiconductor style BJT: a straight base bar with the collector and emitter leads bent onto it, and a solid arrowhead on the base lead pointing away from the bar.</desc>
+  <desc id="desc">BJT: a straight base bar, collector and emitter leads angled onto it, and a solid arrowhead on the emitter pointing away from the bar.</desc>
 
   <g id="symbol">
     <!-- Base lead, and the base bar: one straight stroke, on the pins' centre line -->
@@ -36,12 +36,12 @@
     <path d="M 0 -9.75 V 9.75" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="butt"/>
 
     <!-- Collector, from its pin at (10,-30): run down, then bend onto the bar -->
-    <path d="M 10 -30 V -5.35 H 0" fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 10 -30 V -14 L 0 -6.5" fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 
     <!-- Emitter, from its pin at (10,30): the mirror leg -->
-    <path d="M 10 30 V 5.35 H 0" fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 10 30 V 14 L 0 6.5" fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 
-    <!-- Base arrow, pointing away from the bar: the series' NPN mark -->
-    <path d="M -11.33 0 L -5.25 -3.04 L -5.25 3.04 Z" fill="#000" stroke="none"/>
+    <!-- Emitter arrow: away from the bar -->
+    <path d="M 9.28 13.46 L 1.08 11.06 L 4.68 6.26 Z" fill="#000" stroke="none"/>
   </g>
 </svg>

@@ -1046,9 +1046,10 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::
     return adaptsOnFullOnly(amp, &LiveWDFPluginProcessor::liteAdapt_) && adaptsOnFullOnly(pedal, &LiveWDFPluginProcessor::preampAdapt_);
 }
 
-// A drive pedal, or an amp its Vibrato's lamp keeps on one core, hands a late block on Full to its Lite and back smoothly,
-// in stereo on each channel. With the Lite fallback off every block is late and plays Full, without the fallback's delay.
-bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo) {
+// A drive pedal, an amp its Vibrato's lamp keeps on one core, or a Full preamp before a power Lite hands a late block on
+// Full to its Lite and back smoothly, in stereo on each channel. With the Lite fallback off every block is late and plays
+// Full, without the fallback's delay.
+bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -1063,6 +1064,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        processor.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[1])->setValueNotifyingHost(powerLite ? 1.f : 0.f);
         processor.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
         int at = 0;
         double cost = 1.;
@@ -2185,8 +2187,8 @@ const BenchCommand commands[] = {
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
-        return !option.empty() && option != "--accurate" && option != "--stereo" ? 1
-            : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), option == "--accurate", option == "--stereo")); }},
+        return !option.empty() && option != "--accurate" && option != "--stereo" && option != "--power-lite" ? 1
+            : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), option == "--accurate", option == "--stereo", option == "--power-lite")); }},
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},

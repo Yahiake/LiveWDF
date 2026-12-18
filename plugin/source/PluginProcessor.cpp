@@ -399,6 +399,10 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
+    if (!host_) {
+        chainBlock_.storage.setSize(static_cast<int>(chainBlock_.plane.size()), dryBuffer_.getNumSamples(), false, false, true);
+        std::copy_n(chainBlock_.storage.getArrayOfWritePointers(), chainBlock_.plane.size(), chainBlock_.plane.begin());
+    }
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
@@ -1951,8 +1955,10 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool beforeExactPower = attemptedPreampLite_ == 2 && hasPowerAmp && section == AmpSection::both && !profileActive && slots_[chain::ampSlot];
     const bool preampChosen = device ? attemptedPowerAmpProfile_
         : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive && !wholeLite) || beforeExactPower);
-    // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late.
-    const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive");
+    // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late;
+    // so does a Full preamp before a power Lite while the Lite fallback is on.
+    const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive")
+        || (section == AmpSection::both && profileActive && !wholeLite && attemptedLiteFallback_);
     // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
     const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
