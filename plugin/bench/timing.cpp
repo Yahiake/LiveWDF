@@ -207,7 +207,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
     const auto began = std::chrono::steady_clock::now();
     int start = 0;
     if (const char* every = std::getenv("LIVEWDF_DIAG_STALL"))  // diag: a slow amp solve every N blocks
-        processor.diagStall_ = [&, n = std::atoi(every)] { return start > 0 && start / options.blockSize % n == 0; };
+        livewdf::LiveWDFPluginProcessor::diagStall_ = [&, n = std::atoi(every)] { return start > 0 && start / options.blockSize % n == 0; };
     if (options.forceFallbackEvery > 0 || !options.forceFallbackAt.empty())
         processor.forcedFallback_ = [&](int s) {
             return options.forceFallbackEvery > 0 ? (start + s) % options.forceFallbackEvery == 0 : options.forceFallbackAt.contains(start + s);
