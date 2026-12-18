@@ -160,8 +160,8 @@ void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept 
 }
 
 namespace {
-template <typename Model>
-void playLayers(Model& left, Model& right, const std::vector<std::pair<int, const std::atomic<float>*>>& knobs,
+template <typename Left, typename Right>
+void playLayers(Left& left, Right& right, const std::vector<std::pair<int, const std::atomic<float>*>>& knobs,
                 juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept {
     const int numSamples = buffer.getNumSamples();
     for (const auto& [knob, position] : knobs) {
@@ -1662,9 +1662,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         (route.lightOnly ? standInDelay_ : halfBandPadding_).process(context);
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
-    const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo) {
+    const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo, auto& left) {
         lite.applyGain(static_cast<float>(inputScale / presetInput));
-        playLayers(*preampLeft_, *preampRight_, preampKnobs_, lite, stereo);
+        playLayers(left, *preampRight_, preampKnobs_, lite, stereo);
         if (tremolo_ && !tremolo_->power)
             tremolo_->process(lite.getArrayOfWritePointers(), lite.getNumChannels(), lite.getNumSamples());
         lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
@@ -1677,11 +1677,19 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     };
     if (preampLight_) {
-        playInTime([&](auto& part) { playPreampLite(part, wantStereo); });
+        playInTime([&](auto& part) { playPreampLite(part, wantStereo, *preampLeft_); });
     } else if (fallback && preampStandIn_) {
+        // Its copy learns from the exact output while that plays alone, as the power section's does; a preamp tremolo
+        // after the layers would teach it the tremolo.
+        const bool alone = !(tremolo_ && !tremolo_->power) && fallbackPhase_ <= 0.f && fallbackHold_ == 0
+            && std::all_of(fallbackFlag, fallbackFlag + numSamples, [](float flag) { return flag <= 0.f; });
+        preampAdapt_->adapt(alone, !timed);
+        if (moved || targetMoved)
+            preampAdapt_->restore();
         float* lanes[] = {fallbackTap, rightTap};
         juce::AudioBuffer<float> lite(lanes, rightTap ? 2 : 1, numSamples);
-        playPreampLite(lite, rightTap != nullptr);
+        playPreampLite(lite, rightTap != nullptr, *preampAdapt_);
+        preampAdapt_->learn(buffer.getReadPointer(0), numSamples, alone, static_cast<float>(1. / (engineOutputFullScaleVolts_ * outputScale)));
     }
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.

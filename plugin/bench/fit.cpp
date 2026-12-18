@@ -520,11 +520,124 @@ int liteScore(const juce::File&, int, char** argv) {
     return 0;
 }
 
+// A unit's Lite tuned from the shipped one as the app tunes it, scored on 16 stretches of a take (mono f32): <out>/held.target.f32,
+// held.player.f32 and tune-k<steps>.held.f32 hold each stretch's second half, held.starts.txt its start; the seconds go to stdout.
+int unitTune(const juce::File& file, int argc, char** argv) {
+    std::string type;
+    wdf::Unit unit;
+    std::vector<float> take;
+    for (int i = 4; i + 1 < argc; i += 2) {
+        const std::string flag(argv[i]);
+        if (flag == "--section") type = argv[i + 1];
+        else if (flag == "--unit") unit = wdf::Unit::parse(argv[i + 1]);
+        else if (flag == "--take") {
+            const juce::File in(argv[i + 1]);
+            take.resize(static_cast<size_t>(in.getSize()) / sizeof(float));
+            in.createInputStream()->read(take.data(), static_cast<int>(take.size() * sizeof(float)));
+        } else return 1;
+    }
+    wdf::LiveWDFDocument drawn;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), drawn, error) || take.size() < 16 * 16384)
+        return 1;
+    const auto doc = wdf::withUnit(drawn, unit);
+    const auto sections = doc.sections();
+    const auto section = std::ranges::find(sections, type, &wdf::ProfileSection::type);
+    livewdf::SuperSimplePowerAmp lite;
+    livewdf::FactorySchematics::ensureInstalled();
+    if (section == sections.end() || !lite.load(livewdf::FactorySchematics::folder().getChildFile("power-profiles").getChildFile(section->modelFile)
+                                                    .loadFileAsString().toStdString(), 48000))
+        return 1;
+    lite.followFullScale(doc.outputFullScaleVolts());
+    const std::atomic<bool> cancel{false};
+    using Clock = std::chrono::steady_clock;
+    const auto seconds = [](Clock::time_point from) { return std::chrono::duration<double>(Clock::now() - from).count(); };
+    auto began = Clock::now();
+    livewdf::litefit::Pool train, held;
+    if (!livewdf::litefit::renderAtKnobs(doc, type, {}, {}, true, cancel, train))
+        return 1;
+    std::printf("render %.2f s\n", seconds(began));
+    std::vector<livewdf::litefit::ListPiece> stretches;
+    for (int i = 0; i < 16; ++i)
+        stretches.push_back({1, -1, i * static_cast<std::int64_t>(take.size() - 16384) / 15});
+    if (!livewdf::litefit::renderAtKnobs(doc, type, stretches, take, true, cancel, held))
+        return 1;
+    const juce::File out(argv[3]);
+    out.createDirectory();
+    // the Lite on every stretch, or the target without one
+    const auto write = [&](const std::string& name, const livewdf::SuperSimplePowerAmp* model) {
+        out.getChildFile(name).deleteFile();
+        juce::FileOutputStream stream(out.getChildFile(name));
+        auto played = model ? std::make_unique<livewdf::SuperSimplePowerAmp>(*model) : nullptr;
+        for (size_t p = 0; p < static_cast<size_t>(held.pieces()); ++p) {
+            const size_t at = p * static_cast<size_t>(held.length);
+            std::vector<float> piece((played ? held.input : held.target).begin() + static_cast<std::ptrdiff_t>(at),
+                                     (played ? held.input : held.target).begin() + static_cast<std::ptrdiff_t>(at + static_cast<size_t>(held.length)));
+            if (played) {
+                played->reset();
+                played->process(piece.data(), held.length);
+            }
+            stream.write(piece.data() + held.length / 2, static_cast<size_t>(held.length / 2) * sizeof(float));
+        }
+    };
+    write("held.target.f32", nullptr);
+    juce::String starts;
+    for (const auto& piece : stretches)
+        starts << juce::String(piece.start) << "\n";
+    out.getChildFile("held.starts.txt").replaceWithText(starts);
+    for (const auto& knob : train.knobs)
+        if (const int index = lite.knobIndex(knob.name); index >= 0)
+            lite.setKnob(index, static_cast<float>(knob.defaultValue));
+    auto tuner = std::make_unique<livewdf::LiteAdapt>();
+    tuner->load(&lite, livewdf::LiteAdapt::Layers::all);
+    for (const auto& knob : train.knobs)
+        if (const int index = lite.knobIndex(knob.name); index >= 0)
+            tuner->setKnob(index, static_cast<float>(knob.defaultValue));
+    if (tuner->values().empty()) {
+        std::printf("the Lite does not step\n");
+        return 1;
+    }
+    write("held.player.f32", &lite);
+    began = Clock::now();
+    tuner->tune(train.input.data(), train.target.data(), train.length, train.pieces(), 100);
+    const auto values = tuner->values();
+    std::printf("100 steps %.2f s\n", seconds(began));
+    auto tuned = std::make_unique<livewdf::SuperSimplePowerAmp>(lite);
+    livewdf::LiteAdapt::apply(*tuned, values);
+    write("tune-k100.held.f32", tuned.get());
+    // the tuned values going in at the middle of the loudest stretch, played in 256-sample blocks: the largest sample step
+    // within 256 samples of it, and on the same stretch with the shipped values throughout
+    size_t loudest = 0;
+    const auto energy = [&](size_t p) {
+        return std::transform_reduce(held.target.begin() + static_cast<std::ptrdiff_t>(p * static_cast<size_t>(held.length)),
+                                     held.target.begin() + static_cast<std::ptrdiff_t>((p + 1) * static_cast<size_t>(held.length)), 0.,
+                                     std::plus<>(), [](float v) { return static_cast<double>(v) * v; });
+    };
+    for (size_t p = 1; p < static_cast<size_t>(held.pieces()); ++p)
+        loudest = energy(p) > energy(loudest) ? p : loudest;
+    for (const bool handOver : {false, true}) {
+        auto played = std::make_unique<livewdf::SuperSimplePowerAmp>(lite);
+        std::vector<float> y(held.input.begin() + static_cast<std::ptrdiff_t>(loudest * static_cast<size_t>(held.length)),
+                             held.input.begin() + static_cast<std::ptrdiff_t>((loudest + 1) * static_cast<size_t>(held.length)));
+        for (int at = 0; at < held.length; at += 256) {
+            if (handOver && at == held.length / 2)
+                livewdf::LiteAdapt::apply(*played, values);
+            played->process(y.data() + at, 256);
+        }
+        float step = 0.f;
+        for (int n = held.length / 2 - 256; n < held.length / 2 + 256; ++n)
+            step = std::max(step, std::abs(y[static_cast<size_t>(n)] - y[static_cast<size_t>(n - 1)]));
+        std::printf("%s largest step %.6g\n", handOver ? "hand-over" : "shipped", step);
+    }
+    return 0;
+}
+
 const BenchCommand commands[] = {
     {"--lite-score", false, 4, 4, liteScore},
     {"--prepare-pool", true, 4, std::numeric_limits<int>::max(), prepare},
     {"--prepare-lite", true, 4, std::numeric_limits<int>::max(), prepare},
     {"--calibration-render", true, 5, std::numeric_limits<int>::max(), calibrationRender},
+    {"--unit-tune", true, 4, std::numeric_limits<int>::max(), unitTune},
 };
 
 }  // namespace
