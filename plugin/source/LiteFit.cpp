@@ -2473,13 +2473,15 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     if (model.pattern[l] == biquad)
                         counts.push_back(model.sectionCount[l]), plan.slotFrom.push_back(model.slotFrom[l]);
                 plan.taps = model.tapCount;
+                if (keepGrown == 7)  // control: the refit starts from main's row for the shape (its sections, default slots), not the grown model's
+                    counts = plan.floorSections, plan.slotFrom.clear();
                 log("search found " + list(static_cast<int>(shape.size()), [&](int i) { return shape[static_cast<size_t>(i)]; }) + " sections " +
                     list(static_cast<int>(counts.size()), [&](int i) { return std::to_string(counts[static_cast<size_t>(i)]); }) + " in " +
                     number(std::chrono::duration<double>(Clock::now() - began).count()) + " s");
             }
             if (!search)
                 break;
-            grown = keepGrown > 0;
+            grown = keepGrown > 0 && keepGrown != 7;
             if (keepGrown == 1)
                 break;
         }
