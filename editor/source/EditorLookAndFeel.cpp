@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 
 namespace livewdf::editor {
 
@@ -204,6 +205,22 @@ void drawTerminalLettering(juce::Graphics& g, const wdf::SchematicComponent& par
                juce::Justification::centred, false);
 }
 
+/// Pin labels in the palette's pin order, for parts whose artwork cannot name
+/// its own pins. Another part gets labels by adding a row.
+const std::vector<const char*>* pinLabelsFor(const std::string& type) {
+    static const std::map<std::string, std::vector<const char*>> rows{
+        {"bjt", {"C", "B", "E"}},
+        {"jfet", {"D", "G", "S"}},
+        {"mosfet", {"D", "G", "S"}},
+        {"lm386", {"2 −IN", "3 +IN", "1 GAIN", "8 GAIN", "7 BYP", "5 OUT", "6 V+", "4 GND"}},
+        // A dual chip, so a pin number would only be right for one channel.
+        {"ne570", {"RECT", "ΔG", "INV", "R3", "OUT", "CAP", "VCC", "GND"}},
+        {"ca3080", {"6 OUT", "2 −IN", "3 +IN", "7 V+", "4 V−", "5 IABC"}},
+    };
+    const auto it = rows.find(type);
+    return it == rows.end() ? nullptr : &it->second;
+}
+
 /// The transistor terminal letters (B/C/E, G/D/S).
 ///
 /// The SVG files carry these as `<text>`, but the artwork loader deliberately
@@ -218,12 +235,8 @@ void drawTransistorTerminalLetters(juce::Graphics& g,
     if (offsets.empty())
         return;
 
-    const char* letters = nullptr;
-    if (part.type == "bjt")
-        letters = "CBE";   // collector, base, emitter -- the palette's pin order
-    else if (part.type == "jfet" || part.type == "mosfet")
-        letters = "DGS";   // drain, gate, source
-    else
+    const auto* letters = pinLabelsFor(part.type);
+    if (letters == nullptr)
         return;
 
     const LocalSpace s = localSpaceFor(part, view);
@@ -232,7 +245,7 @@ void drawTransistorTerminalLetters(juce::Graphics& g,
     g.setColour(EditorLookAndFeel::partColour().withAlpha(0.8f));
     g.setFont(Fonts::semiBold(juce::jmax(9.0f, view.gridSize * 0.6f)));
 
-    for (size_t i = 0; i < std::min<size_t>(offsets.size(), 3); ++i) {
+    for (size_t i = 0; i < std::min(offsets.size(), letters->size()); ++i) {
         const float pinX = static_cast<float>(offsets[i].x);
         const float pinY = static_cast<float>(offsets[i].y);
 
@@ -243,9 +256,42 @@ void drawTransistorTerminalLetters(juce::Graphics& g,
         const float dy = pinY < 0.0f ? -0.40f : (pinY > 0.0f ? 0.40f : 0.0f);
 
         const auto centre = s(pinX + dx, pinY + dy);
-        g.drawText(juce::String::charToString(letters[i]),
+        g.drawText((*letters)[i],
                    juce::Rectangle<float>(box, box).withCentre(centre),
                    juce::Justification::centred, false);
+    }
+}
+
+/// An IC's pin labels, from `pinLabelsFor`, placed in screen space so they stay
+/// upright: a lead that ends up horizontal gets its label above the wire landing
+/// on it, a vertical one gets it beside the pin end, away from the body's middle
+/// and clear of the caption below.
+void drawIcPinLabels(juce::Graphics& g, const wdf::SchematicComponent& part,
+                     const SheetView& view, const std::vector<const char*>& labels) {
+    const auto offsets = Schematic::pinOffsets(part);
+    const LocalSpace s = localSpaceFor(part, view);
+    const auto centre = s(0.0f, 0.0f);
+    const float grid = view.gridSize;
+    const auto font = Fonts::semiBold(juce::jmax(9.0f, grid * 0.5f));
+    const float h = font.getHeight();
+
+    g.setColour(EditorLookAndFeel::partColour().withAlpha(0.8f));
+    g.setFont(font);
+    for (size_t i = 0; i < std::min(offsets.size(), labels.size()); ++i) {
+        const auto pin = s(static_cast<float>(offsets[i].x), static_cast<float>(offsets[i].y));
+        const auto text = juce::String::fromUTF8(labels[i]);
+        const float w = juce::GlyphArrangement::getStringWidth(font, text) + 2.0f;
+        const bool sideLead = std::abs(offsets[i].x) > std::abs(offsets[i].y);
+        const bool horizontal = sideLead == ((s.orientation & 1) == 0);
+        const bool left = pin.x < centre.x - 0.5f;
+
+        const auto box = horizontal
+            ? juce::Rectangle<float>(left ? pin.x + grid * 0.2f - w : pin.x - grid * 0.2f,
+                                     pin.y - grid * 0.15f - h, w, h)
+            : juce::Rectangle<float>(left ? pin.x - grid * 0.3f - w : pin.x + grid * 0.3f,
+                                     pin.y - h * 0.5f, w, h);
+        g.drawText(text, box, left ? juce::Justification::centredRight
+                                   : juce::Justification::centredLeft, false);
     }
 }
 
@@ -910,6 +956,8 @@ void drawComponentSymbolOnly(juce::Graphics& g, const wdf::SchematicComponent& p
         drawTransistorTerminalLetters(g, part, view);
     else if (spec->type == "opamp" || spec->type == "idealopamp")
         drawOpAmpPolarityLetters(g, part, view);
+    else if (const auto* labels = pinLabelsFor(spec->type))
+        drawIcPinLabels(g, part, view, *labels);
 
     // The pin dots, on top of everything, so a wire has somewhere obvious to
     // land.
