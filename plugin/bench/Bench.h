@@ -74,6 +74,15 @@ struct LikeApp {
             std::this_thread::sleep_for(std::chrono::microseconds(100));
     }
     static auto generation(const LiveWDFPluginProcessor& processor) { return processor.engineGeneration_; }
+    // Diag: chain helpers' summed job wall, job cpu and wake-up ns.
+    static std::array<long long, 3> chainHelpers(const LiveWDFPluginProcessor& processor) {
+        std::array<long long, 3> sum{};
+        for (const auto& worker : processor.chainWorkers_) {
+            const auto times = worker.jobTimes();
+            sum[0] += times[0], sum[1] += times[1], sum[2] += worker.wakeNs();
+        }
+        return sum;
+    }
     static void tick(LiveWDFPluginProcessor& processor) {
         processor.timerCallback();
         for (auto& slot : processor.slots_)
