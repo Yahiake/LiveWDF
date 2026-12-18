@@ -1909,9 +1909,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // experiment (keep-grown-2026-12-18): LIVEWDF_LITE_KEEP_GROWN=1 exports the search's weights, =2 fits on from them;
         // 8 and 9 grow from the whole section menu (any type in any biquad layer, frequency and Q trained in the trial), 8 then as 6, 9 refits;
         // 10: that menu with the clip first, drop tests and a noise-and-price stop, then as 6; 11: 10 with the price alone as the bar;
-        // 12: 11 with the clip count decided first, one clip against two after the same short fit, on the fold with the amount term on
+        // 12: 11 with the clip count decided first, one clip against two after the same short fit, on the fold with the amount term on;
+        // 13: 12 where a part the drop test took straight out again is not offered again
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
-        const bool fairMenu = keepGrown >= 8 && keepGrown <= 12, pruned = keepGrown == 10 || keepGrown == 11 || keepGrown == 12;
+        const bool fairMenu = keepGrown >= 8 && keepGrown <= 13, pruned = keepGrown >= 10 && keepGrown <= 13, clipCount = keepGrown == 12 || keepGrown == 13;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
             kernel.setAmount(r.amount);  // the list batch takes its amount weight from the kernel: every pass at the recipe's, scaled once below
@@ -2407,6 +2408,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 const auto keep = [&](double slots) { return std::max(noise, perSlot * slots); };
                 bool clipFirst = pruned;
                 std::vector<size_t> clipLayers;  // the grown clip and the layers that came with it
+                std::set<std::string> refused;
                 const auto without = [&](const Model& m, size_t l, int t) {  // section t of layer l gone, the rest move up
                     Model w = m;
                     for (int s = static_cast<int>(w.places[l].size()); s < w.sectionCount[l]; s++)
@@ -2562,7 +2564,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         p.name += " drive " + number(drive);
                         parts.push_back(std::move(p));
                     }
-                    std::erase_if(parts, [](const Part& p) { return pedalSlots(p.m) > maxSlots; });
+                    std::erase_if(parts, [&](const Part& p) { return pedalSlots(p.m) > maxSlots || refused.contains(p.name); });
                     for (auto& p : parts)
                         p.cost = pedalSlots(p.m) - pedalSlots(model);
                     if (parts.empty()) {
@@ -2572,7 +2574,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     base = kernel.evaluate(model, pool, subset, nullptr);
                     const double foldBase = foldLoss(model);
                     const bool force = std::exchange(clipFirst, false) && std::ranges::any_of(parts, [](const Part& p) { return !p.added.empty(); });
-                    if (!force && clipLayers.empty() && keepGrown == 12)
+                    if (!force && clipLayers.empty() && clipCount)
                         std::erase_if(parts, [](const Part& p) { return !p.added.empty(); });
                     if (force) {  // the first clip offer (drive 1) goes in untried: the start scan places it
                         std::erase_if(parts, [](const Part& p) { return p.added.empty(); });
@@ -2610,9 +2612,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         for (const size_t l : clipLayers)
                             if (model.pattern[l] == clip)
                                 scanClip(l);
-                        const Model one = keepGrown == 12 ? pulled(prior, everything(prior), first, 20) : prior;
+                        const Model one = clipCount ? pulled(prior, everything(prior), first, 20) : prior;
                         model = pulled(model, everything(model), first, 20);
-                        if (keepGrown == 12) {
+                        if (clipCount) {
                             kernel.setAmount(r.amount * f);
                             const double withOne = foldLoss(one), withTwo = foldLoss(model);
                             kernel.setAmount(0);
@@ -2623,6 +2625,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     }
                     if (pruned)
                         dropTest();
+                    if (keepGrown == 13 && model.pattern == prior.pattern && model.sectionCount == prior.sectionCount)
+                        refused.insert(best->name);
                 }
                 if (pruned)
                     dropTest();
