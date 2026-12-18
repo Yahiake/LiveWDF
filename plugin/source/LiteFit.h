@@ -100,6 +100,7 @@ struct Model {
     int sagLayer = -1;  // the clip that plays lite::Sag
     std::vector<int> sectionCount;  // per layer: the sections it plays, its first ones; the rest stay flat
     std::vector<int> slotFrom;  // per layer: the slot its first section takes (2: grown peaks after a high shelf layer's start)
+    std::vector<std::vector<int>> places;  // per layer: each section's slot as the search chose it (empty: by position)
     int tapCount;  // the newest FIR taps it plays
     int tableN;  // segments of each clip's table
     double curvature = 0;

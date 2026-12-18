@@ -59,13 +59,19 @@ constexpr int lanes = 4;
 constexpr double sampleRate = 48000, ln10 = 2.302585092994046, pi = 3.14159265358979323846;
 enum Mode { biquad, clip, kfir, fir };
 constexpr const char* modeName[] = {"biquad", "clip", "kfir", "fir"};
-constexpr double sectionLo[] = {20, 40, 150, 150, 150, 1500}, sectionHi[] = {120, 1200, 6000, 20000, 20000, 12000};
+constexpr int lowCutSlot = sections + 1;  // a low cut wherever the search put it, whatever the first sections are
+constexpr double sectionLo[] = {20, 40, 150, 150, 150, 1500, 20}, sectionHi[] = {120, 1200, 6000, 20000, 20000, 12000, 120};
 constexpr double sectionFreq[] = {35, 180, 250, 500, 900}, sectionQ[] = {.707, .75, .9, .9, .9};
 constexpr const char* sectionType[] = {"low_cut", "low_shelf", "peak", "high_shelf"};  // by lite::Shape
 double sectionTop(int s, bool shelf) { return s == 0 && shelf ? sectionHi[1] : sectionHi[s]; }
-lite::Shape sectionShape(int s, bool shelf) { return s == sections ? lite::Shape::highShelf : s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf : lite::Shape::peak; }
+lite::Shape sectionShape(int s, bool shelf) {
+    return s == sections ? lite::Shape::highShelf : s == 0 ? shelf ? lite::Shape::lowShelf : lite::Shape::lowCut : s == 1 ? lite::Shape::lowShelf
+        : s == lowCutSlot ? lite::Shape::lowCut : lite::Shape::peak;
+}
 // a row with a high shelf has it as the last section of the biquad layer after the last clip, the others go by their place
 int slot(const Model& m, size_t l, int sec) {
+    if (sec < std::ssize(m.places[l]))
+        return m.places[l][static_cast<size_t>(sec)];
     const auto after = m.pattern.begin() + static_cast<std::ptrdiff_t>(l) + 1;
     return m.highShelf && sec == m.sectionCount[l] - 1 && std::find(m.pattern.begin(), after, clip) != after && std::find(after, m.pattern.end(), biquad) == m.pattern.end()
         ? sections : std::min(sec + m.slotFrom[l], sections - 1);
@@ -1409,6 +1415,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
     layer.resize(pattern.size());
     sectionCount.assign(pattern.size(), sections);
     slotFrom.assign(pattern.size(), 0);
+    places.resize(pattern.size());
     tapCount = kernelSize;
     const int nk = static_cast<int>(knobs.size());
     const auto add = [&](const std::string& name, std::vector<double> values) {
@@ -1613,7 +1620,7 @@ Model grow(const Model& small, Model big) {
         for (int t = 0; t < big.sectionCount[to[l]]; t++) {
             const double* source = neutral.data() + t * width;
             for (int sec = 0; sec < small.sectionCount[l]; sec++)
-                if (slot(big, to[l], t) == slot(small, l, sec))
+                if (big.places[to[l]].empty() ? slot(big, to[l], t) == slot(small, l, sec) : t == sec)
                     source = small.theta.data() + from + sec * width;
             std::copy_n(source, width, big.theta.begin() + into + t * width);
         }
@@ -1828,6 +1835,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         std::vector<std::string> target = shape;
         shape = plan.start.empty() ? shape : plan.start;
         std::vector<int> counts = plan.startSections.empty() ? plan.sections : plan.startSections;
+        std::vector<std::vector<int>> places;  // the found shape's section slots per biquad layer
         for (auto* layers : {&shape, &target})
             if (kfirKnobs.empty())  // no knob for it to follow (the player needs one): a plain FIR
                 std::ranges::replace(*layers, std::string("kfir"), std::string("fir"));
@@ -1855,6 +1863,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     m.sectionCount[l] = counts[std::min(k, counts.size() - 1)];
                 if (m.pattern[l] == biquad && k < plan.slotFrom.size())
                     m.slotFrom[l] = plan.slotFrom[k];
+                if (m.pattern[l] == biquad && k < places.size())
+                    m.places[l] = places[k];
                 k += m.pattern[l] == biquad;
             }
             m.eqLayer = r.eqLayer;
@@ -1892,8 +1902,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // directfit.py: L-BFGS untied from the start on the list's best pieces, then Adam on the whole list
         const int directPieces = set.pieces, directIterations = set.iterations;
         // growth only proposes the shape (search then retrain, as DARTS does): its weights go and the found shape fits from the start
-        // experiment (keep-grown-2026-12-18): LIVEWDF_LITE_KEEP_GROWN=1 exports the search's weights, =2 fits on from them
+        // experiment (keep-grown-2026-12-18): LIVEWDF_LITE_KEEP_GROWN=1 exports the search's weights, =2 fits on from them;
+        // 8 and 9 grow from the whole section menu (any type in any biquad layer, frequency and Q trained in the trial), 8 then as 6, 9 refits
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
+        const bool fairMenu = keepGrown == 8 || keepGrown == 9;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
             kernel.setAmount(r.amount);  // the list batch takes its amount weight from the kernel: every pass at the recipe's, scaled once below
@@ -2113,7 +2125,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             };
             // =6: a clip growth never trained (bias still 0) gets a start scan: 28 fixed points over its drive/output split and bias,
             // each scored forward on the list rows, the best three with their table solved directly, the best of those goes on
-            for (size_t l = 0; grown && keepGrown == 6 && model.tableN && l < model.pattern.size(); l++)
+            for (size_t l = 0; grown && (keepGrown == 6 || keepGrown == 8) && model.tableN && l < model.pattern.size(); l++)
                 if (const auto& at = model.layer[l]; model.pattern[l] == clip && model.theta[static_cast<size_t>(at.bias)] == 0) {
                     const auto scanBegan = Clock::now();
                     struct Candidate {
@@ -2363,7 +2375,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             if (model.pattern[l] == biquad) {
                                 while (big.pattern[b] != biquad)
                                     b++;
-                                big.sectionCount[b] = model.sectionCount[l], big.slotFrom[b] = model.slotFrom[l];
+                                big.sectionCount[b] = model.sectionCount[l], big.slotFrom[b] = model.slotFrom[l], big.places[b] = model.places[l];
                             }
                         big.tapCount = model.tapCount;
                         return big;
@@ -2373,26 +2385,43 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         if (model.pattern[l] != biquad)
                             continue;
                         Model big = shaped(layers);
-                        const int n = ++big.sectionCount[l], t = n - 1 - (slot(big, l, n - 1) == sections);  // t: the new one, before a high shelf
-                        if (t + big.slotFrom[l] == 0)
-                            big.slotFrom[l] = 2;
-                        const int at = slot(big, l, t);
-                        if (k >= plan.sections.size() || n > plan.sections[k++] || n > sections || t + big.slotFrom[l] >= sections)
+                        const int n = ++big.sectionCount[l];
+                        int t = n - 1;  // the new one, before a high shelf on the old menu
+                        std::vector<std::pair<int, int>> menu;  // slot, start frequencies spread over its range (0: the old three)
+                        if (fairMenu) {
+                            for (int s = static_cast<int>(big.places[l].size()); s < n - 1; s++)
+                                big.places[l].push_back(slot(model, l, s));
+                            menu = {{lowCutSlot, 2}, {1, 2}, {3, 3}, {sections, 2}};
+                        } else {
+                            t -= slot(big, l, n - 1) == sections;
+                            if (t + big.slotFrom[l] == 0)
+                                big.slotFrom[l] = 2;
+                            menu = {{slot(big, l, t), 0}};
+                        }
+                        if (k >= plan.sections.size() || n > plan.sections[k++] || n > sections || (!fairMenu && t + big.slotFrom[l] >= sections))
                             continue;
-                        const Model neutral = grow(model, big);
-                        // 1 dB off neutral: at 0 dB a section's frequency and Q have no gradient, so a short trial measured only its reach
-                        for (int i = 0; i < 3; i++) {
-                            const double hz = std::clamp(80 * std::pow(75.0, i / 2.0), sectionLo[at], sectionTop(at, neutral.shelf));
-                            Part p{std::string(l < firstClip ? "before " : "after ") + sectionType[static_cast<int>(sectionShape(at, neutral.shelf))] + " " +
-                                       std::to_string(std::lround(hz)) + " Hz", neutral, {}, 0};
-                            const auto& c = p.m.layer[l];
-                            p.m.theta[static_cast<size_t>(c.freq + t)] = rawBounded(std::log(hz / sectionLo[at]) / std::log(sectionTop(at, neutral.shelf) / sectionLo[at]), 0, 1);
-                            p.m.theta[static_cast<size_t>(c.q + t)] = rawBounded(1, .3, 4);
-                            p.m.theta[static_cast<size_t>(c.gain + t)] = rawBounded(1, -18, 18);
-                            p.block.push_back(c.gain + t);
-                            for (int j = 0; j < nk; j++)
-                                p.block.push_back(c.eq + t * 2 * nk + j);
-                            parts.push_back(std::move(p));
+                        for (const auto& [at, starts] : menu) {
+                            Model typed = big;
+                            if (fairMenu)
+                                typed.places[l].push_back(at);
+                            const Model neutral = grow(model, typed);
+                            const double lo = sectionLo[at], top = sectionTop(at, neutral.shelf);
+                            // 1 dB off neutral: at 0 dB a section's frequency and Q have no gradient, so a short trial measured only its reach
+                            for (int i = 0; i < (starts ? starts : 3); i++) {
+                                const double hz = starts ? lo * std::pow(top / lo, (i + .5) / starts) : std::clamp(80 * std::pow(75.0, i / 2.0), lo, top);
+                                Part p{std::string(l < firstClip ? "before " : "after ") + sectionType[static_cast<int>(sectionShape(at, neutral.shelf))] + " " +
+                                           std::to_string(std::lround(hz)) + " Hz", neutral, {}, 0};
+                                const auto& c = p.m.layer[l];
+                                p.m.theta[static_cast<size_t>(c.freq + t)] = rawBounded(std::log(hz / lo) / std::log(top / lo), 0, 1);
+                                p.m.theta[static_cast<size_t>(c.q + t)] = rawBounded(1, .3, 4);
+                                p.m.theta[static_cast<size_t>(c.gain + t)] = rawBounded(1, -18, 18);
+                                p.block.push_back(c.gain + t);
+                                for (int j = 0; j < nk; j++)
+                                    p.block.push_back(c.eq + t * 2 * nk + j);
+                                if (fairMenu)
+                                    p.block.insert(p.block.end(), {c.freq + t, c.q + t});
+                                parts.push_back(std::move(p));
+                            }
                         }
                     }
                     std::vector<std::string> next;
@@ -2448,7 +2477,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         return m;
                     };
                     for (auto& p : parts) {
-                        p.drop = foldBase - foldLoss(pulled(p.m, p.block, subset, 4));
+                        p.drop = foldBase - foldLoss(pulled(p.m, p.block, subset, fairMenu ? 12 : 4));
                         log("pull " + p.name + ": slots " + number(p.cost) + " fold drop " + number(p.drop) + " per slot " + number(p.drop / p.cost));
                     }
                     stage("pull", 0, foldBase);
@@ -2472,7 +2501,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 counts.clear(), plan.slotFrom.clear();
                 for (size_t l = 0; l < model.pattern.size(); l++)
                     if (model.pattern[l] == biquad)
-                        counts.push_back(model.sectionCount[l]), plan.slotFrom.push_back(model.slotFrom[l]);
+                        counts.push_back(model.sectionCount[l]), plan.slotFrom.push_back(model.slotFrom[l]), places.push_back(model.places[l]);
                 plan.taps = model.tapCount;
                 if (keepGrown == 7)  // control: the refit starts from main's row for the shape (its sections, default slots), not the grown model's
                     counts = plan.floorSections, plan.slotFrom.clear();
@@ -2482,7 +2511,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             }
             if (!search)
                 break;
-            grown = keepGrown > 0 && keepGrown != 7;
+            grown = keepGrown > 0 && keepGrown != 7 && keepGrown != 9;
             if (keepGrown == 1)
                 break;
         }
