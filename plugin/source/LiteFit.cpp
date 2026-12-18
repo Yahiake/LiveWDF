@@ -1908,9 +1908,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // growth only proposes the shape (search then retrain, as DARTS does): its weights go and the found shape fits from the start
         // experiment (keep-grown-2026-12-18): LIVEWDF_LITE_KEEP_GROWN=1 exports the search's weights, =2 fits on from them;
         // 8 and 9 grow from the whole section menu (any type in any biquad layer, frequency and Q trained in the trial), 8 then as 6, 9 refits;
-        // 10: that menu with the clip first, drop tests and a noise-and-price stop, then as 6; 11: 10 with the price alone as the bar
+        // 10: that menu with the clip first, drop tests and a noise-and-price stop, then as 6; 11: 10 with the price alone as the bar;
+        // 12: 11 with the clip count decided first, one clip against two after the same short fit, on the fold with the amount term on
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
-        const bool fairMenu = keepGrown >= 8 && keepGrown <= 11, pruned = keepGrown == 10 || keepGrown == 11;
+        const bool fairMenu = keepGrown >= 8 && keepGrown <= 12, pruned = keepGrown == 10 || keepGrown == 11 || keepGrown == 12;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
             kernel.setAmount(r.amount);  // the list batch takes its amount weight from the kernel: every pass at the recipe's, scaled once below
@@ -2571,6 +2572,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     base = kernel.evaluate(model, pool, subset, nullptr);
                     const double foldBase = foldLoss(model);
                     const bool force = std::exchange(clipFirst, false) && std::ranges::any_of(parts, [](const Part& p) { return !p.added.empty(); });
+                    if (!force && clipLayers.empty() && keepGrown == 12)
+                        std::erase_if(parts, [](const Part& p) { return !p.added.empty(); });
                     if (force) {  // the first clip offer (drive 1) goes in untried: the start scan places it
                         std::erase_if(parts, [](const Part& p) { return p.added.empty(); });
                         parts.erase(parts.begin() + 1, parts.end());
@@ -2599,6 +2602,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     log("grow " + best->name + ": list loss " + number(kernel.evaluate(model, pool, first, nullptr)) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
                     kernel.setAmount(0);
                     const std::string name = "grown " + best->name;
+                    const Model prior = model;
                     model = force ? best->m : pulled(best->m, best->block, first, growIterations);
                     stage(name.c_str(), 0, kernel.evaluate(model, pool, first, nullptr));
                     if (pruned && !best->added.empty()) {
@@ -2606,7 +2610,16 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         for (const size_t l : clipLayers)
                             if (model.pattern[l] == clip)
                                 scanClip(l);
+                        const Model one = keepGrown == 12 ? pulled(prior, everything(prior), first, 20) : Model{};
                         model = pulled(model, everything(model), first, 20);
+                        if (keepGrown == 12) {
+                            kernel.setAmount(r.amount * f);
+                            const double withOne = foldLoss(one), withTwo = foldLoss(model);
+                            kernel.setAmount(0);
+                            log("clip count: fold loss with the amount term, one clip " + number(withOne) + " two " + number(withTwo));
+                            if (withOne <= withTwo)
+                                model = one, clipLayers.clear();
+                        }
                     }
                     if (pruned)
                         dropTest();
