@@ -846,7 +846,9 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
     }
     if (fallbackPhase_ > 0.f)
         (host_ ? host_->cpu_ : cpu_).cut();
-    followRail(out, numSamples);
+    // A power Lite follows the rail on its own output.
+    if (!powerAmpProfileActive_)
+        followRail(out, numSamples);
     // Mono keeps the right lines with the left's, so stereo switching on finds them in step.
     for (int ch = 4; !standIn && ch >= 0; --ch)
         std::copy_n(profileFallback_.getReadPointer(rightTap || ch < 3 ? ch : 2 * ch - 6) + numSamples, kFallbackCheck,
@@ -1478,7 +1480,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const bool stereoCovered = modulationStandIn ? lfoRight_ != nullptr
                                                  : preampLeft_->loaded() && (preampStandIn_ || (standbyEngine_ && !useHalfBand_ && !activeOversampler));
     const bool liteOn = liteFallback::on.load(std::memory_order_relaxed);
-    const bool fallback = run.fallback = liteOn && !isNonRealtime() && (timed || forcedFallback_) && !powerAmpProfileActive_
+    const bool fallback = run.fallback = liteOn && !isNonRealtime() && (timed || forcedFallback_) && (!powerAmpProfileActive_ || preampStandIn_)
         && (!host_ || hostBlock_ > 0)
         && (powerAmpTapIndex_ >= 0 || standIn) && (!route.processStereo || stereoCovered) && numSamples + kFallbackCheck <= profileFallback_.getNumSamples();
     shadowStarted_ = shadowStarted_ && fallback && modulationStandIn;
@@ -1701,6 +1703,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         playPreampLite(lite, rightTap != nullptr, *preampAdapt_);
         preampAdapt_->learn(buffer.getReadPointer(0), numSamples, alone, static_cast<float>(1. / (engineOutputFullScaleVolts_ * outputScale)));
     }
+    // Before a power Lite the preamp's stand-in takes over at the cut, so the loop and the power Lite play what it hands over.
+    if (powerAmpProfileActive_)
+        blendFallback(buffer, fallbackTap, rightTap, fallbackFlag, standbyTap, standbyDone, standIn, timed, moved || targetMoved);
     // The loop runs at line level, as an amp's effects send does; a split amp's power section takes the
     // preamp's level-matched return at its own input calibration. A coupled amp that has not split yet plays it after its output instead.
     const bool loopAtPreamp = loopSplit_ || (loopAtPreamp_ && loopHas(order_, true));
@@ -1731,7 +1736,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             else if (part.getNumChannels() > 1)
                 part.copyFrom(1, 0, part, 0, 0, part.getNumSamples());
         });
-    blendFallback(buffer, fallbackTap, rightTap, fallbackFlag, standbyTap, standbyDone, standIn, timed, moved || targetMoved);
+    if (!powerAmpProfileActive_)
+        blendFallback(buffer, fallbackTap, rightTap, fallbackFlag, standbyTap, standbyDone, standIn, timed, moved || targetMoved);
     if (meterGainReduction)
         updateGainReduction(inputPower, meanSquare(buffer, grOutputFilter_),
                             (matchOutput ? getCircuitOutputFullScaleVolts() : afterAmp_ ? afterAmpVolts_ : chainVolts) / inputScale, numSamples);
