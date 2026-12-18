@@ -457,6 +457,7 @@ private:
     friend struct LikeApp;
     friend struct litefit::PoolWorker;
     friend struct SlotCosts;
+    friend struct BenchHold;
     friend bool checkLivePreviewCapture(const juce::File& file);
     friend bool checkPowerAmp(const juce::File& file);
     friend bool checkTwoDrives(const juce::File& pedals);
