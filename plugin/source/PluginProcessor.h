@@ -1034,7 +1034,28 @@ private:
     void lockMissed() noexcept { (host_ ? host_->cpu_ : cpu_).miss(0); }
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from, bool claimed) = nullptr; // the takeover checks delay workers with it
-    bool playChainPipelined(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, float inputGain) noexcept;
+    bool playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;
+    struct ChainJob {
+        LiveWDFPluginProcessor* p = nullptr;
+        BlockWorker* worker = nullptr;
+        int lo = 0, hi = 0, us = 0;
+        long long busyNs = 0;
+        void operator()() noexcept { p->playChainJob(*this); }
+    };
+    // A pipelined block's stages and buffers, kept off the callback's stack and the host's buffer so that a helper
+    // never reaches either: stage k reads planes 2k and 2k+1 and writes 2k+2 and 2k+3; the first two hold the input.
+    struct ChainBlock {
+        std::array<int, chain::circuitSlots.size() + 1> at{}, after{};
+        std::array<ChainJob, chain::circuitSlots.size() + 1> jobs{};
+        int samples = 0, channels = 0;
+        bool split = false;
+        float inputGain = 1.f;
+        std::chrono::steady_clock::time_point cutoff;
+        juce::AudioBuffer<float> storage;
+        std::array<float*, 2 * (chain::circuitSlots.size() + 2)> plane{};
+    } chainBlock_;
+    void playChainStage(int k, int from, int to, long long* busyNs = nullptr) noexcept;
+    void playChainJob(ChainJob& job) noexcept;
 
     /// A source that is running an AC signal: which source, how big, how fast.
     ///
