@@ -1,6 +1,23 @@
 #include "Bench.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <thread>
 
 namespace livewdf {
+// Diag: LIVEWDF_HOLD=<period>,<at>[,cut]: the first two callbacks of every <period> hold slot 1's helper at sample <at>
+// for 3 ms, or with cut force slot 1's own fallback from there.
+static std::atomic<bool> holdNow{false};
+static int holdAt = 0;
+static std::chrono::steady_clock::time_point holdUntil;
+struct BenchHold {
+    static void stall(LiveWDFPluginProcessor& p) {
+        p.chainStall_ = [](int, int from, bool claimed) {
+            if (claimed && from == holdAt && holdNow.load())
+                std::this_thread::sleep_until(holdUntil);
+        };
+    }
+};
 
 // --slot-costs: each circuit's busy time per block as publishLoads leaves it, the thread that played it and its Lite
 // blocks (the amp's: a profile span or its power Lite); per helper the blocks the audio thread took over; the audio
@@ -191,7 +208,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         juce::File(options.seriesPath + ".f32").deleteFile();
         series = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath));
         output = std::make_unique<juce::FileOutputStream>(juce::File(options.seriesPath + ".f32"));
-        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped\n";
+        *series << "cpu_us,wall_us,spans,cut,standin,cover,wstandby,wtakeover,wspin,reverb_dropped,held\n";
     }
     DeadlineMisses missed;
     std::vector<double> wall, cpu;
@@ -208,6 +225,17 @@ int runWav(const juce::File& file, const WavOptions& options) {
     int start = 0;
     if (options.forceFallbackEvery > 0)
         processor.forcedFallback_ = [&](int s) { return (start + s) % options.forceFallbackEvery == 0; };
+    int holdPeriod = 0;
+    bool holdCut = false;
+    if (const char* hold = std::getenv("LIVEWDF_HOLD")) {
+        std::sscanf(hold, "%d,%d", &holdPeriod, &livewdf::holdAt);
+        holdCut = std::strstr(hold, "cut") != nullptr;
+        if (holdCut)
+            processor.slot(1).forcedFallback_ = [&](int s) { return start / options.blockSize % holdPeriod < 2 && s >= livewdf::holdAt; };
+        else
+            livewdf::BenchHold::stall(processor);
+    }
+    std::array<long long, 2> takeoversBefore{};
     for (; start <= frames - options.blockSize; start += options.blockSize) {
         // --paced: callbacks at the audio rate, as a host makes them, so a worker that falls behind shows.
         if (options.paced)
@@ -218,6 +246,10 @@ int runWav(const juce::File& file, const WavOptions& options) {
         midi.clear();
         midi.addEvents(options.notes, start, options.blockSize, -start);
         const auto workBefore = processor.engineWork();
+        if (holdPeriod > 0 && !holdCut) {
+            livewdf::holdUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(3);
+            livewdf::holdNow = start / options.blockSize % holdPeriod < 2;
+        }
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
         const auto returned = std::chrono::steady_clock::now();
@@ -255,7 +287,8 @@ int runWav(const juce::File& file, const WavOptions& options) {
         for (size_t site = 0; series && site < processor.waitNs_.size(); ++site)
             *series << "," << juce::String(processor.waitNs_[site].load(std::memory_order_relaxed));
         if (series)
-            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "\n";
+            *series << "," << juce::String(livewdf::SplitReverb::droppedLateChunks()) << "," << juce::String(processor.chainTakeovers()[1] - takeoversBefore[1]) << "\n";
+        takeoversBefore = processor.chainTakeovers();
         if (output)
             output->write(buffer.getReadPointer(options.rightChannel && buffer.getNumChannels() > 1 ? 1 : 0), static_cast<size_t>(options.blockSize) * sizeof(float));
         wall.push_back(100.0 * cost.wallNs / budgetNs);
