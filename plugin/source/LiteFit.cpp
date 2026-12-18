@@ -2449,7 +2449,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     return s;
                 };
                 // drop test: each section, and the grown clip, taken out and scored forward on the fold; the cheapest under the bar goes,
-                // the rest retrain briefly, until none is under it
+                // the rest retrain briefly on the list (on the 32-piece subset the knob gains of corners it lacks ran off), until none is under it
                 const auto dropTest = [&] {
                     for (;;) {
                         const double fb = foldLoss(model), slots = pedalSlots(model);
@@ -2472,7 +2472,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         if (what == "clip")
                             clipLayers.clear();
                         const auto all = everything(cut);
-                        model = pulled(std::move(cut), all, subset, 10);
+                        model = pulled(std::move(cut), all, first, 10);
                         stage(("dropped " + what).c_str(), 0, foldLoss(model));
                     }
                 };
@@ -2606,7 +2606,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         for (const size_t l : clipLayers)
                             if (model.pattern[l] == clip)
                                 scanClip(l);
-                        model = pulled(model, everything(model), subset, 20);
+                        model = pulled(model, everything(model), first, 20);
                     }
                     if (pruned)
                         dropTest();
