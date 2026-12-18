@@ -761,9 +761,10 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order;
 // one block per two seconds, so what it measures moves the plan before the next. A Full block cut twice within a
 // second, or the heaviest one when a callback runs late, goes back to its Lite at once and waits before it tries again,
-// 2 s doubling to two minutes, back to 2 s after a minute on Full. A block taking Full plays its Lite for two more
-// seconds while Full runs unheard beside it, and goes over only with no cut and its measured cost within the room the
-// plan made for it. Times in 10 Hz timer ticks.
+// 2 s doubling to 15 s, back to 2 s after 20 s on Full. A block taking Full plays its Lite for two more seconds while
+// Full runs unheard beside it, and goes over only with no cut and its measured cost within the room the plan made for
+// it. What it measured when sent back stops blocking: once its wait is over, the excess over the table halves every
+// two seconds it waits for room. Times in 10 Hz timer ticks.
 void LiveWDFPluginProcessor::planAutoFull() {
     const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
     ++autoTick_;
@@ -829,7 +830,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
         plan.ratio = measuredBack ? std::max(plan.ratio, measured(unit)) : plan.ratio;
         bits[static_cast<size_t>(unit)] &= ~bit;
         plan.ready = autoTick_ + ticks(plan.wait);
-        plan.wait = std::min(2 * plan.wait, 120.);
+        plan.wait = std::min(2 * plan.wait, 15.);
     };
     const int late = cpu_.thread[0].misses.load(std::memory_order_relaxed);
     const bool lateNow = std::exchange(lateSeen_, late) != late;
@@ -850,7 +851,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
             bits[static_cast<size_t>(unit)] = 0, plan.ready = autoTick_ + ticks(2);
             continue;
         }
-        plan.wait = autoTick_ - std::max(plan.since, plan.cutAt) >= ticks(60) ? 2. : plan.wait;
+        plan.wait = autoTick_ - std::max(plan.since, plan.cutAt) >= ticks(20) ? 2. : plan.wait;
         if (cutNow && (autoTick_ - std::exchange(plan.cutAt, autoTick_) <= ticks(1) || trying))
             back(unit, 3, true);
         else if (heaviest < 0 || circuit.recentPeak_.load(std::memory_order_relaxed) > slot(heaviest).recentPeak_.load(std::memory_order_relaxed))
@@ -874,9 +875,12 @@ void LiveWDFPluginProcessor::planAutoFull() {
         }
     for (const auto& block : blocks)
         if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-                && autoTick_ >= circuit.autoPlan_.ready && circuit.sideState_.load(std::memory_order_relaxed) == 0
-                && tryFull(block, 1.15 * circuit.autoPlan_.ratio, true))
-            circuit.autoPlan_.since = autoTick_, autoSettled_ = autoTick_ + ticks(2), circuit.autoPlan_.knobs = knobs(circuit);
+                && autoTick_ >= circuit.autoPlan_.ready && circuit.sideState_.load(std::memory_order_relaxed) == 0) {
+            if (auto& plan = circuit.autoPlan_; tryFull(block, 1.15 * plan.ratio, true))
+                plan.since = autoTick_, autoSettled_ = autoTick_ + ticks(2), plan.knobs = knobs(circuit);
+            else
+                plan.ratio = 1 + (plan.ratio - 1) * std::exp2(-1. / ticks(2));
+        }
     for (int unit = 0; unit < chain::cabUnit; ++unit)
         if (auto& circuit = slot(unit); circuit.autoFull_.exchange(bits[static_cast<size_t>(unit)], std::memory_order_relaxed) != bits[static_cast<size_t>(unit)])
             circuit.applyPendingCircuitOptions();
