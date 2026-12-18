@@ -1199,6 +1199,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     aborted->setDeadline(clk::time_point::min());
         if ((missed && (standIn || standbyTap)) || cutStep >= 0)
             return {lastLeft.volts, nullptr};
+        if (p.diagStall_ && p.diagStall_())
+            for (const auto until = clk::now() + std::chrono::microseconds(30); clk::now() < until;) {}
         const auto result = solve(engine, sources, sample, scale);
         if (shadow)
             shadowAfter(engine, result, false, sample * scale / setup.presetInput);
