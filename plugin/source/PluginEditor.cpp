@@ -552,6 +552,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     stereoBtn_.setTooltip("Runs every circuit twice, once per side, at double the CPU. Stereo effects like ping pong stay stereo either way.");
     addAndMakeVisible(stereoBtn_);
     stereoAttach_ = std::make_unique<ButtonAttachment>(processor_.getAPVTS(), "stereo", stereoBtn_);
+    stereoBtn_.onClick = [this] { showUnits(); };
     tunerBtn_.setTooltip("Tune up with the output muted; Esc or the button again closes it");
     tunerBtn_.onClick = [this] {
         processor_.setTunerOpen(tunerBtn_.getToggleState());
@@ -646,7 +647,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         if (picked == 1)
             units = {};
         else if (picked == 2)
-            units[0].serial = units[1].serial = reroll();
+            units[0].serial = reroll();
         else if (picked == 3)
             units[1].serial = reroll();
         else if (picked == 4)
@@ -1466,6 +1467,7 @@ void LiveWDFPluginEditor::calibrate(int slot) {
 
 void LiveWDFPluginEditor::showService() {
     struct Row {
+        size_t side;
         std::string key, spec;
         juce::Label name, reading;
         juce::Slider trim{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
@@ -1477,9 +1479,9 @@ void LiveWDFPluginEditor::showService() {
             auto area = getLocalBounds().reduced(8);
             for (auto& row : rows) {
                 auto line = area.removeFromTop(28);
-                row.name.setBounds(line.removeFromLeft(90));
+                row.name.setBounds(line.removeFromLeft(130));
                 row.trim.setBounds(line);
-                row.reading.setBounds(area.removeFromTop(row.spec.empty() ? 0 : 20).withTrimmedLeft(90));
+                row.reading.setBounds(area.removeFromTop(row.spec.empty() ? 0 : 20).withTrimmedLeft(130));
             }
             if (calibrate.isVisible())
                 calibrate.setBounds(area.removeFromTop(32).reduced(0, 4).removeFromRight(110));
@@ -1491,7 +1493,7 @@ void LiveWDFPluginEditor::showService() {
     const auto doc = circuit().getCurrentDocument();
     // The meter reading at the trimmer's test point, the one Calibrate solves for, with the procedure's target.
     const auto read = [this, slot, doc](Row& row) {
-        auto unit = processor_.slot(slot).units()[0];
+        auto unit = processor_.slot(slot).units()[row.side];
         unit.set[row.key] = row.trim.getValue();
         const auto tp = wdf::testPoint(row.spec);
         try {
@@ -1503,11 +1505,14 @@ void LiveWDFPluginEditor::showService() {
             row.reading.setText("no reading", juce::dontSendNotification);
         }
     };
-    const auto apply = [this, slot](const Row& row) {
+    const bool stereo = stereoBtn_.getToggleState();
+    const auto apply = [this, slot, stereo](const Row& row) {
         auto& circuit = processor_.slot(slot);
         auto now = circuit.units();
-        for (auto& unit : now)
-            unit.set[row.key] = row.trim.getValue();
+        const bool both = !stereo && now[0].toJson() == now[1].toJson();
+        now[row.side].set[row.key] = row.trim.getValue();
+        if (both)
+            now[1] = now[0];
         circuit.setUnits(now[0], now[1]);
         showUnits();
     };
@@ -1515,35 +1520,40 @@ void LiveWDFPluginEditor::showService() {
     for (const auto& part : doc.components) {
         if (!wdf::isTrimmer(part))
             continue;
-        auto& row = panel->rows.emplace_back();
-        row.key = part.id + ".pos";
-        const auto label = part.properties.find("label"), spec = part.properties.find("calibrate");
-        row.name.setText(label != part.properties.end() ? label->second : part.id, juce::dontSendNotification);
-        row.trim.setRange(0., 1., 0.001);
-        row.trim.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
-        row.trim.setValue(units[0].set.contains(row.key) ? units[0].set.at(row.key) : part.values.at("pos"), juce::dontSendNotification);
-        if (spec != part.properties.end()) {
-            row.spec = spec->second;
-            read(row);
-            panel->calibrate.setVisible(true);
-        }
-        row.trim.onValueChange = [&row, read, apply] {
-            if (!row.spec.empty())
+        for (size_t side = 0; side < (stereo ? 2u : 1u); ++side) {
+            auto& row = panel->rows.emplace_back();
+            row.side = side;
+            row.key = part.id + ".pos";
+            const auto label = part.properties.find("label"), spec = part.properties.find("calibrate");
+            row.name.setText(juce::String(label != part.properties.end() ? label->second : part.id) + (!stereo ? "" : side == 0 ? ", left" : ", right"),
+                             juce::dontSendNotification);
+            row.trim.setRange(0., 1., 0.001);
+            row.trim.setTextBoxStyle(juce::Slider::TextBoxRight, false, 50, 20);
+            row.trim.setValue(units[side].set.contains(row.key) ? units[side].set.at(row.key) : part.values.at("pos"), juce::dontSendNotification);
+            if (spec != part.properties.end()) {
+                row.spec = spec->second;
                 read(row);
-            if (!row.trim.isMouseButtonDown())
-                apply(row);
-        };
-        row.trim.onDragEnd = [&row, apply] { apply(row); };
-        for (auto* child : std::initializer_list<juce::Component*>{&row.name, &row.trim, &row.reading})
-            panel->addAndMakeVisible(child);
+                panel->calibrate.setVisible(true);
+            }
+            row.trim.onValueChange = [&row, read, apply] {
+                if (!row.spec.empty())
+                    read(row);
+                if (!row.trim.isMouseButtonDown())
+                    apply(row);
+            };
+            row.trim.onDragEnd = [&row, apply] { apply(row); };
+            for (auto* child : std::initializer_list<juce::Component*>{&row.name, &row.trim, &row.reading})
+                panel->addAndMakeVisible(child);
+        }
     }
     panel->addChildComponent(panel->calibrate);
     panel->calibrate.onClick = [this, slot, shown, read] {
         calibrate(slot);
-        const auto now = processor_.slot(slot).units()[0];
+        const auto now = processor_.slot(slot).units();
         for (auto& row : shown->rows) {
-            if (now.set.contains(row.key))
-                row.trim.setValue(now.set.at(row.key), juce::dontSendNotification);
+            const auto& set = now[row.side].set;
+            if (set.contains(row.key))
+                row.trim.setValue(set.at(row.key), juce::dontSendNotification);
             if (!row.spec.empty())
                 read(row);
         }
@@ -1551,19 +1561,20 @@ void LiveWDFPluginEditor::showService() {
     int height = 16 + (panel->calibrate.isVisible() ? 32 : 0);
     for (const auto& row : panel->rows)
         height += row.spec.empty() ? 28 : 48;
-    panel->setSize(juce::jmin(400, getWidth() - 24), height);
+    panel->setSize(juce::jmin(440, getWidth() - 24), height);
     juce::CallOutBox::launchAsynchronously(std::move(panel), getLocalArea(&unitBox_, unitBox_.getLocalBounds()), this);
 }
 
 void LiveWDFPluginEditor::showUnits() {
     const auto units = circuit().units();
     const auto name = [](const wdf::Unit& unit) { return unit.serial == 0 ? juce::String("Ideal") : juce::String(static_cast<juce::int64>(unit.serial)); };
-    const bool ideal = units[0].ideal() && units[1].ideal();
-    juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
+    const bool stereo = stereoBtn_.getToggleState(), ideal = units[0].ideal() && (!stereo || units[1].ideal());
+    juce::String text = ideal ? "Ideal unit" : "Unit " + name(units[0]) + (stereo && units[0].serial != units[1].serial ? " / " + name(units[1]) : "");
     if (!units[0].set.empty() || !units[1].set.empty())
         text << ", trimmed";
     unitBox_.clear(juce::dontSendNotification);
-    unitBox_.addItemList({"Ideal", "Reroll", "Reroll right", "Calibrate", "Service...", "Save unit..."}, 1);
+    unitBox_.addItemList({"Ideal", "Reroll left/mono", "Reroll right", "Calibrate", "Service...", "Save unit..."}, 1);
+    unitBox_.setItemEnabled(3, stereo);
     unitBox_.setItemEnabled(6, !ideal);
     if (!savedUnits_.empty())
         unitBox_.addSeparator();
@@ -1682,12 +1693,13 @@ void LiveWDFPluginEditor::refreshChain() {
     const auto present = [](int slot) { return chain::rig || slot == chain::ampSlot; };
     ChainView::Models models, titles;
     for (int slot = 0; slot < ChainView::slotCount; ++slot) {
-        titles[static_cast<size_t>(slot)] = slot < ChainView::cab ? blockTitle(slot) : ChainView::titles[slot];
+        titles[static_cast<size_t>(slot)] = slot < ChainView::cab && present(slot) ? blockTitle(slot) : ChainView::titles[slot];
         if (slot < ChainView::cab && present(slot))
             models[static_cast<size_t>(slot)] = blockName(slot);
     }
-    models[ChainView::cab] = processor_.outputImpulseName(false);
-    models[ChainView::reverb] = processor_.outputImpulseName(true);
+    for (const int unit : {ChainView::cab, ChainView::reverb})
+        if (!processor_.removed(unit))
+            models[static_cast<size_t>(unit)] = processor_.outputImpulseName(unit == ChainView::reverb);
     chain_.setModels(models, titles, selectedSlot_);
     const auto order = processor_.chainOrder();
     const auto delay = std::ranges::find_if(order, [&](int unit) {
@@ -1705,6 +1717,7 @@ void LiveWDFPluginEditor::refreshChain() {
         }
     chain_.setLoads(loads);
     chain_.setAddable(std::ranges::any_of(ChainTypeWall::kinds, [&](int kind) { return models[static_cast<size_t>(kind)].isEmpty(); })
+                          || std::ranges::any_of(std::array{ChainView::amp, ChainView::cab, ChainView::reverb}, [&](int unit) { return models[static_cast<size_t>(unit)].isEmpty(); })
                           ? juce::String() : "Every place holds a device: remove one to add another");
     chain_.setOrder(order);
     ChainView::Jacks jacks;
@@ -1788,26 +1801,40 @@ void LiveWDFPluginEditor::showTypeWall(int before) {
         const auto& kinds = ChainTypeWall::kinds;
         const auto empty = [&](int slot) { return !processor_.slot(slot).hasCircuit() && !(adding_ >> slot & 1u); };
         const auto free = std::ranges::find_if(kinds, empty);
-        return empty(kind) ? kind : free != kinds.end() ? *free : -1;
+        return kind >= chain::cabUnit || empty(kind) ? kind : free != kinds.end() ? *free : -1;
     };
     // A capture goes where a drive would.
     const auto lightest = [](int kind) {
         return kind == ChainTypeWall::nam ? chain::namCapture
             : std::ranges::min_element(chain::circuitSlots[static_cast<size_t>(kind)].options, {}, &chain::Option::worstUs)->name;
     };
-    ChainTypeWall::Reasons reasons;
-    for (size_t i = 0; i < reasons.size(); ++i) {
-        const int kind = ChainTypeWall::tileKind(i), slot = place(kind == ChainTypeWall::nam ? 1 : kind);
-        reasons[i] = slot < 0 ? "Every place holds a device"
-            : overloadedThread(slot, juce::String(std::string(lightest(kind))), chain::moved(processor_.chainOrder(), slot, before));
+    std::vector<int> tiles;
+    for (const int unit : {chain::ampSlot, chain::cabUnit, chain::reverbUnit})
+        if (unit == chain::ampSlot ? !processor_.hasCircuit() : processor_.removed(unit))
+            tiles.push_back(unit);
+    tiles.insert(tiles.end(), ChainTypeWall::kinds.begin(), ChainTypeWall::kinds.end());
+    if (LIVEWDF_NAM)
+        tiles.push_back(ChainTypeWall::nam);
+    std::vector<juce::String> reasons;
+    for (const int kind : tiles) {
+        const int slot = place(kind == ChainTypeWall::nam ? 1 : kind);
+        reasons.push_back(kind >= chain::cabUnit ? juce::String() : slot < 0 ? "Every place holds a device"
+            : overloadedThread(slot, juce::String(std::string(lightest(kind))), chain::moved(processor_.chainOrder(), slot, before)));
     }
-    typeWall_->setReasons(reasons);
+    typeWall_->setTiles(std::move(tiles), std::move(reasons));
     // Deferred: the wall calls this from its own click, and the device list or the capture's file chooser replaces it.
     typeWall_->onKind = [this, before, place](int kind) {
         juce::MessageManager::callAsync([safe = juce::Component::SafePointer(this), before, kind, slot = place(kind == ChainTypeWall::nam ? 1 : kind)] {
             if (safe == nullptr || slot < 0)
                 return;
-            safe->processor_.setChainOrder(chain::moved(safe->processor_.chainOrder(), slot, before));
+            // The amp comes back with an empty loop; a cab or reverb with what it played.
+            if (kind >= chain::cabUnit) {
+                safe->processor_.setRemoved(kind, false);
+                safe->processor_.setChainOrder(chain::moved(safe->processor_.chainOrder(), kind, before));
+                return safe->closeBrowser();
+            }
+            const auto order = kind == chain::ampSlot ? chain::moved(safe->processor_.chainOrder(), chain::loopEnd, before) : safe->processor_.chainOrder();
+            safe->processor_.setChainOrder(chain::moved(order, slot, kind == chain::ampSlot ? chain::loopEnd : before));
             safe->selectedSlot_ = safe->circuitSlot_ = slot;
             if (kind == ChainTypeWall::nam) {
                 safe->loadCircuitFile(FactorySchematics::folder().getChildFile("pedals_fx").getChildFile(juce::String(std::string(chain::namCapture)) + ".livewdf"), {});

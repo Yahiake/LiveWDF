@@ -336,7 +336,9 @@
     },
     {
       "id": "RleakA",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0
@@ -350,7 +352,9 @@
     },
     {
       "id": "RleakB",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000000.0

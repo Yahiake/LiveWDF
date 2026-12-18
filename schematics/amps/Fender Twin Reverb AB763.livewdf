@@ -71,7 +71,8 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "label": "Grid stopper",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -145,7 +146,9 @@
     },
     {
       "id": "CKV1A",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -202,7 +205,9 @@
     },
     {
       "id": "CKV1B",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -403,7 +408,8 @@
       "id": "RPIdle",
       "properties": {
         "enabledBy": "!CHANNEL",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -571,7 +577,9 @@
     },
     {
       "id": "CKV4B",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 2.5e-05
@@ -642,7 +650,8 @@
       "properties": {
         "label": "Preamp bypass load",
         "preampOnly": "1",
-        "preampTap": "a"
+        "preampTap": "a",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -784,7 +793,8 @@
       "id": "PA PI A",
       "properties": {
         "model": "12AT7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -801,7 +811,8 @@
       "id": "PA PI B",
       "properties": {
         "model": "12AT7",
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "30% gauss3"
       },
       "type": "triode",
       "values": {
@@ -833,7 +844,8 @@
     {
       "id": "PA PI Plate A",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "5% gauss2"
       },
       "type": "res",
       "values": {
@@ -849,7 +861,8 @@
     {
       "id": "PA PI Plate B",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "5% gauss2"
       },
       "type": "res",
       "values": {
@@ -1023,7 +1036,8 @@
     {
       "id": "PA Grid Leak 1",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "5% gauss2"
       },
       "type": "res",
       "values": {
@@ -1181,7 +1195,8 @@
     {
       "id": "PA Grid Leak 2",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "5% gauss2"
       },
       "type": "res",
       "values": {
@@ -1377,7 +1392,8 @@
     {
       "id": "PA Speaker Load",
       "properties": {
-        "powerAmp": "1"
+        "powerAmp": "1",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -1424,7 +1440,8 @@
       "id": "RG V",
       "properties": {
         "enabledBy": "CHANNEL",
-        "label": "Grid stopper"
+        "label": "Grid stopper",
+        "tol": "1% gauss3"
       },
       "type": "res",
       "values": {
@@ -1488,7 +1505,8 @@
     {
       "id": "CKV2A",
       "properties": {
-        "enabledBy": "CHANNEL"
+        "enabledBy": "CHANNEL",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -2027,7 +2045,8 @@
     {
       "id": "C osc cathode",
       "properties": {
-        "enabledBy": "VIBRATO"
+        "enabledBy": "VIBRATO",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -2106,7 +2125,8 @@
     {
       "id": "C driver cathode",
       "properties": {
-        "enabledBy": "VIBRATO"
+        "enabledBy": "VIBRATO",
+        "tol": "-10%/+50% gauss2"
       },
       "type": "cap",
       "values": {
@@ -2171,7 +2191,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Neon conduction",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2234,7 +2255,8 @@
       "properties": {
         "enabledBy": "VIBRATO",
         "label": "Neon strike conduction",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -2254,7 +2276,8 @@
     {
       "id": "R neon leakage",
       "properties": {
-        "enabledBy": "VIBRATO"
+        "enabledBy": "VIBRATO",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2371,7 +2394,8 @@
       "id": "RREV",
       "properties": {
         "enabledBy": "CHANNEL",
-        "label": "Reverb send load"
+        "label": "Reverb send load",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2427,7 +2451,8 @@
       "properties": {
         "enabledBy": "!CHANNEL",
         "label": "LDR return while Intensity is out",
-        "section": "preamp"
+        "section": "preamp",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2511,7 +2536,9 @@
   },
   "name": "Fender Twin Reverb AB763",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "version": 3,
   "wires": [

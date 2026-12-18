@@ -105,7 +105,7 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
     const auto steps = [&](size_t i, float count, float fallback = 0.0f) {
         return !echo ? 0.0f : dspKnobs_[i] != nullptr ? std::round(load(dspKnobs_[i]) * count) : fallback;
     };
-    return {load(cabinetEnabled_) > 0.5f, echo ? load(mix_) * 0.01f : 0.0f, load(reverbLevel_) * 0.01f,
+    return {load(cabinetEnabled_) > 0.5f && !removed(chain::cabUnit), echo ? load(mix_) * 0.01f : 0.0f, removed(chain::reverbUnit) ? 0.0f : load(reverbLevel_) * 0.01f,
             steps(0, OutputEffects::maxEchoDelayMs), steps(1, 190.0f) * 0.5f * 0.01f, load(reverbPreDelay_),
             steps(2, 1.0f) > 0.5f, 0.1f + 0.01f * steps(3, 490.0f), steps(4, 200.0f) * 0.5f * 0.01f,
             tape, steps(5, 100.0f, tape ? 50.0f : 100.0f) * 0.01f,
@@ -114,7 +114,7 @@ OutputEffects::Settings LiveWDFPluginProcessor::outputEffectSettings() const noe
 
 void LiveWDFPluginProcessor::processOutputEffects(juce::AudioBuffer<float>& buffer) noexcept {
     if (!pipelineChunk_)
-        finishOutput(buffer, cabAt_);
+        finishOutput(buffer, loopEndAt_);
 }
 
 void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept {
@@ -131,22 +131,22 @@ void LiveWDFPluginProcessor::playDsp(juce::AudioBuffer<float>& buffer) noexcept 
     leslie_.process(juce::dsp::AudioBlock<float>(buffer), knob(0) > 0.5f, knob(1), knob(2));
 }
 
-// A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Input and Output
-// span -24 to +24 dB. A new capture takes over from the old one across its first block.
+// A capture plays the left lane into both, as a mono Lite does; a missing one leaves the block as it is. Output spans
+// -24 to +24 dB. A new capture takes over from the old one across its first block.
 void LiveWDFPluginProcessor::playNam(juce::AudioBuffer<float>& buffer) noexcept {
 #if LIVEWDF_NAM
     if (!nam_)
         return;
-    const auto gain = [&](size_t i) { return juce::Decibels::decibelsToGain(48.f * dspKnobs_[i]->load(std::memory_order_relaxed) - 24.f); };
+    const float output = juce::Decibels::decibelsToGain(48.f * dspKnobs_[0]->load(std::memory_order_relaxed) - 24.f);
     float* lane = buffer.getWritePointer(0);
     const int n = buffer.getNumSamples();
     if (namFaded_.load(std::memory_order_acquire)) {
-        nam_->process(lane, lane, n, gain(0), gain(1), namVolts_);
+        nam_->process(lane, lane, n, output, namVolts_);
     } else {
         for (int at = 0, count; at < n; at += count) {
             count = std::min(static_cast<int>(namOld_.size()), n - at);
-            namOutgoing_->process(lane + at, namOld_.data(), count, gain(0), gain(1), namVolts_);
-            nam_->process(lane + at, lane + at, count, gain(0), gain(1), namVolts_);
+            namOutgoing_->process(lane + at, namOld_.data(), count, output, namVolts_);
+            nam_->process(lane + at, lane + at, count, output, namVolts_);
             for (int i = 0; i < count; ++i)
                 lane[at + i] = namOld_[static_cast<size_t>(i)] + (lane[at + i] - namOld_[static_cast<size_t>(i)]) * static_cast<float>(at + i) / static_cast<float>(n);
         }
@@ -287,6 +287,27 @@ void LiveWDFPluginProcessor::applyAmpMakeUp(juce::AudioBuffer<float>& buffer) no
     buffer.applyGainRamp(0, buffer.getNumSamples(), from, ampMakeUpGain_);
 }
 
+// Each unit's right engine runs on its own worker; its time since the last block goes to the ring that plays the unit.
+// A right job the caller took back ran on that ring's thread and is not in the worker's time.
+void LiveWDFPluginProcessor::publishRightLoads() noexcept {
+    std::array<long long, std::tuple_size_v<decltype(CpuMeter::thread)>> ns{};
+    const int active = cpu_.active.load(std::memory_order_relaxed);
+    const auto add = [&](LiveWDFPluginProcessor& p, int unit) {
+        const long long now = p.rightWorker_.jobTimes()[0];
+        int ring = active - 1;
+        while (ring > 0 && !(cpu_.thread[static_cast<size_t>(ring)].units.load(std::memory_order_relaxed) >> unit & 1u))
+            --ring;
+        ns[static_cast<size_t>(ring)] += now - std::exchange(p.rightSeenNs_, now);
+    };
+    add(*this, chain::ampSlot);
+    for (int unit = 0; unit < static_cast<int>(slots_.size()); ++unit)
+        if (slots_[static_cast<size_t>(unit)])
+            add(*slots_[static_cast<size_t>(unit)], unit);
+    const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
+    for (int i = 0; i < active; ++i)
+        cpu_.thread[static_cast<size_t>(i)].right.store(static_cast<float>(ns[static_cast<size_t>(i)] / blockNs), std::memory_order_relaxed);
+}
+
 // Each circuit's busy time in this block; on one core the amp is what the circuits around it leave.
 void LiveWDFPluginProcessor::publishLoads(long long callbackNs) noexcept {
     const double blockNs = hostBlock_ * 1.0e9 / sampleRate_;
@@ -369,10 +390,10 @@ void LiveWDFPluginProcessor::playSwap(juce::AudioBuffer<float>& buffer, juce::Mi
 
 void LiveWDFPluginProcessor::ringOut(juce::AudioBuffer<float>& buffer) noexcept {
     for (int i = 0; i < chain::unitCount; ++i) {
-        if (const int unit = order_[static_cast<size_t>(i)]; unit >= chain::cabUnit)
+        if (const int unit = order_[static_cast<size_t>(i)]; unit == chain::cabUnit || unit == chain::reverbUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(),
                                    1 << (unit - chain::cabUnit));
-        else if (slot(unit).echoDevice())
+        else if (unit < chain::cabUnit && slot(unit).echoDevice())
             slot(unit).playDsp(buffer);
         if (i == gainAt_)
             buffer.applyGain(postGain_);
@@ -444,7 +465,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         return false;
     // Stages are the order places of the playing circuits. A loop that sits at the cut gets stages of its own between
     // the amp's head and its tail; one after the amp's output too, and the amp's stage plays any other loop.
-    const bool split = (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
+    const bool split = hasCircuit() && (loopSplit_ || (powerAmpProfileActive_ && ampSection_ != AmpSection::powerAmp))
         && (loopHas(order_, true) || (loopSplit_ && preampLight_)) && !dynamicsCircuit_.load()
         && *apvts_.getRawParameterValue("mix") >= 99.9f;
     loopStaged_ = !split && !loopSplit_ && !(loopAtPreamp_ && loopHas(order_, true));
@@ -454,12 +475,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     int count = 0, playing = 0;
     for (int i = 0; i < chain::unitCount; ++i) {
         const int unit = order_[static_cast<size_t>(i)];
-        if (unit < chain::cabUnit && (loopStages || !(i > ampAt_ && i < cabAt_)))
+        if (unit < chain::cabUnit && (loopStages || !(i > ampAt_ && i < loopEndAt_)))
             if (const bool on = slotPlaying(unit); on || unit == chain::ampSlot) {
                 stages[static_cast<size_t>(count++)] = i;
                 playing += on;
             }
-        if (split && i + 1 == cabAt_)
+        if (split && i + 1 == loopEndAt_)
             stages[static_cast<size_t>(count++)] = tailPlace;
     }
     if (playing < 2)
@@ -473,7 +494,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         if (stages[static_cast<size_t>(k)] == tailPlace)
             return (loopSplit_ ? slots_[chain::ampSlot]->costUs_.load(std::memory_order_relaxed) : 0) + powerUs;
         int us = slot(unitAt(k)).costUs() + (!split && unitAt(k) == chain::ampSlot ? powerUs : 0);
-        for (int i = ampAt_ + 1; !loopStages && unitAt(k) == chain::ampSlot && i < cabAt_; ++i)
+        for (int i = ampAt_ + 1; !loopStages && unitAt(k) == chain::ampSlot && i < loopEndAt_; ++i)
             if (const int unit = order_[static_cast<size_t>(i)]; unit < chain::cabUnit && slotPlaying(unit))
                 us += slot(unit).costUs();
         return us;
@@ -481,7 +502,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     // The places after stage k up to the next stage: without a split the amp's loop is already inside it.
     const auto after = [&](int k) {
         const int at = stages[static_cast<size_t>(k)];
-        return at == tailPlace || (at == ampAt_ && !loopStages) ? cabAt_ : at + 1;
+        return at == tailPlace || (at == ampAt_ && !loopStages) ? loopEndAt_ : at + 1;
     };
     // A DSP device has no Lite to switch to, so it counts as one.
     const auto liteUnit = [&](int unit) {
@@ -519,11 +540,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     const auto channels = buffer.getArrayOfWritePointers();
     const auto run = [&](int k, int from, int to, long long* busyNs = nullptr) {
         const auto begin = std::chrono::steady_clock::now();
+        const long long waited = CpuMeter::waitedNs();
         juce::AudioBuffer<float> chunk(channels, numChannels, from, to - from);
         if (k == 0 && trimBeforeAmp_)
             chunk.applyGain(inputGain);
         const int at = stages[static_cast<size_t>(k)];
-        playUnits(chunk, k == 0 ? 0 : after(k - 1), at == tailPlace ? cabAt_ : at);
+        playUnits(chunk, k == 0 ? 0 : after(k - 1), at == tailPlace ? loopEndAt_ : at);
         if (at == ampAt_ || at == tailPlace) {
             ampPart = !split ? AmpPart::whole : at == ampAt_ ? AmpPart::head : AmpPart::tail;
             tailChunkEnd = to;
@@ -535,7 +557,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             playUnits(chunk, at, at + 1);
         }
         if (busyNs)
-            *busyNs += (std::chrono::steady_clock::now() - begin).count();
+            *busyNs += (std::chrono::steady_clock::now() - begin).count() - (CpuMeter::waitedNs() - waited);
     };
     // chainNext_[k] only decides which thread plays stage k's next chunk, so it is relaxed. Samples and circuit state
     // reach the next thread through chainReady_[k]'s release/acquire, and these starting values through post()'s release.
@@ -554,7 +576,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                     return;
                 cpuRelax();
             }
-            waitNs_[2].fetch_add(std::max(0LL, static_cast<long long>((std::chrono::steady_clock::now() - std::max(spun, cutoff)).count())), std::memory_order_relaxed);
+            const auto ready = std::chrono::steady_clock::now();
+            waitNs_[2].fetch_add(std::max(0LL, static_cast<long long>((ready - std::max(spun, cutoff)).count())), std::memory_order_relaxed);
+            CpuMeter::waitedNs() += (ready - spun).count();
             if (chainStall_)
                 chainStall_(lo, from, false);
             for (int k = lo; k <= hi; ++k) {
@@ -639,6 +663,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
         to = std::min(numSamples, from + PIPELINE_CHUNK);
         auto deadline = std::chrono::steady_clock::now() + lateLimit * (from == 0 ? lo - lead : 1);
         while (lo > 0 && chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < to) {
+            const auto spun = std::chrono::steady_clock::now();
             int late = workers - 1;
             while (late > 0 && jobs[static_cast<size_t>(late)].lo > lo - 1)
                 --late;
@@ -650,8 +675,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 // The finished samples' output effects instead of spinning, so they overlap a slow helper.
                 if (from - outputDone >= outputPiece)
                     output(from);
-                else
+                else {
                     cpuRelax();
+                    CpuMeter::waitedNs() += (std::chrono::steady_clock::now() - spun).count();
+                }
                 continue;
             }
             auto& job = jobs[static_cast<size_t>(late)];
@@ -671,7 +698,9 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             const auto takeOver = std::chrono::steady_clock::now();
             while (chainReady_[static_cast<size_t>(lo - 1)].load(std::memory_order_acquire) < taken)
                 cpuRelax();
-            waitNs_[1].fetch_add(std::max(0LL, static_cast<long long>((std::chrono::steady_clock::now() - std::max(takeOver, cutoff)).count())), std::memory_order_relaxed);
+            const auto took = std::chrono::steady_clock::now();
+            waitNs_[1].fetch_add(std::max(0LL, static_cast<long long>((took - std::max(takeOver, cutoff)).count())), std::memory_order_relaxed);
+            CpuMeter::waitedNs() += (took - takeOver).count();
             --lo;
             deadline = std::chrono::steady_clock::now() + lateLimit;
         }
@@ -1355,14 +1384,37 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     const int numChannels = buffer.getNumChannels();
     const int numSamples = buffer.getNumSamples();
     if (numChannels == 0 || numSamples == 0) return;
-    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none)
-        return playDsp(buffer);
+    if (host_ && dsp_.load(std::memory_order_relaxed) != Dsp::none) {
+        // A device takes TRIM in front and MIX after, as a circuit does: a step per block, its dry as late as the device.
+        buffer.applyGain(juce::Decibels::decibelsToGain(apvts_.getRawParameterValue("input_trim")->load(std::memory_order_relaxed)));
+        const float wet = mix_->load(std::memory_order_relaxed) * .01f;
+        const int channels = std::min(numChannels, dryBuffer_.getNumChannels());
+        const bool dry = wet < .999f && dryBuffer_.getNumSamples() >= numSamples;
+        for (int ch = 0; dry && ch < channels; ++ch)
+            dryBuffer_.copyFrom(ch, 0, buffer, ch, 0, numSamples);
+        if (dry)
+            processDryDelay(juce::dsp::AudioBlock<float>(dryBuffer_).getSubsetChannelBlock(0, static_cast<size_t>(channels))
+                                .getSubBlock(0, static_cast<size_t>(numSamples)), true, processingLatencySamples_.load(std::memory_order_relaxed));
+        playDsp(buffer);
+        for (int ch = 0; dry && ch < channels; ++ch) {
+            buffer.applyGain(ch, 0, numSamples, wet);
+            buffer.addFrom(ch, 0, dryBuffer_, ch, 0, numSamples, 1.f - wet);
+        }
+        return;
+    }
     const CpuMeter::Scope cpuScope(cpu_, !host_ && !pipelineChunk_, numSamples * 1.0e9 / sampleRate_);
     struct PublishLoads {
         LiveWDFPluginProcessor* processor;
+        bool circuits;
         std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();
-        ~PublishLoads() { if (processor) processor->publishLoads((std::chrono::steady_clock::now() - begin).count()); }
-    } publishLoads{chain::rig && !host_ && !pipelineChunk_ && ampPart == AmpPart::whole ? this : nullptr};
+        ~PublishLoads() {
+            if (processor == nullptr)
+                return;
+            processor->publishRightLoads();
+            if (circuits)
+                processor->publishLoads((std::chrono::steady_clock::now() - begin).count());
+        }
+    } publishLoads{!host_ && !pipelineChunk_ ? this : nullptr, chain::rig && ampPart == AmpPart::whole};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
         if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime())
@@ -1647,7 +1699,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     if (ampPart == AmpPart::head && !host_)
         return;
     if (loopAtPreamp) {
-        playUnits(buffer, ampAt_ + 1, cabAt_);
+        playUnits(buffer, ampAt_ + 1, loopEndAt_);
         loopJacks(buffer, false);
         if (loopSplit_)
             slots_[chain::ampSlot]->processBlock(buffer, slotMidi_);
@@ -1690,7 +1742,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     for (int ch = 0; warpCorrected && ch < std::min(numChannels, 2); ++ch)
         (ch == 0 ? warpLeft_ : warpRight_).process(buffer.getWritePointer(ch), numSamples);
     if (!loopAtPreamp && !(pipelineChunk_ && loopStaged_))
-        playUnits(buffer, ampAt_ + 1, cabAt_);
+        playUnits(buffer, ampAt_ + 1, loopEndAt_);
     processOutputEffects(buffer);
 }
 
@@ -1812,7 +1864,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // so once it misses the deadline Preview treats the wait for its first plan like a rebuild.
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
         outputOnlyPreviewAllowed_ && !previewPrepared_ && previewLoadOverruns_ >= 4;
-    const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f;
+    const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f || !hasCircuit();
     const bool canProcess = !circuitBypassed && lock.owns_lock() && leftEngine_ && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
     // Keep untrimmed separate channels in the history, including at Mix 100%.
@@ -1865,7 +1917,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (!host_ && !circuitBypassed && lock.owns_lock() && dsp_.load(std::memory_order_relaxed) == Dsp::nam)
             playNam(buffer);
         buffer.applyGain(fallbackGain);
-        playUnits(buffer, ampAt_ + 1, cabAt_);
+        playUnits(buffer, ampAt_ + 1, loopEndAt_);
         processOutputEffects(buffer);
         return false;
     }

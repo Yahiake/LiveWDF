@@ -82,6 +82,8 @@ if(NOT ANDROID AND NOT IOS)
         "${nam_a2}/engines/simd/a2lite" "${nam_a2}/engines/simd/a2full")
     target_compile_definitions(livewdf_nam PUBLIC NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST EIGEN_MPL2_ONLY
         PRIVATE $<$<PLATFORM_ID:Windows>:NOMINMAX> $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN>)
+    # The resampler's WDL refuses to build where char is unsigned, as on ARM Linux.
+    target_compile_options(livewdf_nam PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-fsigned-char>)
     # Core's parser registry is an inline function's static, which ELF shares between every library that exports it:
     # the second plugin loaded in a host registered its parsers again and threw while it loaded.
     set_target_properties(livewdf_nam PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden

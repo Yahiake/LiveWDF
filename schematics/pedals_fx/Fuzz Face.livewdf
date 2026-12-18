@@ -3,8 +3,22 @@
     {
       "id": "drive",
       "type": "drive",
+      "fingerprint": "49c83eb3168a4636",
       "model": {
         "file": "fuzz-face.json"
+      },
+      "when": {
+        "Transistors": 0
+      }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "fuzz-face-silicon.json"
+      },
+      "when": {
+        "Transistors": 1
       }
     }
   ],
@@ -32,11 +46,17 @@
       "id": "Q1",
       "properties": {
         "model": "AC128",
-        "tol.hfe": "1.76..2.35 unif"
+        "tol.hfe": "0.933..1.067 unif",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0",
+        "tol.is": "-15/18% unif"
       },
       "type": "bjt",
       "values": {
-        "value": 0
+        "value": 0,
+        "is": 1.88e-06,
+        "bf": 1532.9,
+        "ise": 5.403e-08
       },
       "visual": {
         "flipped": false,
@@ -48,7 +68,9 @@
     {
       "id": "C1",
       "properties": {
-        "tol": "-10%/+50% gauss2"
+        "tol": "-10%/+50% gauss2",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
       },
       "type": "cap",
       "values": {
@@ -63,7 +85,10 @@
     },
     {
       "id": "R1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000
@@ -91,11 +116,17 @@
       "id": "Q2",
       "properties": {
         "model": "AC128",
-        "tol.hfe": "2.63..3.33 unif"
+        "tol.hfe": "0.87..1.13 unif",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0",
+        "tol.is": "-15/18% unif"
       },
       "type": "bjt",
       "values": {
-        "value": 0
+        "value": 0,
+        "is": 1.88e-06,
+        "bf": 2189.9,
+        "ise": 3.7819e-08
       },
       "visual": {
         "flipped": false,
@@ -106,7 +137,10 @@
     },
     {
       "id": "R2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
+      },
       "type": "res",
       "values": {
         "value": 8200
@@ -120,7 +154,10 @@
     },
     {
       "id": "R3",
-      "properties": {},
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
+      },
       "type": "res",
       "values": {
         "value": 33000
@@ -134,7 +171,10 @@
     },
     {
       "id": "R4",
-      "properties": {},
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
+      },
       "type": "res",
       "values": {
         "value": 470
@@ -148,7 +188,10 @@
     },
     {
       "id": "C2",
-      "properties": {},
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
+      },
       "type": "cap",
       "values": {
         "value": 1e-07
@@ -165,7 +208,9 @@
       "properties": {
         "label": "VOLUME",
         "taper": "Log",
-        "taperNote": "No local drawing; standard Arbiter 500K-A Volume, real A track (taperMid .15), CW = louder, pos remapped to same R"
+        "taperNote": "No local drawing; standard Arbiter 500K-A Volume, real A track (taperMid .15), CW = louder, pos remapped to same R",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
       },
       "type": "pot",
       "values": {
@@ -214,7 +259,9 @@
       "properties": {
         "label": "FUZZ",
         "taper": "Linear",
-        "taperNote": "No local drawing; standard Arbiter 1K-B Fuzz, Q2 emitter pot with wiper cap, CW = more fuzz; low default from gentler fuzz defaults commit, kept"
+        "taperNote": "No local drawing; standard Arbiter 1K-B Fuzz, Q2 emitter pot with wiper cap, CW = more fuzz; low default from gentler fuzz defaults commit, kept",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
       },
       "type": "pot",
       "values": {
@@ -243,7 +290,9 @@
     {
       "id": "C3",
       "properties": {
-        "tol": "-10%/+50% gauss2"
+        "tol": "-10%/+50% gauss2",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
       },
       "type": "cap",
       "values": {
@@ -270,7 +319,10 @@
     },
     {
       "id": "VDC1",
-      "properties": {},
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "0"
+      },
       "type": "rail",
       "values": {
         "dc": -9
@@ -280,6 +332,345 @@
         "rotation": 180,
         "x": 19,
         "y": -13
+      }
+    },
+    {
+      "id": "Q1 Si",
+      "properties": {
+        "model": "BC108C",
+        "tol.hfe": "0.81..1.54 unif",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "bjt",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 22,
+        "y": 60
+      }
+    },
+    {
+      "id": "C1 Si",
+      "properties": {
+        "tol": "-10%/+50% gauss2",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2.2e-06
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 8,
+        "y": 60
+      }
+    },
+    {
+      "id": "R1 Si",
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 100000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 15,
+        "y": 69
+      }
+    },
+    {
+      "id": "GND1 Si",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 66
+      }
+    },
+    {
+      "id": "Q2 Si",
+      "properties": {
+        "model": "BC108C",
+        "tol.hfe": "0.81..1.54 unif",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "bjt",
+      "values": {
+        "value": 0
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 34,
+        "y": 54
+      }
+    },
+    {
+      "id": "R2 Si",
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 8200
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 35,
+        "y": 47
+      }
+    },
+    {
+      "id": "R3 Si",
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 33000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 23,
+        "y": 47
+      }
+    },
+    {
+      "id": "R4 Si",
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "res",
+      "values": {
+        "value": 330
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 29,
+        "y": 43
+      }
+    },
+    {
+      "id": "C2 Si",
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 1e-08
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 90,
+        "x": 41,
+        "y": 43
+      }
+    },
+    {
+      "id": "POT1 Si",
+      "properties": {
+        "label": "VOLUME",
+        "taper": "Log",
+        "taperNote": "No local drawing; standard Arbiter 500K-A Volume, real A track (taperMid .15), CW = louder, pos remapped to same R",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.6088633375816888,
+        "taperMid": 0.15,
+        "totalR": 500000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 46,
+        "y": 47
+      }
+    },
+    {
+      "id": "GND2 Si",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 46,
+        "y": 53
+      }
+    },
+    {
+      "id": "POT2 Si",
+      "properties": {
+        "label": "FUZZ",
+        "taper": "Linear",
+        "taperNote": "No local drawing; standard Arbiter 1K-B Fuzz, Q2 emitter pot with wiper cap, CW = more fuzz; low default from gentler fuzz defaults commit, kept",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "pot",
+      "values": {
+        "pos": 0.05,
+        "totalR": 1000
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 35,
+        "y": 72
+      }
+    },
+    {
+      "id": "GND3 Si",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 35,
+        "y": 77
+      }
+    },
+    {
+      "id": "C3 Si",
+      "properties": {
+        "tol": "-10%/+50% gauss2",
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "cap",
+      "values": {
+        "value": 2e-05
+      },
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 40,
+        "y": 74
+      }
+    },
+    {
+      "id": "GND4 Si",
+      "properties": {},
+      "type": "gnd",
+      "values": {},
+      "visual": {
+        "flipped": true,
+        "rotation": 0,
+        "x": 40,
+        "y": 79
+      }
+    },
+    {
+      "id": "VDC1 Si",
+      "properties": {
+        "enabledBy": "TRANSISTORS",
+        "enabledAt": "1"
+      },
+      "type": "rail",
+      "values": {
+        "dc": 9
+      },
+      "visual": {
+        "flipped": false,
+        "rotation": 180,
+        "x": 19,
+        "y": 37
+      }
+    },
+    {
+      "id": "NET Fuzz Face in",
+      "properties": {
+        "name": "Fuzz Face in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 10
+      }
+    },
+    {
+      "id": "NET Fuzz Face out",
+      "properties": {
+        "name": "Fuzz Face out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 53,
+        "y": -3
+      }
+    },
+    {
+      "id": "NET Fuzz Face in Si",
+      "properties": {
+        "name": "Fuzz Face in"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 6,
+        "y": 60
+      }
+    },
+    {
+      "id": "NET Fuzz Face out Si",
+      "properties": {
+        "name": "Fuzz Face out"
+      },
+      "type": "net_label",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 53,
+        "y": 47
+      }
+    },
+    {
+      "id": "TRANSISTORS",
+      "properties": {
+        "label": "Transistors",
+        "select": "0",
+        "steps": "Germanium|Silicon"
+      },
+      "type": "switch_res",
+      "values": {},
+      "visual": {
+        "flipped": false,
+        "rotation": 0,
+        "x": 2,
+        "y": 89
       }
     }
   ],
@@ -571,6 +962,282 @@
         {
           "x": 19,
           "y": -7
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 4,
+          "y": 60
+        },
+        {
+          "x": 6,
+          "y": 60
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 10,
+          "y": 60
+        },
+        {
+          "x": 19,
+          "y": 60
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 13,
+          "y": 69
+        },
+        {
+          "x": 12,
+          "y": 69
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 12,
+          "y": 60
+        },
+        {
+          "x": 12,
+          "y": 69
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 17,
+          "y": 69
+        },
+        {
+          "x": 35,
+          "y": 69
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 64
+        },
+        {
+          "x": 23,
+          "y": 63
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 31,
+          "y": 54
+        },
+        {
+          "x": 23,
+          "y": 54
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 49
+        },
+        {
+          "x": 23,
+          "y": 57
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 35,
+          "y": 57
+        },
+        {
+          "x": 35,
+          "y": 70
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 35,
+          "y": 51
+        },
+        {
+          "x": 35,
+          "y": 49
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 31,
+          "y": 43
+        },
+        {
+          "x": 35,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 35,
+          "y": 43
+        },
+        {
+          "x": 39,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 35,
+          "y": 43
+        },
+        {
+          "x": 35,
+          "y": 45
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 19,
+          "y": 43
+        },
+        {
+          "x": 27,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 23,
+          "y": 43
+        },
+        {
+          "x": 23,
+          "y": 45
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 43,
+          "y": 43
+        },
+        {
+          "x": 46,
+          "y": 43
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 46,
+          "y": 43
+        },
+        {
+          "x": 46,
+          "y": 45
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 46,
+          "y": 49
+        },
+        {
+          "x": 46,
+          "y": 51
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 49,
+          "y": 47
+        },
+        {
+          "x": 51,
+          "y": 47
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 35,
+          "y": 74
+        },
+        {
+          "x": 35,
+          "y": 75
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 38,
+          "y": 72
+        },
+        {
+          "x": 40,
+          "y": 72
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 40,
+          "y": 76
+        },
+        {
+          "x": 40,
+          "y": 77
+        }
+      ]
+    },
+    {
+      "points": [
+        {
+          "x": 19,
+          "y": 37
+        },
+        {
+          "x": 19,
+          "y": 43
         }
       ]
     }

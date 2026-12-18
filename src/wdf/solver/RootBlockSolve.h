@@ -1462,7 +1462,7 @@ public:
         ctx.keptBest = false;
         const bool failed = ctx.fetSolveFailed;
         ctx.lastConverged = !failed;
-        ctx.lastResidual = failed ? std::numeric_limits<double>::infinity() : std::numeric_limits<double>::quiet_NaN();
+        ctx.lastResidual = failed ? std::numeric_limits<double>::infinity() : 0.0;  // exact, see `feedsForward`
         ctx.vvPrev2 = ctx.vvPrev;
         ctx.vvPrev = ctx.vv;
     }

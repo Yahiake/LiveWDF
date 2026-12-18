@@ -4,7 +4,7 @@
  "name": "FMR RNLA7239",
  "category": "Dynamics",
  "author": "LiveWDF",
- "description": "FMR Audio RNLA7239 Really Nice Levelling Amp, one channel, as a marked approximation: no FMR schematic is public and the real unit computes its side chain digitally, so this card is an analogue stand-in built from the maker's quick start and the maker's own 1984 patent, its timing waiting for recordings of a real unit. From the RNLA quick start: Threshold -40 to +20 dBu, Ratio 1:1 to 25:1, Attack and Release 1 to 11 with no times published, output Gain -15 to +15 dB, Log Rel accelerating the release as a function of the gain reduction from about 6 dB, a relay Bypass from the input jack, input about 10k; the factory distortion test point of 6 ms attack and 0.5 s release at 6:1, which sits at 12 o'clock on Attack, Release and Ratio here. From US patent 4,459,557 (McQuilken, the ancestor the quick start names): a feedback control path, the output full-wave rectified into a peak detector whose release is a variable resistance across its capacitor. Derived, not documented: the gain cell is our THAT2180 model (the VCA family the RNC uses; the RNLA part is unconfirmed) between a 10k input resistor and a 10k I/V stage; OP275 audio and TL072 side-chain op-amps on +-16 V rails; the side chain is a precision full-wave rectifier, a 2N3904 log converter with a floor current, a threshold amplifier at about 0.1 V per dB, the Ratio pot as a log divider into a x33.4 stage so the loop gives about 1 + 24 x the divider, and an ideal-diode charge into the timing capacitor whose voltage drives the VCA at 6.1 mV per dB; the patent's instantaneous branch is left out because the RNLA has an Attack control. Pot laws fitted to the panel marks: Ratio 6:1 at 12 o'clock and 25:1 at the end (the 3 o'clock mark reads near 17:1 rather than 10:1), Threshold exact at the ends and about 5 dB low of the marks in between, Gain linear. Timing block, parts named TIMING_* for values fitted to recordings: Attack 681 ohm plus a 681k log rheostat into TIMING_C 1u, under 1 ms to about 170 ms to 63 % at 6:1 and 6 ms at 12 o'clock; Release 49.9k plus a 4.99M log rheostat across TIMING_C, a 0.05 to 5 s time constant, 0.5 s to 63 % at 12 o'clock; Log Rel adds a 1N4148 and TIMING_LOGREL_R 150k across TIMING_C. The VCA model has no distortion of its own, so the colour the maker describes is not in this card. Stereo link, the side-chain insert and the meter are outside the audio model.",
+ "description": "FMR Audio RNLA7239 Really Nice Levelling Amp, one channel. The analogue circuit follows the unit's main board (RNCMB0205, shared with the RNC1773); the gain computer is firmware in a microcontroller and is drawn here as a behaviour block. Board: input 10u into a 20k resistor and the THAT 2181C VCA (our 2180-family model), an OP275 half as the I/V stage with 20k, 100 ohm out, a DPDT relay for Bypass from the input jack, +-15 V regulators. There is no analogue make-up stage: Gain is added to the VCA control voltage. The side chain is fed from the input through a 20k summer (so the input is about 10k, as the quick start says) and a precision full-wave rectifier; the micro reads it with its ADC and drives both VCAs from one 8-bit DAC (stereo linked; the DAC steps and update rate are not modelled). Assumed, not traced: the exact side-chain and control-voltage nodes, the VCA bias network, the summer feeding the rectifier directly (the insert jack is left closed). Behaviour (everything after the rectifier): a 2N3904 log converter, a threshold amplifier at about 0.1 V per dB, the applied reduction subtracted from the level so the law acts on the output level like the maker's 1984 patent (US 4,459,557, a feedback levelling circuit), the Ratio pot as a log divider into a x33.4 stage so the law gives 1 + 24 x the divider, an ideal-diode charge into TIMING_C 100n whose voltage drives the VCA at 6.1 mV per dB. Ranges from the RNLA quick start: Threshold -40 to +20 dBu, Ratio 1:1 to 25:1, Gain -15 to +15 dB, Log Rel accelerating the release from about 6 dB of reduction. Times from the RNC1773 manual (same board, the RNLA quick start gives none): attack 0.2 to 200 ms for full correction, release 0.05 to 5 s for full recovery from 15 dB, read here as 3.4 time constants: Attack 590 ohm plus a 590k log rheostat, Release 150k plus a 14.7M log rheostat across TIMING_C, Log Rel a 1N4148 and TIMING_LOGREL_R 1.5M; the factory test point of 6 ms attack and 0.5 s release at 6:1 is assumed at 12 o'clock on Attack, Release and Ratio. Pot laws fitted to the panel marks: Ratio 6:1 at 12 o'clock and 25:1 at the end (the 3 o'clock mark reads near 17:1 rather than 10:1), Threshold exact at the ends and about 5 dB low of the marks in between, Gain linear. Recordings of a unit fit this law as well as a feed-forward one, so the feedback form stays for its documented ancestry. The VCA model has no distortion of its own, so the colour of the 2181C (set by its trims) is not in this card. Stereo link, the side-chain insert and the meter are outside the audio model.",
  "io": {
   "groundNode": "0",
   "inputNode": "in",
@@ -24,7 +24,9 @@
   ]
  },
  "tolerances": {
-  "pot": "20% unif"
+  "cap": "5% gauss3",
+  "pot": "20% unif",
+  "res": "1% gauss3"
  },
  "components": [
   {
@@ -56,11 +58,13 @@
    }
   },
   {
-   "id": "R_IN",
-   "type": "res",
-   "properties": {},
+   "id": "C_IN",
+   "type": "cap",
+   "properties": {
+    "tol": "20% gauss3"
+   },
    "values": {
-    "value": 10000.0
+    "value": 1e-05
    },
    "visual": {
     "x": 24,
@@ -87,7 +91,7 @@
    "id": "NL2",
    "type": "net_label",
    "properties": {
-    "name": "VCA_I"
+    "name": "IN_C"
    },
    "values": {},
    "visual": {
@@ -98,12 +102,12 @@
    }
   },
   {
-   "id": "U_VCA",
-   "type": "that2180",
-   "properties": {
-    "label": "THAT2180"
+   "id": "R_IN",
+   "type": "res",
+   "properties": {},
+   "values": {
+    "value": 20000.0
    },
-   "values": {},
    "visual": {
     "x": 38,
     "y": 10,
@@ -115,12 +119,12 @@
    "id": "NL3",
    "type": "net_label",
    "properties": {
-    "name": "VCA_I"
+    "name": "IN_C"
    },
    "values": {},
    "visual": {
-    "x": 37,
-    "y": 10,
+    "x": 40,
+    "y": 8,
     "rotation": 0,
     "flipped": false
    }
@@ -129,24 +133,40 @@
    "id": "NL4",
    "type": "net_label",
    "properties": {
-    "name": "VCA_O"
+    "name": "VCA_I"
    },
    "values": {},
    "visual": {
-    "x": 43,
+    "x": 40,
+    "y": 12,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "U_VCA",
+   "type": "that2180",
+   "properties": {
+    "label": "THAT2181C"
+   },
+   "values": {},
+   "visual": {
+    "x": 52,
     "y": 10,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G5",
-   "type": "gnd",
-   "properties": {},
+   "id": "NL5",
+   "type": "net_label",
+   "properties": {
+    "name": "VCA_I"
+   },
    "values": {},
    "visual": {
-    "x": 37,
-    "y": 9,
+    "x": 51,
+    "y": 10,
     "rotation": 0,
     "flipped": false
    }
@@ -155,12 +175,12 @@
    "id": "NL6",
    "type": "net_label",
    "properties": {
-    "name": "EC"
+    "name": "VCA_O"
    },
    "values": {},
    "visual": {
-    "x": 41,
-    "y": 7,
+    "x": 57,
+    "y": 10,
     "rotation": 0,
     "flipped": false
    }
@@ -171,7 +191,33 @@
    "properties": {},
    "values": {},
    "visual": {
-    "x": 38,
+    "x": 51,
+    "y": 9,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL8",
+   "type": "net_label",
+   "properties": {
+    "name": "EC"
+   },
+   "values": {},
+   "visual": {
+    "x": 55,
+    "y": 7,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G9",
+   "type": "gnd",
+   "properties": {},
+   "values": {},
+   "visual": {
+    "x": 52,
     "y": 15,
     "rotation": 0,
     "flipped": false
@@ -185,79 +231,79 @@
    },
    "values": {},
    "visual": {
-    "x": 52,
+    "x": 66,
     "y": 10,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL8",
+   "id": "NL10",
    "type": "net_label",
    "properties": {
     "name": "Y"
    },
    "values": {},
    "visual": {
-    "x": 57,
+    "x": 71,
     "y": 10,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL9",
+   "id": "NL11",
    "type": "net_label",
    "properties": {
     "name": "VCA_O"
    },
    "values": {},
    "visual": {
-    "x": 51,
+    "x": 65,
     "y": 9,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G10",
+   "id": "G12",
    "type": "gnd",
    "properties": {},
    "values": {},
    "visual": {
-    "x": 49,
+    "x": 63,
     "y": 13,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "V11",
+   "id": "V13",
    "type": "rail",
    "properties": {
-    "label": "+16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": 16.0
+    "dc": 15.0
    },
    "visual": {
-    "x": 52,
+    "x": 66,
     "y": 7,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "V12",
+   "id": "V14",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "-15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": -15.0
    },
    "visual": {
-    "x": 52,
+    "x": 66,
     "y": 13,
     "rotation": 0,
     "flipped": false
@@ -268,49 +314,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 10000.0
-   },
-   "visual": {
-    "x": 66,
-    "y": 10,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL13",
-   "type": "net_label",
-   "properties": {
-    "name": "Y"
-   },
-   "values": {},
-   "visual": {
-    "x": 68,
-    "y": 8,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL14",
-   "type": "net_label",
-   "properties": {
-    "name": "VCA_O"
-   },
-   "values": {},
-   "visual": {
-    "x": 68,
-    "y": 12,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "R_GA",
-   "type": "res",
-   "properties": {},
-   "values": {
-    "value": 2150.0
+    "value": 20000.0
    },
    "visual": {
     "x": 80,
@@ -337,7 +341,7 @@
    "id": "NL16",
    "type": "net_label",
    "properties": {
-    "name": "G_H"
+    "name": "VCA_O"
    },
    "values": {},
    "visual": {
@@ -348,16 +352,11 @@
    }
   },
   {
-   "id": "VR_GAIN",
-   "type": "pot",
-   "properties": {
-    "label": "Gain",
-    "taper": "Linear",
-    "taperNote": "RNLA quick start: output trim -15 to +15 dB (panel marks -8, 0, +8 at 9, 12 and 3 o'clock). Derived: inverting stage with a 10k linear pot between two 2.15k ends, wiper to the inverting input."
-   },
+   "id": "R_OUT",
+   "type": "res",
+   "properties": {},
    "values": {
-    "totalR": 10000,
-    "pos": 0.5
+    "value": 100.0
    },
    "visual": {
     "x": 94,
@@ -370,7 +369,7 @@
    "id": "NL17",
    "type": "net_label",
    "properties": {
-    "name": "G_H"
+    "name": "Y"
    },
    "values": {},
    "visual": {
@@ -384,154 +383,12 @@
    "id": "NL18",
    "type": "net_label",
    "properties": {
-    "name": "G_N"
-   },
-   "values": {},
-   "visual": {
-    "x": 99,
-    "y": 10,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL19",
-   "type": "net_label",
-   "properties": {
-    "name": "G_L"
+    "name": "G_OUT"
    },
    "values": {},
    "visual": {
     "x": 96,
     "y": 12,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "R_GB",
-   "type": "res",
-   "properties": {},
-   "values": {
-    "value": 2150.0
-   },
-   "visual": {
-    "x": 108,
-    "y": 10,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL20",
-   "type": "net_label",
-   "properties": {
-    "name": "G_L"
-   },
-   "values": {},
-   "visual": {
-    "x": 110,
-    "y": 8,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL21",
-   "type": "net_label",
-   "properties": {
-    "name": "G_OUT"
-   },
-   "values": {},
-   "visual": {
-    "x": 110,
-    "y": 12,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "U_G",
-   "type": "opamp",
-   "properties": {
-    "model": "OP275"
-   },
-   "values": {},
-   "visual": {
-    "x": 122,
-    "y": 10,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL22",
-   "type": "net_label",
-   "properties": {
-    "name": "G_OUT"
-   },
-   "values": {},
-   "visual": {
-    "x": 127,
-    "y": 10,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL23",
-   "type": "net_label",
-   "properties": {
-    "name": "G_N"
-   },
-   "values": {},
-   "visual": {
-    "x": 121,
-    "y": 9,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "G24",
-   "type": "gnd",
-   "properties": {},
-   "values": {},
-   "visual": {
-    "x": 119,
-    "y": 13,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "V25",
-   "type": "rail",
-   "properties": {
-    "label": "+16 V"
-   },
-   "values": {
-    "dc": 16.0
-   },
-   "visual": {
-    "x": 122,
-    "y": 7,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "V26",
-   "type": "rail",
-   "properties": {
-    "label": "-16 V"
-   },
-   "values": {
-    "dc": -16.0
-   },
-   "visual": {
-    "x": 122,
-    "y": 13,
     "rotation": 0,
     "flipped": false
    }
@@ -548,49 +405,49 @@
    },
    "values": {},
    "visual": {
-    "x": 138,
+    "x": 110,
     "y": 10,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL27",
+   "id": "NL19",
    "type": "net_label",
    "properties": {
     "name": "OUTN"
    },
    "values": {},
    "visual": {
-    "x": 140,
+    "x": 112,
     "y": 12,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL28",
+   "id": "NL20",
    "type": "net_label",
    "properties": {
     "name": "G_OUT"
    },
    "values": {},
    "visual": {
-    "x": 139,
+    "x": 111,
     "y": 6,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL29",
+   "id": "NL21",
    "type": "net_label",
    "properties": {
     "name": "SRC"
    },
    "values": {},
    "visual": {
-    "x": 141,
+    "x": 113,
     "y": 4,
     "rotation": 0,
     "flipped": false
@@ -608,8 +465,164 @@
     "fullScaleVolts": 8.6215201
    },
    "visual": {
-    "x": 152,
+    "x": 124,
     "y": 10,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL22",
+   "type": "net_label",
+   "properties": {
+    "name": "OUTN"
+   },
+   "values": {},
+   "visual": {
+    "x": 124,
+    "y": 10,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R_SUM",
+   "type": "res",
+   "properties": {},
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "x": 10,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL23",
+   "type": "net_label",
+   "properties": {
+    "name": "IN_C"
+   },
+   "values": {},
+   "visual": {
+    "x": 12,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL24",
+   "type": "net_label",
+   "properties": {
+    "name": "SUM_N"
+   },
+   "values": {},
+   "visual": {
+    "x": 12,
+    "y": 46,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "U_SUM",
+   "type": "opamp",
+   "properties": {
+    "model": "TL072"
+   },
+   "values": {},
+   "visual": {
+    "x": 24,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL25",
+   "type": "net_label",
+   "properties": {
+    "name": "SUM"
+   },
+   "values": {},
+   "visual": {
+    "x": 29,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL26",
+   "type": "net_label",
+   "properties": {
+    "name": "SUM_N"
+   },
+   "values": {},
+   "visual": {
+    "x": 23,
+    "y": 43,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G27",
+   "type": "gnd",
+   "properties": {},
+   "values": {},
+   "visual": {
+    "x": 21,
+    "y": 47,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V28",
+   "type": "rail",
+   "properties": {
+    "label": "+15 V"
+   },
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "x": 24,
+    "y": 41,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V29",
+   "type": "rail",
+   "properties": {
+    "label": "-15 V"
+   },
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "x": 24,
+    "y": 47,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R_SUMF",
+   "type": "res",
+   "properties": {},
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "x": 38,
+    "y": 44,
     "rotation": 0,
     "flipped": false
    }
@@ -618,12 +631,26 @@
    "id": "NL30",
    "type": "net_label",
    "properties": {
-    "name": "OUTN"
+    "name": "SUM"
    },
    "values": {},
    "visual": {
-    "x": 152,
-    "y": 10,
+    "x": 40,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL31",
+   "type": "net_label",
+   "properties": {
+    "name": "SUM_N"
+   },
+   "values": {},
+   "visual": {
+    "x": 40,
+    "y": 46,
     "rotation": 0,
     "flipped": false
    }
@@ -636,22 +663,8 @@
     "value": 10000.0
    },
    "visual": {
-    "x": 10,
+    "x": 52,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL31",
-   "type": "net_label",
-   "properties": {
-    "name": "Y"
-   },
-   "values": {},
-   "visual": {
-    "x": 12,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -660,11 +673,25 @@
    "id": "NL32",
    "type": "net_label",
    "properties": {
+    "name": "SUM"
+   },
+   "values": {},
+   "visual": {
+    "x": 54,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL33",
+   "type": "net_label",
+   "properties": {
     "name": "HN"
    },
    "values": {},
    "visual": {
-    "x": 12,
+    "x": 54,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -678,21 +705,7 @@
    },
    "values": {},
    "visual": {
-    "x": 24,
-    "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL33",
-   "type": "net_label",
-   "properties": {
-    "name": "HO"
-   },
-   "values": {},
-   "visual": {
-    "x": 29,
+    "x": 66,
     "y": 44,
     "rotation": 0,
     "flipped": false
@@ -702,40 +715,38 @@
    "id": "NL34",
    "type": "net_label",
    "properties": {
+    "name": "HO"
+   },
+   "values": {},
+   "visual": {
+    "x": 71,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL35",
+   "type": "net_label",
+   "properties": {
     "name": "HN"
    },
    "values": {},
    "visual": {
-    "x": 23,
+    "x": 65,
     "y": 43,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G35",
+   "id": "G36",
    "type": "gnd",
    "properties": {},
    "values": {},
    "visual": {
-    "x": 21,
+    "x": 63,
     "y": 47,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "V36",
-   "type": "rail",
-   "properties": {
-    "label": "+16 V"
-   },
-   "values": {
-    "dc": 16.0
-   },
-   "visual": {
-    "x": 24,
-    "y": 41,
     "rotation": 0,
     "flipped": false
    }
@@ -744,13 +755,29 @@
    "id": "V37",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": 15.0
    },
    "visual": {
-    "x": 24,
+    "x": 66,
+    "y": 41,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V38",
+   "type": "rail",
+   "properties": {
+    "label": "-15 V"
+   },
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "x": 66,
     "y": 47,
     "rotation": 0,
     "flipped": false
@@ -760,26 +787,13 @@
    "id": "D_H1",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
-    "x": 38,
+    "x": 80,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL38",
-   "type": "net_label",
-   "properties": {
-    "name": "HO"
-   },
-   "values": {},
-   "visual": {
-    "x": 40,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -788,11 +802,25 @@
    "id": "NL39",
    "type": "net_label",
    "properties": {
+    "name": "HO"
+   },
+   "values": {},
+   "visual": {
+    "x": 82,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL40",
+   "type": "net_label",
+   "properties": {
     "name": "HN"
    },
    "values": {},
    "visual": {
-    "x": 40,
+    "x": 82,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -802,26 +830,13 @@
    "id": "D_H2",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {},
    "visual": {
-    "x": 52,
+    "x": 94,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL40",
-   "type": "net_label",
-   "properties": {
-    "name": "HW"
-   },
-   "values": {},
-   "visual": {
-    "x": 54,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -830,11 +845,25 @@
    "id": "NL41",
    "type": "net_label",
    "properties": {
+    "name": "HW"
+   },
+   "values": {},
+   "visual": {
+    "x": 96,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL42",
+   "type": "net_label",
+   "properties": {
     "name": "HO"
    },
    "values": {},
    "visual": {
-    "x": 54,
+    "x": 96,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -848,22 +877,8 @@
     "value": 10000.0
    },
    "visual": {
-    "x": 66,
+    "x": 108,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL42",
-   "type": "net_label",
-   "properties": {
-    "name": "HN"
-   },
-   "values": {},
-   "visual": {
-    "x": 68,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -872,11 +887,25 @@
    "id": "NL43",
    "type": "net_label",
    "properties": {
+    "name": "HN"
+   },
+   "values": {},
+   "visual": {
+    "x": 110,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL44",
+   "type": "net_label",
+   "properties": {
     "name": "HW"
    },
    "values": {},
    "visual": {
-    "x": 68,
+    "x": 110,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -890,22 +919,8 @@
     "value": 20000.0
    },
    "visual": {
-    "x": 80,
+    "x": 122,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL44",
-   "type": "net_label",
-   "properties": {
-    "name": "Y"
-   },
-   "values": {},
-   "visual": {
-    "x": 82,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -914,11 +929,25 @@
    "id": "NL45",
    "type": "net_label",
    "properties": {
+    "name": "SUM"
+   },
+   "values": {},
+   "visual": {
+    "x": 124,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL46",
+   "type": "net_label",
+   "properties": {
     "name": "SN"
    },
    "values": {},
    "visual": {
-    "x": 82,
+    "x": 124,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -932,22 +961,8 @@
     "value": 10000.0
    },
    "visual": {
-    "x": 94,
+    "x": 136,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL46",
-   "type": "net_label",
-   "properties": {
-    "name": "HW"
-   },
-   "values": {},
-   "visual": {
-    "x": 96,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -956,11 +971,25 @@
    "id": "NL47",
    "type": "net_label",
    "properties": {
+    "name": "HW"
+   },
+   "values": {},
+   "visual": {
+    "x": 138,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL48",
+   "type": "net_label",
+   "properties": {
     "name": "SN"
    },
    "values": {},
    "visual": {
-    "x": 96,
+    "x": 138,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -974,22 +1003,8 @@
     "value": 20000.0
    },
    "visual": {
-    "x": 108,
+    "x": 150,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL48",
-   "type": "net_label",
-   "properties": {
-    "name": "SN"
-   },
-   "values": {},
-   "visual": {
-    "x": 110,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -998,11 +1013,25 @@
    "id": "NL49",
    "type": "net_label",
    "properties": {
+    "name": "SN"
+   },
+   "values": {},
+   "visual": {
+    "x": 152,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL50",
+   "type": "net_label",
+   "properties": {
     "name": "RECT"
    },
    "values": {},
    "visual": {
-    "x": 110,
+    "x": 152,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -1016,21 +1045,7 @@
    },
    "values": {},
    "visual": {
-    "x": 122,
-    "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL50",
-   "type": "net_label",
-   "properties": {
-    "name": "RECT"
-   },
-   "values": {},
-   "visual": {
-    "x": 127,
+    "x": 164,
     "y": 44,
     "rotation": 0,
     "flipped": false
@@ -1040,40 +1055,38 @@
    "id": "NL51",
    "type": "net_label",
    "properties": {
+    "name": "RECT"
+   },
+   "values": {},
+   "visual": {
+    "x": 169,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL52",
+   "type": "net_label",
+   "properties": {
     "name": "SN"
    },
    "values": {},
    "visual": {
-    "x": 121,
+    "x": 163,
     "y": 43,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G52",
+   "id": "G53",
    "type": "gnd",
    "properties": {},
    "values": {},
    "visual": {
-    "x": 119,
+    "x": 161,
     "y": 47,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "V53",
-   "type": "rail",
-   "properties": {
-    "label": "+16 V"
-   },
-   "values": {
-    "dc": 16.0
-   },
-   "visual": {
-    "x": 122,
-    "y": 41,
     "rotation": 0,
     "flipped": false
    }
@@ -1082,13 +1095,29 @@
    "id": "V54",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": 15.0
    },
    "visual": {
-    "x": 122,
+    "x": 164,
+    "y": 41,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V55",
+   "type": "rail",
+   "properties": {
+    "label": "-15 V"
+   },
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "x": 164,
     "y": 47,
     "rotation": 0,
     "flipped": false
@@ -1102,22 +1131,8 @@
     "value": 10000.0
    },
    "visual": {
-    "x": 136,
+    "x": 178,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL55",
-   "type": "net_label",
-   "properties": {
-    "name": "RECT"
-   },
-   "values": {},
-   "visual": {
-    "x": 138,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -1126,11 +1141,25 @@
    "id": "NL56",
    "type": "net_label",
    "properties": {
+    "name": "RECT"
+   },
+   "values": {},
+   "visual": {
+    "x": 180,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL57",
+   "type": "net_label",
+   "properties": {
     "name": "LN"
    },
    "values": {},
    "visual": {
-    "x": 138,
+    "x": 180,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -1144,52 +1173,24 @@
     "value": 47000000.0
    },
    "visual": {
-    "x": 150,
+    "x": 192,
     "y": 44,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "V57",
+   "id": "V58",
    "type": "rail",
    "properties": {
-    "label": "+16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": 16.0
+    "dc": 15.0
    },
    "visual": {
-    "x": 150,
+    "x": 192,
     "y": 42,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL58",
-   "type": "net_label",
-   "properties": {
-    "name": "LN"
-   },
-   "values": {},
-   "visual": {
-    "x": 152,
-    "y": 46,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "Q_LOG",
-   "type": "bjt",
-   "properties": {
-    "model": "2N3904"
-   },
-   "values": {},
-   "visual": {
-    "x": 164,
-    "y": 44,
     "rotation": 0,
     "flipped": false
    }
@@ -1202,33 +1203,62 @@
    },
    "values": {},
    "visual": {
-    "x": 167,
-    "y": 41,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "G60",
-   "type": "gnd",
-   "properties": {},
-   "values": {},
-   "visual": {
-    "x": 161,
+    "x": 194,
     "y": 46,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL61",
+   "id": "Q_LOG",
+   "type": "bjt",
+   "properties": {
+    "model": "2N3904",
+    "tol": "-50%/+50% gauss3"
+   },
+   "values": {},
+   "visual": {
+    "x": 206,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL60",
+   "type": "net_label",
+   "properties": {
+    "name": "LN"
+   },
+   "values": {},
+   "visual": {
+    "x": 209,
+    "y": 41,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "G61",
+   "type": "gnd",
+   "properties": {},
+   "values": {},
+   "visual": {
+    "x": 203,
+    "y": 46,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL62",
    "type": "net_label",
    "properties": {
     "name": "LO"
    },
    "values": {},
    "visual": {
-    "x": 167,
+    "x": 209,
     "y": 47,
     "rotation": 0,
     "flipped": false
@@ -1242,22 +1272,8 @@
     "value": 1e-09
    },
    "visual": {
-    "x": 178,
+    "x": 220,
     "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL62",
-   "type": "net_label",
-   "properties": {
-    "name": "LN"
-   },
-   "values": {},
-   "visual": {
-    "x": 180,
-    "y": 42,
     "rotation": 0,
     "flipped": false
    }
@@ -1266,11 +1282,25 @@
    "id": "NL63",
    "type": "net_label",
    "properties": {
+    "name": "LN"
+   },
+   "values": {},
+   "visual": {
+    "x": 222,
+    "y": 42,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL64",
+   "type": "net_label",
+   "properties": {
     "name": "LO"
    },
    "values": {},
    "visual": {
-    "x": 180,
+    "x": 222,
     "y": 46,
     "rotation": 0,
     "flipped": false
@@ -1284,21 +1314,7 @@
    },
    "values": {},
    "visual": {
-    "x": 192,
-    "y": 44,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL64",
-   "type": "net_label",
-   "properties": {
-    "name": "LO"
-   },
-   "values": {},
-   "visual": {
-    "x": 197,
+    "x": 234,
     "y": 44,
     "rotation": 0,
     "flipped": false
@@ -1308,40 +1324,38 @@
    "id": "NL65",
    "type": "net_label",
    "properties": {
+    "name": "LO"
+   },
+   "values": {},
+   "visual": {
+    "x": 239,
+    "y": 44,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL66",
+   "type": "net_label",
+   "properties": {
     "name": "LN"
    },
    "values": {},
    "visual": {
-    "x": 191,
+    "x": 233,
     "y": 43,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G66",
+   "id": "G67",
    "type": "gnd",
    "properties": {},
    "values": {},
    "visual": {
-    "x": 189,
+    "x": 231,
     "y": 47,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "V67",
-   "type": "rail",
-   "properties": {
-    "label": "+16 V"
-   },
-   "values": {
-    "dc": 16.0
-   },
-   "visual": {
-    "x": 192,
-    "y": 41,
     "rotation": 0,
     "flipped": false
    }
@@ -1350,13 +1364,29 @@
    "id": "V68",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": 15.0
    },
    "visual": {
-    "x": 192,
+    "x": 234,
+    "y": 41,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V69",
+   "type": "rail",
+   "properties": {
+    "label": "-15 V"
+   },
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "x": 234,
     "y": 47,
     "rotation": 0,
     "flipped": false
@@ -1367,7 +1397,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 52300.0
+    "value": 46700.0
    },
    "visual": {
     "x": 10,
@@ -1377,13 +1407,13 @@
    }
   },
   {
-   "id": "V69",
+   "id": "V70",
    "type": "rail",
    "properties": {
-    "label": "+16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": 16.0
+    "dc": 15.0
    },
    "visual": {
     "x": 10,
@@ -1393,7 +1423,7 @@
    }
   },
   {
-   "id": "NL70",
+   "id": "NL71",
    "type": "net_label",
    "properties": {
     "name": "TH_H"
@@ -1427,7 +1457,7 @@
    }
   },
   {
-   "id": "NL71",
+   "id": "NL72",
    "type": "net_label",
    "properties": {
     "name": "TH_H"
@@ -1441,7 +1471,7 @@
    }
   },
   {
-   "id": "NL72",
+   "id": "NL73",
    "type": "net_label",
    "properties": {
     "name": "TH_W"
@@ -1455,7 +1485,7 @@
    }
   },
   {
-   "id": "NL73",
+   "id": "NL74",
    "type": "net_label",
    "properties": {
     "name": "TH_L"
@@ -1483,7 +1513,7 @@
    }
   },
   {
-   "id": "NL74",
+   "id": "NL75",
    "type": "net_label",
    "properties": {
     "name": "TH_L"
@@ -1497,7 +1527,7 @@
    }
   },
   {
-   "id": "G75",
+   "id": "G76",
    "type": "gnd",
    "properties": {},
    "values": {},
@@ -1523,7 +1553,7 @@
    }
   },
   {
-   "id": "NL76",
+   "id": "NL77",
    "type": "net_label",
    "properties": {
     "name": "TH_B"
@@ -1537,7 +1567,7 @@
    }
   },
   {
-   "id": "NL77",
+   "id": "NL78",
    "type": "net_label",
    "properties": {
     "name": "TH_B"
@@ -1551,7 +1581,7 @@
    }
   },
   {
-   "id": "NL78",
+   "id": "NL79",
    "type": "net_label",
    "properties": {
     "name": "TH_W"
@@ -1565,13 +1595,13 @@
    }
   },
   {
-   "id": "V79",
+   "id": "V80",
    "type": "rail",
    "properties": {
-    "label": "+16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": 16.0
+    "dc": 15.0
    },
    "visual": {
     "x": 52,
@@ -1581,13 +1611,13 @@
    }
   },
   {
-   "id": "V80",
+   "id": "V81",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "-15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": -15.0
    },
    "visual": {
     "x": 52,
@@ -1611,7 +1641,7 @@
    }
   },
   {
-   "id": "NL81",
+   "id": "NL82",
    "type": "net_label",
    "properties": {
     "name": "LO"
@@ -1625,7 +1655,7 @@
    }
   },
   {
-   "id": "NL82",
+   "id": "NL83",
    "type": "net_label",
    "properties": {
     "name": "TN"
@@ -1653,7 +1683,7 @@
    }
   },
   {
-   "id": "NL83",
+   "id": "NL84",
    "type": "net_label",
    "properties": {
     "name": "TH_B"
@@ -1667,7 +1697,7 @@
    }
   },
   {
-   "id": "NL84",
+   "id": "NL85",
    "type": "net_label",
    "properties": {
     "name": "TN"
@@ -1695,7 +1725,7 @@
    }
   },
   {
-   "id": "NL85",
+   "id": "NL86",
    "type": "net_label",
    "properties": {
     "name": "TN"
@@ -1709,7 +1739,7 @@
    }
   },
   {
-   "id": "NL86",
+   "id": "NL87",
    "type": "net_label",
    "properties": {
     "name": "EX"
@@ -1723,28 +1753,14 @@
    }
   },
   {
-   "id": "U_T",
-   "type": "opamp",
-   "properties": {
-    "model": "TL072"
+   "id": "R_GFB",
+   "type": "res",
+   "properties": {},
+   "values": {
+    "value": 33200.0
    },
-   "values": {},
    "visual": {
     "x": 108,
-    "y": 58,
-    "rotation": 0,
-    "flipped": false
-   }
-  },
-  {
-   "id": "NL87",
-   "type": "net_label",
-   "properties": {
-    "name": "EX"
-   },
-   "values": {},
-   "visual": {
-    "x": 113,
     "y": 58,
     "rotation": 0,
     "flipped": false
@@ -1754,55 +1770,111 @@
    "id": "NL88",
    "type": "net_label",
    "properties": {
+    "name": "ENVB"
+   },
+   "values": {},
+   "visual": {
+    "x": 110,
+    "y": 56,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL89",
+   "type": "net_label",
+   "properties": {
     "name": "TN"
    },
    "values": {},
    "visual": {
-    "x": 107,
+    "x": 110,
+    "y": 60,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "U_T",
+   "type": "opamp",
+   "properties": {
+    "model": "TL072"
+   },
+   "values": {},
+   "visual": {
+    "x": 122,
+    "y": 58,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL90",
+   "type": "net_label",
+   "properties": {
+    "name": "EX"
+   },
+   "values": {},
+   "visual": {
+    "x": 127,
+    "y": 58,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL91",
+   "type": "net_label",
+   "properties": {
+    "name": "TN"
+   },
+   "values": {},
+   "visual": {
+    "x": 121,
     "y": 57,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G89",
+   "id": "G92",
    "type": "gnd",
    "properties": {},
    "values": {},
    "visual": {
-    "x": 105,
+    "x": 119,
     "y": 61,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "V90",
+   "id": "V93",
    "type": "rail",
    "properties": {
-    "label": "+16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": 16.0
+    "dc": 15.0
    },
    "visual": {
-    "x": 108,
+    "x": 122,
     "y": 55,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "V91",
+   "id": "V94",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "-15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": -15.0
    },
    "visual": {
-    "x": 108,
+    "x": 122,
     "y": 61,
     "rotation": 0,
     "flipped": false
@@ -1822,47 +1894,47 @@
     "taperMid": 0.181
    },
    "visual": {
-    "x": 122,
+    "x": 136,
     "y": 58,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL92",
+   "id": "NL95",
    "type": "net_label",
    "properties": {
     "name": "EX"
    },
    "values": {},
    "visual": {
-    "x": 124,
+    "x": 138,
     "y": 56,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL93",
+   "id": "NL96",
    "type": "net_label",
    "properties": {
     "name": "RA_W"
    },
    "values": {},
    "visual": {
-    "x": 127,
+    "x": 141,
     "y": 58,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G94",
+   "id": "G97",
    "type": "gnd",
    "properties": {},
    "values": {},
    "visual": {
-    "x": 122,
+    "x": 136,
     "y": 62,
     "rotation": 0,
     "flipped": false
@@ -1876,81 +1948,81 @@
    },
    "values": {},
    "visual": {
-    "x": 136,
+    "x": 150,
     "y": 58,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL95",
+   "id": "NL98",
    "type": "net_label",
    "properties": {
     "name": "TGT"
    },
    "values": {},
    "visual": {
-    "x": 141,
+    "x": 155,
     "y": 58,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL96",
+   "id": "NL99",
    "type": "net_label",
    "properties": {
     "name": "RA_N"
    },
    "values": {},
    "visual": {
-    "x": 135,
+    "x": 149,
     "y": 57,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL97",
+   "id": "NL100",
    "type": "net_label",
    "properties": {
     "name": "RA_W"
    },
    "values": {},
    "visual": {
-    "x": 135,
+    "x": 149,
     "y": 59,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "V98",
+   "id": "V101",
    "type": "rail",
    "properties": {
-    "label": "+16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": 16.0
+    "dc": 15.0
    },
    "visual": {
-    "x": 136,
+    "x": 150,
     "y": 55,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "V99",
+   "id": "V102",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "-15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": -15.0
    },
    "visual": {
-    "x": 136,
+    "x": 150,
     "y": 61,
     "rotation": 0,
     "flipped": false
@@ -1964,35 +2036,35 @@
     "value": 32400.0
    },
    "visual": {
-    "x": 150,
+    "x": 164,
     "y": 58,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL100",
+   "id": "NL103",
    "type": "net_label",
    "properties": {
     "name": "TGT"
    },
    "values": {},
    "visual": {
-    "x": 152,
+    "x": 166,
     "y": 56,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL101",
+   "id": "NL104",
    "type": "net_label",
    "properties": {
     "name": "RA_N"
    },
    "values": {},
    "visual": {
-    "x": 152,
+    "x": 166,
     "y": 60,
     "rotation": 0,
     "flipped": false
@@ -2006,33 +2078,33 @@
     "value": 1000.0
    },
    "visual": {
-    "x": 164,
+    "x": 178,
     "y": 58,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "NL102",
+   "id": "NL105",
    "type": "net_label",
    "properties": {
     "name": "RA_N"
    },
    "values": {},
    "visual": {
-    "x": 166,
+    "x": 180,
     "y": 56,
     "rotation": 0,
     "flipped": false
    }
   },
   {
-   "id": "G103",
+   "id": "G106",
    "type": "gnd",
    "properties": {},
    "values": {},
    "visual": {
-    "x": 164,
+    "x": 178,
     "y": 62,
     "rotation": 0,
     "flipped": false
@@ -2053,7 +2125,7 @@
    }
   },
   {
-   "id": "NL104",
+   "id": "NL107",
    "type": "net_label",
    "properties": {
     "name": "PK"
@@ -2067,7 +2139,7 @@
    }
   },
   {
-   "id": "NL105",
+   "id": "NL108",
    "type": "net_label",
    "properties": {
     "name": "ATT_K"
@@ -2081,7 +2153,7 @@
    }
   },
   {
-   "id": "NL106",
+   "id": "NL109",
    "type": "net_label",
    "properties": {
     "name": "TGT"
@@ -2095,13 +2167,13 @@
    }
   },
   {
-   "id": "V107",
+   "id": "V110",
    "type": "rail",
    "properties": {
-    "label": "+16 V"
+    "label": "+15 V"
    },
    "values": {
-    "dc": 16.0
+    "dc": 15.0
    },
    "visual": {
     "x": 10,
@@ -2111,13 +2183,13 @@
    }
   },
   {
-   "id": "V108",
+   "id": "V111",
    "type": "rail",
    "properties": {
-    "label": "-16 V"
+    "label": "-15 V"
    },
    "values": {
-    "dc": -16.0
+    "dc": -15.0
    },
    "visual": {
     "x": 10,
@@ -2130,7 +2202,8 @@
    "id": "D_PK",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {
     "rp": 1000000000000.0
@@ -2143,7 +2216,7 @@
    }
   },
   {
-   "id": "NL109",
+   "id": "NL112",
    "type": "net_label",
    "properties": {
     "name": "PK"
@@ -2157,7 +2230,7 @@
    }
   },
   {
-   "id": "NL110",
+   "id": "NL113",
    "type": "net_label",
    "properties": {
     "name": "ATT_K"
@@ -2175,7 +2248,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 681.0
+    "value": 590.0
    },
    "visual": {
     "x": 38,
@@ -2185,7 +2258,7 @@
    }
   },
   {
-   "id": "NL111",
+   "id": "NL114",
    "type": "net_label",
    "properties": {
     "name": "ATT_K"
@@ -2199,7 +2272,7 @@
    }
   },
   {
-   "id": "NL112",
+   "id": "NL115",
    "type": "net_label",
    "properties": {
     "name": "ATT_W"
@@ -2218,12 +2291,12 @@
    "properties": {
     "label": "Attack",
     "taper": "Log",
-    "taperNote": "RNLA quick start: Attack 1 to 11, no times published; factory THD test at 6 ms with 0.5 s release and 6:1, a dealer quote 0.2 to 200 ms (unconfirmed). Derived timing block: knob 6 gives 6 ms at 6:1."
+    "taperNote": "RNLA quick start: Attack 1 to 11, no times; RNC1773 manual (same board): 0.2 to 200 ms for full correction, factory THD test at 6 ms. Behaviour: full correction read as 3.4 time constants (within 0.5 dB of 15 dB), 6 ms at 12 o'clock assumed."
    },
    "values": {
-    "totalR": 681000,
+    "totalR": 590000,
     "pos": 0.5,
-    "taperMid": 0.0306
+    "taperMid": 0.0288
    },
    "visual": {
     "x": 52,
@@ -2233,7 +2306,7 @@
    }
   },
   {
-   "id": "NL113",
+   "id": "NL116",
    "type": "net_label",
    "properties": {
     "name": "ATT_W"
@@ -2247,7 +2320,7 @@
    }
   },
   {
-   "id": "NL114",
+   "id": "NL117",
    "type": "net_label",
    "properties": {
     "name": "ATT_W"
@@ -2261,7 +2334,7 @@
    }
   },
   {
-   "id": "NL115",
+   "id": "NL118",
    "type": "net_label",
    "properties": {
     "name": "ENV"
@@ -2279,7 +2352,7 @@
    "type": "cap",
    "properties": {},
    "values": {
-    "value": 1e-06
+    "value": 1e-07
    },
    "visual": {
     "x": 66,
@@ -2289,7 +2362,7 @@
    }
   },
   {
-   "id": "NL116",
+   "id": "NL119",
    "type": "net_label",
    "properties": {
     "name": "ENV"
@@ -2303,7 +2376,7 @@
    }
   },
   {
-   "id": "G117",
+   "id": "G120",
    "type": "gnd",
    "properties": {},
    "values": {},
@@ -2319,7 +2392,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 49900.0
+    "value": 150000.0
    },
    "visual": {
     "x": 80,
@@ -2329,7 +2402,7 @@
    }
   },
   {
-   "id": "NL118",
+   "id": "NL121",
    "type": "net_label",
    "properties": {
     "name": "ENV"
@@ -2343,7 +2416,7 @@
    }
   },
   {
-   "id": "NL119",
+   "id": "NL122",
    "type": "net_label",
    "properties": {
     "name": "REL_W"
@@ -2362,12 +2435,13 @@
    "properties": {
     "label": "Release",
     "taper": "Log",
-    "taperNote": "RNLA quick start: Release 1 to 11, no times published; factory THD test at 0.5 s, a dealer quote 0.05 to 5 s (unconfirmed). Derived timing block: knob 6 gives 0.5 s to 63 % recovery."
+    "taperNote": "RNLA quick start: Release 1 to 11, no times; RNC1773 manual (same board): 0.05 to 5 s for full recovery from 15 dB, factory THD test at 0.5 s. Behaviour: full recovery read as 3.4 time constants, 0.5 s at 12 o'clock assumed.",
+    "tol": "30% unif"
    },
    "values": {
-    "totalR": 4990000,
+    "totalR": 14700000,
     "pos": 0.5,
-    "taperMid": 0.0909
+    "taperMid": 0.0898
    },
    "visual": {
     "x": 94,
@@ -2377,7 +2451,7 @@
    }
   },
   {
-   "id": "NL120",
+   "id": "NL123",
    "type": "net_label",
    "properties": {
     "name": "REL_W"
@@ -2391,7 +2465,7 @@
    }
   },
   {
-   "id": "NL121",
+   "id": "NL124",
    "type": "net_label",
    "properties": {
     "name": "REL_W"
@@ -2405,7 +2479,7 @@
    }
   },
   {
-   "id": "G122",
+   "id": "G125",
    "type": "gnd",
    "properties": {},
    "values": {},
@@ -2435,7 +2509,7 @@
    }
   },
   {
-   "id": "NL123",
+   "id": "NL126",
    "type": "net_label",
    "properties": {
     "name": "LR_S"
@@ -2449,7 +2523,7 @@
    }
   },
   {
-   "id": "G124",
+   "id": "G127",
    "type": "gnd",
    "properties": {},
    "values": {},
@@ -2464,7 +2538,8 @@
    "id": "D_LR",
    "type": "diode",
    "properties": {
-    "model": "1N4148"
+    "model": "1N4148",
+    "tol": "10% gauss3"
    },
    "values": {
     "rp": 1000000000000.0
@@ -2477,7 +2552,7 @@
    }
   },
   {
-   "id": "NL125",
+   "id": "NL128",
    "type": "net_label",
    "properties": {
     "name": "ENV"
@@ -2491,7 +2566,7 @@
    }
   },
   {
-   "id": "NL126",
+   "id": "NL129",
    "type": "net_label",
    "properties": {
     "name": "LR_K"
@@ -2509,7 +2584,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 150000.0
+    "value": 1500000.0
    },
    "visual": {
     "x": 138,
@@ -2519,7 +2594,7 @@
    }
   },
   {
-   "id": "NL127",
+   "id": "NL130",
    "type": "net_label",
    "properties": {
     "name": "LR_K"
@@ -2533,7 +2608,7 @@
    }
   },
   {
-   "id": "NL128",
+   "id": "NL131",
    "type": "net_label",
    "properties": {
     "name": "LR_S"
@@ -2559,7 +2634,7 @@
    }
   },
   {
-   "id": "NL129",
+   "id": "NL132",
    "type": "net_label",
    "properties": {
     "name": "ENVB"
@@ -2573,7 +2648,7 @@
    }
   },
   {
-   "id": "NL130",
+   "id": "NL133",
    "type": "net_label",
    "properties": {
     "name": "ENVB"
@@ -2587,7 +2662,7 @@
    }
   },
   {
-   "id": "NL131",
+   "id": "NL134",
    "type": "net_label",
    "properties": {
     "name": "ENV"
@@ -2605,7 +2680,7 @@
    "type": "res",
    "properties": {},
    "values": {
-    "value": 15400.0
+    "value": 15300.0
    },
    "visual": {
     "x": 166,
@@ -2615,7 +2690,7 @@
    }
   },
   {
-   "id": "NL132",
+   "id": "NL135",
    "type": "net_label",
    "properties": {
     "name": "ENVB"
@@ -2629,7 +2704,7 @@
    }
   },
   {
-   "id": "NL133",
+   "id": "NL136",
    "type": "net_label",
    "properties": {
     "name": "EC"
@@ -2657,7 +2732,7 @@
    }
   },
   {
-   "id": "NL134",
+   "id": "NL137",
    "type": "net_label",
    "properties": {
     "name": "EC"
@@ -2671,7 +2746,7 @@
    }
   },
   {
-   "id": "G135",
+   "id": "G138",
    "type": "gnd",
    "properties": {},
    "values": {},
@@ -2681,17 +2756,124 @@
     "rotation": 0,
     "flipped": false
    }
+  },
+  {
+   "id": "VR_GAIN",
+   "type": "pot",
+   "properties": {
+    "label": "Gain",
+    "taper": "Linear",
+    "taperNote": "RNLA quick start: output trim -15 to +15 dB (panel marks -8, 0, +8 at 9, 12 and 3 o'clock). Board: no analogue make-up stage, so the micro adds Gain to the VCA control voltage; drawn as a pot across the rails into the control port."
+   },
+   "values": {
+    "totalR": 10000,
+    "pos": 0.5
+   },
+   "visual": {
+    "x": 194,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V139",
+   "type": "rail",
+   "properties": {
+    "label": "-15 V"
+   },
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "x": 194,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL140",
+   "type": "net_label",
+   "properties": {
+    "name": "G_W"
+   },
+   "values": {},
+   "visual": {
+    "x": 199,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "V141",
+   "type": "rail",
+   "properties": {
+    "label": "+15 V"
+   },
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "x": 194,
+    "y": 74,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "R_GN",
+   "type": "res",
+   "properties": {},
+   "values": {
+    "value": 150000.0
+   },
+   "visual": {
+    "x": 208,
+    "y": 72,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL142",
+   "type": "net_label",
+   "properties": {
+    "name": "G_W"
+   },
+   "values": {},
+   "visual": {
+    "x": 210,
+    "y": 70,
+    "rotation": 0,
+    "flipped": false
+   }
+  },
+  {
+   "id": "NL143",
+   "type": "net_label",
+   "properties": {
+    "name": "EC"
+   },
+   "values": {},
+   "visual": {
+    "x": 210,
+    "y": 74,
+    "rotation": 0,
+    "flipped": false
+   }
   }
  ],
  "wires": [
   {
    "points": [
     {
-     "x": 137,
+     "x": 109,
      "y": 8
     },
     {
-     "x": 137,
+     "x": 109,
      "y": 6
     }
    ]
@@ -2699,11 +2881,11 @@
   {
    "points": [
     {
-     "x": 139,
+     "x": 111,
      "y": 8
     },
     {
-     "x": 139,
+     "x": 111,
      "y": 4
     }
    ]
