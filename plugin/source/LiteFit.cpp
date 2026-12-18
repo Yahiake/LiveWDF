@@ -2610,7 +2610,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         for (const size_t l : clipLayers)
                             if (model.pattern[l] == clip)
                                 scanClip(l);
-                        const Model one = keepGrown == 12 ? pulled(prior, everything(prior), first, 20) : Model{};
+                        const Model one = keepGrown == 12 ? pulled(prior, everything(prior), first, 20) : prior;
                         model = pulled(model, everything(model), first, 20);
                         if (keepGrown == 12) {
                             kernel.setAmount(r.amount * f);
