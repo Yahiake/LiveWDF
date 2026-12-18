@@ -168,6 +168,8 @@ public:
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
     bool litePlaying() const;
+    /// Message thread: whether a playing Lite still tunes to its unit, and whether every one that steps is tuned.
+    std::pair<bool, bool> unitLites() const;
     int preampLiteChoice() const;
     /// How long the cost table's 128-sample block lasts at this rate; a circuit's cost grows with the block as its time does.
     double blockMicros() const noexcept { return 128 * 1.0e6 / sampleRate_; }
@@ -1114,6 +1116,18 @@ private:
         std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs, preampKnobs;
         bool beforeExactPower, standIn, preampLoaded, preampLight;
     };
+    // A unit's Lite values (LiteAdapt::tune) by device, section and unit; jobs on the chain's worker outlive a load, so they share it.
+    struct UnitTunes {
+        mutable std::mutex mutex;
+        std::map<std::string, std::vector<double>> values;
+        std::map<std::string, std::shared_ptr<std::atomic<bool>>> running;  // with each one's cancel
+        std::atomic<bool> finished{false};
+    };
+    const std::shared_ptr<UnitTunes> unitTunes_ = std::make_shared<UnitTunes>();
+    std::array<std::string, 4> tuneKeys_;  // the power Lite's lanes, then the preamp Lite's: the tuned values each plays, empty for the shipped
+    std::array<std::string, 4> tuneUnitLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::LiveControlGroup>& groups,
+                                             const std::array<SuperSimplePowerAmp*, 4>& models, const std::array<const wdf::ProfileSection*, 2>& found,
+                                             std::array<bool, 2> plays, const std::array<const std::vector<std::pair<int, const std::atomic<float>*>>*, 2>& knobs);
     LiteChoice chooseLites(const wdf::LiveWDFDocument& doc, const std::vector<wdf::ProfileSection>& sections,
                            std::vector<wdf::ProfileSection>::const_iterator tremoloSection,
                            const std::vector<wdf::LiveControlGroup>& groups, AmpSection section, bool hasPowerAmp,

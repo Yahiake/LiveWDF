@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -22,12 +23,15 @@ public:
     ~AdaptWorker();
     void add(LiteAdapt& adapt);
     void remove(LiteAdapt& adapt);
+    /// A one-off job between two steps, such as a unit's Lite tuning; it runs whole, so it watches its own cancel.
+    void run(std::function<void()> job);
 
 private:
     void loop();
     std::mutex mutex_;
     std::condition_variable wake_;
     std::vector<LiteAdapt*> adapts_;
+    std::vector<std::function<void()>> jobs_;
     std::thread thread_;
     bool stopping_ = false;
 };
@@ -60,6 +64,12 @@ public:
     /// starts in the block before, play one parameter set. Offline the steps run here, so a render is repeatable.
     void adapt(bool alone, bool offline) noexcept;
     void restore() noexcept;
+    /// Offline, `steps` steps on pieces of input and the exact output, each played from rest and learnt after its first half:
+    /// a unit's own Lite from the shipped one.
+    void tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept;
+    std::vector<double> values() const;
+    /// The values onto another copy of the same Lite, whose states play on, as a finished step hands over; false for another Lite.
+    static bool apply(SuperSimplePowerAmp& model, const std::vector<double>& values);
     void interrupt() noexcept {
         recorded_ = exactRun_ = 0;
         pending_ = -1;
@@ -101,7 +111,8 @@ private:
         std::array<Layer, Model::maxLayers> layers;
     };
     enum State { idle, posted, stepping, stepped };
-    char kind(int index) const noexcept;
+    static char kind(const Model& model, int index) noexcept;
+    static int enumerate(Model& model, std::array<Param, maxParams>& into, std::array<int, Model::maxLayers>& offsets) noexcept;
     void finish(bool keep) noexcept;
     void step() noexcept;
     void forward(int layer) noexcept;
@@ -119,7 +130,7 @@ private:
     bool restored_ = false, fast_ = true;
     int first_ = -1, last_ = -1, count_ = 0, recorded_ = 0, exactRun_ = 0, steps_ = 0;
     long long written_ = 0, pending_ = -1, jobEnd_ = 0, lastEnd_ = 0, lowAt_ = 0;
-    double loss_ = -1., smoothed_ = -1., settled_ = -1., lowest_ = -1.;
+    double loss_ = -1., smoothed_ = -1., settled_ = -1., lowest_ = -1., rateScale_ = 1.;
     std::array<int, Model::maxLayers> offsets_{};
     std::array<Param, maxParams> params_{}, plays_{};
     std::array<double, maxParams> raw_{}, grad_{}, base_{}, baseRaw_{}, keptRaw_{}, kept_{}, meanSquare_{}, keptMeanSquare_{};

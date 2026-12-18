@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <span>
 #include <utility>
@@ -72,6 +73,16 @@ void AdaptWorker::remove(LiteAdapt& adapt) {
     adapt.worker_ = nullptr;
 }
 
+void AdaptWorker::run(std::function<void()> job) {
+    {
+        const std::lock_guard lock(mutex_);
+        jobs_.push_back(std::move(job));
+        if (!thread_.joinable())
+            thread_ = std::thread([this] { loop(); });
+    }
+    wake_.notify_one();
+}
+
 void AdaptWorker::loop() {
     constexpr double share = .04;
     constexpr int turns = 4;
@@ -80,6 +91,14 @@ void AdaptWorker::loop() {
     };
     std::unique_lock lock(mutex_);
     while (!stopping_) {
+        if (!jobs_.empty()) {
+            auto job = std::move(jobs_.front());
+            jobs_.erase(jobs_.begin());
+            lock.unlock();
+            job();
+            lock.lock();
+            continue;
+        }
         LiteAdapt* next = nullptr;
         for (auto* adapt : adapts_)
             if (adapt->state_.load(std::memory_order_relaxed) == LiteAdapt::posted && (next == nullptr || rank(*adapt) > rank(*next)))
@@ -101,8 +120,8 @@ void AdaptWorker::loop() {
     }
 }
 
-char LiteAdapt::kind(int index) const noexcept {
-    const auto& layer = lite_.layers_[static_cast<size_t>(index)];
+char LiteAdapt::kind(const Model& model, int index) noexcept {
+    const auto& layer = model.layers_[static_cast<size_t>(index)];
     if (layer.rail || layer.rect)
         return '\0';
     if (layer.biquad && !layer.fir && !layer.clip)
@@ -114,6 +133,65 @@ char LiteAdapt::kind(int index) const noexcept {
     if (layer.clipTableSize > 0)
         return layer.sagDepth == 0.f ? 't' : '\0';
     return !layer.sag && !layer.memory && !layer.edge && layer.clipKnee == 1.f ? 'c' : '\0';
+}
+
+// The fit's own parameterisation and ranges, so a fixed step means what it meant in the simulation; none when a layer cannot step.
+int LiteAdapt::enumerate(Model& model, std::array<Param, maxParams>& into, std::array<int, Model::maxLayers>& offsets) noexcept {
+    const double rate = model.layers_[0].rate;
+    for (int index = 0; index < std::max(model.layerCount_, 1); ++index)
+        if (kind(model, index) == '\0')
+            return 0;
+    int count = 0;
+    const auto add = [&](float* single, double* wide, Kind how, double lo = 0., double hi = 0.) {
+        into[static_cast<size_t>(count++)] = {single, wide, how, lo, hi};
+    };
+    auto& control = model.control_;
+    add(&control.lowInputGain, nullptr, Kind::bounded, .25, 4.);
+    add(&control.lowAlpha, nullptr, Kind::bounded, pole(.9, rate), pole(.9999, rate));
+    add(&control.fastAlpha, nullptr, Kind::bounded, pole(.2, rate), pole(.99, rate));
+    add(&control.slowAlpha, nullptr, Kind::bounded, pole(.9, rate), pole(.99995, rate));
+    for (int index = 0; index < model.layerCount_; ++index) {
+        auto& layer = model.layers_[static_cast<size_t>(index)];
+        offsets[static_cast<size_t>(index)] = count;
+        if (kind(model, index) == 'b') {
+            for (size_t s = 0; s < static_cast<size_t>(layer.biquadCount); ++s) {
+                auto& band = layer.bands[s];
+                const bool unranged = layer.biquadCount == sections && band.lowest == 20. && band.highest == 20000.;
+                add(nullptr, &band.hz, Kind::logBounded, unranged ? sectionRange[s].first : band.lowest,
+                    unranged ? sectionRange[s].second : band.highest);
+                add(nullptr, &band.db, Kind::bounded, -18., 18.);
+                add(nullptr, &band.q, Kind::bounded, .3, 4.);
+            }
+            add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
+        } else if (kind(model, index) == 'f') {
+            for (auto& taps : std::span(layer.taps).first(static_cast<size_t>(layer.branches)))
+                for (auto& tap : std::span(taps).first(static_cast<size_t>(layer.kernelSize)))
+                    add(&tap, nullptr, Kind::direct);
+            for (auto& gain : std::span(layer.branchGain).first(static_cast<size_t>(layer.branches)))
+                add(&gain, nullptr, Kind::direct);
+            add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
+        } else if (kind(model, index) == 't') {
+            for (auto& knot : std::span(layer.clipTable).first(static_cast<size_t>(layer.clipTableSize)))
+                add(&knot, nullptr, Kind::direct);
+            add(&layer.inputGain, nullptr, Kind::log, 1e-3, 1e3);
+            add(&layer.clipBias, nullptr, Kind::direct);
+            add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
+        } else {
+            add(&layer.inputGain, nullptr, Kind::log, .1, 64.);
+            add(&layer.overshootBeta, nullptr, Kind::bounded, 0., 1.5 * rate / fittedRate);
+            add(&layer.clipGateThreshold, nullptr, Kind::bounded, .1, 1.5);
+            add(&layer.clipGateSharpness, nullptr, Kind::bounded, 1., 12.);
+            add(&layer.clipShape, nullptr, Kind::bounded, .25, 8.);
+            add(&layer.textureAmount, nullptr, Kind::bounded, 0., 2.);
+            add(&layer.postClipLowLeak, nullptr, Kind::bounded, 0., .35);
+            add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
+            add(&layer.clipBias, nullptr, Kind::tanh, 1.5);
+            for (auto& row : std::span(layer.controlMix).first(static_cast<size_t>(layer.rows)))
+                for (auto& mix : std::span(row).first(static_cast<size_t>(layer.columns)))
+                    add(&mix, nullptr, Kind::tanh, 2.);
+        }
+    }
+    return count;
 }
 
 void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
@@ -130,69 +208,11 @@ void LiteAdapt::load(const SuperSimplePowerAmp* base, Layers layers) {
         frameBins_[band] = binsOf(315. * std::exp2(static_cast<double>(band) / 3.), frame, rate);
     first_ = last_ = -1;
     count_ = 0;
-    const int last = lite_.layerCount_ - 1;
-    if (layers == Layers::none || last < 0)
+    if (layers == Layers::none || enumerate(lite_, params_, offsets_) == 0)
         return;
-    for (int index = 0; index <= last; ++index)
-        if (kind(index) == '\0')
-            return;
     first_ = 0;
-    last_ = last;
-    const auto enumerate = [&](Model& model, std::array<Param, maxParams>& into) {
-        count_ = 0;
-        const auto add = [&](float* single, double* wide, Kind how, double lo = 0., double hi = 0.) {
-            into[static_cast<size_t>(count_++)] = {single, wide, how, lo, hi};
-        };
-        // The fit's own parameterisation and ranges, so a fixed step means what it meant in the simulation.
-        auto& control = model.control_;
-        add(&control.lowInputGain, nullptr, Kind::bounded, .25, 4.);
-        add(&control.lowAlpha, nullptr, Kind::bounded, pole(.9, rate), pole(.9999, rate));
-        add(&control.fastAlpha, nullptr, Kind::bounded, pole(.2, rate), pole(.99, rate));
-        add(&control.slowAlpha, nullptr, Kind::bounded, pole(.9, rate), pole(.99995, rate));
-        for (int index = first_; index <= last_; ++index) {
-            auto& layer = model.layers_[static_cast<size_t>(index)];
-            offsets_[static_cast<size_t>(index)] = count_;
-            if (kind(index) == 'b') {
-                for (size_t s = 0; s < static_cast<size_t>(layer.biquadCount); ++s) {
-                    auto& band = layer.bands[s];
-                    const bool unranged = layer.biquadCount == sections && band.lowest == 20. && band.highest == 20000.;
-                    add(nullptr, &band.hz, Kind::logBounded, unranged ? sectionRange[s].first : band.lowest,
-                        unranged ? sectionRange[s].second : band.highest);
-                    add(nullptr, &band.db, Kind::bounded, -18., 18.);
-                    add(nullptr, &band.q, Kind::bounded, .3, 4.);
-                }
-                add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
-            } else if (kind(index) == 'f') {
-                for (auto& taps : std::span(layer.taps).first(static_cast<size_t>(layer.branches)))
-                    for (auto& tap : std::span(taps).first(static_cast<size_t>(layer.kernelSize)))
-                        add(&tap, nullptr, Kind::direct);
-                for (auto& gain : std::span(layer.branchGain).first(static_cast<size_t>(layer.branches)))
-                    add(&gain, nullptr, Kind::direct);
-                add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
-            } else if (kind(index) == 't') {
-                for (auto& knot : std::span(layer.clipTable).first(static_cast<size_t>(layer.clipTableSize)))
-                    add(&knot, nullptr, Kind::direct);
-                add(&layer.inputGain, nullptr, Kind::log, 1e-3, 1e3);
-                add(&layer.clipBias, nullptr, Kind::direct);
-                add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
-            } else {
-                add(&layer.inputGain, nullptr, Kind::log, .1, 64.);
-                add(&layer.overshootBeta, nullptr, Kind::bounded, 0., 1.5 * rate / fittedRate);
-                add(&layer.clipGateThreshold, nullptr, Kind::bounded, .1, 1.5);
-                add(&layer.clipGateSharpness, nullptr, Kind::bounded, 1., 12.);
-                add(&layer.clipShape, nullptr, Kind::bounded, .25, 8.);
-                add(&layer.textureAmount, nullptr, Kind::bounded, 0., 2.);
-                add(&layer.postClipLowLeak, nullptr, Kind::bounded, 0., .35);
-                add(&layer.outputGain, nullptr, Kind::log, 1e-3, 1e3);
-                add(&layer.clipBias, nullptr, Kind::tanh, 1.5);
-                for (auto& row : std::span(layer.controlMix).first(static_cast<size_t>(layer.rows)))
-                    for (auto& mix : std::span(row).first(static_cast<size_t>(layer.columns)))
-                        add(&mix, nullptr, Kind::tanh, 2.);
-            }
-        }
-    };
-    enumerate(lite_, params_);
-    enumerate(played_, plays_);
+    last_ = lite_.layerCount_ - 1;
+    count_ = enumerate(played_, plays_, offsets_);
     for (size_t i = 0; i < static_cast<size_t>(count_); ++i)
         base_[i] = params_[i].get();
     sectionsTo(lite_, baseSections_);
@@ -208,6 +228,72 @@ void LiteAdapt::restore() noexcept {
     restored_ = fast_ = true;
     smoothed_ = settled_ = lowest_ = -1.;
     interrupt();
+}
+
+void LiteAdapt::tune(const float* input, const float* exact, int length, int pieces, int steps) noexcept {
+    std::array<float, window> block{};
+    for (int piece = 0, windows = 0; first_ >= 0 && windows < 4 * steps; piece = (piece + 1) % pieces) {
+        played_.reset();
+        for (int at = 0; at + window <= length; at += window, ++windows) {
+            // A step is one window's gradient: ten steps of warm-up, then a cosine down to nothing, so the last steps settle.
+            rateScale_ = std::min(1., (steps_ + 1) / 10.) * .5 * (1. + std::cos(std::numbers::pi * steps_ / steps));
+            adapt(true, true);
+            if (steps_ >= steps)
+                return;
+            const auto from = static_cast<size_t>(piece) * static_cast<size_t>(length) + static_cast<size_t>(at);
+            std::copy_n(input + from, window, block.data());
+            process(block.data(), window);
+            fast_ = true;  // every window steps: one tuning, not a copy settling in
+            learn(exact + from, window, at >= length / 2);
+        }
+    }
+}
+
+// After the parameters, every corner of each knob FIR moved by what its taps moved from their mix at the knobs, so the tune stays
+// at any knob: the corner weights add up to one.
+std::vector<double> LiteAdapt::values() const {
+    std::vector<double> values;
+    if (count_ == 0)
+        return values;
+    for (const auto& param : std::span(plays_).first(static_cast<size_t>(count_)))
+        values.push_back(param.get());
+    for (const auto& layer : std::span(played_.layers_).first(static_cast<size_t>(std::max(played_.layerCount_, 0)))) {
+        const int corners = layer.kfirKnobCount > 0 ? 1 << layer.kfirKnobCount : 0;
+        const auto weight = [&](int corner) {
+            return lite::cornerWeight(corner, layer.kfirKnobCount,
+                                      [&](int k) { return played_.knobPositions_[static_cast<size_t>(layer.kfirKnobs[static_cast<size_t>(k)])]; });
+        };
+        for (size_t tap = 0; tap < static_cast<size_t>(layer.kernelSize) && corners > 0; ++tap) {
+            double mixed = 0.;
+            for (int corner = 0; corner < corners; ++corner)
+                mixed += weight(corner) * layer.kfirTaps[static_cast<size_t>(corner)][tap];
+            for (int corner = 0; corner < corners; ++corner)
+                values.push_back(layer.kfirTaps[static_cast<size_t>(corner)][tap] + layer.taps[0][tap] - mixed);
+        }
+    }
+    return values;
+}
+
+bool LiteAdapt::apply(Model& model, const std::vector<double>& values) {
+    auto params = std::make_unique<std::array<Param, maxParams>>();
+    std::array<int, Model::maxLayers> offsets{};
+    const auto layers = std::span(model.layers_).first(static_cast<size_t>(std::max(model.layerCount_, 0)));
+    auto k = static_cast<size_t>(enumerate(model, *params, offsets));
+    size_t corners = 0;
+    for (const auto& layer : layers)
+        corners += layer.kfirKnobCount > 0 ? (size_t{1} << layer.kfirKnobCount) * static_cast<size_t>(layer.kernelSize) : 0;
+    if (k == 0 || k + corners != values.size())
+        return false;
+    for (size_t i = 0; i < k; ++i)
+        (*params)[i].set(values[i]);
+    for (auto& layer : layers) {
+        for (size_t tap = 0; layer.kfirKnobCount > 0 && tap < static_cast<size_t>(layer.kernelSize); ++tap)
+            for (size_t corner = 0; corner < size_t{1} << layer.kfirKnobCount; ++corner)
+                layer.kfirTaps[corner][tap] = static_cast<float>(values[k++]);
+        if (layer.biquad || layer.kfirKnobCount > 0)
+            layer.follow(model.control_.knobs, model.knobPositions_);
+    }
+    return true;
 }
 
 void LiteAdapt::sectionsTo(const Model& model, Sections& kept) const noexcept {
@@ -460,7 +546,7 @@ void LiteAdapt::step() noexcept {
     constexpr double pull = 1.2e-4 * window / 256;
     for (size_t k = 0; k < static_cast<size_t>(count_); ++k) {
         meanSquare_[k] = decay * meanSquare_[k] + (1. - decay) * grad_[k] * grad_[k];
-        raw_[k] -= rate * grad_[k] / (std::sqrt(meanSquare_[k] / debias) + 1e-8);
+        raw_[k] -= rate * rateScale_ * grad_[k] / (std::sqrt(meanSquare_[k] / debias) + 1e-8);
         raw_[k] -= pull * (raw_[k] - baseRaw_[k]);
         params_[k].set(valueAndSlope(params_[k], raw_[k]).first);
     }

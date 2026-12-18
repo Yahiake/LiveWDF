@@ -350,20 +350,20 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             listed.push_back(std::move(row));
             result.starts.push_back(p.start);
         };
-        for (const auto& p : list) {
-            const auto& from = p.source ? take : signal;
-            if (p.start < 0 || p.start + length > std::ssize(from) || p.row < 0 || static_cast<size_t>(p.row) >= n) {
-                error = "the training list does not fit its signals";
-                return false;
-            }
-            add(p, positions[static_cast<size_t>(p.row)]);
-        }
         std::vector<size_t> turned;
         std::vector<double> rest;
         for (size_t j = 0; j < k; ++j) {
             rest.push_back(all[j].defaultValue);
             if (!all[j].isSwitch && learns(all[j]))
                 turned.push_back(j);
+        }
+        for (const auto& p : list) {
+            const auto& from = p.source ? take : signal;
+            if (p.start < 0 || p.start + length > std::ssize(from) || p.row < -1 || p.row >= std::ssize(positions)) {
+                error = "the training list does not fit its signals";
+                return false;
+            }
+            add(p, p.row < 0 ? rest : positions[static_cast<size_t>(p.row)]);
         }
         for (size_t c = 0; extra.corners && c < size_t{1} << turned.size(); ++c) {
             auto row = rest;
@@ -457,6 +457,18 @@ static std::string resource(std::string_view name) {
     return std::string();
 }
 
+static std::vector<float> flac(std::string_view name) {
+    const auto data = resource(name);
+    std::vector<float> samples;
+    std::unique_ptr<juce::AudioFormatReader> reader(juce::FlacAudioFormat().createReaderFor(new juce::MemoryInputStream(data.data(), data.size(), false), true));
+    if (reader && reader->sampleRate == 48000) {
+        samples.resize(static_cast<size_t>(reader->lengthInSamples));
+        float* channel = samples.data();
+        reader->read(&channel, 1, 0, static_cast<int>(samples.size()));
+    }
+    return samples;
+}
+
 std::vector<ListPiece> bestPieces(Kind kind, int count) {
     static const char* name[] = {"drive", "eq", "preamp", "power", "dynamics", "modulation", "voice", "delay"};
     const char* file = std::getenv("LIVEWDF_LITE_LIST");
@@ -468,6 +480,25 @@ std::vector<ListPiece> bestPieces(Kind kind, int count) {
     for (ListPiece p; std::ssize(best) < count && lines >> p.source >> p.start >> p.row;)
         best.push_back(p);
     return best;
+}
+
+bool renderAtKnobs(const wdf::LiveWDFDocument& document, const std::string& type, std::vector<ListPiece> list, std::vector<float> take,
+                   bool callTimers, const std::atomic<bool>& cancel, Pool& pool) {
+    static const std::map<std::string, std::pair<Kind, Section>> parts{{"drive", {Kind::drive, Section::device}}, {"eq", {Kind::eq, Section::device}},
+        {"preamp", {Kind::preamp, Section::preamp}}, {"power-amp", {Kind::power, Section::power}}, {"amp", {Kind::preamp, Section::whole}}};
+    const auto part = parts.find(type);
+    if (part == parts.end())
+        return false;
+    if (list.empty())
+        list = bestPieces(part->second.first, 8);
+    for (auto& piece : list)
+        piece.row = -1;
+    PoolRender rendered;
+    std::string error;
+    const bool ok = renderPool(document, part->second.second, flac("nam-v3-training-signal.flac"), 1, 1, callTimers, cancel, {}, rendered, error, list,
+                               take.empty() ? flac("livewdf-take-143950-di.flac") : take);
+    pool = std::move(rendered.pool);
+    return ok;
 }
 
 Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, int threads, const std::atomic<bool>& cancel,
@@ -529,17 +560,6 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         if (const auto throwAt = section.when.find(property(part, "label")); part.type == "switch_res" && throwAt != section.when.end())
             part.properties["select"] = std::to_string(throwAt->second);
 
-    const auto flac = [&](std::string_view name) {
-        const auto data = resource(name);
-        std::vector<float> samples;
-        std::unique_ptr<juce::AudioFormatReader> reader(juce::FlacAudioFormat().createReaderFor(new juce::MemoryInputStream(data.data(), data.size(), false), true));
-        if (reader && reader->sampleRate == 48000) {
-            samples.resize(static_cast<size_t>(reader->lengthInSamples));
-            float* channel = samples.data();
-            reader->read(&channel, 1, 0, static_cast<int>(samples.size()));
-        }
-        return samples;
-    };
     if (kind->second == Kind::delay)
         return prepareDelayLite(doc, section, flac("livewdf-take-143950-di.flac"), threads, callTimers, cancel, report, log);
     std::vector<float> signal = flac("nam-v3-training-signal.flac"), take;
