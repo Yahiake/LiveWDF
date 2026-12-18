@@ -116,6 +116,8 @@ bool checkPowerAmp(const juce::File& file) {
             return false;
         }
     }
+    // An amp with a whole-amp Lite plays it in place of its preamp Lite, at the same throws.
+    const auto preampLitePlays = [&] { return processor.preampLight_ || processor.wholeLite_; };
     const auto sections = doc.sections();
     if (const auto preampSection = std::ranges::find_if(sections, [](const auto& s) { return s.type == "preamp" && !s.detected; });
         preampSection != sections.end() && !preampSection->switches.empty()) {
@@ -130,9 +132,9 @@ bool checkPowerAmp(const juce::File& file) {
         const auto preampLiteAt = [&](int position) {
             processor.setSwitchGroupPosition(index, position);
             processor.applyPendingCircuitOptions();
-            return processor.preampLight_;
+            return preampLitePlays();
         };
-        if (!processor.preampLight_ || preampLiteAt(other(drawn)) != variant || !preampLiteAt(drawn)) {
+        if (!preampLitePlays() || preampLiteAt(other(drawn)) != variant || !preampLiteAt(drawn)) {
             std::fprintf(stderr, "The preamp Lite plays off the throws it was fitted at\n");
             return false;
         }
@@ -171,7 +173,7 @@ bool checkPowerAmp(const juce::File& file) {
     auto& parameters = processor.getAPVTS();
     auto* powerAmp = parameters.getParameter("power_amp");
     auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
-    const bool preampLite = processor.preampLight_;
+    const bool preampLite = preampLitePlays();
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.timerCallback();
     if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
