@@ -1888,8 +1888,12 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // directfit.py: L-BFGS untied from the start on the list's best pieces, then Adam on the whole list
         const int directPieces = set.pieces, directIterations = set.iterations;
         // growth only proposes the shape (search then retrain, as DARTS does): its weights go and the found shape fits from the start
+        // experiment (keep-grown-2026-12-18): LIVEWDF_LITE_KEEP_GROWN=1 exports the search's weights, =2 fits on from them
+        const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
+        bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
-            model = fresh(shape);
+            if (!grown)
+                model = fresh(shape);
             std::vector<int> pieces(kept.begin(), kept.begin() + std::min(directPieces, K));
             {
                 // the subsets the start, the solve and the polarity take and Adam's draws go by list place: the list's best pieces
@@ -1907,7 +1911,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 model.tied = false;
             }
             Batch first = kernel.batch(pool, pieces, 2 * chunk, chunk, true);
-            if (kind != Kind::power) {  // a power amp fits from the fresh model
+            if (kind != Kind::power && !grown) {  // a power amp fits from the fresh model
                 const auto seed = [&](Model seeded, const Pool& from, const std::vector<int>& on) {
                     // directfit.py: fastfit.break_symmetry(model, 0), then fastfit.spectral_seed on the picked pieces
                     seeded.tied = false;
@@ -2079,7 +2083,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     m = std::move(solved);
                 return std::min(before, after);
             };
-            for (size_t l = model.pattern.size(); l-- > 0 && model.tableN;)
+            for (size_t l = model.pattern.size(); l-- > 0 && model.tableN && !grown;)
                 if (model.pattern[l] == clip) {
                     std::vector<int> knots(static_cast<size_t>(model.tableN + 1));
                     std::iota(knots.begin(), knots.end(), model.layer[l].table);
@@ -2115,7 +2119,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             // the first sections low cuts (coupling caps) or low shelves (a tone stack): whichever fits the pieces better after a
             // short L-BFGS from the same start goes on, a low cut's zeros on the unit circle turn the bass by up to half a cycle
             constexpr int trialIterations = 15;
-            {
+            if (!grown) {
                 std::vector<Model> trials;
                 std::vector<double> loss;
                 for (const bool shelf : {false, true}) {
@@ -2134,7 +2138,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             }
             int evaluations = 0;
             double lbfgsLoss = 0;
-            model.theta = lbfgs(objective, model.theta, (search ? directIterations / 4 : directIterations) - trialIterations, [&](int it, double loss, int evals) {
+            model.theta = lbfgs(objective, model.theta, (search ? directIterations / 4 : directIterations) - (grown ? 0 : trialIterations), [&](int it, double loss, int evals) {
                 report("L-BFGS", (evals - evaluations) * unit);
                 evaluations = evals;
                 lbfgsLoss = loss;
@@ -2344,6 +2348,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             }
             if (!search)
                 break;
+            grown = keepGrown > 0;
+            if (keepGrown == 1)
+                break;
         }
 
         // poolfit ADAM_STEPS: a fresh random batch every step (torch.randint, seed 7), cosine rate down to 5 %
@@ -2352,7 +2359,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         std::map<int, Target> prepared;  // a short list's targets, each piece prepared once
         const int length = std::min(set.length, pool.length), batchSize = set.batch;
         const auto firstPass = randperm(K, 7);  // every piece once before the random draws, so each knob corner trains
-        adam(model.theta, set.adam, r.rate, [&](int step, Vec& g) {
+        adam(model.theta, keepGrown == 1 && grown ? 0 : set.adam, r.rate, [&](int step, Vec& g) {
             std::vector<int> pick;
             for (int i = 0, at = step * batchSize; i < batchSize; i++, at++)
                 pick.push_back(kept[at < K ? static_cast<std::uint32_t>(firstPass[static_cast<size_t>(at)]) : generator() % static_cast<std::uint32_t>(K)]);
@@ -2406,7 +2413,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 for (size_t i = 0; i < knots.size(); i++)
                     g[i] = all[knots[i]];
                 return edgeLoss;
-            }, x, 20, [](int, double, int) {});
+            }, x, keepGrown == 1 && grown ? 0 : 20, [](int, double, int) {});
             for (size_t i = 0; i < knots.size(); i++)
                 model.theta[knots[i]] = x[i];
             stage("last knots", 0, edgeLoss);
