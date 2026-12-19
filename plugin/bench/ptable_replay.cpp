@@ -151,6 +151,7 @@ struct PTableTap {
         return c;
     }
     static double modeTol(EngineStep& e) { return e.modeTol_; }
+    static void ports(EngineStep& e, const Sys& s, double* v) { for (int a = 0; a < s.m; ++a) v[a] = e.vv_[s.ports[a]]; }
     // Timing: the engine as after sample n-1; today's solve; today's pass from a start capped at `cap` (false: not converged).
     static void setState(EngineStep& e, int K, const double* voc, const double* vp, const double* vp2, const double* ip, const unsigned char* pins) {
         std::copy(voc, voc + K, e.vOc_.begin()); std::copy(vp, vp + K, e.vvPrev_.begin()); std::copy(vp2, vp2 + K, e.vvPrev2_.begin());
@@ -455,7 +456,7 @@ struct Layer {
     std::vector<float> W, b, Wh, bh, hist, h, mu, sd;
 };
 struct Model {
-    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, addprev = 0, hybrid = 0;  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2, 5 two heads (headv: clipped correction to the linearised solve, headi: sqrt-currents)
+    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, fres = 0, addprev = 0, hybrid = 0;  // fres: the residual F at the base iterate  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2, 5 two heads (headv: clipped correction to the linearised solve, headi: sqrt-currents)
     std::vector<double> lastS, lastVI, sdV, sdI;
     double lastD = 0;  // two heads: max over ports of |v_hat - (p - Z i_hat)| / spread of head V
     std::vector<Layer> layers;
@@ -469,7 +470,7 @@ struct Model {
         while (std::fscanf(f, "%31s", w) == 1) {
             const std::string t = w;
             if (t == "ptmodel") { int ver; std::fscanf(f, "%d", &ver); }
-            else if (t == "feats") { char line[128] = {}; std::fgets(line, sizeof line, f); std::sscanf(line, "%d %d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin, &fsp); }
+            else if (t == "feats") { char line[128] = {}; std::fgets(line, sizeof line, f); std::sscanf(line, "%d %d %d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin, &fsp, &fres); }
             else if (t == "hybrid") std::fscanf(f, "%d", &hybrid);
             else if (t == "addprev") std::fscanf(f, "%d", &addprev);
             else if (t == "end") break;
@@ -505,7 +506,7 @@ struct Model {
     void reset() { for (auto& l : layers) { std::fill(l.hist.begin(), l.hist.end(), 0.f); std::fill(l.h.begin(), l.h.end(), 0.f); l.pos = 0; } }
     // One sample: feats -> estimate of v (m). The output and its base stay in double.
     void step(const double* p, const double* pprev, const double* vprev, const double* vprev2, const double* vlin, int m, double* v,
-              const double* sprev = nullptr, const double* Z = nullptr) {
+              const double* sprev = nullptr, const double* Z = nullptr, const double* Fk = nullptr) {
         float a[256], b[256]; int n = 0;
         if (fp) for (int i = 0; i < m; ++i) a[n++] = float(p[i]);
         if (fdp) for (int i = 0; i < m; ++i) a[n++] = float(p[i] - pprev[i]);
@@ -513,6 +514,7 @@ struct Model {
         if (fdv) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i] - vprev2[i]);
         if (flin) for (int i = 0; i < m; ++i) a[n++] = float(vlin[i] - vprev[i]);
         if (fsp) for (int i = 0; i < m; ++i) a[n++] = float(sprev[i]);
+        if (fres) for (int i = 0; i < m; ++i) a[n++] = float(Fk[i]);
         const Layer* last = nullptr;
         float* x = a; float* y = b;
         double hv[64], hi[64];
@@ -965,6 +967,73 @@ std::vector<FreeGate> freeGates(EngineStep& e, std::vector<Model>& models, const
     return out;
 }
 
+// The solver's own iterate as the net's input. ITERDUMP: per sample p, v_prev, the answer v and its sqrt-currents, then for
+// k = 1, 2, 3 the iterate of today's pass from the linearised start capped at k, its residual F, converged (training data).
+// iterArm: the pass from the linearised start for x iterations; still unconverged -> the net's prediction from that iterate
+// (and F there) replaces it, then the pass continues within the same total of 8 iterations, else today's solver.
+void iterDump(EngineStep& e, const std::vector<double>& vlin, const char* path) {
+    const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()); const long long N = g.recorded;
+    FILE* f = std::fopen(path, "wb"); if (!f) return;
+    const int hdr[3] = {0x50544933, m, int(N - 2)}; std::fwrite(hdr, 4, 3, f);
+    std::vector<double> i(m), F(m), vk(m); std::vector<float> rec(4 * m + 3 * (2 * m + 1));
+    PT::Saved saved = PT::save(e);
+    for (long long n = 2; n < N; ++n) {
+        const double* p = &g.r.p[n * m];
+        PT::laws(s, &g.r.v[n * m], &g.r.pins[n * nt], i.data(), nullptr);
+        for (int a = 0; a < m; ++a) { rec[a] = float(p[a]); rec[m + a] = float(g.r.v[(n - 1) * m + a]); rec[2 * m + a] = float(g.r.v[n * m + a]); rec[3 * m + a] = float(std::sqrt(std::max(0.0, i[a]))); }
+        for (int k = 1; k <= 3; ++k) {
+            PT::laws(s, &vlin[n * m], &g.r.pins[n * nt], i.data(), nullptr);
+            const auto c = PT::cont(e, s, k, contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[(n - 1) * K], &g.r.vvK[(n - 2) * K], &g.r.pinsK[(n - 1) * K], &vlin[n * m], i.data());
+            PT::ports(e, s, vk.data());
+            PT::resid(s, p, vk.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+            float* r = &rec[4 * m + (k - 1) * (2 * m + 1)];
+            for (int a = 0; a < m; ++a) { r[a] = float(vk[a]); r[m + a] = float(F[a]); }
+            r[2 * m] = c.conv;
+        }
+        std::fwrite(rec.data(), 4, rec.size(), f);
+    }
+    PT::restore(e, saved);
+    std::fclose(f);
+    say("iterate dump: %lld samples to %s\n", N - 2, path);
+}
+void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin) {
+    const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()), devs = int(s.devs.size()); const long long N = g.recorded;
+    std::vector<double> i(m), F(m), vx(m), v2(m);
+    std::vector<int> its(N, 0), evs(N, 0);
+    long long fired = 0, used = 0;
+    PT::Saved saved = PT::save(e);
+    for (long long n = 2; n < N; ++n) {
+        const double* p = &g.r.p[n * m];
+        const auto C = [&](const double* v0, int cap) {
+            PT::laws(s, v0, &g.r.pins[n * nt], i.data(), nullptr);
+            return PT::cont(e, s, cap, contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[(n - 1) * K], &g.r.vvK[(n - 2) * K], &g.r.pinsK[(n - 1) * K], v0, i.data());
+        };
+        const auto c1 = C(&vlin[n * m], x);
+        int it = 1 + int(c1.iters), ev = int(c1.evals);
+        bool conv = c1.conv;
+        if (!conv) {
+            ++used;
+            PT::ports(e, s, vx.data());
+            PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+            md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data());
+            const auto c2 = C(v2.data(), std::max(1, 8 - x));
+            it += int(c2.iters); ev += devs + int(c2.evals); conv = c2.conv;
+        }
+        if (!conv) { ++fired; it += todayIt[n]; ev += todayEv[n]; }
+        its[n] = it; evs[n] = ev;
+    }
+    PT::restore(e, saved);
+    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d", md.name.c_str(), x);
+    std::vector<int> a(its.begin() + 2, its.end());
+    double mi = 0, me = 0; for (long long n = 2; n < N; ++n) { mi += its[n]; me += evs[n]; }
+    std::sort(a.begin(), a.end());
+    const auto Q = [&](double f) { return a[std::min(a.size() - 1, size_t(f * a.size()))]; };
+    say("%s: net used on %lld samples (%.2f%%), safety fired %lld (%.4f%%) | iterations mean %.3f p99 %d p99.9 %d p99.99 %d max %d | law evals mean %.2f\n",
+        nm, used, 100.0 * used / N, fired, 100.0 * fired / N, mi / (N - 2), Q(0.99), Q(0.999), Q(0.9999), a.back(), me / (N - 2));
+    blockStats((std::string(nm) + " iterations").c_str(), its);
+    blockStats((std::string(nm) + " device evals").c_str(), evs);
+}
+
 void analyse(EngineStep& e, int maxIter, double tol) {
     PT::setupSys(e, g.sys, std::vector<int>(g.sys.devs));  // Z as played: knob settings land after the first samples
     Sys& s = g.sys; const int m = s.m, nt = static_cast<int>(s.triO.size()); const long long N = g.recorded;
@@ -1273,6 +1342,16 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         say("%-26s %lld MACs %lld activations %lld weights (%.1f kB float32)\n", nm, md.macs, md.acts, md.weights, md.weights * 4 / 1024.0);
     }
 
+    if (const char* p = std::getenv("LWDF_PTABLE_ITERDUMP")) iterDump(e, vlin, p);
+    if (const char* list = std::getenv("LWDF_PTABLE_ITERNETS")) {  // comma list of iterate-input models, each scored at x = 1, 2, 3
+        std::string all = list;
+        for (size_t at = 0; at < all.size();) {
+            const size_t c = std::min(all.find(',', at), all.size());
+            Model md;
+            if (md.load(all.substr(at, c - at).c_str())) for (int x = 1; x <= 3; ++x) iterArm(e, md, x, vlin);
+            at = c + 1;
+        }
+    }
     std::vector<FreeGate> gates = freeGates(e, models, ests, vlin, linRes[2], linFired);
     timeSchemes(e, maxIter, tol, models, dVs, sprev, linRes[0], gateT, gates);
     // timing on this machine, same process
