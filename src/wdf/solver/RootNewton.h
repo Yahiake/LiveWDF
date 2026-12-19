@@ -329,7 +329,7 @@ public:
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
-                                           bool allowExtraBacktracking = true) noexcept {
+                                           bool allowExtraBacktracking = true, bool keptJacobian = false) noexcept {
         bool usedExtraBacktracking = false;
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
@@ -372,6 +372,11 @@ public:
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
+        if (keptJacobian) {  // ii and J are the laws at vv: the first step needs only this sample's residual
+            residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+            base = maxAbs(ctx.F, ctx.K);
+            curValid = base >= tol;  // a landing or a stop here reads the laws afresh, so a kept Jacobian never ages
+        }
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
@@ -588,9 +593,14 @@ public:
     /// Multiport Newton for the device currents.
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
-                                        std::vector<double>& vvPrev2) noexcept {
+                                        std::vector<double>& vvPrev2, bool keptJacobian = false) noexcept {
         pinDomains(ctx, view);
-        const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, true);
+        // Preview: the first step is Newton's from the last root with its kept Jacobian and this sample's drive, then at
+        // most 8 more. A miss runs the passes below unchanged (they reseed vv and re-read the laws), so this start can
+        // cost a sample some work but never its convergence.
+        if (keptJacobian)
+            solveRootsNewtonPass(ctx, 9, tol, false, true, true, true);
+        const bool usedExtra = (!keptJacobian || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
         if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))

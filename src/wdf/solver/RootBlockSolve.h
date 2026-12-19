@@ -98,6 +98,7 @@ struct BlockSolveContext {
     bool looseAccepted = false;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
+    double* keptV = nullptr;  ///< per port, the root a block solve kept blockJ at (played Preview); null: off
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -186,7 +187,8 @@ public:
         bool relaxed,
         BlockSolveContext& ctx,
         const NewtonBlock* reducedPlan = nullptr,
-        bool* acceptedDeviceCurrents = nullptr) noexcept
+        bool* acceptedDeviceCurrents = nullptr,
+        bool keptStart = false) noexcept
     {
         const NewtonBlock& block = Reduced && reducedPlan ? *reducedPlan : (*view.blocks)[static_cast<size_t>(b)];
         const auto& devices = Reduced ? block.reducedDevices : block.devices;
@@ -195,6 +197,20 @@ public:
         const int n = static_cast<int>(ports.size());
         if (n <= 0 || n > ctx.nRed)
             return false;
+        // As the joint start: the first step from the last root with the Jacobian the block kept, at most 8 more, and a
+        // miss solves as before. Op-amp blocks start from a prediction instead.
+        const auto keptAtRoot = [&] {
+            return std::ranges::all_of(devices, [&](int d) {
+                const RootDevice& dev = ctx.rootDevices[d];
+                for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                    if (dev.kind == DeviceKind::OpAmp || !(ctx.keptV[r] == ctx.vv[r]))
+                        return false;
+                return true;
+            });
+        };
+        if (!Reduced && ctx.keptV && !keptStart && keptAtRoot() &&
+            solveBlockNewton<Reduced>(view, b, s, maxIter, tol, relaxed, ctx, reducedPlan, acceptedDeviceCurrents, true))
+            return true;
 
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
@@ -266,12 +282,14 @@ public:
                 }
             }
         }
+        double startF = 0.0;
         if (!hasOpAmp) {
             for (int c : ports) {
                 const double prev = ctx.ii[static_cast<size_t>(c)];
                 ctx.blockI[static_cast<size_t>(c)] = std::isfinite(prev) ? prev : 0.0;
             }
-            if (blockResidual<Reduced>(block, ctx, n) < landTol) {
+            startF = blockResidual<Reduced>(block, ctx, n);
+            if (startF < landTol) {
                 for (int di : devices) {
                     const RootDevice& dev = ctx.rootDevices[di];
                     for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) {
@@ -284,16 +302,16 @@ public:
         }
 
         bool converged = false;
-        bool curValid = false;
+        bool curValid = keptStart && startF >= effTol;  // a landing reads the laws afresh, so blockJ never ages there
         int fullDescent = 0;
-        double maxF = 0.0;
+        double maxF = startF;
         double prevF = 0.0;
         bool luValid = false;
         int luReuseCount = 0;
         alignas(16) int piv[64];
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
-            std::min(maxIter, pushPull ? ctx.policy.pushPullSteps : 24);
+            std::min(maxIter, keptStart ? 9 : pushPull ? ctx.policy.pushPullSteps : 24);
         for (int it = 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
                 if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)
@@ -711,7 +729,7 @@ public:
         if constexpr (Reduced) {
             return converged || landing; // Caller reconstructs and certifies the original block.
         } else if (!converged && !landing) {
-            if (!(maxF < ctx.policy.blockNearMiss))
+            if (keptStart || !(maxF < ctx.policy.blockNearMiss))
                 return false;
             ctx.looseAccepted = true;
         }
@@ -722,6 +740,8 @@ public:
             for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) {
                 ctx.ii[static_cast<size_t>(r)] = ctx.blockI[static_cast<size_t>(r)];
                 ctx.vv[static_cast<size_t>(r)] = ctx.blockV[static_cast<size_t>(r)];
+                if (ctx.keptV)
+                    ctx.keptV[r] = ctx.vv[static_cast<size_t>(r)];
             }
         }
 

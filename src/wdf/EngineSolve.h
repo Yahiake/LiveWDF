@@ -201,7 +201,8 @@ protected:
             lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_
+            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_,
+            linearisedStart() & 2 ? blockKeptV_.data() : nullptr
         };
     }
 
@@ -558,7 +559,18 @@ protected:
     /// Multiport Newton for the device currents.
     void solveRootsNewton(int maxIter, double tol) {
         auto ctx = makeNewtonContext();
-        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_);
+        const bool kept = linearisedStart() & 1;
+        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_, kept && keptV_ == vv_);
+        if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
+            keptV_ = vv_;
+            keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
+        }
+    }
+
+    /// LIVEWDF_LIN_START bits in played Preview: 1 the joint Newton, 2 the block Newton start from the kept Jacobian.
+    int linearisedStart() const noexcept {
+        static const int mode = [] { const char* e = std::getenv("LIVEWDF_LIN_START"); return e ? std::atoi(e) : 0; }();
+        return policy_.linearisedStart ? mode : 0;
     }
 
     /// Multiport Newton seeded from the block solve's result.
