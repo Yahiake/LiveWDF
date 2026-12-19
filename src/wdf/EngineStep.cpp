@@ -385,7 +385,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
 // sub-step's local error, tau/2C times the change of a capacitor's current, bounds the length as SPICE's LTE does; a
 // transient still running at the sample's end goes on in sub-steps of that length next sample.
 void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
-    constexpr int deepest = 16, carryFrom = 3;
+    constexpr int deepest = 16, carryFrom = 2;
     constexpr double maxError = 1e-3;
     split_ = true;
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
