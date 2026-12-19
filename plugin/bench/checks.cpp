@@ -174,6 +174,11 @@ bool checkPowerAmp(const juce::File& file) {
     auto* powerAmp = parameters.getParameter("power_amp");
     auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
     const bool preampLite = preampLitePlays();
+    // A switch hands over on the audio thread, so the throws moved above finish before the next one.
+    juce::AudioBuffer<float> quiet(2, 128);
+    juce::MidiBuffer none;
+    for (int block = 0; block < 8; ++block)
+        quiet.clear(), processor.processBlock(quiet, none);
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.timerCallback();
     if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
@@ -1081,17 +1086,23 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::
         processor.timerCallback();
         const bool adaptsOnFull = (processor.*adapt)->started();
         lite(1.f);
-        processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
+        // The switch hands over to the Lite on the audio thread, the tick after reloads on it, and the next could start it.
+        processor.timerCallback();
+        for (int at = 100 * 128; at < 108 * 128; at += 128) {
+            reader->read(&block, 0, 128, at, true, false);
+            processor.processBlock(block, midi);
+        }
+        processor.timerCallback();
         processor.timerCallback();
         return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !(processor.*adapt)->started();
     };
     return adaptsOnFullOnly(amp, &LiveWDFPluginProcessor::liteAdapt_) && adaptsOnFullOnly(pedal, &LiveWDFPluginProcessor::preampAdapt_);
 }
 
-// A drive pedal, an amp its Vibrato's lamp keeps on one core, or a Full preamp before a power Lite hands a late block on
-// Full to its Lite and back smoothly, in stereo on each channel. With the Lite fallback off every block is late and plays
+// A drive pedal, an amp its Vibrato's lamp keeps on one core, a Full preamp before a power Lite or a Full power section
+// after a preamp Lite hands a late block on Full to its Lite and back smoothly, in stereo on each channel. With the Lite fallback off every block is late and plays
 // Full, without the fallback's delay.
-bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite) {
+bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -1106,7 +1117,12 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
-        processor.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[1])->setValueNotifyingHost(powerLite ? 1.f : 0.f);
+        // Split by its preamp Lite, the amp block's Full plays the exact power section whatever the chain's power switch.
+        processor.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[1])->setValueNotifyingHost(preampLite ? misses ? 1.f : .5f : powerLite ? 1.f : 0.f);
+        if (preampLite)
+            processor.setBlockLite(false, 0);
+        auto* preampBlock = processor.getAPVTS().getParameter("lite_block_preamp");
+        preampBlock->setValueNotifyingHost(preampBlock->convertTo0to1(preampLite ? 3.f : 0.f));
         processor.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
         int at = 0;
         double cost = 1.;
@@ -1122,12 +1138,12 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
             processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
         processor.applyPendingCircuitOptions();
-        for (ready = ready && (accurate || livewdf::waitForBenchmarkPlan(processor, block, midi, true)); ready && at < clip.getNumSamples(); at += 128) {
+        for (ready = ready && processor.loopSplit_ == preampLite && (accurate || livewdf::waitForBenchmarkPlan(processor, block, midi, true)); ready && at < clip.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
             // The clock reads one block as late.
             if (misses && (at == 300 * 128 || at == 301 * 128))
-                std::swap(processor.fallbackSampleCost_, cost);
+                std::swap((preampLite ? *processor.slots_[chain::ampSlot] : processor).fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
                 out[ch].insert(out[ch].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
@@ -1155,6 +1171,16 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     const int pad = delayed ? LiveWDFPluginProcessor::kFallbackCheck : 0;
     const auto alone = render(false, false);
     liteFallback::on = true;
+    if (preampLite) {
+        LiveWDFPluginProcessor lite;
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            lite.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        lite.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+        lite.setBlockLite(false, 2);
+        lite.prepareToPlay(kSampleRate, 128);
+        if (!lite.loadCircuitFromFile(pedalFile) || !lite.powerAmpProfileActive_)
+            return false;
+    }
     if (full[0].empty() || fell[0].size() != full[0].size() || alone[0].size() != full[0].size())
         return false;
     bool smooth = lfoGap < 1e-3 && !delayed;
@@ -2278,8 +2304,9 @@ const BenchCommand commands[] = {
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
-        return !option.empty() && option != "--accurate" && option != "--stereo" && option != "--power-lite" ? 1
-            : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), option == "--accurate", option == "--stereo", option == "--power-lite")); }},
+        return !option.empty() && option != "--accurate" && option != "--stereo" && option != "--power-lite" && option != "--preamp-lite" ? 1
+            : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), option == "--accurate", option == "--stereo", option == "--power-lite",
+                                              option == "--preamp-lite")); }},
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},

@@ -466,7 +466,7 @@ private:
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
-    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite);
+    friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal);
     friend bool checkModulationLite(const juce::File& pedalFile);
@@ -622,8 +622,6 @@ private:
     // On two cores a loop's circuits get their own stages between the amp's head (to the cut) and its tail (power on).
     std::atomic<std::int64_t> blockStartNs_{0};
     bool profileLoaded_ = false;
-    int splitSettle_ = 0;
-    float splitLightMix_ = 0.f;
     std::mutex tailMutex_;
     void playPowerProfile(juce::AudioBuffer<float>& buffer, bool wantStereo) noexcept;
     void finishSplitAmp(juce::AudioBuffer<float>& buffer) noexcept;
@@ -783,6 +781,11 @@ private:
     void playSide(juce::AudioBuffer<float>& buffer, bool wantStereo, double inGain, double outputScale, bool matchOutput) noexcept;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
+    // Set while the chain's audio thread plays this unit's stand-in and blend: the unit then only solves, writes its
+    // misses here and publishes its Lite's input and output scales and its output gain.
+    float* standInFlags_ = nullptr;
+    std::array<std::atomic<float>, 3> standInScales_{};
+    std::atomic<bool> standInRestore_{false};
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
@@ -1040,6 +1043,7 @@ private:
     double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void playStandIn(juce::AudioBuffer<float>& heard, float* lite, float* flag, bool timed) noexcept;
     void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
     void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
     void publishProbes(const OutputSample& last, int outIdx) noexcept;
@@ -1100,12 +1104,14 @@ private:
     struct ChainBlock {
         std::array<int, chain::circuitSlots.size() + 1> at{}, after{};
         std::array<ChainJob, chain::circuitSlots.size() + 1> jobs{};
-        int samples = 0, channels = 0;
+        int samples = 0, channels = 0, heardBy = -1;
         bool split = false;
         float inputGain = 1.f;
         std::chrono::steady_clock::time_point cutoff;
         juce::AudioBuffer<float> storage;
         std::array<float*, 2 * (chain::circuitSlots.size() + 2)> plane{};
+        // The audio thread's stand-in: its Lite, the unit's misses, the misses it blends with and the two heard lanes.
+        std::array<float*, 5> standIn{};
     } chainBlock_;
     void playChainStage(int k, int from, int to, long long* busyNs = nullptr) noexcept;
     void playChainJob(ChainJob& job) noexcept;
