@@ -67,16 +67,17 @@ const bool smoothAmount = lossRound == 20 || lossRound == 21 || lossRound == 24 
 // =27..30 (on =13): each knob curve is its first knot plus a running sum of softplus steps, so it never turns back (monotone
 // networks' and isotonic splines' parametrisation); the coefficients that read it carry the sign
 const bool monotoneKnobs = lossRound >= 27 && lossRound <= 30;
-// =31 and up: each knob curve is a smooth monotone curve through five points on its pot's track (fewPoints)
-const bool fewKnots = lossRound >= 31;
-// =28..30, =32 and up: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
-// the five points' start: a straight line over the track
+// =31..34: each knob curve is a smooth monotone curve through five points on its pot's track (fewPoints); =35..38 the same five points on
+// the knob's rotation (a log pot's taper already spreads its work over the rotation; on the track the RAT's default sat in the first fifth)
+const bool fewKnots = lossRound >= 31 && lossRound <= 38, fewOnTrack = lossRound <= 34;
+// the five points' start: a straight line
 const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
-// =34: 33 with a full-wave rectifier among the clip offers (an octave fuzz's octave)
-const bool rectOffer = lossRound == 34;
-const bool knobRange = (lossRound >= 28 && lossRound <= 30) || lossRound >= 32;
-// =29, =30, =33 and up: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30: Q from .1 instead of .3
-const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound >= 33 ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
+// =34, =38: 33 / 37 with a full-wave rectifier among the clip offers (an octave fuzz's octave)
+const bool rectOffer = lossRound == 34 || lossRound == 38;
+// =28..30, 32..34, 36..38: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
+const bool knobRange = (lossRound >= 28 && lossRound <= 30) || (lossRound >= 32 && lossRound <= 34) || lossRound >= 36;
+// =29, =30, 33, 34, 37, 38: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30: Q from .1 instead of .3
+const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound == 33 || lossRound == 34 || lossRound >= 37 ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -262,7 +263,8 @@ D5 fewPoints(const double* raw, double r) {
 D5 fewPointsKnot(const Model& m, int j, int i) {
     const Knob& k = m.knobs[static_cast<size_t>(j)];
     const double t = static_cast<double>(i) / (m.curvePoints - 1);
-    return fewPoints(m.theta.data() + m.curve + j * m.curvePoints, wdf::taperFraction(m.knobWarp ? t * t : t, static_cast<wdf::PotTaper>(k.taper), k.taperMid));
+    const double pos = m.knobWarp ? t * t : t;
+    return fewPoints(m.theta.data() + m.curve + j * m.curvePoints, fewOnTrack ? wdf::taperFraction(pos, static_cast<wdf::PotTaper>(k.taper), k.taperMid) : pos);
 }
 
 void knobKnots(const Model& m, int j, double* out) {
