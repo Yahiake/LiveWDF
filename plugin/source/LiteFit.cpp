@@ -53,9 +53,12 @@ const bool shareAmount = lossRound == 14;
 // =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
 const bool lopsided = lossRound == 15;
 // =16: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
-const bool combAmount = lossRound == 16;
+const bool combAmount = lossRound == 16 || lossRound == 22;
 // =17: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
-const bool leftByLevel = lossRound == 17;
+const bool leftByLevel = lossRound == 17 || lossRound == 23;
+// =22 (C), =23 (D): the same powers, not divided by the model's: compared as log(u + 1e-4) / 2 with u = the power over the
+// target's band (C) or level bin (D) power plus 1e-3 of its total, as the =20 term
+const bool combSmooth = lossRound == 22, leftSmooth = lossRound == 23;
 // =20, =21: the amount term from powers and moments of y over constants of the target and input (no log, no model quantity
 // dividing), compared as log(u + d) with d a share of the target's scale: its slope stays bounded where a band, a frame or the
 // distortion is empty
@@ -515,7 +518,7 @@ constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1;
 constexpr double amountEdges[] = {40, 150, 400, 2000, 3000, 4500, 7000, 10000};
 constexpr int amountBands = static_cast<int>(std::size(amountEdges)) - 1;
 struct Amount {
-    double gain[amountFrames], kurt[kurtFrames], skew[kurtFrames], m2[kurtFrames], level[amountBands], share[amountBands], between[amountBands], left[levelBins], w[amountFrames], on;
+    double gain[amountFrames], kurt[kurtFrames], skew[kurtFrames], m2[kurtFrames], level[amountBands], share[amountBands], between[amountBands], betweenAll[amountBands], left[levelBins], leftAll[levelBins], w[amountFrames], on;
 };
 
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
@@ -676,11 +679,17 @@ struct Work {
                     }
             total = std::accumulate(all, all + levelBins, total);
             for (int i = 0; i < levelBins; i++)
-                a.left[i] = off[i] / (all[i] + floorBand * total);
+                a.left[i] = leftSmooth ? off[i] : off[i] / (all[i] + floorBand * total), a.leftAll[i] = all[i];
             leftGrad.assign(t ? static_cast<size_t>(F * K) * 2 : 0, 0.0);
             if (t) {  // a share difference of .05 weighs as 1 dB in the band parts
                 double c[levelBins], cSum = 0;
-                for (int i = 0; i < levelBins; i++) {
+                const double tAll = std::accumulate(t->leftAll, t->leftAll + levelBins, 1e-30);
+                for (int i = 0; leftSmooth && i < levelBins; i++) {
+                    const double sig = t->leftAll[i] + 1e-3 * tAll, um = a.left[i] / sig + 1e-4, r = .5 * std::log(um / (t->left[i] / sig + 1e-4));
+                    leftLoss += 60 * scale[2] * t->on * r * r;
+                    c[i] = 2 * 60 * scale[2] * t->on * r * .5 / um / sig;
+                }
+                for (int i = 0; !leftSmooth && i < levelBins; i++) {
                     const double e = 20 * (a.left[i] - t->left[i]);
                     leftLoss += scale[2] * t->on * e * e;
                     c[i] = 2 * scale[2] * t->on * e * 20 / (all[i] + floorBand * total);
@@ -700,7 +709,7 @@ struct Work {
                     const double sxx = syy[static_cast<size_t>(k) * 4 + 1] + 1e-20;
                     for (int f = 0; f < F; f++) {
                         const size_t u = static_cast<size_t>(f * K + k);
-                        const double byPower = binOf[f] >= 0 ? -c[binOf[f]] * a.left[binOf[f]] - floorBand * cSum : 0;
+                        const double byPower = binOf[f] >= 0 && !leftSmooth ? -c[binOf[f]] * a.left[binOf[f]] - floorBand * cSum : 0;
                         double re = 0, im = 0;
                         if (binOf[f] >= 0)
                             residual(f, k, re, im), re *= c[binOf[f]], im *= c[binOf[f]];
@@ -734,7 +743,7 @@ struct Work {
                         combAll[b] += combPower[static_cast<size_t>(f * CK + k)], off[b] += (1 - X[amountSpectraOnly + static_cast<size_t>(f * combBins + k)]) * combPower[static_cast<size_t>(f * CK + k)];
             combTotal = std::accumulate(combAll, combAll + amountBands, combTotal);
             for (int b = 0; b < amountBands; b++)
-                a.between[b] = off[b] / (combAll[b] + floorBand * combTotal);
+                a.between[b] = combSmooth ? off[b] : off[b] / (combAll[b] + floorBand * combTotal), a.betweenAll[b] = combAll[b];
         }
         if (!t)
             return 0;
@@ -799,7 +808,13 @@ struct Work {
         }
         if (combAmount) {  // a share difference of .05 weighs as 1 dB in the band parts; by power: through the share and both sums
             double byShare[amountBands], shareSum = 0;
-            for (int b = 0; b < amountBands; b++) {
+            const double tAll = std::accumulate(t->betweenAll, t->betweenAll + amountBands, 1e-30);
+            for (int b = 0; combSmooth && b < amountBands; b++) {
+                const double sig = t->betweenAll[b] + 1e-3 * tAll, um = a.between[b] / sig + 1e-4, r = .5 * std::log(um / (t->between[b] / sig + 1e-4));
+                loss += 60 * scale[2] * t->on * r * r;
+                byShare[b] = 2 * 60 * scale[2] * t->on * r * .5 / um / sig;
+            }
+            for (int b = 0; !combSmooth && b < amountBands; b++) {
                 const double e = 20 * (a.between[b] - t->between[b]);
                 loss += scale[2] * t->on * e * e;
                 byShare[b] = 2 * scale[2] * t->on * e * 20 / (combAll[b] + floorBand * combTotal);
@@ -809,7 +824,7 @@ struct Work {
             for (int f = 0; f < combFrames; f++)
                 for (int k = 0; k < CK; k++) {
                     const int b = k < combBins ? combBand(k) : -1;
-                    combPower[static_cast<size_t>(f * CK + k)] = b < 0 ? 0 : byShare[b] * (1 - X[amountSpectraOnly + static_cast<size_t>(f * combBins + k)] - a.between[b]) - floorBand * shareSum;
+                    combPower[static_cast<size_t>(f * CK + k)] = b < 0 ? 0 : byShare[b] * (1 - X[amountSpectraOnly + static_cast<size_t>(f * combBins + k)] - (combSmooth ? 0 : a.between[b])) - (combSmooth ? 0 : floorBand * shareSum);
                 }
             comb.adjoint(combPower.data(), gy);
         }
