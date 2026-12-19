@@ -103,6 +103,11 @@ struct BlockSolveContext {
     }
 };
 
+// Diag (driver-elimination replay): phase 0 before, 1 after each first-pass block solve of solveRootBlocks.
+using BlockReplayHook = void (*)(int phase, const BlockView& view, int b, int s, int maxIter, double tol,
+                                 BlockSolveContext& ctx, bool ok);
+inline BlockReplayHook gBlockReplayHook = nullptr;
+
 class RootBlockSolve {
 public:
     static constexpr int kCostlyJointRootPorts = 30;
@@ -1223,9 +1228,14 @@ public:
         bool acceptedDeviceCurrents = false;
         bool* saveDeviceCurrentStatus = view.count == 1 && ctx.gridLag.empty()
             ? &acceptedDeviceCurrents : nullptr;
-        for (int s = 0; s < view.count && !failed; ++s)
-            failed = !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx,
-                                 saveDeviceCurrentStatus);
+        for (int s = 0; s < view.count && !failed; ++s) {
+            const int b = (*view.order)[static_cast<size_t>(s)];
+            if (gBlockReplayHook)
+                gBlockReplayHook(0, view, b, s, maxIter, tol, ctx, true);
+            failed = !solveBlock(view, b, s, maxIter, tol, false, ctx, saveDeviceCurrentStatus);
+            if (gBlockReplayHook)
+                gBlockReplayHook(1, view, b, s, maxIter, tol, ctx, !failed);
+        }
 
         // A predicted grid current can warm-start later blocks and be resolved
         // by resolveMissedGrids. Regardless of prediction, the full system residual
