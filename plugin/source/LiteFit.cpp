@@ -63,6 +63,13 @@ const bool combSmooth = lossRound == 22 || lossRound == 24, leftSmooth = lossRou
 // dividing), compared as log(u + d) with d a share of the target's scale: its slope stays bounded where a band, a frame or the
 // distortion is empty
 const bool smoothAmount = lossRound == 20 || lossRound == 21 || lossRound == 24 || lossRound == 25;
+// =27 and up (on =13): each knob curve is its first knot plus a running sum of softplus steps, so it never turns back (monotone
+// networks' and isotonic splines' parametrisation); the coefficients that read it carry the sign
+const bool monotoneKnobs = lossRound >= 27;
+// =28 and up: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
+const bool knobRange = lossRound >= 28;
+// =29 and up: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30 and up: Q from .1 instead of .3
+const double gainSpan = lossRound >= 29 ? 30 : 18, qFloor = lossRound >= 30 ? .1 : .3;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -112,10 +119,10 @@ Recipe recipe(Kind kind) {
 struct Cancelled {};
 
 double sigmoid(double z) { return 1 / (1 + std::exp(-z)); }
+double softplus(double z) { return std::max(z, 0.0) + std::log1p(std::exp(-std::fabs(z))); }
 double bounded(double r, double lo, double hi) { return lo + (hi - lo) * sigmoid(r); }
 // r inside [lo, hi] to within e^-4 of a log unit, smooth past the bounds where a clamp has no gradient; slope: its derivative
 double softClamp(double r, double lo, double hi, double& slope) {
-    const auto softplus = [](double z) { return std::max(z, 0.0) + std::log1p(std::exp(-std::fabs(z))); };
     slope = sigmoid(4 * (r - lo)) - sigmoid(4 * (r - hi));
     return lo + (softplus(4 * (r - lo)) - softplus(4 * (r - hi))) / 4;
 }
@@ -161,8 +168,8 @@ void sectionCoefficients(int s, bool shelf, double fr, double gr, double qr, dou
     const double lo = sectionLo[s], hi = sectionTop(s, shelf);
     D5 f = exp(D5(std::log(lo)) + D5(std::log(hi) - std::log(lo)) * dsig(F));
     f = dclamp(f * exp(MF * D5(std::log(2.0))), lo, hi);
-    const D5 g = dclamp(D5(-18.0) + D5(36.0) * dsig(G) + MG * D5(6.0), -30, 30);
-    const D5 q = dclamp(D5(.3) + D5(3.7) * dsig(Q), 1e-3, 1e30);
+    const D5 g = dclamp(D5(-gainSpan) + D5(2 * gainSpan) * dsig(G) + MG * D5(6.0), -30, 30);
+    const D5 q = dclamp(D5(qFloor) + D5(4 - qFloor) * dsig(Q), 1e-3, 1e30);
     const auto out = lite::rbj(sectionShape(s, shelf), f, g, q, sampleRate);
     for (size_t i = 0; i < 5; i++) {
         c[i] = out[i].v;
@@ -229,7 +236,14 @@ struct Shared {
     int L, nk, nkf;
     double lg, la, fa, sa;
     double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][11];
+    double knot[maxKnobs][maxCurve];  // each knob curve's knots
 };
+
+void knobKnots(const Model& m, int j, double* out) {
+    const double* r = m.theta.data() + m.curve + j * m.curvePoints;
+    for (int i = 0; i < m.curvePoints; i++)
+        out[i] = !monotoneKnobs ? r[i] : i == 0 ? r[0] : out[i - 1] + softplus(r[i]);
+}
 
 Shared derive(const Model& m, const Recipe& r) {
     Shared s{};
@@ -243,6 +257,8 @@ Shared derive(const Model& m, const Recipe& r) {
     s.la = bounded(c[1], .9, .9999);
     s.fa = bounded(c[2], .2, .99);
     s.sa = bounded(c[3], .9, .99995);
+    for (int j = 0; j < s.nk; j++)
+        knobKnots(m, j, s.knot[j]);
     for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
         const auto th = [&](int i) { return m.theta[static_cast<size_t>(i)]; };
@@ -281,9 +297,8 @@ struct Lane {
 void deriveLane(Lane& ln, const Shared& s, const float* pos) {
     const Model& m = *s.m;
     const int points = m.curvePoints;
-    const double* curve = m.theta.data() + m.curve;
     for (int j = 0; j < s.nk; j++) {
-        const auto knob = lite::curve(curve + j * points, points);
+        const auto knob = lite::curve(s.knot[j], points);
         ln.knot[j] = lite::onCurve(static_cast<double>(pos[j]), m.knobWarp);
         ln.rest[j] = lite::onCurve(m.knobs[static_cast<size_t>(j)].defaultValue, m.knobWarp);
         ln.k[j] = knob.at(ln.knot[j]) - knob.at(ln.rest[j]);
@@ -1301,7 +1316,7 @@ void laneChain(const Shared& s, const Lane& a, Acc& acc) {
         }
     }
     for (int j = 0; j < s.nk; j++) {
-        const auto knob = lite::curve(m.theta.data() + m.curve + j * m.curvePoints, m.curvePoints);
+        const auto knob = lite::curve(s.knot[j], m.curvePoints);
         double* c = acc.g.data() + m.curve + j * m.curvePoints;
         knob.spread(a.knot[j], gk[j], c);
         knob.spread(a.rest[j], -gk[j], c);
@@ -1381,6 +1396,13 @@ void sharedChain(const Shared& s, Acc& acc) {
         }
         for (int c = 0; at.taps >= 0 && c < (mode == kfir ? 1 << m.kfirKnobs.size() : 1); c++)
             std::fill(g + at.taps + c * kernelSize, g + at.taps + c * kernelSize + kernelSize - m.tapCount, 0.0);
+    }
+    for (int j = 0; monotoneKnobs && j < s.nk; j++) {  // knot i = first + the steps up to i: each step gets the knots from it on
+        double* c = g + m.curve + j * m.curvePoints, after = 0;
+        for (int i = m.curvePoints - 1; i >= 0; i--) {
+            after += c[i];
+            c[i] = i ? after * sigmoid(m.theta[static_cast<size_t>(m.curve + j * m.curvePoints + i)]) : after;
+        }
     }
 }
 
@@ -1606,7 +1628,7 @@ public:
             addPhase(4, since);
         });
         long long since = nowNs();
-        double loss = on(termReg) ? lateTap(m, accs[0].g) + tableCurvature(m, accs[0].g) : 0;
+        double loss = on(termReg) ? lateTap(m, accs[0].g) + tableCurvature(m, accs[0].g) + (knobRange ? travel(s, accs[0].g) : 0) : 0;
         for (const double l : losses)
             loss += l;
         if (gradient) {
@@ -1671,6 +1693,59 @@ private:
                     scale * 2 * taps[j] * (energy > 1e-8 ? (weight(j) * energy - late) / (energy * energy) : weight(j) / 1e-8);
         }
         return scale * total;
+    }
+
+    // every knob-moved section corner (octaves) and gain (per 6 dB) inside the player's clamps at both ends of every knob's travel:
+    // the squared distance past them; the curves are monotone, so a knob's furthest move is at 0 or at 1
+    static double travel(const Shared& s, std::vector<double>& g) {
+        const Model& m = *s.m;
+        double total = 0, kEnd[maxKnobs][2], at0[maxKnobs];
+        for (int j = 0; j < s.nk; j++) {
+            const auto knob = lite::curve(s.knot[j], m.curvePoints);
+            at0[j] = lite::onCurve(m.knobs[static_cast<size_t>(j)].defaultValue, m.knobWarp);
+            for (int e = 0; e < 2; e++)
+                kEnd[j][e] = knob.at(static_cast<double>(e)) - knob.at(at0[j]);
+        }
+        for (int l = 0; l < s.L; l++) {
+            const auto& at = m.layer[static_cast<size_t>(l)];
+            if (m.pattern[static_cast<size_t>(l)] != biquad || at.eq < 0)
+                continue;
+            for (int sec = 0; sec < m.sectionCount[static_cast<size_t>(l)]; sec++) {
+                const int slotAt = slot(m, static_cast<size_t>(l), sec);
+                const double lo = std::log2(sectionLo[slotAt]), hi = std::log2(sectionTop(slotAt, m.shelf));
+                const double sf = sigmoid(m.theta[static_cast<size_t>(at.freq + sec)]), sg = sigmoid(m.theta[static_cast<size_t>(at.gain + sec)]);
+                // what = 1: corner, log2 f = lo + (hi - lo) sf + move; what = 0: gain / 6 = (-span + 2 span sg) / 6 + move
+                for (int what = 0; what < 2; what++) {
+                    const double base = what ? lo + (hi - lo) * sf : (-gainSpan + 2 * gainSpan * sg) / 6;
+                    const double top = what ? hi : 5, bottom = what ? lo : -5;
+                    const int row = at.eq + (sec * 2 + what) * s.nk;
+                    for (int side = 0; side < 2; side++) {  // side 1: the highest the knobs reach, against the top
+                        double reach = base;
+                        int end[maxKnobs];
+                        for (int j = 0; j < s.nk; j++) {
+                            const double a = m.theta[static_cast<size_t>(row + j)];
+                            end[j] = (a * (kEnd[j][1] - kEnd[j][0]) >= 0) == (side == 1);
+                            reach += a * kEnd[j][end[j]];
+                        }
+                        const double past = side ? reach - top : bottom - reach;
+                        if (past <= 0)
+                            continue;
+                        total += past * past;
+                        const double d = 2 * past * (side ? 1 : -1);  // dLoss / d reach
+                        g[static_cast<size_t>((what ? at.freq : at.gain) + sec)] += d * (what ? (hi - lo) * sf * (1 - sf) : 2 * gainSpan * sg * (1 - sg) / 6);
+                        for (int j = 0; j < s.nk; j++) {
+                            const double a = m.theta[static_cast<size_t>(row + j)];
+                            g[static_cast<size_t>(row + j)] += d * kEnd[j][end[j]];
+                            const auto knob = lite::curve(s.knot[j], m.curvePoints);
+                            double* c = g.data() + m.curve + j * m.curvePoints;
+                            knob.spread(static_cast<double>(end[j]), d * a, c);
+                            knob.spread(at0[j], -d * a, c);
+                        }
+                    }
+                }
+            }
+        }
+        return total;
     }
 
     // the table clip's knots stay a smooth curve: their squared second differences, small against the loss
@@ -1745,8 +1820,8 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
             std::vector<double> f, g, q;
             for (int sec = 0; sec < sections; sec++) {
                 f.push_back(rawBounded(std::log(sectionFreq[sec] / sectionLo[sec]) / std::log(sectionHi[sec] / sectionLo[sec]), 0, 1));
-                g.push_back(rawBounded(0, -18, 18));
-                q.push_back(rawBounded(sectionQ[sec], .3, 4));
+                g.push_back(rawBounded(0, -gainSpan, gainSpan));
+                q.push_back(rawBounded(sectionQ[sec], qFloor, 4));
             }
             at.freq = add(p + "biquad_freq_raw", f);
             at.gain = add(p + "biquad_gain_db_raw", g);
@@ -1785,7 +1860,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
     std::vector<double> curves;
     for (int j = 0; j < nk; j++)
         for (int i = 0; i < curvePoints; i++)
-            curves.push_back(static_cast<double>(i) / (curvePoints - 1));
+            curves.push_back(!monotoneKnobs ? static_cast<double>(i) / (curvePoints - 1) : i ? std::log(std::expm1(1.0 / (curvePoints - 1))) : 0);
     curve = add("knob_curve", curves);
     for (size_t l = 0; l < pattern.size(); l++)
         if (pattern[l] == clip) {  // its knots start on the rational curve u / (1 + |u|)
@@ -1843,8 +1918,8 @@ Model loadProfile(const std::string& text, int points) {
                 m.places[l].push_back(place);
             const double f = std::clamp(value(sec["freq_hz"]), sectionLo[place], sectionTop(place, m.shelf));
             set(at.freq + i, rawBounded(std::log(f / sectionLo[place]) / std::log(sectionTop(place, m.shelf) / sectionLo[place]), 0, 1));
-            set(at.gain + i, rawBounded(value(sec["gain_db"]), -18, 18));
-            set(at.q + i, rawBounded(value(sec["q"]), .3, 4));
+            set(at.gain + i, rawBounded(value(sec["gain_db"]), -gainSpan, gainSpan));
+            set(at.q + i, rawBounded(value(sec["q"]), qFloor, 4));
             for (int j = 0; j < nk && sec["knob_gain_db"].isArray(); j++) {
                 set(at.eq + (i * 2) * nk + j, value(sec["knob_gain_db"][j]) / 6);
                 set(at.eq + (i * 2 + 1) * nk + j, value(sec["knob_octaves"][j]));
@@ -1875,6 +1950,10 @@ Model loadProfile(const std::string& text, int points) {
             const double x = static_cast<double>(i) * (n - 1) / (points - 1);
             const int lo = std::min(static_cast<int>(x), n - 2);
             th[static_cast<size_t>(m.curve + j * points + i)] = static_cast<float>(value(c[lo]) + (value(c[lo + 1]) - value(c[lo])) * (x - lo));
+        }
+        for (int i = points - 1; monotoneKnobs && n > 1 && i > 0; i--) {  // a turning curve comes in flattened where it falls
+            double* k = th.data() + m.curve + j * points;
+            k[i] = std::log(std::expm1(std::max(k[i] - k[i - 1], 1e-6)));
         }
     }
     return m;
@@ -1962,7 +2041,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             sectionCoefficients(place, shelf, th(at.freq + sec), th(at.gain + sec), th(at.q + sec), 0, 0, c, unused);
             sectionsJson += std::string(sec ? ", " : "") + "{\"type\": \"" + sectionType[static_cast<int>(sectionShape(place, shelf))] + "\", \"freq_hz\": " +
                 number(std::exp(std::log(sectionLo[place]) + std::log(sectionTop(place, shelf) / sectionLo[place]) * sigmoid(th(at.freq + sec)))) +
-                ", \"gain_db\": " + number(bounded(th(at.gain + sec), -18, 18)) + ", \"q\": " + number(bounded(th(at.q + sec), .3, 4)) +
+                ", \"gain_db\": " + number(bounded(th(at.gain + sec), -gainSpan, gainSpan)) + ", \"q\": " + number(bounded(th(at.q + sec), qFloor, 4)) +
                 ", \"b0\": " + number(c[0]) + ", \"b1\": " + number(c[1]) + ", \"b2\": " + number(c[2]) + ", \"a1\": " + number(c[3]) +
                 ", \"a2\": " + number(c[4]);
             if (nk)
@@ -2011,7 +2090,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
         ", \"low_alpha\": " + number(s.la) + ", \"fast_env_alpha\": " + number(s.fa) + ", \"slow_env_alpha\": " + number(s.sa) + "},\n \"layers\": [" +
         layersJson + "]" + (nk ? ",\n \"knobs\": " + list(nk, [&](int j) {
             return "{\"name\": " + quoted(knobs[static_cast<size_t>(j)].name) + ", \"default\": " + number(knobs[static_cast<size_t>(j)].defaultValue) +
-                ", \"curve\": " + list(curvePoints, [&](int i) { return number(th(curve + j * curvePoints + i)); }) + "}";
+                ", \"curve\": " + list(curvePoints, [&](int i) { return number(s.knot[j][i]); }) + "}";
         }) : std::string()) + "}\n";
 }
 
@@ -2524,7 +2603,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     model.shelf = shelf;
                     for (size_t l = 0; shelf && l < model.pattern.size(); l++)  // the shelf starts as a cut where the low cut was
                         if (model.pattern[l] == biquad)
-                            model.theta[static_cast<size_t>(model.layer[l].gain)] = rawBounded(-12, -18, 18);
+                            model.theta[static_cast<size_t>(model.layer[l].gain)] = rawBounded(-12, -gainSpan, gainSpan);
                     model.theta = lbfgs(objective, model.theta, trialIterations, [](int, double, int) {});
                     loss.push_back(kernel.evaluate(model, pool, first, nullptr));
                     std::swap(model, trials.back());
@@ -2731,7 +2810,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     for (int s = t; s < sections; s++) {
                         const bool last = s + 1 == sections;
                         for (const int i : {c.freq, c.gain, c.q})
-                            w.theta[static_cast<size_t>(i + s)] = last ? i == c.gain ? rawBounded(0, -18, 18) : th(m, i + s) : th(m, i + s + 1);
+                            w.theta[static_cast<size_t>(i + s)] = last ? i == c.gain ? rawBounded(0, -gainSpan, gainSpan) : th(m, i + s) : th(m, i + s + 1);
                         for (int j = 0; j < 2 * nk; j++)
                             w.theta[static_cast<size_t>(c.eq + s * 2 * nk + j)] = last ? 0 : th(m, c.eq + (s + 1) * 2 * nk + j);
                     }
@@ -2850,8 +2929,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                                            std::to_string(std::lround(hz)) + " Hz", neutral, {}, 0};
                                 const auto& c = p.m.layer[l];
                                 p.m.theta[static_cast<size_t>(c.freq + t)] = rawBounded(std::log(hz / lo) / std::log(top / lo), 0, 1);
-                                p.m.theta[static_cast<size_t>(c.q + t)] = rawBounded(1, .3, 4);
-                                p.m.theta[static_cast<size_t>(c.gain + t)] = rawBounded(1, -18, 18);
+                                p.m.theta[static_cast<size_t>(c.q + t)] = rawBounded(1, qFloor, 4);
+                                p.m.theta[static_cast<size_t>(c.gain + t)] = rawBounded(1, -gainSpan, gainSpan);
                                 p.block.push_back(c.gain + t);
                                 for (int j = 0; j < nk; j++)
                                     p.block.push_back(c.eq + t * 2 * nk + j);
@@ -2886,8 +2965,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             for (int i = 0; i < 2; i++) {
                                 const auto& c = p.m.layer[static_cast<size_t>(i ? after : before)];
                                 p.m.theta[static_cast<size_t>(c.freq + t[i])] = rawBounded(std::log(hz / lo) / std::log(top / lo), 0, 1);
-                                p.m.theta[static_cast<size_t>(c.q + t[i])] = rawBounded(1, .3, 4);
-                                p.m.theta[static_cast<size_t>(c.gain + t[i])] = rawBounded(i ? -6 * sign : 6 * sign, -18, 18);
+                                p.m.theta[static_cast<size_t>(c.q + t[i])] = rawBounded(1, qFloor, 4);
+                                p.m.theta[static_cast<size_t>(c.gain + t[i])] = rawBounded(i ? -6 * sign : 6 * sign, -gainSpan, gainSpan);
                                 p.block.insert(p.block.end(), {c.gain + t[i], c.freq + t[i], c.q + t[i]});
                                 for (int j = 0; j < nk; j++)
                                     p.block.push_back(c.eq + t[i] * 2 * nk + j);
