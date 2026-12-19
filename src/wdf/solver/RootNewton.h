@@ -568,6 +568,7 @@ public:
 
     // Newton that keeps one LU while the residual at least halves (chord steps) and refactors when it does not, at
     // most `maxFactors` times; for the short steps inside a sample, whose Jacobian barely moves between iterations.
+    // With `kept` the LU lives there and `reuse` starts from the one the last call left.
     static inline void solveRootsChord(NewtonContext& ctx, int maxFactors, double tol, std::vector<int>& piv,
                                        std::vector<double>& jFactored, std::vector<double>& unusedM,
                                        std::vector<double>* kept = nullptr, bool reuse = false) noexcept {
@@ -577,9 +578,8 @@ public:
         piv.resize(static_cast<size_t>(n));
         unusedM.resize(static_cast<size_t>(n) * static_cast<size_t>(n));
         double* lu = kept ? (kept->resize(static_cast<size_t>(n) * static_cast<size_t>(n)), kept->data()) : ctx.Mr.data();
-        int factors = reuse ? 1 : 0;
-        if (reuse)
-            ++maxFactors;
+        int factors = reuse;
+        maxFactors += reuse;
         double base = 0.0, prev = std::numeric_limits<double>::infinity();
         ctx.lastConverged = false;
         for (int it = 0; it < 8 * maxFactors && !(it > 0 && ctx.spent()); ++it) {

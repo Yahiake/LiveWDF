@@ -568,15 +568,13 @@ protected:
     }
 
     std::vector<int> chordPivots_;
-    std::vector<double> chordJ_, chordM_;
+    std::vector<double> chordJ_, chordM_, keptJ_, keptLU_;
+    std::vector<int> keptPivots_;
+    long long keptRevision_ = -1, keptControls_ = -1;
     void solveRootsChord(int maxFactors, double tol) {
         auto ctx = makeNewtonContext();
         solver::RootNewton::solveRootsChord(ctx, maxFactors, tol, chordPivots_, chordJ_, chordM_);
     }
-    // The full step's chord Newton keeps its LU from sample to sample while the residual still halves under it.
-    std::vector<int> keptPivots_;
-    std::vector<double> keptJ_, keptLU_;
-    long long keptRevision_ = -1, keptControls_ = -1;
 
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     void solveRootsNewtonPass(int maxIter, double tol, bool usePrediction,
