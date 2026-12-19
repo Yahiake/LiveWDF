@@ -86,7 +86,12 @@ void VoicePool::startHelpers(int helpers) {
         workers_.push_back(std::make_unique<BlockWorker>());
         workers_.back()->start();
         jobs_.push_back({this, {}});
+        jobs_.back().share.reserve(voices_.size());
     }
+    own_.share.reserve(voices_.size());
+    lanes_.reserve(jobs_.size() + 1);
+    busy_.assign(workers_.size(), false);
+    posted_.assign(workers_.size(), false);
 }
 
 void VoicePool::mapControl(int group, const std::string& id, bool varRes) {
@@ -172,7 +177,7 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
 void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int maxIter, double tol) noexcept {
     const auto n = static_cast<size_t>(samples);
     // A job still running from an earlier block keeps its voices; they hold their last output until it returns.
-    std::vector<bool> busy(workers_.size());
+    auto& busy = busy_;
     for (size_t w = 0; w < workers_.size(); ++w)
         if (!(busy[w] = workers_[w]->busy()) && workers_[w]->finished())
             workers_[w]->join();
@@ -183,7 +188,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         return false;
     };
     own_.share.clear();
-    std::vector<Job*> lanes;
+    auto& lanes = lanes_;
+    lanes.clear();
     for (size_t w = 0; w < jobs_.size(); ++w)
         if (!busy[w]) {
             jobs_[w].share.clear();
@@ -214,7 +220,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         // The helpers first, so this thread, which plays the shared part after, takes the smallest share.
         lanes[static_cast<size_t>(sounding_++) % lanes.size()]->share.push_back(&voice);
     }
-    std::vector<bool> posted(workers_.size());
+    auto& posted = posted_;
     for (size_t w = 0; w < workers_.size(); ++w)
         posted[w] = !busy[w] && !jobs_[w].share.empty() && workers_[w]->post(jobs_[w]);
     for (size_t w = 0; w < workers_.size(); ++w)
