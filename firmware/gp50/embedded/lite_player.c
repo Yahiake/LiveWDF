@@ -748,12 +748,18 @@ void lite_player_set_knob(lite_player* p, int index, float position)
             knobs[pair++] = knobs[i] * knobs[j];
 }
 
-static void follow_knobs(lite_player* p)
+int lite_player_follow_layer(lite_player* p, int index)
 {
     layer* layers = AT(p->layers, layer);
-    for (int index = 0; index < p->layerCount; ++index)
-        if (layers[index].knobbed)
-            layer_follow(layers + index, AT(p->control.knobs, float), p->knobPositions);
+    if (index < p->layerCount && layers[index].knobbed)
+        layer_follow(layers + index, AT(p->control.knobs, float), p->knobPositions);
+    return index < p->layerCount;
+}
+
+void lite_player_follow_rest(lite_player* p)
+{
+    layer* layers = AT(p->layers, layer);
+    p->knobsMoved = false;
     for (int index = 0; index < p->layerCount; ++index)
         layer_fold_knobs(layers + index, AT(p->control.knobs, float));
     if (p->skipKnob >= 0)
@@ -775,8 +781,8 @@ void lite_player_process(lite_player* p, float* samples, int frames)
     if (!p->loaded || samples == NULL)
         return;
     if (p->knobsMoved) {
-        p->knobsMoved = false;
-        follow_knobs(p);
+        for (int index = 0; lite_player_follow_layer(p, index); ++index) {}
+        lite_player_follow_rest(p);
     }
     control* c = &p->control;
     layer* layers = AT(p->layers, layer);
