@@ -356,7 +356,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             fall = (at(i) - soft) / span < .37 ? static_cast<double>(std::max<size_t>(1, i - leaves)) / rate : 0;
         }
         if (fall <= 0)
-            fall = static_cast<double>(tail - leaves) / rate * std::log(.9 / .37) / std::log(.9 / std::clamp((at(tail - 1) - soft) / span, .38, .89));
+            fall = static_cast<double>(tail - (leaves + 1 < tail ? leaves : quietAt)) / rate * std::log(.9 / .37) /
+                   std::log(.9 / std::clamp((at(tail - 1) - soft) / span, .38, .89));
         return std::pair{std::max(rise, 1. / rate), fall};
     };
     for (size_t s = 0; s < count; ++s)
@@ -667,6 +668,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // the times, as the old staircase calibration set them from bursts: per anchor, its replayed attack and release against Full's, by the
     // log of their ratio, three times; a setting the burst does not move follows the defaults
     std::vector<float> played(count * length);
+    std::vector<std::pair<double, double>> replayed(count);
     const auto retime = [&](Vec& p) {
         for (int round = 0; round < 3; ++round) {
             evaluate(p, nullptr);
@@ -678,7 +680,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     const auto phi = hinges(level, law[lawCount]);
                     out[i] = static_cast<float>(std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]));
                 });
-                if (const auto [rise, fall] = timesOf(out); rise > 0 && measured[s].rise > 0)
+                replayed[s] = timesOf(out);
+                if (const auto [rise, fall] = replayed[s]; rise > 0 && measured[s].rise > 0)
                     ratio[s] = {std::log(measured[s].rise / rise), std::log(measured[s].fall / fall)};
                 return true;
             });
@@ -690,6 +693,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                         if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s)
                             p[tableAt[m][l] + a] += std::clamp(ratio[*s][l].value_or(base) - base, -1.5, 1.5);
             }
+            // within a factor 8 of the burst's own times, so a time the replay cannot reach does not run off
+            for (size_t j = 0; j < p.size(); ++j)
+                p[j] = timeParameter[j] ? std::clamp(p[j], start[j] - std::log(8.), start[j] + std::log(8.)) : p[j];
         }
     };
     const Setting plan = setting(Kind::dynamics);
@@ -715,7 +721,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t q = 0; q < controls.size(); ++q)
             if (settings[s][q] != settings[0][q])
                 name += (name.empty() ? "" : "+") + controls[q].name + "=" + std::to_string(settings[s][q]).substr(0, 4);
-        perRow += " " + name + " " + std::to_string(missDb[s]).substr(0, 5) + ",";
+        perRow += " " + name + " " + std::to_string(missDb[s]).substr(0, 5) + " (ms " + std::to_string(static_cast<int>(1e3 * measured[s].rise)) + "/" +
+                  std::to_string(static_cast<int>(1e3 * measured[s].fall)) + " vs " + std::to_string(static_cast<int>(1e3 * replayed[s].first)) + "/" +
+                  std::to_string(static_cast<int>(1e3 * replayed[s].second)) + "),";
     }
     log("dynamics fit at " + seconds() + " s: rms dB of gain " + std::to_string(std::sqrt(startLoss)) + " at the start (to first order), per setting:" +
         perRow);
