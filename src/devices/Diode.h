@@ -634,6 +634,8 @@ inline constexpr DiodeEntry kDiodeTable[] = {
     // ~/Documents/livewdf-datasheets/diodes/1S1588/. The LTspice card reads 60-90 mV low
     // where the DS-1A clips and 0.5 V high at 100 mA.
     {"1S1588", 1.188e-11, 1.505, 2.804, 0.0},
+    // Rohm 1S2473: the 1N4148 card with IS set for VF 0.92 V at 100 mA (typical).
+    {"1S2473", 2.37e-9, 1.905, 0.56, 1e6},
     // RCA 5U4-GB (1954), p. 2, one plate, filament at 5 V. Fit to the 20–110 V curve.
     // https://frank.pocnet.net/sheets/049/5/5U4GB.pdf
     {"5U4GB", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.00079},
