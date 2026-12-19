@@ -16,7 +16,7 @@ inline thread_local long long jointTry = 0, jointMiss = 0, blockTry = 0, blockMi
 
 struct Rec {
     int K = 0;
-    long long skip = 0, jt = 0, jm = 0, bt = 0, bm = 0;
+    long long skip = 0, jt = 0, jm = 0, bt = 0, bm = 0, rej0 = -1, rej = 0;
     std::vector<int> it, ev;
 };
 struct Handle {  // an engine copy counts on its own
@@ -51,13 +51,13 @@ inline void report() {
         }
         std::fprintf(stderr, "LINCOUNT engine %zu K=%d samples %zu |", e, r.K, si.size());
         line("sample iters", si); line("sample evals", se); line("block iters", bi); line("block evals", be);
-        std::fprintf(stderr, " joint start %lld missed %lld (%.3f%%); block start %lld missed %lld (%.3f%%)\n", r.jt, r.jm,
-                     r.jt ? 100.0 * r.jm / r.jt : 0.0, r.bt, r.bm, r.bt ? 100.0 * r.bm / r.bt : 0.0);
+        std::fprintf(stderr, " joint start %lld missed %lld (%.3f%%); block start %lld missed %lld (%.3f%%); rejected or aborted %lld\n", r.jt, r.jm,
+                     r.jt ? 100.0 * r.jm / r.jt : 0.0, r.bt, r.bm, r.bt ? 100.0 * r.bm / r.bt : 0.0, r.rej - std::max(r.rej0, 0LL));
     }
 }
 
 /// One engine step's counts; the first 2 s (750 blocks of 128) per engine are warm-up and not kept.
-inline void record(Handle& h, int K, long long iters, long long evals) {
+inline void record(Handle& h, int K, long long iters, long long evals, long long rejects) {
     Rec*& r = h.r;
     const long long jt = std::exchange(jointTry, 0), jm = std::exchange(jointMiss, 0);
     const long long bt = std::exchange(blockTry, 0), bm = std::exchange(blockMiss, 0);
@@ -71,6 +71,8 @@ inline void record(Handle& h, int K, long long iters, long long evals) {
         r->it.reserve(1 << 20); r->ev.reserve(1 << 20);
     }
     if (++r->skip <= 750 * 128) return;
+    if (r->rej0 < 0) r->rej0 = rejects;
+    r->rej = rejects;
     r->it.push_back(static_cast<int>(iters)); r->ev.push_back(static_cast<int>(evals));
     r->jt += jt; r->jm += jm; r->bt += bt; r->bm += bm;
 }
