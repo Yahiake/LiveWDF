@@ -1,6 +1,7 @@
 #pragma once
 // DIAGNOSTIC ONLY (diag/block-route-breakdown): LIVEWDF_PHASES=<N> times every phase of 1 in N engine steps with rdtsc,
 // and every step, exactStep and bench block in full; the bench arms it after warm-up and the table prints at exit.
+// A step longer than LIVEWDF_PHASES_CAP_US (default 250) was preempted (time slice, cgroup throttle): it is dropped and counted.
 #include <x86intrin.h>
 #include <chrono>
 #include <cstdint>
@@ -34,7 +35,8 @@ struct Engine {
     int K = 0;
     std::string partition;
     std::uint64_t cyc[Count] = {}, stepCycAll = 0, stepCycSampled = 0;
-    long long hits[Count] = {}, steps = 0, sampled = 0;
+    long long hits[Count] = {}, steps = 0, sampled = 0, clean = 0, droppedSampled = 0, dropped = 0;
+    std::uint64_t stepCycClean = 0;
     long long blkScalar[8] = {}, blkNewton[8] = {}, blkIters[8] = {}, blkEvals[8] = {};
     long long blockRoute = 0, resolveConducts = 0, resolveRedo = 0, verifies = 0, verifySkipCurrents = 0, repairSweeps = 0,
               pinChanged = 0, fallbacks = 0, otherSolve = 0, routed = 0;
@@ -46,8 +48,9 @@ struct Global {
     bool armed = false;
     std::chrono::steady_clock::time_point t0;
     std::uint64_t c0 = 0;
-    std::uint64_t blockCyc = 0, exactCyc = 0;
-    long long blocks = 0, exactSteps = 0;
+    std::uint64_t blockCyc = 0, exactCyc = 0, cap = 0;
+    double blockCpuNs = 0, nsPerCyc = 0;
+    long long blocks = 0, exactSteps = 0, exactDropped = 0;
 };
 inline Global& g() { static Global* G = new Global; return *G; }
 inline int every() {
@@ -56,12 +59,14 @@ inline int every() {
 }
 inline thread_local Engine* cur = nullptr;
 inline thread_local std::uint64_t last = 0;
+inline thread_local std::uint64_t pend[Count] = {};
+inline thread_local long long pendHits[Count] = {};
 
 inline void mark(int p) noexcept {
     if (!cur) return;
     const std::uint64_t t = __rdtsc();
-    cur->cyc[p] += t - last;
-    ++cur->hits[p];
+    pend[p] += t - last;
+    ++pendHits[p];
     last = t;
 }
 
@@ -73,6 +78,9 @@ inline void dump() {
     std::fprintf(stderr, "PHASES every %d, tsc %.4f ns/cycle, bench blocks %lld: block total %.1f us/block, exactStep %.3f us x %lld\n",
                  every(), nsPerCyc, G.blocks, G.blocks ? G.blockCyc * nsPerCyc / 1e3 / G.blocks : 0.0,
                  G.exactSteps ? G.exactCyc * nsPerCyc / 1e3 / G.exactSteps : 0.0, G.exactSteps);
+    std::fprintf(stderr, "PHASES2 cap %.0f us: block cpu %.1f us/block, exactStep clean %.4f us, exactStep dropped %lld\n",
+                 G.cap * nsPerCyc / 1e3, G.blocks ? G.blockCpuNs / 1e3 / G.blocks : 0.0,
+                 G.exactSteps ? G.exactCyc * nsPerCyc / 1e3 / G.exactSteps : 0.0, G.exactDropped);
     for (auto& e : G.all) {
         if (e->steps == 0) continue;
         const double s = static_cast<double>(e->sampled);
@@ -81,6 +89,8 @@ inline void dump() {
                      s ? e->stepCycSampled * nsPerCyc / 1e3 / s : 0.0,
                      e->steps > e->sampled ? (e->stepCycAll - e->stepCycSampled) * nsPerCyc / 1e3 / (e->steps - e->sampled) : 0.0,
                      e->partition.c_str());
+        std::fprintf(stderr, "  CLEAN steps %lld mean %.4f us, dropped %lld of all, %lld of sampled\n", e->clean,
+                     e->clean ? e->stepCycClean * nsPerCyc / 1e3 / e->clean : 0.0, e->dropped, e->droppedSampled);
         std::uint64_t sum = 0;
         for (int p = 0; p < Count; ++p) sum += e->cyc[p];
         for (int p = 0; p < Count; ++p)
@@ -112,6 +122,13 @@ inline Engine* make() {
 inline void arm() {
     auto& G = g();
     if (G.armed || !every()) return;
+    const auto w0 = std::chrono::steady_clock::now();
+    const std::uint64_t k0 = __rdtsc();
+    while (std::chrono::steady_clock::now() - w0 < std::chrono::milliseconds(5)) {}
+    const double nsPerCyc = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - w0).count() /
+        static_cast<double>(__rdtsc() - k0);
+    const char* c = std::getenv("LIVEWDF_PHASES_CAP_US");
+    G.cap = static_cast<std::uint64_t>((c ? std::atof(c) : 250.0) * 1e3 / nsPerCyc);
     G.t0 = std::chrono::steady_clock::now();
     G.c0 = __rdtsc();
     G.armed = true;
@@ -142,9 +159,20 @@ struct Step {
         if (!e) return;
         if (sampled) mark(Tail);
         const std::uint64_t dt = __rdtsc() - t0;
+        const bool keep = dt <= g().cap;
         ++e->steps;
         e->stepCycAll += dt;
-        if (sampled) { ++e->sampled; e->stepCycSampled += dt; cur = nullptr; }
+        if (keep) { ++e->clean; e->stepCycClean += dt; } else { ++e->dropped; }
+        if (!sampled) return;
+        cur = nullptr;
+        if (keep) {
+            ++e->sampled;
+            e->stepCycSampled += dt;
+            for (int p = 0; p < Count; ++p) { e->cyc[p] += pend[p]; e->hits[p] += pendHits[p]; }
+        } else {
+            ++e->droppedSampled;
+        }
+        for (int p = 0; p < Count; ++p) { pend[p] = 0; pendHits[p] = 0; }
     }
 };
 

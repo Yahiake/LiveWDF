@@ -100,6 +100,7 @@ CallbackCost measureBlock(livewdf::LiveWDFPluginProcessor& processor,
     if (wdf::phases::g().armed) { wdf::phases::g().blockCyc += __rdtsc() - c0; ++wdf::phases::g().blocks; }
     const auto w1 = std::chrono::steady_clock::now();
     const auto u1 = threadUsage();
+    if (wdf::phases::g().armed) wdf::phases::g().blockCpuNs += u1.cpuNs - u0.cpuNs;
     return {std::chrono::duration<double, std::nano>(w1 - w0).count(),
             u1.cpuNs - u0.cpuNs, u1.allocs - u0.allocs, u1.faults - u0.faults,
             u1.preemptions - u0.preemptions};
