@@ -1305,8 +1305,9 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     int warming = 0, late = 0;
     double error = 0., signal = 0.;
     for (int b = 0; b < 2000 && (warming == 0 || trying.sideState_.load() == 1); ++b) {
+        // Fake costs that fit, as checkAutoFull's: a reload sets the table's again.
         if (b % 37 == 0)
-            trying.timerCallback(), lite.timerCallback();
+            trying.costUs_ = trying.powerUs_ = 100, trying.timerCallback(), lite.timerCallback();
         for (int ch = 0; ch < 2; ++ch)
             block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
         const bool side = trying.sideState_.load() == 1, warm = side && !trying.previewPrepared_;
