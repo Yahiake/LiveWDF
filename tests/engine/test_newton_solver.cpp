@@ -527,8 +527,8 @@ static wdf::LiveWDFDocument minimoogOscillator() {
                shared.find(" " + part.id + " ") == std::string::npos;
     });
     for (auto& part : document.components)
-        if (part.type == "net_label" && part.properties["name"] == "pbus")
-            part.properties["name"] = "keycv";
+        if (part.id == "KEY")
+            part.pins["pos"] = "keycv";
     return document;
 }
 
