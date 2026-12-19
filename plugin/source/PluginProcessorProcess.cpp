@@ -1293,9 +1293,12 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
             if (!right && p.cutFb_ && !p.host_)
                 p.cutFb_->beforePreamp(sources);
-            const auto result = right ? solveRight(engine, sources, x, scale) : solveLeft(engine, sources, x, scale);
+            auto result = right ? solveRight(engine, sources, x, scale) : solveLeft(engine, sources, x, scale);
             if (right)
                 return result;
+            // The power half is fed the tap's swing: its input is the cut's DC block, charged at the power half's rest.
+            if (p.cutFb_ && !p.host_)
+                result.volts -= p.cutFb_->tapRest;
             lastLeft = result;
             if (p.cutFb_ && result.nodes)
                 p.host_ ? p.cutFb_->afterPower(*result.nodes, sources[static_cast<size_t>(setup.inIdx)]) : p.cutFb_->afterPreamp(*result.nodes);

@@ -46,6 +46,7 @@ struct CutFeedback {
     std::vector<std::array<std::string, 2>> standInNets;
     std::string tapNet;
     int measureOut = -1, tapNode = -1;
+    double tapRest = 0.;
     double measureOhms = 1000., currentA = 1., currentLp = 0., currentValue = 0., alpha = 1.;
     static constexpr size_t kLog = 1 << 15;
     std::vector<double> drawnByStandIn = std::vector<double>(kLog), tapByPreamp = std::vector<double>(kLog);

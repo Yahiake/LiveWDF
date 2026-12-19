@@ -2172,7 +2172,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (size_t i = 0; i < cutFeedback->standIns.size(); ++i)
             cutFeedback->standIns[i].from = newLeft->nodeIndex(cutFeedback->standInNets[i][0]), cutFeedback->standIns[i].to = newLeft->nodeIndex(cutFeedback->standInNets[i][1]);
         cutFeedback->tapNode = newLeft->nodeIndex(cutFeedback->tapNet);
-        std::fprintf(stderr, "cutfb: %zu late sources, current source %d, tap node %d\n", cutFeedback->links.size(), cutFeedback->current, cutFeedback->tapNode);
+        if (cutFeedback->tapNode >= 0)
+            cutFeedback->tapRest = newLeft->node_[static_cast<size_t>(cutFeedback->tapNode)];
+        std::fprintf(stderr, "cutfb: %zu late sources, current source %d, tap node %d at %.2f V\n", cutFeedback->links.size(), cutFeedback->current, cutFeedback->tapNode, cutFeedback->tapRest);
     }
     int dynamicsControl = -1, dynamicsSense = -1, dynamicsSenseRight = -1;
     if (dynamicsLight) {
