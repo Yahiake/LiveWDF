@@ -199,12 +199,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // every player knob and switch; the settings: all at their defaults, each alone at its other table points (a knob's 0, .5 and 1, a
     // switch's throws) and every knob at its end. A knob or switch moves each law by a factor of its own (Wright and Valimaki 2022 map the
     // controls onto a grey-box compressor's parameters; here the map is one table per control and law), so one at a time covers it.
+    // A knob's table has the player's 17 points, each the log interpolation of the knob's values at the positions the fit renders: 0, .5, 1
+    // and its default, so the defaults play exactly what was fitted there.
     struct Control {
         std::string name;
         std::vector<std::string> members;
         double defaultValue;
         int throws;  // 0: a knob
-        int points() const { return throws ? throws : 3; }
+        std::vector<double> anchors;  // a knob's rendered positions, a switch's throws
+        std::vector<std::vector<double>> rows;  // per table point, its weight on each anchor
         double place(double value) const { return throws ? value / std::max(throws - 1, 1) : value; }
     };
     std::vector<Control> controls;
@@ -218,12 +221,31 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             control = controls.insert(controls.end(), {name, {}, knob ? p.values.at("pos") : wdf::switchResPosition(p), knob ? 0 : wdf::switchResThrowCount(p)});
         control->members.push_back(p.id);
     }
+    for (auto& control : controls) {
+        if (control.throws)
+            for (int t = 0; t < control.throws; ++t)
+                control.anchors.push_back(t), control.rows.emplace_back(static_cast<size_t>(control.throws)), control.rows.back()[static_cast<size_t>(t)] = 1;
+        else {
+            for (const double x : {0., .5, 1.})
+                control.anchors.push_back(std::abs(x - control.defaultValue) <= .02 ? control.defaultValue : x);
+            if (std::ranges::find(control.anchors, control.defaultValue) == control.anchors.end())
+                control.anchors.push_back(control.defaultValue);
+            std::ranges::sort(control.anchors);
+            for (int r = 0; r < 17; ++r) {
+                const double x = r / 16.;
+                const size_t k = std::clamp<size_t>(static_cast<size_t>(std::ranges::upper_bound(control.anchors, x) - control.anchors.begin()), 1, control.anchors.size() - 1) - 1;
+                const double t = std::clamp((x - control.anchors[k]) / (control.anchors[k + 1] - control.anchors[k]), 0., 1.);
+                auto& row = control.rows.emplace_back(control.anchors.size());
+                row[k] = 1 - t, row[k + 1] = t;
+            }
+        }
+    }
     std::vector<std::vector<double>> settings(1);
     for (const auto& control : controls)
         settings[0].push_back(control.defaultValue);
     for (size_t q = 0; q < controls.size(); ++q)
-        for (int v = 0; v < controls[q].points(); ++v)
-            if (const double value = controls[q].throws ? v : v / 2.; std::abs(value - controls[q].defaultValue) > .02)
+        for (const double value : controls[q].anchors)
+            if (value != controls[q].defaultValue)
                 settings.push_back(settings[0]), settings.back()[q] = value;
     auto ends = settings[0];
     for (size_t q = 0; q < controls.size(); ++q)
@@ -331,7 +353,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             swing = std::max(swing, std::abs(controlAt(s)[i] - measured[0].rest));
     // the setting that moves only control q to value, the defaults' if that is q's default
     const auto rowOf = [&](size_t q, double value) {
-        if (std::abs(value - settings[0][q]) <= .02)
+        if (value == settings[0][q])
             return std::optional<size_t>(0);
         for (size_t s = 1; s < count; ++s)
             if (settings[s][q] == value && std::ranges::all_of(std::views::iota(size_t{0}, controls.size()), [&](size_t o) { return o == q || settings[s][o] == settings[0][o]; }))
@@ -340,8 +362,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     std::vector<size_t> moving;
     for (size_t q = 0; q < controls.size(); ++q)
-        for (int v = 0; v < controls[q].points(); ++v)
-            if (const auto s = rowOf(q, controls[q].throws ? v : v / 2.); s && *s) {
+        for (const double value : controls[q].anchors)
+            if (const auto s = rowOf(q, value); s && *s) {
                 double miss = 0;
                 for (size_t i = rate / 8; i < length; ++i)
                     miss += std::pow(controlAt(*s)[i] - controlAt(0)[i], 2);
@@ -356,22 +378,25 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const size_t i = points == 1 ? 0 : std::min(static_cast<size_t>(scaled), points - 2);
         return std::pair{i, scaled - static_cast<double>(i)};
     };
-    // the offset table: at each point the rest volts of the setting that puts the control there, against the default's
+    // a position's weight on each anchor, through the table points the player interpolates between
+    const auto weights = [&](const Control& control, double value) {
+        const auto [i, f] = between(control.rows.size(), control.place(value));
+        auto w = control.rows[i];
+        for (size_t a = 0; a < w.size(); ++a)
+            w[a] = (1 - f) * w[a] + (f > 0 ? f * control.rows[i + 1][a] : 0);
+        return w;
+    };
+    // the offset volts at each anchor: the rest of the setting that puts the control there, against the default's
     std::vector<std::vector<double>> offsets(moving.size());
-    for (size_t m = 0; m < moving.size(); ++m) {
-        const auto& control = controls[moving[m]];
-        for (int v = 0; v < control.points(); ++v) {
-            const auto s = rowOf(moving[m], control.throws ? v : v / 2.);
+    for (size_t m = 0; m < moving.size(); ++m)
+        for (const double value : controls[moving[m]].anchors) {
+            const auto s = rowOf(moving[m], value);
             offsets[m].push_back(s ? measured[*s].rest - measured[0].rest : 0);
         }
-    }
     std::vector<double> offsetOf(count);
     for (size_t s = 0; s < count; ++s)
-        for (size_t m = 0; m < moving.size(); ++m) {
-            const auto& values = offsets[m];
-            const auto [i, f] = between(values.size(), controls[moving[m]].place(settings[s][moving[m]]));
-            offsetOf[s] += values.size() == 1 ? values[0] : values[i] + f * (values[i + 1] - values[i]);
-        }
+        for (size_t m = 0; m < moving.size(); ++m)
+            offsetOf[s] += std::inner_product(offsets[m].begin(), offsets[m].end(), weights(controls[moving[m]], settings[s][moving[m]]).begin(), 0.);
 
     // the parameters: the log clip, log peak frequency and diode drop, then per law (attack, release, gain, peak gain, the map's scale) its
     // log at the defaults' table points and a log table per moving control; each setting's law is the sum of the logs at its positions
@@ -388,9 +413,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         start.push_back(std::log(lawStart[l]));
         for (size_t m = 0; m < moving.size(); ++m) {
             tableAt[m][l] = start.size();
-            for (int v = 0; v < controls[moving[m]].points(); ++v) {
-                // a time starts at the ratio the burst measured at that point
-                const auto s = rowOf(moving[m], controls[moving[m]].throws ? v : v / 2.);
+            for (const double value : controls[moving[m]].anchors) {
+                // a time starts at the ratio the burst measured there
+                const auto s = rowOf(moving[m], value);
                 const auto& t = measured[s.value_or(0)];
                 start.push_back(l == 0 && t.rise > 0 ? std::log(t.rise / lawStart[0]) : l == 1 && t.fall > 0 ? std::log(t.fall / lawStart[1]) : 0);
             }
@@ -402,10 +427,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t l = 0; l < lawsFitted; ++l) {
             reads[s][l].emplace_back(first[l], 1);
             for (size_t m = 0; m < moving.size(); ++m) {
-                const auto [i, f] = between(static_cast<size_t>(controls[moving[m]].points()), controls[moving[m]].place(settings[s][moving[m]]));
-                reads[s][l].emplace_back(tableAt[m][l] + i, 1 - f);
-                if (f > 0)
-                    reads[s][l].emplace_back(tableAt[m][l] + i + 1, f);
+                const auto w = weights(controls[moving[m]], settings[s][moving[m]]);
+                for (size_t a = 0; a < w.size(); ++a)
+                    if (w[a] != 0)
+                        reads[s][l].emplace_back(tableAt[m][l] + a, w[a]);
             }
         }
     const auto lawsAt = [&](const Vec& p, size_t s) {
@@ -654,15 +679,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         text << R"(, ")" << name << R"(": {"knob": "", "values": [)" << base << R"(], "by": [)";
         for (size_t m = 0; m < moving.size(); ++m) {
             text << (m ? ", " : "") << R"({"knob": ")" << controls[moving[m]].name << R"(", "values": [)";
-            for (int v = 0; v < controls[moving[m]].points(); ++v)
-                text << (v ? ", " : "") << value(m, static_cast<size_t>(v));
+            for (const auto& row : controls[moving[m]].rows)
+                text << (&row == controls[moving[m]].rows.data() ? "" : ", ") << value(m, row);
             text << "]}";
         }
         text << "]}";
     };
     for (size_t l = 0; l < lawsFitted; ++l)
-        tables(l < lawCount ? laws[l] : "scale", [&](size_t m, size_t v) { return std::exp(fitted[tableAt[m][l] + v]); }, std::exp(fitted[first[l]]));
-    tables("offset", [&](size_t m, size_t v) { return offsets[m][v]; }, 0.);
+        tables(l < lawCount ? laws[l] : "scale", [&](size_t m, const std::vector<double>& row) {
+            return std::exp(std::inner_product(row.begin(), row.end(), fitted.begin() + static_cast<std::ptrdiff_t>(tableAt[m][l]), 0.));
+        }, std::exp(fitted[first[l]]));
+    tables("offset", [&](size_t m, const std::vector<double>& row) { return std::inner_product(row.begin(), row.end(), offsets[m].begin(), 0.); }, 0.);
     result.profileJson = text.str() + "}";
     // the player on the same sense plays what the fit predicts, a sample later
     double worst = 0;
