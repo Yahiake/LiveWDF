@@ -852,7 +852,13 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
             what, 100.0 * ok / cnt, rr[size_t(0.99 * rr.size())], rr[size_t(0.999 * rr.size())], rr.back());
     };
     heldOut("linearised start", 0); heldOut("head V before", 1);
-    std::vector<long long> hard;
+    std::vector<long long> hard, linFail, heldFail;  // where the linearised start misses after two limited steps: the net's job
+    {
+        Smp x;
+        for (int j = 0; j < 20000; ++j) { const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(Ntr - 2)); fromRec(n, x); if (loss2(x, x.vl) > 1.0) linFail.push_back(n); }
+        for (long long n = Ntr; n < N && heldFail.size() < 3000; n += 7) { fromRec(n, x); if (loss2(x, x.vl) > 1.0) heldFail.push_back(n); }
+        say("stage 2: the linearised start misses after two limited steps on %zu of 20000 training samples; %zu held-out ones kept\n", linFail.size(), heldFail.size());
+    }
     std::vector<std::vector<float>> best(P.size()); double bestHeld = HUGE_VAL;
     for (size_t q = 0; q < P.size(); ++q) best[q] = *P[q];
     const int Bn = 128, worst = 10; const double lr = 3e-4, b1 = 0.9, b2 = 0.999;
@@ -864,15 +870,15 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
             Smp x; Fw f; hard.clear();
             for (int j = 0; j < 8000; ++j) { const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(Ntr - 2)); fromRec(n, x); forward(x, f); if (loss2(x, f.v0) > 1.0) hard.push_back(n); }
             double hl = 0;  // keep the best weights by the loss on 4000 held-out samples
-            for (long long n = Ntr; n < N; n += (N - Ntr) / 4000) { fromRec(n, x); forward(x, f); hl += loss2(x, f.v0) / 4000; }
+            for (long long n : heldFail) { fromRec(n, x); forward(x, f); hl += loss2(x, f.v0) / heldFail.size(); }
             if (hl < bestHeld) { bestHeld = hl; for (size_t q = 0; q < P.size(); ++q) best[q] = *P[q]; }
             mined += hard.size(); nextMine += 15.0;
-            say("stage 2 at %.0f s: %zu of 8000 training samples off by > 35 uV after 2 limited steps; held-out loss %.3f (best %.3f); tail mean %.3g\n", secs(t0), hard.size(), hl, bestHeld, tailMean);
+            say("stage 2 at %.0f s: %zu of 8000 training samples off by > 35 uV after 2 limited steps; held-out loss where the linearised start misses %.3f (best %.3f); tail mean %.3g\n", secs(t0), hard.size(), hl, bestHeld, tailMean);
         }
         for (auto& gq : gr) std::fill(gq.begin(), gq.end(), 0.f);
         for (int j = 0; j < Bn; ++j) {
             const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(Ntr - 2));
-            if (j < Bn / 2 || hard.empty()) fromRec(n, batch[j]);
+            if (j < Bn / 2 || hard.empty()) fromRec(linFail.empty() ? n : linFail[rng() % linFail.size()], batch[j]);
             else if (j < 3 * Bn / 4) fromRec(hard[rng() % hard.size()], batch[j]);
             else kink(n, batch[j]);
             forward(batch[j], fw[j]);
