@@ -24,7 +24,7 @@ struct Rec {
     int K = 0;
     long long skip = 0, jt = 0, jm = 0, bt = 0, bm = 0, rej0 = -1, rej = 0;
     std::vector<int> it, ev;
-    int nd = 0, kd[kDev] = {};
+    int nd = 0, kd[kDev] = {}, shape = 0;
     long long ma[kDev] = {}, ha[kDev] = {};
     double me[kDev] = {}, he[kDev] = {};
 };
@@ -58,7 +58,7 @@ inline void report() {
             for (size_t k = b; k < b + 128; ++k) { a += si[k]; c += se[k]; }
             bi.push_back(a); be.push_back(c);
         }
-        std::fprintf(stderr, "LINCOUNT engine %zu K=%d samples %zu |", e, r.K, si.size());
+        std::fprintf(stderr, "LINCOUNT engine %zu K=%d shape %d samples %zu |", e, r.K, r.shape, si.size());
         line("sample iters", si); line("sample evals", se); line("block iters", bi); line("block evals", be);
         std::fprintf(stderr, " joint start %lld missed %lld (%.3f%%); block start %lld missed %lld (%.3f%%); rejected or aborted %lld\n", r.jt, r.jm,
                      r.jt ? 100.0 * r.jm / r.jt : 0.0, r.bt, r.bm, r.bt ? 100.0 * r.bm / r.bt : 0.0, r.rej - std::max(r.rej0, 0LL));
@@ -69,7 +69,7 @@ inline void report() {
 }
 
 /// One engine step's counts; the first 2 s (750 blocks of 128) per engine are warm-up and not kept.
-inline void record(Handle& h, int K, long long iters, long long evals, long long rejects) {
+inline void record(Handle& h, int K, long long iters, long long evals, long long rejects, int shape = 0) {
     Rec*& r = h.r;
     const long long jt = std::exchange(jointTry, 0), jm = std::exchange(jointMiss, 0);
     const long long bt = std::exchange(blockTry, 0), bm = std::exchange(blockMiss, 0);
@@ -80,6 +80,7 @@ inline void record(Handle& h, int K, long long iters, long long evals, long long
         all().push_back(std::make_unique<Rec>());
         r = all().back().get();
         r->K = K;
+        r->shape = shape;
         r->it.reserve(1 << 20); r->ev.reserve(1 << 20);
     }
     if (++r->skip <= 750 * 128) { for (int d = 0; d < nDev; ++d) { missArg[d] = hitArg[d] = 0; missErr[d] = hitErr[d] = 0; } return; }
