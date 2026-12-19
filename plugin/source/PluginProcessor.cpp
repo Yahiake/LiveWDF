@@ -2017,7 +2017,8 @@ std::unique_ptr<LiveWDFPluginProcessor::Side> LiveWDFPluginProcessor::buildSide(
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     wdf::LiveWDFDocument cut;
     std::string error;
-    if (section == AmpSection::powerAmp || attemptedStereoLink_ || attemptedLoopSplit_ || (hasPowerAmp && !doc.makePreampDocument(cut, error))
+    // An amp split at the cut can play as a head and a tail stage, and neither plays a side, so its switch would wait forever.
+    if (section == AmpSection::powerAmp || attemptedStereoLink_ || attemptedLoopSplit_ || loopSplit_ || (hasPowerAmp && !doc.makePreampDocument(cut, error))
         || std::ranges::any_of(sections, [&](const auto& found) {
                const auto sw = std::ranges::find(doc.components, found.tremolo.sw, &wdf::SchematicComponent::id);
                return sw != doc.components.end() && doc.partEnabled(*sw);
