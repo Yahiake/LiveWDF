@@ -155,7 +155,7 @@ struct PTableTap {
     // Today's joint Newton on the recorded states (previous solutions as seeds), engine buffers restored after.
     static double replica(EngineStep& e, int maxIter, double tol, long long T, const std::vector<double>& voc,
                           const std::vector<double>& vv, const std::vector<double>& ii, const std::vector<unsigned char>& pk,
-                          double& its, double& evs, double& dmax) {
+                          double& its, double& evs, double& dmax, std::vector<int>* perIt = nullptr, std::vector<int>* perEv = nullptr) {
         const auto vv0 = e.vv_, ii0 = e.ii_, vp = e.vvPrev_, vp2 = e.vvPrev2_, voc0 = e.vOc_, Jj = e.J_, Ff = e.F_;
         const auto pins = e.triodeDomainPin_;
         const int K = e.K_;
@@ -172,6 +172,7 @@ struct PTableTap {
             e.solveRootsNewton(maxIter, tol);
             tsum += secs(t0);
             its += double(e.newtonIters_); evs += double(e.deviceEvals_);
+            if (perIt) { perIt->push_back(int(e.newtonIters_)); perEv->push_back(int(e.deviceEvals_)); }
             for (int r = 0; r < K; ++r) dmax = std::max(dmax, std::abs(e.vv_[r] - vv[n * K + r]));
         }
         e.vv_ = vv0; e.ii_ = ii0; e.vvPrev_ = vp; e.vvPrev2_ = vp2; e.vOc_ = voc0; e.J_ = Jj; e.F_ = Ff; e.triodeDomainPin_ = pins;
@@ -777,9 +778,13 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             PT::newtonStep(s, &g.r.p[n * m], v.data(), &g.r.pins[n * nt], F.data(), i.data(), J.data()); sink += v[0]; });
         per("verify: laws + residual", [&](long long n) { sink += PT::resid(s, &g.r.p[n * m], &g.r.v[n * m], &g.r.pins[n * nt], F.data(), i.data(), nullptr); });
         double its = 0, evs = 0, dmax = 0;
-        const double tsum = PT::replica(e, maxIter, tol, T, g.r.vocK, g.r.vvK, g.r.iiK, g.r.pinsK, its, evs, dmax);
+        std::vector<int> pi, pe;
+        const double tsum = PT::replica(e, maxIter, tol, N, g.r.vocK, g.r.vvK, g.r.iiK, g.r.pinsK, its, evs, dmax, &pi, &pe);
+        std::sort(pi.begin(), pi.end()); std::sort(pe.begin(), pe.end());
+        say("today's joint Newton on all %zu samples: iterations p99 %d p99.99 %d max %d | device evals p99 %d p99.99 %d max %d\n", pi.size(),
+            pi[size_t(0.99 * pi.size())], pi[size_t(0.9999 * pi.size())], pi.back(), pe[size_t(0.99 * pe.size())], pe[size_t(0.9999 * pe.size())], pe.back());
         say("time %-30s %.3f us/sample (%.3f iterations, %.2f device evals per sample, max |v - engine| %.3g V)\n",
-            "today's joint Newton replica", tsum / (T - 2) * 1e6, its / (T - 2), evs / (T - 2), dmax);
+            "today's joint Newton replica", tsum / (N - 2) * 1e6, its / (N - 2), evs / (N - 2), dmax);
         if (sink == 1.2345) say("!");
     }
 }
