@@ -1067,7 +1067,7 @@ bool hintStep(EngineStep& e, long long n, const double* sHat, const std::vector<
 }
 // cmp: the net's point only where its residual is below the iterate's (one more law evaluation). fit models also see the
 // earlier iterates 1..x-1 (v_j - v_prev, F_j); hint: the I head's regime hint as the first step after the net; safety: total cap.
-void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, const std::vector<double>& thr, bool cmp, bool hint, int safety) {
+void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, const std::vector<double>& thr, bool cmp, bool hint, int safety, double gateF = 0) {
     const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()), devs = int(s.devs.size()); const long long N = g.recorded;
     std::vector<double> i(m), F(m), vx(m), v2(m), extra;
     std::vector<int> its(N, 0), evs(N, 0);
@@ -1086,7 +1086,8 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
             ++used;
             PT::ports(e, s, vx.data());
             extra.clear();
-            for (int j = 1; md.fit && j < x; ++j) {  // the same pass capped at j: its iterate j (not counted, the pass has it)
+            const double rx0 = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+            for (int j = 1; md.fit && j < x && rx0 > gateF; ++j) {  // the same pass capped at j: its iterate j (not counted, the pass has it)
                 C(&vlin[n * m], j);
                 PT::ports(e, s, v2.data());
                 PT::resid(s, p, v2.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
@@ -1094,7 +1095,8 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
                 extra.insert(extra.end(), F.begin(), F.end());
             }
             const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
-            md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
+            if (rx > gateF) md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
+            else { v2 = vx; --used; }
             int hintIt = 0;
             if (hint && hintStep(e, n, md.lastS.data(), thr, v2.data())) { ++hinted; hintIt = 1; it += 1; ev += devs; }
             if (cmp) {
@@ -1109,7 +1111,7 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
         its[n] = it; evs[n] = ev;
     }
     PT::restore(e, saved);
-    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s%s s%d", md.name.c_str(), x, cmp ? " cmp" : "", hint ? " hint" : "", safety);
+    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s%s s%d g%g", md.name.c_str(), x, cmp ? " cmp" : "", hint ? " hint" : "", safety, gateF);
     std::vector<int> a(its.begin() + 2, its.end());
     double mi = 0, me = 0; for (long long n = 2; n < N; ++n) { mi += its[n]; me += evs[n]; }
     std::sort(a.begin(), a.end());
@@ -1416,7 +1418,11 @@ void analyse(EngineStep& e, int maxIter, double tol) {
                 for (int x = 1; x <= 3; ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp)
                     for (int hint = 0; hint <= (md.addprev == 5 && md.fit); ++hint) {
                         if (md.fit && md.layers[0].nin != g.sys.m * (2 * x + 2)) continue;  // a fit model serves only its own x
-                        iterArm(e, md, x, vlin, thr, cmp, hint, std::getenv("LWDF_PTABLE_ITERSAFE") ? std::atoi(std::getenv("LWDF_PTABLE_ITERSAFE")) : 8);
+                        const int safety = std::getenv("LWDF_PTABLE_ITERSAFE") ? std::atoi(std::getenv("LWDF_PTABLE_ITERSAFE")) : 8;
+                        if (const char* gl = std::getenv("LWDF_PTABLE_ITERGATE")) {  // the net only where |F(v_x)| > each threshold (V)
+                            if (!cmp && !hint) for (const char* q = gl; q && *q; q = std::strchr(q, ',') ? std::strchr(q, ',') + 1 : nullptr)
+                                iterArm(e, md, x, vlin, thr, false, false, safety, std::atof(q));
+                        } else iterArm(e, md, x, vlin, thr, cmp, hint, safety);
                     }
             at = c + 1;
         }
