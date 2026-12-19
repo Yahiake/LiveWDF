@@ -826,8 +826,9 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
     auto& chorus = processor.slot(5);
     if (!chorus.loadCircuitFromFile(modulation))
         return false;
-    auto* choice = chorus.getAPVTS().getParameter("lite_block");
-    choice->setValueNotifyingHost(choice->convertTo0to1(2.f));
+    // The chorus alone on Auto: the others' reloads would set their table costs back.
+    for (auto [circuit, id, value] : {std::tuple(&chorus, "lite_block", 2.f), {&processor, "lite_block", 3.f}, {&processor, "lite_block_preamp", 3.f}, {&pedal, "lite_block", 3.f}})
+        circuit->getAPVTS().getParameter(id)->setValueNotifyingHost(circuit->getAPVTS().getParameter(id)->convertTo0to1(value));
     pedal.autoFull_ = 0, processor.autoFull_ = 0, processor.recentPeak_ = 0.f;
     int takes = 0, retaken = -1;
     for (int t = 0, since = 0; t < 6600; ++t) {
