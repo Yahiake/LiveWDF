@@ -555,6 +555,44 @@ bool checkHeldMidi(const juce::File& voice) {
     return released < .1 * held;
 }
 
+// Six held notes and a seventh that takes over the oldest voice: the take-over keeps that voice's level, so no step
+// at the hand-over is larger than the chord's own steps, and after all keys are up every voice releases to silence.
+bool checkVoiceSteal(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(instrument))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    constexpr int notes[] = {48, 52, 55, 59, 62, 65, 69};
+    float before = 0.f, during = 0.f;
+    double held = 0., released = 0.;
+    for (int b = 0; b < 1600; ++b) {
+        juce::MidiBuffer midi;
+        for (int k = 0; k < 7; ++k) {
+            if ((k < 6 && b == 10 + k) || (k == 6 && b == 400))
+                midi.addEvent(juce::MidiMessage::noteOn(1, notes[k], static_cast<juce::uint8>(100)), 64);
+            if (b == 800)
+                midi.addEvent(juce::MidiMessage::noteOff(1, notes[k]), 0);
+        }
+        block.clear();
+        processor.processBlock(block, midi);
+        const float* out = block.getReadPointer(0);
+        float step = 0.f;
+        for (int i = 1; i < 128; ++i)
+            step = std::max(step, std::abs(out[i] - out[i - 1]));
+        if (b == 400)
+            during = step;
+        else if (b >= 300 && b < 400)
+            before = std::max(before, step);
+        held += b >= 300 && b < 400 ? block.getRMSLevel(0, 0, 128) : 0.;
+        released += b >= 1500 ? block.getRMSLevel(0, 0, 128) : 0.;
+    }
+    std::printf("largest step held %.4f, at the take-over %.4f; held %.1f dB, released %.1f dB\n", before, during,
+                20. * std::log10(held / 100. + 1e-20), 20. * std::log10(released / 100. + 1e-20));
+    return held > 0. && during <= 2.f * before && released < .01 * held;
+}
+
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
 // window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
 bool checkVoiceLiteSwitch(const juce::File& voice) {
@@ -2298,6 +2336,7 @@ const BenchCommand commands[] = {
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
+    {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
