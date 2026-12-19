@@ -1379,6 +1379,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (right)
                 return result;
             lastLeft = result;
+            if (p.voices_ && result.nodes)
+                p.voices_->record(at, *result.nodes);
             // The send jack's voltage in the input's units, as the next device takes a signal.
             if (p.send_ && p.sendNode_ >= 0 && result.nodes) {
                 const double volts = (*result.nodes)[static_cast<size_t>(p.sendNode_)];
@@ -1985,14 +1987,19 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty());
     playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
     if (playsCv) {
+        const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
+            midiCv_.play(offset, bytes, size);
+            if (voices_)
+                voices_->play(offset, bytes, size);
+        };
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
-            midiCv_.play(0, held.bytes.data(), held.size);
+            play(0, held.bytes.data(), held.size);
         if (std::exchange(smokeNote_, false)) {
             const std::uint8_t noteOn[] = {0x90, 60, 100};
-            midiCv_.play(0, noteOn, 3);
+            play(0, noteOn, 3);
         }
         for (const auto event : midiMessages)
-            midiCv_.play(event.samplePosition, event.data, event.numBytes);
+            play(event.samplePosition, event.data, event.numBytes);
         midiCv_.finish(numSamples);
     } else if (takesMidi) {
         for (const auto event : midiMessages)
@@ -2103,6 +2110,12 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     solveStart = std::chrono::steady_clock::now();
     solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
+    // The voices play first, the shared parts after from their sums; an export waits for every voice.
+    if (voices_ && playsCv)
+        voices_->finish(numSamples, midiCv_, isNonRealtime() ? std::chrono::steady_clock::time_point::max()
+            : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
+                + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
+            wdf::Engine::kDefaultMaxIterations, solveTolerance);
     emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
