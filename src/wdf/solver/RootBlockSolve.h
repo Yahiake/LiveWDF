@@ -105,7 +105,7 @@ struct BlockSolveContext {
 
 // Diag (driver-elimination replay): phase 0 before, 1 after each first-pass block solve of solveRootBlocks.
 using BlockReplayHook = void (*)(int phase, const BlockView& view, int b, int s, int maxIter, double tol,
-                                 BlockSolveContext& ctx, bool ok);
+                                 BlockSolveContext& ctx, const NewtonContext& newtonCtx, bool ok);
 inline BlockReplayHook gBlockReplayHook = nullptr;
 
 class RootBlockSolve {
@@ -1231,10 +1231,10 @@ public:
         for (int s = 0; s < view.count && !failed; ++s) {
             const int b = (*view.order)[static_cast<size_t>(s)];
             if (gBlockReplayHook)
-                gBlockReplayHook(0, view, b, s, maxIter, tol, ctx, true);
+                gBlockReplayHook(0, view, b, s, maxIter, tol, ctx, newtonCtx, true);
             failed = !solveBlock(view, b, s, maxIter, tol, false, ctx, saveDeviceCurrentStatus);
             if (gBlockReplayHook)
-                gBlockReplayHook(1, view, b, s, maxIter, tol, ctx, !failed);
+                gBlockReplayHook(1, view, b, s, maxIter, tol, ctx, newtonCtx, !failed);
         }
 
         // A predicted grid current can warm-start later blocks and be resolved

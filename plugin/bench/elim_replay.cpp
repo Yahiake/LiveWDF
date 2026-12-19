@@ -5,6 +5,12 @@
 //   B  the driver triode eliminated: closed-form solveTriode inside every trial, its implicit derivative folded
 //      into Zeff = Z_RR - Z_Rd G Z_dR, G = (I + J_d Z_dd)^-1 J_d; then the original block residual reconstructed,
 //   C  the floor: the rest of the block with the driver's currents fixed at the real solution.
+//   D  the standalone power amp's joint Newton (a copy of solveRootsNewtonPass, predicted seed, first trial with
+//      Jacobian, pentode plate projection, first-step accept) on C's problem: same states, joint algorithm,
+//   E  the same joint Newton on the whole block with the driver inside (A's problem).
+// Device evaluations are split by cause: fresh iterate, duplicate Jacobian re-evaluation, first line trial,
+// backtracked trials, plate projection, final evaluation.
+#include "wdf/solver/PentodePlatePair.h"
 // One CSV row per 128 samples; a summary and per-operation timings (relative weights only) at exit.
 #include "wdf/solver/RootBlockSolve.h"
 
@@ -22,7 +28,9 @@ struct Count {
               flips = 0, gridTrans = 0, limits = 0, fails = 0, near = 0, verifyEvals = 0, verifyFails = 0,
               verifyNear = 0, nonconv = 0, multiFlip = 0;
     double maxDv = 0.0, maxF = 0.0;
+    long long cause[6] = {0, 0, 0, 0, 0, 0};
     void add(const Count& o) {
+        for (int k = 0; k < 6; ++k) cause[k] += o.cause[k];
         iters += o.iters; evals += o.evals; drvEvals += o.drvEvals; cf += o.cf; lu += o.lu; luN3 += o.luN3;
         back += o.back; trials += o.trials; rejected += o.rejected; flips += o.flips; gridTrans += o.gridTrans;
         limits += o.limits; fails += o.fails; near += o.near; verifyEvals += o.verifyEvals;
@@ -40,7 +48,7 @@ struct State {
     std::vector<unsigned char> pin0;
     long long it0 = 0, ev0 = 0, fb0 = 0, samples = 0;
     long long realIters = 0, realEvals = 0, realFails = 0, fallbacks = 0, mismatch = 0, sumDiffA = 0;
-    Count blk[3], tot[3];
+    Count blk[5], tot[5];
     const BlockSolveContext* ctx = nullptr;
 } g;
 // SLO-like engines switch between views (static and lag partition); each power block gets its own state and csv.
@@ -50,7 +58,7 @@ const void* engine0 = nullptr;
 
 void header(FILE* f) {
     std::fprintf(f, "block,real_iters,real_evals,real_fails,fallbacks");
-    for (const char* a : {"A", "B", "C"})
+    for (const char* a : {"A", "B", "C", "D", "E"})
         for (const char* k : {"iters", "evals", "drvJ", "cf", "lu", "luN3", "back", "trials", "rej", "flips", "gridTr",
                               "fails", "near", "verifyEvals", "verifyFails", "verifyNear", "multiFlip", "maxDv", "maxF"})
             std::fprintf(f, ",%s_%s", a, k);
@@ -167,6 +175,11 @@ struct Arm {
             }
     }
 
+    void ev(int cause, bool jac) {
+        const long long e0 = cnt.evals;
+        evalAll(jac);
+        cnt.cause[cause] += cnt.evals - e0;
+    }
     void evalAll(bool jac) {
         for (int di : devs)
             RootResidual::currentsForDevice(c.rootDevices[di], c.comp, c.ctrlResValues.data(), c.pentodes.data(),
@@ -231,7 +244,7 @@ struct Arm {
             if (it >= (pushPull ? p.pushPullStall : 24) && fullDescent < 2) break;
             ++cnt.iters;
             if (!curValid) {
-                evalAll(true);
+                ev(0, true);
                 maxF = residual();
                 if (maxF < landTol) { converged = true; break; }
                 landing = maxF < effTol;
@@ -265,7 +278,7 @@ struct Arm {
                 detail::solveLUData(M.data(), piv, rhs.data(), n);
                 ++cnt.back; ++luReuse;
             } else {
-                if (it > 0) evalAll(true);  // the second evaluation at the accepted line point, as today
+                if (it > 0) ev(1, true);  // the second evaluation at the accepted line point, as today
                 rhsFill(true);
                 if (!detail::factorLUData(M.data(), piv, n)) return 2;
                 ++cnt.lu; cnt.luN3 += static_cast<long long>(n) * n * n;
@@ -306,7 +319,7 @@ struct Arm {
             for (int h = 0; h < 4; ++h) {
                 for (int r : rows) V[r] = Vold[r] + stepSize * Dv[r];
                 limiters();
-                evalAll(false);
+                ev(h > 0 ? 3 : 2, false);
                 ++cnt.trials; cnt.rejected += h > 0;
                 ft = residual();
                 if (ft <= baseF || h == 3) break;
@@ -330,6 +343,132 @@ struct Arm {
         }
         if (converged || landing) return 0;
         return maxF < p.blockNearMiss ? 1 : 2;
+    }
+
+    // The pentode pair's plates projected onto their exact pair law (RootNewton::projectPentodePlates on the rows).
+    double project(bool jac, double initialNorm) {
+        int l = -1, r = -1;
+        for (int di : devs)
+            if (c.rootDevices[di].kind == DeviceKind::Pentode) (l < 0 ? l : r) = c.rootDevices[di].portBase;
+        if (r < 0 || std::max(std::abs(F[l]), std::abs(F[r])) < .05) return initialNorm;
+        const RootDevice* left = nullptr; const RootDevice* right = nullptr;
+        for (int di : devs) {
+            const RootDevice& d = c.rootDevices[di];
+            if (d.portBase == l) left = &d;
+            if (d.portBase == r) right = &d;
+        }
+        const auto& m1 = c.pentodes[left->compIndex]; const auto& m2 = c.pentodes[right->compIndex];
+        DerkDPlate law1, law2;
+        if (!law1.at(m1, V.data() + l, I[l + 2]) || !law2.at(m2, V.data() + r, I[r + 2])) return initialNorm;
+        const double drive1 = V[l] - F[l] + z(l, l) * I[l] + z(l, r) * I[r];
+        const double drive2 = V[r] - F[r] + z(r, l) * I[l] + z(r, r) * I[r];
+        double p1, p2;
+        if (!solvePentodePlatePair(law1, law2, drive1, drive2, z(l, l), z(r, r), z(l, r), p1, p2)) return initialNorm;
+        const auto screenDelta = [&](int port, double plate, const DerkDPlate& law, const ReefmanPentode& m) {
+            return (plate >= 0. || m.quadric ? law.screenBase * m.split().screenShare(std::max(plate, 0.)) : 0.) - I[port + 2];
+        };
+        const double dI1 = law1.current(p1) - I[l], dI2 = law2.current(p2) - I[r];
+        const double dS1 = screenDelta(l, p1, law1, m1.reefman), dS2 = screenDelta(r, p2, law2, m2.reefman);
+        for (int j : rows) {
+            const double dv = j == l ? p1 - V[l] : (j == r ? p2 - V[r] : 0.);
+            const double pr = F[j] + dv + z(j, l) * dI1 + z(j, r) * dI2 + z(j, l + 2) * dS1 + z(j, r + 2) * dS2;
+            if (!(std::abs(pr) <= initialNorm)) return initialNorm;
+        }
+        V[l] = p1; V[r] = p2;
+        const long long e0 = cnt.evals;
+        for (const RootDevice* d : {left, right})
+            RootResidual::currentsForDevice(*d, c.comp, c.ctrlResValues.data(), c.pentodes.data(), c.bjts.data(),
+                c.opAmps.data(), c.opAmpVp.data(), c.opAmpAlpha.data(), c.opAmpMaxDv.data(), c.staticMode, pin.data(),
+                c.Z.data(), K, V.data(), I.data(), jac ? J.data() : nullptr, cnt.evals);
+        cnt.cause[4] += cnt.evals - e0;
+        return residual();
+    }
+
+    // RootNewton::solveRootsNewtonPass with the extrapolated seed, as the power amp alone runs it; 0 reached, 2 not.
+    int solveJoint(int maxIter, double tol, const NewtonContext& nc) {
+        const bool poweredPreview = c.powerTubes && !c.staticMode;
+        for (int r : rows) V[r] = nc.vvPrev[r] + std::clamp(nc.vvPrev[r] - nc.vvPrev2[r], -nc.predDown[r], nc.predUp[r]);
+        for (const auto& gl : c.gridJunctionLimiters)
+            for (int r : rows)
+                if (r == gl.port) { bool lim = false; V[r] = gl.limitGrid(nc.vvPrev[r], V[r], lim); }
+        const double modeTol = c.modeTol;
+        std::vector<double> Vs(K), Is(K), Js, Fs(K);
+        bool curValid = false;
+        double base = 0.0;
+        for (int it = 0; it < maxIter; ++it) {
+            ++cnt.iters;
+            if (!curValid) { ev(0, true); base = residual(); curValid = true; }
+            const bool landing = poweredPreview && base < tol && base >= modeTol;
+            if (base < tol && !landing) return 0;
+            const double firstBase = base;
+            std::fill(M.begin(), M.end(), 0.0);
+            int row = 0;
+            for (int di : devs) {
+                const RootDevice& dev = c.rootDevices[di];
+                const int o = dev.portBase;
+                for (int rr = 0; rr < activePortCount(dev); ++rr, ++row) {
+                    const int rp = activePort(dev, rr);
+                    double rh = 0.0;
+                    for (int q = o; q < o + dev.numPorts; ++q) {
+                        const double jq = J[static_cast<size_t>(rp) * K + q];
+                        if (jq == 0.0) continue;
+                        for (int j = 0; j < n; ++j) M[static_cast<size_t>(row) * n + j] += jq * zuse(q, j);
+                        rh -= jq * F[q];
+                    }
+                    M[static_cast<size_t>(row) * n + row] += 1.0;
+                    rhs[row] = rh;
+                }
+            }
+            ++cnt.lu; cnt.luN3 += static_cast<long long>(n) * n * n; ++cnt.back;
+            if (!detail::solveData(M.data(), rhs.data(), n)) break;
+            for (int r : rows) {
+                double d = -F[r];
+                for (int j = 0; j < n; ++j) d -= zuse(r, j) * rhs[j];
+                Dv[r] = d;
+            }
+            double scale = 1.0;
+            for (int r : rows) {
+                const double d = Dv[r], lim = d >= 0.0 ? c.stepUp[r] : c.stepDown[r], mag = std::abs(d);
+                if (mag * scale > lim) scale = lim / mag;
+            }
+            if (scale < 1.0) { ++cnt.limits; for (int r : rows) Dv[r] *= scale; }
+            if (landing && std::all_of(rows.begin(), rows.end(), [&](int r) { return std::abs(Dv[r]) <= 1e-2; })) {
+                for (int di : devs) {
+                    const RootDevice& dev = c.rootDevices[di];
+                    for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                        for (int q = dev.portBase; q < dev.portBase + dev.numPorts; ++q)
+                            I[r] += J[static_cast<size_t>(r) * K + q] * Dv[q];
+                }
+                for (int r : rows) V[r] += Dv[r];
+                return 0;
+            }
+            Vs = V; Is = I; Js = J; Fs = F;
+            double step = 1.0, ft = 0.0;
+            bool stepHasJ = false;
+            int h = 0;
+            for (; h < 4; ++h) {
+                ++cnt.trials; cnt.rejected += h > 0;
+                for (int r : rows) V[r] = Vs[r] + step * Dv[r];
+                I = Is;
+                ev(h > 0 ? 3 : 2, h == 0);
+                stepHasJ = h == 0;
+                ft = residual();
+                if (ft >= base || h > 0) ft = project(stepHasJ, ft);
+                if (ft <= base || h + 1 == 4) break;
+                step *= .5;
+            }
+            double maxDelta = 0.0, maxV = 0.0;
+            for (int r : rows) { maxDelta = std::max(maxDelta, std::abs(V[r] - Vs[r])); maxV = std::max(maxV, std::abs(V[r])); }
+            if (!stepHasJ) J = Js;
+            curValid = stepHasJ;
+            base = ft;
+            if (base < tol && !(poweredPreview && base >= modeTol)) return 0;
+            if (c.policy.firstStep && it == 0 && h == 0 && scale == 1.0 && base <= 0.01 * firstBase && base < 100.0 * tol)
+                return 0;
+            if (it > 0 && maxDelta < 1e-13 * std::max(1.0, maxV)) break;
+        }
+        if (!curValid) { ev(5, true); base = residual(); }
+        return base < tol ? 0 : 2;
     }
 
     // B only: the original block's residual at the reconstructed point, every law evaluated there.
@@ -377,11 +516,12 @@ void flushBlock() {
                      b.iters, b.evals, b.drvEvals, b.cf, b.lu, b.luN3, b.back, b.trials, b.rejected, b.flips,
                      b.gridTrans, b.fails, b.near, b.verifyEvals, b.verifyFails, b.verifyNear, b.multiFlip, b.maxDv, b.maxF);
     std::fprintf(g.out, ",%lld\n", g.mismatch);
-    for (int a = 0; a < 3; ++a) { g.tot[a].add(g.blk[a]); g.blk[a] = Count{}; }
+    for (int a = 0; a < 5; ++a) { g.tot[a].add(g.blk[a]); g.blk[a] = Count{}; }
     g.realIters = g.realEvals = g.realFails = g.fallbacks = g.mismatch = 0;
 }
 
-void hook(int phase, const BlockView& view, int b, int s, int maxIter, double tol, BlockSolveContext& c, bool ok) {
+void hook(int phase, const BlockView& view, int b, int s, int maxIter, double tol, BlockSolveContext& c,
+          const NewtonContext& nc, bool ok) {
     const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
     if (!isPowerBlock(block, c)) return;
     if (!engine0) engine0 = &c.Z;
@@ -417,8 +557,8 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
             if (force ? d == std::atoi(force) : coupling < best) { best = coupling; g.drv = d; }
         }
         for (int d : block.devices) if (d != g.drv) g.rest.push_back(d);
-        std::fprintf(stderr, "elim: K=%d block n=%zu driver dev %d (port %d), view.count %d pos %d\n", c.K,
-                     block.ports.size(), g.drv, c.rootDevices[g.drv].portBase, view.count, s);
+        std::fprintf(stderr, "elim: K=%d block n=%zu driver dev %d (port %d), view.count %d pos %d tol %.3g modeTol %.3g landing %.3g\n", c.K,
+                     block.ports.size(), g.drv, c.rootDevices[g.drv].portBase, view.count, s, tol, c.modeTol, c.policy.blockLanding);
     }
     if (phase == 0) {
         g.vv0 = c.vv; g.ii0 = c.ii; g.pin0 = c.triodeDomainPin;
@@ -470,7 +610,15 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
     const int rc = C.solve(maxIter, tol, pushPull);
     C.cnt.fails += rc == 2; C.cnt.near += rc == 1; C.cnt.cf += 1;
     for (int r : A.rows) A.cnt.maxDv = std::max(A.cnt.maxDv, std::abs(A.V[r] - c.vv[r]));
-    g.blk[0].add(A.cnt); g.blk[1].add(B.cnt); g.blk[2].add(C.cnt);
+    Arm D(c, g.rest, g.drv, true, c.ii);
+    const int rd = D.solveJoint(maxIter, tol, nc);
+    D.cnt.fails += rd == 2; D.cnt.cf += 1;
+    Arm E(c, g.devs, -1, false, none);
+    const int re = E.solveJoint(maxIter, tol, nc);
+    E.cnt.fails += re == 2;
+    for (int r : D.rows) D.cnt.maxDv = std::max(D.cnt.maxDv, std::abs(D.V[r] - c.vv[r]));
+    for (int r : E.rows) E.cnt.maxDv = std::max(E.cnt.maxDv, std::abs(E.V[r] - c.vv[r]));
+    g.blk[0].add(A.cnt); g.blk[1].add(B.cnt); g.blk[2].add(C.cnt); g.blk[3].add(D.cnt); g.blk[4].add(E.cnt);
     if (++g.samples % 128 == 0) flushBlock();
 }
 
@@ -529,11 +677,14 @@ void report() {
     if (g.samples % 128) flushBlock();
     std::fclose(g.out);
     g.out = nullptr;
-    const char* names[3] = {"A today", "B elim", "C floor"};
+    const char* names[5] = {"A today", "B elim", "C floor", "D joint10", "E joint12"};
     const double S = static_cast<double>(std::max<long long>(g.samples, 1));
     std::fprintf(stderr, "elim: samples %lld\n", g.samples);
-    for (int a = 0; a < 3; ++a) {
+    for (int a = 0; a < 5; ++a) {
         const Count& t = g.tot[a];
+        std::fprintf(stderr, "elim %s evals by cause per sample: iterate %.3f duplicateJ %.3f trial0 %.3f backtrack %.3f "
+                     "projection %.3f final %.3f\n", names[a], t.cause[0] / S, t.cause[1] / S, t.cause[2] / S,
+                     t.cause[3] / S, t.cause[4] / S, t.cause[5] / S);
         std::fprintf(stderr, "elim %s per sample: iters %.3f evals %.3f drvJ %.3f cf %.3f lu %.3f back %.3f trials %.3f rej %.4f "
                      "flips %.4f gridTr %.4f fails %lld near %lld nonconv %lld verifyFail %lld verifyNear %lld multiFlip %lld "
                      "verifyEvals %.3f maxDv %.3g maxF %.3g\n", names[a], t.iters / S, t.evals / S, t.drvEvals / S, t.cf / S,
