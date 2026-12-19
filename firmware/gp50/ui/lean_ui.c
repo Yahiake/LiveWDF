@@ -675,6 +675,14 @@ static const gp5_font_t *fit(const char *s, int w, const gp5_font_t *largest)
     return fonts[i];
 }
 
+/* the largest font, from largest down, in which each of the n strings (null ones skipped) fits w pixels */
+static const gp5_font_t *fit_all(const char *const *s, unsigned n, int w, const gp5_font_t *largest)
+{
+    for (unsigned i = 0; i < n; i++)
+        if (s[i]) largest = fit(s[i], w, largest);
+    return largest;
+}
+
 /* s clipped with ".." to w pixels */
 static void text_clip(int x, int y, const gp5_font_t *f, const char *s, int w, uint32_t rgb)
 {
@@ -814,13 +822,11 @@ static void battery(int x, int y, int k)                /* k times the size */
     }
 }
 
-/* a knob's name centred under it in f, a size smaller if that fits, else clipped */
+/* a knob's name centred under it, clipped if even the page's name font is too wide */
 static void knob_name(int cx, int y, const char *name, uint32_t ink, const gp5_font_t *f)
 {
-    const gp5_font_t *g = fit(name, NAME_W, f);
-    y += f->base - g->base;
-    if (gp5_text_width(g, name) <= NAME_W) text_center(cx, y, g, name, ink);
-    else text_clip(cx - NAME_W / 2, y, g, name, NAME_W, ink);
+    if (gp5_text_width(f, name) <= NAME_W) text_center(cx, y, f, name, ink);
+    else text_clip(cx - NAME_W / 2, y, f, name, NAME_W, ink);
 }
 
 static void play_value(int cx, int y, const char *s, uint8_t v, uint32_t ink)   /* a knob's value over its bar */
@@ -843,28 +849,36 @@ static void draw_play(void)
     text_clip(x + 5, 0, F_MAIN, ui.patch.name, right - x - 5, FG);
     battery(bx, F_MAIN->base - BATTERY_H * ICON_SCALE, ICON_SCALE);
     loop_strip(F_MAIN->h - 1);
-    int k = draw_rig(), rule = RIG_Y + k * LEAN_ICON_H + 5, base = rule + 1 + F_TITLE->base, label = base - F_SMALL->base - 1;
-    int names = base + 4 + (LEAN_H - PLAY_H(F_MAIN, F_TITLE, F_SMALL, F_VALUE, k)) / 2, values = names + F_SMALL->base + 1;
+    int k = draw_rig(), gap = (LEAN_H - PLAY_H(F_MAIN, F_TITLE, F_SMALL, F_VALUE, k)) / 3;   /* the room left, shared */
+    int rule = RIG_Y + k * LEAN_ICON_H + 5 + gap / 2, device = rule + 1 + gap - gap / 2, base = device + F_TITLE->base;
+    int label = base - F_SMALL->base - 1;
+    int names = base + 4 + gap, values = names + F_SMALL->base + 1;
+    const char *name[3] = { 0, 0, PATCH_LEVEL_NAME };
     fill(0, rule, LEAN_W, 1, FAINT);
     x = text(MARGIN, label, F_SMALL, lean_kind_name[ui.focus], DIM) + 6;
     if (x < DEVICE_X) x = DEVICE_X;
     if (m) {
         const lean_switch *sw = lean_switch_of(ui.patch.slot[ui.focus].model);
         const char *dev = sw ? lean_model_table[sw->model].name : m->name;   /* a member plays under its device's name */
-        text_clip(x, rule + 1, F_TITLE, dev, RIGHT - gp5_text_width(F_SMALL, "9/9") - 4 - x, ui.patch.slot[ui.focus].on ? FG : DIM);
+        text_clip(x, device, F_TITLE, dev, RIGHT - gp5_text_width(F_SMALL, "9/9") - 4 - x, ui.patch.slot[ui.focus].on ? FG : DIM);
         if (m->knobs > 3u) {
             e = put_u(s, ui.page + 1u); e = put(e, "/"); put_u(e, (m->knobs + 2u) / 3u);
             text_right(RIGHT, label, F_SMALL, s, DIM);
         } else if (!ui.patch.slot[ui.focus].on) text_right(RIGHT, label, F_SMALL, "off", AMBER);
+        for (unsigned i = 0; i < 2u; i++)
+            if (ui.page * 3u + i < m->knobs) name[i] = m->knob_name[ui.page * 3u + i];
+    }
+    const gp5_font_t *f = fit_all(name, 3u, NAME_W, F_SMALL);
+    if (m)
         for (unsigned i = 0; i < 2u; i++) {
             unsigned k = ui.page * 3u + i;
             if (k >= m->knobs) continue;
-            knob_name(COL(i), names, m->knob_name[k], knob_ink(k), F_SMALL);
+            knob_name(COL(i), names + F_SMALL->base - f->base, name[i], knob_ink(k), f);
             knob_value(ui.focus, k, s);
             play_value(COL(i), values, s, ui.patch.slot[ui.focus].knob[k], FG);
         }
-    } else text(x, rule + 1, F_TITLE, "empty", DIM);
-    text_center(COL(2), names, F_SMALL, PATCH_LEVEL_NAME, MINT);       /* the patch's own, in its header's colour */
+    else text(x, device, F_TITLE, "empty", DIM);
+    text_center(COL(2), names + F_SMALL->base - f->base, f, PATCH_LEVEL_NAME, MINT);   /* the patch's own, in its header's colour */
     int db10 = ui.patch.level ? (int)floorf(200.0f * log10f((float)ui.patch.level / 128.0f) + 0.5f) : 0;
     e = put(s, !ui.patch.level ? "off" : db10 < 0 ? "-" : db10 ? "+" : "");
     if (ui.patch.level) put_tenths(e, (unsigned)(db10 < 0 ? -db10 : db10));
@@ -892,11 +906,17 @@ static void knob(int cx, int cy, int r, uint8_t v, uint32_t ink)
 struct cell { int r; const gp5_font_t *value, *name; };   /* a knob's radius, its value's and its name's fonts */
 static int cell_h(const struct cell *c) { return 2 * c->r + c->name->h + 10; }
 
-/* the larger knobs where rows of them fit h (as large as fits left of the column's centre), else the usual */
-static struct cell cell_for(int rows, int h)
+/* A page's cells: the larger knobs (as large as fits left of the column's centre) where their rows fit h and every
+ * value and name of the page fits its column at that size, else the usual; one name font for the page, the largest
+ * its every name fits. */
+static struct cell cell_for(int rows, int h, const char *const *values, const char *const *names, unsigned n)
 {
-    struct cell big = { (COL_W / 2 - 3 - MARGIN) / 2, F_BIG_KNOB, F_TITLE }, usual = { KNOB_R, F_MAIN, F_SMALL };
-    return KNOB_SIZES > 1 && rows * cell_h(&big) <= h ? big : usual;
+    struct cell big = { (COL_W / 2 - 3 - MARGIN) / 2, F_BIG_KNOB, F_TITLE }, c = { KNOB_R, F_MAIN, F_SMALL };
+    if (KNOB_SIZES > 1 && rows * cell_h(&big) <= h && fit_all(values, n, COL_W / 2 - 1 - MARGIN, F_BIG_KNOB) == F_BIG_KNOB
+        && fit_all(names, n, NAME_W, F_TITLE) == F_TITLE)   /* the right column's value ends a margin from the edge */
+        c = big;
+    c.name = fit_all(names, n, NAME_W, c.name);
+    return c;
 }
 
 /* a knob with its value right of it and its name under it, in a row of three that starts at y */
@@ -930,11 +950,13 @@ static void section(int y, const char *label, const char *value, int active)
 
 static void draw_detail(void)
 {
-    char s[16];
     const lean_model *m = model_of(ui.focus);
     if (!m) { draw_play(); return; }
     unsigned n = m->knobs, rows = (n + 2u) / 3u, cab = m->kind == LEAN_CAB;
-    struct cell c = cell_for(rows < KNOB_ROWS ? (int)rows : KNOB_ROWS, FOOT_Y - TOP - (cab ? SECTION_H : 0));
+    char v[LEAN_KNOBS + 1u][16];
+    const char *value[LEAN_KNOBS + 1u];
+    for (unsigned k = 0; k <= n; k++) value[k] = k < n ? (knob_value(ui.focus, k, v[k]), v[k]) : "10.0";   /* and the widest a value gets */
+    struct cell c = cell_for(rows < KNOB_ROWS ? (int)rows : KNOB_ROWS, FOOT_Y - TOP - (cab ? SECTION_H : 0), value, m->knob_name, n + 1u);
     int h = cell_h(&c);
     unsigned per = (unsigned)((FOOT_Y - TOP) / h), first = ui.page / per * per, pages = (rows + cab + per - 1u) / per;
     char head[16], *e = put(head, lean_kind_name[ui.focus]);
@@ -942,11 +964,9 @@ static void draw_detail(void)
     const lean_switch *sw = lean_switch_of(ui.patch.slot[ui.focus].model);
     draw_list_header(sw ? lean_model_table[sw->model].name : m->name, ui.assigning ? "assign" : head);
     if (!n && !cab) text_center(LEAN_W / 2, LEAN_H / 2 - 14, F_SMALL, "no knobs", DIM);
-    for (unsigned k = first * 3u; k < n && k < (first + per) * 3u; k++) {
-        knob_value(ui.focus, k, s);
-        knob_cell(COL(k % 3u), TOP + (int)(k / 3u - first) * h, ui.patch.slot[ui.focus].knob[k], s, m->knob_name[k],
+    for (unsigned k = first * 3u; k < n && k < (first + per) * 3u; k++)
+        knob_cell(COL(k % 3u), TOP + (int)(k / 3u - first) * h, ui.patch.slot[ui.focus].knob[k], value[k], m->knob_name[k],
                   knob_ink(k), k / 3u == ui.page, &c);
-    }
     int below = TOP + (int)(rows - first) * h;                   /* the cab's own row, on the next page if it is full */
     if (cab && below + SECTION_H <= FOOT_Y) section(below, "Cab", m->name, ui.page == rows);
     if (ui.assigning) box(1 + COL_W * (ui.knob_sel % 3u), TOP + (int)(ui.knob_sel / 3u - first) * h, COL_W - 1, h);
@@ -956,23 +976,27 @@ static void draw_detail(void)
 
 static void draw_global(void)
 {
-    const struct cell c = cell_for(2, LEAN_H - TOP - 3 * SECTION_H);
-    const int h = cell_h(&c), scrolls = TOP + 2 * h + 3 * SECTION_H > LEAN_H;
-    char s[28], *e = s;
-    int top = scrolls && ui.page >= 2u ? TOP - h : TOP;    /* from "Adjusted for" the first knob row scrolls away, so the highlighted row only ever moves down */
-    draw_list_header("Global", 0);
+    char s[28], *e, v[6][8];
+    const char *value[6] = { 0 };
     for (unsigned k = 0; k < 6u; k++) {
-        const uint8_t *v = global_cell(k);
-        int y = top + (int)(k / 3u) * h;
-        if (!v || y < TOP) continue;
-        e = s;
-        if (k == 4u) put_u(s, 420u + *v);
+        const uint8_t *g = global_cell(k);
+        if (!g) continue;
+        value[k] = e = v[k];
+        if (k == 4u) put_u(e, 420u + *g);
         else {
-            int db2 = (int)*v - (int)LEAN_GAIN_0DB;
+            int db2 = (int)*g - (int)LEAN_GAIN_0DB;
             if (db2 < 0) *e++ = '-', db2 = -db2;
             put_tenths(e, (unsigned)db2 * 5u);
         }
-        knob_cell(COL(k % 3u), y, (uint8_t)(*v * 255 / global_max[k]), s, global_name[k], DIM, k / 3u == ui.page, &c);
+    }
+    const struct cell c = cell_for(2, LEAN_H - TOP - 3 * SECTION_H, value, global_name, 6u);
+    const int h = cell_h(&c), scrolls = TOP + 2 * h + 3 * SECTION_H > LEAN_H;
+    int top = scrolls && ui.page >= 2u ? TOP - h : TOP;    /* from "Adjusted for" the first knob row scrolls away, so the highlighted row only ever moves down */
+    draw_list_header("Global", 0);
+    for (unsigned k = 0; k < 6u; k++) {
+        int y = top + (int)(k / 3u) * h;
+        if (value[k] && y >= TOP)
+            knob_cell(COL(k % 3u), y, (uint8_t)(*global_cell(k) * 255 / global_max[k]), value[k], global_name[k], DIM, k / 3u == ui.page, &c);
     }
     if (ui.page < 2u) outline(TOP + ui.page * h, h);
     section(top + 2 * h, "Adjusted for", ui.global.cab_for ? lean_playback_table[ui.global.cab_for - 1u].name : "None", ui.page == 2u);
@@ -995,25 +1019,48 @@ static void icon_small(int x, int y, unsigned n, uint32_t ink)   /* half size: a
         }
 }
 
+/* a rig's devices right-aligned to RIGHT in row y, full or half size, drawn on bg or only measured; returns their
+ * left edge */
+static int rig_icons(const lean_patch *p, int y, int full, int draw, uint32_t bg)
+{
+    int x = RIGHT, w;
+    for (int i = LEAN_SLOTS - 1; i >= 0; i--) {
+        unsigned n = p->order[i];
+        if (p->slot[n].model == LEAN_NO_MODEL) continue;
+        if (!full) { x -= 9; if (draw) icon_small(x, y + (LIST_ROW_H - LEAN_ICON_H / 2) / 2, n, FG); continue; }
+        int left = icon_left(n, &w);
+        x -= w + 2;
+        if (draw) icon(x - left, y + (LIST_ROW_H - LEAN_ICON_H) / 2, n, 1, FG, bg);
+    }
+    return x;
+}
+
+static void rig_row(uint8_t item, lean_patch *p, char *s)   /* a rig and the name its row shows */
+{
+    rig_of(item, p);
+    if (item & RIG_FACTORY) put(s, p->name);
+    else put(put(put_u(put(s, item < 9u ? "P0" : "P"), item + 1u), " "), p->name);
+}
+
+/* one icon size for the visible rows: full where every row's name and devices fit beside each other, else half */
 static void draw_presets(void)
 {
-    int top = ui.preset < LIST_ROWS / 2u ? 0 : ui.preset - LIST_ROWS / 2;
+    int top = ui.preset < LIST_ROWS / 2u ? 0 : ui.preset - LIST_ROWS / 2, full = LEAN_ICON_H <= LIST_ROW_H, r;
     if (top > (int)ui.nrigs - LIST_ROWS) top = (int)ui.nrigs - LIST_ROWS;
     if (top < 0) top = 0;
+    lean_patch p;
+    char s[28];
+    for (r = 0; full && r < LIST_ROWS && top + r < (int)ui.nrigs; r++)
+        if (ui.rigs[top + r] < RIG_MINE_HEAD)
+            rig_row(ui.rigs[top + r], &p, s), full = MARGIN + 1 + gp5_text_width(F_SMALL, s) + 8 <= rig_icons(&p, 0, 1, 0, 0);
     draw_list_header("Rigs", 0);
-    for (int r = 0; r < LIST_ROWS && top + r < (int)ui.nrigs; r++) {
+    for (r = 0; r < LIST_ROWS && top + r < (int)ui.nrigs; r++) {
         uint8_t item = ui.rigs[top + r];
-        int y = TOP + r * LIST_ROW_H, x = RIGHT;
+        int y = TOP + r * LIST_ROW_H, sel = top + r == ui.preset;
         if (item >= RIG_MINE_HEAD) { text(MARGIN + 1, y + 1, F_SMALL, item == RIG_MINE_HEAD ? "My rigs" : "Factory", MINT); continue; }
-        lean_patch p;
-        char s[28];
-        rig_of(item, &p);
-        if (top + r == ui.preset) fill(0, y, LEAN_W, LIST_ROW_H, SEL);
-        for (int i = LEAN_SLOTS - 1; i >= 0; i--)
-            if (p.slot[p.order[i]].model != LEAN_NO_MODEL) icon_small(x -= 9, y + (LIST_ROW_H - LEAN_ICON_H / 2) / 2, p.order[i], FG);
-        if (item & RIG_FACTORY) put(s, p.name);
-        else put(put(put_u(put(s, item < 9u ? "P0" : "P"), item + 1u), " "), p.name);
-        text_clip(MARGIN + 1, y + 1, F_SMALL, s, x - 8, FG);
+        rig_row(item, &p, s);
+        if (sel) fill(0, y, LEAN_W, LIST_ROW_H, SEL);
+        text_clip(MARGIN + 1, y + 1, F_SMALL, s, rig_icons(&p, y, full, 1, sel ? SEL : BG) - 8, FG);
     }
 }
 
@@ -1154,15 +1201,16 @@ static void draw_tuner(void)
 static void draw_metro(void)
 {
     static const char *const name[3] = { "Tempo", "Beats", "Level" };
-    char s[16];
+    char s[16], t[3][8];
     unsigned v[3] = { (ui.patch.bpm10 + 5u) / 10u, ui.global.metro_beats, ui.global.metro_level }, lo[3] = { 40, 1, 0 }, hi[3] = { 240, 8, 100 };
+    const char *value[3] = { t[0], t[1], t[2] };
+    for (unsigned k = 0; k < 3u; k++) put_u(t[k], v[k]);
     draw_list_header("Metronome", 0);
     text_right(RIGHT, TITLE_RIGHT_Y, F_SMALL, ui.metro_on ? "on" : "off", ui.metro_on ? MINT : DIM);
-    const struct cell c = cell_for(1, LEAN_H / 2 - TOP);
+    const struct cell c = cell_for(1, LEAN_H / 2 - TOP, value, name, 3u);
     for (unsigned k = 0; k < 3u; k++) {
         unsigned x = v[k] < lo[k] ? lo[k] : v[k] > hi[k] ? hi[k] : v[k];
-        put_u(s, v[k]);
-        knob_cell(COL(k), TOP, (uint8_t)((x - lo[k]) * 255u / (hi[k] - lo[k])), s, name[k], DIM, 1, &c);
+        knob_cell(COL(k), TOP, (uint8_t)((x - lo[k]) * 255u / (hi[k] - lo[k])), value[k], name[k], DIM, 1, &c);
     }
     put(put_u(s, v[0]), " BPM");
     text_center(LEAN_W / 2, LEAN_H / 2 + 4, F_HUGE, s, ui.metro_on ? MINT : FG);
