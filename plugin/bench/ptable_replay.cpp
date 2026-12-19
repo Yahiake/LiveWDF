@@ -1,0 +1,656 @@
+// Diag only (diag/power-table-replay): can a tiny neural estimator of the power section's nonlinear SOLUTION,
+// followed by a fixed number of Newton steps, replace its per-sample Newton? LWDF_PTABLE=<out prefix> hooks every
+// root solve of the first engine with a pentode pair and records, after LWDF_PTABLE_SKIP warm-up samples, the block's
+// input vector p (open-circuit voltages at the ports the laws read, other ports' currents folded in) and the
+// engine's solution for LWDF_PTABLE_N samples. Then, inside the process and with the engine's own device laws:
+//   LWDF_PTABLE_DUMP=<file>    training data: Z, and per sample p, v, the law Jacobian blocks, kink/hard flags,
+//   spectrum                   principal directions of p, raw and weighted by the solve's sensitivity (I + Z J)^-1,
+//   LWDF_PTABLE_MODELS=<files> streaming estimators (dense, causal dilated conv, GRU layers) run over the samples,
+//                              then 0/1/2 plain Newton steps; residual of the true equations against 20 uV,
+//   timing                     each estimator, one Newton step, the verify, and today's joint Newton on the states.
+// LWDF_PTABLE_BLOCK=1: the whole amp's pentode block instead of the whole engine.
+#include "wdf/EngineStep.h"
+#include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/RootNewton.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace wdf {
+using namespace solver;
+using clk = std::chrono::steady_clock;
+static double secs(clk::time_point t) { return std::chrono::duration<double>(clk::now() - t).count(); }
+static constexpr double kTol = 20e-6;
+
+// ---- small dense linear algebra (row-major) ----
+static bool luSolve(int n, std::vector<double> M, double* b) {
+    for (int c = 0; c < n; ++c) {
+        int piv = c;
+        for (int r = c + 1; r < n; ++r) if (std::abs(M[r * n + c]) > std::abs(M[piv * n + c])) piv = r;
+        if (!(std::abs(M[piv * n + c]) > 1e-300)) return false;
+        if (piv != c) { for (int k = 0; k < n; ++k) std::swap(M[c * n + k], M[piv * n + k]); std::swap(b[c], b[piv]); }
+        for (int r = c + 1; r < n; ++r) {
+            const double f = M[r * n + c] / M[c * n + c];
+            if (f == 0.0) continue;
+            for (int k = c; k < n; ++k) M[r * n + k] -= f * M[c * n + k];
+            b[r] -= f * b[c];
+        }
+    }
+    for (int r = n - 1; r >= 0; --r) {
+        double s = b[r];
+        for (int k = r + 1; k < n; ++k) s -= M[r * n + k] * b[k];
+        b[r] = s / M[r * n + r];
+    }
+    return true;
+}
+static bool invert(int n, const std::vector<double>& M, std::vector<double>& out) {
+    out.assign(static_cast<size_t>(n) * n, 0.0);
+    std::vector<double> col(n);
+    for (int j = 0; j < n; ++j) {
+        std::fill(col.begin(), col.end(), 0.0); col[j] = 1.0;
+        if (!luSolve(n, M, col.data())) return false;
+        for (int i = 0; i < n; ++i) out[i * n + j] = col[i];
+    }
+    return true;
+}
+// Symmetric eigen (cyclic Jacobi): values descending, vectors in the columns of V.
+static void eigSym(int n, std::vector<double> A, std::vector<double>& w, std::vector<double>& V) {
+    V.assign(static_cast<size_t>(n) * n, 0.0);
+    for (int i = 0; i < n; ++i) V[i * n + i] = 1.0;
+    for (int sweep = 0; sweep < 100; ++sweep) {
+        double off = 0.0;
+        for (int i = 0; i < n; ++i) for (int j = i + 1; j < n; ++j) off += A[i * n + j] * A[i * n + j];
+        if (off < 1e-30) break;
+        for (int p = 0; p < n; ++p) for (int q = p + 1; q < n; ++q) {
+            const double apq = A[p * n + q];
+            if (std::abs(apq) < 1e-300) continue;
+            const double th = 0.5 * (A[q * n + q] - A[p * n + p]) / apq;
+            const double t = (th >= 0 ? 1.0 : -1.0) / (std::abs(th) + std::sqrt(th * th + 1.0));
+            const double c = 1.0 / std::sqrt(t * t + 1.0), s = t * c;
+            for (int k = 0; k < n; ++k) {
+                const double akp = A[k * n + p], akq = A[k * n + q];
+                A[k * n + p] = c * akp - s * akq; A[k * n + q] = s * akp + c * akq;
+            }
+            for (int k = 0; k < n; ++k) {
+                const double apk = A[p * n + k], aqk = A[q * n + k];
+                A[p * n + k] = c * apk - s * aqk; A[q * n + k] = s * apk + c * aqk;
+            }
+            for (int k = 0; k < n; ++k) {
+                const double vkp = V[k * n + p], vkq = V[k * n + q];
+                V[k * n + p] = c * vkp - s * vkq; V[k * n + q] = s * vkp + c * vkq;
+            }
+        }
+    }
+    std::vector<int> ord(n);
+    for (int i = 0; i < n; ++i) ord[i] = i;
+    std::sort(ord.begin(), ord.end(), [&](int a, int b) { return A[a * n + a] > A[b * n + b]; });
+    std::vector<double> V2(V.size());
+    w.assign(n, 0.0);
+    for (int j = 0; j < n; ++j) {
+        w[j] = A[ord[j] * n + ord[j]];
+        for (int i = 0; i < n; ++i) V2[i * n + j] = V[i * n + ord[j]];
+    }
+    V = V2;
+}
+
+// ---- the block's equations over a port subset: F = v - p + Z i(v) ----
+struct Sys {
+    EngineStep* e = nullptr;
+    int K = 0, m = 0;
+    std::vector<int> devs, ports;        // devices, rows read by their laws
+    std::vector<int> triO, triP, triG;   // triode portBase, local plate and grid rows
+    std::vector<double> Z;               // m x m
+    mutable std::vector<double> vf, iF, JF;
+    mutable std::vector<unsigned char> pinF;
+    mutable long long evals = 0;
+    int local(int r) const { for (int a = 0; a < m; ++a) if (ports[a] == r) return a; return -1; }
+};
+}  // namespace wdf
+
+namespace wdf {
+struct PTableTap {
+    static void hook(EngineStep& e, int maxIter, double tol);
+    static const RootDevice& dev(EngineStep& e, int d) { return e.rootDevices_[d]; }
+    static double modeTol(EngineStep& e) { return e.modeTol_; }
+    // Today's joint Newton on the recorded states (previous solutions as seeds), engine buffers restored after.
+    static double replica(EngineStep& e, int maxIter, double tol, long long T, const std::vector<double>& voc,
+                          const std::vector<double>& vv, const std::vector<double>& ii, const std::vector<unsigned char>& pk,
+                          double& its, double& evs, double& dmax) {
+        const auto vv0 = e.vv_, ii0 = e.ii_, vp = e.vvPrev_, vp2 = e.vvPrev2_, voc0 = e.vOc_, Jj = e.J_, Ff = e.F_;
+        const auto pins = e.triodeDomainPin_;
+        const int K = e.K_;
+        double tsum = 0;
+        for (long long n = 2; n < T; ++n) {
+            std::copy(&voc[n * K], &voc[n * K] + K, e.vOc_.begin());
+            std::copy(&vv[(n - 1) * K], &vv[(n - 1) * K] + K, e.vvPrev_.begin());
+            std::copy(&vv[(n - 2) * K], &vv[(n - 2) * K] + K, e.vvPrev2_.begin());
+            std::copy(&vv[(n - 1) * K], &vv[(n - 1) * K] + K, e.vv_.begin());
+            std::copy(&ii[(n - 1) * K], &ii[(n - 1) * K] + K, e.ii_.begin());
+            std::copy(&pk[(n - 1) * K], &pk[(n - 1) * K] + K, e.triodeDomainPin_.begin());
+            e.newtonIters_ = 0; e.deviceEvals_ = 0;
+            const auto t0 = clk::now();
+            e.solveRootsNewton(maxIter, tol);
+            tsum += secs(t0);
+            its += double(e.newtonIters_); evs += double(e.deviceEvals_);
+            for (int r = 0; r < K; ++r) dmax = std::max(dmax, std::abs(e.vv_[r] - vv[n * K + r]));
+        }
+        e.vv_ = vv0; e.ii_ = ii0; e.vvPrev_ = vp; e.vvPrev2_ = vp2; e.vOc_ = voc0; e.J_ = Jj; e.F_ = Ff; e.triodeDomainPin_ = pins;
+        return tsum;
+    }
+    static void setupSys(EngineStep& e, Sys& s, const std::vector<int>& devs) {
+        s.e = &e; s.K = e.K_; s.devs = devs; s.ports.clear(); s.triO.clear();
+        for (int d : devs) {
+            const RootDevice& dev = e.rootDevices_[d];
+            if (dev.kind == DeviceKind::Triode) { s.ports.push_back(dev.portBase); s.ports.push_back(dev.portBase + 2); }
+            else for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) s.ports.push_back(r);
+        }
+        s.m = static_cast<int>(s.ports.size());
+        for (int d : devs) {
+            const RootDevice& dev = e.rootDevices_[d];
+            if (dev.kind != DeviceKind::Triode) continue;
+            s.triO.push_back(dev.portBase); s.triP.push_back(s.local(dev.portBase)); s.triG.push_back(s.local(dev.portBase + 2));
+        }
+        s.Z.assign(static_cast<size_t>(s.m) * s.m, 0.0);
+        for (int a = 0; a < s.m; ++a) for (int b = 0; b < s.m; ++b) s.Z[a * s.m + b] = e.Z_[static_cast<size_t>(s.ports[a]) * s.K + s.ports[b]];
+        s.vf.assign(s.K, 0.0); s.iF.assign(s.K, 0.0); s.JF.assign(static_cast<size_t>(s.K) * s.K, 0.0);
+        s.pinF = e.triodeDomainPin_;
+    }
+    // Laws at v (m) with triode pins (one per triode): i (m), J (m x m, block-diagonal per device) if asked.
+    static void laws(const Sys& s, const double* v, const unsigned char* pins, double* i, double* J) {
+        EngineStep& e = *s.e;
+        for (int a = 0; a < s.m; ++a) s.vf[s.ports[a]] = v[a];
+        for (size_t t = 0; t < s.triO.size(); ++t) s.pinF[s.triO[t]] = pins ? pins[t] : 0;
+        for (int d : s.devs)
+            RootResidual::currentsForDevice(e.rootDevices_[d], e.comp_, e.ctrlResValues_.data(), e.pentodes_.data(),
+                e.solveBjts().data(), e.opAmps_.data(), e.opAmpVp_.data(), e.opAmpAlpha_.data(), e.opAmpMaxDv_.data(),
+                e.staticMode_, s.pinF.data(), e.Z_.data(), s.K, s.vf.data(), s.iF.data(), J ? s.JF.data() : nullptr, s.evals);
+        for (int a = 0; a < s.m; ++a) i[a] = s.iF[s.ports[a]];
+        if (!J) return;
+        for (int a = 0; a < s.m; ++a)
+            for (int b = 0; b < s.m; ++b) {
+                const int ra = s.ports[a], rb = s.ports[b];
+                bool same = false;
+                for (int d : s.devs) {
+                    const RootDevice& dev = e.rootDevices_[d];
+                    same |= ra >= dev.portBase && ra < dev.portBase + dev.numPorts && rb >= dev.portBase && rb < dev.portBase + dev.numPorts;
+                }
+                J[a * s.m + b] = same ? s.JF[static_cast<size_t>(ra) * s.K + rb] : 0.0;
+            }
+    }
+    static double resid(const Sys& s, const double* p, const double* v, const unsigned char* pins, double* F,
+                        double* i, double* J) {
+        laws(s, v, pins, i, J);
+        double mx = 0.0;
+        for (int a = 0; a < s.m; ++a) {
+            double f = v[a] - p[a];
+            for (int b = 0; b < s.m; ++b) f += s.Z[a * s.m + b] * i[b];
+            F[a] = f;
+            mx = std::max(mx, std::abs(f));
+            if (!std::isfinite(f)) mx = HUGE_VAL;
+        }
+        return mx;
+    }
+    static void jacM(const Sys& s, const double* J, std::vector<double>& M) {
+        const int m = s.m;
+        M.assign(static_cast<size_t>(m) * m, 0.0);
+        for (int a = 0; a < m; ++a) {
+            M[a * m + a] = 1.0;
+            for (int b = 0; b < m; ++b) { double z = 0; for (int c = 0; c < m; ++c) z += s.Z[a * m + c] * J[c * m + b]; M[a * m + b] += z; }
+        }
+    }
+    // One plain Newton step in place; returns the residual after it (laws evaluated at the new point, with J).
+    static double newtonStep(const Sys& s, const double* p, double* v, const unsigned char* pins, double* F, double* i, double* J) {
+        std::vector<double> M;
+        jacM(s, J, M);
+        std::vector<double> dv(F, F + s.m);
+        if (!luSolve(s.m, M, dv.data())) return HUGE_VAL;
+        for (int a = 0; a < s.m; ++a) v[a] -= dv[a];
+        return resid(s, p, v, pins, F, i, J);
+    }
+    static void repin(const Sys& s, const double* v, const double* i, unsigned char* pins) {
+        EngineStep& e = *s.e;
+        for (size_t t = 0; t < s.triO.size(); ++t) {
+            const int o = s.triO[t], a = s.triP[t], g = s.triG[t], K = s.K;
+            const double* Z = e.Z_.data();
+            const double vo = v[a] + Z[o * K + o] * i[a] + Z[o * K + o + 2] * i[g];
+            const double vg = v[g] + Z[(o + 2) * K + o] * i[a] + Z[(o + 2) * K + o + 2] * i[g];
+            double ip = 0, ig = 0;
+            for (int d : s.devs)
+                if (e.rootDevices_[d].portBase == o)
+                    pins[t] = RootClosedForms::solveTriode(e.comp_.of<TriodeDevice>()[e.rootDevices_[d].compIndex].model, vo, vg,
+                                                           Z, o, K, ip, ig);
+        }
+    }
+    // Damped Newton to `tol` with self-consistent triode pins.
+    static bool solve(const Sys& s, const double* p, double* v, unsigned char* pins, double tol, int maxIt = 80) {
+        const int m = s.m;
+        std::vector<double> F(m), i(m), J(static_cast<size_t>(m) * m), M, vt(m), Ft(m), it(m), Jt(J.size()), dv(m);
+        double nf = HUGE_VAL;
+        for (int rep = 0; rep < 4; ++rep) {
+            nf = resid(s, p, v, pins, F.data(), i.data(), J.data());
+            for (int k = 0; k < maxIt && nf >= tol; ++k) {
+                jacM(s, J.data(), M);
+                std::copy(F.begin(), F.end(), dv.begin());
+                if (!luSolve(m, M, dv.data())) return false;
+                double mx = 0; for (double d : dv) mx = std::max(mx, std::abs(d));
+                double t = mx > 25.0 ? 25.0 / mx : 1.0, nt = HUGE_VAL;
+                for (int h = 0; h < 12; ++h, t *= 0.5) {
+                    for (int a = 0; a < m; ++a) vt[a] = v[a] - t * dv[a];
+                    nt = resid(s, p, vt.data(), pins, Ft.data(), it.data(), Jt.data());
+                    if (nt < nf) break;
+                }
+                if (!(nt < HUGE_VAL)) return false;
+                v = std::copy(vt.begin(), vt.end(), v) - m;
+                F.swap(Ft); i.swap(it); J.swap(Jt); nf = nt;
+            }
+            if (!(nf < tol)) return false;
+            std::vector<unsigned char> np(pins, pins + s.triO.size());
+            repin(s, v, i.data(), np.data());
+            if (std::equal(np.begin(), np.end(), pins)) return true;
+            std::copy(np.begin(), np.end(), pins);
+        }
+        return false;
+    }
+    static bool sens(const Sys& s, const double* J, std::vector<double>& S) {
+        std::vector<double> M;
+        jacM(s, J, M);
+        return invert(s.m, M, S);
+    }
+};
+}  // namespace wdf
+
+namespace {
+using namespace wdf;
+
+
+struct Rec {  // per recorded sample
+    std::vector<double> p, v, vocK, vvK, iiK;
+    std::vector<unsigned char> pins, pinsK, iters;
+};
+struct G {
+    bool done = false, block = false;
+    EngineStep* eng = nullptr;
+    std::string out;
+    long long calls = 0, other = 0, skip = 96000, N = 560000, recorded = 0, nonconv = 0;
+    Sys sys;
+    Rec r;
+    std::vector<double> stepGap;
+    clk::time_point lastExit;
+} g;
+
+FILE* sumf = nullptr;
+void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void say(const char* fmt, ...) {
+    va_list ap; va_start(ap, fmt); std::vfprintf(sumf ? sumf : stderr, fmt, ap); va_end(ap);
+    if (sumf) { va_start(ap, fmt); std::vfprintf(stderr, fmt, ap); va_end(ap); }
+}
+using PT = wdf::PTableTap;
+
+struct Masks { std::vector<unsigned char> hard, kink, held; long long nh = 0, nk = 0, nhe = 0; };
+Masks mk;
+void stats(const char* arm, int k, std::vector<float> res) {
+    const size_t n = res.size();
+    long long okAll = 0, okH = 0, okK = 0, okHe = 0; double mH = 0, mK = 0, mHe = 0;
+    std::vector<float> he;
+    for (size_t i = 0; i < n; ++i) {
+        const bool ok = res[i] <= kTol;
+        okAll += ok;
+        if (mk.hard[i]) { okH += ok; mH = std::max(mH, double(res[i])); }
+        if (mk.kink[i]) { okK += ok; mK = std::max(mK, double(res[i])); }
+        if (mk.held[i]) { okHe += ok; mHe = std::max(mHe, double(res[i])); he.push_back(res[i]); }
+    }
+    const auto q = [](std::vector<float>& r, double f) { size_t at = std::min(r.size() - 1, size_t(f * r.size())); std::nth_element(r.begin(), r.begin() + at, r.end()); return double(r[at]); };
+    const double p50 = q(he, 0.5), p99 = q(he, 0.99), p9999 = q(he, 0.9999);
+    say("%-26s k=%d held-out ok %.4f%% fail %lld | p50 %.3g p99 %.3g p99.99 %.3g max %.3g V | all ok %.4f%% | hard(%lld) ok %.3f%% max %.3g | kink(%lld) ok %.3f%% max %.3g\n",
+        arm, k, mk.nhe ? 100.0 * okHe / mk.nhe : 0.0, mk.nhe - okHe, p50, p99, p9999, mHe, 100.0 * okAll / n,
+        mk.nh, mk.nh ? 100.0 * okH / mk.nh : 0.0, mH, mk.nk, mk.nk ? 100.0 * okK / mk.nk : 0.0, mK);
+}
+// `start` gives the estimate; then 1 and 2 plain Newton steps with the sample's pins.
+void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = 2) {
+    const Sys& s = g.sys; const int m = s.m; const long long N = g.recorded; const size_t nt = s.triO.size();
+    std::vector<std::vector<float>> res(kMax + 1, std::vector<float>(N));
+    std::vector<double> v(m), F(m), i(m), J(static_cast<size_t>(m) * m);
+    for (long long n = 0; n < N; ++n) {
+        const double* p = &g.r.p[n * m];
+        const unsigned char* pins = &g.r.pins[n * nt];
+        double r0 = HUGE_VAL;
+        if (start(n, v.data())) r0 = PT::resid(s, p, v.data(), pins, F.data(), i.data(), J.data());
+        res[0][n] = float(std::min(r0, 1e30));
+        for (int k = 1; k <= kMax; ++k) {
+            if (r0 < HUGE_VAL) r0 = PT::newtonStep(s, p, v.data(), pins, F.data(), i.data(), J.data());
+            res[k][n] = float(std::min(r0, 1e30));
+        }
+    }
+    for (int k = 0; k <= kMax; ++k) stats(name, k, res[k]);
+}
+
+// ---- streaming estimator: norm, dense, causal dilated conv, GRU, denorm; float32 ----
+struct Layer {
+    std::string type; int nin = 0, nout = 0, k = 1, dil = 1, act = 0, res = 0, L = 1, pos = 0;
+    std::vector<float> W, b, Wh, bh, hist, h, mu, sd;
+};
+struct Model {
+    std::string name; int fp = 1, fdp = 0, fvp = 0, addprev = 0;
+    std::vector<Layer> layers;
+    long long macs = 0, acts = 0, weights = 0;
+    bool load(const char* path) {
+        FILE* f = std::fopen(path, "r");
+        if (!f) return false;
+        name = path; if (auto sl = name.rfind('/'); sl != std::string::npos) name = name.substr(sl + 1);
+        char w[32];
+        const auto rd = [&](std::vector<float>& v, size_t n) { v.resize(n); for (auto& x : v) if (std::fscanf(f, "%f", &x) != 1) return false; return true; };
+        while (std::fscanf(f, "%31s", w) == 1) {
+            const std::string t = w;
+            if (t == "ptmodel") { int ver; std::fscanf(f, "%d", &ver); }
+            else if (t == "feats") std::fscanf(f, "%d %d %d", &fp, &fdp, &fvp);
+            else if (t == "addprev") std::fscanf(f, "%d", &addprev);
+            else if (t == "end") break;
+            else {
+                Layer l; l.type = t;
+                if (t == "norm" || t == "denorm") { std::fscanf(f, "%d", &l.nin); l.nout = l.nin; if (!rd(l.mu, l.nin) || !rd(l.sd, l.nin)) return false; macs += l.nin; }
+                else if (t == "dense") { std::fscanf(f, "%d %d %d", &l.nin, &l.nout, &l.act); if (!rd(l.W, size_t(l.nin) * l.nout) || !rd(l.b, l.nout)) return false; }
+                else if (t == "conv") {
+                    std::fscanf(f, "%d %d %d %d %d %d", &l.nin, &l.nout, &l.k, &l.dil, &l.act, &l.res);
+                    if (!rd(l.W, size_t(l.nout) * l.nin * l.k) || !rd(l.b, l.nout)) return false;
+                    l.L = (l.k - 1) * l.dil + 1; l.hist.assign(size_t(l.L) * l.nin, 0.f);
+                } else if (t == "gru") {
+                    std::fscanf(f, "%d %d", &l.nin, &l.nout);
+                    if (!rd(l.W, size_t(3) * l.nout * l.nin) || !rd(l.Wh, size_t(3) * l.nout * l.nout) || !rd(l.b, 3 * l.nout) || !rd(l.bh, 3 * l.nout)) return false;
+                    l.h.assign(l.nout, 0.f);
+                } else return false;
+                if (t == "dense") { macs += (long long)l.nin * l.nout; weights += (long long)l.nin * l.nout + l.nout; }
+                if (t == "conv") { macs += (long long)l.nin * l.nout * l.k; weights += (long long)l.nin * l.nout * l.k + l.nout; }
+                if (t == "gru") { macs += 3LL * l.nout * (l.nin + l.nout); weights += 3LL * l.nout * (l.nin + l.nout) + 6 * l.nout; acts += 3LL * l.nout; }
+                if ((t == "dense" || t == "conv") && l.act) acts += l.act == 3 ? l.nout : l.nout;
+                layers.push_back(std::move(l));
+            }
+        }
+        std::fclose(f);
+        return !layers.empty();
+    }
+    static float act(int a, float x) { return a == 1 ? std::tanh(x) : a == 2 ? (x > 0 ? x : 0.1f * x) : x; }
+    void reset() { for (auto& l : layers) { std::fill(l.hist.begin(), l.hist.end(), 0.f); std::fill(l.h.begin(), l.h.end(), 0.f); l.pos = 0; } }
+    // One sample: feats -> estimate of v (m).
+    void step(const double* p, const double* pprev, const double* vprev, int m, double* v) {
+        float a[256], b[256]; int n = 0;
+        if (fp) for (int i = 0; i < m; ++i) a[n++] = float(p[i]);
+        if (fdp) for (int i = 0; i < m; ++i) a[n++] = float(p[i] - pprev[i]);
+        if (fvp) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i]);
+        float* x = a; float* y = b;
+        for (auto& l : layers) {
+            if (l.type == "norm") for (int i = 0; i < l.nin; ++i) y[i] = (x[i] - l.mu[i]) / l.sd[i];
+            else if (l.type == "denorm") for (int i = 0; i < l.nin; ++i) y[i] = x[i] * l.sd[i] + l.mu[i];
+            else if (l.type == "dense")
+                for (int o = 0; o < l.nout; ++o) { float s = l.b[o]; const float* w = &l.W[size_t(o) * l.nin]; for (int i = 0; i < l.nin; ++i) s += w[i] * x[i]; y[o] = act(l.act, s); }
+            else if (l.type == "conv") {
+                std::copy(x, x + l.nin, &l.hist[size_t(l.pos) * l.nin]);
+                for (int o = 0; o < l.nout; ++o) {
+                    float s = l.b[o];
+                    for (int j = 0; j < l.k; ++j) {
+                        const float* hx = &l.hist[size_t((l.pos - j * l.dil + l.L * 8) % l.L) * l.nin];
+                        const float* w = &l.W[(size_t(o) * l.nin) * l.k];
+                        for (int i = 0; i < l.nin; ++i) s += w[i * l.k + j] * hx[i];
+                    }
+                    y[o] = act(l.act, s) + (l.res ? x[o] : 0.f);
+                }
+                l.pos = (l.pos + 1) % l.L;
+            } else if (l.type == "gru") {
+                const int H = l.nout;
+                float gi[3 * 64], gh[3 * 64];
+                for (int r = 0; r < 3 * H; ++r) {
+                    float s = l.b[r]; for (int i = 0; i < l.nin; ++i) s += l.W[size_t(r) * l.nin + i] * x[i]; gi[r] = s;
+                    float t = l.bh[r]; for (int i = 0; i < H; ++i) t += l.Wh[size_t(r) * H + i] * l.h[i]; gh[r] = t;
+                }
+                for (int i = 0; i < H; ++i) {
+                    const float rg = 1.f / (1.f + std::exp(-(gi[i] + gh[i]))), zg = 1.f / (1.f + std::exp(-(gi[H + i] + gh[H + i])));
+                    const float nn = std::tanh(gi[2 * H + i] + rg * gh[2 * H + i]);
+                    l.h[i] = (1 - zg) * nn + zg * l.h[i]; y[i] = l.h[i];
+                }
+            }
+            std::swap(x, y);
+        }
+        for (int i = 0; i < m; ++i) v[i] = double(x[i]) + (addprev ? vprev[i] : 0.0);
+    }
+};
+
+// Weighted PCA spectrum: raw std of p along its principal directions and the sensitivity-weighted one.
+void spectrum(const Sys& s, long long N) {
+    const int m = s.m; const size_t nt = s.triO.size();
+    std::vector<double> pbar(m, 0.0), C(size_t(m) * m, 0.0), Gm(size_t(m) * m, 0.0), i(m), J(size_t(m) * m), S, w, V;
+    for (long long n = 0; n < N; ++n) for (int a = 0; a < m; ++a) pbar[a] += g.r.p[n * m + a] / N;
+    long long cs = 0;
+    for (long long n = 0; n < N; ++n) {
+        for (int a = 0; a < m; ++a) for (int b = 0; b < m; ++b) C[a * m + b] += (g.r.p[n * m + a] - pbar[a]) * (g.r.p[n * m + b] - pbar[b]) / N;
+        if (n % 8) continue;
+        PT::laws(s, &g.r.v[n * m], &g.r.pins[n * nt], i.data(), J.data());
+        if (!PT::sens(s, J.data(), S)) continue;
+        ++cs;
+        for (int a = 0; a < m; ++a) for (int b = 0; b < m; ++b) { double z = 0; for (int c = 0; c < m; ++c) z += S[c * m + a] * S[c * m + b]; Gm[a * m + b] += z; }
+    }
+    for (double& x : Gm) x /= std::max<long long>(cs, 1);
+    eigSym(m, C, w, V);
+    say("raw p std along principal directions (V):"); for (double x : w) say(" %.4g", std::sqrt(std::max(x, 0.0))); say("\n");
+    // weighted: eig of L^T C L, G = L L^T
+    std::vector<double> L(size_t(m) * m, 0.0);
+    for (int a = 0; a < m; ++a) for (int b = 0; b <= a; ++b) {
+        double sum = Gm[a * m + b]; for (int k = 0; k < b; ++k) sum -= L[a * m + k] * L[b * m + k];
+        L[a * m + b] = a == b ? std::sqrt(std::max(sum, 1e-300)) : sum / L[b * m + b];
+    }
+    std::vector<double> Ct(size_t(m) * m, 0.0);
+    for (int a = 0; a < m; ++a) for (int b = 0; b < m; ++b) { double z = 0; for (int c = 0; c < m; ++c) for (int d = 0; d < m; ++d) z += L[c * m + a] * C[c * m + d] * L[d * m + b]; Ct[a * m + b] = z; }
+    eigSym(m, Ct, w, V);
+    say("solution-move std along sensitivity-weighted directions (V):"); for (double x : w) say(" %.4g", std::sqrt(std::max(x, 0.0))); say("\n");
+}
+
+void dump(const Sys& s, EngineStep& e, const char* path, const std::vector<double>& Jall, const std::vector<unsigned char>& flags) {
+    FILE* f = std::fopen(path, "wb");
+    if (!f) return;
+    const int m = s.m, nd = int(s.devs.size()); const long long N = g.recorded;
+    std::vector<int> devStart, devSize;
+    int jn = 0;
+    for (int d : s.devs) {
+        const RootDevice& dev = PT::dev(e, d);
+        devStart.push_back(s.local(dev.portBase));
+        devSize.push_back(dev.kind == DeviceKind::Triode ? 2 : dev.numPorts);
+        jn += devSize.back() * devSize.back();
+    }
+    const int hdr[5] = {0x50544231, m, nd, jn, int(N)};
+    std::fwrite(hdr, 4, 5, f);
+    std::fwrite(devStart.data(), 4, nd, f); std::fwrite(devSize.data(), 4, nd, f);
+    std::fwrite(s.Z.data(), 8, size_t(m) * m, f);
+    std::vector<float> rec(2 * m + jn);
+    for (long long n = 0; n < N; ++n) {
+        for (int a = 0; a < m; ++a) { rec[a] = float(g.r.p[n * m + a]); rec[m + a] = float(g.r.v[n * m + a]); }
+        std::copy(&Jall[n * jn], &Jall[n * jn] + jn, &rec[2 * m]);
+        std::fwrite(rec.data(), 4, rec.size(), f);
+    }
+    std::fwrite(flags.data(), 1, N, f); std::fwrite(g.r.iters.data(), 1, N, f);
+    // p and v in double for the first sample, so float offsets can be checked
+    std::fwrite(g.r.p.data(), 8, m, f); std::fwrite(g.r.v.data(), 8, m, f);
+    std::fclose(f);
+}
+
+void analyse(EngineStep& e, int maxIter, double tol) {
+    Sys& s = g.sys; const int m = s.m, nt = static_cast<int>(s.triO.size()); const long long N = g.recorded;
+    sumf = std::fopen((g.out + ".summary.txt").c_str(), "w");
+    say("ptable: %s K %d m %d triodes %d samples %lld (skipped %lld) other-engine calls %lld nonconverged %lld maxIter %d tol %.3g modeTol %.3g\n",
+        g.block ? "whole-amp block" : "power half", s.K, m, nt, N, g.skip, g.other, g.nonconv, maxIter, tol, PT::modeTol(e));
+    say("ports:"); for (int r : s.ports) say(" %d", r); say("\ndevices:");
+    for (int d : s.devs) say(" %d(kind %d base %d)", d, int(PT::dev(e, d).kind), PT::dev(e, d).portBase);
+    say("\n");
+    {
+        std::vector<double> gap = g.stepGap; std::sort(gap.begin(), gap.end());
+        if (!gap.empty()) say("engine step outside hook: p50 %.3f us p99 %.3f us\n", gap[gap.size() / 2] * 1e6, gap[gap.size() * 99 / 100] * 1e6);
+    }
+    mk.hard.assign(N, 0); mk.kink.assign(N, 0); mk.held.assign(N, 0);
+    std::vector<double> i(m), J(size_t(m) * m), F(m);
+    std::vector<float> engRes(N), Jall;
+    std::vector<unsigned char> flags(N);
+    long long pinNon0 = 0, kc[3] = {0, 0, 0};
+    for (long long n = 0; n < N; ++n) {
+        engRes[n] = float(PT::resid(s, &g.r.p[n * m], &g.r.v[n * m], &g.r.pins[n * nt], F.data(), i.data(), J.data()));
+        unsigned char k = 0;
+        for (int d : s.devs) {
+            const RootDevice& dev = PT::dev(e, d);
+            const double* v = &g.r.v[n * m];
+            const int a = s.local(dev.portBase);
+            const int sz = dev.kind == DeviceKind::Triode ? 2 : dev.numPorts;
+            for (int r = 0; r < sz; ++r) for (int c = 0; c < sz; ++c) Jall.push_back(float(J[(a + r) * m + a + c]));
+            if (dev.kind == DeviceKind::Pentode) {
+                if (std::abs(v[a + 1]) < 1.0) k |= 1;
+                if (i[a] < 1e-3) k |= 2;
+                if (v[a] < 60.0) k |= 4;
+            } else if (dev.kind == DeviceKind::Triode) {
+                if (std::abs(v[a + 1]) < 1.0) k |= 1;
+                if (i[a] < 2e-5) k |= 2;
+            }
+        }
+        for (int t = 0; t < nt; ++t) pinNon0 += g.r.pins[n * nt + t] != 0;
+        for (int b = 0; b < 3; ++b) kc[b] += (k >> b) & 1;
+        mk.kink[n] = k != 0;
+        mk.hard[n] = g.r.iters[n] >= 5;
+        mk.held[n] = n >= N * 6 / 10;
+        flags[n] = k | (mk.hard[n] << 3);
+        mk.nh += mk.hard[n]; mk.nk += mk.kink[n]; mk.nhe += mk.held[n];
+    }
+    {
+        std::vector<int> hist(16, 0); for (long long n = 0; n < N; ++n) ++hist[std::min<int>(15, g.r.iters[n])];
+        say("engine iterations histogram 0..15:"); for (int x : hist) say(" %d", x); say("\n");
+    }
+    say("kink samples: grid-onset %lld cutoff-edge %lld knee %lld any %lld; hard (engine >= 5 iterations) %lld; triode pins != 0: %lld\n",
+        kc[0], kc[1], kc[2], mk.nk, mk.nh, pinNon0);
+    stats("engine own answer", 0, engRes);
+    if (const char* dp = std::getenv("LWDF_PTABLE_DUMP")) dump(s, e, dp, std::vector<double>(Jall.begin(), Jall.end()), flags);
+    spectrum(s, N);
+    if (g.block) return;
+
+    // previous-sample answer (what a cache or extrapolation without a model gives) as the floor estimator
+    runArm("previous solution", [&](long long n, double* v) { std::copy(&g.r.v[(n ? n - 1 : 0) * m], &g.r.v[(n ? n - 1 : 0) * m] + m, v); return true; });
+    runArm("linear extrapolation", [&](long long n, double* v) {
+        for (int a = 0; a < m; ++a) v[a] = n > 1 ? 2 * g.r.v[(n - 1) * m + a] - g.r.v[(n - 2) * m + a] : g.r.v[a];
+        return true; });
+    std::vector<Model> models;
+    if (const char* list = std::getenv("LWDF_PTABLE_MODELS")) {
+        std::string all = list; size_t at = 0;
+        while (at <= all.size()) {
+            const size_t sp = std::min(all.find(',', at), all.size());
+            Model md;
+            if (sp > at && md.load(all.substr(at, sp - at).c_str())) models.push_back(md);
+            else if (sp > at) say("model %s: load failed\n", all.substr(at, sp - at).c_str());
+            at = sp + 1;
+        }
+    }
+    for (auto& md : models) {
+        md.reset();
+        std::vector<double> est(N * m);
+        for (long long n = 0; n < N; ++n) {
+            const long long pn = n ? n - 1 : 0;
+            md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], m, &est[n * m]);
+        }
+        char nm[96]; std::snprintf(nm, sizeof nm, "%s", md.name.c_str());
+        runArm(nm, [&](long long n, double* v) { std::copy(&est[n * m], &est[n * m] + m, v); return true; });
+        say("%-26s %lld MACs %lld activations %lld weights (%.1f kB float32)\n", nm, md.macs, md.acts, md.weights, md.weights * 4 / 1024.0);
+    }
+
+    // timing on this machine, same process
+    {
+        const long long T = std::min<long long>(N, 200000);
+        std::vector<double> v(m); double sink = 0;
+        const auto per = [&](const char* what, const std::function<void(long long)>& fn) {
+            const auto t0 = clk::now();
+            for (long long n = 0; n < T; ++n) fn(n);
+            say("time %-30s %.3f us/sample\n", what, secs(t0) / T * 1e6);
+        };
+        for (auto& md : models) {
+            md.reset();
+            per(md.name.c_str(), [&](long long n) { const long long pn = n ? n - 1 : 0; md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], m, v.data()); sink += v[0]; });
+        }
+        per("laws+J at a point", [&](long long n) { PT::laws(s, &g.r.v[n * m], &g.r.pins[n * nt], i.data(), J.data()); sink += i[0]; });
+        per("one Newton step (LU + laws+J)", [&](long long n) {
+            std::copy(&g.r.v[n * m], &g.r.v[n * m] + m, v.begin());
+            PT::resid(s, &g.r.p[n * m], v.data(), &g.r.pins[n * nt], F.data(), i.data(), J.data());
+            PT::newtonStep(s, &g.r.p[n * m], v.data(), &g.r.pins[n * nt], F.data(), i.data(), J.data()); sink += v[0]; });
+        per("verify: laws + residual", [&](long long n) { sink += PT::resid(s, &g.r.p[n * m], &g.r.v[n * m], &g.r.pins[n * nt], F.data(), i.data(), nullptr); });
+        double its = 0, evs = 0, dmax = 0;
+        const double tsum = PT::replica(e, maxIter, tol, T, g.r.vocK, g.r.vvK, g.r.iiK, g.r.pinsK, its, evs, dmax);
+        say("time %-30s %.3f us/sample (%.3f iterations, %.2f device evals per sample, max |v - engine| %.3g V)\n",
+            "today's joint Newton replica", tsum / (T - 2) * 1e6, its / (T - 2), evs / (T - 2), dmax);
+        if (sink == 1.2345) say("!");
+    }
+}
+}  // namespace
+
+namespace wdf {
+void PTableTap::hook(EngineStep& e, int maxIter, double tol) {
+    if (g.done || e.nPent_ < 2) return;
+    const auto entry = clk::now();
+    if (!g.eng) {
+        g.eng = &e;
+        std::vector<int> devs;
+        if (g.block)
+            for (const auto& b : e.newtonBlocks_) {
+                bool pent = false;
+                for (int d : b.devices) pent |= PT::dev(e, d).kind == DeviceKind::Pentode;
+                if (pent) devs = b.devices;
+            }
+        if (devs.empty()) for (int d = 0; d < int(e.rootDevices_.size()); ++d) devs.push_back(d);
+        setupSys(e, g.sys, devs);
+        std::fprintf(stderr, "ptable: engine K %d, block m %d, %zu devices\n", e.K_, g.sys.m, devs.size());
+    }
+    if (&e != g.eng) { ++g.other; return; }
+    ++g.calls;
+    if (g.calls > g.skip) g.stepGap.push_back(std::chrono::duration<double>(entry - g.lastExit).count());
+    if (g.calls <= g.skip) { g.lastExit = clk::now(); return; }
+    Sys& s = g.sys; const int m = s.m, K = e.K_;
+    if (!e.lastConverged_) ++g.nonconv;
+    for (int a = 0; a < m; ++a) {
+        double x = e.vOc_[s.ports[a]];
+        for (int j = 0; j < K; ++j)
+            if (s.local(j) < 0) x -= e.Z_[static_cast<size_t>(s.ports[a]) * K + j] * e.ii_[j];
+        g.r.p.push_back(x); g.r.v.push_back(e.vv_[s.ports[a]]);
+    }
+    for (int o : s.triO) g.r.pins.push_back(e.triodeDomainPin_[o]);
+    g.r.iters.push_back(static_cast<unsigned char>(std::min<long long>(255, e.newtonIters_)));
+    if (!g.block) {
+        g.r.vocK.insert(g.r.vocK.end(), e.vOc_.begin(), e.vOc_.end());
+        g.r.vvK.insert(g.r.vvK.end(), e.vv_.begin(), e.vv_.end());
+        g.r.iiK.insert(g.r.iiK.end(), e.ii_.begin(), e.ii_.end());
+        g.r.pinsK.insert(g.r.pinsK.end(), e.triodeDomainPin_.begin(), e.triodeDomainPin_.end());
+    }
+    ++g.recorded;
+    if (g.recorded == g.N) {
+        g.done = true;
+        analyse(e, maxIter, tol);
+        if (sumf) std::fclose(sumf);
+        sumf = nullptr;
+        std::fprintf(stderr, "ptable: analysis done\n");
+        std::fflush(stderr);
+        std::_Exit(0);
+    }
+    g.lastExit = clk::now();
+}
+}  // namespace wdf
+
+namespace {
+struct Install {
+    Install() {
+        const char* path = std::getenv("LWDF_PTABLE");
+        if (!path) return;
+        g.out = path;
+        g.block = std::getenv("LWDF_PTABLE_BLOCK") != nullptr;
+        if (const char* v = std::getenv("LWDF_PTABLE_SKIP")) g.skip = std::atoll(v);
+        if (const char* v = std::getenv("LWDF_PTABLE_N")) g.N = std::atoll(v);
+        wdf::gStepSolvedHook = wdf::PTableTap::hook;
+    }
+} install;
+}  // namespace
