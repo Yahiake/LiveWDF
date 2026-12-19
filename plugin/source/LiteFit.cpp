@@ -57,7 +57,8 @@ const bool combAmount = lossRound == 16;
 // =17: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
 const bool leftByLevel = lossRound == 17;
 // =20, =21: the amount term from powers and moments of y over constants of the target and input (no log, no model quantity
-// dividing), compressed by sqrt(u + d): its slope stays bounded where a band, a frame or the distortion is empty
+// dividing), compared as log(u + d) with d a share of the target's scale: its slope stays bounded where a band, a frame or the
+// distortion is empty
 const bool smoothAmount = lossRound == 20 || lossRound == 21;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
@@ -823,8 +824,8 @@ struct Work {
     }
     // smoothAmount: a holds the features themselves: frame power without DC (gain), band power (level), band distortion power
     // sum (Syy - |Sxy|^2 / Sxx) (share), fourth and second moment per frame (kurt, m2). Against the target t each is divided by a
-    // constant of t and the input and compared as sqrt(u + d) (fourth moment: (u + d^2)^(1/4)); the weight 60 makes 1 dB at u ~ 1
-    // cost what it did as 0.01 per dB^2
+    // constant of t and the input and compared as log(u + d) / 2 (fourth moment: log(u + d^2) / 4); the weight 60 makes 1 dB cost
+    // what it did as 0.01 per dB^2
     template <class BandOf>
     double smooth(const float* X, const double* y, Amount& a, const Amount* t, const double* scale, double* gy, std::vector<double>& syy, BandOf bandOf) {
         const int F = spectra.frames, K = spectra.bins;
@@ -848,7 +849,9 @@ struct Work {
         }
         if (!t)
             return 0;
-        const auto phi = [](double u, double d, double& slope) { const double r = std::sqrt(u + d); slope = .5 / r; return r; };
+        // log of the amplitude over a floor d of the target's scale: slope at most 1 / 2d, and a 60 dB miss costs what it did in dB
+        // (sqrt(u + d) grew with the amplitude: the start grid's loss was 4e6, =20 on e991184f)
+        const auto phi = [](double u, double d, double& slope) { slope = .5 / (u + d); return .5 * std::log(u + d); };
         // a frame's scale is the target's own power there: a chunk-wide gain times the input's put the quiet frames of a compressing
         // target at u ~ 100 and weighed them 90 times a loud one (=20 on 8c87330f)
         double loss = 0, pt = 0, ws = 0, m2w = 0, kw = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
@@ -883,9 +886,9 @@ struct Work {
         const double m2Bar = m2w / std::max(kw, 1.0);
         for (int j = 0; j < kurtFrames; j++) {
             const double sig2 = std::pow(t->m2[j] + dLevel * m2Bar + 1e-30, 2), d2 = dLevel * dLevel;
-            const double um = a.kurt[j] / sig2, ut = t->kurt[j] / sig2, r = std::pow(um + d2, .25) - std::pow(ut + d2, .25);
+            const double um = a.kurt[j] / sig2, ut = t->kurt[j] / sig2, r = .25 * std::log((um + d2) / (ut + d2));
             loss += weight * scale[1] * t->w[j + 1] * r * r;
-            const double g4 = 2 * weight * scale[1] * t->w[j + 1] * r * .25 * std::pow(um + d2, -.75) / sig2;
+            const double g4 = 2 * weight * scale[1] * t->w[j + 1] * r * .25 / (um + d2) / sig2;
             for (int i = 0; i < 1024; i++) {
                 const double v = y[j * 512 + i];
                 gy[j * 512 + i] += g4 * 4 * v * v * v / 1024;
