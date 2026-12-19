@@ -21,8 +21,13 @@
 #define LEAN_UI_H
 #include <stdint.h>
 
+#ifdef GP5_SCREEN_W                        /* the board's panel: the GP-50's, or one the simulator tries */
+#define LEAN_W GP5_SCREEN_W
+#define LEAN_H GP5_SCREEN_H
+#else
 #define LEAN_W 160
 #define LEAN_H 128
+#endif
 
 enum lean_knob_id { LEAN_LEFT, LEAN_MIDDLE, LEAN_RIGHT };
 enum lean_button_id { LEAN_BUTTON_DRUM, LEAN_BUTTON_EXIT, LEAN_BUTTON_GLOBAL, LEAN_BUTTON_SAVE };
