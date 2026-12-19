@@ -123,6 +123,14 @@
         <tr><th scope="row">Accuracy</th><td>Exact. Deciding the triode state after the solve also removed out-and-back plate spikes of over 20 V that the earlier order produced: 959 to 0 on the 5150, 680 to 0 on the Dual Rectifier.</td></tr>
       </table></div>
 
+      <h3>Triode state check only where a plate can reach zero</h3>
+      <p>The block route decides each triode's state before the solve and checks it after. The check is skipped when every plate sits above zero by more than the accepted residual could move it, since only a plate below zero changes the state. The decision before the solve reads whole impedance rows instead of walking the blocks port by port.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Mode</th><td>Preview, since 19 December 2026.</td></tr>
+        <tr><th scope="row">Time</th><td>Batocera, audio thread p50 per 128 samples, old/new/new/old: Mark IIC+ 63% to 58%, SLO-100 74% to 67%, Dual Rectifier 59% to 56%.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Bit-identical in Preview and Accurate on eight amps and two pedal rigs, at recorded level and +12 dB, normal knobs, all knobs at max and with knob moves.</td></tr>
+      </table></div>
+
       <h3>Newton, done carefully</h3>
       <p>The blocks that do iterate use Newton's method with a few habits that save iterations:</p>
       <ul>
