@@ -573,7 +573,7 @@ bool LiveWDFPluginProcessor::powerAmpIn() const noexcept {
 bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) const noexcept {
     if (!chain::rig || host_)
         return false;
-    if (slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) != 0)
+    if (slots_[chain::ampSlot]->feeds_.load(std::memory_order_relaxed) != 0 || (twoEngines_ && !playing))
         return true;
     return std::any_of(std::ranges::find(order, chain::ampSlot) + 1, std::ranges::find(order, chain::loopEnd), [&](int unit) {
         return playing ? unitPlaying(unit) : unit >= chain::cabUnit || slots_[static_cast<size_t>(unit)]->hasCircuit();

@@ -592,6 +592,8 @@ private:
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
     bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    // LIVEWDF_TWO_ENGINES (diag): a Full amp splits at its cut with nothing in its loop, as two exact engines.
+    static inline const bool twoEngines_ = std::getenv("LIVEWDF_TWO_ENGINES") != nullptr;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
