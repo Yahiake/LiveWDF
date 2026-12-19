@@ -72,7 +72,7 @@ int currentCpu() noexcept {
 }
 
 // The cores this thread may use, such as a taskset leaves them; all when that cannot be read.
-std::bitset<64> allowedCpus() noexcept {
+std::bitset<64> Calibration::allowedCpus() noexcept {
     std::bitset<64> cpus;
 #if JUCE_LINUX || JUCE_ANDROID
     if (cpu_set_t allowed; sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {

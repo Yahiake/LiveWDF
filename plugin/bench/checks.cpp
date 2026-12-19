@@ -1258,10 +1258,10 @@ int checkPoolKeepsAudioCpu(const juce::File& pedal) {
     Calibration::start();
     while (Calibration::running())
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    cpu_set_t allowed;
+    const auto allowed = Calibration::allowedCpus();
     std::vector<int> cpus;
-    for (int cpu = 0; sched_getaffinity(0, sizeof(allowed), &allowed) == 0 && cpu < CPU_SETSIZE && cpus.size() < 2; ++cpu)
-        if (CPU_ISSET(cpu, &allowed))
+    for (int cpu = 0; cpu < 64 && cpus.size() < 2; ++cpu)
+        if (allowed[static_cast<size_t>(cpu)])
             cpus.push_back(cpu);
     wdf::LiveWDFDocument doc;
     std::string error;
