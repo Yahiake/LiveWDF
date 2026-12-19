@@ -1201,7 +1201,8 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
             if (again && mixed) {  // the mix again after every further unconverged iteration, window of the last x iterates
                 std::vector<double> hist(extra), vk(m), Fk(m), prevV(vx), prevF(F);
                 for (int left = safety - x; left > 0 && !conv;) {
-                    const auto c = C(v2.data(), 1);
+                    static const int every = std::max(1, std::atoi(std::getenv("LWDF_PTABLE_ITERREP")));  // mix again after every n unconverged iterations
+                    const auto c = C(v2.data(), std::min(every, left));
                     it += int(c.iters); ev += devs + int(c.evals); left -= std::max(1, int(c.iters)); conv = c.conv;
                     if (conv || left <= 0) break;
                     PT::ports(e, s, vk.data());
