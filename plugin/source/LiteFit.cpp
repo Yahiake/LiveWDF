@@ -16,6 +16,7 @@
 #define LITE_LANE_TARGET LITEFIT_HOT
 #include "GainLite.h"
 #include "LiteFitCore.h"
+#include "spice/Circuit.h"
 #if defined(LIVEWDF_BUILD_AVX2)
 #include "wdf/RuntimeKernelsX86.h"
 #endif
@@ -63,13 +64,17 @@ const bool combSmooth = lossRound == 22 || lossRound == 24, leftSmooth = lossRou
 // dividing), compared as log(u + d) with d a share of the target's scale: its slope stays bounded where a band, a frame or the
 // distortion is empty
 const bool smoothAmount = lossRound == 20 || lossRound == 21 || lossRound == 24 || lossRound == 25;
-// =27 and up (on =13): each knob curve is its first knot plus a running sum of softplus steps, so it never turns back (monotone
+// =27..30 (on =13): each knob curve is its first knot plus a running sum of softplus steps, so it never turns back (monotone
 // networks' and isotonic splines' parametrisation); the coefficients that read it carry the sign
-const bool monotoneKnobs = lossRound >= 27;
-// =28 and up: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
-const bool knobRange = lossRound >= 28;
-// =29 and up: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30 and up: Q from .1 instead of .3
-const double gainSpan = lossRound >= 29 ? 30 : 18, qFloor = lossRound >= 30 ? .1 : .3;
+const bool monotoneKnobs = lossRound >= 27 && lossRound <= 30;
+// =31 and up: each knob curve is a smooth monotone curve through five points on its pot's track (fewPoints)
+const bool fewKnots = lossRound >= 31;
+// =28..30, =32 and up: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
+// the five points' start: a straight line over the track
+const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
+const bool knobRange = (lossRound >= 28 && lossRound <= 30) || lossRound >= 32;
+// =29, =30, =33 and up: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30: Q from .1 instead of .3
+const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound >= 33 ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -239,10 +244,29 @@ struct Shared {
     double knot[maxKnobs][maxCurve];  // each knob curve's knots
 };
 
+// a smooth monotone curve through five points evenly on the track fraction r (the engine's own taper of the knob's pot: a linear track for
+// a knob that is not a pot), Fritsch-Butland cubic: the points' first value and four softplus steps; duals by the five points' values
+D5 fewPoints(const double* raw, double r) {
+    D5 v[5];
+    for (int q = 0; q < 5; q++)
+        v[q] = var(q ? v[q - 1].v + softplus(raw[q]) : raw[0], q);
+    const double h = .25, u = std::clamp(r / h - std::min(static_cast<int>(r / h), 3), 0.0, 1.0);
+    const int k = std::min(static_cast<int>(r / h), 3);
+    const auto secant = [&](int q) { return (v[q + 1] - v[q]) / D5(h); };
+    const auto slope = [&](int q) { return q == 0 ? secant(0) : q == 4 ? secant(3) : D5(2) * secant(q - 1) * secant(q) / (secant(q - 1) + secant(q)); };
+    return D5(2 * u * u * u - 3 * u * u + 1) * v[k] + D5((u * u * u - 2 * u * u + u) * h) * slope(k) + D5(3 * u * u - 2 * u * u * u) * v[k + 1] +
+           D5((u * u * u - u * u) * h) * slope(k + 1);
+}
+D5 fewPointsKnot(const Model& m, int j, int i) {
+    const Knob& k = m.knobs[static_cast<size_t>(j)];
+    const double t = static_cast<double>(i) / (m.curvePoints - 1);
+    return fewPoints(m.theta.data() + m.curve + j * m.curvePoints, wdf::taperFraction(m.knobWarp ? t * t : t, static_cast<wdf::PotTaper>(k.taper), k.taperMid));
+}
+
 void knobKnots(const Model& m, int j, double* out) {
     const double* r = m.theta.data() + m.curve + j * m.curvePoints;
     for (int i = 0; i < m.curvePoints; i++)
-        out[i] = !monotoneKnobs ? r[i] : i == 0 ? r[0] : out[i - 1] + softplus(r[i]);
+        out[i] = fewKnots ? fewPointsKnot(m, j, i).v : !monotoneKnobs ? r[i] : i == 0 ? r[0] : out[i - 1] + softplus(r[i]);
 }
 
 Shared derive(const Model& m, const Recipe& r) {
@@ -1404,6 +1428,20 @@ void sharedChain(const Shared& s, Acc& acc) {
             c[i] = i ? after * sigmoid(m.theta[static_cast<size_t>(m.curve + j * m.curvePoints + i)]) : after;
         }
     }
+    for (int j = 0; fewKnots && j < s.nk; j++) {  // knots -> the five points' values -> their first value and softplus steps
+        double* c = g + m.curve + j * m.curvePoints, points[5] = {};
+        for (int i = 0; i < m.curvePoints; i++) {
+            const D5 knot = fewPointsKnot(m, j, i);
+            for (int q = 0; q < 5; q++)
+                points[q] += c[i] * knot.d[q];
+        }
+        std::fill_n(c, m.curvePoints, 0.0);
+        double after = 0;
+        for (int q = 4; q >= 0; q--) {
+            after += points[q];
+            c[q] = q ? after * sigmoid(m.theta[static_cast<size_t>(m.curve + j * m.curvePoints + q)]) : after;
+        }
+    }
 }
 
 // fastfit.spectral_seed's loss: the small-signal response (fastfit.response_db: biquads and levels at the piece's knobs, every
@@ -1860,7 +1898,7 @@ Model::Model(std::vector<std::string> shape, std::vector<Knob> k, std::vector<in
     std::vector<double> curves;
     for (int j = 0; j < nk; j++)
         for (int i = 0; i < curvePoints; i++)
-            curves.push_back(!monotoneKnobs ? static_cast<double>(i) / (curvePoints - 1) : i ? std::log(std::expm1(1.0 / (curvePoints - 1))) : 0);
+            curves.push_back(fewKnots ? fewStart[std::min(i, 5)] : !monotoneKnobs ? static_cast<double>(i) / (curvePoints - 1) : i ? std::log(std::expm1(1.0 / (curvePoints - 1))) : 0);
     curve = add("knob_curve", curves);
     for (size_t l = 0; l < pattern.size(); l++)
         if (pattern[l] == clip) {  // its knots start on the rational curve u / (1 + |u|)
@@ -1955,6 +1993,8 @@ Model loadProfile(const std::string& text, int points) {
             double* k = th.data() + m.curve + j * points;
             k[i] = std::log(std::expm1(std::max(k[i] - k[i - 1], 1e-6)));
         }
+        for (int i = 0; fewKnots && i < points; i++)
+            th[static_cast<size_t>(m.curve + j * points + i)] = fewStart[std::min(i, 5)];
     }
     return m;
 }
@@ -3129,7 +3169,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 if (alone)
                     edges.push_back(i);
             }
-            if (edges.size() > before)
+            if (edges.size() > before && !fewKnots)
                 knots.push_back(static_cast<size_t>(model.curve + (j + 1) * model.curvePoints - 1));
         }
         model.knobPairs = plan.edges > 0;

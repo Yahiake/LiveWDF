@@ -12,6 +12,7 @@
 #include "PluginProcessor.h"
 #include "format/Document.h"
 #include "format/PartLibrary.h"
+#include "spice/Circuit.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -587,6 +588,13 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         std::ofstream out(cached, std::ios::binary);
         io(out, [&](void* p, size_t n) { out.write(static_cast<const char*>(p), static_cast<std::streamsize>(n)); });
     }
+    for (auto& k : pool.knobs)  // each knob's pot taper from the document (not in the pool cache)
+        for (const auto& c : controls(doc))
+            for (const auto& part : doc.components)
+                if (c.name == k.name && part.id == c.members.front() && (part.type == "pot" || part.type == "varres")) {
+                    k.taper = static_cast<int>(wdf::potTaperNamed(property(part, "taper")));
+                    k.taperMid = part.values.contains("taperMid") ? part.values.at("taperMid") : 0;
+                }
     // the fold growth reads its pull on, rendered on every fit: the loudest pieces of the order past the list, and recordings outside the
     // eight scoring clips (fit experiments: LIVEWDF_LITE_FOLD=<raw 48 kHz floats>, the whole file in pieces), each at default knobs and
     // at every knob at 1

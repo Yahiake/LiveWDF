@@ -41,6 +41,8 @@ struct Knob {
     std::string name;
     double defaultValue = 0, effect = 0;  // effect: dB of the change at 0 or 1 against the default (the pool probe)
     bool level = false, isSwitch = false;
+    int taper = 0;  // its pot's wdf::PotTaper (Linear for a knob that is not a pot) and taper mid, from the document
+    double taperMid = 0;
 };
 
 // A Lite training pool: input and target [piece][length], positions [piece][knob].
