@@ -1,0 +1,10 @@
+{ "looper": {
+    "empty":   ["{LOOP 0 short}: record", "{LOOPER long}: exit"],
+    "rec":     ["{LOOP 0 short}: play", "{LOOP 0 long}: stop"],
+    "stopped": ["{LOOP 0 short}: play", "{LOOP 1 long}: clear"],
+    "no_undo": ["{LOOP 0 long}: stop  {LOOP 1 long}: clear"],
+    "redo":    ["{LOOP 1 short}: redo", "{LOOP 0 long}: stop"],
+    "undo":    ["{LOOP 1 short}: undo", "{LOOP 0 long}: stop"] },
+  "tuner": { "exit": ["{BACK}: exit"] },
+  "metro": { "start": ["{OK}: start", "{TAP}: tap"], "stop": ["{OK}: stop", "{TAP}: tap"] },
+  "std": { "switches": ["{FOOT 0} and {FOOT 1} change patches"] } }

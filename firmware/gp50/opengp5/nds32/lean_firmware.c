@@ -761,6 +761,7 @@ static void pedal_press(unsigned controls, unsigned press, int n)
     case PEDAL_GLOBAL: case PEDAL_RIGS: lean_ui_global(r->action == PEDAL_RIGS, ms); break;
     case PEDAL_TAP: case PEDAL_ASSIGN: case PEDAL_METRONOME: lean_ui_drum(r->action, ms); break;
     case PEDAL_FOOT: case PEDAL_TUNER: case PEDAL_LOOPER: case PEDAL_LOOP: lean_ui_footswitch(r->action, r->arg, press, ms); break;
+    case PEDAL_HOME: case PEDAL_MENU: case PEDAL_VOLUME: case PEDAL_PATCH_STEP: case PEDAL_JUMP_KIND: case PEDAL_TOGGLE_KIND: break;   /* not yet */
     }
     if (lean_ui_context() != context) lean_in_swallow(&input, controls & 15u);   /* a press that leaves the context ends there */
 }

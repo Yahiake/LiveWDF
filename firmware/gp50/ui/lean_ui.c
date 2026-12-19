@@ -1,6 +1,10 @@
 #include "lean_ui.h"
 #include "lean_engine.h"
 #include "pedal_map.h"
+#ifndef PEDAL_HINTS
+#define PEDAL_HINTS "hints/gp50.h"                       /* the simulator shows another pedal's (GP5_SIM_PEDAL) */
+#endif
+#include PEDAL_HINTS
 #include "lean_icons.h"
 #include "../opengp5/lean_link.h"
 #include "../audio/lean_looper.h"
@@ -541,7 +545,7 @@ static void switch_press(unsigned sw)
     char t[28], *e;
     /* the jack's switch only in its 1-switch mode, A and B only while the jack's own switch is there to free them */
     if (ui.global.jack != (sw == 2u ? LEAN_JACK_SWITCH : LEAN_JACK_SWITCHES)) {
-        message(1, sw == 2u ? "the jack is no switch" : "A and B change patches", "Global: Exp jack", 0);
+        message(1, sw == 2u ? "the jack is no switch" : PEDAL_HINT_STD_SWITCHES, "Global: Exp jack", 0);
         return;
     }
     if (ui.assigning) {
@@ -801,6 +805,12 @@ static void knob_name(int cx, int y, const char *name, uint32_t ink, const gp5_f
 {
     if (gp5_text_width(f, name) <= NAME_W) text_center(cx, y, f, name, ink);
     else text_clip(cx - NAME_W / 2, y, f, name, NAME_W, ink);
+}
+
+static void hint(const char *s, uint32_t ink)          /* the bottom line, a size smaller where it is too wide */
+{
+    const gp5_font_t *f = fit(s, LEAN_W - 2 * MARGIN, F_SMALL);
+    text_center(LEAN_W / 2, HINT_Y + F_SMALL->base - f->base, f, s, ink);
 }
 
 static void play_value(int cx, int y, const char *s, uint8_t v, uint32_t ink)   /* a knob's value over its bar */
@@ -1122,14 +1132,14 @@ static void draw_looper(void)
     put_u(e, ui.play_level);
     text_right(RIGHT, levels, F_SMALL, s, DIM);
     fill(0, HINT_RULE, LEAN_W, 1, FAINT);
-    text_center(LEAN_W / 2, HINT_Y, F_SMALL, empty ? "A: record   hold A+B: exit" : rec ? "A: play   hold A: stop"
-                : stopped ? "A: play   hold B: clear" : !st->loop_can_undo ? "hold A: stop  hold B: clear" : st->loop_undone ? "B: redo   hold A: stop"
-                : "B: undo   hold A: stop", st->loop_undone && !empty && !rec && !stopped ? AMBER : DIM);
+    hint(empty ? PEDAL_HINT_LOOPER_EMPTY : rec ? PEDAL_HINT_LOOPER_REC : stopped ? PEDAL_HINT_LOOPER_STOPPED
+         : !st->loop_can_undo ? PEDAL_HINT_LOOPER_NO_UNDO : st->loop_undone ? PEDAL_HINT_LOOPER_REDO : PEDAL_HINT_LOOPER_UNDO,
+         st->loop_undone && !empty && !rec && !stopped ? AMBER : DIM);
 }
 
 static void draw_tuner(void)
 {
-    char s[28], *e;
+    char s[48], *e;
     float cents = 0.0f;
     int note = lean_tuner_note(ui.st.tuner_hz, 420.0f + (float)ui.global.a4, &cents);
     const gp5_font_t *big = &gp5_font_sans_40;
@@ -1167,8 +1177,8 @@ static void draw_tuner(void)
         put(put_tenths(s, hz10), " Hz");
         text_center(CX, HINT_Y, F_SMALL, s, DIM);
     } else {
-        put(put_u(put(s, "A="), 420u + ui.global.a4), "   any switch: exit");
-        text_center(CX, HINT_Y, F_SMALL, s, DIM);
+        put(put_u(put(s, "A="), 420u + ui.global.a4), *PEDAL_HINT_TUNER_EXIT ? "   " PEDAL_HINT_TUNER_EXIT : "");
+        hint(s, DIM);
     }
 }
 
@@ -1189,7 +1199,7 @@ static void draw_metro(void)
     put(put_u(s, v[0]), " BPM");
     text_center(LEAN_W / 2, LEAN_H / 2 + 4, F_HUGE, s, ui.metro_on ? MINT : FG);
     fill(0, HINT_RULE, LEAN_W, 1, FAINT);
-    text_center(LEAN_W / 2, HINT_Y, F_SMALL, ui.metro_on ? "PARA: stop   DRUM: tap" : "PARA: start   DRUM: tap", DIM);
+    hint(ui.metro_on ? PEDAL_HINT_METRO_STOP : PEDAL_HINT_METRO_START, DIM);
 }
 
 /* A popup dims everything under it to a sixteenth, so the screen behind stays a shape and never reads as text. */

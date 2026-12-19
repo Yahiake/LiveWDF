@@ -1,0 +1,21 @@
+{ "pedal": "blackbox",
+  "timing": { "fs_1": { "long_ms": 1000 }, "fs_2": { "long_ms": 1500 } },
+  "groups": { "fx": ["gate", "comp", "eq"], "amp": ["amp", "power", "drive", "dist"], "mod": ["mod", "wah"],
+              "dly": ["delay"], "rev": ["reverb"], "cab": ["cab"] },
+  "contexts": {
+    "std": [
+      ["para", "turn", "SELECT"], ["para", "turn_pushed", "MOVE"], ["para", "short", "OK"], ["para", "long", "BACK"],
+      ["fx", "short", "JUMP_KIND", "fx"], ["amp", "short", "JUMP_KIND", "amp"], ["mod", "short", "JUMP_KIND", "mod"],
+      ["dly", "short", "JUMP_KIND", "dly"], ["rev", "short", "JUMP_KIND", "rev"], ["cab", "short", "JUMP_KIND", "cab"],
+      ["fx", "long", "TOGGLE_KIND", "fx"], ["amp", "long", "TOGGLE_KIND", "amp"], ["mod", "long", "TOGGLE_KIND", "mod"],
+      ["dly", "long", "TOGGLE_KIND", "dly"], ["rev", "long", "TOGGLE_KIND", "rev"], ["cab", "long", "TOGGLE_KIND", "cab"],
+      ["home", "short", "HOME"], ["home", "long", "SAVE"],
+      ["fs_1", "short", "FOOT", 0], ["fs_2", "short", "FOOT", 1],
+      ["fs_1+fs_2", "short", "TUNER"], ["fs_1+fs_2", "long", "LOOPER"],
+      ["fs_1+fs_2", "hint", "LOOPER"], ["fs_1+fs_2", "hint_end", "LOOPER"]
+    ],
+    "play": [["para", "long", "TOGGLE"], ["home", "short", "MENU"]],
+    "knobs": [["para", "long", "ASSIGN"]],
+    "metro": [["fs_1", "press", "TAP"]],
+    "looper": [["fs_1", "*", "LOOP", 0], ["fs_2", "*", "LOOP", 1], ["fs_1+fs_2", "cancel", "LOOP"]],
+    "tuner": [["fs_1", "press", "BACK"], ["fs_2", "press", "BACK"]] } }

@@ -1,0 +1,14 @@
+{ "pedal": "nanocore",
+  "contexts": {
+    "std": [
+      ["selector", "turn", "SELECT"], ["selector", "short", "OK"], ["selector", "long", "BACK"],
+      ["master", "turn", "VOLUME"], ["master", "short", "HOME"], ["master", "long", "SAVE"]
+    ],
+    "home": [["selector", "turn", "PATCH_STEP"], ["selector", "long", "MENU"]],
+    "play": [["selector", "turn_pushed", "MOVE"], ["selector", "long", "TOGGLE"]],
+    "metro": [["master", "short", "TAP"]],
+    "looper": [
+      ["selector", "press", "LOOP", 0], ["selector", "short", "LOOP", 0], ["selector", "long", "LOOP", 0], ["selector", "release", "LOOP", 0],
+      ["master", "press", "LOOP", 1], ["master", "short", "LOOP", 1], ["master", "long", "LOOP", 1], ["master", "release", "LOOP", 1],
+      ["selector+master", "long", "LOOPER"], ["selector+master", "cancel", "LOOP"], ["selector", "turn", "PATCH_STEP"]
+    ] } }
