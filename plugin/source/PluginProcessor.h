@@ -464,7 +464,7 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
-    friend bool checkAutoFull(const juce::File& amp, const juce::File& drive);
+    friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
@@ -606,7 +606,7 @@ private:
     // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, what it saw cut so far, and the
     // most it measured on Full over the table's figure; jointPlan_ the same for the joint engine's step.
     std::atomic<int> autoFull_{0};
-    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0; long long cut = 0; } autoPlan_, jointPlan_;
+    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0, lite = 0; long long cut = 0; std::size_t sentBackIn = 0; bool trying = false; } autoPlan_, jointPlan_;
     bool ampSteps() const;
     bool twoEngines() const { return !isNonRealtime() && (autoFull_.load(std::memory_order_relaxed) & 7) == 3 && ampSteps(); }
     long autoTick_ = 0, autoSettled_ = 0;
