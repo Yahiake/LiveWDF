@@ -1173,7 +1173,14 @@ struct LiveWDFPluginProcessor::ChunkRun {
             for (auto* full : {&engine, right})
                 if (full != nullptr)
                     handBack(*full, lane ? *p.lfoRight_ : *p.lfoEngine_);
-        const double control = p.lfoEngine_ ? stepLfo(lane) : 0.;
+        // While Full runs the Lite sweeps with Full's LFO, so a fade between them or a try dropped unheard moves no delay.
+        std::optional<OutputSample> full;
+        if (runFull)
+            full = p.exactStep(engine, sources, sample * scale, settings);
+        const bool followsFull = p.lfoEngine_ && p.lfoFullOut_ >= 0 && full && full->nodes && !engine.lastAborted();
+        if (followsFull)
+            followFull(engine, lane ? *p.lfoRight_ : *p.lfoEngine_);
+        const double control = followsFull ? (*full->nodes)[static_cast<size_t>(p.lfoFullOut_)] : p.lfoEngine_ ? stepLfo(lane) : 0.;
         const double lite = p.voiceLoaded_ ? (setup.voicePlays ? p.voiceVolts_[voiceAt++] : 0.)
             : mix <= 0. ? 0. : playModulationLite(sample * scale / setup.presetInput, control, lane);
         if (right != nullptr) {
@@ -1193,7 +1200,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
             p.modulationLanes_[lane].paused = true;
             return {held + mix * (lite - held), nullptr};
         }
-        auto result = p.exactStep(engine, sources, sample * scale, settings);
+        auto result = *full;
         held = result.volts;
         result.volts += mix * (lite - result.volts);
         return result;

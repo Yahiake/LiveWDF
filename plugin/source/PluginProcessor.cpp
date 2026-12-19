@@ -764,9 +764,12 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // share at 1.15 times the table's cost, and stay Full while it does at 1. Full goes worst Lite first: no fit records its
 // own error, so by kind from the shipped fits' (preamp, drive, power amp, modulation, dynamics, EQ), then chain order;
 // one block per two seconds, so what it measures moves the plan before the next. A Full block cut twice within a
-// second, or the heaviest one when a callback runs late, goes back to its Lite at once and waits before it tries again,
-// 2 s doubling to 15 s, back to 2 s after 20 s on Full. A block taking Full plays its Lite for two more seconds while
-// Full runs unheard beside it, and goes over only with no cut and its measured cost within the room the plan made for
+// second, or the heaviest one when a callback runs late, goes back to its Lite at once and waits before it tries again:
+// 2 s, doubling with every send-back and no cap while its knobs and every block's device, choice and bypass stay as
+// they were when it was sent back, so a block that does not fit settles on its Lite; a change there, or 20 s on Full,
+// starts again at 2 s. A block taking Full plays its Lite for two more seconds while Full runs unheard beside it (a copy
+// of the slot, or in a modulation block's own engine), goes back on any cut there once its first half second is over,
+// and goes over only with its measured cost, less what its Lite cost before the try, within the room the plan made for
 // it. What it measured when sent back stops blocking: once its wait is over, the excess over the table halves every
 // two seconds it waits for room. Times in 10 Hz timer ticks.
 void LiveWDFPluginProcessor::planAutoFull() {
@@ -827,14 +830,25 @@ void LiveWDFPluginProcessor::planAutoFull() {
     const auto measured = [&](int unit) {
         const auto& circuit = slot(unit);
         const int tableUs = circuit.costUs_.load(std::memory_order_relaxed) + (unit == chain::ampSlot ? powerUs_.load(std::memory_order_relaxed) : 0);
-        return circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / (std::max(1, tableUs) * Calibration::factor());
+        // A try also plays the Lite it may replace, so what that Lite cost before the try is not Full's.
+        return circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / (std::max(1, tableUs) * Calibration::factor())
+            - (circuit.autoPlan_.trying ? circuit.autoPlan_.lite : 0.);
+    };
+    // What a send-back was measured under: the block's knobs and every block's device, choice and bypass.
+    const auto conditions = [&](int unit) {
+        auto hash = std::hash<double>{}(knobs(slot(unit))) ^ (*apvts_.getRawParameterValue("stereo") > 0.5f);
+        for (int other = 0; other < chain::cabUnit; ++other)
+            hash = hash * 1000003u ^ static_cast<std::size_t>(slotPlaying(other) + 2 * slot(other).blockLite(false) + 8 * slot(other).blockLite(true)
+                                                               + 32 * slot(other).costUs_.load(std::memory_order_relaxed));
+        return hash;
     };
     const auto back = [&](int unit, int bit, bool measuredBack = false) {
         auto& plan = slot(unit).autoPlan_;
         plan.ratio = measuredBack ? std::max(plan.ratio, measured(unit)) : plan.ratio;
         bits[static_cast<size_t>(unit)] &= ~bit;
         plan.ready = autoTick_ + ticks(plan.wait);
-        plan.wait = std::min(2 * plan.wait, 15.);
+        plan.wait *= 2;
+        plan.sentBackIn = conditions(unit);
     };
     const int late = cpu_.thread[0].misses.load(std::memory_order_relaxed);
     const bool lateNow = std::exchange(lateSeen_, late) != late;
@@ -846,7 +860,9 @@ void LiveWDFPluginProcessor::planAutoFull() {
         const long long cut = circuit.profileFallbacks_ + circuit.cutSamples_ + (copy ? copy->profileFallbacks_ + copy->cutSamples_ : 0);
         // Tried beside its Lite, Full fails on any cut once its first half second has warmed it up.
         const int side = circuit.sideState_.load(std::memory_order_relaxed);
-        const bool trying = side == 1 || (side == 4 && circuit.sideFull_);
+        // A modulation block switches inside its engine: Full warms up unheard beside the Lite for the window, then fades in.
+        const bool inEngine = (circuit.lfoEngine_ || circuit.voiceLoaded_) && bits[static_cast<size_t>(unit)] != 0 && autoTick_ - plan.since < ticks(kSwitchWindow);
+        const bool trying = plan.trying = side == 1 || (side == 4 && circuit.sideFull_) || inEngine;
         const bool cutNow = std::exchange(plan.cut, cut) < cut && autoTick_ - plan.since > ticks(trying ? .5 : 2);
         if (bits[static_cast<size_t>(unit)] == 0 || !slotPlaying(unit))
             continue;
@@ -856,7 +872,8 @@ void LiveWDFPluginProcessor::planAutoFull() {
             continue;
         }
         plan.wait = autoTick_ - std::max(plan.since, plan.cutAt) >= ticks(20) ? 2. : plan.wait;
-        if (cutNow && (autoTick_ - std::exchange(plan.cutAt, autoTick_) <= ticks(1) || trying))
+        if ((cutNow && (autoTick_ - std::exchange(plan.cutAt, autoTick_) <= ticks(1) || trying))
+            || (inEngine && autoTick_ - plan.since == ticks(kSwitchWindow) - 2 && measured(unit) > 1.15 * plan.ratio))
             back(unit, 3, true);
         else if (heaviest < 0 || circuit.recentPeak_.load(std::memory_order_relaxed) > slot(heaviest).recentPeak_.load(std::memory_order_relaxed))
             heaviest = unit;
@@ -879,9 +896,14 @@ void LiveWDFPluginProcessor::planAutoFull() {
         }
     for (const auto& block : blocks)
         if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-                && autoTick_ >= circuit.autoPlan_.ready && circuit.sideState_.load(std::memory_order_relaxed) == 0) {
-            if (auto& plan = circuit.autoPlan_; tryFull(block, 1.15 * plan.ratio, true))
-                plan.since = autoTick_, autoSettled_ = autoTick_ + ticks(2), plan.knobs = knobs(circuit);
+                && circuit.sideState_.load(std::memory_order_relaxed) == 0) {
+            auto& plan = circuit.autoPlan_;
+            if (plan.sentBackIn != 0 && plan.sentBackIn != conditions(block.unit))
+                plan.sentBackIn = 0, plan.wait = 2, plan.ratio = 1, plan.ready = autoTick_;
+            if (autoTick_ < plan.ready)
+                continue;
+            if (const double lite = measured(block.unit); tryFull(block, 1.15 * plan.ratio, true))
+                plan.since = autoTick_, autoSettled_ = autoTick_ + ticks(2), plan.knobs = knobs(circuit), plan.lite = lite;
             else
                 plan.ratio = 1 + (plan.ratio - 1) * std::exp2(-1. / ticks(2));
         }
