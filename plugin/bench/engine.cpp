@@ -561,7 +561,10 @@ bool checkExternalImpedanceDefaults() {
     if (!processor.loadCircuitDocument(doc)) return false;
     // The native 1k shunt in parallel with 1.5k gives 600 ohms.
     const auto checkGain = [&](const char* stage, double expected) {
-        const double measured = output();
+        // A reload eases from the last sample heard, so the gain is read once that has died away.
+        double measured = 0.;
+        for (int block = 0; block < 64; ++block)
+            measured = output();
         if (std::abs(measured - expected) <= 1.e-6) return true;
         std::fprintf(stderr, "%s gain %.8f, expected %.8f\n", stage, measured, expected);
         return false;
