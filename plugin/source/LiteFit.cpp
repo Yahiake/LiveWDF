@@ -47,6 +47,8 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
 enum Term { termWave, termLevel, termDc, termMel, termAmount, termBands, termReg, terms };
 int termMask = ~0;
 double on(Term k) { return termMask >> k & 1; }
+// =14 on: the clip amount term's band parts as shares of power (see Work::amount), smooth where a band or its distortion is empty
+const bool shareAmount = std::getenv("LIVEWDF_LITE_KEEP_GROWN") && std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) >= 14;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
@@ -574,9 +576,13 @@ struct Work {
                 sum[b] += v[0];
                 nonlinear[b] += (1 - (v[2] * v[2] + v[3] * v[3]) / (v[0] * v[1] + 1e-20)) * v[0];  // coherence <= 1 (Cauchy-Schwarz)
             }
+        // shareAmount: level = the band's share of the output's power, share = its nonlinear part over the band floored at 1e-3 of
+        // that power; both compared by relativeError, so an empty band or distortion never puts a log's pole next to the fit
+        constexpr double floorLevel = 1e-3, floorShare = 1e-2, floorBand = 1e-3;
+        const double power = std::accumulate(sum, sum + amountBands, 1e-20);
         for (int b = 0; b < amountBands; b++) {
-            a.level[b] = 10 * std::log10(sum[b] + 1e-12);
-            a.share[b] = 10 * std::log10(nonlinear[b] / (sum[b] + 1e-12) + 1e-4);
+            a.level[b] = shareAmount ? sum[b] / power : 10 * std::log10(sum[b] + 1e-12);
+            a.share[b] = shareAmount ? nonlinear[b] / (sum[b] + floorBand * power) : 10 * std::log10(nonlinear[b] / (sum[b] + 1e-12) + 1e-4);
         }
         double m2[kurtFrames], m4[kurtFrames];
         for (int j = 0; j < kurtFrames; j++) {
@@ -596,13 +602,35 @@ struct Work {
             loss += scale[0] * t->w[f] * e * e;
             gFrame[f] = 2 * scale[0] * t->w[f] * e * k10 / (py[f] + 1e-12);
         }
-        for (int b = 0; b < amountBands; b++) {
-            const double el = a.level[b] - t->level[b], es = a.share[b] - t->share[b], d = sum[b] + 1e-12;
-            loss += scale[2] * t->on * (el * el + es * es);
-            gBand[b] = 2 * scale[2] * t->on * el * k10 / d;
-            gShare[b] = 2 * scale[2] * t->on * es * k10 / (nonlinear[b] / d + 1e-4) / d;  // by the nonlinear sum; minus share/d by the band sum
-            gBand[b] -= gShare[b] * nonlinear[b] / d;
-        }
+        if (shareAmount) {
+            // k10 (s - t) / sqrt((s + floor)(t + floor)): the dB difference near the target, bounded slope away from it
+            const auto relativeError = [&](double s, double t, double floor, double& slope) {
+                const double root = std::sqrt((s + floor) * (t + floor));
+                slope = k10 * (s + t + 2 * floor) / (2 * (s + floor) * root);
+                return k10 * (s - t) / root;
+            };
+            double byLevel[amountBands], byShare[amountBands], levelSum = 0, shareSum = 0;
+            for (int b = 0; b < amountBands; b++) {
+                double sl, ss;
+                const double el = relativeError(a.level[b], t->level[b], floorLevel, sl), es = relativeError(a.share[b], t->share[b], floorShare, ss);
+                loss += scale[2] * t->on * (el * el + es * es);
+                byLevel[b] = 2 * scale[2] * t->on * el * sl;
+                byShare[b] = 2 * scale[2] * t->on * es * ss / (sum[b] + floorBand * power);
+                levelSum += byLevel[b] * a.level[b];
+                shareSum += byShare[b] * a.share[b];
+            }
+            for (int b = 0; b < amountBands; b++) {  // by the nonlinear sum, and by the band sum through all shares
+                gShare[b] = byShare[b];
+                gBand[b] = (byLevel[b] - levelSum) / power - byShare[b] * a.share[b] - floorBand * shareSum;
+            }
+        } else
+            for (int b = 0; b < amountBands; b++) {
+                const double el = a.level[b] - t->level[b], es = a.share[b] - t->share[b], d = sum[b] + 1e-12;
+                loss += scale[2] * t->on * (el * el + es * es);
+                gBand[b] = 2 * scale[2] * t->on * el * k10 / d;
+                gShare[b] = 2 * scale[2] * t->on * es * k10 / (nonlinear[b] / d + 1e-4) / d;  // by the nonlinear sum; minus share/d by the band sum
+                gBand[b] -= gShare[b] * nonlinear[b] / d;
+            }
         for (int k = 0; k < K; k++) {  // per bin: the gradient by syy (v[0]) and by |cross|^2 (v[2])
             double* v = syy.data() + k * 4;
             const int b = bandOf(k);
@@ -1912,7 +1940,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // 12: 11 with the clip count decided first, one clip against two after the same short fit, on the fold with the amount term on;
         // 13: 12 where a part the drop test took straight out again is not offered again
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
-        const bool fairMenu = keepGrown >= 8 && keepGrown <= 13, pruned = keepGrown >= 10 && keepGrown <= 13, clipCount = keepGrown == 12 || keepGrown == 13;
+        // 14: 13 with the clip amount term as shares of power (shareAmount) and on in every trial, drop test and clip test
+        const bool fairMenu = keepGrown >= 8, pruned = keepGrown >= 10, clipCount = keepGrown >= 12;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
             kernel.setAmount(r.amount);  // the list batch takes its amount weight from the kernel: every pass at the recipe's, scaled once below
@@ -2376,7 +2405,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     if (low.pattern[l] == biquad)
                         low.sectionCount[l] = plan.floorSections[std::min(k++, plan.floorSections.size() - 1)];
                 const double floor = pedalSlots(low);
-                kernel.setAmount(0);
+                const double trialAmount = keepGrown >= 14 ? r.amount * f : 0;
+                kernel.setAmount(trialAmount);
                 double base = 1;
                 const auto pulled = [&](Model m, const std::vector<int>& block, const Batch& on, int iterations) {
                     const double scale = 1e3 / base;  // lbfgs stops on a slope below 1e-9, which a converged fit's is
@@ -2602,7 +2632,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     }
                     kernel.setAmount(r.amount * f);
                     log("grow " + best->name + ": list loss " + number(kernel.evaluate(model, pool, first, nullptr)) + " -> " + number(kernel.evaluate(best->m, pool, first, nullptr)));
-                    kernel.setAmount(0);
+                    kernel.setAmount(trialAmount);
                     const std::string name = "grown " + best->name;
                     const Model prior = model;
                     model = force ? best->m : pulled(best->m, best->block, first, growIterations);
@@ -2617,7 +2647,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         if (clipCount) {
                             kernel.setAmount(r.amount * f);
                             const double withOne = foldLoss(one), withTwo = foldLoss(model);
-                            kernel.setAmount(0);
+                            kernel.setAmount(trialAmount);
                             log("clip count: fold loss with the amount term, one clip " + number(withOne) + " two " + number(withTwo));
                             if (withOne <= withTwo)
                                 model = one, clipLayers.clear();
@@ -2625,7 +2655,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     }
                     if (pruned)
                         dropTest();
-                    if (keepGrown == 13 && model.pattern == prior.pattern && model.sectionCount == prior.sectionCount)
+                    if (keepGrown >= 13 && model.pattern == prior.pattern && model.sectionCount == prior.sectionCount)
                         refused.insert(best->name);
                 }
                 if (pruned)
