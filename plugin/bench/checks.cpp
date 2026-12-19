@@ -2316,6 +2316,63 @@ bool checkTwoDrives(const juce::File& pedals) {
 }
 } // namespace livewdf
 
+// A quick rig pressed while another rig plays keeps its preset's knobs once it is handed back, and then plays as a rig
+// that loaded only the preset.
+static bool checkQuickRigKnobs(const juce::File& preset) {
+    using namespace livewdf;
+    const auto make = [] {
+        auto rig = std::make_unique<LiveWDFPluginProcessor>(false);
+        rig->setNonRealtime(true);
+        rig->setPlayConfigDetails(2, 2, kSampleRate, 128);
+        rig->prepareToPlay(kSampleRate, 128);
+        return rig;
+    };
+    auto playing = make(), alone = make();
+    if (!playing->rigPresetLoad(preset.getSiblingFile("Frusciante Clean.rig"))() || !alone->rigPresetLoad(preset)())
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto play = [&](LiveWDFPluginProcessor& rig, int at) {
+        for (int i = 0; i < 128; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(at + i)));
+        rig.processBlock(block, midi);
+        return block.getRMSLevel(0, 0, 128);
+    };
+    // Its stand-in builds and takes over while the rig plays, then the rig loads it and plays it again, its tail rung out.
+    playing->assignQuickRig(0, preset);
+    int at = 0, handedBack = -1;
+    bool swapped = false;
+    for (; at < 60 * static_cast<int>(kSampleRate) && (handedBack < 0 || at < handedBack + 10 * static_cast<int>(kSampleRate)); at += 128) {
+        play(*playing, at);
+        if (at % 4800 < 128)
+            LikeApp::tick(*playing);
+        swapped |= &playing->shown() != playing.get();
+        if (handedBack < 0 && swapped && &playing->shown() == playing.get())
+            handedBack = at;
+    }
+    bool same = handedBack >= 0;
+    for (auto* parameter : alone->getParameters())
+        if (auto* own = dynamic_cast<juce::RangedAudioParameter*>(parameter); own && own->getParameterID().contains("pot_"))
+            if (const float theirs = playing->getAPVTS().getParameter(own->getParameterID())->getValue(); std::abs(theirs - own->getValue()) > 1e-4f) {
+                std::printf("%s: %.3f, the preset's %.3f\n", own->getParameterID().toRawUTF8(), theirs, own->getValue());
+                same = false;
+            }
+    double rigLevel = 0, aloneLevel = 0;
+    for (int i = 0; i < 3 * static_cast<int>(kSampleRate); i += 128, at += 128) {
+        if (i % 4800 < 128) {
+            LikeApp::tick(*playing);
+            LikeApp::tick(*alone);
+        }
+        const bool measured = i >= 2 * static_cast<int>(kSampleRate);
+        rigLevel += measured * std::pow(play(*playing, at), 2.f);
+        aloneLevel += measured * std::pow(play(*alone, at), 2.f);
+    }
+    const double apart = 10 * std::log10(rigLevel / aloneLevel);
+    std::printf("handed back at %.1f s, level %.2f dB from the preset alone\n", handedBack / kSampleRate, apart);
+    return same && std::abs(apart) < .1;
+}
+
 static bool checkSingleLegPot() {
     wdf::Circuit circuit;
     circuit.addSrc("in", "0", 1.0);
@@ -2343,6 +2400,7 @@ const BenchCommand commands[] = {
     {"--check-live-preview-pot-motion", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewPotMotion(f)); }},
     {"--check-live-preview-capture", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewCapture(f)); }},
     {"--check-factory-output-irs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkFactoryOutputIrState(f)); }},
+    {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
