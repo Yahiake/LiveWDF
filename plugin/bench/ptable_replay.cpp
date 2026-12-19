@@ -121,6 +121,35 @@ namespace wdf {
 struct PTableTap {
     static void hook(EngineStep& e, int maxIter, double tol);
     static const RootDevice& dev(EngineStep& e, int d) { return e.rootDevices_[d]; }
+    // Today's damped Newton pass continued from an iterate (no restart): iterations, law evaluations, converged, root.
+    struct Cont { long long iters = 0, evals = 0; bool conv = false; double dRoot = 0; };
+    struct Saved { std::vector<double> vv, ii, vp, vp2, voc, J, F; std::vector<unsigned char> pins; };
+    static Saved save(EngineStep& e) { return {e.vv_, e.ii_, e.vvPrev_, e.vvPrev2_, e.vOc_, e.J_, e.F_, e.triodeDomainPin_}; }
+    static void restore(EngineStep& e, const Saved& x) {
+        e.vv_ = x.vv; e.ii_ = x.ii; e.vvPrev_ = x.vp; e.vvPrev2_ = x.vp2; e.vOc_ = x.voc; e.J_ = x.J; e.F_ = x.F; e.triodeDomainPin_ = x.pins;
+    }
+    static Cont cont(EngineStep& e, const Sys& s, int maxIter, double tol, const double* voc, const double* vTrue, const double* vPrev,
+                     const double* vPrev2, const unsigned char* pinsPrev, const double* v, const double* iP) {
+        const int K = e.K_;
+        std::vector<double> iK(K, 0.0);
+        for (int a = 0; a < s.m; ++a) iK[s.ports[a]] = iP[a];
+        for (int r = 0; r < K; ++r) {
+            e.vOc_[r] = voc[r];
+            const int a = s.local(r);
+            if (a >= 0) { e.vv_[r] = v[a]; continue; }
+            double t = voc[r];
+            for (int j = 0; j < K; ++j) t -= e.Z_[size_t(r) * K + j] * iK[j];
+            e.vv_[r] = t;
+        }
+        std::copy(vPrev, vPrev + K, e.vvPrev_.begin()); std::copy(vPrev2, vPrev2 + K, e.vvPrev2_.begin());
+        std::copy(pinsPrev, pinsPrev + K, e.triodeDomainPin_.begin());
+        e.newtonIters_ = 0; e.deviceEvals_ = 0;
+        auto ctx = e.makeNewtonContext();
+        RootNewton::solveRootsNewtonPass(ctx, maxIter, tol, false, true);
+        Cont c; c.iters = e.newtonIters_; c.evals = e.deviceEvals_; c.conv = e.lastConverged_;
+        for (int r = 0; r < K; ++r) c.dRoot = std::max(c.dRoot, std::abs(e.vv_[r] - vTrue[r]));
+        return c;
+    }
     static double modeTol(EngineStep& e) { return e.modeTol_; }
     static long long revision(EngineStep& e) { return e.liveControlRevision(); }
     // Today's joint Newton on the recorded states (previous solutions as seeds), engine buffers restored after.
@@ -316,23 +345,48 @@ void stats(const char* arm, int k, std::vector<float> res) {
         arm, k, mk.nhe ? 100.0 * okHe / mk.nhe : 0.0, mk.nhe - okHe, p50, p99, p9999, mHe, 100.0 * okAll / n,
         mk.nh, mk.nh ? 100.0 * okH / mk.nh : 0.0, mH, mk.nk, mk.nk ? 100.0 * okK / mk.nk : 0.0, mK);
 }
-// `start` gives the estimate; then 1 and 2 plain Newton steps with the sample's pins.
-void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = 2) {
+// `start` gives the estimate; then 1..kMax plain Newton steps with the sample's pins. With the engine given, each k also
+// continues with today's damped Newton pass from the gated iterate and counts its work.
+EngineStep* contEngine = nullptr; int contMaxIter = 60; double contTol = 0;
+void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = 3) {
     const Sys& s = g.sys; const int m = s.m; const long long N = g.recorded; const size_t nt = s.triO.size();
+    const int K = s.K, devs = int(s.devs.size());
     std::vector<std::vector<float>> res(kMax + 1, std::vector<float>(N));
+    std::vector<std::vector<int>> its(kMax + 1, std::vector<int>(N)), evs(kMax + 1, std::vector<int>(N));
+    std::vector<long long> ran(kMax + 1, 0), nonconv(kMax + 1, 0), wrong(kMax + 1, 0);
     std::vector<double> v(m), F(m), i(m), J(static_cast<size_t>(m) * m);
+    const bool doCont = contEngine && !g.r.vocK.empty();
+    PT::Saved saved; if (doCont) saved = PT::save(*contEngine);
     for (long long n = 0; n < N; ++n) {
         const double* p = &g.r.p[n * m];
         const unsigned char* pins = &g.r.pins[n * nt];
         double r0 = HUGE_VAL;
         if (start(n, v.data())) r0 = PT::resid(s, p, v.data(), pins, F.data(), i.data(), J.data());
-        res[0][n] = float(std::min(r0, 1e30));
-        for (int k = 1; k <= kMax; ++k) {
-            if (r0 < HUGE_VAL) r0 = PT::newtonStep(s, p, v.data(), pins, F.data(), i.data(), J.data());
+        for (int k = 0; k <= kMax; ++k) {
+            if (k && r0 < HUGE_VAL) r0 = PT::newtonStep(s, p, v.data(), pins, F.data(), i.data(), J.data());
             res[k][n] = float(std::min(r0, 1e30));
+            its[k][n] = k; evs[k][n] = (k + 1) * devs;
+            if (!doCont || n < 2 || r0 <= kTol) continue;
+            ++ran[k];
+            const long long pn = n - 1;
+            std::vector<double> vs(v), is(i);
+            if (!(r0 < HUGE_VAL)) { std::copy(&g.r.v[pn * m], &g.r.v[pn * m] + m, vs.begin()); PT::laws(s, vs.data(), pins, is.data(), nullptr); }
+            const auto c = PT::cont(*contEngine, s, contMaxIter, contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[pn * K],
+                                    &g.r.vvK[(n - 2) * K], &g.r.pinsK[pn * K], vs.data(), is.data());
+            its[k][n] += int(c.iters); evs[k][n] += int(c.evals) - devs;
+            nonconv[k] += !c.conv; wrong[k] += c.dRoot > 1e-3;
         }
     }
-    for (int k = 0; k <= kMax; ++k) stats(name, k, res[k]);
+    if (doCont) PT::restore(*contEngine, saved);
+    for (int k = 0; k <= kMax; ++k) {
+        stats(name, k, res[k]);
+        if (!doCont) continue;
+        auto a = its[k], b = evs[k];
+        double mi = 0, me = 0; for (long long n = 0; n < N; ++n) { mi += a[n]; me += b[n]; }
+        std::sort(a.begin(), a.end()); std::sort(b.begin(), b.end());
+        say("%-26s k=%d +gate+continue: iterations mean %.3f p99 %d p99.99 %d max %d | device evals mean %.2f p99 %d max %d | continued %.3f%% (not converged %lld, other root %lld)\n",
+            name, k, mi / N, a[size_t(0.99 * N)], a[size_t(0.9999 * N)], a.back(), me / N, b[size_t(0.99 * N)], b.back(), 100.0 * ran[k] / N, nonconv[k], wrong[k]);
+    }
 }
 
 // ---- streaming estimator: norm, dense, causal dilated conv, GRU, denorm; float32 ----
@@ -341,7 +395,8 @@ struct Layer {
     std::vector<float> W, b, Wh, bh, hist, h, mu, sd;
 };
 struct Model {
-    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, addprev = 0;  // addprev: 1 v_prev, 2 extrapolation, 3 linearised
+    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, addprev = 0, hybrid = 0;  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2
+    std::vector<double> lastS;
     std::vector<Layer> layers;
     long long macs = 0, acts = 0, weights = 0;
     bool load(const char* path) {
@@ -353,7 +408,8 @@ struct Model {
         while (std::fscanf(f, "%31s", w) == 1) {
             const std::string t = w;
             if (t == "ptmodel") { int ver; std::fscanf(f, "%d", &ver); }
-            else if (t == "feats") std::fscanf(f, "%d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin);
+            else if (t == "feats") { char line[128] = {}; std::fgets(line, sizeof line, f); std::sscanf(line, "%d %d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin, &fsp); }
+            else if (t == "hybrid") std::fscanf(f, "%d", &hybrid);
             else if (t == "addprev") std::fscanf(f, "%d", &addprev);
             else if (t == "end") break;
             else {
@@ -382,13 +438,15 @@ struct Model {
     static float act(int a, float x) { return a == 1 ? std::tanh(x) : a == 2 ? (x > 0 ? x : 0.1f * x) : x; }
     void reset() { for (auto& l : layers) { std::fill(l.hist.begin(), l.hist.end(), 0.f); std::fill(l.h.begin(), l.h.end(), 0.f); l.pos = 0; } }
     // One sample: feats -> estimate of v (m). The output and its base stay in double.
-    void step(const double* p, const double* pprev, const double* vprev, const double* vprev2, const double* vlin, int m, double* v) {
+    void step(const double* p, const double* pprev, const double* vprev, const double* vprev2, const double* vlin, int m, double* v,
+              const double* sprev = nullptr, const double* Z = nullptr) {
         float a[256], b[256]; int n = 0;
         if (fp) for (int i = 0; i < m; ++i) a[n++] = float(p[i]);
         if (fdp) for (int i = 0; i < m; ++i) a[n++] = float(p[i] - pprev[i]);
         if (fvp) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i]);
         if (fdv) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i] - vprev2[i]);
         if (flin) for (int i = 0; i < m; ++i) a[n++] = float(vlin[i] - vprev[i]);
+        if (fsp) for (int i = 0; i < m; ++i) a[n++] = float(sprev[i]);
         const Layer* last = nullptr;
         float* x = a; float* y = b;
         for (auto& l : layers) {
@@ -422,6 +480,12 @@ struct Model {
                 }
             }
             std::swap(x, y);
+        }
+        if (addprev == 4) {
+            lastS.assign(m, 0.0);
+            for (int i = 0; i < m; ++i) lastS[i] = std::max(0.0, last ? double(x[i]) * last->sd[i] + last->mu[i] : double(x[i]));
+            for (int r = 0; r < m; ++r) { double t = p[r]; for (int c = 0; c < m; ++c) t -= Z[r * m + c] * lastS[c] * lastS[c]; v[r] = t; }
+            return;
         }
         for (int i = 0; i < m; ++i) {
             const double base = addprev == 1 ? vprev[i] : addprev == 2 ? 2 * vprev[i] - vprev2[i] : addprev == 3 ? vlin[i] : 0.0;
@@ -604,6 +668,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
     spectrum(s, N);
     if (g.block) return;
 
+    contEngine = &e; contMaxIter = maxIter; contTol = tol;
     // previous-sample answer (what a cache or extrapolation without a model gives) as the floor estimator
     runArm("previous solution", [&](long long n, double* v) { std::copy(&g.r.v[(n ? n - 1 : 0) * m], &g.r.v[(n ? n - 1 : 0) * m] + m, v); return true; });
     std::vector<double> vlin(N * m);  // v_prev + (I + Z J_prev)^-1 (p - p_prev): one linear solve from the last answer
@@ -619,6 +684,12 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         }
     }
     runArm("linearised start", [&](long long n, double* v) { std::copy(&vlin[n * m], &vlin[n * m] + m, v); return true; });
+    std::vector<double> sprev(N * m);  // sqrt of the previous answer's currents, and its conduction pattern
+    for (long long n = 0; n < N; ++n) {
+        const long long pn = n ? n - 1 : 0;
+        PT::laws(s, &g.r.v[pn * m], &g.r.pins[pn * nt], i.data(), nullptr);
+        for (int a = 0; a < m; ++a) sprev[n * m + a] = std::sqrt(std::max(0.0, i[a]));
+    }
     runArm("linear extrapolation", [&](long long n, double* v) {
         for (int a = 0; a < m; ++a) v[a] = n > 1 ? 2 * g.r.v[(n - 1) * m + a] - g.r.v[(n - 2) * m + a] : g.r.v[a];
         return true; });
@@ -635,11 +706,20 @@ void analyse(EngineStep& e, int maxIter, double tol) {
     }
     for (auto& md : models) {
         md.reset();
+        long long switched = 0;
         std::vector<double> est(N * m);
         for (long long n = 0; n < N; ++n) {
             const long long pn = n ? n - 1 : 0;
-            md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], &g.r.v[(n > 1 ? n - 2 : 0) * m], &vlin[n * m], m, &est[n * m]);
+            md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], &g.r.v[(n > 1 ? n - 2 : 0) * m], &vlin[n * m], m, &est[n * m],
+                    &sprev[n * m], s.Z.data());
+            if (md.hybrid && md.addprev == 4) {  // the net's start only where its conduction pattern differs from the last answer's
+                bool same = true;
+                for (int a = 0; a < m; ++a) same &= (md.lastS[a] > 0.0) == (sprev[n * m + a] > 1e-4);
+                if (same) std::copy(&vlin[n * m], &vlin[n * m] + m, &est[n * m]);
+                else ++switched;
+            }
         }
+        if (md.hybrid) say("%s: net start on %lld of %lld samples (pattern change predicted), linearised elsewhere\n", md.name.c_str(), switched, N);
         char nm[96]; std::snprintf(nm, sizeof nm, "%s", md.name.c_str());
         runArm(nm, [&](long long n, double* v) { std::copy(&est[n * m], &est[n * m] + m, v); return true; });
         say("%-26s %lld MACs %lld activations %lld weights (%.1f kB float32)\n", nm, md.macs, md.acts, md.weights, md.weights * 4 / 1024.0);
@@ -656,7 +736,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         };
         for (auto& md : models) {
             md.reset();
-            per(md.name.c_str(), [&](long long n) { const long long pn = n ? n - 1 : 0; md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], &g.r.v[(n > 1 ? n - 2 : 0) * m], &vlin[n * m], m, v.data()); sink += v[0]; });
+            per(md.name.c_str(), [&](long long n) { const long long pn = n ? n - 1 : 0; md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], &g.r.v[(n > 1 ? n - 2 : 0) * m], &vlin[n * m], m, v.data(), &sprev[n * m], s.Z.data()); sink += v[0]; });
         }
         per("linearised start (laws+J, LU)", [&](long long n) {
             std::vector<double> M, d(m);
