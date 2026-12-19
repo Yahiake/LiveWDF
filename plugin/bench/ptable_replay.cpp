@@ -1161,20 +1161,20 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
             std::vector<double> dx(m);
             // Mixing net at iterate vk: the Newton step d there (one LU, +1 iteration; laws+J come with F(vk)), candidates the
             // x-1 earlier iterates in hist (v_j - v_prev, F_j), vk, vk + d, vk + d/2, v_prev, v_lin; softmax or affine weights.
-            const auto mixAt = [&](const double* vk, const double* Fk, const std::vector<double>& hist, double* out) {
+            const auto mixAt = [&](Model& mm, const double* vk, const double* Fk, const std::vector<double>& hist, double* out) {
                 newtonDir(s, n, vk, dx.data()); it += 1;
-                md.vprev3 = &g.r.v[std::max(0LL, n - 3) * m];
+                mm.vprev3 = &g.r.v[std::max(0LL, n - 3) * m];
                 std::vector<double> in(hist); in.insert(in.end(), dx.begin(), dx.end());
-                md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vk, m, out, nullptr, s.Z.data(), Fk, &in);
-                const int nc = x + 4; const bool per = int(md.lastS.size()) == nc * m;
+                mm.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vk, m, out, nullptr, s.Z.data(), Fk, &in);
+                const int nc = x + 4; const bool per = int(mm.lastS.size()) == nc * m;
                 for (int a = 0; a < m; ++a) {
                     const double vp = g.r.v[(n - 1) * m + a];
                     double w[16], cv[16], mx = -1e300, sum = 0;
                     for (int c = 0; c < nc; ++c) {
-                        w[c] = md.lastS[per ? c * m + a : c]; mx = std::max(mx, w[c]); sum += w[c];
+                        w[c] = mm.lastS[per ? c * m + a : c]; mx = std::max(mx, w[c]); sum += w[c];
                         cv[c] = c < x - 1 ? hist[c * 2 * m + a] + vp : c == x - 1 ? vk[a] : c == x ? vk[a] + dx[a] : c == x + 1 ? vk[a] + 0.5 * dx[a] : c == x + 2 ? vp : vlin[n * m + a];
                     }
-                    if (md.mix == 1) { sum = 0; for (int c = 0; c < nc; ++c) { w[c] = std::exp(w[c] - mx); sum += w[c]; } for (int c = 0; c < nc; ++c) w[c] /= sum; }
+                    if (mm.mix == 1) { sum = 0; for (int c = 0; c < nc; ++c) { w[c] = std::exp(w[c] - mx); sum += w[c]; } for (int c = 0; c < nc; ++c) w[c] /= sum; }
                     else for (int c = 0; c < nc; ++c) w[c] += (1.0 - sum) / nc;
                     out[a] = 0; for (int c = 0; c < nc; ++c) out[a] += w[c] * cv[c];
                 }
@@ -1182,7 +1182,7 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
             const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
             const bool mixed = md.addprev == 6 && rx > gateF;
             if (mixed) {
-                mixAt(vx.data(), F.data(), extra, v2.data());
+                mixAt(md, vx.data(), F.data(), extra, v2.data());
                 if (cmp) {  // kept only if its residual beats the plain Newton point's (both evaluated)
                     std::vector<double> F2(m), vn(m);
                     for (int a = 0; a < m; ++a) vn[a] = vx[a] + dx[a];
@@ -1200,9 +1200,15 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
             }
             if (again && mixed) {  // the mix again after every further unconverged iteration, window of the last x iterates
                 std::vector<double> hist(extra), vk(m), Fk(m), prevV(vx), prevF(F);
+                int mixes = 0;
+                // LWDF_PTABLE_ITERNET2: own weights for the later mixes; LWDF_PTABLE_ITERREPDUMP: rows n p v_prev v v_k F_k d_k v_lin
+                // (float32) at every later mix, to fit those weights on the iterates this scheme really produces
+                static Model* md2 = [] { auto* q = new Model; const char* f = std::getenv("LWDF_PTABLE_ITERNET2"); return f && q->load(f) ? q : nullptr; }();
+                static FILE* repDump = std::getenv("LWDF_PTABLE_ITERREPDUMP") ? std::fopen(std::getenv("LWDF_PTABLE_ITERREPDUMP"), "ab") : nullptr;
                 for (int left = safety - x; left > 0 && !conv;) {
                     static const int every = std::max(1, std::atoi(std::getenv("LWDF_PTABLE_ITERREP")));  // mix again after every n unconverged iterations
-                    const auto c = C(v2.data(), std::min(every, left));
+                    static const int maxMix = std::getenv("LWDF_PTABLE_ITERREPMAX") ? std::atoi(std::getenv("LWDF_PTABLE_ITERREPMAX")) : 1 << 20;
+                    const auto c = C(v2.data(), mixes < maxMix ? std::min(every, left) : left);
                     it += int(c.iters); ev += devs + int(c.evals); left -= std::max(1, int(c.iters)); conv = c.conv;
                     if (conv || left <= 0) break;
                     PT::ports(e, s, vk.data());
@@ -1213,7 +1219,13 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
                         hist.erase(hist.begin(), hist.begin() + 2 * m);
                     }
                     prevV = vk; prevF = Fk;
-                    mixAt(vk.data(), Fk.data(), hist, v2.data());
+                    mixAt(md2 ? *md2 : md, vk.data(), Fk.data(), hist, v2.data()); ++mixes;
+                    if (repDump) {
+                        std::vector<float> r{float(n)};
+                        for (const double* q : {p, &g.r.v[(n - 1) * m], &g.r.v[n * m], (const double*)vk.data(), (const double*)Fk.data(), (const double*)dx.data(), &vlin[n * m]})
+                            for (int a = 0; a < m; ++a) r.push_back(float(q[a]));
+                        std::fwrite(r.data(), 4, r.size(), repDump); std::fflush(repDump);
+                    }
                 }
             } else {
                 const auto c2 = C(v2.data(), std::max(1, safety - x - hintIt));
