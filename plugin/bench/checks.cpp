@@ -839,7 +839,7 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::F
         if (chorus.autoFull_.load() == 0)
             since = -1;
         else if (since < 0)
-            since = t, ++takes, retaken = t >= 6000 && retaken < 0 ? t - 6000 : retaken;
+            since = t, takes += t < 6000, retaken = t >= 6000 && retaken < 0 ? t - 6000 : retaken;
         chorus.cutSamples_ += since >= 0 && (t - since == 30 || t - since == 31);
     }
     for (const int step : steps)
