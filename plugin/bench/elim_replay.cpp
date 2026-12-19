@@ -75,7 +75,7 @@ struct Arm {
     std::vector<unsigned char> pin;
     int K, n = 0;
     std::vector<int> ports, rows, dAct;
-    std::vector<double> V, I, J, F, Vold, Dv, M, rhs, Zeff, Jd;
+    std::vector<double> V, I, J, F, Vold, Dv, M, rhs, Zeff, Jl, Il, GZ, Vs, Is, Js, Fs;
     Count cnt;
     int drvPin = -1;
     bool drvGrid = false;
@@ -98,6 +98,8 @@ struct Arm {
         V.assign(K, 0.0); I.assign(K, 0.0); J.assign(static_cast<size_t>(K) * K, 0.0); F.assign(K, 0.0);
         Vold.assign(K, 0.0); Dv.assign(K, 0.0); M.assign(static_cast<size_t>(n) * n, 0.0); rhs.assign(n, 0.0);
         Zeff.assign(static_cast<size_t>(K) * n, 0.0);
+        Jl.assign(static_cast<size_t>(K) * K, 0.0); Il.assign(K, 0.0); GZ.assign(static_cast<size_t>(2) * n, 0.0);
+        Vs.assign(K, 0.0); Is.assign(K, 0.0); Js.assign(static_cast<size_t>(K) * K, 0.0); Fs.assign(K, 0.0);
         for (int r : rows)
             for (int j = 0; j < n; ++j)
                 Zeff[static_cast<size_t>(r) * n + j] = c.Z[static_cast<size_t>(r) * K + ports[j]];
@@ -130,7 +132,6 @@ struct Arm {
         if (!jac)
             return;
         // J_d at the closed-form point (one law evaluation), then G = (I + J_d Z_dd)^-1 J_d.
-        std::vector<double> Jl(static_cast<size_t>(K) * K, 0.0), Il(K, 0.0);
         long long ev = 0;
         RootResidual::currentsForDevice(dev, c.comp, c.ctrlResValues.data(), c.pentodes.data(), c.bjts.data(),
             c.opAmps.data(), c.opAmpVp.data(), c.opAmpAlpha.data(), c.opAmpMaxDv.data(), c.staticMode, pin.data(),
@@ -159,7 +160,6 @@ struct Arm {
                     Gm[a * 2 + b] = inv[a * 2] * Jdd[b] + inv[a * 2 + 1] * Jdd[2 + b];
         }
         // Zeff = Z_RR - Z_Rd G Z_dR
-        std::vector<double> GZ(static_cast<size_t>(d) * n);
         for (int a = 0; a < d; ++a)
             for (int j = 0; j < n; ++j) {
                 double s = 0.0;
@@ -395,7 +395,15 @@ struct Arm {
             for (int r : rows)
                 if (r == gl.port) { bool lim = false; V[r] = gl.limitGrid(nc.vvPrev[r], V[r], lim); }
         const double modeTol = c.modeTol;
-        std::vector<double> Vs(K), Is(K), Js, Fs(K);
+        // Only the devices' own Jacobian blocks are live; copy those, not the K x K scratch.
+        const auto copyJ = [&](std::vector<double>& dst, const std::vector<double>& src) {
+            for (int di : devs) {
+                const RootDevice& dev = c.rootDevices[di];
+                for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                    std::copy_n(src.data() + static_cast<size_t>(r) * K + dev.portBase, dev.numPorts,
+                                dst.data() + static_cast<size_t>(r) * K + dev.portBase);
+            }
+        };
         bool curValid = false;
         double base = 0.0;
         for (int it = 0; it < maxIter; ++it) {
@@ -444,7 +452,8 @@ struct Arm {
                 for (int r : rows) V[r] += Dv[r];
                 return 0;
             }
-            Vs = V; Is = I; Js = J; Fs = F;
+            for (int r : rows) { Vs[r] = V[r]; Is[r] = I[r]; Fs[r] = F[r]; }
+            copyJ(Js, J);
             double step = 1.0, ft = 0.0;
             bool stepHasJ = false;
             int h = 0;
@@ -452,7 +461,7 @@ struct Arm {
                 ++cnt.trials; cnt.rejected += h > 0;
                 for (int r : rows) { V[r] = Vs[r] + step * Dv[r]; Vold[r] = Vs[r]; }
                 limiters();
-                I = Is;
+                for (int r : rows) I[r] = Is[r];
                 ev(h > 0 ? 3 : 2, h == 0);
                 stepHasJ = h == 0;
                 ft = residual();
@@ -462,7 +471,7 @@ struct Arm {
             }
             double maxDelta = 0.0, maxV = 0.0;
             for (int r : rows) { maxDelta = std::max(maxDelta, std::abs(V[r] - Vs[r])); maxV = std::max(maxV, std::abs(V[r])); }
-            if (!stepHasJ) J = Js;
+            if (!stepHasJ) copyJ(J, Js);
             curValid = stepHasJ;
             base = ft;
             if (base < tol && !(poweredPreview && base >= modeTol)) return 0;
