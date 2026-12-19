@@ -281,6 +281,8 @@ struct Cap {
     std::optional<double> initialVolts = std::nullopt;
     /// A mains supply's capacitor: the DC operating point holds it at initialVolts, so the circuit starts powered.
     bool holdsDc = false;
+    /// A transistor's own junction capacitance, where its switching shows.
+    bool junction = false;
 };
 
 /// An inductor (LiveWDF phase-1 addition). In the time domain it becomes a
@@ -968,10 +970,14 @@ struct Circuit {
         }
         if (model.p.rgate > 0.0)
             addRes(gate, ground, model.p.rgate, jName + "$rg");
-        if (model.p.cgs > 0.0)
+        if (model.p.cgs > 0.0) {
             addCap(gate, sInt, model.p.cgs, jName + "$cgs");
-        if (model.p.cgd > 0.0)
+            cap.back().junction = true;
+        }
+        if (model.p.cgd > 0.0) {
             addCap(gate, dInt, model.p.cgd, jName + "$cgd");
+            cap.back().junction = true;
+        }
         if (model.p.cds > 0.0)
             addCap(dInt, sInt, model.p.cds, jName + "$cds");
         jfet.push_back({dInt, gate, sInt, drain, gate, source, model, jName});
@@ -998,10 +1004,14 @@ struct Circuit {
             throw std::invalid_argument("invalid BJT model parameters");
         const std::string bName = name.empty() ? ("Q" + std::to_string(bjt.size() + 1)) : name;
         bjt.push_back({collector, base, emitter, model, bName});
-        if (model.cbe > 0.0)
+        if (model.cbe > 0.0) {
             addCap(base, emitter, model.cbe, bName + "$cbe");
-        if (model.cbc > 0.0)
+            cap.back().junction = true;
+        }
+        if (model.cbc > 0.0) {
             addCap(base, collector, model.cbc, bName + "$cbc");
+            cap.back().junction = true;
+        }
     }
 
     /// Add an operational amplifier.

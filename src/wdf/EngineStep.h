@@ -457,6 +457,7 @@ protected:
     void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);
     int carryLevel_ = 0;
     std::vector<double> capAmpsPrev_;
+    std::vector<size_t> junctionCaps_;
     // The transfer at a sub-step's length, built once and swapped in, so a sub-stepped sample pays no rebuild.
     struct TransferLevel {
         long long controls = -1;

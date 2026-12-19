@@ -129,6 +129,9 @@ void EngineStep::detectSwitchLatches() {
             capPorts_[static_cast<size_t>(net_.capOf[static_cast<size_t>(j)])] = j;
     for (auto* v : {&capVolts_, &capFrom_, &capPrior_, &spanVolts_, &spanAmps_, &capAmpsPrev_})
         v->assign(caps, 0.0);
+    for (size_t c = 0; c < caps; ++c)
+        if (circuit_.cap[c].junction)
+            junctionCaps_.push_back(c);
     spanVp_.assign(amps, 0.0);
     vpFrom_.assign(amps, 0.0);
     spanVv_.assign(k, 0.0);
@@ -423,7 +426,9 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
         reconstructNodes(adjusted);
         double error = 0.0;
         // The first sub-step after a full one has only the trapezoid's current to compare with.
-        for (size_t k = 0; lastConverged_ && (spans > 0 || carried) && k < capPorts_.size(); ++k) {
+        for (size_t k : junctionCaps_) {
+            if (!lastConverged_ || (spans == 0 && !carried))
+                break;
             const size_t j = static_cast<size_t>(capPorts_[k]);
             const double c = comp_.cap[k].second;
             const double amps = (acrossPort(j, node_) + eoff_[j] - capState_[k]) * c / tau;
@@ -866,9 +871,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
     reconstructNodes(adjustedTransfer);
-    // The full step's local error, T/12C times the second difference of each capacitor's current (the trapezoid's
-    // LTE): an edge that starts inside the sample bends a current the full step cannot follow.
-    for (size_t k = 0; subSteps_ && !subStepped && !folded && k < capPorts_.size(); ++k) {
+    // The full step's local error on the junction capacitances, T/12C times the second difference of the current (the
+    // trapezoid's LTE): a transistor that starts switching inside the sample bends a current the full step cannot follow.
+    for (size_t k : junctionCaps_) {
+        if (!subSteps_ || subStepped || folded)
+            break;
         const size_t j = static_cast<size_t>(capPorts_[k]);
         const double c = comp_.cap[k].second;
         const double now = (capState_[k] - capVolts_[k]) * 2.0 * c / T_;
