@@ -465,12 +465,13 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
 
 // ---- streaming estimator: norm, dense, causal dilated conv, GRU, denorm; float32 ----
 struct Layer {
-    std::string type; int nin = 0, nout = 0, k = 1, dil = 1, act = 0, res = 0, L = 1, pos = 0;
+    std::string type; int nin = 0, nout = 0, k = 1, dil = 1, act = 0, res = 0, L = 1, pos = 0, tok = 0, dk = 0;
     std::vector<float> W, b, Wh, bh, hist, h, mu, sd;
 };
 struct Model {
     std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, fres = 0, fit = 0, addprev = 0, hybrid = 0, mix = 0;  // addprev 6: raw mixing weights in lastS (mix 1 softmax, 2 affine summing to 1)  // fres: the residual F at the base iterate; fit: the earlier iterates and their F follow  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2, 5 two heads (headv: clipped correction to the linearised solve, headi: sqrt-currents)
     std::vector<double> lastS, lastVI, sdV, sdI;
+    const double* vprev3 = nullptr;  // fdv 2: v_{n-2} - v_{n-3} follows v_{n-1} - v_{n-2}
     double lastD = 0;  // two heads: max over ports of |v_hat - (p - Z i_hat)| / spread of head V
     std::vector<Layer> layers;
     long long macs = 0, acts = 0, weights = 0;
@@ -496,6 +497,10 @@ struct Model {
                     std::fscanf(f, "%d %d %d %d %d %d", &l.nin, &l.nout, &l.k, &l.dil, &l.act, &l.res);
                     if (!rd(l.W, size_t(l.nout) * l.nin * l.k) || !rd(l.b, l.nout)) return false;
                     l.L = (l.k - 1) * l.dil + 1; l.hist.assign(size_t(l.L) * l.nin, 0.f);
+                } else if (t == "attn") {  // one head over tok tokens of width D (token-major), residual: x_t + Wo softmax(q_t.k / sqrt(dk)) v + bo
+                    int D; std::fscanf(f, "%d %d %d", &l.tok, &D, &l.dk); l.nin = l.nout = l.tok * D;
+                    if (!rd(l.W, size_t(3) * l.dk * D) || !rd(l.Wh, size_t(D) * l.dk) || !rd(l.b, D)) return false;
+                    macs += (long long)l.tok * (4 * l.dk * D + 2 * l.tok * l.dk); weights += 4LL * l.dk * D + D; acts += (long long)l.tok * l.tok;
                 } else if (t == "gru") {
                     std::fscanf(f, "%d %d", &l.nin, &l.nout);
                     if (!rd(l.W, size_t(3) * l.nout * l.nin) || !rd(l.Wh, size_t(3) * l.nout * l.nout) || !rd(l.b, 3 * l.nout) || !rd(l.bh, 3 * l.nout)) return false;
@@ -526,6 +531,7 @@ struct Model {
         if (fdp) for (int i = 0; i < m; ++i) a[n++] = float(p[i] - pprev[i]);
         if (fvp) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i]);
         if (fdv) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i] - vprev2[i]);
+        if (fdv == 2) for (int i = 0; i < m; ++i) a[n++] = float(vprev2[i] - vprev3[i]);
         if (flin) for (int i = 0; i < m; ++i) a[n++] = float(vlin[i] - vprev[i]);
         if (fsp) for (int i = 0; i < m; ++i) a[n++] = float(sprev[i]);
         if (fres) for (int i = 0; i < m; ++i) a[n++] = float(Fk[i]);
@@ -558,6 +564,17 @@ struct Model {
                     y[o] = act(l.act, s) + (l.res ? x[o] : 0.f);
                 }
                 l.pos = (l.pos + 1) % l.L;
+            } else if (l.type == "attn") {
+                const int T = l.tok, D = l.nin / T, K = l.dk;
+                float qkv[3 * 256], h[16];
+                for (int t = 0; t < T; ++t) for (int r = 0; r < 3 * K; ++r) { float s = 0; for (int i = 0; i < D; ++i) s += l.W[size_t(r) * D + i] * x[t * D + i]; qkv[r * T + t] = s; }
+                for (int t = 0; t < T; ++t) {
+                    float e[32], mx = -1e30f, sum = 0;
+                    for (int u = 0; u < T; ++u) { float s = 0; for (int j = 0; j < K; ++j) s += qkv[j * T + t] * qkv[(K + j) * T + u]; e[u] = s / std::sqrt(float(K)); mx = std::max(mx, e[u]); }
+                    for (int u = 0; u < T; ++u) { e[u] = std::exp(e[u] - mx); sum += e[u]; }
+                    for (int j = 0; j < K; ++j) { float s = 0; for (int u = 0; u < T; ++u) s += e[u] * qkv[(2 * K + j) * T + u]; h[j] = s / sum; }
+                    for (int o = 0; o < D; ++o) { float s = l.b[o]; for (int j = 0; j < K; ++j) s += l.Wh[size_t(o) * K + j] * h[j]; y[t * D + o] = x[t * D + o] + s; }
+                }
             } else if (l.type == "gru") {
                 const int H = l.nout;
                 float gi[3 * 64], gh[3 * 64];
@@ -1146,6 +1163,7 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
             // x-1 earlier iterates in hist (v_j - v_prev, F_j), vk, vk + d, vk + d/2, v_prev, v_lin; softmax or affine weights.
             const auto mixAt = [&](const double* vk, const double* Fk, const std::vector<double>& hist, double* out) {
                 newtonDir(s, n, vk, dx.data()); it += 1;
+                md.vprev3 = &g.r.v[std::max(0LL, n - 3) * m];
                 std::vector<double> in(hist); in.insert(in.end(), dx.begin(), dx.end());
                 md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vk, m, out, nullptr, s.Z.data(), Fk, &in);
                 const int nc = x + 4; const bool per = int(md.lastS.size()) == nc * m;
@@ -1512,7 +1530,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             if (md.load(all.substr(at, c - at).c_str()))
                 for (int x = 1; x <= (std::getenv("LWDF_PTABLE_ITERXMAX") ? std::atoi(std::getenv("LWDF_PTABLE_ITERXMAX")) : 3); ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp)
                     for (int hint = 0; hint <= (md.addprev == 5 && md.fit); ++hint) {
-                        if (md.fit && md.layers[0].nin != g.sys.m * (2 * x + 2 + (md.addprev == 6))) continue;  // a fit model serves only its own x
+                        if (md.fit && md.layers[0].nin != g.sys.m * (2 * x + 2 + (md.addprev == 6) + md.fdv)) continue;  // a fit model serves only its own x
                         const int safety = std::getenv("LWDF_PTABLE_ITERSAFE") ? std::atoi(std::getenv("LWDF_PTABLE_ITERSAFE")) : 8;
                         if (const char* gl = std::getenv("LWDF_PTABLE_ITERGATE")) {  // the net only where |F(v_x)| > each threshold (V)
                             if (!cmp && !hint) for (const char* q = gl; q && *q; q = std::strchr(q, ',') ? std::strchr(q, ',') + 1 : nullptr)
