@@ -1109,12 +1109,12 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
                 extra.insert(extra.end(), F.begin(), F.end());
             }
             std::vector<double> dx(m);
-            if (md.addprev == 6) {  // the Newton step at v_x is an input and a candidate: one LU (+1 iteration), laws+J come with F(v_x)
+            if (md.addprev == 6 && rx0 > gateF) {  // the Newton step at v_x is an input and a candidate: one LU (+1 iteration), laws+J come with F(v_x)
                 newtonDir(s, n, vx.data(), dx.data()); it += 1;
                 for (int a = 0; a < m; ++a) extra.push_back(dx[a]);
             }
             const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
-            if (md.addprev == 6) {  // candidates v_1..v_x, v_x + d, v_x + d/2, v_prev, v_lin; weights shared or per port
+            if (md.addprev == 6 && rx > gateF) {  // candidates v_1..v_x, v_x + d, v_x + d/2, v_prev, v_lin; weights shared or per port
                 const int nc = x + 4;
                 md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
                 const bool per = int(md.lastS.size()) == nc * m;
