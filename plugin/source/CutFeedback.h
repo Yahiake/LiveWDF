@@ -48,7 +48,7 @@ struct CutFeedback {
     int measureOut = -1, tapNode = -1;
     double measureOhms = 1000., currentA = 1., currentLp = 0., currentValue = 0., alpha = 1.;
     static constexpr size_t kLog = 1 << 15;
-    std::vector<double> drawnByStandIn = std::vector<double>(kLog);
+    std::vector<double> drawnByStandIn = std::vector<double>(kLog), tapByPreamp = std::vector<double>(kLog);
     size_t written = 0, read = 0;
     std::FILE* log = nullptr;
     double sumJ2 = 0., maxJ = 0., sumTap2 = 0., sumIn2 = 0., tapMean = 0., inMean = 0.;
@@ -73,8 +73,9 @@ struct CutFeedback {
         double drawn = 0.;
         for (const auto& s : standIns)
             drawn += (at(nodes, s.from) - at(nodes, s.to)) / s.ohms;
-        drawnByStandIn[written++ % kLog] = drawn;
         const double tap = at(nodes, tapNode);
+        tapByPreamp[written % kLog] = tap;
+        drawnByStandIn[written++ % kLog] = drawn;
         tapMean += 1e-4 * (tap - tapMean);
         sumTap2 += (tap - tapMean) * (tap - tapMean);
     }
@@ -85,19 +86,22 @@ struct CutFeedback {
         }
         inMean += 1e-4 * (in - inMean);
         sumIn2 += (in - inMean) * (in - inMean);
-        float logged = links.empty() ? 0.f : static_cast<float>(links.front().value - links.front().restPreamp - links.front().offset);
+        const bool aligned = read < written;
+        const double standIn = aligned ? drawnByStandIn[read % kLog] : 0., tap = aligned ? tapByPreamp[read++ % kLog] : 0.;
         if (current >= 0) {
-            const double standIn = read < written ? drawnByStandIn[read++ % kLog] : 0.;
             const double drawn = (in - at(nodes, measureOut)) / measureOhms;
             currentLp += currentA * (drawn - standIn - currentLp);
             currentValue = alpha * currentLp;
             sumJ2 += currentValue * currentValue;
             maxJ = std::max(maxJ, std::abs(currentValue));
-            logged = static_cast<float>(currentValue);
         }
         ++samples;
-        if (log)
-            std::fwrite(&logged, sizeof logged, 1, log);
+        // Per sample: the preamp's tap, the power half's input, the current source, the first two late values.
+        if (log) {
+            const float row[] = {static_cast<float>(tap), static_cast<float>(in), static_cast<float>(currentValue),
+                                 static_cast<float>(links.size() > 0 ? links[0].value : 0.), static_cast<float>(links.size() > 1 ? links[1].value : 0.)};
+            std::fwrite(row, sizeof row, 1, log);
+        }
     }
 };
 
