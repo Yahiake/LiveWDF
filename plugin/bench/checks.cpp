@@ -1324,6 +1324,49 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
                 late, db);
     return warming > 0 && late < 2 && db < -60.;
 }
+
+// The player's choice wins over Auto: a power amp Auto took Full beside a chosen preamp Lite goes to its Lite when the
+// player picks Lite, and stays there.
+bool checkAutoFullThenLite(const juce::File& amp, const juce::File& drive) {
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    processor.prepareToPlay(kSampleRate, 128);
+    auto& pedal = processor.slot(1);
+    const auto choose = [](LiveWDFPluginProcessor& circuit, const char* id, float choice) {
+        auto& parameter = *circuit.getAPVTS().getParameter(id);
+        parameter.setValueNotifyingHost(parameter.convertTo0to1(choice));
+    };
+    choose(processor, "lite_block_preamp", 3.f);
+    choose(processor, "lite_block", 2.f);
+    choose(pedal, "lite_block", 3.f);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive) || !waitForBenchmarkPlan(processor, block, midi, true)
+        || !waitForBenchmarkPlan(pedal, block, midi, true))
+        return false;
+    const auto play = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            processor.costUs_ = 100, processor.powerUs_ = 100, processor.liteUs_ = 20, pedal.costUs_ = 100, pedal.liteUs_ = 10;
+            processor.recentPeak_ = 0.f;
+            LikeApp::tick(processor);
+            for (int b = 0; b < 37; ++b)
+                block.clear(), processor.processBlock(block, midi);
+            if (std::getenv("LIVEWDF_CHECK_TRACE"))
+                std::printf("tick autoFull %d block %ld/%ld liteRequested %d side %d sideLeft %d profileActive %d attempted %d preampLight %d split %d power %d playingLite %d\n",
+                            processor.autoFull_.load(), processor.blockLite(true), processor.blockLite(false), processor.liteRequested(processor.liteSwitch_),
+                            processor.sideState_.load(), processor.sideLeft_.load(), processor.powerAmpProfileActive_, processor.attemptedPowerAmpProfile_,
+                            processor.preampLight_, processor.loopSplit_, processor.slots_[chain::ampSlot]->hasCircuit(), processor.playingLite());
+        }
+    };
+    int took = 0;
+    for (int t = 0; t < 100 && took == 0; ++t)
+        play(1), took = !(processor.playingLite() & 1) ? t + 1 : 0;
+    choose(processor, "lite_block", 3.f);
+    play(30);
+    std::printf("power amp Full after %d ticks on Auto; after the player picked Lite: autoFull %d, power Lite %d\n", took,
+                processor.autoFull_.load(), processor.playingLite() & 1);
+    return took > 0 && (processor.playingLite() & 1) != 0;
+}
 } // namespace livewdf
 
 // A drive pedal plays Full, its stand-in and its Lite at the same latency in every oversampling setting.
@@ -2356,6 +2399,7 @@ const BenchCommand commands[] = {
     {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-pool-keeps-audio-cpu", true, 3, 3, [](const juce::File& f, int, char**) { return livewdf::checkPoolKeepsAudioCpu(f); }},
+    {"--check-auto-full-then-lite", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFullThenLite(f, juce::File(a[3]))); }},
     {"--check-auto-try-in-time", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoTryInTime(f, juce::File(a[3]))); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
