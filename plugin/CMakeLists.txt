@@ -287,6 +287,7 @@ if(LIVEWDF_BUILD_TESTS)
         add_test(NAME livewdf_nam_rig COMMAND LiveWDF_PluginBench
             "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/NAM Capture (DSP).livewdf" --check-nam-rig)
     endif()
+    add_test(NAME livewdf_quick_rig_knobs COMMAND LiveWDF_PluginBench "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs/Santana.rig" --check-quick-rig-knobs)
     add_test(NAME livewdf_two_drives COMMAND LiveWDF_PluginBench --check-two-drives "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx")
     add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
