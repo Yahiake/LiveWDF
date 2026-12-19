@@ -874,7 +874,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // The full step's local error on the junction capacitances, T/12C times the second difference of the current (the
     // trapezoid's LTE): a transistor that starts switching inside the sample bends a current the full step cannot follow.
     for (size_t k : junctionCaps_) {
-        if (!subSteps_ || subStepped || folded)
+        if (!subSteps_ || subStepped || folded || settling_)
             break;
         const size_t j = static_cast<size_t>(capPorts_[k]);
         const double c = comp_.cap[k].second;
