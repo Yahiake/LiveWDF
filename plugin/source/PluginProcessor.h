@@ -464,7 +464,7 @@ private:
     friend bool checkLiteSwitchMoves(const juce::File& pedalFile);
     friend bool checkLiteFittedSwitch(const juce::File& ampFile);
     friend bool checkLiteReplan(const juce::File& amp, const juce::File& drive);
-    friend bool checkAutoFull(const juce::File& amp, const juce::File& drive);
+    friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);

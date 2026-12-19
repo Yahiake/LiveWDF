@@ -769,8 +769,9 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
 }
 // Auto in Preview on fake costs: with room the amp, both sections at once, and then the drive take Full one at a time; a drive too heavy to keep goes back to its Lite at once and the amp keeps Full; a drive that fits only without
 // the promotion margin neither takes nor drops Full for a minute; one that fits once but not twice, as its copy plays
-// beside it while it warms up, is not taken; a late callback sends the heaviest block back.
-bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
+// beside it while it warms up, is not taken; a late callback sends the heaviest block back. A modulation block cut on
+// Full after every take settles on its Lite within a few takes, and a knob move lets it take Full again at once.
+bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation) {
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
     processor.prepareToPlay(48000., 128);
@@ -822,11 +823,31 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     driveUs = 100, pedal.autoFull_ = 1;
     processor.recentPeak_ = 1.f, pedal.recentPeak_ = 0.f, ++processor.cpu_.thread[0].misses;
     const int late = tick();
+    auto& chorus = processor.slot(5);
+    if (!chorus.loadCircuitFromFile(modulation))
+        return false;
+    auto* choice = chorus.getAPVTS().getParameter("lite_block");
+    choice->setValueNotifyingHost(choice->convertTo0to1(2.f));
+    pedal.autoFull_ = 0, processor.autoFull_ = 0, processor.recentPeak_ = 0.f;
+    int takes = 0, retaken = -1;
+    for (int t = 0, since = 0; t < 6600; ++t) {
+        if (t == 6000)
+            chorus.knobParameters().getRawParameterValue(chorus.potParameterId(0))->store(.9f);
+        chorus.costUs_ = 100, chorus.liteUs_ = 50;
+        tick();
+        if (chorus.autoFull_.load() == 0)
+            since = -1;
+        else if (since < 0)
+            since = t, ++takes, retaken = t >= 6000 && retaken < 0 ? t - 6000 : retaken;
+        chorus.cutSamples_ += since >= 0 && (t - since == 30 || t - since == 31);
+    }
     for (const int step : steps)
         std::printf("Auto Full bits %d\n", step);
-    std::printf("overloaded %d, border drive changed %d times, drive fitting once (%d us, twice %d) taken %d, after a late callback %d\n",
-                overloaded, changes, once, twice, takenTwice, late);
-    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && late == 4;
+    std::printf("overloaded %d, border drive changed %d times, drive fitting once (%d us, twice %d) taken %d, after a late callback %d, "
+                "modulation cut on Full taken %d times in 600 s, again %.1f s after a knob move\n",
+                overloaded, changes, once, twice, takenTwice, late, takes, retaken / 10.);
+    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && late == 4 && takes <= 10
+        && retaken >= 0 && retaken <= 30;
 }
 
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
@@ -2178,7 +2199,7 @@ const BenchCommand commands[] = {
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
-    {"--check-auto-full", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]))); }},
+    {"--check-auto-full", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-amp-only-session", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkAmpOnlySession(f, juce::File(a[3]))); }},
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
