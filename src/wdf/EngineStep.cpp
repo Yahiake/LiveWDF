@@ -731,8 +731,9 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     const double* eoffData = eoff_.data();
     lastAborted_ = deadline_ == deadline_.min() ||
         (!lastConverged_ && deadline_ != deadline_.max() && std::chrono::steady_clock::now() >= deadline_);
-    // Past the work cap the last iterate is the sample's answer, as long as it passes the range checks below.
+    // Past the work cap a solved iterate is the sample's answer; an unsolved one is rolled back like an abort.
     const bool capped = deviceEvals_ >= evalCap_;
+    const bool cappedMiss = capped && !lastAborted_ && !stateAcceptable();
     capped_ += capped;
     blockEvals_ += deviceEvals_;
     evalCap_ = kNoCap;
@@ -740,7 +741,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     // holding the last state instead drops the sample and leaves the circuit running a sample late.
     const bool unsolved = !lastAborted_ && !capped && !stateAcceptable();
     // The silent settle of a circuit without a DC point still holds a miss, so one that never solves fails to load.
-    bool stateOk = !lastAborted_ && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
+    bool stateOk = !lastAborted_ && !cappedMiss && (!unsolved || (std::isfinite(lastResidual_) && !settling_));
     if (stateOk) {
         double maxVolts = 0.0;
         int maxIndex = -1;
@@ -795,7 +796,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         lastStateRejected_ = true;
         if (lastAborted_) {
             ++aborts_;
-        } else {
+        } else if (!cappedMiss) {
             ++stateRejections_;
             ++consecutiveStateRejects_;
         }
