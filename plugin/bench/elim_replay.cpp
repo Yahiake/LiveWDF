@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 
 namespace {
@@ -42,6 +43,19 @@ struct State {
     Count blk[3], tot[3];
     const BlockSolveContext* ctx = nullptr;
 } g;
+// SLO-like engines switch between views (static and lag partition); each power block gets its own state and csv.
+std::map<std::vector<int>, State> parked;
+std::string outBase;
+const void* engine0 = nullptr;
+
+void header(FILE* f) {
+    std::fprintf(f, "block,real_iters,real_evals,real_fails,fallbacks");
+    for (const char* a : {"A", "B", "C"})
+        for (const char* k : {"iters", "evals", "drvJ", "cf", "lu", "luN3", "back", "trials", "rej", "flips", "gridTr",
+                              "fails", "near", "verifyEvals", "verifyFails", "verifyNear", "multiFlip", "maxDv", "maxF"})
+            std::fprintf(f, ",%s_%s", a, k);
+    std::fprintf(f, ",mismatchA\n");
+}
 
 struct Arm {
     BlockSolveContext& c;
@@ -370,8 +384,18 @@ void flushBlock() {
 void hook(int phase, const BlockView& view, int b, int s, int maxIter, double tol, BlockSolveContext& c, bool ok) {
     const NewtonBlock& block = (*view.blocks)[static_cast<size_t>(b)];
     if (!isPowerBlock(block, c)) return;
+    if (!engine0) engine0 = &c.Z;
+    if (&c.Z != engine0) return;
+    if (g.engine && block.devices != g.devs) {
+        State old = std::move(g);
+        g = std::move(parked[block.devices]);
+        parked.erase(block.devices);
+        parked[old.devs] = std::move(old);
+    }
     if (!g.engine) {
         g.engine = &c.Z;
+        g.out = std::fopen((outBase + "." + std::to_string(block.ports.size()) + "p").c_str(), "w");
+        header(g.out);
         g.ctx = &c;
         g.devs = block.devices;
         double best = 1e300;
@@ -396,7 +420,6 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
         std::fprintf(stderr, "elim: K=%d block n=%zu driver dev %d (port %d), view.count %d pos %d\n", c.K,
                      block.ports.size(), g.drv, c.rootDevices[g.drv].portBase, view.count, s);
     }
-    if (&c.Z != g.engine) return;
     if (phase == 0) {
         g.vv0 = c.vv; g.ii0 = c.ii; g.pin0 = c.triodeDomainPin;
         g.base.assign(c.K, 0.0);
@@ -417,7 +440,14 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
     Arm A(c, g.devs, -1, false, none);
     const int ra = A.solve(maxIter, tol, pushPull);
     A.cnt.fails += ra == 2; A.cnt.near += ra == 1;
-    if (A.cnt.iters != realIt || A.cnt.evals != realEv) ++g.mismatch;
+    if (A.cnt.iters != realIt || A.cnt.evals != realEv) {
+        if (++g.mismatch, std::getenv("LWDF_ELIM_DEBUG") && g.samples < 5) {
+            double db = 0.0;
+            for (int r : A.rows) db = std::max(db, std::abs(c.blockBase[r] - g.base[r]));
+            std::fprintf(stderr, "elim debug: sample %lld real it %lld ev %lld ok %d | A it %lld ev %lld r %d dv %.3g | base diff %.3g tol %.3g\n",
+                         g.samples, realIt, realEv, ok, A.cnt.iters, A.cnt.evals, ra, A.cnt.maxDv, db, tol);
+        }
+    }
     Arm B(c, g.rest, g.drv, false, none);
     const int rb = B.solve(maxIter, tol, pushPull);
     B.cnt.fails += rb == 2; B.cnt.near += rb == 1; B.cnt.multiFlip += B.flipsThisSolve > 1;
@@ -475,7 +505,7 @@ void weights() {
         RootClosedForms::solveTriode(m, 200.0 + 1e-3 * (i & 7), -1.0 + 0.3 * (i & 7), c.Z.data(), dd.portBase, c.K, ip, ig);
         sink = sink + ip + ig; });
     std::fprintf(stderr, "weight: closed form %.1f ns\n", tcf);
-    for (int n : {10, 12, 14}) {
+    for (int n : {10, 12, 14, 16}) {
         std::vector<double> M0(static_cast<size_t>(n) * n), M(M0.size()), r(n, 1.0);
         for (int i = 0; i < n * n; ++i) M0[i] = (i % (n + 1) == 0 ? 3.0 : 0.1 * ((i * 7) % 5 - 2));
         int piv[64];
@@ -484,8 +514,18 @@ void weights() {
     }
 }
 
+void report();
 void finish() {
-    if (!g.out) return;
+    if (!g.engine) return;
+    report();
+    for (auto& [k, st] : parked) { g = std::move(st); report(); }
+    if (std::getenv("LWDF_ELIM_WEIGHTS")) weights();
+}
+
+void report() {
+    std::fprintf(stderr, "elim: block n=%zu devices", g.base.empty() ? 0 : g.devs.size());
+    for (int d : g.devs) std::fprintf(stderr, " %d", d);
+    std::fputc('\n', stderr);
     if (g.samples % 128) flushBlock();
     std::fclose(g.out);
     g.out = nullptr;
@@ -500,20 +540,13 @@ void finish() {
                      t.lu / S, t.back / S, t.trials / S, t.rejected / S, t.flips / S, t.gridTrans / S, t.fails, t.near,
                      t.nonconv, t.verifyFails, t.verifyNear, t.multiFlip, t.verifyEvals / S, t.maxDv, t.maxF);
     }
-    if (std::getenv("LWDF_ELIM_WEIGHTS")) weights();
 }
 
 struct Install {
     Install() {
         const char* path = std::getenv("LWDF_ELIM_REPLAY");
         if (!path) return;
-        g.out = std::fopen(path, "w");
-        std::fprintf(g.out, "block,real_iters,real_evals,real_fails,fallbacks");
-        for (const char* a : {"A", "B", "C"})
-            for (const char* f : {"iters", "evals", "drvJ", "cf", "lu", "luN3", "back", "trials", "rej", "flips", "gridTr",
-                                  "fails", "near", "verifyEvals", "verifyFails", "verifyNear", "multiFlip", "maxDv", "maxF"})
-                std::fprintf(g.out, ",%s_%s", a, f);
-        std::fprintf(g.out, ",mismatchA\n");
+        outBase = path;
         gBlockReplayHook = hook;
         std::atexit(finish);
     }
