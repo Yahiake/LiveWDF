@@ -13,11 +13,20 @@ namespace wdf::lincount {
 
 inline bool on() { static const bool o = std::getenv("LIVEWDF_LINCOUNT") != nullptr; return o; }
 inline thread_local long long jointTry = 0, jointMiss = 0, blockTry = 0, blockMiss = 0;
+constexpr int kDev = 24;
+// per root device: kind, how often it carried the largest start error |v0 - root| on a miss / a hit, summed squared start error
+inline thread_local int nDev = 0, kinds[kDev];
+inline thread_local long long missArg[kDev], hitArg[kDev];
+inline thread_local double missErr[kDev], hitErr[kDev];
+inline thread_local std::vector<double> v0;
 
 struct Rec {
     int K = 0;
     long long skip = 0, jt = 0, jm = 0, bt = 0, bm = 0, rej0 = -1, rej = 0;
     std::vector<int> it, ev;
+    int nd = 0, kd[kDev] = {};
+    long long ma[kDev] = {}, ha[kDev] = {};
+    double me[kDev] = {}, he[kDev] = {};
 };
 struct Handle {  // an engine copy counts on its own
     Rec* r = nullptr;
@@ -53,6 +62,9 @@ inline void report() {
         line("sample iters", si); line("sample evals", se); line("block iters", bi); line("block evals", be);
         std::fprintf(stderr, " joint start %lld missed %lld (%.3f%%); block start %lld missed %lld (%.3f%%); rejected or aborted %lld\n", r.jt, r.jm,
                      r.jt ? 100.0 * r.jm / r.jt : 0.0, r.bt, r.bm, r.bt ? 100.0 * r.bm / r.bt : 0.0, r.rej - std::max(r.rej0, 0LL));
+        for (int d = 0; d < r.nd; ++d)
+            std::fprintf(stderr, "LINWHY engine %zu dev %d kind*1000+comp %d | miss argmax %lld err2 %.3g | hit argmax %lld err2 %.3g\n", e, d, r.kd[d],
+                         r.ma[d], r.me[d], r.ha[d], r.he[d]);
     }
 }
 
@@ -61,7 +73,7 @@ inline void record(Handle& h, int K, long long iters, long long evals, long long
     Rec*& r = h.r;
     const long long jt = std::exchange(jointTry, 0), jm = std::exchange(jointMiss, 0);
     const long long bt = std::exchange(blockTry, 0), bm = std::exchange(blockMiss, 0);
-    if (!on() || K <= 0) return;
+    if (!on() || K <= 0) { nDev = 0; return; }
     if (!r) {
         std::lock_guard<std::mutex> l(mu());
         if (all().empty()) std::atexit(report);
@@ -70,11 +82,16 @@ inline void record(Handle& h, int K, long long iters, long long evals, long long
         r->K = K;
         r->it.reserve(1 << 20); r->ev.reserve(1 << 20);
     }
-    if (++r->skip <= 750 * 128) return;
+    if (++r->skip <= 750 * 128) { for (int d = 0; d < nDev; ++d) { missArg[d] = hitArg[d] = 0; missErr[d] = hitErr[d] = 0; } return; }
     if (r->rej0 < 0) r->rej0 = rejects;
     r->rej = rejects;
     r->it.push_back(static_cast<int>(iters)); r->ev.push_back(static_cast<int>(evals));
     r->jt += jt; r->jm += jm; r->bt += bt; r->bm += bm;
+    r->nd = std::max(r->nd, nDev);
+    for (int d = 0; d < nDev; ++d) {
+        r->kd[d] = kinds[d]; r->ma[d] += missArg[d]; r->ha[d] += hitArg[d]; r->me[d] += missErr[d]; r->he[d] += hitErr[d];
+        missArg[d] = hitArg[d] = 0; missErr[d] = hitErr[d] = 0;
+    }
 }
 
 }  // namespace wdf::lincount

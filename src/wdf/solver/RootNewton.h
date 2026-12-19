@@ -615,6 +615,8 @@ public:
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
         // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut.
         const bool started = keptSteps > 0 && linearisedStart(ctx);
+        if (started)
+            lincount::v0 = ctx.vv;
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             solveRootsNewtonPass(ctx, keptSteps, tol, false, true);
@@ -622,12 +624,30 @@ public:
             ++lincount::jointTry;
             lincount::jointMiss += !ctx.lastConverged;
         }
+        const bool missed = started && !ctx.lastConverged;
         const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
         if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))
             solveRootsNewtonPass(ctx, maxIter, tol, false, false, !usedExtra);
         resolveTriodeDomains(ctx, maxIter, tol, view);
+        if (started && ctx.lastConverged && lincount::on()) {
+            const int nd = std::min<int>(lincount::kDev, static_cast<int>(ctx.rootDevices.size()));
+            lincount::nDev = nd;
+            int arg = 0; double best = -1;
+            for (int d = 0; d < nd; ++d) {
+                const auto& dev = ctx.rootDevices[static_cast<size_t>(d)];
+                lincount::kinds[d] = static_cast<int>(dev.kind) * 1000 + static_cast<int>(dev.compIndex);
+                double e2 = 0;
+                for (int p = dev.portBase; p < dev.portBase + dev.numPorts; ++p) {
+                    const double e = lincount::v0[static_cast<size_t>(p)] - ctx.vv[static_cast<size_t>(p)];
+                    e2 += e * e;
+                }
+                (missed ? lincount::missErr : lincount::hitErr)[d] += e2;
+                if (e2 > best) { best = e2; arg = d; }
+            }
+            ++(missed ? lincount::missArg : lincount::hitArg)[arg];
+        }
         vvPrev2 = vvPrev;
         vvPrev = ctx.vv;
     }
