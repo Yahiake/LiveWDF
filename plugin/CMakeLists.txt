@@ -290,6 +290,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_two_drives COMMAND LiveWDF_PluginBench --check-two-drives "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx")
     add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
+    add_test(NAME livewdf_move_across_amp COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-move-across-amp)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1.livewdf"
         --check-power-amp)
