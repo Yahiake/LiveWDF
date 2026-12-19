@@ -9,9 +9,9 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <new>
 #include <cmath>
 #ifdef __ARM_FEATURE_SAT
@@ -80,6 +80,14 @@ inline float smoothAbs(float value) noexcept {
     return std::sqrt(value * value + 1.e-6f);
 }
 
+// std::bit_cast, which gcc 10's libstdc++ (the Nanocore SDK's compiler) does not have
+template <class To, class From>
+inline To bitCast(From from) noexcept {
+    To to;
+    std::memcpy(&to, &from, sizeof to);
+    return to;
+}
+
 // 2^t for |t| < 126 within 3e-7 relative: an integer power of two times a degree-5 fit of 2^f on [-1/2, 1/2], as Cephes
 // expf splits it; newlib's expf and exp2f cost six to twenty times as much on the M4.
 inline float exp2Approx(float t) noexcept {
@@ -87,13 +95,13 @@ inline float exp2Approx(float t) noexcept {
     const int whole = static_cast<int>(nearest);
     const float f = t - nearest;
     const float power = 1.00000012f + f * (.693146944f + f * (.240221217f + f * (.0555074252f + f * (.00967546925f + f * .00132669800f))));
-    return power * std::bit_cast<float>((whole + 127) << 23);
+    return power * bitCast<float>((whole + 127) << 23);
 }
 
 // log2 x for a normal x > 0: the exponent plus a degree-6 fit of log2 on [1, 2) (mod_player.h's mod_log2).
 inline float log2Approx(float x) noexcept {
-    const int bits = std::bit_cast<int>(x);
-    const float m = std::bit_cast<float>((bits & 0x7FFFFF) | 0x3F800000) - 1.f;
+    const int bits = bitCast<int>(x);
+    const float m = bitCast<float>((bits & 0x7FFFFF) | 0x3F800000) - 1.f;
     return static_cast<float>((bits >> 23) - 127) + m * (1.4425449f + m * (-.7181452f + m * (.4575485f + m * (-.2779042f + m * (.1217970f + m * -.0258411f)))));
 }
 
@@ -572,7 +580,7 @@ void LitePlayer<Real, limits>::Layer::follow(const Table<float, knobControls>& k
             db += band.knobDb[k] * knobs[k];
             octaves += band.knobOctaves[k] * knobs[k];
         }
-        const double hz = std::min(std::clamp(static_cast<double>(band.hz) * std::exp2(octaves), static_cast<double>(band.lowest),
+        const double hz = std::min(std::clamp(static_cast<double>(band.hz) * ::exp2(octaves), static_cast<double>(band.lowest),
                                               static_cast<double>(band.highest)), .45 * static_cast<double>(rate));
         const double w = 2. * 3.141592653589793 * hz / static_cast<double>(rate), cw = std::cos(w);
         const double alpha = std::sin(w) / (2. * std::max(static_cast<double>(band.q), 1e-3));
