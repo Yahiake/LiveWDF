@@ -1086,7 +1086,10 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
-        processor.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[1])->setValueNotifyingHost(powerLite ? 1.f : 0.f);
+        // Split by its preamp Lite, the amp block's Full plays the exact power section whatever the chain's power switch.
+        processor.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[1])->setValueNotifyingHost(preampLite ? misses ? 1.f : .5f : powerLite ? 1.f : 0.f);
+        if (preampLite)
+            processor.setBlockLite(false, 0);
         auto* preampBlock = processor.getAPVTS().getParameter("lite_block_preamp");
         preampBlock->setValueNotifyingHost(preampBlock->convertTo0to1(preampLite ? 3.f : 0.f));
         processor.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
@@ -1137,6 +1140,16 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     const int pad = delayed ? LiveWDFPluginProcessor::kFallbackCheck : 0;
     const auto alone = render(false, false);
     liteFallback::on = true;
+    if (preampLite) {
+        LiveWDFPluginProcessor lite;
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            lite.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        lite.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+        lite.setBlockLite(false, 2);
+        lite.prepareToPlay(kSampleRate, 128);
+        if (!lite.loadCircuitFromFile(pedalFile) || !lite.powerAmpProfileActive_)
+            return false;
+    }
     if (full[0].empty() || fell[0].size() != full[0].size() || alone[0].size() != full[0].size())
         return false;
     bool smooth = lfoGap < 1e-3 && !delayed;
