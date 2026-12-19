@@ -854,7 +854,7 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
     std::vector<long long> hard;
     std::vector<std::vector<float>> best(P.size()); double bestHeld = HUGE_VAL;
     for (size_t q = 0; q < P.size(); ++q) best[q] = *P[q];
-    const int Bn = 128, worst = 10; const double lr = 3e-4, b1 = 0.9, b2 = 0.999, h = 0.02;
+    const int Bn = 128, worst = 10; const double lr = 3e-4, b1 = 0.9, b2 = 0.999;
     long long step = 0, mined = 0; double tailMean = 0;
     const auto t0 = clk::now(); double nextMine = 0;
     std::vector<Smp> batch(Bn); std::vector<Fw> fw(Bn); std::vector<double> lt(Bn);
@@ -892,11 +892,8 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
             const int j = ord[w]; tailMean += lt[j] / worst;
             if (lt[j] <= 0) continue;
             float gov[16], goi[16] = {};
-            double vq[16];
-            for (int o = 0; o < m; ++o) {
-                std::copy(fw[j].v0, fw[j].v0 + m, vq); vq[o] += h;
-                gov[o] = fw[j].clip[o] ? 0.f : float(0.1 * (loss2(batch[j], vq) - lt[j]) / h * hv.sd[o] / worst);
-            }
+            for (int o = 0; o < m; ++o)  // forward differences through the steps only added noise: weight these samples' regression
+                gov[o] = fw[j].clip[o] ? 0.f : float(2.0 / m * (fw[j].ov[o] - (batch[j].vs[o] - batch[j].vl[o]) / hv.sd[o]) / worst);
             backward(fw[j], gov, goi);
         }
         ++step;
