@@ -8,6 +8,9 @@
 #include <chrono>
 #include <limits>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 
 #include "wdf/DenseTopology.h"
 #include "wdf/DenseSolve.h"
@@ -25,6 +28,19 @@
 #endif
 
 namespace wdf::solver {
+
+// Diag only (LIVEWDF_PINPASS=old|check): old = origin/main fold and no skip; check = run both, abort on any pin difference.
+struct PinDiag {
+    int mode = [] { const char* e = std::getenv("LIVEWDF_PINPASS"); return !e ? 0 : std::string(e) == "old" ? 1 : std::string(e) == "check" ? 2 : 0; }();
+    long long samples = 0, nonzeroSamples = 0, beforeChanged = 0, afterChanged = 0, skipped = 0, ran = 0, triodeRows = 0;
+    double maxFoldDiff = 0.0;
+    ~PinDiag() {
+        if (mode == 2)
+            std::fprintf(stderr, "PINDIAG samples %lld nonzeroPinSamples %lld beforeChanged %lld afterChanged %lld afterSkipped %lld afterRan %lld rows %lld maxFoldDiff %.3g\n",
+                         samples, nonzeroSamples, beforeChanged, afterChanged, skipped, ran, triodeRows, maxFoldDiff);
+    }
+};
+inline PinDiag pinDiag;
 
 struct BlockSolveContext {
     // Scratch Block Buffers
@@ -1215,10 +1231,33 @@ public:
         laggedIntoOpenCircuit(ctx, view, -1.0);
         phases::mark(phases::LagIn);
         // Only a lamp replay's view leaves ports out of its blocks; every other view folds whole Z rows.
-        const bool allPorts = !view.frozen;
+        const bool allPorts = !view.frozen && pinDiag.mode != 1;
+        std::vector<unsigned char> diagPins;
+        bool diagChanged = false;
+        if (pinDiag.mode == 2) {
+            diagPins = ctx.triodeDomainPin;
+            diagChanged = RootClosedForms::pinTriodeDomains(view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+                diagPins.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, false);
+            for (const RootDevice& dev : ctx.rootDevices)
+                for (int r = dev.portBase; allPorts && dev.kind == DeviceKind::Triode && r <= dev.portBase + 2; r += 2) {
+                    const double fold = RootClosedForms::foldPort(view, r, view.count, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(), ctx.K);
+                    const double dense = ctx.vOc[r] - detail::dot(ctx.Z.data() + static_cast<size_t>(r) * ctx.K, ctx.ii.data(), ctx.K);
+                    pinDiag.maxFoldDiff = std::max(pinDiag.maxFoldDiff, std::abs(fold - dense) / (1.0 + std::abs(fold)));
+                    ++pinDiag.triodeRows;
+                }
+        }
         const bool pinBeforeChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, allPorts);
+        if (pinDiag.mode == 2) {
+            if (diagPins != ctx.triodeDomainPin || diagChanged != pinBeforeChanged) {
+                std::fprintf(stderr, "PINDIAG before-pass mismatch at sample %lld\n", pinDiag.samples);
+                std::abort();
+            }
+            ++pinDiag.samples;
+            pinDiag.beforeChanged += pinBeforeChanged;
+            pinDiag.nonzeroSamples += std::ranges::any_of(ctx.triodeDomainPin, [](unsigned char p) { return p != 0; });
+        }
         ctx.lastBlockFallback = false;
         ctx.lastBlockSolveFailed = false;
         ctx.lastBlockResidual = std::numeric_limits<double>::infinity();
@@ -1362,6 +1401,22 @@ public:
         const double pinT0 = C ? census::now() : 0.0;
         laggedIntoOpenCircuit(ctx, view, 1.0);
         phases::mark(phases::LagOut);
+        if (pinDiag.mode == 2) {
+            const bool skip = allPorts && !failed && platesClearOfShort(ctx, view);
+            diagPins = ctx.triodeDomainPin;
+            const bool oldChanged = RootClosedForms::pinTriodeDomains(view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+                diagPins.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, false);
+            std::vector<unsigned char> newPins = ctx.triodeDomainPin;
+            const bool newChanged = !skip && RootClosedForms::pinTriodeDomains(view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+                newPins.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, allPorts);
+            if (oldChanged != newChanged || diagPins != newPins) {
+                std::fprintf(stderr, "PINDIAG after-pass mismatch at sample %lld skip %d\n", pinDiag.samples, int(skip));
+                std::abort();
+            }
+            pinDiag.skipped += skip;
+            pinDiag.ran += !skip;
+            pinDiag.afterChanged += oldChanged;
+        }
         const bool pinChanged = !(allPorts && !failed && platesClearOfShort(ctx, view)) &&
             RootClosedForms::pinTriodeDomains(
                 view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
