@@ -519,11 +519,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return bestLoss;
     };
-    // tables away from zero cost a little, so a control the probes leave undetermined keeps the defaults' law
-    constexpr double ridge = 1e-3;
+    // tables away from zero cost a little, so a control the probes leave undetermined keeps the defaults' law; the loss is the mean over
+    // samples of the weighted squares, dB squared once the weights are the law's secant, so a factor of ten costs a thousandth of a dB squared
+    constexpr double ridge = 2e-4;
     std::array<double, features> map{};
     std::vector<Sums> perSetting(count);
     const auto from = static_cast<size_t>(rate / 8);
+    const auto samples = static_cast<double>(count * (length - from));
     // the loss: Full's control against the map of the level the detector plays from Full's sense, each setting's map at its scale and offset,
     // the map the least-squares optimum, so the loss moves with the parameters only through the levels; with `g`, its gradient
     const auto evaluate = [&](const Vec& p, Vec* g) {
@@ -541,7 +543,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (const auto& part : perSetting)
             for (size_t j = 0; j < sum.size(); ++j)
                 sum[j] += part[j];
-        double f = solve(sum, map);
+        double f = solve(sum, map) * sum[features * features + features + 1] / samples;
         for (size_t j = 3; j < p.size(); ++j)
             f += (std::ranges::find(first, j) != first.end()) ? 0 : ridge * p[j] * p[j];
         if (!g || !std::isfinite(f))
@@ -570,11 +572,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             share[0] += d[4], share[1] += d[5], share[2] += (p[2] < 0 ? -1 : 1) * d[6];
             return true;
         });
-        const double total = std::max(sum[features * features + features + 1], 1e-300);
         g->assign(p.size(), 0);
         for (const auto& share : shares)
             for (size_t j = 0; j < p.size(); ++j)
-                (*g)[j] += share[j] / total;
+                (*g)[j] += share[j] / samples;
         for (size_t j = 3; j < p.size(); ++j)
             (*g)[j] += (std::ranges::find(first, j) != first.end()) ? 0 : 2 * ridge * p[j];
         return f;
