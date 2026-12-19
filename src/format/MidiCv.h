@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -20,9 +21,10 @@ public:
     // Computed like a CPU's or a chip's outputs: dco, a ramp from 0 to `volts` restarted at the note's every period at its
     // exact time between samples (a timer resetting an integrator); sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; noise, white noise of `volts` rms from a fixed
-    // seed, standing in for a noise junction and its amplifier. Filled by the voice pool, not by MIDI: voices,
+    // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
+    // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, dco, sub, adsr, noise, voices, shared };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, dco, sub, adsr, noise, lfo, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -39,6 +41,7 @@ public:
         std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
+        std::vector<double> steps{};             // lfo: Hz per switch throw
     };
 
     MidiCv() = default;
@@ -58,7 +61,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "dco", "sub", "adsr", "noise", "voices", "shared"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "dco", "sub", "adsr", "noise", "lfo", "voices", "shared"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -80,6 +83,14 @@ public:
                 port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : port.kind == Kind::dco ? -12. : 5.);
             }
             port.value = at->dc;
+            if (port.kind == Kind::lfo) {
+                port.knobs[0] = part.properties.contains("rate") ? part.properties.at("rate") : "";
+                port.times = {value("minHz", 1.), value("maxHz", 1.), 0., 0.};
+                if (const auto rates = part.properties.find("rates"); rates != part.properties.end())
+                    for (std::istringstream in(rates->second); in >> port.times[2];)
+                        port.steps.push_back(port.times[2]);
+                port.hz = port.times[0];
+            }
             if (port.kind == Kind::adsr) {
                 static constexpr const char* stages[] = {"attack", "decay", "sustain", "release"};
                 for (size_t k = 0; k < 4; ++k)
@@ -96,6 +107,10 @@ public:
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
+        for (auto& port : ports_)
+            if (port.kind == Kind::lfo && port.knobs[0] == label)
+                port.hz = port.steps.empty() ? port.times[0] * std::pow(port.times[1] / port.times[0], position)
+                                             : port.steps[std::min(static_cast<size_t>(std::max(position, 0.)), port.steps.size() - 1)];
         for (auto& port : ports_)
             for (size_t k = 0; port.kind == Kind::adsr && k < 4; ++k)
                 if (port.knobs[k] == label) {
@@ -164,6 +179,10 @@ private:
             else if (!port.attacking)
                 port.value += ((port.gated ? port.sustain * port.volts : 0.) - port.value) * port.rates[port.gated ? 1 : 3];
             return port.value;
+        }
+        if (port.kind == Kind::lfo) {
+            port.phase -= std::floor(port.phase += port.hz / fs_);
+            return port.volts * (4. * std::abs(port.phase - .5) - 1.);
         }
         if ((port.phase += port.hz / fs_) >= 1.) {
             port.phase -= std::floor(port.phase);
