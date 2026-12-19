@@ -833,7 +833,6 @@ protected:
         vv_.assign(K_, 0.0);
         vvSafe_.assign(K_, 0.0);
         keptV_.assign(K_, NAN);
-        blockKeptV_.assign(K_, NAN);
         triodeDomainPin_.assign(K_, 0);
         gridLag_.assign(comp_.of<TriodeDevice>().empty() || !comp_.of<TriodeDevice>()[0].model.gridConducts ? 0 : static_cast<size_t>(3 * K_), 0.0);
         vvPrev_.assign(K_, 0.0);
@@ -1122,8 +1121,8 @@ protected:
     // is rejected and these are restored before the next sample, so a bad
     // topology-switch transient cannot accumulate in the reactive state.
     std::vector<double> vvSafe_, iiSafe_;
-    std::vector<double> keptV_, blockKeptV_;
-    lincount::Handle linCount_;  ///< the root a joint / block solve kept its Jacobian at; NaN: none
+    std::vector<double> keptV_;  ///< the root the joint solve kept its currents and Jacobian at; NaN: none
+    lincount::Handle linCount_;
     std::vector<double> bestV_, bestI_;
     std::vector<double> F_, dv_, A_, vt_, ft_, iv_, Jt_;
     std::vector<double> Mr_, rN_;

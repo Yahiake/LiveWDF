@@ -327,10 +327,42 @@ public:
         return false;
     }
 
+    /// The Newton step `dv` from `F` and `J` at `vv`; `assembled` runs between the reduced assembly and its solve.
+    template<class Mark>
+    static inline bool newtonStep(NewtonContext& ctx, Mark&& assembled) noexcept {
+        const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
+        const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
+        RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
+            ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
+        assembled();
+        const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
+        const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
+                          : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
+                                          : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
+        if (solved) {
+            if (ctx.zPanels)
+                applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
+            else
+                RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
+        }
+        return solved;
+    }
+
+    /// The linearised start: one full Newton step from the last root, whose currents and Jacobian `ii` and `J` still
+    /// hold, with this sample's residual. No law is evaluated; the step costs one factorisation.
+    static inline bool linearisedStart(NewtonContext& ctx) noexcept {
+        residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+        if (!newtonStep(ctx, [] {}))
+            return false;
+        for (int r = 0; r < ctx.K; ++r)
+            ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
+        return true;
+    }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
-                                           bool allowExtraBacktracking = true, bool keptJacobian = false) noexcept {
+                                           bool allowExtraBacktracking = true) noexcept {
         bool usedExtraBacktracking = false;
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
@@ -373,11 +405,6 @@ public:
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         ctx.bestFn = std::numeric_limits<double>::infinity();
         double base = 0.0;
-        if (keptJacobian) {  // ii and J are the laws at vv: the first step needs only this sample's residual
-            residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
-            base = maxAbs(ctx.F, ctx.K);
-            curValid = base >= tol;  // a landing or a stop here reads the laws afresh, so a kept Jacobian never ages
-        }
         for (int it = 0; it < maxIter && !(it > 0 && ctx.spent()); ++it) {
             ++ctx.newtonIters;
             if (!curValid) {
@@ -404,24 +431,11 @@ public:
 
             const double firstBase = base;
             tPhase = tick();
-            const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
-            const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
-            RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
-                ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-            if (ctx.prof)
-                tock(ctx.prof->jacobian);
-
-            tPhase = tick();
-            const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
-            const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
-                              : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
-                                              : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
-            if (solved) {
-                if (ctx.zPanels)
-                    applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
-                else
-                    RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
-            }
+            const bool solved = newtonStep(ctx, [&] {
+                if (ctx.prof)
+                    tock(ctx.prof->jacobian);
+                tPhase = tick();
+            });
             if (ctx.prof)
                 tock(ctx.prof->lu);
             if (!solved)
@@ -596,13 +610,16 @@ public:
                                         const BlockView& view, std::vector<double>& vvPrev,
                                         std::vector<double>& vvPrev2, int keptSteps = 0) noexcept {
         pinDomains(ctx, view);
-        // Preview: the first step is Newton's from the last root with its kept Jacobian and this sample's drive, then at
-        if (keptSteps > 0) {
-            solveRootsNewtonPass(ctx, 1 + keptSteps, tol, false, true, true, true);
+        // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
+        // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
+        // convergence.
+        const bool started = keptSteps > 0 && linearisedStart(ctx);
+        if (started) {
+            solveRootsNewtonPass(ctx, keptSteps, tol, false, true);
             ++lincount::jointTry;
             lincount::jointMiss += !ctx.lastConverged;
         }
-        const bool usedExtra = (keptSteps <= 0 || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
+        const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
         if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))

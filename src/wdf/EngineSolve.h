@@ -201,8 +201,7 @@ protected:
             lastResidual_, keptBest_, fetSolveFailed_, gridLag_,
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
-            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_,
-            linearisedStart() & 2 ? blockKeptV_.data() : nullptr, linearisedSafety()
+            policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_
         };
     }
 
@@ -559,7 +558,7 @@ protected:
     /// Multiport Newton for the device currents.
     void solveRootsNewton(int maxIter, double tol) {
         auto ctx = makeNewtonContext();
-        const bool kept = linearisedStart() & 1;
+        const bool kept = linearisedStart();
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
                                              kept && keptV_ == vv_ ? linearisedSafety() : 0);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
@@ -568,13 +567,13 @@ protected:
         }
     }
 
-    /// LIVEWDF_LIN_START bits in played Preview: 1 the joint Newton, 2 the block Newton start from the kept Jacobian.
-    int linearisedStart() const noexcept {
-        static const int mode = [] { const char* e = std::getenv("LIVEWDF_LIN_START"); return e ? std::atoi(e) : 0; }();
-        return policy_.linearisedStart ? mode : 0;
+    /// LIVEWDF_LIN_START=1: played Preview's joint Newton starts from the linearised start.
+    bool linearisedStart() const noexcept {
+        static const bool on = [] { const char* e = std::getenv("LIVEWDF_LIN_START"); return e && std::atoi(e) == 1; }();
+        return policy_.linearisedStart && on;
     }
 
-    /// Newton steps after a kept start before the sample is solved as without it (LIVEWDF_LIN_SAFETY, default 8).
+    /// Newton steps after the linearised start before the sample is solved as without it (LIVEWDF_LIN_SAFETY, default 8).
     static int linearisedSafety() noexcept {
         static const int steps = [] { const char* e = std::getenv("LIVEWDF_LIN_SAFETY"); return e ? std::atoi(e) : 8; }();
         return steps;
