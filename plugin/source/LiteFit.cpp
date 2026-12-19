@@ -56,6 +56,9 @@ const bool lopsided = lossRound == 15;
 const bool combAmount = lossRound == 16;
 // =17: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
 const bool leftByLevel = lossRound == 17;
+// =20, =21: the amount term from powers and moments of y over constants of the target and input (no log, no model quantity
+// dividing), compressed by sqrt(u + d): its slope stays bounded where a band, a frame or the distortion is empty
+const bool smoothAmount = lossRound == 20 || lossRound == 21;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -511,7 +514,7 @@ constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1;
 constexpr double amountEdges[] = {40, 150, 400, 2000, 3000, 4500, 7000, 10000};
 constexpr int amountBands = static_cast<int>(std::size(amountEdges)) - 1;
 struct Amount {
-    double gain[amountFrames], kurt[kurtFrames], skew[kurtFrames], level[amountBands], share[amountBands], between[amountBands], left[levelBins], w[amountFrames], on;
+    double gain[amountFrames], kurt[kurtFrames], skew[kurtFrames], m2[kurtFrames], level[amountBands], share[amountBands], between[amountBands], left[levelBins], w[amountFrames], on;
 };
 
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
@@ -624,6 +627,8 @@ struct Work {
                 b[3] += X[2 * u] * Y[2 * u + 1] - X[2 * u + 1] * Y[2 * u];
             }
         const auto bandOf = [&](int k) { const double hz = sampleRate * k / spectra.n; int b = -1; for (int i = 0; i < amountBands; i++) if (hz >= amountEdges[i] && hz < amountEdges[i + 1]) b = i; return b; };
+        if (smoothAmount)
+            return smooth(X, lx, y, a, t, scale, gy, syy, bandOf);
         double sum[amountBands] = {}, nonlinear[amountBands] = {};
         for (int k = 0; k < K; k++)
             if (const int b = bandOf(k); b >= 0) {
@@ -813,6 +818,82 @@ struct Work {
             const double* v = syy.data() + k * 4;
             const double cx = v[2] * X[2 * u] - v[3] * X[2 * u + 1], cy = v[2] * X[2 * u + 1] + v[3] * X[2 * u];
             return (gFrame[f] + v[0]) * Y[2 * u + static_cast<size_t>(part)] + v[1] * (part ? cy : cx) + (leftByLevel ? leftGrad[2 * u + static_cast<size_t>(part)] : 0.0);
+        });
+        return loss;
+    }
+    // smoothAmount: a holds the features themselves: frame power without DC (gain), band power (level), band distortion power
+    // sum (Syy - |Sxy|^2 / Sxx) (share), fourth and second moment per frame (kurt, m2). Against the target t each is divided by a
+    // constant of t and the input and compared as sqrt(u + d) (fourth moment: (u + d^2)^(1/4)); the weight 60 makes 1 dB at u ~ 1
+    // cost what it did as 0.01 per dB^2
+    template <class BandOf>
+    double smooth(const float* X, const double* lx, const double* y, Amount& a, const Amount* t, const double* scale, double* gy, std::vector<double>& syy, BandOf bandOf) {
+        const int F = spectra.frames, K = spectra.bins;
+        const double* pyy = amountPower.data();
+        const auto& Y = spectra.kept;
+        constexpr double dLevel = 1e-3, dShare = 1e-4, weight = 60;
+        for (int f = 0; f < F; f++)
+            a.gain[f] = std::accumulate(pyy + f * K + 1, pyy + (f + 1) * K, 0.0);
+        std::fill(a.level, a.level + amountBands, 0.0), std::fill(a.share, a.share + amountBands, 0.0);
+        for (int k = 0; k < K; k++)
+            if (const int b = bandOf(k); b >= 0) {
+                const double* v = syy.data() + k * 4;
+                a.level[b] += v[0], a.share[b] += v[0] - (v[2] * v[2] + v[3] * v[3]) / (v[1] + 1e-20);
+            }
+        for (int j = 0; j < kurtFrames; j++) {
+            a.m2[j] = a.kurt[j] = 0;
+            for (int i = 0; i < 1024; i++) {
+                const double v = y[j * 512 + i] * y[j * 512 + i];
+                a.m2[j] += v / 1024, a.kurt[j] += v * v / 1024;
+            }
+        }
+        if (!t)
+            return 0;
+        const auto phi = [](double u, double d, double& slope) { const double r = std::sqrt(u + d); slope = .5 / r; return r; };
+        double loss = 0, px = 0, pt = 0, pw = 0, ws = 0, m2w = 0, kw = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
+        for (int f = 0; f < F; f++)
+            px += t->w[f] * std::pow(10.0, lx[f] / 10), pt += t->w[f] * t->gain[f], ws += t->w[f];
+        const double G = pt / (px + 1e-30), pBar = pt / std::max(ws, 1.0);
+        for (int f = 0; f < F; f++) {
+            const double sig = G * std::pow(10.0, lx[f] / 10) + dLevel * pBar + 1e-30;
+            double sm, st;
+            const double r = phi(a.gain[f] / sig, dLevel, sm) - phi(t->gain[f] / sig, dLevel, st);
+            loss += weight * scale[0] * t->w[f] * r * r;
+            gFrame[f] = 2 * weight * scale[0] * t->w[f] * r * sm / sig;
+        }
+        const double sAll = std::accumulate(t->level, t->level + amountBands, 1e-30);
+        for (int b = 0; b < amountBands; b++) {
+            const double sig = t->level[b] + dLevel * sAll;
+            double sl, sd, st;
+            const double rl = phi(a.level[b] / sAll, dLevel, sl) - phi(t->level[b] / sAll, dLevel, st), rd = phi(std::max(a.share[b], 0.0) / sig, dShare, sd) - phi(std::max(t->share[b], 0.0) / sig, dShare, st);
+            loss += weight * scale[2] * t->on * (rl * rl + rd * rd);
+            gBand[b] = 2 * weight * scale[2] * t->on * rl * sl / sAll;
+            gShare[b] = 2 * weight * scale[2] * t->on * rd * sd / sig;
+        }
+        for (int k = 0; k < K; k++) {  // per bin: by syy (v[0]) and by |cross|^2 (v[1])
+            double* v = syy.data() + k * 4;
+            const int b = bandOf(k);
+            const double sxx = v[1] + 1e-20;
+            v[0] = b < 0 ? 0 : gBand[b] + gShare[b];
+            v[1] = b < 0 ? 0 : -gShare[b] / sxx;
+        }
+        for (int j = 0; j < kurtFrames; j++)
+            m2w += t->w[j + 1] * t->m2[j], kw += t->w[j + 1];
+        const double m2Bar = m2w / std::max(kw, 1.0);
+        for (int j = 0; j < kurtFrames; j++) {
+            const double sig2 = std::pow(t->m2[j] + dLevel * m2Bar + 1e-30, 2), d2 = dLevel * dLevel;
+            const double um = a.kurt[j] / sig2, ut = t->kurt[j] / sig2, r = std::pow(um + d2, .25) - std::pow(ut + d2, .25);
+            loss += weight * scale[1] * t->w[j + 1] * r * r;
+            const double g4 = 2 * weight * scale[1] * t->w[j + 1] * r * .25 * std::pow(um + d2, -.75) / sig2;
+            for (int i = 0; i < 1024; i++) {
+                const double v = y[j * 512 + i];
+                gy[j * 512 + i] += g4 * 4 * v * v * v / 1024;
+            }
+        }
+        spectra.adjointSpectra(gy, [&](int f, int k, int part) {
+            const size_t u = static_cast<size_t>(f * K + k);
+            const double* v = syy.data() + k * 4;
+            const double cx = v[2] * X[2 * u] - v[3] * X[2 * u + 1], cy = v[2] * X[2 * u + 1] + v[3] * X[2 * u];
+            return ((k > 0 ? gFrame[f] : 0) + v[0]) * Y[2 * u + static_cast<size_t>(part)] + v[1] * (part ? cy : cx);
         });
         return loss;
     }
@@ -2570,7 +2651,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     if (low.pattern[l] == biquad)
                         low.sectionCount[l] = plan.floorSections[std::min(k++, plan.floorSections.size() - 1)];
                 const double floor = pedalSlots(low);
-                const double trialAmount = shareAmount ? r.amount * f : 0;
+                const double trialAmount = shareAmount || keepGrown == 21 ? r.amount * f : 0;
                 kernel.setAmount(trialAmount);
                 double base = 1;
                 const auto pulled = [&](Model m, const std::vector<int>& block, const Batch& on, int iterations) {
