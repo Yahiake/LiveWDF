@@ -7,7 +7,6 @@
 #include "gp5_math.c"                 /* this processor has no C library: the platform's maths */
 #include "../../ui/lean_ui.c"
 #include "../../ui/lean_footswitch.c"
-#include "../../ui/pedal_map.h"
 #include "../../ui/lean_models.c"
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
@@ -733,32 +732,61 @@ int fw_param_set(uint32_t id, uint32_t value)
     return 0;
 }
 
+static lean_fs controls;
+
+static const struct pedal_row *row_of(unsigned context, unsigned control, unsigned control2, unsigned press)
+{
+    for (const struct pedal_row *r = pedal_map; r < pedal_map + sizeof pedal_map / sizeof *pedal_map; r++)
+        if (r->context == context && r->control == control && r->control2 == control2 && (r->press == press || r->press == PEDAL_ON_ANY))
+            return r;
+    return 0;
+}
+
+/* a press of one control (control2 the same) or of a chord, looked up in the screen's context, then in std */
+static void pedal_press(unsigned control, unsigned control2, unsigned press, int n)
+{
+    unsigned context = lean_ui_context();
+    uint32_t ms = gp5_ms();
+    const struct pedal_row *r = row_of(context, control, control2, press);
+    if (!r && !(r = row_of(PEDAL_CTX_STD, control, control2, press))) return;
+    switch (r->action) {
+    case PEDAL_SELECT: lean_ui_para_turn(n); break;     /* clockwise: the next device right, the next row down */
+    case PEDAL_MOVE: lean_ui_para_move(n); break;
+    case PEDAL_OK: lean_ui_para_click(); break;
+    case PEDAL_TOGGLE: lean_ui_para_hold(); break;
+    case PEDAL_VALUE: lean_ui_knob(r->arg, n); break;
+    case PEDAL_BACK: lean_ui_button(LEAN_BUTTON_EXIT, ms); break;
+    case PEDAL_SAVE: lean_ui_button(LEAN_BUTTON_SAVE, ms); break;
+    case PEDAL_EXPRESSION: lean_ui_expression((uint8_t)n); break;
+    case PEDAL_GLOBAL: case PEDAL_RIGS: lean_ui_global(r->action == PEDAL_RIGS, ms); break;
+    case PEDAL_TAP: case PEDAL_ASSIGN: case PEDAL_METRONOME: lean_ui_drum(r->action, ms); break;
+    default: lean_ui_footswitch(r->action, r->arg, press, ms); break;
+    }
+    if (lean_ui_context() != context) lean_fs_swallow(&controls, control);    /* a press that leaves the context ends there */
+}
+static void pedal_input(unsigned control, unsigned press, int n) { pedal_press(control, control, press, n); }
+
+static void drain_input(void)
+{
+    for (int e; (e = lean_fs_next(&controls)) != LEAN_FS_NONE;) pedal_press(e & 15, e >> 4 & 15, (unsigned)e >> 8, 0);
+}
+
+static void edge(unsigned control, int down)
+{
+    lean_fs_edge(&controls, control, down, gp5_ms());
+    drain_input();
+}
+
 void fw_tick(void)
 {
+    lean_fs_tick(&controls, gp5_ms());
+    drain_input();
     lean_ui_tick(gp5_ms());
     clock_tick(gp5_ms());
     if (ctl_bench_tick) ctl_bench_tick(gp5_ms());
 }
-static void pedal_input(unsigned control, unsigned press, int n)
-{
-    for (const struct pedal_row *r = pedal_map; r < pedal_map + sizeof pedal_map / sizeof *pedal_map; r++) {
-        if (r->control != control || r->press != press) continue;
-        switch (r->action) {
-        case PEDAL_SELECT: lean_ui_para_turn(n); break;     /* clockwise: the next device right, the next row down */
-        case PEDAL_MOVE: lean_ui_para_move(n); break;
-        case PEDAL_OK: lean_ui_para_click(); break;
-        case PEDAL_TOGGLE: lean_ui_para_hold(); break;
-        case PEDAL_VALUE: lean_ui_knob(r->arg, n); break;
-        case PEDAL_BACK: lean_ui_button(LEAN_BUTTON_EXIT, gp5_ms()); break;
-        case PEDAL_SAVE: lean_ui_button(LEAN_BUTTON_SAVE, gp5_ms()); break;
-        case PEDAL_EXPRESSION: lean_ui_expression((uint8_t)n); break;
-        }
-        return;
-    }
-}
-
-void fw_foot_down(void) { lean_ui_footswitch(0, 1, gp5_ms()); }
-void fw_foot_up(void) { lean_ui_footswitch(0, 0, gp5_ms()); }
+void fw_foot_down(void) { edge(PEDAL_CTL_FS_A, 1); }
+void fw_foot_up(void) { edge(PEDAL_CTL_FS_A, 0); }
 void fw_para_click(void) { pedal_input(PEDAL_CTL_PARA, PEDAL_ON_SHORT, 0); }
 void fw_para_hold(void) { pedal_input(PEDAL_CTL_PARA, PEDAL_ON_LONG, 0); }
 static uint8_t para_pushed;
@@ -776,20 +804,10 @@ void fw_gp50_jack_ring(unsigned raw) { lean_ui_jack(1, raw < 100u); }   /* half 
 
 void fw_gp50_button(unsigned button, int down)
 {
-    static unsigned held, chord;                         /* SAVE and GLOBAL act on release, never inside the power hold */
-    const unsigned bit = 1u << button, pair = 1u << GP50_BUTTON_GLOBAL | 1u << GP50_BUTTON_SAVE;
-    if (bit & pair) {
-        if (!down && !(held & bit)) return;              /* the power-on press */
-        held = down ? held | bit : held & ~bit;
-        if (held == pair) chord = 1, lean_ui_global(-1, gp5_ms());
-        if (!chord && button == GP50_BUTTON_GLOBAL) lean_ui_global(down, gp5_ms());
-        else if (!chord && !down) pedal_input(PEDAL_CTL_SAVE, PEDAL_ON_SHORT, 0);
-        if (!held) chord = 0;
-        return;
-    }
-    if (button == GP50_BUTTON_FS2) lean_ui_footswitch(1, down, gp5_ms());
-    else if (button == GP50_BUTTON_DRUM) lean_ui_drum(down, gp5_ms());
-    else if (down) pedal_input(PEDAL_CTL_EXIT, PEDAL_ON_PRESS, 0);
+    static const uint8_t control[] = { [GP50_BUTTON_DRUM] = PEDAL_CTL_DRUM, [GP50_BUTTON_EXIT] = PEDAL_CTL_EXIT,
+                                       [GP50_BUTTON_GLOBAL] = PEDAL_CTL_GLOBAL, [GP50_BUTTON_SAVE] = PEDAL_CTL_SAVE,
+                                       [GP50_BUTTON_FS2] = PEDAL_CTL_FS_B };
+    edge(control[button], down);
 }
 
 int fw_draw(int force)
