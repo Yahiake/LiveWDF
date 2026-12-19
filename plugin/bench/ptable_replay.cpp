@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cctype>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -372,6 +373,14 @@ int armStartLU = 0;
 std::vector<unsigned char>* firedAt8 = nullptr;  // set: per sample, the arm needed the safety at 8 iterations
 struct FreeGate { std::string name; size_t model; std::vector<unsigned char> hard; };                             // factorisations the start itself needs (the linearised step: one)
 // Per 128-sample block totals of a per-sample cost.
+// LWDF_PTABLE_COSTS=<prefix>: per-sample int16 columns of an arm, to combine schemes offline.
+void costDump(std::string name, std::initializer_list<const std::vector<int>*> cols) {
+    const char* cp = std::getenv("LWDF_PTABLE_COSTS"); if (!cp) return;
+    for (char& c : name) if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '.') c = '_';
+    FILE* f = std::fopen((std::string(cp) + "." + name + ".i16").c_str(), "wb"); if (!f) return;
+    for (size_t n = 0; n < (*cols.begin())->size(); ++n) for (auto* c : cols) { const short x = short(std::min((*c)[n], 32767)); std::fwrite(&x, 2, 1, f); }
+    std::fclose(f);
+}
 void blockStats(const char* what, const std::vector<int>& x) {
     std::vector<long long> b;
     for (size_t at = 0; at + 128 <= x.size(); at += 128) { long long t = 0; for (int j = 0; j < 128; ++j) t += x[at + j]; b.push_back(t); }
@@ -393,6 +402,7 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
     const std::vector<int> safeK = {8, 12};
     std::vector<std::vector<int>> safeIt(safeK.size(), std::vector<int>(N, 0)), safeEv(safeK.size(), std::vector<int>(N, 0));
     std::vector<long long> fired(safeK.size(), 0);
+    std::vector<int> fire8(N, 0);
     PT::Saved saved; if (doCont) saved = PT::save(*contEngine);
     for (long long n = 0; n < N; ++n) {
         const double* p = &g.r.p[n * m];
@@ -426,13 +436,14 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
                     const auto c = PT::cont(*contEngine, s, safeK[q], contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[pn * K],
                                             &g.r.vvK[(n - 2) * K], &g.r.pinsK[pn * K], v.data(), i.data());
                     it += int(c.iters); ev += int(c.evals) - devs;
-                    if (!c.conv) { ++fired[q]; it += todayIt[n]; ev += todayEv[n]; if (firedAt8 && safeK[q] == 8) (*firedAt8)[n] = 1; }
+                    if (!c.conv) { ++fired[q]; it += todayIt[n]; ev += todayEv[n]; if (firedAt8 && safeK[q] == 8) (*firedAt8)[n] = 1; fire8[n] |= q == 0; }
                 }
                 safeIt[q][n] = it; safeEv[q][n] = ev;
             }
     }
     if (doCont) PT::restore(*contEngine, saved);
     if (keep) *keep = res;
+    if (doCont && !todayIt.empty()) costDump(name, {&safeIt[0], &safeEv[0], &fire8, &its[0], &evs[0]});
     if (doCont && !todayIt.empty())
         for (size_t q = 0; q < safeK.size(); ++q) {
             say("%s with safety at %d iterations: fell back to today's solver on %lld samples (%.4f%%), non-converged 0\n", name, safeK[q], fired[q], 100.0 * fired[q] / N);
@@ -1032,6 +1043,7 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin) {
         nm, used, 100.0 * used / N, fired, 100.0 * fired / N, mi / (N - 2), Q(0.99), Q(0.999), Q(0.9999), a.back(), me / (N - 2));
     blockStats((std::string(nm) + " iterations").c_str(), its);
     blockStats((std::string(nm) + " device evals").c_str(), evs);
+    costDump(nm, {&its, &evs});
 }
 
 void analyse(EngineStep& e, int maxIter, double tol) {
@@ -1177,6 +1189,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         say("today's solver, all samples:\n");
         blockStats("today iterations", todayIt);
         blockStats("today device evals", todayEv);
+        costDump("today", {&todayIt, &todayEv});
     }
     armStartLU = 1;
     std::vector<unsigned char> linFired(N, 0);
@@ -1262,7 +1275,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             say(" A): net matches %.3f%% of samples, the true pattern changes on %.3f%%\n", 100.0 * match / N, 100.0 * change / N);
         }
         armStartLU = md.addprev == 5;
-        if (!lean) runArm(nm, [&](long long n, double* v) { std::copy(&est[n * m], &est[n * m] + m, v); return true; });
+        if (!lean || std::getenv("LWDF_PTABLE_COSTS")) runArm(nm, [&](long long n, double* v) { std::copy(&est[n * m], &est[n * m] + m, v); return true; });
         if (!md.hybrid) {  // the net as a second candidate start: consulted only where the linearised start's residual is high
             long long asked = 0, won = 0;
             armExtra.assign(N, 0);
@@ -1353,7 +1366,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         }
     }
     std::vector<FreeGate> gates = freeGates(e, models, ests, vlin, linRes[2], linFired);
-    timeSchemes(e, maxIter, tol, models, dVs, sprev, linRes[0], gateT, gates);
+    if (!std::getenv("LWDF_PTABLE_NOTIME")) timeSchemes(e, maxIter, tol, models, dVs, sprev, linRes[0], gateT, gates);
     // timing on this machine, same process
     {
         const long long T = std::min<long long>(N, 200000);
