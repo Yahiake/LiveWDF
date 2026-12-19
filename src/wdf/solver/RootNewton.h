@@ -14,6 +14,7 @@
 #include "wdf/solver/PentodePlatePair.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/LinCount.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -598,8 +599,11 @@ public:
         // Preview: the first step is Newton's from the last root with its kept Jacobian and this sample's drive, then at
         // most 8 more. A miss runs the passes below unchanged (they reseed vv and re-read the laws), so this start can
         // cost a sample some work but never its convergence.
-        if (keptJacobian)
+        if (keptJacobian) {
             solveRootsNewtonPass(ctx, 9, tol, false, true, true, true);
+            ++lincount::jointTry;
+            lincount::jointMiss += !ctx.lastConverged;
+        }
         const bool usedExtra = (!keptJacobian || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.

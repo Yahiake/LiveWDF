@@ -208,9 +208,12 @@ public:
                 return true;
             });
         };
-        if (!Reduced && ctx.keptV && !keptStart && keptAtRoot() &&
-            solveBlockNewton<Reduced>(view, b, s, maxIter, tol, relaxed, ctx, reducedPlan, acceptedDeviceCurrents, true))
-            return true;
+        if (!Reduced && ctx.keptV && !keptStart && keptAtRoot()) {
+            ++lincount::blockTry;
+            if (solveBlockNewton<Reduced>(view, b, s, maxIter, tol, relaxed, ctx, reducedPlan, acceptedDeviceCurrents, true))
+                return true;
+            ++lincount::blockMiss;
+        }
 
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
