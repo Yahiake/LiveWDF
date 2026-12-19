@@ -99,10 +99,10 @@ struct LikeApp {
                 early += !paced && rendered == 0;
                 LikeApp::tick(processor);
                 ++ticks;
-                // What Auto plays Full, two bits per chain unit as autoFull_ holds them, each time it changes.
+                // What Auto plays Full, three bits per chain unit as autoFull_ holds them, each time it changes.
                 int full = 0;
                 for (int unit = 0; unit < chain::cabUnit; ++unit)
-                    full |= processor.slot(unit).autoFull_.load(std::memory_order_relaxed) << 2 * unit;
+                    full |= processor.slot(unit).autoFull_.load(std::memory_order_relaxed) << 3 * unit;
                 if (std::exchange(autoFull, full) != full)
                     std::fprintf(stderr, "auto full %x at %.1f s\n", full, static_cast<double>(rendered) / rate);
             }
