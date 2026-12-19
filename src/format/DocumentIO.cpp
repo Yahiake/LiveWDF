@@ -803,21 +803,21 @@ bool LiveWDFDocument::makeVoiceDocuments(LiveWDFDocument& shared, std::vector<Li
         part.type = std::move(type);
         return part;
     };
-    // A two-pin part away from the drawing, its first pin on a label named `net` and its second grounded.
-    const auto attach = [&make](LiveWDFDocument& drawing, SchematicComponent part, const std::string& net, bool grounded) {
-        const int at = -10000 - 40 * static_cast<int>(drawing.components.size());
-        part.visual.x = static_cast<float>(at);
-        part.visual.y = -10000.f;
+    const auto place = [](SchematicComponent& part, int x, int y) {
+        part.visual.x = part.visual.y = 0.f;
         const auto pin = livewdf::editor::pinAt(part, 0);
-        part.visual.x += static_cast<float>(at - pin.x);
-        part.visual.y += static_cast<float>(-10000 - pin.y);
+        part.visual.x = static_cast<float>(x - pin.x);
+        part.visual.y = static_cast<float>(y - pin.y);
+    };
+    // A part away from the drawing, its first pin on a label named `net` and its second, if any, grounded.
+    const auto attach = [&](LiveWDFDocument& drawing, SchematicComponent part, const std::string& net, bool grounded) {
+        const int at = -10000 - 40 * static_cast<int>(drawing.components.size());
         auto label = make(part.id + "_NET", "net_label"), ground = make(part.id + "_GND", "gnd");
         label.properties["name"] = net;
-        label.visual.x = static_cast<float>(at);
-        label.visual.y = -10000.f;
+        place(part, at, -10000);
+        place(label, at, -10000);
         const auto neg = livewdf::editor::pinAt(part, 1);
-        ground.visual.x = static_cast<float>(neg.x);
-        ground.visual.y = static_cast<float>(neg.y);
+        place(ground, neg.x, neg.y);
         drawing.components.push_back(std::move(label));
         if (grounded)
             drawing.components.push_back(std::move(ground));
