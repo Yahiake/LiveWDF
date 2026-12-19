@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include "gp5_math.c"                 /* this processor has no C library: the platform's maths */
 #include "../../ui/lean_ui.c"
-#include "../../ui/lean_footswitch.c"
+#include "../../ui/lean_input.c"
 #include "../../ui/lean_models.c"
 #include "../../audio/lean_looper.c"
 #include "../../audio/lean_tuner.c"
@@ -732,23 +732,23 @@ int fw_param_set(uint32_t id, uint32_t value)
     return 0;
 }
 
-static lean_fs controls;
+static lean_input input;
 
-static const struct pedal_row *row_of(unsigned context, unsigned control, unsigned control2, unsigned press)
+static const struct pedal_row *row_of(unsigned context, unsigned controls, unsigned press)
 {
     for (const struct pedal_row *r = pedal_map; r < pedal_map + sizeof pedal_map / sizeof *pedal_map; r++)
-        if (r->context == context && r->control == control && r->control2 == control2 && (r->press == press || r->press == PEDAL_ON_ANY))
+        if (r->controls == controls && (r->context_press == (context << 4 | press) || r->context_press == (context << 4 | PEDAL_ON_ANY)))
             return r;
     return 0;
 }
 
-/* a press of one control (control2 the same) or of a chord, looked up in the screen's context, then in std */
-static void pedal_press(unsigned control, unsigned control2, unsigned press, int n)
+/* a press of one control or of a chord (lean_input.h's event controls), looked up in the screen's context, then std */
+static void pedal_press(unsigned controls, unsigned press, int n)
 {
     unsigned context = lean_ui_context();
     uint32_t ms = gp5_ms();
-    const struct pedal_row *r = row_of(context, control, control2, press);
-    if (!r && !(r = row_of(PEDAL_CTX_STD, control, control2, press))) return;
+    const struct pedal_row *r = row_of(context, controls, press);
+    if (!r && !(r = row_of(PEDAL_CTX_STD, controls, press))) return;
     switch (r->action) {
     case PEDAL_SELECT: lean_ui_para_turn(n); break;     /* clockwise: the next device right, the next row down */
     case PEDAL_MOVE: lean_ui_para_move(n); break;
@@ -760,26 +760,26 @@ static void pedal_press(unsigned control, unsigned control2, unsigned press, int
     case PEDAL_EXPRESSION: lean_ui_expression((uint8_t)n); break;
     case PEDAL_GLOBAL: case PEDAL_RIGS: lean_ui_global(r->action == PEDAL_RIGS, ms); break;
     case PEDAL_TAP: case PEDAL_ASSIGN: case PEDAL_METRONOME: lean_ui_drum(r->action, ms); break;
-    default: lean_ui_footswitch(r->action, r->arg, press, ms); break;
+    case PEDAL_FOOT: case PEDAL_TUNER: case PEDAL_LOOPER: case PEDAL_LOOP: lean_ui_footswitch(r->action, r->arg, press, ms); break;
     }
-    if (lean_ui_context() != context) lean_fs_swallow(&controls, control);    /* a press that leaves the context ends there */
+    if (lean_ui_context() != context) lean_in_swallow(&input, controls & 15u);   /* a press that leaves the context ends there */
 }
-static void pedal_input(unsigned control, unsigned press, int n) { pedal_press(control, control, press, n); }
+static void pedal_input(unsigned control, unsigned press, int n) { pedal_press(LEAN_IN_EVENT(0u, control, control), press, n); }
 
 static void drain_input(void)
 {
-    for (int e; (e = lean_fs_next(&controls)) != LEAN_FS_NONE;) pedal_press(e & 15, e >> 4 & 15, (unsigned)e >> 8, 0);
+    for (int e; (e = lean_in_next(&input)) != LEAN_IN_NONE;) pedal_press(e & 0xFFu, (unsigned)e >> 8, 0);
 }
 
 static void edge(unsigned control, int down)
 {
-    lean_fs_edge(&controls, control, down, gp5_ms());
+    lean_in_edge(&input, control, down, gp5_ms());
     drain_input();
 }
 
 void fw_tick(void)
 {
-    lean_fs_tick(&controls, gp5_ms());
+    lean_in_tick(&input, gp5_ms());
     drain_input();
     lean_ui_tick(gp5_ms());
     clock_tick(gp5_ms());

@@ -21,7 +21,7 @@
       ["fs_a+fs_b", "short",       "TUNER"],
       ["fs_a+fs_b", "long",        "LOOPER"],
       ["fs_a+fs_b", "hint",        "LOOPER"],
-      ["fs_a+fs_b", "release",     "LOOPER"],
+      ["fs_a+fs_b", "hint_end",    "LOOPER"],
       ["exp",       "value",       "EXPRESSION"]
     ],
     "looper": [

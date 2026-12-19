@@ -180,7 +180,7 @@ void lean_ui_footswitch(unsigned action, unsigned sw, unsigned press, uint32_t m
     ui.now = ms;
     if (action == PEDAL_TUNER) enter(S_TUNER);
     else if (action == PEDAL_LOOPER && press == PEDAL_ON_HINT) { ui.hint = 1; ui.msg_until = 0; ui.dirty = 1; }
-    else if (action == PEDAL_LOOPER && press == PEDAL_ON_RELEASE) { if (ui.hint) ui.hint = 0, ui.dirty = 1; }
+    else if (action == PEDAL_LOOPER && press == PEDAL_ON_HINT_END) { if (ui.hint) ui.hint = 0, ui.dirty = 1; }
     else if (action == PEDAL_LOOPER) { ui.hint = 0; enter(ui.screen == S_LOOPER ? S_PLAY : S_LOOPER); }
     else if (action == PEDAL_LOOP) { if (press < sizeof to_looper / sizeof *to_looper && to_looper[press][sw]) lean_engine_looper(to_looper[press][sw]); }
     /* A and B are mappable only while the jack holds one or two switches; otherwise they change patches */
