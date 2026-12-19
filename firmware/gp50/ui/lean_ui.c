@@ -887,19 +887,28 @@ static void knob(int cx, int cy, int r, uint8_t v, uint32_t ink)
     for (int d = 2; d < r; d++) fill(cx + (int)floorf(d * dx + 0.5f), cy + (int)floorf(d * dy + 0.5f), 1, 1, FG);
 }
 
-struct cell { int r; const gp5_font_t *value, *name; };   /* a knob's radius, its value's and its name's fonts */
+/* a knob's radius, its row's height, its value under it (tall) or right of it, its value's and its name's fonts */
+struct cell { int r, h, tall; const gp5_font_t *value, *name; };
 static int cell_h(const struct cell *c) { return 2 * c->r + c->name->h + 10; }
 
-/* A page's cells: the larger knobs (as large as fits left of the column's centre) where their rows fit h and every
- * value and name of the page fits its column at that size, else the usual; one name font for the page, the largest
- * its every name fits. */
+/* A page's cells. Rows that use at most half the rows that fit grow tall and fill h: the knob as large as the column
+ * and the height allow, its value and name under it. Else the larger knobs (as large as fits left of the column's
+ * centre) where their rows fit h and every value and name of the page fits its column at that size, else the usual.
+ * One value and one name font for the page, the largest its every value and name fits. */
 static struct cell cell_for(int rows, int h, const char *const *values, const char *const *names, unsigned n)
 {
-    struct cell big = { (COL_W / 2 - 3 - MARGIN) / 2, F_BIG_KNOB, F_TITLE }, c = { KNOB_R, F_MAIN, F_SMALL };
+    struct cell big = { (COL_W / 2 - 3 - MARGIN) / 2, 0, 0, F_BIG_KNOB, F_TITLE }, c = { KNOB_R, 0, 0, F_MAIN, F_SMALL };
+    if (KNOB_SIZES > 1 && 2 * rows <= h / cell_h(&c)) {
+        c = (struct cell){ 0, h / rows, 1, fit_all(values, n, NAME_W, F_VALUE), fit_all(names, n, NAME_W, F_TITLE) };
+        c.r = (c.h - c.value->h - c.name->h - 16) / 2;
+        if (c.r > COL_W / 2 - MARGIN) c.r = COL_W / 2 - MARGIN;
+        return c;
+    }
     if (KNOB_SIZES > 1 && rows * cell_h(&big) <= h && fit_all(values, n, COL_W / 2 - 1 - MARGIN, F_BIG_KNOB) == F_BIG_KNOB
         && fit_all(names, n, NAME_W, F_TITLE) == F_TITLE)   /* the right column's value ends a margin from the edge */
         c = big;
     c.name = fit_all(names, n, NAME_W, c.name);
+    c.h = cell_h(&c);
     return c;
 }
 
@@ -907,6 +916,13 @@ static struct cell cell_for(int rows, int h, const char *const *values, const ch
 static void knob_cell(int cx, int y, uint8_t v, const char *value, const char *name, uint32_t name_ink, int active,
                       const struct cell *c)
 {
+    if (c->tall) {
+        int cy = y + (c->h - c->value->h - c->name->h - 4) / 2;
+        knob(cx, cy, c->r, v, active ? MINT : FAINT);
+        text_center(cx, cy + c->r + 2, c->value, value, active ? FG : DIM);
+        knob_name(cx, cy + c->r + 2 + c->value->h, name, name_ink, c->name);
+        return;
+    }
     int cy = y + c->r + 5;
     const gp5_font_t *f = fit(value, COL_W - 2 * c->r - 4 - MARGIN, c->value);
     knob(cx - c->r - 3, cy, c->r, v, active ? MINT : FAINT);
@@ -941,8 +957,8 @@ static void draw_detail(void)
     const char *value[LEAN_KNOBS + 1u];
     for (unsigned k = 0; k <= n; k++) value[k] = k < n ? (knob_value(ui.focus, k, v[k]), v[k]) : "10.0";   /* and the widest a value gets */
     struct cell c = cell_for(rows < KNOB_ROWS ? (int)rows : KNOB_ROWS, FOOT_Y - TOP - (cab ? SECTION_H : 0), value, m->knob_name, n + 1u);
-    int h = cell_h(&c);
-    unsigned per = (unsigned)((FOOT_Y - TOP) / h), first = ui.page / per * per, pages = (rows + cab + per - 1u) / per;
+    int h = c.h;
+    unsigned per = c.tall ? rows + cab : (unsigned)((FOOT_Y - TOP) / h), first = ui.page / per * per, pages = (rows + cab + per - 1u) / per;
     char head[16], *e = put(head, lean_kind_name[ui.focus]);
     if (pages > 1u) { e = put_u(put(e, " "), ui.page / per + 1u); put_u(put(e, "/"), pages); }
     const lean_switch *sw = lean_switch_of(ui.patch.slot[ui.focus].model);
@@ -974,7 +990,7 @@ static void draw_global(void)
         }
     }
     const struct cell c = cell_for(2, LEAN_H - TOP - 3 * SECTION_H, value, global_name, 6u);
-    const int h = cell_h(&c), scrolls = TOP + 2 * h + 3 * SECTION_H > LEAN_H;
+    const int h = c.h, scrolls = TOP + 2 * h + 3 * SECTION_H > LEAN_H;
     int top = scrolls && ui.page >= 2u ? TOP - h : TOP;    /* from "Adjusted for" the first knob row scrolls away, so the highlighted row only ever moves down */
     draw_list_header("Global", 0);
     for (unsigned k = 0; k < 6u; k++) {
