@@ -60,6 +60,12 @@ public:
         write_ = (write_ + taps_ - static_cast<int>(samples % static_cast<size_t>(taps_))) % taps_;
     }
 
+    void clear() noexcept
+    {
+        history_.clear();
+        write_ = 0;
+    }
+
 private:
     const int taps_;
     juce::AudioBuffer<float> coefficients_, history_;
@@ -105,6 +111,16 @@ public:
     size_t contiguous(size_t requested) const noexcept
     {
         return std::min(requested, static_cast<size_t>(block_ - fill_));
+    }
+
+    void clear() noexcept
+    {
+        dry_.clear();
+        next_.clear();
+        overlap_.clear();
+        for (auto& spectra : spectra_)
+            std::fill(spectra.input.begin(), spectra.input.end(), Complex{});
+        position_ = fill_ = 0;
     }
 
     void capture(Block input) noexcept
@@ -302,7 +318,7 @@ public:
             // complete result for this chunk or drop it, even if it arrives later.
             const auto* candidate = output_.front();
             read_ = candidate != nullptr && candidate->first == position_ ? candidate : nullptr;
-            if (read_ == nullptr && position_ >= static_cast<uint64_t>(split_)) droppedLate.fetch_add(1, std::memory_order_relaxed);
+            if (read_ == nullptr && position_ >= emptyUntil_) droppedLate.fetch_add(1, std::memory_order_relaxed);
         }
         if (write_ != nullptr) {
             for (int channel = 0; channel < channels_; ++channel)
@@ -313,6 +329,16 @@ public:
                 input_.publish();
             }
         }
+    }
+
+    // Skipping ahead by the split lets every queued chunk fall due before the next one plays, so they expire unheard,
+    // and the gap in positions resets the convolver before it takes the next chunk.
+    void clear() noexcept
+    {
+        position_ += static_cast<uint64_t>(split_);
+        emptyUntil_ = position_ + static_cast<uint64_t>(split_);
+        offset_ = 0;
+        read_ = nullptr;
     }
 
     void mix(Block wet) noexcept
@@ -394,7 +420,7 @@ private:
     ChunkQueue input_, output_;
     juce::AudioBuffer<float> discard_;
     juce::dsp::Convolution convolver_;
-    uint64_t position_ = 0, expected_ = 0;
+    uint64_t position_ = 0, expected_ = 0, emptyUntil_ = static_cast<uint64_t>(split_);
     int offset_ = 0;
     bool offline_ = false;
     ChunkQueue::Frame* write_ = nullptr;
@@ -440,6 +466,13 @@ SplitReverb::SplitReverb(juce::AudioBuffer<float> responseAtHostRate, const juce
     : impl_(std::make_unique<Impl>(responseAtHostRate, spec)) {}
 
 SplitReverb::~SplitReverb() = default;
+
+void SplitReverb::clear() noexcept
+{
+    impl_->early.clear();
+    if (impl_->partitions != nullptr) impl_->partitions->clear();
+    if (impl_->late != nullptr) impl_->late->clear();
+}
 
 uint64_t SplitReverb::droppedLateChunks() noexcept { return droppedLate.load(std::memory_order_relaxed); }
 
