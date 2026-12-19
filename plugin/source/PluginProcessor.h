@@ -27,6 +27,7 @@
 #include "gui/DualOscilloscope.h"
 #include "ChainSlots.h"
 #include "NamPlayer.h"
+#include "CutFeedback.h"
 
 #include <array>
 #include <atomic>
@@ -594,6 +595,13 @@ private:
     bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
     // LIVEWDF_TWO_ENGINES (diag): a Full amp splits at its cut with nothing in its loop, as two exact engines.
     static inline const bool twoEngines_ = std::getenv("LIVEWDF_TWO_ENGINES") != nullptr;
+    std::unique_ptr<CutFeedback> cutFeedback_;
+    CutFeedback* cutFb_ = nullptr;  // the top's, in both halves while it plays
+    wdf::LiveWDFDocument cutPowerDoc_;
+    std::string cutMeasured_;  // A: the power half's input net behind its measuring resistor
+    double cutTapLp_ = 0.;
+    std::unique_ptr<CutFeedback> prepareCutFeedback(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& preamp);
+    bool playCutInterleaved(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;

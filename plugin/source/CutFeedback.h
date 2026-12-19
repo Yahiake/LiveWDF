@@ -1,0 +1,105 @@
+#pragma once
+
+// LIVEWDF_CUT_FB (diag, with LIVEWDF_TWO_ENGINES): what the power half does at the cut, handed to the preamp half late.
+//   A  a current source at the cut draws lowpass(i_actual - i_standin): the power half's input current (through a
+//      measuring resistor in front of it) less the preamp stand-in's, at the same sample.
+//   B  the power half's parts at the cut (up to the receiving grid, and that grid's junction as a diode) are copied
+//      into the preamp half; the nets past them are sources set to the power half's node voltages, read late.
+//   C  the preamp's held supply rails follow the power half's supply node (its swing from rest), read late.
+// The preamp half reads what the power half published last: a block, a LIVEWDF_CUT_X chunk or one sample late.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace livewdf {
+
+struct CutFeedback {
+    static const std::string& mode() {
+        static const std::string m = std::getenv("LIVEWDF_CUT_FB") ? std::getenv("LIVEWDF_CUT_FB") : "";
+        return m;
+    }
+    static bool has(char variant) { return mode().find(variant) != std::string::npos; }
+    static double env(const char* name, double fallback) {
+        const char* v = std::getenv(name);
+        return v ? std::atof(v) : fallback;
+    }
+    static double coefficient(double hz, double fs) { return hz > 0. ? 1. - std::exp(-2. * M_PI * hz / fs) : 1.; }
+
+    struct Link {
+        int source = -1, node = -1;
+        double restPower = 0., restPreamp = 0., offset = 0., a = 1., lp = 0., value = 0.;
+    };
+    std::vector<Link> links;
+    int current = -1;
+    struct StandIn {
+        int from = -1, to = -1;
+        double ohms = 1.;
+    };
+    std::vector<StandIn> standIns;
+    // Names in the preamp doc, resolved once its engine is built.
+    std::vector<std::string> sourceNames;
+    std::vector<std::array<std::string, 2>> standInNets;
+    std::string tapNet;
+    int measureIn = -1, measureOut = -1, tapNode = -1;
+    double measureOhms = 1000., currentA = 1., currentLp = 0., currentValue = 0., alpha = 1.;
+    static constexpr size_t kLog = 1 << 15;
+    std::vector<double> drawnByStandIn = std::vector<double>(kLog);
+    size_t written = 0, read = 0;
+    std::FILE* log = nullptr;
+    double sumJ2 = 0., maxJ = 0., sumTap2 = 0., sumIn2 = 0., tapMean = 0., inMean = 0.;
+    long long samples = 0;
+
+    ~CutFeedback() {
+        if (samples > 0)
+            std::fprintf(stderr, "cutfb: samples %lld J rms %.3g max %.3g A, tap ac rms %.4g V, power in ac rms %.4g V\n", samples,
+                         std::sqrt(sumJ2 / samples), maxJ, std::sqrt(sumTap2 / samples), std::sqrt(sumIn2 / samples));
+        if (log)
+            std::fclose(log);
+    }
+    static double at(const std::vector<double>& nodes, int i) { return i >= 0 ? nodes[static_cast<size_t>(i)] : 0.; }
+
+    void beforePreamp(std::vector<double>& sources) const noexcept {
+        for (const auto& l : links)
+            sources[static_cast<size_t>(l.source)] = l.value;
+        if (current >= 0)
+            sources[static_cast<size_t>(current)] = currentValue;
+    }
+    void afterPreamp(const std::vector<double>& nodes) noexcept {
+        double drawn = 0.;
+        for (const auto& s : standIns)
+            drawn += (at(nodes, s.from) - at(nodes, s.to)) / s.ohms;
+        drawnByStandIn[written++ % kLog] = drawn;
+        const double tap = at(nodes, tapNode);
+        tapMean += 1e-4 * (tap - tapMean);
+        sumTap2 += (tap - tapMean) * (tap - tapMean);
+    }
+    void afterPower(const std::vector<double>& nodes) noexcept {
+        for (auto& l : links) {
+            l.lp += l.a * (at(nodes, l.node) - l.lp);
+            l.value = l.restPreamp + alpha * (l.lp - l.restPower) + l.offset;
+        }
+        const double in = at(nodes, measureIn);
+        inMean += 1e-4 * (in - inMean);
+        sumIn2 += (in - inMean) * (in - inMean);
+        float logged = links.empty() ? 0.f : static_cast<float>(links.front().value - links.front().restPreamp - links.front().offset);
+        if (current >= 0) {
+            const double standIn = read < written ? drawnByStandIn[read++ % kLog] : 0.;
+            const double drawn = (in - at(nodes, measureOut)) / measureOhms;
+            currentLp += currentA * (drawn - standIn - currentLp);
+            currentValue = alpha * currentLp;
+            sumJ2 += currentValue * currentValue;
+            maxJ = std::max(maxJ, std::abs(currentValue));
+            logged = static_cast<float>(currentValue);
+        }
+        ++samples;
+        if (log)
+            std::fwrite(&logged, sizeof logged, 1, log);
+    }
+};
+
+} // namespace livewdf

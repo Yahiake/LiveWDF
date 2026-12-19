@@ -220,7 +220,17 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
             const auto gain = static_cast<float>(device ? wdf::LiveWDFDocument::kChainVoltsPerFullScale / pedalVoltsPerFullScale : 1.);
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 juce::FloatVectorOperations::copyWithMultiply(buffer.getWritePointer(ch), taps_[tap - 1].data() + at, gain, samples);
-        } else if (twoEngines_ && loopSplit_ && !loopHas(order_, true)) {
+        } else if (twoEngines_ && loopSplit_ && !loopHas(order_, true) && cutFb_ && cutFb_->current >= 0) {
+            // The late current corrects the stand-in's load below its corner, the tap gain above it.
+            const double a = cutFb_->currentA, g = standbyTapGain_;
+            for (int i = 0; i < samples; ++i) {
+                const float x = buffer.getSample(0, i);
+                cutTapLp_ += a * (x - cutTapLp_);
+                const auto y = static_cast<float>(g * x - (g - 1.) * cutTapLp_);
+                for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                    buffer.setSample(ch, i, y);
+            }
+        } else if (twoEngines_ && loopSplit_ && !loopHas(order_, true) && (!cutFb_ || std::getenv("LIVEWDF_CUT_TAPG"))) {
             // The power stage loads the full circuit's tap less than the preamp's stand-in load does.
             buffer.applyGain(static_cast<float>(standbyTapGain_));
         }
@@ -684,6 +694,32 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     cpu_.active.store(1 + workers, std::memory_order_relaxed);
     pipelineChunk_ = false;
     pipelinedBlock_ = true;
+    return true;
+}
+
+// LIVEWDF_CUT_X (diag): the two engines of a split amp hand over every n samples on this thread, preamp chunk then
+// power chunk, as the pipeline's stages do.
+bool LiveWDFPluginProcessor::playCutInterleaved(juce::AudioBuffer<float>& buffer, float inputGain) noexcept {
+    static const int n = static_cast<int>(CutFeedback::env("LIVEWDF_CUT_X", 0.));
+    const int numSamples = buffer.getNumSamples();
+    if (!twoEngines_ || !loopSplit_ || n <= 0 || n >= numSamples || loopHas(order_, true))
+        return false;
+    cpu_.active.store(1, std::memory_order_relaxed);
+    if (trimBeforeAmp_)
+        buffer.applyGain(inputGain);
+    playUnits(buffer, 0, ampAt_);
+    pipelineChunk_ = true;
+    for (int from = 0; from < numSamples; from += n) {
+        juce::AudioBuffer<float> chunk(buffer.getArrayOfWritePointers(), buffer.getNumChannels(), from, std::min(n, numSamples - from));
+        tailChunkEnd = from + chunk.getNumSamples();
+        ampPart = AmpPart::head;
+        processBlock(chunk, slotMidi_);
+        ampPart = AmpPart::tail;
+        processBlock(chunk, slotMidi_);
+    }
+    ampPart = AmpPart::whole;
+    pipelineChunk_ = false;
+    finishOutput(buffer, loopEndAt_);
     return true;
 }
 
@@ -1255,10 +1291,14 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     sources[rail.source] = rail.from + (rail.volts - rail.from) * railAt;
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
+            if (!right && p.cutFb_ && !p.host_)
+                p.cutFb_->beforePreamp(sources);
             const auto result = right ? solveRight(engine, sources, x, scale) : solveLeft(engine, sources, x, scale);
             if (right)
                 return result;
             lastLeft = result;
+            if (p.cutFb_ && result.nodes)
+                p.host_ ? p.cutFb_->afterPower(*result.nodes) : p.cutFb_->afterPreamp(*result.nodes);
             // The send jack's voltage in the input's units, as the next device takes a signal.
             if (p.send_ && p.sendNode_ >= 0 && result.nodes) {
                 const double volts = (*result.nodes)[static_cast<size_t>(p.sendNode_)];
@@ -1807,7 +1847,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         if (!pipelineChunk_) {
             arrangeChain();
             postGain_ = gainAt_ >= 0 ? outputGain : 1.0f;
-            if (playChainPipelined(buffer, inputGain))
+            if (playChainPipelined(buffer, inputGain) || playCutInterleaved(buffer, inputGain))
                 return false;
             cpu_.active.store(1, std::memory_order_relaxed);
             if (trimBeforeAmp_)
