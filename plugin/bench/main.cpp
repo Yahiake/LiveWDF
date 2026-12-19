@@ -29,6 +29,7 @@ const WavFlag wavFlags[] = {
     {"--note-off-at", 2, [](WavOptions& o, char** v) { o.notes.addEvent(juce::MidiMessage::noteOff(1, std::stoi(v[1])), std::stoi(v[0])); }},
     {"--lite-fallback-off", 0, [](WavOptions&, char**) { livewdf::liteFallback::on = false; }},
     {"--force-fallback", 1, [](WavOptions& o, char** v) { o.forceFallbackEvery = std::stoi(v[0]); }},
+    {"--force-fallback-at", 1, [](WavOptions& o, char** v) { o.forceFallbackAt.insert(std::stoi(v[0])); }},
 };
 
 std::optional<WavOptions> parseWav(int argc, char** argv) {
