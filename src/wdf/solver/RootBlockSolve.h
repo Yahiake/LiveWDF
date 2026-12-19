@@ -99,6 +99,7 @@ struct BlockSolveContext {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     long long evalCap = std::numeric_limits<long long>::max();
     double* keptV = nullptr;  ///< per port, the root a block solve kept blockJ at (played Preview); null: off
+    int keptSteps = 8;        ///< Newton steps after a kept start before the block solves as without it
     bool spent() const noexcept {
         return deviceEvals >= evalCap || (deadline != deadline.max() && std::chrono::steady_clock::now() >= deadline);
     }
@@ -197,8 +198,8 @@ public:
         const int n = static_cast<int>(ports.size());
         if (n <= 0 || n > ctx.nRed)
             return false;
-        // As the joint start: the first step from the last root with the Jacobian the block kept, at most 8 more, and a
-        // miss solves as before. Op-amp blocks start from a prediction instead.
+        // As the joint start: the first step from the last root with the Jacobian the block kept, at most `keptSteps`
+        // more, and a miss solves as before. Op-amp blocks start from a prediction instead.
         const auto keptAtRoot = [&] {
             return std::ranges::all_of(devices, [&](int d) {
                 const RootDevice& dev = ctx.rootDevices[d];
@@ -311,7 +312,7 @@ public:
         alignas(16) int piv[64];
         const double* LIVEWDF_RESTRICT bz = networkZ.data();
         const int localMax = Reduced ? std::min(maxIter, 10) :
-            std::min(maxIter, keptStart ? 9 : pushPull ? ctx.policy.pushPullSteps : 24);
+            std::min(maxIter, keptStart ? 1 + ctx.keptSteps : pushPull ? ctx.policy.pushPullSteps : 24);
         for (int it = 0; it < localMax; ++it) {
             if constexpr (!Reduced) {
                 if (it >= (pushPull ? ctx.policy.pushPullStall : 24) && fullDescent < 2)
