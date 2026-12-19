@@ -50,12 +50,12 @@ double on(Term k) { return termMask >> k & 1; }
 const int lossRound = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
 // =14 only (failed its gradient check): the clip amount term's band parts as shares of power, smooth where a band or its distortion is empty
 const bool shareAmount = lossRound == 14;
-// =15 on: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
-const bool lopsided = lossRound >= 15;
-// =16 on: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
-const bool combAmount = lossRound >= 16;
-// =17 on: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
-const bool leftByLevel = lossRound >= 17;
+// =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
+const bool lopsided = lossRound == 15;
+// =16: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
+const bool combAmount = lossRound == 16;
+// =17: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
+const bool leftByLevel = lossRound == 17;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -2101,8 +2101,11 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // 13: 12 where a part the drop test took straight out again is not offered again
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
         // 14: 13 with the clip amount term as shares of power (shareAmount) and on in every trial, drop test and clip test; 15: 13 with frame skewness in the amount term;
-        // 16: 15 with the share between the input's harmonic comb per band in the amount term; 17: 16 with the share a linear map
-        // leaves per input level bin
+        // 16: 13 with the share between the input's harmonic comb per band in the amount term; 17: 13 with the share a linear map
+        // leaves per input level bin; 18: 13 with every offer trained 12 iterations; 19: 13 with the shelves next to the first clip
+        // offered as reciprocal pairs across it (equal and opposite gain, same frequency), so a trial can move what reaches the clip
+        // and not the linear response; LIVEWDF_LITE_FORCE_PART: the first offer after the clip whose name starts so is taken, then
+        // the search stops (selection-regret check)
         const bool fairMenu = keepGrown >= 8, pruned = keepGrown >= 10, clipCount = keepGrown >= 12;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
@@ -2598,7 +2601,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 // price, the stop share per section's pedal slots; the same bar keeps every part already in (drop test)
                 const double noise = keepGrown == 10 ? .018 : 0, perSlot = plan.growStop / (slotsBiquad[2] - slotsBiquad[1]);
                 const auto keep = [&](double slots) { return std::max(noise, perSlot * slots); };
-                bool clipFirst = pruned;
+                bool clipFirst = pruned, forcedDone = false;
+                const char* forced = std::getenv("LIVEWDF_LITE_FORCE_PART");
                 std::vector<size_t> clipLayers;  // the grown clip and the layers that came with it
                 std::set<std::string> refused;
                 const auto without = [&](const Model& m, size_t l, int t) {  // section t of layer l gone, the rest move up
@@ -2686,6 +2690,16 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         return big;
                     };
                     std::vector<Part> parts;
+                    int before = -1, after = -1, kBefore = 0, kAfter = 0;  // the biquad layers either side of the first clip, and their ordinal
+                    for (size_t l = 0, k = 0; l < model.pattern.size(); l++)
+                        if (model.pattern[l] == biquad) {
+                            if (l < firstClip)
+                                before = static_cast<int>(l), kBefore = static_cast<int>(k);
+                            else if (after < 0)
+                                after = static_cast<int>(l), kAfter = static_cast<int>(k);
+                            k++;
+                        }
+                    const bool paired = keepGrown == 19 && before >= 0 && after >= 0;
                     for (size_t l = 0, k = 0; l < model.pattern.size(); l++) {
                         if (model.pattern[l] != biquad)
                             continue;
@@ -2697,6 +2711,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             for (int s = static_cast<int>(big.places[l].size()); s < n - 1; s++)
                                 big.places[l].push_back(slot(model, l, s));
                             menu = {{lowCutSlot, 2 - pruned}, {1, 2 - pruned}, {3, 3 - 2 * pruned}, {sections, 2 - pruned}};
+                            if (paired && (static_cast<int>(l) == before || static_cast<int>(l) == after))
+                                menu = {{lowCutSlot, 1}, {3, 1}};
                         } else {
                             t -= slot(big, l, n - 1) == sections;
                             if (t + big.slotFrom[l] == 0)
@@ -2729,6 +2745,39 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             }
                         }
                     }
+                    for (const int at : {1, sections})
+                        for (const double sign : {1.0, -1.0}) {
+                            if (!paired)
+                                break;
+                            Model big = shaped(layers);
+                            bool fits = true;
+                            int t[2];
+                            for (int i = 0; i < 2; i++) {
+                                const size_t l = static_cast<size_t>(i ? after : before);
+                                const int n = ++big.sectionCount[l], k = i ? kAfter : kBefore;
+                                fits = fits && k < static_cast<int>(plan.sections.size()) && n <= plan.sections[static_cast<size_t>(k)] && n <= sections;
+                                for (int s = static_cast<int>(big.places[l].size()); s < n - 1; s++)
+                                    big.places[l].push_back(slot(model, l, s));
+                                big.places[l].push_back(at);
+                                t[i] = n - 1;
+                            }
+                            if (!fits)
+                                continue;
+                            const Model neutral = grow(model, big);
+                            const double lo = sectionLo[at], top = sectionTop(at, neutral.shelf), hz = std::sqrt(lo * top);
+                            Part p{std::string("pair ") + sectionType[static_cast<int>(sectionShape(at, neutral.shelf))] + " " + std::to_string(std::lround(hz)) +
+                                       " Hz " + (sign > 0 ? "boost" : "cut") + " before", neutral, {}, 0};
+                            for (int i = 0; i < 2; i++) {
+                                const auto& c = p.m.layer[static_cast<size_t>(i ? after : before)];
+                                p.m.theta[static_cast<size_t>(c.freq + t[i])] = rawBounded(std::log(hz / lo) / std::log(top / lo), 0, 1);
+                                p.m.theta[static_cast<size_t>(c.q + t[i])] = rawBounded(1, .3, 4);
+                                p.m.theta[static_cast<size_t>(c.gain + t[i])] = rawBounded(i ? -6 * sign : 6 * sign, -18, 18);
+                                p.block.insert(p.block.end(), {c.gain + t[i], c.freq + t[i], c.q + t[i]});
+                                for (int j = 0; j < nk; j++)
+                                    p.block.push_back(c.eq + t[i] * 2 * nk + j);
+                            }
+                            parts.push_back(std::move(p));
+                        }
                     std::vector<std::string> next;
                     for (size_t i = 0, l = 0; i < target.size(); i++)
                         if (l < layers.size() && target[i] == layers[l])
@@ -2772,10 +2821,15 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         std::erase_if(parts, [](const Part& p) { return p.added.empty(); });
                         parts.erase(parts.begin() + 1, parts.end());
                         parts[0].drop = INFINITY;
+                    } else if (keepGrown == 18) {
+                        for (auto& p : parts)
+                            p.drop = foldBase - foldLoss(p.m = pulled(p.m, p.block, subset, 12));
                     } else if (pruned) {  // 4 iterations each, the best three on the subset 8 more and onto the fold
                         for (auto& p : parts)
                             p.m = pulled(p.m, p.block, subset, 4), p.drop = -kernel.evaluate(p.m, pool, subset, nullptr);
                         std::ranges::sort(parts, std::ranges::greater{}, &Part::drop);
+                        for (size_t i = 0; forced && i < parts.size(); i++)
+                            log("trial rank " + std::to_string(i) + " " + parts[i].name);
                         for (size_t i = 0; i < parts.size(); i++)
                             parts[i].drop = i < 3 ? foldBase - foldLoss(parts[i].m = pulled(parts[i].m, parts[i].block, subset, 8)) : -INFINITY;
                     } else
@@ -2785,8 +2839,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         log("pull " + p.name + ": slots " + number(p.cost) + " fold drop " + number(p.drop) + " per slot " + number(p.drop / p.cost));
                     stage("pull", 0, foldBase);
                     const Part* best = nullptr;
+                    const bool forcing = forced && !force;
                     for (const auto& p : parts)
-                        if (pruned ? (force || p.drop > keep(p.cost) * foldBase) && (!best || p.drop / p.cost > best->drop / best->cost) : !best || p.drop > best->drop)
+                        if (forcing ? p.name.starts_with(forced) : pruned ? (force || p.drop > keep(p.cost) * foldBase) && (!best || p.drop / p.cost > best->drop / best->cost) : !best || p.drop > best->drop)
                             best = &p;
                     if (!best || (!pruned && best->drop <= plan.growStop * foldBase && pedalSlots(model) >= floor)) {
                         log(best ? "grow stop: " + best->name + " fold drop " + number(best->drop / foldBase) + " of the fold loss" : std::string("grow stop: no part beats the noise and its price"));
@@ -2799,6 +2854,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     const Model prior = model;
                     model = force ? best->m : pulled(best->m, best->block, first, growIterations);
                     stage(name.c_str(), 0, kernel.evaluate(model, pool, first, nullptr));
+                    if ((forcedDone = forcing))
+                        break;
                     if (pruned && !best->added.empty()) {
                         clipLayers = best->added;
                         for (const size_t l : clipLayers)
@@ -2820,7 +2877,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     if (keepGrown >= 13 && model.pattern == prior.pattern && model.sectionCount == prior.sectionCount)
                         refused.insert(best->name);
                 }
-                if (pruned)
+                if (pruned && !forcedDone)
                     dropTest();
                 kernel.setAmount(r.amount * f);
                 shape = named(model);
