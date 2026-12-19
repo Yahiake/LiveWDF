@@ -2121,6 +2121,54 @@ static bool checkEmptyStart(const juce::File& amp) {
         && restored.hasCircuit() && restored.getCurrentCircuitFile().getFileName() == amp.getFileName();
 }
 
+// A unit moved across the amp starts empty: the 200 ms after the move peak no higher than when the unit, already in
+// front of the amp, is switched on there. With no device the cab and the reverb move; a device given with its slot moves.
+static bool checkMoveAcrossAmp(const juce::File& amp, int slot, const juce::File& device) {
+    namespace chain = livewdf::chain;
+    constexpr int moveAt = 560, window = 75;
+    const auto render = [&](int unit, bool moved) {
+        livewdf::LiveWDFPluginProcessor processor(false);
+        selectMode(processor, BenchMode::CompiledPreview);
+        auto& parameters = processor.getAPVTS();
+        const auto turnOn = [&](bool on) {
+            const auto* id = unit == chain::cabUnit ? "cab_enabled" : unit == chain::reverbUnit ? "reverb_mix" : nullptr;
+            auto* parameter = parameters.getParameter(id ? juce::String(id) : juce::String(chain::circuitSlots[static_cast<size_t>(unit)].id) + "_bypass");
+            parameter->setValueNotifyingHost((id != nullptr) == on ? 1.f : 0.f);
+        };
+        turnOn(moved);
+        processor.setNonRealtime(true);
+        processor.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        std::pair<float, float> peaks{};
+        if (!processor.loadCircuitFromFile(amp) || (slot >= 0 && !processor.slot(slot).loadCircuitFromFile(device)))
+            return peaks;
+        const auto inFront = chain::moved(processor.chainOrder(), unit, chain::ampSlot);
+        if (!moved)
+            processor.setChainOrder(inFront);
+        for (int b = 0; b < moveAt + window; ++b) {
+            if (b == moveAt)
+                moved ? processor.setChainOrder(inFront) : turnOn(true);
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 110.f * static_cast<float>(b * 128 + i) / static_cast<float>(kSampleRate)));
+            processor.processBlock(block, midi);
+            auto& peak = b < moveAt ? peaks.first : peaks.second;
+            peak = std::max(peak, b < moveAt - window ? 0.f : block.getMagnitude(0, 128));
+        }
+        return peaks;
+    };
+    bool passed = true;
+    for (const int unit : slot >= 0 ? std::vector{slot} : std::vector{chain::cabUnit, chain::reverbUnit}) {
+        const auto moved = render(unit, true), fresh = render(unit, false);
+        const auto db = [](float a, float b) { return juce::Decibels::gainToDecibels(a / std::max(b, 1e-9f)); };
+        std::printf("unit %d across the amp: %+.1f dB over the steady level, %+.1f dB over switching it on there\n", unit,
+                    db(moved.second, moved.first), db(moved.second, fresh.second));
+        passed &= moved.first > 0.f && fresh.second > 0.f && db(moved.second, fresh.second) < 1.f;
+    }
+    return passed;
+}
+
 // Two drives in one rig, the second in the wah's place: after a saved session comes back both are drives, and each
 // changes what passes its place in the chain.
 namespace livewdf {
@@ -2198,6 +2246,7 @@ const BenchCommand commands[] = {
     {"--check-factory-output-irs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkFactoryOutputIrState(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
+    {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
     {"--check-auto-full", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]), juce::File(a[4]))); }},

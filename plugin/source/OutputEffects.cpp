@@ -854,6 +854,8 @@ void OutputEffects::clear(int parts) noexcept {
         active_->cabinet.reset();
     if (parts & echoPart)
         active_->echo.reset(), active_->chorus.reset();
+    if (parts & reverbPart)
+        active_->reverb->reverb->clear(), active_->preDelay.reset(), active_->fadeRemaining = 0;
 }
 
 void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {
