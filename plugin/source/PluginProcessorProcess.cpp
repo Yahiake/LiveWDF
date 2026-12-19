@@ -1298,7 +1298,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 return result;
             lastLeft = result;
             if (p.cutFb_ && result.nodes)
-                p.host_ ? p.cutFb_->afterPower(*result.nodes) : p.cutFb_->afterPreamp(*result.nodes);
+                p.host_ ? p.cutFb_->afterPower(*result.nodes, sources[static_cast<size_t>(setup.inIdx)]) : p.cutFb_->afterPreamp(*result.nodes);
             // The send jack's voltage in the input's units, as the next device takes a signal.
             if (p.send_ && p.sendNode_ >= 0 && result.nodes) {
                 const double volts = (*result.nodes)[static_cast<size_t>(p.sendNode_)];

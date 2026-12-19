@@ -45,7 +45,7 @@ struct CutFeedback {
     std::vector<std::string> sourceNames;
     std::vector<std::array<std::string, 2>> standInNets;
     std::string tapNet;
-    int measureIn = -1, measureOut = -1, tapNode = -1;
+    int measureOut = -1, tapNode = -1;
     double measureOhms = 1000., currentA = 1., currentLp = 0., currentValue = 0., alpha = 1.;
     static constexpr size_t kLog = 1 << 15;
     std::vector<double> drawnByStandIn = std::vector<double>(kLog);
@@ -78,12 +78,11 @@ struct CutFeedback {
         tapMean += 1e-4 * (tap - tapMean);
         sumTap2 += (tap - tapMean) * (tap - tapMean);
     }
-    void afterPower(const std::vector<double>& nodes) noexcept {
+    void afterPower(const std::vector<double>& nodes, double in) noexcept {
         for (auto& l : links) {
             l.lp += l.a * (at(nodes, l.node) - l.lp);
             l.value = l.restPreamp + alpha * (l.lp - l.restPower) + l.offset;
         }
-        const double in = at(nodes, measureIn);
         inMean += 1e-4 * (in - inMean);
         sumIn2 += (in - inMean) * (in - inMean);
         float logged = links.empty() ? 0.f : static_cast<float>(links.front().value - links.front().restPreamp - links.front().offset);

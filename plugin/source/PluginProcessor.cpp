@@ -1841,15 +1841,12 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
         cut->sourceNames.push_back(source);
         return l.value;
     };
-    if (const auto* in = power.cutPowerDoc_.terminal("in"))
-        cut->measureIn = power.leftEngine_->nodeIndex(in->pins.at("sig"));
     std::vector<std::string> standIns;
     for (const auto& part : full.components)
         if (part.properties.contains("preampOnly") && part.type == "res" && std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == tapNet; }))
             standIns.push_back(part.id);
     if (CutFeedback::has('A')) {
         cut->measureOhms = CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
-        cut->measureIn = power.leftEngine_->nodeIndex("FBM_in");
         cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
         cut->currentA = CutFeedback::coefficient(CutFeedback::env("LIVEWDF_CUT_FC", 0.), fs);
         for (const auto& id : standIns) {
@@ -1859,7 +1856,7 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
             cut->standIns.push_back({-1, -1, part.values.at("value")});
         }
         add("FB_I", "isrc", {{"pos", preTapNet}, {"neg", ground}}, {{"dc", 0.}});
-        std::fprintf(stderr, "cutfb A: %zu stand-in(s), measure nodes %d %d\n", standIns.size(), cut->measureIn, cut->measureOut);
+        std::fprintf(stderr, "cutfb A: %zu stand-in(s), measured node %d\n", standIns.size(), cut->measureOut);
     }
     if (CutFeedback::has('B')) {
         for (const auto& id : standIns)
