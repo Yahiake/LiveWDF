@@ -445,7 +445,7 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
     }
     if (doCont) PT::restore(*contEngine, saved);
     if (keep) *keep = res;
-    if (doCont && !todayIt.empty()) costDump(name, {&safeIt[0], &safeEv[0], &fire8, &its[0], &evs[0]});
+    if (doCont && !todayIt.empty()) costDump(name, {&safeIt[0], &safeEv[0], &fire8, &its[0], &evs[0], &safeIt[1], &safeEv[1]});
     if (doCont && !todayIt.empty())
         for (size_t q = 0; q < safeK.size(); ++q) {
             say("%s with safety at %d iterations: fell back to today's solver on %lld samples (%.4f%%), non-converged 0\n", name, safeK[q], fired[q], 100.0 * fired[q] / N);
@@ -469,7 +469,7 @@ struct Layer {
     std::vector<float> W, b, Wh, bh, hist, h, mu, sd;
 };
 struct Model {
-    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, fres = 0, addprev = 0, hybrid = 0;  // fres: the residual F at the base iterate  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2, 5 two heads (headv: clipped correction to the linearised solve, headi: sqrt-currents)
+    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, fres = 0, fit = 0, addprev = 0, hybrid = 0;  // fres: the residual F at the base iterate; fit: the earlier iterates and their F follow  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2, 5 two heads (headv: clipped correction to the linearised solve, headi: sqrt-currents)
     std::vector<double> lastS, lastVI, sdV, sdI;
     double lastD = 0;  // two heads: max over ports of |v_hat - (p - Z i_hat)| / spread of head V
     std::vector<Layer> layers;
@@ -483,7 +483,7 @@ struct Model {
         while (std::fscanf(f, "%31s", w) == 1) {
             const std::string t = w;
             if (t == "ptmodel") { int ver; std::fscanf(f, "%d", &ver); }
-            else if (t == "feats") { char line[128] = {}; std::fgets(line, sizeof line, f); std::sscanf(line, "%d %d %d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin, &fsp, &fres); }
+            else if (t == "feats") { char line[128] = {}; std::fgets(line, sizeof line, f); std::sscanf(line, "%d %d %d %d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin, &fsp, &fres, &fit); }
             else if (t == "hybrid") std::fscanf(f, "%d", &hybrid);
             else if (t == "addprev") std::fscanf(f, "%d", &addprev);
             else if (t == "end") break;
@@ -519,7 +519,7 @@ struct Model {
     void reset() { for (auto& l : layers) { std::fill(l.hist.begin(), l.hist.end(), 0.f); std::fill(l.h.begin(), l.h.end(), 0.f); l.pos = 0; } }
     // One sample: feats -> estimate of v (m). The output and its base stay in double.
     void step(const double* p, const double* pprev, const double* vprev, const double* vprev2, const double* vlin, int m, double* v,
-              const double* sprev = nullptr, const double* Z = nullptr, const double* Fk = nullptr) {
+              const double* sprev = nullptr, const double* Z = nullptr, const double* Fk = nullptr, const std::vector<double>* extra = nullptr) {
         float a[256], b[256]; int n = 0;
         if (fp) for (int i = 0; i < m; ++i) a[n++] = float(p[i]);
         if (fdp) for (int i = 0; i < m; ++i) a[n++] = float(p[i] - pprev[i]);
@@ -528,6 +528,7 @@ struct Model {
         if (flin) for (int i = 0; i < m; ++i) a[n++] = float(vlin[i] - vprev[i]);
         if (fsp) for (int i = 0; i < m; ++i) a[n++] = float(sprev[i]);
         if (fres) for (int i = 0; i < m; ++i) a[n++] = float(Fk[i]);
+        if (fit && extra) for (double x : *extra) a[n++] = float(x);
         const Layer* last = nullptr;
         float* x = a; float* y = b;
         double hv[64], hi[64];
@@ -1027,12 +1028,44 @@ void iterDump(EngineStep& e, const std::vector<double>& vlin, const char* path) 
     std::fclose(f);
     say("iterate dump: %lld samples to %s\n", N - 2, path);
 }
-// cmp: the net's point only where its residual is below the iterate's (one more law evaluation).
-void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, bool cmp = false) {
+// Regime hint: where the predicted sqrt-currents sHat and the laws at v disagree on a device conducting, one plain step from v
+// with that device on the predicted side (conducting: the previous answer's linearisation; cut off: zero current).
+bool hintStep(EngineStep& e, long long n, const double* sHat, const std::vector<double>& thr, double* v) {
+    const Sys& s = g.sys; const int m = s.m, nt = int(s.triO.size());
+    const double* p = &g.r.p[n * m];
+    std::vector<double> ii(m), JJ(size_t(m) * m), FF(m), iP(m), JP(size_t(m) * m), M;
+    PT::laws(s, v, &g.r.pins[n * nt], ii.data(), JJ.data());
+    bool any = false, lawsPrev = false;
+    for (int d : s.devs) {
+        const RootDevice& dev = PT::dev(e, d);
+        const int a = s.local(dev.portBase), sz = dev.kind == DeviceKind::Triode ? 2 : dev.numPorts;
+        const bool predOn = sHat[a] * sHat[a] > thr[a], on = ii[a] > thr[a];
+        if (predOn == on) continue;
+        any = true;
+        if (predOn && !lawsPrev) { PT::laws(s, &g.r.v[(n - 1) * m], &g.r.pins[(n - 1) * nt], iP.data(), JP.data()); lawsPrev = true; }
+        for (int r = a; r < a + sz; ++r) {
+            ii[r] = 0.0;
+            for (int c = a; c < a + sz; ++c) {
+                JJ[r * m + c] = predOn ? JP[r * m + c] : 0.0;
+                if (predOn) ii[r] += JP[r * m + c] * (v[c] - g.r.v[(n - 1) * m + c]);
+            }
+            if (predOn) ii[r] += iP[r];
+        }
+    }
+    if (!any) return false;
+    for (int a = 0; a < m; ++a) { double f = v[a] - p[a]; for (int b = 0; b < m; ++b) f += s.Z[a * m + b] * ii[b]; FF[a] = f; }
+    PT::jacM(s, JJ.data(), M);
+    if (!luSolve(m, M, FF.data())) return true;
+    for (int a = 0; a < m; ++a) v[a] -= FF[a];
+    return true;
+}
+// cmp: the net's point only where its residual is below the iterate's (one more law evaluation). fit models also see the
+// earlier iterates 1..x-1 (v_j - v_prev, F_j); hint: the I head's regime hint as the first step after the net; safety: total cap.
+void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, const std::vector<double>& thr, bool cmp, bool hint, int safety) {
     const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()), devs = int(s.devs.size()); const long long N = g.recorded;
-    std::vector<double> i(m), F(m), vx(m), v2(m);
+    std::vector<double> i(m), F(m), vx(m), v2(m), extra;
     std::vector<int> its(N, 0), evs(N, 0);
-    long long fired = 0, used = 0;
+    long long fired = 0, used = 0, hinted = 0;
     PT::Saved saved = PT::save(e);
     for (long long n = 2; n < N; ++n) {
         const double* p = &g.r.p[n * m];
@@ -1046,25 +1079,36 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, b
         if (!conv) {
             ++used;
             PT::ports(e, s, vx.data());
+            extra.clear();
+            for (int j = 1; md.fit && j < x; ++j) {  // the same pass capped at j: its iterate j (not counted, the pass has it)
+                C(&vlin[n * m], j);
+                PT::ports(e, s, v2.data());
+                PT::resid(s, p, v2.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+                for (int a = 0; a < m; ++a) extra.push_back(v2[a] - g.r.v[(n - 1) * m + a]);
+                extra.insert(extra.end(), F.begin(), F.end());
+            }
             const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
-            md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data());
+            md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
+            int hintIt = 0;
+            if (hint && hintStep(e, n, md.lastS.data(), thr, v2.data())) { ++hinted; hintIt = 1; it += 1; ev += devs; }
             if (cmp) {
                 std::vector<double> F2(m);
                 ev += devs;
                 if (!(PT::resid(s, p, v2.data(), &g.r.pins[n * nt], F2.data(), i.data(), nullptr) < rx)) v2 = vx;
             }
-            const auto c2 = C(v2.data(), std::max(1, 8 - x));
+            const auto c2 = C(v2.data(), std::max(1, safety - x - hintIt));
             it += int(c2.iters); ev += devs + int(c2.evals); conv = c2.conv;
         }
         if (!conv) { ++fired; it += todayIt[n]; ev += todayEv[n]; }
         its[n] = it; evs[n] = ev;
     }
     PT::restore(e, saved);
-    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s", md.name.c_str(), x, cmp ? " cmp" : "");
+    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s%s s%d", md.name.c_str(), x, cmp ? " cmp" : "", hint ? " hint" : "", safety);
     std::vector<int> a(its.begin() + 2, its.end());
     double mi = 0, me = 0; for (long long n = 2; n < N; ++n) { mi += its[n]; me += evs[n]; }
     std::sort(a.begin(), a.end());
     const auto Q = [&](double f) { return a[std::min(a.size() - 1, size_t(f * a.size()))]; };
+    if (hint) say("%s: hint step on %lld samples\n", nm, hinted);
     say("%s: net used on %lld samples (%.2f%%), safety fired %lld (%.4f%%) | iterations mean %.3f p99 %d p99.9 %d p99.99 %d max %d | law evals mean %.2f\n",
         nm, used, 100.0 * used / N, fired, 100.0 * fired / N, mi / (N - 2), Q(0.99), Q(0.999), Q(0.9999), a.back(), me / (N - 2));
     blockStats((std::string(nm) + " iterations").c_str(), its);
@@ -1344,36 +1388,11 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             // with that tube on the predicted side (conducting: the previous answer's linearisation; cut off: zero current).
             armExtra.assign(N, 0); armExtraIt.assign(N, 0);
             long long hinted = 0;
-            std::vector<double> ii(m), JJ(size_t(m) * m), FF(m), iP(m), JP(size_t(m) * m), M;
             char an[160]; std::snprintf(an, sizeof an, "%s regime hint", nm);
             runArm(an, [&](long long n, double* v) {
-                const double* p = &g.r.p[n * m];
                 std::copy(&vlin[n * m], &vlin[n * m] + m, v);
                 if (n < 1) return true;
-                PT::laws(s, v, &g.r.pins[n * nt], ii.data(), JJ.data());
-                bool any = false, lawsPrev = false;
-                for (int d : s.devs) {
-                    const RootDevice& dev = PT::dev(e, d);
-                    const int a = s.local(dev.portBase), sz = dev.kind == DeviceKind::Triode ? 2 : dev.numPorts;
-                    const bool predOn = hats[n * m + a] * hats[n * m + a] > thr[a], on = ii[a] > thr[a];
-                    if (predOn == on) continue;
-                    any = true;
-                    if (predOn && !lawsPrev) { PT::laws(s, &g.r.v[(n - 1) * m], &g.r.pins[(n - 1) * nt], iP.data(), JP.data()); lawsPrev = true; }
-                    for (int r = a; r < a + sz; ++r) {
-                        ii[r] = 0.0;
-                        for (int c = a; c < a + sz; ++c) {
-                            JJ[r * m + c] = predOn ? JP[r * m + c] : 0.0;
-                            if (predOn) ii[r] += JP[r * m + c] * (v[c] - g.r.v[(n - 1) * m + c]);
-                        }
-                        if (predOn) ii[r] += iP[r];
-                    }
-                }
-                if (!any) return true;
-                ++hinted; armExtra[n] = int(s.devs.size()); armExtraIt[n] = 1;
-                for (int a = 0; a < m; ++a) { double f = v[a] - p[a]; for (int b = 0; b < m; ++b) f += s.Z[a * m + b] * ii[b]; FF[a] = f; }
-                PT::jacM(s, JJ.data(), M);
-                if (!luSolve(m, M, FF.data())) return true;
-                for (int a = 0; a < m; ++a) v[a] -= FF[a];
+                if (hintStep(e, n, &hats[n * m], thr, v)) { ++hinted; armExtra[n] = int(s.devs.size()); armExtraIt[n] = 1; }
                 return true; });
             say("%s: hint step taken on %lld samples (%.2f%%)\n", an, hinted, 100.0 * hinted / N);
             armExtra.clear(); armExtraIt.clear();
@@ -1388,7 +1407,9 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             const size_t c = std::min(all.find(',', at), all.size());
             Model md;
             if (md.load(all.substr(at, c - at).c_str()))
-                for (int x = 1; x <= 3; ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp) iterArm(e, md, x, vlin, cmp);
+                for (int x = 1; x <= 3; ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp)
+                    for (int hint = 0; hint <= (md.addprev == 5 && md.fit); ++hint)
+                        iterArm(e, md, x, vlin, thr, cmp, hint, std::getenv("LWDF_PTABLE_ITERSAFE") ? std::atoi(std::getenv("LWDF_PTABLE_ITERSAFE")) : 8);
             at = c + 1;
         }
     }
