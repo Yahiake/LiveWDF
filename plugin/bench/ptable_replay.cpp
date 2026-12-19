@@ -349,10 +349,12 @@ void stats(const char* arm, int k, std::vector<float> res) {
 // `start` gives the estimate; then 1..kMax plain Newton steps with the sample's pins. With the engine given, each k also
 // continues with today's damped Newton pass from the gated iterate and counts its work.
 EngineStep* contEngine = nullptr; int contMaxIter = 60; double contTol = 0;
-void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = 3,
+int armK = 3;
+void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = -1,
             std::vector<std::vector<float>>* keep = nullptr) {
     const Sys& s = g.sys; const int m = s.m; const long long N = g.recorded; const size_t nt = s.triO.size();
     const int K = s.K, devs = int(s.devs.size());
+    if (kMax < 0) kMax = armK;
     std::vector<std::vector<float>> res(kMax + 1, std::vector<float>(N));
     std::vector<std::vector<int>> its(kMax + 1, std::vector<int>(N)), evs(kMax + 1, std::vector<int>(N));
     std::vector<long long> ran(kMax + 1, 0), nonconv(kMax + 1, 0), wrong(kMax + 1, 0);
@@ -673,7 +675,9 @@ void analyse(EngineStep& e, int maxIter, double tol) {
 
     contEngine = &e; contMaxIter = maxIter; contTol = tol;
     // previous-sample answer (what a cache or extrapolation without a model gives) as the floor estimator
-    runArm("previous solution", [&](long long n, double* v) { std::copy(&g.r.v[(n ? n - 1 : 0) * m], &g.r.v[(n ? n - 1 : 0) * m] + m, v); return true; });
+    const bool lean = std::getenv("LWDF_PTABLE_LEAN") != nullptr;  // only today's start, the linearised one and the nets
+    if (lean) armK = 0;
+    if (!lean) runArm("previous solution", [&](long long n, double* v) { std::copy(&g.r.v[(n ? n - 1 : 0) * m], &g.r.v[(n ? n - 1 : 0) * m] + m, v); return true; });
     std::vector<double> vlin(N * m);  // v_prev + (I + Z J_prev)^-1 (p - p_prev): one linear solve from the last answer
     {
         std::vector<double> M, d(m);
@@ -688,6 +692,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
     }
     std::vector<std::vector<float>> linRes;
     runArm("linearised start", [&](long long n, double* v) { std::copy(&vlin[n * m], &vlin[n * m] + m, v); return true; }, 3, &linRes);
+    armK = lean ? 0 : 3;
     // The residual at the linearised start below which two plain steps always finished, on this run.
     double gateT = HUGE_VAL;
     {
@@ -704,7 +709,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         PT::laws(s, &g.r.v[pn * m], &g.r.pins[pn * nt], i.data(), nullptr);
         for (int a = 0; a < m; ++a) sprev[n * m + a] = std::sqrt(std::max(0.0, i[a]));
     }
-    runArm("linear extrapolation", [&](long long n, double* v) {
+    if (!lean) runArm("linear extrapolation", [&](long long n, double* v) {
         for (int a = 0; a < m; ++a) v[a] = n > 1 ? 2 * g.r.v[(n - 1) * m + a] - g.r.v[(n - 2) * m + a] : g.r.v[a];
         return true; });
     std::vector<Model> models;
