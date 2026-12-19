@@ -53,9 +53,9 @@ const bool shareAmount = lossRound == 14;
 // =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
 const bool lopsided = lossRound == 15;
 // =16: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
-const bool combAmount = lossRound == 16 || lossRound == 22 || lossRound == 24;
+const bool combAmount = lossRound == 16 || lossRound == 22 || lossRound == 24 || lossRound == 26;  // =26: C and D together, ratio forms
 // =17: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
-const bool leftByLevel = lossRound == 17 || lossRound == 23 || lossRound == 25;
+const bool leftByLevel = lossRound == 17 || lossRound == 23 || lossRound == 25 || lossRound == 26;
 // =22 (C), =23 (D): the same powers, not divided by the model's: compared as log(u + 1e-4) / 2 with u = the power over the
 // target's band (C) or level bin (D) power plus 1e-3 of its total, as the =20 term
 const bool combSmooth = lossRound == 22 || lossRound == 24, leftSmooth = lossRound == 23 || lossRound == 25;  // =24, =25: on =20's term
