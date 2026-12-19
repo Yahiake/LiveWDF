@@ -122,6 +122,7 @@ struct PTableTap {
     static void hook(EngineStep& e, int maxIter, double tol);
     static const RootDevice& dev(EngineStep& e, int d) { return e.rootDevices_[d]; }
     static double modeTol(EngineStep& e) { return e.modeTol_; }
+    static long long revision(EngineStep& e) { return e.liveControlRevision(); }
     // Today's joint Newton on the recorded states (previous solutions as seeds), engine buffers restored after.
     static double replica(EngineStep& e, int maxIter, double tol, long long T, const std::vector<double>& voc,
                           const std::vector<double>& vv, const std::vector<double>& ii, const std::vector<unsigned char>& pk,
@@ -281,7 +282,7 @@ struct G {
     bool done = false, block = false;
     EngineStep* eng = nullptr;
     std::string out;
-    long long calls = 0, other = 0, skip = 96000, N = 560000, recorded = 0, nonconv = 0;
+    long long rev0 = -1, calls = 0, other = 0, skip = 96000, N = 560000, recorded = 0, nonconv = 0;
     Sys sys;
     Rec r;
     std::vector<double> stepGap;
@@ -487,10 +488,12 @@ void dump(const Sys& s, EngineStep& e, const char* path, const std::vector<doubl
 }
 
 void analyse(EngineStep& e, int maxIter, double tol) {
+    PT::setupSys(e, g.sys, std::vector<int>(g.sys.devs));  // Z as played: knob settings land after the first samples
     Sys& s = g.sys; const int m = s.m, nt = static_cast<int>(s.triO.size()); const long long N = g.recorded;
     sumf = std::fopen((g.out + ".summary.txt").c_str(), "w");
     say("ptable: %s K %d m %d triodes %d samples %lld (skipped %lld) other-engine calls %lld nonconverged %lld maxIter %d tol %.3g modeTol %.3g\n",
         g.block ? "whole-amp block" : "power half", s.K, m, nt, N, g.skip, g.other, g.nonconv, maxIter, tol, PT::modeTol(e));
+    say("live control revision at the first recorded sample %lld, at the end %lld\n", g.rev0, PT::revision(e));
     say("ports:"); for (int r : s.ports) say(" %d", r); say("\ndevices:");
     for (int d : s.devs) say(" %d(kind %d base %d)", d, int(PT::dev(e, d).kind), PT::dev(e, d).portBase);
     say("\n");
@@ -700,6 +703,7 @@ void PTableTap::hook(EngineStep& e, int maxIter, double tol) {
     if (g.calls <= g.skip) { g.lastExit = clk::now(); return; }
     Sys& s = g.sys; const int m = s.m, K = e.K_;
     if (!e.lastConverged_) ++g.nonconv;
+    if (g.rev0 < 0) g.rev0 = e.liveControlRevision();
     for (int a = 0; a < m; ++a) {
         double x = e.vOc_[s.ports[a]];
         for (int j = 0; j < K; ++j)
