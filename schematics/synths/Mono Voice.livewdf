@@ -1364,10 +1364,12 @@
       }
     },
     {
-      "id": "G20",
-      "type": "gnd",
+      "id": "D21",
+      "type": "diode",
       "values": {},
-      "properties": {},
+      "properties": {
+        "model": "1N4148"
+      },
       "visual": {
         "x": 152,
         "y": 54,
@@ -2210,6 +2212,34 @@
         "x": 152,
         "y": 50,
         "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L11",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "gate"
+      },
+      "visual": {
+        "x": 154,
+        "y": 56,
+        "rotation": 0,
+        "flipped": false
+      }
+    },
+    {
+      "id": "L12",
+      "type": "net_label",
+      "values": {},
+      "properties": {
+        "name": "gate"
+      },
+      "visual": {
+        "x": 136,
+        "y": 44,
+        "rotation": 90,
         "flipped": false
       }
     }
