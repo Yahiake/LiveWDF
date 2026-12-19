@@ -4252,10 +4252,10 @@
    "id": "V209",
    "type": "rail",
    "values": {
-    "dc": 5.0
+    "dc": 12.0
    },
    "properties": {
-    "label": "5"
+    "label": "12"
    },
    "visual": {
     "x": 112,
