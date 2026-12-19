@@ -2053,8 +2053,7 @@ static bool checkMoveAcrossAmp(const juce::File& amp, int slot, const juce::File
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         std::pair<float, float> peaks{};
-        if (!processor.loadCircuitFromFile(amp) || (slot >= 0 && !processor.slot(slot).loadCircuitFromFile(device))
-            || !waitForBenchmarkPlan(processor, block, midi, true) || (slot >= 0 && !waitForBenchmarkPlan(processor.slot(slot), block, midi, true)))
+        if (!processor.loadCircuitFromFile(amp) || (slot >= 0 && !processor.slot(slot).loadCircuitFromFile(device)))
             return peaks;
         const auto before = livewdf::chain::moved(processor.chainOrder(), unit, livewdf::chain::ampSlot);
         if (!moved)
