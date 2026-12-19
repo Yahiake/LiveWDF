@@ -367,7 +367,9 @@ void stats(const char* arm, int k, std::vector<float> res) {
 EngineStep* contEngine = nullptr; int contMaxIter = 60; double contTol = 0;
 int armK = 3;
 std::vector<int> todayIt, todayEv, armExtra, armExtraIt;  // today's solver per sample; extra device evals / factorisations an arm's start spent
-int armStartLU = 0;                             // factorisations the start itself needs (the linearised step: one)
+int armStartLU = 0;
+std::vector<unsigned char>* firedAt8 = nullptr;  // set: per sample, the arm needed the safety at 8 iterations
+struct FreeGate { std::string name; size_t model; std::vector<unsigned char> hard; };                             // factorisations the start itself needs (the linearised step: one)
 // Per 128-sample block totals of a per-sample cost.
 void blockStats(const char* what, const std::vector<int>& x) {
     std::vector<long long> b;
@@ -423,7 +425,7 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
                     const auto c = PT::cont(*contEngine, s, safeK[q], contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[pn * K],
                                             &g.r.vvK[(n - 2) * K], &g.r.pinsK[pn * K], v.data(), i.data());
                     it += int(c.iters); ev += int(c.evals) - devs;
-                    if (!c.conv) { ++fired[q]; it += todayIt[n]; ev += todayEv[n]; }
+                    if (!c.conv) { ++fired[q]; it += todayIt[n]; ev += todayEv[n]; if (firedAt8 && safeK[q] == 8) (*firedAt8)[n] = 1; }
                 }
                 safeIt[q][n] = it; safeEv[q][n] = ev;
             }
@@ -640,7 +642,7 @@ void dump(const Sys& s, EngineStep& e, const char* path, const std::vector<doubl
 // the minimum per sample and per block is kept, the per-round means show the spread.
 void timeSchemes(EngineStep& e, int maxIter, double tol, std::vector<Model>& models,
                  const std::vector<std::vector<double>>& dVs, const std::vector<double>& sprev,
-                 const std::vector<float>& linRes0, double gateT) {
+                 const std::vector<float>& linRes0, double gateT, const std::vector<FreeGate>& gates) {
     const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()); const long long N = g.recorded;
     const auto& voc = g.r.vocK; const auto& vv = g.r.vvK; const auto& ii = g.r.iiK; const auto& pk = g.r.pinsK;
     PT::Saved saved = PT::save(e);
@@ -669,6 +671,16 @@ void timeSchemes(EngineStep& e, int maxIter, double tol, std::vector<Model>& mod
     sc.push_back({"today", [&](long long) { PT::today(e, maxIter, tol); }, false});
     for (int cap : {8, 12})
         sc.push_back({"linearised + safety " + std::to_string(cap), [&, cap](long long n) { linStep(n, v.data()); finish(n, v.data(), cap); }});
+    for (const auto& gt : gates) {
+        Model& md = models[gt.model];
+        const auto* hard = &gt.hard;
+        sc.push_back({gt.name + " + safety 8", [&, hard](long long n) {
+            linStep(n, v.data());
+            if ((*hard)[n]) {
+                md.step(&g.r.p[n * m], &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], v.data(), m, cand.data(), &sprev[n * m], s.Z.data());
+                finish(n, cand.data(), 8);
+            } else finish(n, v.data(), 8); }});
+    }
     const char* cq = std::getenv("LWDF_PTABLE_TIME_CONF");  // quantile of the heads' disagreement below which head V starts
     for (size_t j = 0; j < models.size(); ++j) {
         Model& md = models[j];
@@ -875,6 +887,84 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
     return md;
 }
 
+// Free gates: can the samples where a net's start beats the linearised one be told apart BEFORE choosing, with no law
+// evaluation and no net? Hard (per net) = the linearised start needs the safety at 8, or its residual after two plain
+// steps is over twice the net's. G1 v_lin outside the range the true solutions occupy (widened by 10 %), G2 the step
+// |v_lin - v_prev| per port in units of the true step's spread, G3 a hinge flip from v_prev to v_lin (plate current of the
+// linearised model crossing the tolerance current, or a grid voltage crossing zero), G4 |p - p_prev| in units of its spread.
+// Then each net with the best gate (most hard caught minus easy sent) and no comparison: hard -> the net's start, else v_lin.
+std::vector<FreeGate> freeGates(EngineStep& e, std::vector<Model>& models, const std::vector<std::vector<double>>& ests,
+                                const std::vector<double>& vlin, const std::vector<float>& lin2, const std::vector<unsigned char>& linFired) {
+    const Sys& s = g.sys; const int m = s.m, nt = int(s.triO.size()); const long long N = g.recorded, Ntr = N * 6 / 10;
+    std::vector<double> lo(m, HUGE_VAL), hi(m, -HUGE_VAL), sdS(m, 0), sdP(m, 0), i(m), J(size_t(m) * m), F(m), thr(m);
+    for (int c = 0; c < m; ++c) { double z = 0; for (int r = 0; r < m; ++r) z = std::max(z, std::abs(s.Z[r * m + c])); thr[c] = kTol / std::max(z, 1e-30); }
+    for (long long n = 1; n < Ntr; ++n)
+        for (int a = 0; a < m; ++a) {
+            const double v = g.r.v[n * m + a];
+            lo[a] = std::min(lo[a], v); hi[a] = std::max(hi[a], v);
+            sdS[a] += std::pow(v - g.r.v[(n - 1) * m + a], 2) / Ntr; sdP[a] += std::pow(g.r.p[n * m + a] - g.r.p[(n - 1) * m + a], 2) / Ntr;
+        }
+    for (int a = 0; a < m; ++a) { const double w = 0.1 * (hi[a] - lo[a]); lo[a] -= w; hi[a] += w; sdS[a] = std::sqrt(sdS[a]) + 1e-12; sdP[a] = std::sqrt(sdP[a]) + 1e-12; }
+    std::vector<unsigned char> isGrid(m, 0);
+    for (int d : s.devs) isGrid[s.local(PT::dev(e, d).portBase) + 1] = 1;
+    std::vector<float> G2(N, 0), G4(N, 0); std::vector<unsigned char> G1(N, 0), G3(N, 0);
+    for (long long n = 1; n < N; ++n) {
+        const double* vl = &vlin[n * m]; const double* vp = &g.r.v[(n - 1) * m];
+        PT::laws(s, vp, &g.r.pins[(n - 1) * nt], i.data(), J.data());  // the previous answer's, free in the solver
+        for (int a = 0; a < m; ++a) {
+            G1[n] |= vl[a] < lo[a] || vl[a] > hi[a];
+            G2[n] = std::max(G2[n], float(std::abs(vl[a] - vp[a]) / sdS[a]));
+            G4[n] = std::max(G4[n], float(std::abs(g.r.p[n * m + a] - g.r.p[(n - 1) * m + a]) / sdP[a]));
+            if (isGrid[a]) { G3[n] |= (vl[a] > 0) != (vp[a] > 0); continue; }
+            double il = i[a]; for (int b = 0; b < m; ++b) il += J[a * m + b] * (vl[b] - vp[b]);
+            G3[n] |= (il > thr[a]) != (i[a] > thr[a]);
+        }
+    }
+    const auto q = [&](const std::vector<float>& x, double f) { std::vector<float> y(x); std::nth_element(y.begin(), y.begin() + size_t(f * N), y.end()); return y[size_t(f * N)]; };
+    std::vector<FreeGate> out;
+    for (size_t j = 0; j < models.size(); ++j) {
+        if (models[j].hybrid || ests[j].empty()) continue;
+        std::vector<unsigned char> hard(N, 0);
+        std::vector<double> v(m);
+        long long nh = 0;
+        for (long long n = 2; n < N; ++n) {
+            std::copy(&ests[j][n * m], &ests[j][n * m] + m, v.begin());
+            double r = PT::resid(s, &g.r.p[n * m], v.data(), &g.r.pins[n * nt], F.data(), i.data(), J.data());
+            for (int k = 0; k < 2 && r < HUGE_VAL && r > 0; ++k) r = PT::newtonStep(s, &g.r.p[n * m], v.data(), &g.r.pins[n * nt], F.data(), i.data(), J.data());
+            if (!std::isfinite(r)) r = HUGE_VAL;
+            hard[n] = linFired[n] || double(lin2[n]) > 2.0 * r;
+            nh += hard[n];
+        }
+        say("free gates for %s: hard samples (linearised needs the safety at 8, or its 2-step residual > 2x the net's) %lld (%.2f%%)\n",
+            models[j].name.c_str(), nh, 100.0 * nh / N);
+        std::string best; std::vector<unsigned char> bestMask; double bestScore = -1;
+        const auto score = [&](const std::string& nm, const std::function<bool(long long)>& gate) {
+            long long sent = 0, caught = 0, wrong = 0;
+            std::vector<unsigned char> mask(N, 0);
+            for (long long n = 2; n < N; ++n) if (gate(n)) { mask[n] = 1; ++sent; caught += hard[n]; wrong += !hard[n]; }
+            const double rec = double(caught) / std::max(nh, 1LL), fp = double(wrong) / std::max(N - 2 - nh, 1LL);
+            say("  %-34s sent to the net %6.2f%% | hard caught %6.2f%% | easy sent %6.2f%%\n", nm.c_str(), 100.0 * sent / N, 100.0 * rec, 100.0 * fp);
+            if (rec - fp > bestScore) { bestScore = rec - fp; best = nm; bestMask = mask; }
+        };
+        score("G1 v_lin out of range", [&](long long n) { return G1[n] != 0; });
+        score("G3 hinge flip", [&](long long n) { return G3[n] != 0; });
+        score("G1 or G3", [&](long long n) { return G1[n] || G3[n]; });
+        for (double f : {0.6, 0.8, 0.9, 0.95}) {
+            const float t2 = q(G2, f), t4 = q(G4, f);
+            char nm[64];
+            std::snprintf(nm, sizeof nm, "G2 step > %.3g (top %.0f%%)", t2, 100 * (1 - f)); score(nm, [&](long long n) { return G2[n] > t2; });
+            std::snprintf(nm, sizeof nm, "G4 dp > %.3g (top %.0f%%)", t4, 100 * (1 - f)); score(nm, [&](long long n) { return G4[n] > t4; });
+            std::snprintf(nm, sizeof nm, "G1 or G3 or G2 top %.0f%%", 100 * (1 - f)); score(nm, [&](long long n) { return G1[n] || G3[n] || G2[n] > t2; });
+        }
+        say("  best: %s\n", best.c_str());
+        out.push_back({models[j].name + " free gate [" + best + "]", j, bestMask});
+        const auto& mask = out.back().hard;
+        armStartLU = 1;
+        runArm(out.back().name.c_str(), [&, j](long long n, double* vv) { std::copy(&(mask[n] ? ests[j] : vlin)[n * m], &(mask[n] ? ests[j] : vlin)[n * m] + m, vv); return true; });
+    }
+    return out;
+}
+
 void analyse(EngineStep& e, int maxIter, double tol) {
     PT::setupSys(e, g.sys, std::vector<int>(g.sys.devs));  // Z as played: knob settings land after the first samples
     Sys& s = g.sys; const int m = s.m, nt = static_cast<int>(s.triO.size()); const long long N = g.recorded;
@@ -1020,7 +1110,10 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         blockStats("today device evals", todayEv);
     }
     armStartLU = 1;
+    std::vector<unsigned char> linFired(N, 0);
+    firedAt8 = &linFired;
     runArm("linearised start", [&](long long n, double* v) { std::copy(&vlin[n * m], &vlin[n * m] + m, v); return true; }, 3, &linRes);
+    firedAt8 = nullptr;
     armK = lean ? 0 : 3;
     // The residual at the linearised start below which two plain steps always finished, on this run.
     double gateT = HUGE_VAL;
@@ -1180,7 +1273,8 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         say("%-26s %lld MACs %lld activations %lld weights (%.1f kB float32)\n", nm, md.macs, md.acts, md.weights, md.weights * 4 / 1024.0);
     }
 
-    timeSchemes(e, maxIter, tol, models, dVs, sprev, linRes[0], gateT);
+    std::vector<FreeGate> gates = freeGates(e, models, ests, vlin, linRes[2], linFired);
+    timeSchemes(e, maxIter, tol, models, dVs, sprev, linRes[0], gateT, gates);
     // timing on this machine, same process
     {
         const long long T = std::min<long long>(N, 200000);
