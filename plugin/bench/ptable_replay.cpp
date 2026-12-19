@@ -1599,7 +1599,10 @@ void PTableTap::hook(EngineStep& e, int maxIter, double tol) {
         setupSys(e, g.sys, devs);
         std::fprintf(stderr, "ptable: engine K %d, block m %d, %zu devices\n", e.K_, g.sys.m, devs.size());
     }
-    if (&e != g.eng) { ++g.other; return; }
+    if (&e != g.eng) {  // an engine that only warmed up (plan screening) went first: follow the one that plays
+        if (++g.other > 4 * g.calls + 1000 && g.recorded == 0) { g.eng = nullptr; g.calls = g.other = 0; g.stepGap.clear(); }
+        return;
+    }
     ++g.calls;
     if (g.calls > g.skip) g.stepGap.push_back(std::chrono::duration<double>(entry - g.lastExit).count());
     if (g.calls <= g.skip) { g.lastExit = clk::now(); return; }
