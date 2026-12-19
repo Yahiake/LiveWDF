@@ -212,6 +212,8 @@ void save(bool enabled) {
 // ==============================================================================
 // Parameter Layout
 // ==============================================================================
+static constexpr int potsBeforeTwentyFour = 16;
+
 juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
     const auto addFloat = [&](const juce::String& id, int version, const juce::String& name, float min, float max, float step,
@@ -243,8 +245,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addBool("stereo", 1, "Stereo circuits", false);
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
-    // parameter, and a document with more keeps their saved positions.
-    for (int i = 0; i < kMaxPotKnobs; ++i)
+    // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
+    // past the first 16 come last (below).
+    for (int i = 0; i < potsBeforeTwentyFour; ++i)
         addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
         params.push_back(std::make_unique<SwitchThrow>("switch_" + juce::String(i), "Switch " + juce::String(i + 1)));
@@ -291,7 +294,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
         params.push_back(std::make_unique<SlotQuality>(id + "_quality", name + "Quality"));
-        for (int i = 0; i < kMaxPotKnobs; ++i)
+        for (int i = 0; i < potsBeforeTwentyFour; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
             params.push_back(std::make_unique<SwitchThrow>(id + "_switch_" + juce::String(i), name + "Switch " + juce::String(i + 1)));
@@ -303,10 +306,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         params.push_back(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", true,
             juce::AudioParameterBoolAttributes().withAutomatable(false)));
-    // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices. Last,
-    // as hosts may save automation by index.
+    // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices. New
+    // parameters go after it, as hosts may save automation by index.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"can_play", 1}, "Can play", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
+    for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+        addFloat("pot_" + juce::String(i), 8, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    for (int place = 1; const auto& slot : chain::circuitSlots) {
+        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+            continue;
+        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+        for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+            addFloat(id + "_pot_" + juce::String(i), 8, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    }
 
     return { params.begin(), params.end() };
 }
@@ -4108,6 +4120,11 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
                             part.properties["select"] = std::to_string(merged->position);
                         }
                 }
+                // Sessions from before the 24 knobs hold the later ones on their sheet alone.
+                for (const auto groups = wdf::potControlGroups(doc); const auto& part : doc.components)
+                    for (int i = potsBeforeTwentyFour; !host_ && i < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++i)
+                        if (part.id == groups[static_cast<size_t>(i)].members.front().id && legacy(potParameterId(i).toRawUTF8()) == nullptr)
+                            knobParameters().getParameter(potParameterId(i))->setValueNotifyingHost(static_cast<float>(part.values.contains("pos") ? part.values.at("pos") : .5));
                 const bool loaded = doc.components.empty() ? (clearCircuit(), true) : loadCircuitDocument(doc, false);
                 if (loaded && documentChanged)
                     restoredDocumentRevision_.fetch_add(1, std::memory_order_release);
