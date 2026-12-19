@@ -53,16 +53,16 @@ const bool shareAmount = lossRound == 14;
 // =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
 const bool lopsided = lossRound == 15;
 // =16: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
-const bool combAmount = lossRound == 16 || lossRound == 22;
+const bool combAmount = lossRound == 16 || lossRound == 22 || lossRound == 24;
 // =17: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
-const bool leftByLevel = lossRound == 17 || lossRound == 23;
+const bool leftByLevel = lossRound == 17 || lossRound == 23 || lossRound == 25;
 // =22 (C), =23 (D): the same powers, not divided by the model's: compared as log(u + 1e-4) / 2 with u = the power over the
 // target's band (C) or level bin (D) power plus 1e-3 of its total, as the =20 term
-const bool combSmooth = lossRound == 22, leftSmooth = lossRound == 23;
+const bool combSmooth = lossRound == 22 || lossRound == 24, leftSmooth = lossRound == 23 || lossRound == 25;  // =24, =25: on =20's term
 // =20, =21: the amount term from powers and moments of y over constants of the target and input (no log, no model quantity
 // dividing), compared as log(u + d) with d a share of the target's scale: its slope stays bounded where a band, a frame or the
 // distortion is empty
-const bool smoothAmount = lossRound == 20 || lossRound == 21;
+const bool smoothAmount = lossRound == 20 || lossRound == 21 || lossRound == 24 || lossRound == 25;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -631,8 +631,6 @@ struct Work {
                 b[3] += X[2 * u] * Y[2 * u + 1] - X[2 * u + 1] * Y[2 * u];
             }
         const auto bandOf = [&](int k) { const double hz = sampleRate * k / spectra.n; int b = -1; for (int i = 0; i < amountBands; i++) if (hz >= amountEdges[i] && hz < amountEdges[i + 1]) b = i; return b; };
-        if (smoothAmount)
-            return smooth(X, y, a, t, scale, gy, syy, bandOf);
         double sum[amountBands] = {}, nonlinear[amountBands] = {};
         for (int k = 0; k < K; k++)
             if (const int b = bandOf(k); b >= 0) {
@@ -745,6 +743,8 @@ struct Work {
             for (int b = 0; b < amountBands; b++)
                 a.between[b] = combSmooth ? off[b] : off[b] / (combAll[b] + floorBand * combTotal), a.betweenAll[b] = combAll[b];
         }
+        if (smoothAmount)
+            return smooth(X, y, a, t, scale, gy, syy, bandOf, leftLoss);
         if (!t)
             return 0;
         double loss = leftLoss, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
@@ -842,7 +842,7 @@ struct Work {
     // constant of t and the input and compared as log(u + d) / 2 (fourth moment: log(u + d^2) / 4); the weight 60 makes 1 dB cost
     // what it did as 0.01 per dB^2
     template <class BandOf>
-    double smooth(const float* X, const double* y, Amount& a, const Amount* t, const double* scale, double* gy, std::vector<double>& syy, BandOf bandOf) {
+    double smooth(const float* X, const double* y, Amount& a, const Amount* t, const double* scale, double* gy, std::vector<double>& syy, BandOf bandOf, double leftLoss) {
         const int F = spectra.frames, K = spectra.bins;
         const double* pyy = amountPower.data();
         const auto& Y = spectra.kept;
@@ -869,7 +869,7 @@ struct Work {
         const auto phi = [](double u, double d, double& slope) { slope = .5 / (u + d); return .5 * std::log(u + d); };
         // a frame's scale is the target's own power there: a chunk-wide gain times the input's put the quiet frames of a compressing
         // target at u ~ 100 and weighed them 90 times a loud one (=20 on 8c87330f)
-        double loss = 0, pt = 0, ws = 0, m2w = 0, kw = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
+        double loss = leftLoss, pt = 0, ws = 0, m2w = 0, kw = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
         for (int f = 0; f < F; f++)
             pt += t->w[f] * t->gain[f], ws += t->w[f];
         const double pBar = pt / std::max(ws, 1.0);
@@ -909,11 +909,26 @@ struct Work {
                 gy[j * 512 + i] += g4 * 4 * v * v * v / 1024;
             }
         }
+        if (combAmount) {  // =24: C's between-teeth power per band over the target's band, as in =22
+            const double tAll = std::accumulate(t->betweenAll, t->betweenAll + amountBands, 1e-30);
+            double byBand[amountBands];
+            for (int b = 0; b < amountBands; b++) {
+                const double sig = t->betweenAll[b] + 1e-3 * tAll, um = a.between[b] / sig + 1e-4, r = .5 * std::log(um / (t->between[b] / sig + 1e-4));
+                loss += weight * scale[2] * t->on * r * r;
+                byBand[b] = 2 * weight * scale[2] * t->on * r * .5 / um / sig;
+            }
+            for (int f = 0; f < combFrames; f++)
+                for (int k = 0; k < comb.bins; k++) {
+                    const int b = k < combBins ? combBand(k) : -1;
+                    combPower[static_cast<size_t>(f * comb.bins + k)] = b < 0 ? 0 : byBand[b] * (1 - X[amountSpectraOnly + static_cast<size_t>(f * combBins + k)]);
+                }
+            comb.adjoint(combPower.data(), gy);
+        }
         spectra.adjointSpectra(gy, [&](int f, int k, int part) {
             const size_t u = static_cast<size_t>(f * K + k);
             const double* v = syy.data() + k * 4;
             const double cx = v[2] * X[2 * u] - v[3] * X[2 * u + 1], cy = v[2] * X[2 * u + 1] + v[3] * X[2 * u];
-            return ((k > 0 ? gFrame[f] : 0) + v[0]) * Y[2 * u + static_cast<size_t>(part)] + v[1] * (part ? cy : cx);
+            return ((k > 0 ? gFrame[f] : 0) + v[0]) * Y[2 * u + static_cast<size_t>(part)] + v[1] * (part ? cy : cx) + (leftByLevel ? leftGrad[2 * u + static_cast<size_t>(part)] : 0.0);
         });
         return loss;
     }
