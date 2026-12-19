@@ -500,8 +500,8 @@ int knobCount(const juce::File& file) {
     return juce::jlimit(1, 8, labels.size());
 }
 
-/** A plain look made up from the folder and the knob count. */
-var guessedLook(const juce::String& name) {
+/** A plain look made up from the folder, or for a user circuit the kind it plays as, and the knob count. */
+var guessedLook(const juce::String& name, bool amp) {
     const auto file = factoryFile(name);
     const auto folder = file.getParentDirectory().getFileName();
     const int knobs = knobCount(file);
@@ -513,7 +513,7 @@ var guessedLook(const juce::String& name) {
             items.add(juce::JSON::parse("{\"t\":\"knob\",\"at\":[" + juce::String((static_cast<float>(i) + 0.5f) / static_cast<float>(knobs) * 0.9f + 0.05f)
                                         + "," + juce::String(y) + "]," + rest + "}"));
     };
-    if (folder == "amps") {
+    if (folder == "amps" || (folder.isEmpty() && amp)) {
         look->setProperty("form", "head");
         look->setProperty("handle", true);
         items.add(juce::JSON::parse(R"({"t":"grille","rect":[0.03,0.06,0.94,0.62],"pattern":"black"})"));
@@ -556,15 +556,16 @@ var outputLook(const juce::String& name) {
 
 }  // namespace
 
-void draw(Graphics& g, Rect area, const juce::String& deviceName) {
+void draw(Graphics& g, Rect area, const juce::String& deviceName, bool amp) {
     struct Key {
         juce::String name;
         int w, h;
-        bool operator<(const Key& other) const { return std::tie(w, h, name) < std::tie(other.w, other.h, other.name); }
+        bool amp;
+        bool operator<(const Key& other) const { return std::tie(w, h, name, amp) < std::tie(other.w, other.h, other.name, other.amp); }
     };
     static std::map<Key, juce::Image> cache;
     const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
-    const Key key{deviceName, juce::roundToInt(area.getWidth() * scale), juce::roundToInt(area.getHeight() * scale)};
+    const Key key{deviceName, juce::roundToInt(area.getWidth() * scale), juce::roundToInt(area.getHeight() * scale), amp};
     if (key.w <= 0 || key.h <= 0)
         return;
     auto found = cache.find(key);
@@ -582,7 +583,7 @@ void draw(Graphics& g, Rect area, const juce::String& deviceName) {
             for (const auto& entry : all->getProperties())
                 if (entry.name.toString().startsWith(deviceName + " - "))
                     look = entry.value;
-        render(canvas, {static_cast<float>(key.w), static_cast<float>(key.h)}, look.isObject() ? look : guessedLook(deviceName));
+        render(canvas, {static_cast<float>(key.w), static_cast<float>(key.h)}, look.isObject() ? look : guessedLook(deviceName, amp));
         found = cache.emplace(key, image).first;
     }
     g.drawImage(found->second, area);

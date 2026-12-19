@@ -462,7 +462,7 @@ void ChainView::paint(juce::Graphics& g) {
         const auto art = content.withSizeKeepingCentre(empty ? juce::jmin(artHeight * 1.45f, content.getWidth()) : content.getWidth(), artHeight);
         if (!empty) {
             const auto kind = slot == cab ? "Cabinet: " : slot == reverb ? "Reverb: " : "";
-            editor::DevicePicture::draw(g, art, kind + model);
+            editor::DevicePicture::draw(g, art, kind + model, titles_[index] == titles[amp]);
         } else {
             g.setColour(muted);
             g.drawRoundedRectangle(art, 6.0f, 1.5f);
