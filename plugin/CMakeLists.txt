@@ -110,7 +110,6 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/TremoloLite.cpp
         source/TremoloLite.h
         source/VoiceLite.cpp
-        source/VoicePool.cpp
         source/LiteAdapt.cpp
         source/LiteAdapt.h
         source/LiteFit.cpp

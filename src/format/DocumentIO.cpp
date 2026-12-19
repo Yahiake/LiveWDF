@@ -78,19 +78,6 @@ std::string LiveWDFDocument::toJson() const {
         if (instrument) {
             root["instrument"]["priority"] = instrument->priority;
             root["instrument"]["retrigger"] = instrument->retrigger;
-            std::vector<json::Value> sets;
-            for (const auto& set : instrument->voices) {
-                json::Value entry;
-                entry["count"] = set.count;
-                entry["assign"] = set.rotate ? "rotate" : "oldest";
-                entry["notes"] = std::vector<json::Value>(set.notes.begin(), set.notes.end());
-                entry["out"] = set.out;
-                entry["in"] = std::vector<json::Value>(set.in.begin(), set.in.end());
-                entry["parts"] = std::vector<json::Value>(set.parts.begin(), set.parts.end());
-                sets.push_back(std::move(entry));
-            }
-            if (!sets.empty())
-                root["instrument"]["voices"] = std::move(sets);
         }
         if (allowPreviewInputPad)
             root["allowPreviewInputPad"] = true;
@@ -232,21 +219,7 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
         doc.allowPreviewInputPad = root["allowPreviewInputPad"].asBool(false);
         doc.instrument.reset();
         if (const auto& instrument = std::as_const(root)["instrument"]; instrument.isObject())
-        {
-            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true), {}};
-            for (const auto& entry : instrument["voices"].arrVal) {
-                auto& set = doc.instrument->voices.emplace_back();
-                set.count = std::max(1, entry["count"].asInt(1));
-                set.rotate = entry["assign"].asString("oldest") == "rotate";
-                for (const auto& note : entry["notes"].arrVal)
-                    set.notes.push_back(note.asInt());
-                set.out = entry["out"].asString();
-                for (const auto& net : entry["in"].arrVal)
-                    set.in.push_back(net.asString());
-                for (const auto& part : entry["parts"].arrVal)
-                    set.parts.push_back(part.asString());
-            }
-        }
+            doc.instrument = Instrument{instrument["priority"].asString("last"), instrument["retrigger"].asBool(true)};
         const double padDb = root["previewPadDb"].asDouble();
         doc.previewPadDb = validPreviewPadDb(padDb) ? padDb : 0.;
         const int oversampling = root["oversampling"].asInt(1);
@@ -793,58 +766,6 @@ bool LiveWDFDocument::makeDynamicsLightDocument(const std::vector<std::string>& 
     rail.visual.y = static_cast<float>(position.y);
     drawing.components.push_back(std::move(rail));
     return fromJson(drawing.toJson(), light, error);
-}
-
-bool LiveWDFDocument::makeVoiceDocuments(LiveWDFDocument& shared, std::vector<LiveWDFDocument>& voices, std::string& error) const {
-    const auto both = [](const SchematicComponent& part) { return part.type == "rail" || part.type == "gnd" || part.type == "net_label"; };
-    const auto make = [](std::string id, std::string type) {
-        SchematicComponent part;
-        part.id = std::move(id);
-        part.type = std::move(type);
-        return part;
-    };
-    const auto place = [](SchematicComponent& part, int x, int y) {
-        part.visual.x = part.visual.y = 0.f;
-        const auto pin = livewdf::editor::pinAt(part, 0);
-        part.visual.x = static_cast<float>(x - pin.x);
-        part.visual.y = static_cast<float>(y - pin.y);
-    };
-    // A part away from the drawing, its first pin on a label named `net` and its second, if any, grounded.
-    const auto attach = [&](LiveWDFDocument& drawing, SchematicComponent part, const std::string& net, bool grounded) {
-        const int at = -10000 - 40 * static_cast<int>(drawing.components.size());
-        auto label = make(part.id + "_NET", "net_label"), ground = make(part.id + "_GND", "gnd");
-        label.properties["name"] = net;
-        place(part, at, -10000);
-        place(label, at, -10000);
-        const auto neg = livewdf::editor::pinAt(part, 1);
-        place(ground, neg.x, neg.y);
-        drawing.components.push_back(std::move(label));
-        if (grounded)
-            drawing.components.push_back(std::move(ground));
-        drawing.components.push_back(std::move(part));
-    };
-    auto sharedDrawing = *this;
-    voices.clear();
-    for (size_t k = 0; k < instrument->voices.size(); ++k) {
-        const auto& set = instrument->voices[k];
-        const auto inSet = [&](const SchematicComponent& part) { return std::ranges::find(set.parts, part.id) != set.parts.end(); };
-        auto voice = *this;
-        voice.instrument->voices.clear();
-        std::erase_if(voice.components, [&](const auto& part) { return !inSet(part) && !both(part); });
-        std::erase_if(sharedDrawing.components, inSet);
-        attach(voice, make("VOICE_OUT", "out"), set.out, false);
-        for (const auto& net : set.in) {
-            auto in = make("SHARED_" + net, "src");
-            in.properties["cv"] = "shared";
-            attach(voice, std::move(in), net, true);
-        }
-        auto sum = make("VOICES_" + std::to_string(k), "src");
-        sum.properties["cv"] = "voices";
-        attach(sharedDrawing, std::move(sum), set.out, true);
-        if (!fromJson(voice.toJson(), voices.emplace_back(), error))
-            return false;
-    }
-    return fromJson(sharedDrawing.toJson(), shared, error);
 }
 
 LiveWDFDocument LiveWDFDocument::linkedStereo() const {

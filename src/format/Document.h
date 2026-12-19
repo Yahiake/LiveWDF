@@ -311,16 +311,6 @@ struct LiveWDFDocument {
     struct Instrument {
         std::string priority = "last"; // last, low or high: which held note sounds
         bool retrigger = true;         // a new note restarts the envelopes; false plays legato
-        // A circuit played `count` times at once, each copy on its own notes, the copies' outputs summed into the rest.
-        struct Voices {
-            int count = 1;
-            bool rotate = false;             // assign "rotate": the next voice in turn; "oldest": the one released longest ago
-            std::vector<int> notes;          // the notes this circuit plays; empty: every note no other one claims
-            std::string out;                 // net label where the summed voices enter the shared part
-            std::vector<std::string> in;     // net labels the voices take from the shared part, one block late
-            std::vector<std::string> parts;  // the voice's parts; rails, grounds and labels go to both sides
-        };
-        std::vector<Voices> voices;
     };
     std::optional<Instrument> instrument;
 
@@ -757,9 +747,6 @@ struct LiveWDFDocument {
     bool makeDynamicsLightDocument(const std::vector<std::string>& removed, const std::string& controlPart,
                                    int controlPin, double volts, const std::string& railId,
                                    LiveWDFDocument& light, std::string& error) const;
-    /// The parts every voice set shares, with a `voices` source on each set's `out` label, and one drawing per set with
-    /// an Output on its `out` label and a `shared` source on each of its `in` labels.
-    bool makeVoiceDocuments(LiveWDFDocument& shared, std::vector<LiveWDFDocument>& voices, std::string& error) const;
     /// Both lanes of a linked stereo unit as one netlist, the way the hardware links them: every part but rails
     /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
     /// rails and ground are on. The copy's `in` and `out` are the right channel's.
