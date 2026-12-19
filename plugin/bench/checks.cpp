@@ -174,6 +174,11 @@ bool checkPowerAmp(const juce::File& file) {
     auto* powerAmp = parameters.getParameter("power_amp");
     auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
     const bool preampLite = preampLitePlays();
+    // A switch hands over on the audio thread, so the throws moved above finish before the next one.
+    juce::AudioBuffer<float> quiet(2, 128);
+    juce::MidiBuffer none;
+    for (int block = 0; block < 8; ++block)
+        quiet.clear(), processor.processBlock(quiet, none);
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.timerCallback();
     if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
@@ -1061,7 +1066,13 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::
         processor.timerCallback();
         const bool adaptsOnFull = (processor.*adapt)->started();
         lite(1.f);
-        processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
+        // The switch hands over to the Lite on the audio thread, the tick after reloads on it, and the next could start it.
+        processor.timerCallback();
+        for (int at = 100 * 128; at < 108 * 128; at += 128) {
+            reader->read(&block, 0, 128, at, true, false);
+            processor.processBlock(block, midi);
+        }
+        processor.timerCallback();
         processor.timerCallback();
         return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !(processor.*adapt)->started();
     };
