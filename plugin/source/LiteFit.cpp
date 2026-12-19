@@ -628,7 +628,7 @@ struct Work {
             }
         const auto bandOf = [&](int k) { const double hz = sampleRate * k / spectra.n; int b = -1; for (int i = 0; i < amountBands; i++) if (hz >= amountEdges[i] && hz < amountEdges[i + 1]) b = i; return b; };
         if (smoothAmount)
-            return smooth(X, lx, y, a, t, scale, gy, syy, bandOf);
+            return smooth(X, y, a, t, scale, gy, syy, bandOf);
         double sum[amountBands] = {}, nonlinear[amountBands] = {};
         for (int k = 0; k < K; k++)
             if (const int b = bandOf(k); b >= 0) {
@@ -826,7 +826,7 @@ struct Work {
     // constant of t and the input and compared as sqrt(u + d) (fourth moment: (u + d^2)^(1/4)); the weight 60 makes 1 dB at u ~ 1
     // cost what it did as 0.01 per dB^2
     template <class BandOf>
-    double smooth(const float* X, const double* lx, const double* y, Amount& a, const Amount* t, const double* scale, double* gy, std::vector<double>& syy, BandOf bandOf) {
+    double smooth(const float* X, const double* y, Amount& a, const Amount* t, const double* scale, double* gy, std::vector<double>& syy, BandOf bandOf) {
         const int F = spectra.frames, K = spectra.bins;
         const double* pyy = amountPower.data();
         const auto& Y = spectra.kept;
@@ -849,12 +849,14 @@ struct Work {
         if (!t)
             return 0;
         const auto phi = [](double u, double d, double& slope) { const double r = std::sqrt(u + d); slope = .5 / r; return r; };
-        double loss = 0, px = 0, pt = 0, pw = 0, ws = 0, m2w = 0, kw = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
+        // a frame's scale is the target's own power there: a chunk-wide gain times the input's put the quiet frames of a compressing
+        // target at u ~ 100 and weighed them 90 times a loud one (=20 on 8c87330f)
+        double loss = 0, pt = 0, ws = 0, m2w = 0, kw = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
         for (int f = 0; f < F; f++)
-            px += t->w[f] * std::pow(10.0, lx[f] / 10), pt += t->w[f] * t->gain[f], ws += t->w[f];
-        const double G = pt / (px + 1e-30), pBar = pt / std::max(ws, 1.0);
+            pt += t->w[f] * t->gain[f], ws += t->w[f];
+        const double pBar = pt / std::max(ws, 1.0);
         for (int f = 0; f < F; f++) {
-            const double sig = G * std::pow(10.0, lx[f] / 10) + dLevel * pBar + 1e-30;
+            const double sig = t->gain[f] + dLevel * pBar + 1e-30;
             double sm, st;
             const double r = phi(a.gain[f] / sig, dLevel, sm) - phi(t->gain[f] / sig, dLevel, st);
             loss += weight * scale[0] * t->w[f] * r * r;
