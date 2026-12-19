@@ -71,19 +71,6 @@ int currentCpu() noexcept {
 #endif
 }
 
-// The cores this thread may use, such as a taskset leaves them; all when that cannot be read.
-std::bitset<64> Calibration::allowedCpus() noexcept {
-    std::bitset<64> cpus;
-#if JUCE_LINUX || JUCE_ANDROID
-    if (cpu_set_t allowed; sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
-        for (int cpu = 0; cpu < 64; ++cpu)
-            cpus[static_cast<size_t>(cpu)] = CPU_ISSET(cpu, &allowed);
-        return cpus;
-    }
-#endif
-    return cpus.set();
-}
-
 std::thread::native_handle_type selfHandle() noexcept {
 #if JUCE_WINDOWS
     return GetCurrentThread();
@@ -118,6 +105,19 @@ int performance(int cpu) {
 std::array<std::atomic<int>, 64> performances{};
 
 } // namespace
+
+// The cores this thread may use, such as a taskset leaves them; all when that cannot be read.
+std::bitset<64> Calibration::allowedCpus() noexcept {
+    std::bitset<64> cpus;
+#if JUCE_LINUX || JUCE_ANDROID
+    if (cpu_set_t allowed; sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
+        for (int cpu = 0; cpu < 64; ++cpu)
+            cpus[static_cast<size_t>(cpu)] = CPU_ISSET(cpu, &allowed);
+        return cpus;
+    }
+#endif
+    return cpus.set();
+}
 
 // Speeds within 5% of the fastest are noise, so among those the OS's performance cores come first, then the lowest
 // number; slower cores by speed.
