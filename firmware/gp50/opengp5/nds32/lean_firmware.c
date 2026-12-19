@@ -19,7 +19,7 @@
 #include "../../rig/lean_cab.h"
 #pragma GCC pop_options
 
-#define STRIP_ROWS 24u                    /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
+#define STRIP_ROWS (7680u / 2u / LEAN_W)   /* rows sent per main-loop pass: 7.7 KB, the platform's guidance */
 #define STATUS_MS 50u
 
 static uint16_t frame[LEAN_W * LEAN_H];
