@@ -189,8 +189,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addBool("stereo", 1, "Stereo circuits", false);
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
-    // parameter, and a document with more keeps their saved positions.
-    for (int i = 0; i < kMaxPotKnobs; ++i)
+    // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
+    // past the first 16 come last (below).
+    constexpr int potsBeforeTwentyFour = 16;
+    for (int i = 0; i < potsBeforeTwentyFour; ++i)
         addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     addBool("report_latency", 1, "Report Latency", true, false);
     addChoice("solve_quality", 1, "Solve Quality", {"Accurate", "Preview"}, 1);
@@ -234,8 +236,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
-        for (int i = 0; i < kMaxPotKnobs; ++i)
+        for (int i = 0; i < potsBeforeTwentyFour; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    }
+    for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+        addFloat("pot_" + juce::String(i), 7, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    for (int place = 1; const auto& slot : chain::circuitSlots) {
+        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+            continue;
+        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+        for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+            addFloat(id + "_pot_" + juce::String(i), 7, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     }
     if (chain::synth && juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
         params.push_back(std::make_unique<juce::AudioParameterBool>(
