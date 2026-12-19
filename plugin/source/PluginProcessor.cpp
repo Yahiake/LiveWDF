@@ -1938,10 +1938,22 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
         }
         std::fprintf(stderr, "cutfb B: grid %s, %zu region nets, %d parts copied, %zu late nodes\n", grid.c_str(), region.size(), copied, cut->links.size());
     }
+    // C: the held rail's net, found in the power half through any part on it that the power half kept.
+    const auto supplyNode = [&](const std::string& net) {
+        for (const auto& other : full.components)
+            if (other.type != "rail")
+                for (const auto& [pin, at] : other.pins)
+                    if (at == net)
+                        if (const int node = powerNode(other.id, pin); node >= 0)
+                            return node;
+        return -1;
+    };
     if (CutFeedback::has('C'))
         for (const auto& part : full.components)
             if (part.type == "rail" && part.properties.contains("preampOnly"))
-                if (const int node = powerNode(part.id, "pos"); node >= 0) {
+                if (const int node = supplyNode(part.pins.at("pos")); node < 0)
+                    std::fprintf(stderr, "cutfb C: rail %s's net is not in the power half\n", part.id.c_str());
+                else {
                     auto* rail = find(preamp, part.id);
                     link(part.id, node, rail->values.at("dc"), 0., CutFeedback::env("LIVEWDF_CUT_FCC", 20.));
                     std::fprintf(stderr, "cutfb C: rail %s follows power node %d (rest %.1f V, preamp %.1f V)\n", part.id.c_str(), node,
