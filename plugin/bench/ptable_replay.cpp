@@ -348,7 +348,8 @@ void stats(const char* arm, int k, std::vector<float> res) {
 // `start` gives the estimate; then 1..kMax plain Newton steps with the sample's pins. With the engine given, each k also
 // continues with today's damped Newton pass from the gated iterate and counts its work.
 EngineStep* contEngine = nullptr; int contMaxIter = 60; double contTol = 0;
-void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = 3) {
+void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = 3,
+            std::vector<std::vector<float>>* keep = nullptr) {
     const Sys& s = g.sys; const int m = s.m; const long long N = g.recorded; const size_t nt = s.triO.size();
     const int K = s.K, devs = int(s.devs.size());
     std::vector<std::vector<float>> res(kMax + 1, std::vector<float>(N));
@@ -378,6 +379,7 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
         }
     }
     if (doCont) PT::restore(*contEngine, saved);
+    if (keep) *keep = res;
     for (int k = 0; k <= kMax; ++k) {
         stats(name, k, res[k]);
         if (!doCont) continue;
@@ -683,7 +685,18 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             for (int a = 0; a < m; ++a) vlin[n * m + a] = g.r.v[pn * m + a] + d[a];
         }
     }
-    runArm("linearised start", [&](long long n, double* v) { std::copy(&vlin[n * m], &vlin[n * m] + m, v); return true; });
+    std::vector<std::vector<float>> linRes;
+    runArm("linearised start", [&](long long n, double* v) { std::copy(&vlin[n * m], &vlin[n * m] + m, v); return true; }, 3, &linRes);
+    // The residual at the linearised start below which two plain steps always finished, on this run.
+    double gateT = HUGE_VAL;
+    {
+        std::vector<std::pair<float, float>> r2(N);
+        for (long long n = 0; n < N; ++n) r2[n] = {linRes[0][n], linRes[2][n]};
+        std::sort(r2.begin(), r2.end());
+        for (const auto& [r0, rr] : r2) if (rr > kTol) { gateT = r0; break; }
+        long long below = 0; for (long long n = 0; n < N; ++n) below += linRes[0][n] < gateT;
+        say("best-of-two gate: linearised residual below %.4g V finishes in 2 plain steps on every sample (%.2f%% of samples)\n", gateT, 100.0 * below / N);
+    }
     std::vector<double> sprev(N * m);  // sqrt of the previous answer's currents, and its conduction pattern
     for (long long n = 0; n < N; ++n) {
         const long long pn = n ? n - 1 : 0;
@@ -722,6 +735,18 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         if (md.hybrid) say("%s: net start on %lld of %lld samples (pattern change predicted), linearised elsewhere\n", md.name.c_str(), switched, N);
         char nm[96]; std::snprintf(nm, sizeof nm, "%s", md.name.c_str());
         runArm(nm, [&](long long n, double* v) { std::copy(&est[n * m], &est[n * m] + m, v); return true; });
+        if (!md.hybrid) {  // the net as a second candidate start: consulted only where the linearised start's residual is high
+            long long asked = 0, won = 0;
+            std::string bn = md.name + " best-of-two";
+            runArm(bn.c_str(), [&](long long n, double* v) {
+                std::copy(&vlin[n * m], &vlin[n * m] + m, v);
+                if (linRes[0][n] < gateT) return true;
+                ++asked;
+                const double rn = PT::resid(s, &g.r.p[n * m], &est[n * m], &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+                if (rn < linRes[0][n]) { ++won; std::copy(&est[n * m], &est[n * m] + m, v); }
+                return true; });
+            say("%s: net consulted on %lld samples (%.2f%%), its start won on %lld; extra cost there: net + one residual\n", bn.c_str(), asked, 100.0 * asked / N, won);
+        }
         say("%-26s %lld MACs %lld activations %lld weights (%.1f kB float32)\n", nm, md.macs, md.acts, md.weights, md.weights * 4 / 1024.0);
     }
 
