@@ -2449,6 +2449,8 @@ bool EngineStep::stepExactSection() {
         if (m.na == 0)
             continue;
         if (!x.stepModule(*this, m)) {
+            // The step it carried led the remainder passes off and would again on every later sample.
+            m.dStepValid = false;
             for (auto& md : x.modules) {
                 md.ampMode = md.ampMode0;
                 md.seg = md.seg0;
