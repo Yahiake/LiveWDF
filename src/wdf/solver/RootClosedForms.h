@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "wdf/DenseTopology.h"
+#include "wdf/DenseSolve.h"
 #include "spice/Compiled.h"
 #include "devices/Diode.h"
 #include "devices/Triode.h"
@@ -126,7 +127,8 @@ public:
         unsigned char* LIVEWDF_RESTRICT triodeDomainPin,
         const Compiled& comp,
         const RootDevice* LIVEWDF_RESTRICT rootDevices,
-        int K) noexcept
+        int K,
+        bool allPorts = false) noexcept
     {
         if (comp.of<TriodeDevice>().empty()) return false;
         bool changed = false;
@@ -139,8 +141,10 @@ public:
                     continue;
                 const int o = dev.portBase;
                 const TriodeModel& m = comp.of<TriodeDevice>()[dev.compIndex].model;
-                double voPk = foldPort(view, o, view.count, zData, vOcData, iiData, K);
-                double voGik = foldPort(view, o + 2, view.count, zData, vOcData, iiData, K);
+                double voPk = allPorts ? vOcData[o] - detail::dot(zData + static_cast<size_t>(o) * K, iiData, K)
+                                       : foldPort(view, o, view.count, zData, vOcData, iiData, K);
+                double voGik = allPorts ? vOcData[o + 2] - detail::dot(zData + static_cast<size_t>(o + 2) * K, iiData, K)
+                                        : foldPort(view, o + 2, view.count, zData, vOcData, iiData, K);
                 voPk += zData[static_cast<size_t>(o) * K + o] * iiData[o];
                 voGik += zData[static_cast<size_t>(o + 2) * K + o] * iiData[o];
                 if (dev.numActiveRows == 2) {
