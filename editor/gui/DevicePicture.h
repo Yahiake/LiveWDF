@@ -5,8 +5,9 @@
 namespace livewdf::editor::DevicePicture {
 
 /// Draws the device a factory circuit models into `area`. Output blocks name their kind first:
-/// "Cabinet: <impulse>", "Reverb: <impulse>". Message thread only; cached per name and size.
-void draw(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& deviceName);
+/// "Cabinet: <impulse>", "Reverb: <impulse>". `amp`: the rig plays it as an amp, so a user circuit gets the amp's
+/// plain look. Message thread only; cached per name and size.
+void draw(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& deviceName, bool amp = false);
 
 /// The rig's own DSP devices carry " (DSP)" in their file names; shown names drop it for a small DSP tag.
 bool isDsp(const juce::String& deviceName);
