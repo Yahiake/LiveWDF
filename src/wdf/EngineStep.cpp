@@ -1010,7 +1010,15 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
     if (diag)
         ++dPath[routed ? 0 : (explicitRootsActive_ && !adjustedTransfer) ? 1 : ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0) ? 2 : 3];
-    if (K_ > 0 && !routed) {
+    static const bool keptLu = std::getenv("LIVEWDF_KEPT_LU") != nullptr;
+    if (K_ > 0 && !routed && keptLu && subSteps_ && !folded && !settling_) {
+        auto ctx = makeNewtonContext();
+        const bool reuse = keptRevision_ == linearRebuilds() && keptControls_ == liveControlRevision();
+        solver::RootNewton::solveRootsChord(ctx, 3, tol, keptPivots_, keptJ_, chordM_, &keptLU_, reuse);
+        keptRevision_ = linearRebuilds();
+        keptControls_ = liveControlRevision();
+    }
+    if (K_ > 0 && !routed && !(keptLu && subSteps_ && !folded && !settling_ && lastConverged_)) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (explicitRootsActive_ && !adjustedTransfer)
