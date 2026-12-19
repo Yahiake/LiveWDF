@@ -469,7 +469,7 @@ struct Layer {
     std::vector<float> W, b, Wh, bh, hist, h, mu, sd;
 };
 struct Model {
-    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, fres = 0, fit = 0, addprev = 0, hybrid = 0;  // fres: the residual F at the base iterate; fit: the earlier iterates and their F follow  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2, 5 two heads (headv: clipped correction to the linearised solve, headi: sqrt-currents)
+    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, fsp = 0, fres = 0, fit = 0, addprev = 0, hybrid = 0, mix = 0;  // addprev 6: raw mixing weights in lastS (mix 1 softmax, 2 affine summing to 1)  // fres: the residual F at the base iterate; fit: the earlier iterates and their F follow  // addprev: 1 v_prev, 2 extrapolation, 3 linearised, 4 currents s = sqrt(i): v = p - Z relu(s)^2, 5 two heads (headv: clipped correction to the linearised solve, headi: sqrt-currents)
     std::vector<double> lastS, lastVI, sdV, sdI;
     double lastD = 0;  // two heads: max over ports of |v_hat - (p - Z i_hat)| / spread of head V
     std::vector<Layer> layers;
@@ -486,6 +486,7 @@ struct Model {
             else if (t == "feats") { char line[128] = {}; std::fgets(line, sizeof line, f); std::sscanf(line, "%d %d %d %d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin, &fsp, &fres, &fit); }
             else if (t == "hybrid") std::fscanf(f, "%d", &hybrid);
             else if (t == "addprev") std::fscanf(f, "%d", &addprev);
+            else if (t == "mix") std::fscanf(f, "%d", &mix);
             else if (t == "end") break;
             else {
                 Layer l; l.type = t;
@@ -581,6 +582,7 @@ struct Model {
             }
             return;
         }
+        if (addprev == 6) { lastS.assign(x, x + layers.back().nout); return; }
         if (addprev == 4) {
             lastS.assign(m, 0.0);
             for (int i = 0; i < m; ++i) lastS[i] = std::max(0.0, last ? double(x[i]) * last->sd[i] + last->mu[i] : double(x[i]));
@@ -1009,11 +1011,21 @@ std::vector<FreeGate> freeGates(EngineStep& e, std::vector<Model>& models, const
 // k = 1, 2, 3 the iterate of today's pass from the linearised start capped at k, its residual F, converged (training data).
 // iterArm: the pass from the linearised start for x iterations; still unconverged -> the net's prediction from that iterate
 // (and F there) replaces it, then the pass continues within the same total of 8 iterations, else today's solver.
+// The plain Newton step at v (laws and Jacobian at v, one LU): d = -(I + Z J)^-1 F(v).
+void newtonDir(const Sys& s, long long n, const double* v, double* d) {
+    const int m = s.m, nt = int(s.triO.size());
+    std::vector<double> F(m), i(m), J(size_t(m) * m), M;
+    PT::resid(s, &g.r.p[n * m], v, &g.r.pins[n * nt], F.data(), i.data(), J.data());
+    PT::jacM(s, J.data(), M);
+    if (!luSolve(m, M, F.data())) std::fill(F.begin(), F.end(), 0.0);
+    for (int a = 0; a < m; ++a) d[a] = -F[a];
+}
 void iterDump(EngineStep& e, const std::vector<double>& vlin, const char* path) {
     const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()); const long long N = g.recorded;
     FILE* f = std::fopen(path, "wb"); if (!f) return;
     const int hdr[3] = {0x50544933, m, int(N - 2)}; std::fwrite(hdr, 4, 3, f);
-    std::vector<double> i(m), F(m), vk(m); std::vector<float> rec(4 * m + 3 * (2 * m + 1));
+    std::vector<double> i(m), F(m), vk(m), dk(m); std::vector<float> rec(4 * m + 3 * (2 * m + 1)), st(3 * m);
+    FILE* fs = std::getenv("LWDF_PTABLE_STEPDUMP") ? std::fopen(std::getenv("LWDF_PTABLE_STEPDUMP"), "wb") : nullptr;  // Newton step at each v_k
     PT::Saved saved = PT::save(e);
     for (long long n = 2; n < N; ++n) {
         const double* p = &g.r.p[n * m];
@@ -1027,11 +1039,13 @@ void iterDump(EngineStep& e, const std::vector<double>& vlin, const char* path) 
             float* r = &rec[4 * m + (k - 1) * (2 * m + 1)];
             for (int a = 0; a < m; ++a) { r[a] = float(vk[a]); r[m + a] = float(F[a]); }
             r[2 * m] = c.conv;
+            if (fs) { newtonDir(s, n, vk.data(), dk.data()); for (int a = 0; a < m; ++a) st[(k - 1) * m + a] = float(dk[a]); }
         }
         std::fwrite(rec.data(), 4, rec.size(), f);
+        if (fs) std::fwrite(st.data(), 4, st.size(), fs);
     }
     PT::restore(e, saved);
-    std::fclose(f);
+    std::fclose(f); if (fs) std::fclose(fs);
     say("iterate dump: %lld samples to %s\n", N - 2, path);
 }
 // Regime hint: where the predicted sqrt-currents sHat and the laws at v disagree on a device conducting, one plain step from v
@@ -1094,8 +1108,28 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
                 for (int a = 0; a < m; ++a) extra.push_back(v2[a] - g.r.v[(n - 1) * m + a]);
                 extra.insert(extra.end(), F.begin(), F.end());
             }
+            std::vector<double> dx(m);
+            if (md.addprev == 6) {  // the Newton step at v_x is an input and a candidate: one LU (+1 iteration), laws+J come with F(v_x)
+                newtonDir(s, n, vx.data(), dx.data()); it += 1;
+                for (int a = 0; a < m; ++a) extra.push_back(dx[a]);
+            }
             const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
-            if (rx > gateF) md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
+            if (md.addprev == 6) {  // candidates v_1..v_x, v_x + d, v_x + d/2, v_prev, v_lin; weights shared or per port
+                const int nc = x + 4;
+                md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
+                const bool per = int(md.lastS.size()) == nc * m;
+                const auto cand = [&](int c, int a) {
+                    const double vp = g.r.v[(n - 1) * m + a];
+                    return c < x - 1 ? extra[c * 2 * m + a] + vp : c == x - 1 ? vx[a] : c == x ? vx[a] + dx[a] : c == x + 1 ? vx[a] + 0.5 * dx[a] : c == x + 2 ? vp : vlin[n * m + a];
+                };
+                for (int a = 0; a < m; ++a) {
+                    double w[16], mx = -1e300, sum = 0;
+                    for (int c = 0; c < nc; ++c) { w[c] = md.lastS[per ? c * m + a : c]; mx = std::max(mx, w[c]); sum += w[c]; }
+                    if (md.mix == 1) { sum = 0; for (int c = 0; c < nc; ++c) { w[c] = std::exp(w[c] - mx); sum += w[c]; } for (int c = 0; c < nc; ++c) w[c] /= sum; }
+                    else for (int c = 0; c < nc; ++c) w[c] += (1.0 - sum) / nc;
+                    v2[a] = 0; for (int c = 0; c < nc; ++c) v2[a] += w[c] * cand(c, a);
+                }
+            } else if (rx > gateF) md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
             else { v2 = vx; --used; }
             int hintIt = 0;
             if (hint && hintStep(e, n, md.lastS.data(), thr, v2.data())) { ++hinted; hintIt = 1; it += 1; ev += devs; }
@@ -1417,7 +1451,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             if (md.load(all.substr(at, c - at).c_str()))
                 for (int x = 1; x <= 3; ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp)
                     for (int hint = 0; hint <= (md.addprev == 5 && md.fit); ++hint) {
-                        if (md.fit && md.layers[0].nin != g.sys.m * (2 * x + 2)) continue;  // a fit model serves only its own x
+                        if (md.fit && md.layers[0].nin != g.sys.m * (2 * x + 2 + (md.addprev == 6))) continue;  // a fit model serves only its own x
                         const int safety = std::getenv("LWDF_PTABLE_ITERSAFE") ? std::atoi(std::getenv("LWDF_PTABLE_ITERSAFE")) : 8;
                         if (const char* gl = std::getenv("LWDF_PTABLE_ITERGATE")) {  // the net only where |F(v_x)| > each threshold (V)
                             if (!cmp && !hint) for (const char* q = gl; q && *q; q = std::strchr(q, ',') ? std::strchr(q, ',') + 1 : nullptr)
