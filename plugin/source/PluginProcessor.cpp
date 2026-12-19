@@ -1922,11 +1922,13 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
         for (const auto& part : full.components) {
             if (!powerPart(part) || !full.partEnabled(part) || !std::ranges::any_of(part.pins, [&](const auto& p) { return region.contains(p.second); }))
                 continue;
-            if (part.type == "res" || part.type == "cap") {
+            if (part.type == "res" || part.type == "cap" || (tube(part) && std::getenv("LIVEWDF_CUT_TUBE"))) {
                 std::map<std::string, std::string> pins;
                 for (const auto& [pin, net] : part.pins)
                     pins[pin] = region.contains(net) || net == fullGround ? named.at(net) : far(net, part.id, pin, 0.);
                 add("FBO_" + part.id, part.type, pins, part.values);
+                if (tube(part))
+                    preamp.components.back().properties = part.properties, preamp.components.back().properties.erase("powerAmp");
                 ++copied;
             } else if (tube(part) && region.contains(part.pins.at("grid"))) {
                 // The grid's junction, fitted to Triode.h's grid lines: conducts from Vgk -0.07 V, 1.1 kOhm past 0.3 V.
