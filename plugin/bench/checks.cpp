@@ -1065,9 +1065,10 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     return smooth;
 }
 
-// A helper never holds a stage that plays its Lite in a rig with a Full stage: with the chain's workers held inside a chunk
-// across callbacks, every callback still returns and plays as loud as without the hold. 77 without realtime priority.
-int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav) {
+// A helper never holds a stage that plays its Lite in a rig with a Full stage, nor a Full drive, whose stand-in plays
+// while its helper finishes on its own: with the chain's workers held inside a chunk across callbacks, every callback
+// still returns and plays as loud as without the hold. 77 without realtime priority.
+int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav, bool full) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -1096,7 +1097,8 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
             juce::AudioBuffer<float> block(2, 128);
             juce::MidiBuffer midi;
             auto& lite = *processor.slot(1).getAPVTS().getParameter("lite_block");
-            lite.setValueNotifyingHost(lite.convertTo0to1(3.f));
+            lite.setValueNotifyingHost(lite.convertTo0to1(full ? 1.f : 3.f));
+            liteFallback::on = true;
             if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(drive)
                 || !waitForBenchmarkPlan(processor, block, midi, true) || !waitForBenchmarkPlan(processor.slot(1), block, midi, true))
                 return;
@@ -1139,7 +1141,7 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
             worst = std::min(worst, std::min(rms(heldOut, b) / rms(free, b), rms(free, b) / std::max(rms(heldOut, b), 1e-9f)));
     std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), quietest held block vs unheld %.2f\n",
                 stalls.load(), heldMs, freeMs, worst);
-    return heldMs < 20. && worst > .5f ? 0 : 1;
+    return heldMs < 20. && worst > .5f && (!full || stalls > 0) ? 0 : 1;
 }
 } // namespace livewdf
 
@@ -2170,7 +2172,8 @@ const BenchCommand commands[] = {
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
     {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
-    {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
+    {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4]), false); }},
+    {"--check-held-full-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4]), true); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
         return !option.empty() && option != "--accurate" && option != "--stereo" && option != "--power-lite" ? 1
