@@ -798,7 +798,7 @@
       "type": "varres",
       "values": {
         "maxR": 4700.0,
-        "pos": 0.5
+        "pos": 0.737
       },
       "properties": {
         "label": "Width Trim",
@@ -1360,7 +1360,7 @@
       "type": "pot",
       "values": {
         "totalR": 47000.0,
-        "pos": 0.5
+        "pos": 0.4565
       },
       "properties": {
         "label": "Tune Trim",
@@ -3431,7 +3431,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "l4"
+        "name": "r4"
       },
       "visual": {
         "x": 10,
@@ -3473,7 +3473,7 @@
       "type": "net_label",
       "values": {},
       "properties": {
-        "name": "r4"
+        "name": "l4"
       },
       "visual": {
         "x": 24,
@@ -8230,7 +8230,7 @@
       }
     },
     {
-      "id": "C22",
+      "id": "C22_VCA",
       "type": "cap",
       "values": {
         "value": 1e-08
