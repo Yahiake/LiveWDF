@@ -1020,6 +1020,39 @@ void newtonDir(const Sys& s, long long n, const double* v, double* d) {
     if (!luSolve(m, M, F.data())) std::fill(F.begin(), F.end(), 0.0);
     for (int a = 0; a < m; ++a) d[a] = -F[a];
 }
+// ITERDUMP8: samples unconverged after 2 iterations of today's pass from the linearised start: n, p, v_prev, v, v_lin, then
+// for k = 1..8 the iterate of the pass capped at k, its residual, the Newton step there, converged.
+void iterDump8(EngineStep& e, const std::vector<double>& vlin, const char* path) {
+    const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()); const long long N = g.recorded;
+    FILE* f = std::fopen(path, "wb"); if (!f) return;
+    const int hdr[2] = {0x50544938, m}; std::fwrite(hdr, 4, 2, f);
+    std::vector<double> i(m), F(m), vk(m), dk(m); std::vector<float> rec(1 + 4 * m + 8 * (3 * m + 1));
+    PT::Saved saved = PT::save(e);
+    long long kept = 0;
+    for (long long n = 2; n < N; ++n) {
+        const double* p = &g.r.p[n * m];
+        const auto C = [&](int cap) {
+            PT::laws(s, &vlin[n * m], &g.r.pins[n * nt], i.data(), nullptr);
+            return PT::cont(e, s, cap, contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[(n - 1) * K], &g.r.vvK[(n - 2) * K], &g.r.pinsK[(n - 1) * K], &vlin[n * m], i.data());
+        };
+        if (C(2).conv) continue;
+        rec[0] = float(n);
+        for (int a = 0; a < m; ++a) { rec[1 + a] = float(p[a]); rec[1 + m + a] = float(g.r.v[(n - 1) * m + a]); rec[1 + 2 * m + a] = float(g.r.v[n * m + a]); rec[1 + 3 * m + a] = float(vlin[n * m + a]); }
+        for (int k = 1; k <= 8; ++k) {
+            const auto c = C(k);
+            PT::ports(e, s, vk.data());
+            PT::resid(s, p, vk.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+            newtonDir(s, n, vk.data(), dk.data());
+            float* r = &rec[1 + 4 * m + (k - 1) * (3 * m + 1)];
+            for (int a = 0; a < m; ++a) { r[a] = float(vk[a]); r[m + a] = float(F[a]); r[2 * m + a] = float(dk[a]); }
+            r[3 * m] = c.conv;
+        }
+        std::fwrite(rec.data(), 4, rec.size(), f); ++kept;
+    }
+    PT::restore(e, saved);
+    std::fclose(f);
+    say("iterate dump to k=8: %lld samples to %s\n", kept, path);
+}
 void iterDump(EngineStep& e, const std::vector<double>& vlin, const char* path) {
     const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()); const long long N = g.recorded;
     FILE* f = std::fopen(path, "wb"); if (!f) return;
@@ -1081,7 +1114,7 @@ bool hintStep(EngineStep& e, long long n, const double* sHat, const std::vector<
 }
 // cmp: the net's point only where its residual is below the iterate's (one more law evaluation). fit models also see the
 // earlier iterates 1..x-1 (v_j - v_prev, F_j); hint: the I head's regime hint as the first step after the net; safety: total cap.
-void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, const std::vector<double>& thr, bool cmp, bool hint, int safety, double gateF = 0) {
+void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, const std::vector<double>& thr, bool cmp, bool hint, int safety, double gateF = 0, bool again = false) {
     const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()), devs = int(s.devs.size()); const long long N = g.recorded;
     std::vector<double> i(m), F(m), vx(m), v2(m), extra;
     std::vector<int> its(N, 0), evs(N, 0);
@@ -1109,43 +1142,70 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
                 extra.insert(extra.end(), F.begin(), F.end());
             }
             std::vector<double> dx(m);
-            if (md.addprev == 6 && rx0 > gateF) {  // the Newton step at v_x is an input and a candidate: one LU (+1 iteration), laws+J come with F(v_x)
-                newtonDir(s, n, vx.data(), dx.data()); it += 1;
-                for (int a = 0; a < m; ++a) extra.push_back(dx[a]);
-            }
-            const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
-            if (md.addprev == 6 && rx > gateF) {  // candidates v_1..v_x, v_x + d, v_x + d/2, v_prev, v_lin; weights shared or per port
-                const int nc = x + 4;
-                md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
-                const bool per = int(md.lastS.size()) == nc * m;
-                const auto cand = [&](int c, int a) {
-                    const double vp = g.r.v[(n - 1) * m + a];
-                    return c < x - 1 ? extra[c * 2 * m + a] + vp : c == x - 1 ? vx[a] : c == x ? vx[a] + dx[a] : c == x + 1 ? vx[a] + 0.5 * dx[a] : c == x + 2 ? vp : vlin[n * m + a];
-                };
+            // Mixing net at iterate vk: the Newton step d there (one LU, +1 iteration; laws+J come with F(vk)), candidates the
+            // x-1 earlier iterates in hist (v_j - v_prev, F_j), vk, vk + d, vk + d/2, v_prev, v_lin; softmax or affine weights.
+            const auto mixAt = [&](const double* vk, const double* Fk, const std::vector<double>& hist, double* out) {
+                newtonDir(s, n, vk, dx.data()); it += 1;
+                std::vector<double> in(hist); in.insert(in.end(), dx.begin(), dx.end());
+                md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vk, m, out, nullptr, s.Z.data(), Fk, &in);
+                const int nc = x + 4; const bool per = int(md.lastS.size()) == nc * m;
                 for (int a = 0; a < m; ++a) {
-                    double w[16], mx = -1e300, sum = 0;
-                    for (int c = 0; c < nc; ++c) { w[c] = md.lastS[per ? c * m + a : c]; mx = std::max(mx, w[c]); sum += w[c]; }
+                    const double vp = g.r.v[(n - 1) * m + a];
+                    double w[16], cv[16], mx = -1e300, sum = 0;
+                    for (int c = 0; c < nc; ++c) {
+                        w[c] = md.lastS[per ? c * m + a : c]; mx = std::max(mx, w[c]); sum += w[c];
+                        cv[c] = c < x - 1 ? hist[c * 2 * m + a] + vp : c == x - 1 ? vk[a] : c == x ? vk[a] + dx[a] : c == x + 1 ? vk[a] + 0.5 * dx[a] : c == x + 2 ? vp : vlin[n * m + a];
+                    }
                     if (md.mix == 1) { sum = 0; for (int c = 0; c < nc; ++c) { w[c] = std::exp(w[c] - mx); sum += w[c]; } for (int c = 0; c < nc; ++c) w[c] /= sum; }
                     else for (int c = 0; c < nc; ++c) w[c] += (1.0 - sum) / nc;
-                    v2[a] = 0; for (int c = 0; c < nc; ++c) v2[a] += w[c] * cand(c, a);
+                    out[a] = 0; for (int c = 0; c < nc; ++c) out[a] += w[c] * cv[c];
+                }
+            };
+            const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+            const bool mixed = md.addprev == 6 && rx > gateF;
+            if (mixed) {
+                mixAt(vx.data(), F.data(), extra, v2.data());
+                if (cmp) {  // kept only if its residual beats the plain Newton point's (both evaluated)
+                    std::vector<double> F2(m), vn(m);
+                    for (int a = 0; a < m; ++a) vn[a] = vx[a] + dx[a];
+                    ev += 2 * devs;
+                    if (!(PT::resid(s, p, v2.data(), &g.r.pins[n * nt], F2.data(), i.data(), nullptr) < PT::resid(s, p, vn.data(), &g.r.pins[n * nt], F2.data(), i.data(), nullptr))) v2 = vx;
                 }
             } else if (rx > gateF) md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data(), &extra);
             else { v2 = vx; --used; }
             int hintIt = 0;
             if (hint && hintStep(e, n, md.lastS.data(), thr, v2.data())) { ++hinted; hintIt = 1; it += 1; ev += devs; }
-            if (cmp) {
+            if (cmp && md.addprev != 6) {
                 std::vector<double> F2(m);
                 ev += devs;
                 if (!(PT::resid(s, p, v2.data(), &g.r.pins[n * nt], F2.data(), i.data(), nullptr) < rx)) v2 = vx;
             }
-            const auto c2 = C(v2.data(), std::max(1, safety - x - hintIt));
-            it += int(c2.iters); ev += devs + int(c2.evals); conv = c2.conv;
+            if (again && mixed) {  // the mix again after every further unconverged iteration, window of the last x iterates
+                std::vector<double> hist(extra), vk(m), Fk(m), prevV(vx), prevF(F);
+                for (int left = safety - x; left > 0 && !conv;) {
+                    const auto c = C(v2.data(), 1);
+                    it += int(c.iters); ev += devs + int(c.evals); left -= std::max(1, int(c.iters)); conv = c.conv;
+                    if (conv || left <= 0) break;
+                    PT::ports(e, s, vk.data());
+                    PT::resid(s, p, vk.data(), &g.r.pins[n * nt], Fk.data(), i.data(), nullptr);
+                    if (x > 1) {
+                        for (int a = 0; a < m; ++a) hist.push_back(prevV[a] - g.r.v[(n - 1) * m + a]);
+                        hist.insert(hist.end(), prevF.begin(), prevF.end());
+                        hist.erase(hist.begin(), hist.begin() + 2 * m);
+                    }
+                    prevV = vk; prevF = Fk;
+                    mixAt(vk.data(), Fk.data(), hist, v2.data());
+                }
+            } else {
+                const auto c2 = C(v2.data(), std::max(1, safety - x - hintIt));
+                it += int(c2.iters); ev += devs + int(c2.evals); conv = c2.conv;
+            }
         }
         if (!conv) { ++fired; it += todayIt[n]; ev += todayEv[n]; }
         its[n] = it; evs[n] = ev;
     }
     PT::restore(e, saved);
-    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s%s s%d g%g", md.name.c_str(), x, cmp ? " cmp" : "", hint ? " hint" : "", safety, gateF);
+    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s%s%s s%d g%g", md.name.c_str(), x, cmp ? " cmp" : "", hint ? " hint" : "", again ? " rep" : "", safety, gateF);
     std::vector<int> a(its.begin() + 2, its.end());
     double mi = 0, me = 0; for (long long n = 2; n < N; ++n) { mi += its[n]; me += evs[n]; }
     std::sort(a.begin(), a.end());
@@ -1443,20 +1503,22 @@ void analyse(EngineStep& e, int maxIter, double tol) {
     }
 
     if (const char* p = std::getenv("LWDF_PTABLE_ITERDUMP")) iterDump(e, vlin, p);
+    if (const char* p = std::getenv("LWDF_PTABLE_ITERDUMP8")) iterDump8(e, vlin, p);
     if (const char* list = std::getenv("LWDF_PTABLE_ITERNETS")) {  // comma list of iterate-input models, each scored at x = 1, 2, 3
         std::string all = list;
         for (size_t at = 0; at < all.size();) {
             const size_t c = std::min(all.find(',', at), all.size());
             Model md;
             if (md.load(all.substr(at, c - at).c_str()))
-                for (int x = 1; x <= 3; ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp)
+                for (int x = 1; x <= (std::getenv("LWDF_PTABLE_ITERXMAX") ? std::atoi(std::getenv("LWDF_PTABLE_ITERXMAX")) : 3); ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp)
                     for (int hint = 0; hint <= (md.addprev == 5 && md.fit); ++hint) {
                         if (md.fit && md.layers[0].nin != g.sys.m * (2 * x + 2 + (md.addprev == 6))) continue;  // a fit model serves only its own x
                         const int safety = std::getenv("LWDF_PTABLE_ITERSAFE") ? std::atoi(std::getenv("LWDF_PTABLE_ITERSAFE")) : 8;
                         if (const char* gl = std::getenv("LWDF_PTABLE_ITERGATE")) {  // the net only where |F(v_x)| > each threshold (V)
                             if (!cmp && !hint) for (const char* q = gl; q && *q; q = std::strchr(q, ',') ? std::strchr(q, ',') + 1 : nullptr)
                                 iterArm(e, md, x, vlin, thr, false, false, safety, std::atof(q));
-                        } else iterArm(e, md, x, vlin, thr, cmp, hint, safety);
+                        } else for (int again = 0; again <= (md.addprev == 6 && std::getenv("LWDF_PTABLE_ITERREP")); ++again)
+                            iterArm(e, md, x, vlin, thr, cmp, hint, safety, 0, again);
                     }
             at = c + 1;
         }
