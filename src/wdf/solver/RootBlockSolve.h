@@ -1208,9 +1208,11 @@ public:
         if (!ctx.gridLag.empty())
             predictLaterGrids(ctx, view.frozen);
         laggedIntoOpenCircuit(ctx, view, -1.0);
+        // Only a lamp replay's view leaves ports out of its blocks; every other view folds whole Z rows.
+        const bool allPorts = !view.frozen;
         RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
+            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, allPorts);
         ctx.lastBlockFallback = false;
         ctx.lastBlockSolveFailed = false;
         ctx.lastBlockResidual = std::numeric_limits<double>::infinity();
@@ -1312,9 +1314,10 @@ public:
         // The pin above is the previous sample's, so a block Newton may have
         // solved a triode in the wrong domain; the joint Newton re-decides it.
         laggedIntoOpenCircuit(ctx, view, 1.0);
-        const bool pinChanged = RootClosedForms::pinTriodeDomains(
-            view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
-            ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
+        const bool pinChanged = !(allPorts && !failed && platesClearOfShort(ctx, view)) &&
+            RootClosedForms::pinTriodeDomains(
+                view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
+                ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, allPorts);
         const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= ctx.policy.repairedNearMiss) || ctx.lastBlockResidual <= ctx.policy.rootNearMiss;
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
@@ -1337,6 +1340,25 @@ public:
             RootNewton::solveRootsNewton(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
         else
             RootNewton::solveRootsNewtonSeeded(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
+    }
+
+    /// Whether the after-solve pin pass would keep every pin: all triodes on
+    /// the quadric with their plates clear of zero.
+    static inline bool platesClearOfShort(const BlockSolveContext& ctx, const BlockView& view) noexcept
+    {
+        double lag = 0.0;
+        for (int s = 0; view.held && s < view.count; ++s)
+            for (const auto& [r, d] : (*view.blocks)[static_cast<size_t>((*view.order)[static_cast<size_t>(s)])].lagged)
+                lag = std::max(lag, std::abs(d.z * (ctx.ii[static_cast<size_t>(d.col)] - view.held[d.col])));
+        const double residual = ctx.lastBlockResidual + lag;
+        // A pin other than 0 needs the closed form's Vpk < 0, and residual r moves it off vv by at most about (2 + cg) r, doubled here.
+        for (const RootDevice& dev : ctx.rootDevices)
+            if (dev.kind == DeviceKind::Triode &&
+                (ctx.triodeDomainPin[static_cast<size_t>(dev.portBase)] != 0 ||
+                 !(ctx.vv[static_cast<size_t>(dev.portBase)] >
+                   1.0 + 2.0 * (1.0 + ctx.comp.of<TriodeDevice>()[dev.compIndex].model.cg) * residual)))
+                return false;
+        return true;
     }
 
     /// Move the lagged couplings of `view` into (sign -1) or back out of (+1)
