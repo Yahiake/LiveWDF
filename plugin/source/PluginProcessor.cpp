@@ -2156,7 +2156,34 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (!newLeft || !newRight) {
         return false;
     }
-    if (cutFeedback) {
+    if (!cutFeedback && section == AmpSection::both && !loopSplit && !host_ && std::getenv("LIVEWDF_CUT_JLOG") && doc.preampTap()) {
+        // The joint render's grid at the cut, the far end of its first resistor and its tube's cathode, logged as the split logs them.
+        const auto* tap = doc.preampTap();
+        const auto& grid = tap->pins.at(tap->properties.at("preampTap"));
+        cutFeedback = std::make_unique<CutFeedback>();
+        cutFeedback->joint = true;
+        cutFeedback->tapNet = grid;
+        const auto node = [&](const std::string& net) {
+            CutFeedback::Link l;
+            l.node = newLeft->nodeIndex(net);
+            cutFeedback->links.push_back(l);
+        };
+        for (const auto& part : doc.components)
+            if (part.properties.contains("powerAmp") && part.type == "res" && (part.pins.at("a") == grid || part.pins.at("b") == grid)) {
+                node(part.pins.at(part.pins.at("a") == grid ? "b" : "a"));
+                break;
+            }
+        for (const auto& part : doc.components)
+            if ((part.type == "triode" || part.type == "pentode") && part.pins.contains("grid") && part.pins.at("grid") == grid) {
+                node(part.pins.at("cathode"));
+                break;
+            }
+        cutFeedback->log = std::fopen(std::getenv("LIVEWDF_CUT_JLOG"), "wb");
+    }
+    if (cutFeedback && cutFeedback->joint) {
+        cutFeedback->tapNode = newLeft->nodeIndex(cutFeedback->tapNet);
+        std::fprintf(stderr, "cutfb joint log: tap node %d, %zu more nodes\n", cutFeedback->tapNode, cutFeedback->links.size());
+    } else if (cutFeedback) {
         const auto circuit = playbackDoc.toCircuit();
         const auto source = [&](const std::string& name) {
             if (const auto at = std::ranges::find(circuit.src, name, &wdf::Src::name); at != circuit.src.end())
@@ -2421,7 +2448,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         loopSplit_ = loopSplit;
         if (!host_ && slots_[chain::ampSlot]) {
             cutFeedback_.swap(cutFeedback);
-            cutFb_ = slots_[chain::ampSlot]->cutFb_ = cutFeedback_.get();
+            cutFb_ = cutFeedback_.get();
+            slots_[chain::ampSlot]->cutFb_ = cutFb_ && !cutFb_->joint ? cutFb_ : nullptr;
             cutTapLp_ = 0.;
         }
         loopAtPreamp_ = section != AmpSection::powerAmp && (loopSplit || profileActive || !hasPowerAmp || section == AmpSection::preamp);

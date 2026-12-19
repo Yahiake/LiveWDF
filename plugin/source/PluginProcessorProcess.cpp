@@ -230,7 +230,7 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
                 for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                     buffer.setSample(ch, i, y);
             }
-        } else if (twoEngines_ && loopSplit_ && !loopHas(order_, true) && (!cutFb_ || std::getenv("LIVEWDF_CUT_TAPG"))) {
+        } else if (twoEngines_ && loopSplit_ && !loopHas(order_, true) && (!cutFb_ || cutFb_->links.empty() || std::getenv("LIVEWDF_CUT_TAPG"))) {
             // The power stage loads the full circuit's tap less than the preamp's stand-in load does.
             buffer.applyGain(static_cast<float>(standbyTapGain_));
         }
@@ -1302,6 +1302,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             lastLeft = result;
             if (p.cutFb_ && result.nodes)
                 p.host_ ? p.cutFb_->afterPower(*result.nodes, sources[static_cast<size_t>(setup.inIdx)]) : p.cutFb_->afterPreamp(*result.nodes);
+            if (p.cutFb_ && p.cutFb_->joint && result.nodes)
+                p.cutFb_->afterPower(*result.nodes, sources[static_cast<size_t>(setup.inIdx)]);
             // The send jack's voltage in the input's units, as the next device takes a signal.
             if (p.send_ && p.sendNode_ >= 0 && result.nodes) {
                 const double volts = (*result.nodes)[static_cast<size_t>(p.sendNode_)];

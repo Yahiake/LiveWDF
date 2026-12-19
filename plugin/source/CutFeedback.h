@@ -47,6 +47,7 @@ struct CutFeedback {
     std::string tapNet;
     int measureOut = -1, tapNode = -1;
     double tapRest = 0.;
+    bool joint = false;  // LIVEWDF_CUT_JLOG: the joint render logs the same nodes
     double measureOhms = 1000., currentA = 1., currentLp = 0., currentValue = 0., alpha = 1.;
     static constexpr size_t kLog = 1 << 15;
     std::vector<double> drawnByStandIn = std::vector<double>(kLog), tapByPreamp = std::vector<double>(kLog);
@@ -66,7 +67,8 @@ struct CutFeedback {
 
     void beforePreamp(std::vector<double>& sources) const noexcept {
         for (const auto& l : links)
-            sources[static_cast<size_t>(l.source)] = l.value;
+            if (l.source >= 0)
+                sources[static_cast<size_t>(l.source)] = l.value;
         if (current >= 0)
             sources[static_cast<size_t>(current)] = currentValue;
     }
