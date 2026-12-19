@@ -593,7 +593,7 @@ private:
     int ampAt_ = chain::ampSlot, loopEndAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
-    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false, attemptedTwoEngines_ = false;
+    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false, attemptedTwoEngines_ = false, twoEnginesPlay_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
