@@ -1,14 +1,35 @@
 { "pedal": "gp50",
+  "timing": { "fs_a": { "long_ms": 1000 }, "fs_b": { "long_ms": 1500 } },
   "contexts": {
     "std": [
-      ["para",   "turn",        "SELECT"],
-      ["para",   "turn_pushed", "MOVE"],
-      ["para",   "short",       "OK"],
-      ["para",   "long",        "TOGGLE"],
-      ["left",   "turn",        "VALUE", 0],
-      ["middle", "turn",        "VALUE", 1],
-      ["right",  "turn",        "VALUE", 2],
-      ["exit",   "press",       "BACK"],
-      ["save",   "short",       "SAVE"],
-      ["exp",    "value",       "EXPRESSION"]
+      ["para",      "turn",        "SELECT"],
+      ["para",      "turn_pushed", "MOVE"],
+      ["para",      "short",       "OK"],
+      ["para",      "long",        "TOGGLE"],
+      ["left",      "turn",        "VALUE", 0],
+      ["middle",    "turn",        "VALUE", 1],
+      ["right",     "turn",        "VALUE", 2],
+      ["exit",      "press",       "BACK"],
+      ["save",      "short",       "SAVE"],
+      ["global",    "short",       "GLOBAL"],
+      ["global",    "long",        "RIGS"],
+      ["drum",      "press",       "TAP"],
+      ["drum",      "short",       "ASSIGN"],
+      ["drum",      "long",        "METRONOME"],
+      ["fs_a",      "short",       "FOOT", 0],
+      ["fs_b",      "short",       "FOOT", 1],
+      ["fs_a+fs_b", "short",       "TUNER"],
+      ["fs_a+fs_b", "long",        "LOOPER"],
+      ["fs_a+fs_b", "hint",        "LOOPER"],
+      ["fs_a+fs_b", "hint_end",    "LOOPER"],
+      ["exp",       "value",       "EXPRESSION"]
+    ],
+    "looper": [
+      ["fs_a",      "*",           "LOOP", 0],
+      ["fs_b",      "*",           "LOOP", 1],
+      ["fs_a+fs_b", "cancel",      "LOOP"]
+    ],
+    "tuner": [
+      ["fs_a",      "press",       "BACK"],
+      ["fs_b",      "press",       "BACK"]
     ] } }
