@@ -427,6 +427,8 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
         std::copy(spanVp_.begin(), spanVp_.end(), opAmpVp_.begin());
         std::copy(spanVv_.begin(), spanVv_.end(), vv_.begin());
         std::copy(spanIi_.begin(), spanIi_.end(), ii_.begin());
+        for (const auto& c : chargedBjts_)
+            bjts_[c.bjt].chargeRate = 1.0 / tau;
         const bool adjusted = adjustedTransfer && !levelSwapped_;
         assembleDrive();
         openCircuitVoltages(adjusted);
@@ -455,6 +457,7 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
         }
         if (lastConverged_ && (error <= maxError || level == deepest)) {
             commitSpan();
+            commitCharges();
             at += length;
             ++spans;
             carryLevel_ = level >= carryFrom ? level : 0;
@@ -473,6 +476,8 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
             capState_[k] = spanVolts_[k] - T_ / (2.0 * comp_.cap[k].second) * spanAmps_[k];
     lastConverged_ = ok;
     setStepLength(T_);
+    for (const auto& c : chargedBjts_)
+        bjts_[c.bjt].chargeRate = fs_;
     for (size_t i = 0; i < opAmps_.size(); ++i) {
         opAmpAlpha_[i] = OpAmpEngineLaw::alpha(opAmps_[i], fs_);
         opAmpMaxDv_[i] = OpAmpEngineLaw::maxDv(opAmps_[i], fs_);
@@ -831,6 +836,17 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (landsPowerTubes())
         tol = std::max(tol, policy_.powerTubeStop);
 
+    // Stored base charge: integrated over the sample (or its sub-steps), committed with the sample, undone with a reject.
+    if (chargedBjts_.empty())
+        for (const auto& dev : rootDevices_)
+            if (dev.kind == DeviceKind::Bjt && bjts_[dev.compIndex].tf > 0.0)
+                chargedBjts_.push_back({dev.compIndex, dev.portBase, 0.0});
+    for (auto& c : chargedBjts_) {
+        if (lastStateRejected_)
+            bjts_[c.bjt].charge = c.safe;
+        c.safe = bjts_[c.bjt].charge;
+        bjts_[c.bjt].chargeRate = fs_;
+    }
     newtonIters_ = 0;
     deviceEvals_ = 0;
     lineTrials_ = 0;
@@ -1344,7 +1360,13 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
     tock(prof_.post);
     if (!unsolved)
         consecutiveStateRejects_ = 0;
+    commitCharges();
     return node_;
+}
+
+void EngineStep::commitCharges() noexcept {
+    for (const auto& c : chargedBjts_)
+        bjts_[c.bjt].charge = bjts_[c.bjt].storedCharge(vv_[size_t(c.port) + 1]);
 }
 
 }  // namespace wdf

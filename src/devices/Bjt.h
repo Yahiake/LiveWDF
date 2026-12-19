@@ -66,6 +66,9 @@ struct BjtModel {
     double Ikf = 0.0;      // zero disables forward high-injection gain roll-off
     double cbe = 0.0;      // constant base-emitter capacitance (F)
     double cbc = 0.0;      // constant base-collector capacitance (F)
+    double tf = 0.0;       // TF forward transit time (s): stored base charge TF * IF, zero leaves it out
+    double charge = 0.0;   // TF * IF at the last accepted step (engine state)
+    double chargeRate = 0.0;  // 1 / the step length the charge is integrated over (backward Euler); zero: static law
 
     // --- Derived constants (computed in prepare()) ---
     double nfVt = 0.0;
@@ -339,8 +342,20 @@ public:
         out.diC_dVbe = em.dic_dvbe + em.dic_dvbc;
         out.diB_dVce = -em.dib_dvbc;
         out.diB_dVbe = em.dib_dvbe + em.dib_dvbc;
+        if (tf > 0.0 && chargeRate > 0.0) {
+            const double e = Is * std::exp(std::min(p * vbe / nfVt, 80.0));
+            const double iq = (tf * (e - Is) - charge) * chargeRate;
+            out.iB += p * iq;
+            out.iE -= p * iq;
+            out.diB_dVbe += tf * e / nfVt * chargeRate;
+        }
         out.valid = std::isfinite(out.iC) && std::isfinite(out.iB);
         return out;
+    }
+
+    double storedCharge(double vbe) const noexcept {
+        const double p = pnp ? -1.0 : 1.0;
+        return tf * Is * (std::exp(std::min(p * vbe / nfVt, 80.0)) - 1.0);
     }
 };
 
@@ -369,6 +384,11 @@ inline BjtModel withLowCurrentCorrections(BjtModel model, double vaf, double ise
 
 inline BjtModel withForwardRolloff(BjtModel model, double ikf) {
     model.Ikf = ikf;
+    return model;
+}
+
+inline BjtModel withTransitTime(BjtModel model, double tf) noexcept {
+    model.tf = tf;
     return model;
 }
 
@@ -410,11 +430,11 @@ inline const BjtEntry kBjtTable[] = {
     // RCA CA3046 array transistor: hFE 100 and VBE 0.715 V at 1 mA, 3 V (typical).
     {"CA3046",  makeEM(9.7e-16,  100.0,  1.0,   1.0,   1.0,   false)},
     // NEC 2SC945 (TB-303 main board), P grade: hFE 283 (middle of 200-400) and VBE 0.62 V at 1 mA, 6 V (typical).
-    {"2SC945",  makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   false)},
+    {"2SC945",  withTransitTime(withJunctionCaps(makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   false), 1e-12, 3e-12), 0.64e-9)},
     // Mitsubishi 2SC1583 dual: hFE 447 (middle of 250-800); no VBE in the sheet, so the 2SC945's.
-    {"2SC1583", makeEM(3.841e-14, 447.0,  1.0,   1.0,   1.0,   false)},
+    {"2SC1583", withTransitTime(withJunctionCaps(makeEM(3.841e-14, 447.0,  1.0,   1.0,   1.0,   false), 1e-12, 3e-12), 0.64e-9)},
     // 2SC2291 (TB-303 filter top pair): no datasheet found, so the 2SC945.
-    {"2SC2291", makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   false)},
+    {"2SC2291", withTransitTime(withJunctionCaps(makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   false), 1e-12, 3e-12), 0.64e-9)},
 
     // Silicon PNP (LTspice standard.bjt)
     // onsemi 2N3906 Fig. 13 typical forward gain, normalized, so about 200 at
@@ -424,7 +444,7 @@ inline const BjtEntry kBjtTable[] = {
                0.04462)},
     {"2N2907",  makeEM(1e-14,    250.0,  3.0,   1.0,   1.0,   true)},
     // NEC 2SA733, P grade: hFE 283 and VBE 0.62 V at -1 mA, -6 V (typical).
-    {"2SA733",  makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   true)},
+    {"2SA733",  withTransitTime(withJunctionCaps(makeEM(3.841e-14, 283.0,  1.0,   1.0,   1.0,   true), 1e-12, 4.5e-12), 0.88e-9)},
     // GE 2N4058: the 2N3906 die, gain terms scaled to hFE 173 at 100 uA, 5 V, the middle of its
     // 100-300 grade; Cibo 10 pF and Cobo 4.5 pF from the onsemi 2N3906 sheet (max).
     {"2N4058", withJunctionCaps(withForwardRolloff(withLowCurrentCorrections(

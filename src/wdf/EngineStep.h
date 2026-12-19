@@ -478,6 +478,9 @@ protected:
     void rebuildAt(double tau);
     void subStepSample(bool adjustedTransfer, int maxIter, double tol);
     bool jumpAcrossFold(int maxIter, double tol);
+    struct ChargedBjt { size_t bjt; int port; double safe; };
+    std::vector<ChargedBjt> chargedBjts_;
+    void commitCharges() noexcept;
     // Multirate sub-steps: only the devices whose junctions switch (and those strongly coupled to them) are solved
     // inside the sample, the others' currents interpolated across it.
     std::vector<int> capDevice_, activeDevs_, activePorts_;
