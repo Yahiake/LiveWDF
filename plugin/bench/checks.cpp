@@ -2037,17 +2037,21 @@ static bool checkEmptyStart(const juce::File& amp) {
         && restored.hasCircuit() && restored.getCurrentCircuitFile().getFileName() == amp.getFileName();
 }
 
-// A unit moved across the amp starts empty: the 200 ms after the move peak no higher than a rig that had it there
-// from the start. With no device the cab and the reverb move; a device given with its slot moves instead.
+// A unit moved across the amp starts empty: the 200 ms after the move peak no higher than when the unit, already in
+// front of the amp, is switched on there. With no device the cab and the reverb move; a device given with its slot moves.
 static bool checkMoveAcrossAmp(const juce::File& amp, int slot, const juce::File& device) {
-    using livewdf::chain::Order;
+    namespace chain = livewdf::chain;
     constexpr int moveAt = 560, window = 75;
     const auto render = [&](int unit, bool moved) {
         livewdf::LiveWDFPluginProcessor processor(false);
         selectMode(processor, BenchMode::CompiledPreview);
         auto& parameters = processor.getAPVTS();
-        parameters.getParameter("cab_enabled")->setValueNotifyingHost(1.f);
-        parameters.getParameter("reverb_mix")->setValueNotifyingHost(unit == livewdf::chain::reverbUnit ? .5f : 0.f);
+        const auto turnOn = [&](bool on) {
+            const auto* id = unit == chain::cabUnit ? "cab_enabled" : unit == chain::reverbUnit ? "reverb_mix" : nullptr;
+            auto* parameter = parameters.getParameter(id ? juce::String(id) : juce::String(chain::circuitSlots[static_cast<size_t>(unit)].id) + "_bypass");
+            parameter->setValueNotifyingHost(id ? (on ? (unit == chain::cabUnit ? 1.f : .5f) : 0.f) : on ? 0.f : 1.f);
+        };
+        turnOn(moved);
         processor.setNonRealtime(true);
         processor.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
@@ -2055,12 +2059,12 @@ static bool checkMoveAcrossAmp(const juce::File& amp, int slot, const juce::File
         std::pair<float, float> peaks{};
         if (!processor.loadCircuitFromFile(amp) || (slot >= 0 && !processor.slot(slot).loadCircuitFromFile(device)))
             return peaks;
-        const auto before = livewdf::chain::moved(processor.chainOrder(), unit, livewdf::chain::ampSlot);
+        const auto inFront = chain::moved(processor.chainOrder(), unit, chain::ampSlot);
         if (!moved)
-            processor.setChainOrder(before);
+            processor.setChainOrder(inFront);
         for (int b = 0; b < moveAt + window; ++b) {
-            if (moved && b == moveAt)
-                processor.setChainOrder(before);
+            if (b == moveAt)
+                moved ? processor.setChainOrder(inFront) : turnOn(true);
             for (int i = 0; i < 128; ++i)
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .2f * std::sin(juce::MathConstants<float>::twoPi * 110.f * static_cast<float>(b * 128 + i) / static_cast<float>(kSampleRate)));
@@ -2071,10 +2075,10 @@ static bool checkMoveAcrossAmp(const juce::File& amp, int slot, const juce::File
         return peaks;
     };
     bool passed = true;
-    for (const int unit : slot >= 0 ? std::vector{slot} : std::vector{livewdf::chain::cabUnit, livewdf::chain::reverbUnit}) {
+    for (const int unit : slot >= 0 ? std::vector{slot} : std::vector{chain::cabUnit, chain::reverbUnit}) {
         const auto moved = render(unit, true), fresh = render(unit, false);
         const auto db = [](float a, float b) { return juce::Decibels::gainToDecibels(a / std::max(b, 1e-9f)); };
-        std::printf("unit %d across the amp: %+.1f dB over the steady level, %+.1f dB over a rig that had it there\n", unit,
+        std::printf("unit %d across the amp: %+.1f dB over the steady level, %+.1f dB over switching it on there\n", unit,
                     db(moved.second, moved.first), db(moved.second, fresh.second));
         passed &= moved.first > 0.f && fresh.second > 0.f && db(moved.second, fresh.second) < 1.f;
     }
