@@ -50,21 +50,29 @@ private:
         double settle(double x) noexcept;
     };
     /// Attack and release seconds, sidechain gain, peak gain, for a whole device the input, sense and output
-    /// gains, and the control's resting volts, sampled at evenly spaced positions of the knob that sets it.
-    struct Law {
-        std::string knob;
+    /// gains, the control's resting volts, the control map's scale and an offset volts added to it: each the
+    /// product (the offset the sum) of tables sampled at evenly spaced positions of the knob or switch that moves it.
+    struct Table {
+        int slot = -1;
         std::array<double, tablePoints> values{};
         int points = 1;
-        float position = 0.f;
-        double at() const noexcept;
+        double at(float position, bool additive) const noexcept;
     };
+    struct Law {
+        std::vector<Table> tables;
+        bool additive = false;
+        double at(const std::vector<float>& positions) const noexcept;
+    };
+    static constexpr int slotLimit = 16;
 
     Biquad highPass_, peak_;
     double highPassHz_ = 30., highPassQ_ = .707, peakHz_ = 1000., peakQ_ = .7;
     double clip_ = 1., diode_ = .6, sharpness_ = 20., quiescent_ = 0.;
     std::vector<double> knots_, slopes_;
-    std::array<Law, 8> laws_{};
-    double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
+    std::array<Law, 10> laws_{};
+    std::vector<std::string> slots_;
+    std::vector<float> positions_;
+    double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0., scale_ = 1., offset_ = 0.;
     bool settled_ = false;
 
     bool whole_ = false;

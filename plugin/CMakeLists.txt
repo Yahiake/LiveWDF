@@ -218,6 +218,11 @@ if(LIVEWDF_BUILD_TESTS)
     target_link_libraries(livewdf_lite_files_test PRIVATE livewdf_options juce::juce_core)
     add_test(NAME livewdf_lite_files COMMAND livewdf_lite_files_test)
 
+    add_executable(livewdf_dynamics_light_test tests/test_dynamics_light.cpp source/DynamicsLight.cpp source/SuperSimplePowerAmp.cpp)
+    target_include_directories(livewdf_dynamics_light_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(livewdf_dynamics_light_test PRIVATE livewdf_options livewdf)
+    add_test(NAME livewdf_dynamics_light COMMAND livewdf_dynamics_light_test)
+
     add_executable(livewdf_voice_lite_test tests/test_voice_lite.cpp source/VoiceLite.cpp)
     target_include_directories(livewdf_voice_lite_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(livewdf_voice_lite_test PRIVATE livewdf_options)

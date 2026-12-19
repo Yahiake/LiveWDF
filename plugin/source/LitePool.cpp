@@ -137,7 +137,10 @@ struct PoolWorker {
                 const juce::MidiBuffer* notes = nullptr) {
         auto piece = doc;  // from the loaded knobs, so a knob an earlier row set and this one leaves out (a dead one) is back at its default
         for (size_t k = 0; k < ids.size(); ++k)
-            std::ranges::find(piece.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
+            if (auto part = std::ranges::find(piece.components, ids[k], &wdf::SchematicComponent::id); part->type == "switch_res")
+                part->properties["select"] = std::to_string(std::lround(row[k]));
+            else
+                part->values["pos"] = row[k];
         if (!processor.loadCircuitDocument(piece) || !settle(processor))
             return false;
         for (int at = 0; at < samples && !cancel; at += block) {

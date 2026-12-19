@@ -11,11 +11,13 @@
 #include "format/PartLibrary.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <numbers>
 #include <numeric>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <sstream>
@@ -49,10 +51,6 @@ std::vector<float> tones(std::initializer_list<std::pair<double, double>> amplit
     return x;
 }
 
-struct Trace {
-    double rest, steady, low, soft, rise, fall;
-    bool fresh;  // the loud burst found the control at rest: a long release still under way makes its rise mean nothing
-};
 }  // namespace
 
 std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
@@ -187,288 +185,227 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     log("dynamics: removed " + std::to_string(gone.size()) + " parts, control " + controlPin.first + "." + std::to_string(controlPin.second) +
         " at rest " + std::to_string(rest) + " V, sense " + sense.first + "." + std::to_string(sense.second) + " of" + choice);
-    const Doc senseFull = probeAt(doc, sense), controlFull = docs[0], senseCut = probeAt(restCut, sense);
+    const Doc senseFull = probeAt(doc, sense), controlFull = docs[0];
+    const auto clock = std::chrono::steady_clock::now();
+    const auto seconds = [&] { return std::to_string(static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - clock).count())); };
 
-    // the pool's pieces again at the control and the sense
-    const size_t piece = static_cast<size_t>(pool.length);
-    const size_t k = pool.knobs.size(), n = static_cast<size_t>(pool.pieces());
-    // every player knob, the pool's dead ones too: a time knob does nothing on the pool probe's loudest second
-    struct Player {
+    // every player knob and switch; the settings: all at their defaults, each alone at its other table points (a knob's 0, .5 and 1, a
+    // switch's throws) and every knob at its end. A knob or switch moves each law by a factor of its own (Wright and Valimaki 2022 map the
+    // controls onto a grey-box compressor's parameters; here the map is one table per control and law), so one at a time covers it.
+    struct Control {
         std::string name;
         std::vector<std::string> members;
         double defaultValue;
-        size_t column;  // in the pool, k: not in it
+        int throws;  // 0: a knob
+        int points() const { return throws ? throws : 3; }
+        double place(double value) const { return throws ? value / std::max(throws - 1, 1) : value; }
     };
-    std::vector<Player> knobs;
-    for (const auto& p : parts)
-        if (p.values.contains("pos") && (!p.properties.contains("internal") || p.properties.at("internal") != "true")) {
-            const auto name = p.properties.contains("label") && !p.properties.at("label").empty() ? p.properties.at("label") : p.id;
-            auto knob = std::ranges::find(knobs, name, &Player::name);
-            if (knob == knobs.end())
-                knob = knobs.insert(knobs.end(), {name, {}, p.values.at("pos"),
-                                                  static_cast<size_t>(std::ranges::find(pool.knobs, name, &Knob::name) - pool.knobs.begin())});
-            knob->members.push_back(p.id);
-        }
-    const auto position = [&](size_t q, size_t i) { return knobs[q].column < k ? pool.positions[i * k + knobs[q].column] : knobs[q].defaultValue; };
+    std::vector<Control> controls;
+    for (const auto& p : parts) {
+        const bool knob = p.values.contains("pos") && (!p.properties.contains("internal") || p.properties.at("internal") != "true");
+        if (!knob && p.type != "switch_res")
+            continue;
+        const auto name = p.properties.contains("label") && !p.properties.at("label").empty() ? p.properties.at("label") : p.id;
+        auto control = std::ranges::find(controls, name, &Control::name);
+        if (control == controls.end())
+            control = controls.insert(controls.end(), {name, {}, knob ? p.values.at("pos") : wdf::switchResPosition(p), knob ? 0 : wdf::switchResThrowCount(p)});
+        control->members.push_back(p.id);
+    }
+    std::vector<std::vector<double>> settings(1);
+    for (const auto& control : controls)
+        settings[0].push_back(control.defaultValue);
+    for (size_t q = 0; q < controls.size(); ++q)
+        for (int v = 0; v < controls[q].points(); ++v)
+            if (const double value = controls[q].throws ? v : v / 2.; std::abs(value - controls[q].defaultValue) > .02)
+                settings.push_back(settings[0]), settings.back()[q] = value;
+    auto ends = settings[0];
+    for (size_t q = 0; q < controls.size(); ++q)
+        ends[q] = controls[q].throws ? ends[q] : 1;
+    if (std::ranges::find(settings, ends) == settings.end())
+        settings.push_back(ends);
     std::vector<std::string> ids;
-    for (const auto& knob : knobs)
-        ids.insert(ids.end(), knob.members.begin(), knob.members.end());
-    const auto row = [&](const std::function<double(size_t)>& at) {
+    for (const auto& control : controls)
+        ids.insert(ids.end(), control.members.begin(), control.members.end());
+    const auto row = [&](size_t s) {
         std::vector<double> values;
-        for (size_t q = 0; q < knobs.size(); ++q)
-            values.insert(values.end(), knobs[q].members.size(), at(q));
+        for (size_t q = 0; q < controls.size(); ++q)
+            values.insert(values.end(), controls[q].members.size(), settings[s][q]);
         return values;
     };
-    std::vector<float> volts(2 * n * piece);
-    jobs.clear();
-    for (size_t i = 0; i < 2 * n; ++i)
-        jobs.push_back({i < n ? &controlFull : &senseFull, row([&](size_t q) { return position(q, i % n); }),
-                        pool.input.data() + i % n * piece, volts.data() + i * piece});
-    if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
-        return result.message = "the pool did not render at the sidechain", result;
-    const float *controlVolts = volts.data(), *senseVolts = volts.data() + n * piece;
-    report("measuring the knobs", .6);
 
-    // each knob's law: Full's control and the cut's sense on bursts at its ends (autolite_dyn.py roles), and the control halfway
-    const int marks[] = {0, rate / 2, rate * 11 / 10, rate * 31 / 10, rate * 37 / 10, rate * 57 / 10, rate * 63 / 10, rate * 83 / 10};
-    const size_t length = static_cast<size_t>(marks[7]);
-    std::vector<float> burst(length);
-    for (const auto [from, a, hz] : {std::tuple{1, .03, 1000.}, {3, .5, 1000.}, {5, .5, 150.}})
-        for (int i = 0; i < rate * 6 / 10; ++i)
-            burst[static_cast<size_t>(marks[from] + i)] = static_cast<float>(a * std::sin(2 * std::numbers::pi * hz * i / rate) *
-                                                                             std::min({1., i / 96., (rate * 6 / 10 - i) / 96.}));
-    const auto at = [&](size_t knob, double v) { return row([&](size_t q) { return q == knob ? v : knobs[q].defaultValue; }); };
-    std::vector<float> traces((1 + 5 * knobs.size()) * length);
-    jobs = {{&controlFull, at(knobs.size(), 0), burst.data(), traces.data()}};
-    for (size_t q = 0; q < 5 * knobs.size(); ++q)
-        jobs.push_back({q % 5 % 4 < 2 ? &controlFull : &senseCut, at(q / 5, q % 5 == 4 ? .5 : q % 2), burst.data(), traces.data() + (1 + q) * length});
+    // the probe each setting plays: silence for the rest volts, a staircase from -66 to +6 dBFS peak in 3 dB steps on 1 kHz, 150 Hz and 4 kHz
+    // in turn (the detector's filter sets the threshold per frequency), a -40/-10/-40 dBFS burst for attack and release, then the pool's
+    // loudest and median pieces
+    std::vector<float> probe(static_cast<size_t>(rate / 4));
+    const auto tone = [&](double db, double hz, int length) {
+        for (int i = 0; i < length; ++i)
+            probe.push_back(static_cast<float>(std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * hz * i / rate) * std::min({1., i / 96., (length - i) / 96.})));
+    };
+    for (int step = 0; step < 25; ++step)
+        tone(-66 + 3 * step, std::array{1000., 150., 4000.}[static_cast<size_t>(step % 3)], rate / 12);
+    const size_t loudAt = probe.size() + rate * 3 / 10, quietAt = loudAt + rate / 2;
+    tone(-40, 1000., rate * 3 / 10), tone(-10, 1000., rate / 2), tone(-40, 1000., rate * 4 / 5);
+    const size_t piece = static_cast<size_t>(pool.length), n = static_cast<size_t>(pool.pieces());
+    std::vector<size_t> byLevel(n);
+    std::iota(byLevel.begin(), byLevel.end(), size_t{0});
+    std::ranges::sort(byLevel, {}, [&](size_t i) { return meanSquare(pool.input.data() + i * piece, static_cast<int>(piece)); });
+    for (const size_t i : {byLevel.back(), byLevel[n / 2]})
+        probe.insert(probe.end(), pool.input.begin() + static_cast<std::ptrdiff_t>(i * piece), pool.input.begin() + static_cast<std::ptrdiff_t>((i + 1) * piece));
+    const size_t length = probe.size(), count = settings.size();
+    std::vector<float> volts(2 * count * length);
+    jobs.clear();
+    for (size_t i = 0; i < 2 * count; ++i)
+        jobs.push_back({i < count ? &controlFull : &senseFull, row(i % count), probe.data(), volts.data() + i * length});
+    report("measuring the settings", .6);
     if (!renderJobs(jobs, ids, static_cast<int>(length), threads, callTimers, cancel))
-        return result.message = "the knob probe did not render", result;
+        return result.message = "the settings did not render at the sidechain", result;
+    const auto controlAt = [&](size_t s) { return volts.data() + s * length; };
+    const auto senseAt = [&](size_t s) { return volts.data() + (count + s) * length; };
+    log("dynamics: " + std::to_string(count) + " settings of " + std::to_string(controls.size()) + " controls rendered at " + seconds() + " s");
+
+    // per setting: the rest volts in the silence, the attack and release times of the burst (to start the fit from)
+    struct Trace {
+        double rest, rise, fall;
+    };
     std::vector<Trace> measured;
-    for (size_t trace = 0; trace < 1 + 5 * knobs.size(); ++trace) {
-        const float* c = traces.data() + trace * length;
-        Trace t{median({c + marks[0] + 4800, c + marks[1]}), median({c + marks[4] - 4800, c + marks[4]}), median({c + marks[6] - 4800, c + marks[6]}),
-                median({c + marks[2] - 4800, c + marks[2]}), 0, 0, false};
-        const double span = t.steady - t.rest;
-        t.fresh = std::abs(c[marks[3] - 1] - t.rest) < .1 * std::abs(span);
-        for (int i = marks[3]; std::abs(span) > 1e-6 && i < marks[4] && t.rise <= 0; ++i)
-            t.rise = (c[i] - t.rest) / span > .63 ? std::max(1, i - marks[3]) / double(rate) : 0;
+    for (size_t s = 0; s < count; ++s) {
+        const float* c = controlAt(s);
+        const double soft = median({c + loudAt - rate / 10, c + loudAt}), steady = median({c + quietAt - rate / 10, c + quietAt}), span = steady - soft;
+        Trace t{median({c + rate / 8, c + rate / 4}), 0, 0};
+        for (size_t i = loudAt; std::abs(span) > 1e-6 && i < quietAt && t.rise <= 0; ++i)
+            t.rise = (c[i] - soft) / span > .63 ? static_cast<double>(std::max<size_t>(1, i - loudAt)) / rate : 0;
         // the fall from where the control leaves its level, so a gate's hold does not read as release
-        int leaves = marks[4];
-        for (int i = marks[4]; std::abs(span) > 1e-6 && i < marks[5] && t.fall <= 0; ++i) {
-            leaves = (c[i] - t.rest) / span > .9 ? i : leaves;
-            t.fall = (c[i] - t.rest) / span < .37 || i + 1 == marks[5] ? std::max(1, i - leaves) / double(rate) : 0;
+        size_t leaves = quietAt;
+        for (size_t i = quietAt; std::abs(span) > 1e-6 && i < quietAt + rate * 4 / 5 && t.fall <= 0; ++i) {
+            leaves = (c[i] - soft) / span > .9 ? i : leaves;
+            t.fall = (c[i] - soft) / span < .37 || i + 1 == quietAt + rate * 4 / 5 ? static_cast<double>(std::max<size_t>(1, i - leaves)) / rate : 0;
         }
         measured.push_back(t);
     }
-    const auto measure = [&](size_t trace) { return measured[trace]; };
-    const Trace base = measure(0);
-    double swing = 1e-9;
-    for (size_t q = 0; q < knobs.size(); ++q)
-        for (const size_t end : {1 + 5 * q, 2 + 5 * q})
-            swing = std::max({swing, std::abs(measure(end).steady - measure(end).rest), std::abs(base.steady - base.rest)});
-    std::array<size_t, lawCount> lawKnob;
-    lawKnob.fill(knobs.size());
-    std::array<double, lawCount> lawStart{std::max(base.rise, 2e-5), std::max(base.fall, 1e-3), 1, 1};
-    std::vector<std::tuple<bool, double, size_t, std::array<double, lawCount + 1>>> scored;
-    for (size_t q = 0; q < knobs.size(); ++q) {
-        const auto a = measure(1 + 5 * q), b = measure(2 + 5 * q);
-        const auto db = [&](size_t trace) { return 10 * std::log10(meanSquare(traces.data() + trace * length + marks[3], marks[4] - marks[3]) + 1e-20); };
-        const bool carried = std::abs(db(3 + 5 * q) - db(4 + 5 * q)) > 1, pooled = knobs[q].column < k;
-        const bool moves = std::min(std::abs(a.steady - a.rest), std::abs(b.steady - b.rest)) > .05 * swing;
-        const auto lg = [&](double u, double v) { return moves ? std::abs(std::log(std::max(u, 2e-5) / std::max(v, 2e-5))) : 0.; };
-        // a knob the pool leaves at its default can only set times, from the bursts
-        const std::array<double, lawCount + 1> s{a.fresh && b.fresh ? lg(a.rise, b.rise) : 0, lg(a.fall, b.fall), pooled * std::max(std::abs(a.steady - b.steady), std::abs(a.soft - b.soft)) / swing * 2,
-                                                 pooled * std::abs((a.low - a.rest) - (b.low - b.rest) - (a.steady - b.steady)) / swing * 2,
-                                                 pooled * std::abs(a.rest - b.rest) / swing * 4};
-        scored.emplace_back(carried, -std::ranges::max(s), q, s);
-    }
-    std::ranges::sort(scored);
-    std::string roles;
-    std::array<bool, lawCount + 1> taken{};
-    for (const auto& [carried, _, q, s] : scored) {
-        std::vector<int> ranked;
-        for (int l = 0; l <= lawCount; ++l)
-            if (s[static_cast<size_t>(l)] > .1)
-                ranked.push_back(l);
-        std::ranges::sort(ranked, [&](int u, int v) { return s[static_cast<size_t>(u)] > s[static_cast<size_t>(v)]; });
-        if (carried && ranked.size() > 1)
-            ranked.resize(1);
-        const auto law = std::ranges::find_if(ranked, [&](int l) { return !taken[static_cast<size_t>(l)]; });
-        const auto& name = knobs[q].name;
-        roles += " " + name + ": " + (law != ranked.end() ? *law == lawCount ? "rest (no law)" : laws[*law] : carried ? "sense" : "none") + ",";
-        if (law != ranked.end() && !taken[static_cast<size_t>(*law)]) {
-            taken[static_cast<size_t>(*law)] = true;
-            if (*law < lawCount)
-                lawKnob[static_cast<size_t>(*law)] = q;
-        }
-    }
-    log("dynamics laws:" + roles + " attack " + std::to_string(base.rise) + " s, release " + std::to_string(base.fall) + " s");
 
     // the gain element's law: a soft tone through the cut at volts across Full's control range
     std::vector<float> sorted;
-    for (size_t i = 0; i < n; ++i)
-        sorted.insert(sorted.end(), controlVolts + i * piece + leadIn, controlVolts + (i + 1) * piece);
+    for (size_t s = 0; s < count; ++s)
+        sorted.insert(sorted.end(), controlAt(s) + rate / 8, controlAt(s) + length);
     std::ranges::sort(sorted);
     const double low = sorted[sorted.size() / 200], high = sorted[sorted.size() - 1 - sorted.size() / 200], span = std::max(high - low, 1e-6);
     sorted = {};
     constexpr int grid = 12;
     // floored 60 dB under the top as autolite_dyn.py did: a closed gate's cliff to the noise floor outweighs the open level
-    const auto law = [&](double from, double width) {
-        auto db = gainLaw(cutAt, from, width, grid, threads, callTimers, cancel);
-        for (const double top = db.empty() ? 0 : std::ranges::max(db); auto& v : db)
-            v = std::max(v, top - 60);
-        return db;
-    };
-    const auto lawDb = law(low - .05 * span, 1.1 * span);
+    auto lawDb = gainLaw(cutAt, low - .05 * span, 1.1 * span, grid, threads, callTimers, cancel);
     if (lawDb.empty())
         return result.message = "the gain law did not render", result;
+    for (const double top = std::ranges::max(lawDb); auto& v : lawDb)
+        v = std::max(v, top - 60);
     // the loss in dB of gain to first order: each sample weighs the law's slope squared, plus 10 dB per swing at a tenth
     const double step = 1.1 * span / (grid - 1);
     const auto slopeAt = [&](double v) {
         const int g = std::clamp(static_cast<int>((v - low + .05 * span) / step), 0, grid - 2);
         return (lawDb[static_cast<size_t>(g) + 1] - lawDb[static_cast<size_t>(g)]) / step;
     };
-    std::vector<float> weight(n * piece);
-    for (size_t i = 0; i < n * piece; ++i)
-        weight[i] = static_cast<float>(std::pow(slopeAt(controlVolts[i]), 2) + .1 * std::pow(10 / span, 2));
-    report("fitting the sidechain", .75);
+    std::vector<float> weight(count * length);
+    for (size_t i = 0; i < count * length; ++i)
+        weight[i] = static_cast<float>(std::pow(slopeAt(volts[i]), 2) + .1 * std::pow(10 / span, 2));
 
-    // the fit: law tables (three points on a knob, else one), the clip, the peak frequency (all in logs) and the diode drop by the core's L-BFGS, and per
-    // candidate the control map by sign-constrained weighted least squares, from the control Full rests at in silence: the pool holds none
-    std::vector<int> first;
-    std::vector<double> start;
-    double senseTop = 1e-9;
-    for (size_t i = 0; i < n * piece; i += 7)
-        senseTop = std::max(senseTop, static_cast<double>(std::abs(senseVolts[i])));
-    lawStart[2] = 2 / senseTop;
-    const auto pooled = [&](size_t l) { return lawKnob[l] < knobs.size() && knobs[lawKnob[l]].column < k; };
-    for (size_t l = 0; l < lawCount; ++l) {
-        first.push_back(static_cast<int>(start.size()));
-        start.insert(start.end(), pooled(l) ? 3 : 1, std::log(lawStart[l]));
-    }
-    std::vector<double> gainTable;  // the calibrated gain law, one value per eighth of its knob as autolite_dyn.py's calibrate wrote it
-    // a time knob off the pool scales the fitted time as it scales the measured one
-    const auto table = [&](const std::vector<double>& p, size_t l) {
-        if (l == 2 && !gainTable.empty())
-            return gainTable;
-        std::vector<double> values;
-        for (size_t v = 0; v < (lawKnob[l] < knobs.size() ? 3 : 1); ++v) {
-            const size_t q = lawKnob[l], trace = 1 + 5 * q + std::array<size_t, 3>{0, 4, 1}[v];
-            values.push_back(pooled(l) ? std::exp(p[static_cast<size_t>(first[l]) + v])
-                             : q == knobs.size() ? std::exp(p[static_cast<size_t>(first[l])])
-                             : std::exp(p[static_cast<size_t>(first[l])]) * std::max(l ? measure(trace).fall : measure(trace).rise, 2e-5) /
-                                   std::max(l ? base.fall : base.rise, 2e-5));
-        }
-        return values;
+    // the controls that move Full's control: each gets a table in every law, and one of offset volts measured from the rest
+    double swing = 1e-9;
+    for (size_t s = 0; s < count; ++s)
+        for (size_t i = rate / 8; i < length; i += 7)
+            swing = std::max(swing, std::abs(controlAt(s)[i] - measured[0].rest));
+    // the setting that moves only control q to value, the defaults' if that is q's default
+    const auto rowOf = [&](size_t q, double value) {
+        if (std::abs(value - settings[0][q]) <= .02)
+            return std::optional<size_t>(0);
+        for (size_t s = 1; s < count; ++s)
+            if (settings[s][q] == value && std::ranges::all_of(std::views::iota(size_t{0}, controls.size()), [&](size_t o) { return o == q || settings[s][o] == settings[0][o]; }))
+                return std::optional<size_t>(s);
+        return std::optional<size_t>();
     };
-    start.push_back(std::log(2.));
-    start.push_back(std::log(1000.));
-    start.push_back(.1);
-    const auto json = [&](const std::vector<double>& p, const std::array<double, features>& map) {
-        std::ostringstream s;
-        s.precision(10);
-        s << R"({"format": "livewdf-dynamics-light", "version": 1, "device": ")" << document.name << R"(", "sample_rate": 48000, "removed": [)";
-        for (size_t i = 0; i < gone.size(); ++i)
-            s << (i ? ", " : "") << '"' << gone[i] << '"';
-        s << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
-          << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(p[p.size() - 2])
-          << R"(, "q": 0.7}, "clip_volts": )" << std::exp(p[p.size() - 3]) << R"(, "diode_volts": )" << std::abs(p.back()) << R"(, "diode_sharpness": 20, "quiescent_volts": )" << map[0]
-          << R"(, "knots": [)";
-        for (int j = 0; j < features - 1; ++j)
-            s << (j ? ", " : "") << knots[j];
-        s << R"(], "slopes": [)";
-        for (int j = 1; j < features; ++j)
-            s << (j > 1 ? ", " : "") << map[static_cast<size_t>(j)];
-        s << "]";
-        for (int l = 0; l < lawCount; ++l) {
-            const size_t q = lawKnob[static_cast<size_t>(l)];
-            s << R"(, ")" << laws[l] << R"(": {"knob": ")" << (q < knobs.size() ? knobs[q].name : "") << R"(", "values": [)";
-            const auto values = table(p, static_cast<size_t>(l));
-            for (size_t v = 0; v < values.size(); ++v)
-                s << (v ? ", " : "") << values[v];
-            s << "]}";
-        }
-        return s.str() + "}";
-    };
-    // the plugin's own detector with the map left out (one unit slope from zero): it plays the level the map reads
-    const auto unit = [&](const std::vector<double>& p) {
-        std::array<double, features> slope{};
-        slope[1] = 1;
-        auto text = json(p, slope);
-        text.replace(text.find("\"knots\""), text.find("\"slopes\"") - text.find("\"knots\""), R"("knots": [0], )");
-        text.replace(text.find("\"slopes\""), text.find(']', text.find("\"slopes\"")) + 1 - text.find("\"slopes\""), R"("slopes": [1])");
-        return text;
-    };
-    using Sums = std::array<double, features * features + features + 2>;
-    const auto hinges = [&](double level) {
-        std::array<double, features> phi{1};
-        for (int j = 0; j < features - 1; ++j)
-            phi[static_cast<size_t>(j) + 1] = std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
-        return phi;
-    };
-    // the hinges past the level are 0, and so are their terms
-    const auto add = [&](Sums& sum, const std::array<double, features>& phi, double w, double c) {
-        for (size_t a = 0; a < features && phi[a] != 0; ++a) {
-            for (size_t b = a; b < features && phi[b] != 0; ++b)
-                sum[a * features + b] += w * phi[a] * phi[b];
-            sum[features * features + a] += w * phi[a] * c;
-        }
-        sum[features * features + features] += w * c * c;
-        sum[features * features + features + 1] += w;
-    };
-    const auto normal = [&](const std::vector<double>& p, const std::vector<size_t>& use) {
-        const auto text = unit(p);
-        std::vector<Sums> sums(use.size());
-        std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
-        parallel(threads, use.size(), &cancel, [&](size_t t, size_t u) {
-            auto& detector = detectors[t];
-            if (!detector) {
-                detector = std::make_unique<DynamicsLight>();
-                detector->load(text);
-                detector->prepare(rate);
+    std::vector<size_t> moving;
+    for (size_t q = 0; q < controls.size(); ++q)
+        for (int v = 0; v < controls[q].points(); ++v)
+            if (const auto s = rowOf(q, controls[q].throws ? v : v / 2.); s && *s) {
+                double miss = 0;
+                for (size_t i = rate / 8; i < length; ++i)
+                    miss += std::pow(controlAt(*s)[i] - controlAt(0)[i], 2);
+                if (std::sqrt(miss / static_cast<double>(length - rate / 8)) > .02 * swing) {
+                    moving.push_back(q);
+                    break;
+                }
             }
-            const size_t i = use[u];
-            for (size_t l = 0; l < lawCount; ++l)
-                if (lawKnob[l] < knobs.size())
-                    detector->setKnob(static_cast<int>(l), static_cast<float>(position(lawKnob[l], i)));
-            detector->reset();
-            double level = 0;
-            for (size_t s = i * piece; s < (i + 1) * piece; ++s) {
-                if (s >= i * piece + leadIn)
-                    add(sums[u], hinges(level), weight[s], controlVolts[s]);
-                level = detector->process(senseVolts[s]);
-            }
-            return true;
-        });
-        for (size_t u = 1; u < sums.size(); ++u)
-            for (size_t j = 0; j < sums[0].size(); ++j)
-                sums[0][j] += sums[u][j];
-        return sums[0];
-    };
-    const auto lawsAt = [&](const std::function<double(size_t)>& of) {
-        std::array<double, lawCount> knob{};
-        for (size_t l = 0; l < lawCount; ++l)
-            knob[l] = lawKnob[l] < knobs.size() ? of(lawKnob[l]) : 0;
-        return knob;
-    };
-    // the two table points a knob position falls between and the upper one's share, as DynamicsLight::Law::at
+    // the two table points a position falls between and the upper one's share, as DynamicsLight::Table::at
     const auto between = [](size_t points, double place) {
         const double scaled = std::clamp(static_cast<double>(static_cast<float>(place)), 0., 1.) * static_cast<double>(points - 1);
         const size_t i = points == 1 ? 0 : std::min(static_cast<size_t>(scaled), points - 2);
         return std::pair{i, scaled - static_cast<double>(i)};
     };
-    // the detector again, carrying the level's derivatives in the log of each law (attack, release, gain, peak gain), the log clip, the log
+    // the offset table: at each point the rest volts of the setting that puts the control there, against the default's
+    std::vector<std::vector<double>> offsets(moving.size());
+    for (size_t m = 0; m < moving.size(); ++m) {
+        const auto& control = controls[moving[m]];
+        for (int v = 0; v < control.points(); ++v) {
+            const auto s = rowOf(moving[m], control.throws ? v : v / 2.);
+            offsets[m].push_back(s ? measured[*s].rest - measured[0].rest : 0);
+        }
+    }
+    std::vector<double> offsetOf(count);
+    for (size_t s = 0; s < count; ++s)
+        for (size_t m = 0; m < moving.size(); ++m) {
+            const auto& values = offsets[m];
+            const auto [i, f] = between(values.size(), controls[moving[m]].place(settings[s][moving[m]]));
+            offsetOf[s] += values.size() == 1 ? values[0] : values[i] + f * (values[i + 1] - values[i]);
+        }
+
+    // the parameters: the log clip, log peak frequency and diode drop, then per law (attack, release, gain, peak gain, the map's scale) its
+    // log at the defaults' table points and a log table per moving control; each setting's law is the sum of the logs at its positions
+    constexpr size_t lawsFitted = lawCount + 1;
+    std::array<size_t, lawsFitted> first{};
+    std::vector<std::array<size_t, lawsFitted>> tableAt(moving.size());
+    Vec start{std::log(2.), std::log(1000.), .1};
+    double senseTop = 1e-9;
+    for (size_t i = rate / 8; i < length; i += 7)
+        senseTop = std::max(senseTop, static_cast<double>(std::abs(senseAt(0)[i] - senseAt(0)[rate / 8])));
+    const std::array<double, lawsFitted> lawStart{std::max(measured[0].rise, 2e-5), std::max(measured[0].fall, 1e-3), 2 / senseTop, 1, 1};
+    for (size_t l = 0; l < lawsFitted; ++l) {
+        first[l] = start.size();
+        start.push_back(std::log(lawStart[l]));
+        for (size_t m = 0; m < moving.size(); ++m) {
+            tableAt[m][l] = start.size();
+            for (int v = 0; v < controls[moving[m]].points(); ++v) {
+                // a time starts at the ratio the burst measured at that point
+                const auto s = rowOf(moving[m], controls[moving[m]].throws ? v : v / 2.);
+                const auto& t = measured[s.value_or(0)];
+                start.push_back(l == 0 && t.rise > 0 ? std::log(t.rise / lawStart[0]) : l == 1 && t.fall > 0 ? std::log(t.fall / lawStart[1]) : 0);
+            }
+        }
+    }
+    // per setting and law: the parameters it reads and their weights
+    std::vector<std::array<std::vector<std::pair<size_t, double>>, lawsFitted>> reads(count);
+    for (size_t s = 0; s < count; ++s)
+        for (size_t l = 0; l < lawsFitted; ++l) {
+            reads[s][l].emplace_back(first[l], 1);
+            for (size_t m = 0; m < moving.size(); ++m) {
+                const auto [i, f] = between(static_cast<size_t>(controls[moving[m]].points()), controls[moving[m]].place(settings[s][moving[m]]));
+                reads[s][l].emplace_back(tableAt[m][l] + i, 1 - f);
+                if (f > 0)
+                    reads[s][l].emplace_back(tableAt[m][l] + i + 1, f);
+            }
+        }
+    const auto lawsAt = [&](const Vec& p, size_t s) {
+        std::array<double, lawsFitted> value{};
+        for (size_t l = 0; l < lawsFitted; ++l) {
+            for (const auto& [j, w] : reads[s][l])
+                value[l] += w * p[j];
+            value[l] = std::exp(value[l]);
+        }
+        return value;
+    };
+
+    // the detector, carrying the level's derivatives in the log of each law (attack, release, gain, peak gain), the log clip, the log
     // peak frequency and the diode drop forward through the recursion: every parameter's derivative in one replay
     using Tangent = std::array<double, lawCount + 3>;
-    const auto tangents = [&](const Vec& p, const std::array<double, lawCount>& knob, const float* input, size_t count, const auto& visit) {
-        std::array<double, lawCount> current{};
-        for (size_t l = 0; l < lawCount; ++l) {
-            const auto values = table(p, l);
-            const auto [i, f] = between(values.size(), knob[l]);
-            current[l] = f == 0 ? values[i] : values[i] * std::pow(values[i + 1] / values[i], f);
-        }
-        const double clip = std::exp(p[p.size() - 3]), hz = std::exp(p[p.size() - 2]), diode = std::abs(p.back());
+    const auto tangents = [&](const Vec& p, const std::array<double, lawsFitted>& current, const float* input, size_t samples, const auto& visit) {
+        const double clip = std::exp(p[0]), hz = std::exp(p[1]), diode = std::abs(p[2]);
         const double attack = -std::expm1(-1. / (rate * current[0])), release = -std::expm1(-1. / (rate * current[1]));
         const std::array<double, 2> dMix{-(1 - attack) / (rate * current[0]), -(1 - release) / (rate * current[1])};
         std::array<double, 5> highPass;
@@ -488,7 +425,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::array<double, 2> d1{}, d2{};
         Tangent dLevel{};
         bool settled = false;
-        for (size_t s = 0; s < count; ++s) {
+        for (size_t s = 0; s < samples; ++s) {
             visit(s, level, dLevel);
             const double volt = input[s];
             if (!settled && volt != 0) {
@@ -519,17 +456,23 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             level += mix * (rect - level);
         }
     };
-    // the derivatives in the detector's quantities onto the parameters that set them at these knob positions
-    const auto chain = [&](const Vec& p, const std::array<double, lawCount>& knob, const Tangent& d, Vec& g) {
-        for (size_t l = 0; l < lawCount; ++l) {
-            const auto [i, f] = between(pooled(l) ? 3 : 1, knob[l]);
-            g[static_cast<size_t>(first[l]) + i] += (1 - f) * d[l];
-            if (f > 0)
-                g[static_cast<size_t>(first[l]) + i + 1] += f * d[l];
-        }
-        g[p.size() - 3] += d[4], g[p.size() - 2] += d[5], g.back() += (p.back() < 0 ? -1 : 1) * d[6];
+    using Sums = std::array<double, features * features + features + 2>;
+    // the map's features at a level: its rest, then the hinges at the setting's scale
+    const auto hinges = [&](double level, double scale) {
+        std::array<double, features> phi{1};
+        for (int j = 0; j < features - 1; ++j)
+            phi[static_cast<size_t>(j) + 1] = scale * std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
+        return phi;
     };
-    // the hinge the level is on: its feature moves with the level, the others do not
+    const auto add = [&](Sums& sum, const std::array<double, features>& phi, double w, double c) {
+        for (size_t a = 0; a < features && phi[a] != 0; ++a) {
+            for (size_t b = a; b < features && phi[b] != 0; ++b)
+                sum[a * features + b] += w * phi[a] * phi[b];
+            sum[features * features + a] += w * phi[a] * c;
+        }
+        sum[features * features + features] += w * c * c;
+        sum[features * features + features + 1] += w;
+    };
     const auto hingeAt = [](double level) { return static_cast<size_t>(std::upper_bound(std::begin(knots), std::end(knots), level) - std::begin(knots)); };
     const auto error = [&](const auto& sum, const std::array<double, features>& map) {
         double loss = sum[features * features + features];
@@ -540,12 +483,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return loss / std::max(sum[features * features + features + 1], 1e-300);
     };
-    const auto solve = [&](const auto& sum, std::array<double, features>& best, bool freeRest = false) {
+    // the map by sign-constrained weighted least squares: its rest free, its slopes all of one sign
+    const auto solve = [&](const auto& sum, std::array<double, features>& best) {
         double bestLoss = 1e300;
         for (const double sign : {1., -1.}) {
-            std::array<double, features> map{base.rest};
+            std::array<double, features> map{measured[0].rest};
             for (int sweep = 0; sweep < 300; ++sweep)
-                for (size_t a = freeRest ? 0 : 1; a < features; ++a) {
+                for (size_t a = 0; a < features; ++a) {
                     double r = sum[features * features + a];
                     for (size_t b = 0; b < features; ++b)
                         r -= b == a ? 0 : sum[std::min(a, b) * features + std::max(a, b)] * map[b];
@@ -557,299 +501,124 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return bestLoss;
     };
-    std::vector<size_t> train, fast, heldOut;
-    for (size_t i = 0; i < n; ++i)
-        (i % 8 == 7 ? heldOut : train).push_back(i);
-    const Setting plan = setting(Kind::dynamics);
-    for (size_t i = 0; i < train.size(); i += std::max<size_t>(1, train.size() / static_cast<size_t>(std::max(1, plan.pieces))))
-        fast.push_back(train[i]);
+    // tables away from zero cost a little, so a control the probes leave undetermined keeps the defaults' law
+    constexpr double ridge = 1e-3;
     std::array<double, features> map{};
-    const auto loss = [&](const std::vector<double>& p) { return solve(normal(p, fast), map); };
+    std::vector<Sums> perSetting(count);
+    const auto from = static_cast<size_t>(rate / 8);
+    // the loss: Full's control against the map of the level the detector plays from Full's sense, each setting's map at its scale and offset,
+    // the map the least-squares optimum, so the loss moves with the parameters only through the levels; with `g`, its gradient
+    const auto evaluate = [&](const Vec& p, Vec* g) {
+        perSetting.assign(count, Sums{});
+        parallel(threads, count, &cancel, [&](size_t, size_t s) {
+            const auto law = lawsAt(p, s);
+            const float *c = controlAt(s), *w = weight.data() + s * length;
+            tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+                if (i >= from)
+                    add(perSetting[s], hinges(level, law[lawCount]), w[i], c[i] - offsetOf[s]);
+            });
+            return true;
+        });
+        Sums sum{};
+        for (const auto& part : perSetting)
+            for (size_t j = 0; j < sum.size(); ++j)
+                sum[j] += part[j];
+        double f = solve(sum, map);
+        for (size_t j = 3; j < p.size(); ++j)
+            f += (std::ranges::find(first, j) != first.end()) ? 0 : ridge * p[j] * p[j];
+        if (!g || !std::isfinite(f))
+            return std::isfinite(f) ? f : HUGE_VAL;
+        std::vector<Vec> shares(count, Vec(p.size()));
+        parallel(threads, count, &cancel, [&](size_t, size_t s) {
+            const auto law = lawsAt(p, s);
+            const float *c = controlAt(s), *w = weight.data() + s * length;
+            Tangent d{};
+            double dScale = 0;
+            tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent& dLevel) {
+                if (i < from)
+                    return;
+                const auto phi = hinges(level, law[lawCount]);
+                const double mapped = std::inner_product(phi.begin() + 1, phi.end(), map.begin() + 1, 0.);
+                const double e = 2 * w[i] * (map[0] + offsetOf[s] + mapped - c[i]);
+                dScale += e * mapped;
+                if (const size_t j = hingeAt(level); j > 0 && j < features)
+                    for (size_t m = 0; m < d.size(); ++m)
+                        d[m] += e * law[lawCount] * map[j] * dLevel[m];
+            });
+            auto& share = shares[s];
+            for (size_t l = 0; l < lawsFitted; ++l)
+                for (const auto& [j, wt] : reads[s][l])
+                    share[j] += wt * (l < lawCount ? d[l] : dScale);
+            share[0] += d[4], share[1] += d[5], share[2] += (p[2] < 0 ? -1 : 1) * d[6];
+            return true;
+        });
+        const double total = std::max(sum[features * features + features + 1], 1e-300);
+        g->assign(p.size(), 0);
+        for (const auto& share : shares)
+            for (size_t j = 0; j < p.size(); ++j)
+                (*g)[j] += share[j] / total;
+        for (size_t j = 3; j < p.size(); ++j)
+            (*g)[j] += (std::ranges::find(first, j) != first.end()) ? 0 : 2 * ridge * p[j];
+        return f;
+    };
+    report("fitting the sidechain", .75);
     // settle the sidechain gain and the diode on a grid first, then L-BFGS
-    double startLoss = 1e300;
-    const auto grown = start;
-    for (const double g : {-2., -1., 0., 1., 2., 3.})
+    double startLoss = HUGE_VAL;
+    for (const double gain : {-2., -1., 0., 1., 2., 3.})
         for (const double diode : {0., .1, .3}) {
-            auto p = grown;
-            for (int v = 0; v < (pooled(2) ? 3 : 1); ++v)
-                p[static_cast<size_t>(first[2] + v)] += g * std::numbers::ln2 * 2;
-            p.back() = diode;
-            if (const double f = loss(p); f < startLoss)
+            auto p = start;
+            p[first[2]] += gain * std::numbers::ln2 * 2, p[2] = diode;
+            if (const double f = evaluate(p, nullptr); f < startLoss || startLoss == HUGE_VAL)
                 startLoss = f, start = p;
         }
-    // the map is the loss's least-squares optimum, so the loss moves with the parameters only through the levels the detector plays
-    const Objective objective = [&](const Vec& p, Vec& g) {
-        const auto sum = normal(p, fast);
-        const double f = solve(sum, map);
-        std::vector<Vec> shares(fast.size(), Vec(p.size()));
-        parallel(threads, fast.size(), &cancel, [&](size_t, size_t u) {
-            const size_t i = fast[u];
-            const auto knob = lawsAt([&](size_t q) { return position(q, i); });
-            Tangent d{};
-            tangents(p, knob, senseVolts + i * piece, piece, [&](size_t s, double level, const Tangent& dLevel) {
-                const size_t j = hingeAt(level);
-                if (s < leadIn || j == 0)
-                    return;
-                const auto phi = hinges(level);
-                const double e = std::inner_product(phi.begin(), phi.end(), map.begin(), -static_cast<double>(controlVolts[i * piece + s]));
-                for (size_t m = 0; m < d.size(); ++m)
-                    d[m] += 2 * weight[i * piece + s] * e * map[j] * dLevel[m];
-            });
-            chain(p, knob, d, shares[u]);
-            return true;
-        });
-        g.assign(p.size(), 0);
-        for (const auto& share : shares)
-            for (size_t j = 0; j < g.size(); ++j)
-                g[j] += share[j] / std::max(sum[features * features + features + 1], 1e-300);
-        return f;
-    };
-    const Vec fitted = lbfgs(objective, start, plan.iterations, [&](int it, double, int) { report("fitting the sidechain", .75 + .2 * it / plan.iterations); });
+    const Setting plan = setting(Kind::dynamics);
+    const Vec fitted = lbfgs([&](const Vec& p, Vec& g) { return evaluate(p, &g); }, start, plan.iterations,
+                             [&](int it, double, int) { report("fitting the sidechain", .75 + .25 * it / plan.iterations); });
     if (cancel)
         return result.outcome = Result::Outcome::cancelled, result;
-    const double trainLoss = solve(normal(fitted, train), map), heldLoss = error(normal(fitted, heldOut), map);
-    log("dynamics fit: rms dB of gain (to first order) " + std::to_string(std::sqrt(startLoss)) + " at the start, " + std::to_string(std::sqrt(trainLoss)) +
-        " fitted, " + std::to_string(std::sqrt(heldLoss)) + " on held-out pieces");
+    const double fittedLoss = evaluate(fitted, nullptr);
+    if (!std::isfinite(fittedLoss))
+        return result.message = "the fit overflowed", result;
+    std::string perRow;
+    for (size_t s = 0; s < count; ++s) {
+        std::string name = s ? "" : "default";
+        for (size_t q = 0; q < controls.size(); ++q)
+            if (settings[s][q] != settings[0][q])
+                name += (name.empty() ? "" : "+") + controls[q].name + "=" + std::to_string(settings[s][q]).substr(0, 4);
+        perRow += " " + name + " " + std::to_string(std::sqrt(error(perSetting[s], map))).substr(0, 5) + ",";
+    }
+    log("dynamics fit at " + seconds() + " s: rms dB of gain (to first order) " + std::to_string(std::sqrt(startLoss)) + " at the start, " +
+        std::to_string(std::sqrt(fittedLoss)) + " fitted;" + perRow);
 
-    // autolite_dyn.py calibrate(): the static law fitted to Full's on a 1 kHz staircase from -90 to +12 dBFS in 1.5 dB steps, at the default
-    // and at each eighth of the gain law's knob, with a -40/-10/-40 dBFS burst and program material (the pool) at their own weight. The diode,
-    // the clip, the peak, the attack and release scales and the gain law outside, the map with its rest volts inside, in dB of the gain law over the staircase's
-    // control range; each error weighs as much as it moves the output (a feedback sense moves less than the input)
-    report("calibrating the static law", .95);
-    constexpr int steps = 69, stepLength = rate / 4, burstLength = rate * 7 / 2;
-    std::map<double, std::vector<float>> stairs;
-    for (const double hz : {1000., 150., 4000.})
-        for (int i = 0; i < steps * stepLength + burstLength; ++i) {
-            const int b = i - steps * stepLength;
-            const double db = b < 0 ? -90 + 1.5 * (i / stepLength) : b >= rate * 2 / 5 && b < rate ? -10 : -40;
-            stairs[hz].push_back(static_cast<float>(std::numbers::sqrt2 * std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * hz * i / rate)));
+    std::ostringstream text;
+    text.precision(10);
+    text << R"({"format": "livewdf-dynamics-light", "version": 1, "device": ")" << document.name << R"(", "sample_rate": 48000, "removed": [)";
+    for (size_t i = 0; i < gone.size(); ++i)
+        text << (i ? ", " : "") << '"' << gone[i] << '"';
+    text << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
+         << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(fitted[1])
+         << R"(, "q": 0.7}, "clip_volts": )" << std::exp(fitted[0]) << R"(, "diode_volts": )" << std::abs(fitted[2])
+         << R"(, "diode_sharpness": 20, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
+    for (int j = 0; j < features - 1; ++j)
+        text << (j ? ", " : "") << knots[j];
+    text << R"(], "slopes": [)";
+    for (int j = 1; j < features; ++j)
+        text << (j > 1 ? ", " : "") << map[static_cast<size_t>(j)];
+    text << "]";
+    const auto tables = [&](const char* name, const auto& value, double base) {
+        text << R"(, ")" << name << R"(": {"knob": "", "values": [)" << base << R"(], "by": [)";
+        for (size_t m = 0; m < moving.size(); ++m) {
+            text << (m ? ", " : "") << R"({"knob": ")" << controls[moving[m]].name << R"(", "values": [)";
+            for (int v = 0; v < controls[moving[m]].points(); ++v)
+                text << (v ? ", " : "") << value(m, static_cast<size_t>(v));
+            text << "]}";
         }
-    std::vector<double> points{-1}, tone{1000};  // the gain knob's position per row, -1 every knob at its default, and the staircase's tone
-    if (pooled(2))
-        for (int eighth = 0; eighth <= 8; ++eighth)
-            points.push_back(eighth / 8.), tone.push_back(1000);
-    // the detector's filter sets the threshold per frequency, which a 1 kHz staircase alone cannot tell from its gain
-    for (const double hz : {150., 4000.})
-        points.push_back(-1), tone.push_back(hz);
-    const size_t rows = points.size(), stairLength = stairs[1000].size();
-    const auto knobsAt = [&](size_t r) { return points[r] < 0 ? at(knobs.size(), 0) : at(lawKnob[2], points[r]); };
-    std::vector<float> stairVolts(2 * rows * stairLength);
-    jobs.clear();
-    // only the default row's burst is read
-    for (size_t r = 0; r < 2 * rows; ++r)
-        jobs.push_back({r < rows ? &controlFull : &senseFull, knobsAt(r % rows), stairs[tone[r % rows]].data(), stairVolts.data() + r * stairLength, nullptr,
-                        r % rows ? steps * stepLength : 0});
-    if (!renderJobs(jobs, ids, static_cast<int>(stairLength), threads, callTimers, cancel))
-        return result.message = "the staircase did not render", result;
-    // a run of Full's sense and control, its means over windows of `window` samples from `start`, each mean over a window's samples from `from`
-    struct Run {
-        const float *sense, *control;
-        size_t length, start, window, from;
-        std::array<double, lawCount> knob;
-        double weight;  // 0: a staircase step, its error weighed by the sense's slope; else this weight at the staircase's slope at its control
+        text << "]}";
     };
-    std::vector<Run> runs;
-    for (size_t r = 0; r < rows; ++r)
-        runs.push_back({stairVolts.data() + (rows + r) * stairLength, stairVolts.data() + r * stairLength, static_cast<size_t>(steps * stepLength), 0,
-                        stepLength, stepLength * 3 / 5, lawsAt([&](size_t q) { return q == lawKnob[2] && points[r] >= 0 ? points[r] : knobs[q].defaultValue; }), 0});
-    const size_t stairWindows = rows * steps, burstWindows = burstLength / 48, musicWindows = fast.size() * ((piece - leadIn) / (rate / 50));
-    runs.push_back({stairVolts.data() + rows * stairLength, stairVolts.data(), stairLength, static_cast<size_t>(steps * stepLength), 48, 0,
-                    lawsAt([&](size_t q) { return knobs[q].defaultValue; }), std::sqrt(double(stairWindows) / burstWindows)});
-    for (const size_t i : fast)
-        runs.push_back({senseVolts + i * piece, controlVolts + i * piece, piece, leadIn, rate / 50, 0, lawsAt([&](size_t q) { return position(q, i); }),
-                        std::sqrt(double(stairWindows) / musicWindows)});
-    std::vector<double> target, sig;  // per window: Full's control and the weight of its dB error
-    for (const auto& run : runs)
-        for (size_t w = run.start; w + run.window <= run.length; w += run.window) {
-            double sum = 0;
-            for (size_t i = w + run.from; i < w + run.window; ++i)
-                sum += run.control[i];
-            target.push_back(sum / static_cast<double>(run.window - run.from));
-        }
-    // the sense's level per staircase step against the input's 1.5 dB: 1 feed-forward, less where a feedback loop takes some back
-    for (size_t r = 0; r < rows; ++r) {
-        std::vector<double> amp;
-        for (size_t u = 0; u < steps; ++u) {
-            const auto& run = runs[r];
-            double mean = 0, power = 0;
-            for (size_t i = u * run.window + run.from; i < (u + 1) * run.window; ++i)
-                mean += run.sense[i] / static_cast<double>(run.window - run.from);
-            for (size_t i = u * run.window + run.from; i < (u + 1) * run.window; ++i)
-                power += std::pow(run.sense[i] - mean, 2) / static_cast<double>(run.window - run.from);
-            amp.push_back(10 * std::log10(std::max(power, 1e-24)));
-        }
-        for (int u = 0; u < steps; ++u) {
-            const int a = std::max(u - 1, 0), b = std::min(u + 1, steps - 1);
-            sig.push_back(std::clamp((amp[static_cast<size_t>(b)] - amp[static_cast<size_t>(a)]) / (b - a) / 1.5, .05, 1.));
-        }
-    }
-    std::vector<std::pair<double, double>> sigAt;  // the default row's slope by its control, for the burst and the music
-    for (int u = 0; u < steps; ++u)
-        sigAt.emplace_back(target[static_cast<size_t>(u)], sig[static_cast<size_t>(u)]);
-    std::ranges::sort(sigAt);
-    for (size_t r = rows; r < runs.size(); ++r)
-        for (size_t count = (runs[r].length - runs[r].start) / runs[r].window; count > 0; --count) {
-            const double c = target[sig.size()];
-            const auto above = std::ranges::lower_bound(sigAt, std::pair{c, -1e300});
-            const double slope = above == sigAt.begin() ? above->second : above == sigAt.end() ? sigAt.back().second
-                : std::prev(above)->second + (c - std::prev(above)->first) / std::max(above->first - std::prev(above)->first, 1e-12) *
-                    (above->second - std::prev(above)->second);
-            sig.push_back(runs[r].weight * slope);
-        }
-    const auto [bottom, top] = std::ranges::minmax(std::span(target).first(stairWindows));
-    const double stairSwing = std::max(top - bottom, 1e-3), lawFrom = bottom - .05 * stairSwing, lawStep = 1.1 * stairSwing / (grid - 1);
-    const auto stairLaw = law(lawFrom, 1.1 * stairSwing);
-    if (stairLaw.empty())
-        return result.message = "the gain law did not render", result;
-    const auto interpolate = [&](const std::vector<double>& values, double v) {
-        const double place = std::clamp((v - lawFrom) / lawStep, 0., grid - 1.);
-        const int g = std::min(static_cast<int>(place), grid - 2);
-        return values[static_cast<size_t>(g)] + (place - g) * (values[static_cast<size_t>(g) + 1] - values[static_cast<size_t>(g)]);
-    };
-    std::vector<double> lawSlope(grid);
-    for (int g = 0; g < grid; ++g) {
-        const int a = std::max(g - 1, 0), b = std::min(g + 1, grid - 1);
-        lawSlope[static_cast<size_t>(g)] = std::abs(stairLaw[static_cast<size_t>(b)] - stairLaw[static_cast<size_t>(a)]) / ((b - a) * lawStep);
-    }
-    std::vector<double> lsWeight(target.size());
-    for (size_t w = 0; w < target.size(); ++w)
-        lsWeight[w] = std::pow((interpolate(lawSlope, target[w]) + .05 * std::ranges::max(lawSlope) + 1e-6) * sig[w], 2);
-    std::vector<size_t> firstWindow{0};
-    for (const auto& run : runs)
-        firstWindow.push_back(firstWindow.back() + (run.length - run.start) / run.window);
-    std::vector<std::array<double, features>> windowLevels(target.size());
-    const auto mapped = [&](const std::vector<std::array<double, features>>& levels) {
-        Sums sum{};
-        for (size_t w = 0; w < target.size(); ++w)
-            add(sum, levels[w], lsWeight[w], target[w]);
-        solve(sum, map, true);
-        double squares = 0;
-        for (size_t w = 0; w < target.size(); ++w) {
-            double c = 0;
-            for (size_t a = 0; a < features; ++a)
-                c += levels[w][a] * map[a];
-            if (!std::isfinite(c))  // a detector the parameters overflowed: no table index from it
-                return HUGE_VAL;
-            squares += std::pow(sig[w] * (interpolate(stairLaw, c) - interpolate(stairLaw, target[w])), 2) +
-                       (w < stairWindows ? std::pow(.1 * (c - target[w]) / stairSwing, 2) : 0);
-        }
-        return squares;
-    };
-    const auto calibrated = [&](const Vec& p) {
-        const auto text = unit(p);
-        if (!std::make_unique<DynamicsLight>()->load(text))  // an overflowed parameter: the detector would play its defaults
-            return HUGE_VAL;
-        std::vector<std::unique_ptr<DynamicsLight>> detectors(static_cast<size_t>(threads));
-        parallel(threads, runs.size(), &cancel, [&](size_t t, size_t r) {
-            auto& detector = detectors[t];
-            if (!detector) {
-                detector = std::make_unique<DynamicsLight>();
-                detector->load(text);
-                detector->prepare(rate);
-            }
-            const auto& run = runs[r];
-            for (size_t l = 0; l < lawCount; ++l)
-                if (lawKnob[l] < knobs.size())
-                    detector->setKnob(static_cast<int>(l), static_cast<float>(run.knob[l]));
-            detector->reset();
-            double level = 0;
-            for (size_t s = 0; s < run.length; ++s) {
-                if (s >= run.start && s + run.window - (s - run.start) % run.window <= run.length) {
-                    auto& means = windowLevels[firstWindow[r] + (s - run.start) / run.window];
-                    if ((s - run.start) % run.window == 0)
-                        means = {};
-                    if ((s - run.start) % run.window >= run.from) {
-                        const auto phi = hinges(level);
-                        for (size_t a = 0; a < features && phi[a] != 0; ++a)
-                            means[a] += phi[a] / static_cast<double>(run.window - run.from);
-                    }
-                }
-                level = detector->process(run.sense[s]);
-            }
-            return true;
-        });
-        return mapped(windowLevels);
-    };
-    const int gains = pooled(2) ? 9 : 1;
-    // the pool barely reaches a gate's threshold, so the clip and peak it leaves held the NS-2's knee off Full's and its closed gate 60 dB open
-    constexpr size_t head = 6;
-    // the attack and release scales and the peak frequency's shift stay within a decade of their start: where the pieces leave the
-    // detector undetermined they ran off to 1e13
-    const auto bounded = [](size_t d) { return d == 1 || d == 2 || d == 4; };
-    const auto within = [&](const Vec& theta, size_t d) { return bounded(d) ? std::numbers::ln10 * std::tanh(theta[d] / std::numbers::ln10) : theta[d]; };
-    const auto expand = [&](const Vec& theta) {
-        auto p = fitted;
-        p.back() = theta[0];
-        for (const size_t l : std::array<size_t, 3>{0, 1, 3})
-            for (int v = 0; v < (pooled(l) ? 3 : 1); ++v)
-                p[static_cast<size_t>(first[l] + v)] += within(theta, l == 3 ? 5 : 1 + l);
-        p[p.size() - 3] += theta[3], p[p.size() - 2] += within(theta, 4);
-        if (gains == 1)
-            p[static_cast<size_t>(first[2])] = theta[head];
-        else {
-            gainTable.clear();
-            for (size_t v = head; v < theta.size(); ++v)
-                gainTable.push_back(std::exp(theta[v]));
-        }
-        return p;
-    };
-    Vec theta;
-    double calStart = 1e300;
-    for (int s = 0; s < 4; ++s)  // two diodes, and the fitted peak or a flat one: a gate's pool leaves the peak's gain undetermined
-        for (int m = -4; m <= 4; ++m) {
-            Vec t{s % 2 ? .05 : std::abs(fitted.back()), 0, 0, 0, 0, s < 2 ? 0 : -fitted[static_cast<size_t>(first[3])]};
-            for (int v = 0; v < gains; ++v) {
-                const double along = gains == 1 ? 0 : v / 4., i = std::min(std::floor(along), 1.);  // on the fitted three-point table
-                const size_t g = static_cast<size_t>(first[2] + static_cast<int>(i));
-                t.push_back(fitted[g] + (along - i) * (gains == 1 ? 0 : fitted[g + 1] - fitted[g]) + m * std::numbers::ln10 / 2);
-            }
-            if (const double f = calibrated(expand(t)); f < calStart || theta.empty())
-                calStart = f, theta = t;
-        }
-    // the window means' derivatives exactly through the detector, then the map's refit on them by central differences: it is cheap
-    theta = lbfgs([&](const Vec& t, Vec& g) {
-        const auto p = expand(t);
-        const double f = calibrated(p);
-        std::vector<std::array<Tangent, features>> moves(target.size());
-        parallel(threads, runs.size(), &cancel, [&](size_t, size_t r) {
-            const auto& run = runs[r];
-            tangents(p, run.knob, run.sense, run.length, [&](size_t s, double level, const Tangent& dLevel) {
-                const size_t j = hingeAt(level);
-                if (j == 0 || s < run.start || s + run.window - (s - run.start) % run.window > run.length || (s - run.start) % run.window < run.from)
-                    return;
-                for (size_t m = 0; m < dLevel.size(); ++m)
-                    moves[firstWindow[r] + (s - run.start) / run.window][j][m] += dLevel[m] / static_cast<double>(run.window - run.from);
-            });
-            return true;
-        });
-        g.resize(t.size());
-        for (size_t d = 0; d < t.size(); ++d) {
-            auto plus = windowLevels, minus = windowLevels;
-            for (size_t r = 0; r < runs.size(); ++r) {
-                Tangent toward{};
-                if (d < head)
-                    toward[std::array<size_t, head>{6, 0, 1, 4, 5, 3}[d]] = d || t[0] >= 0 ? 1 : -1;
-                else if (const auto [i, share] = between(static_cast<size_t>(gains), runs[r].knob[2]); gains == 1 || i + head == d || i + head + 1 == d)
-                    toward[2] = gains == 1 ? 1 : i + head == d ? 1 - share : share;
-                for (size_t w = firstWindow[r]; w < firstWindow[r + 1]; ++w)
-                    for (size_t a = 0; a < features; ++a) {
-                        const double move = 1e-4 * std::inner_product(toward.begin(), toward.end(), moves[w][a].begin(), 0.);
-                        plus[w][a] += move, minus[w][a] -= move;
-                    }
-            }
-            g[d] = (mapped(plus) - mapped(minus)) / 2e-4 * (bounded(d) ? 1 - std::pow(std::tanh(t[d] / std::numbers::ln10), 2) : 1);
-        }
-        return f;
-    }, theta, plan.iterations, [](int, double, int) {});
-    if (cancel)
-        return result.outcome = Result::Outcome::cancelled, result;
-    const auto calibratedP = expand(theta);
-    const double calLoss = calibrated(calibratedP);
-    if (!std::isfinite(calLoss))
-        return result.message = "the calibration overflowed", result;
-    log("dynamics calibration: rms dB " + std::to_string(std::sqrt(calStart / target.size())) + " at the start, " + std::to_string(std::sqrt(calLoss / target.size())) +
-        " calibrated, times x" + std::to_string(std::exp(within(theta, 1))) + " / x" + std::to_string(std::exp(within(theta, 2))));
-    result.profileJson = json(calibratedP, map);
+    for (size_t l = 0; l < lawsFitted; ++l)
+        tables(l < lawCount ? laws[l] : "scale", [&](size_t m, size_t v) { return std::exp(fitted[tableAt[m][l] + v]); }, std::exp(fitted[first[l]]));
+    tables("offset", [&](size_t m, size_t v) { return offsets[m][v]; }, 0.);
+    result.profileJson = text.str() + "}";
     result.outcome = Result::Outcome::ok;
     report("done", 1);
     return result;

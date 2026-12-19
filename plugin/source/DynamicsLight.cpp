@@ -7,6 +7,7 @@
 #include <cmath>
 #include <memory>
 #include <numbers>
+#include <ranges>
 
 namespace livewdf {
 namespace {
@@ -36,14 +37,23 @@ double DynamicsLight::Biquad::process(double x) noexcept {
     return y;
 }
 
-// Between the fitted positions a law moves geometrically.
-double DynamicsLight::Law::at() const noexcept {
+// Between the fitted positions a factor moves geometrically, an offset linearly.
+double DynamicsLight::Table::at(float position, bool additive) const noexcept {
     if (points == 1)
         return values[0];
     const double scaled = std::clamp(static_cast<double>(position), 0., 1.) * (points - 1);
     const int i = std::min(static_cast<int>(scaled), points - 2);
-    return values[static_cast<size_t>(i)]
-        * std::pow(values[static_cast<size_t>(i + 1)] / values[static_cast<size_t>(i)], scaled - i);
+    const double a = values[static_cast<size_t>(i)], b = values[static_cast<size_t>(i + 1)];
+    return additive ? a + (b - a) * (scaled - i) : a * std::pow(b / a, scaled - i);
+}
+
+double DynamicsLight::Law::at(const std::vector<float>& positions) const noexcept {
+    double value = additive ? 0. : 1.;
+    for (const auto& table : tables) {
+        const double v = table.at(table.slot < 0 ? 0.f : positions[static_cast<size_t>(table.slot)], additive);
+        value = additive ? value + v : value * v;
+    }
+    return value;
 }
 
 bool DynamicsLight::load(const std::string& json, double rate) {
@@ -74,28 +84,49 @@ bool DynamicsLight::load(const std::string& json, double rate) {
         next.slopes_.push_back(number(slope, 0.));
     const auto& whole = root["whole"];
     next.whole_ = whole.isObject();
-    for (size_t law = 0; law < next.laws_.size(); ++law) {
-        const auto& entry = law == 7 ? root["quiescent"]
-            : law < 4 ? root[std::array{"attack", "release", "gain", "peak_gain"}[law]]
-                      : whole[std::array{"input_gain", "sense_gain", "output_gain"}[law - 4]];
+    // A law's first table is its "knob" and "values"; "by" holds the tables of the other controls that move it.
+    const auto addTable = [&](Law& target, const wdf::json::Value& entry) {
         const auto& values = entry["values"].arrVal;
-        // A knob that moves the control's resting volts (the CS-3 Sustain) is optional; without it they stay put.
-        if (law == 7 && values.empty()) {
-            next.laws_[law].values[0] = next.quiescent_;
-            continue;
-        }
-        if (law >= 4 && law < 7 && !next.whole_) {
-            next.laws_[law].values[0] = 1.;
-            continue;
-        }
+        const auto knob = entry["knob"].asString("");
         if (values.empty() || values.size() > static_cast<size_t>(tablePoints))
             return false;
+        Table table;
+        if (!knob.empty()) {
+            const auto slot = std::ranges::find(next.slots_, knob);
+            if (slot == next.slots_.end() && next.slots_.size() == slotLimit)
+                return false;
+            table.slot = static_cast<int>(slot - next.slots_.begin());
+            if (slot == next.slots_.end())
+                next.slots_.push_back(knob);
+        }
+        table.points = static_cast<int>(values.size());
+        for (int i = 0; i < table.points; ++i) {
+            const double v = number(values[static_cast<size_t>(i)], target.additive ? 0. : 1.);
+            table.values[static_cast<size_t>(i)] = target.additive ? v : std::max(v, 1.e-7);
+        }
+        target.tables.push_back(table);
+        return true;
+    };
+    for (size_t law = 0; law < next.laws_.size(); ++law) {
         auto& target = next.laws_[law];
-        target.knob = entry["knob"].asString("");
-        target.points = static_cast<int>(values.size());
-        for (int i = 0; i < target.points; ++i)
-            target.values[static_cast<size_t>(i)] = std::max(number(values[static_cast<size_t>(i)], 1.), 1.e-7);
+        target.additive = law == 9;
+        const auto& entry = law == 7 ? root["quiescent"]
+            : law < 4 ? root[std::array{"attack", "release", "gain", "peak_gain"}[law]]
+            : law < 7 ? whole[std::array{"input_gain", "sense_gain", "output_gain"}[law - 4]]
+                      : root[law == 8 ? "scale" : "offset"];
+        // A knob that moves the control's resting volts (the CS-3 Sustain) is optional; without it they stay put.
+        // So are the map's scale and offset, and the whole device's gains on a sidechain.
+        if (entry["values"].arrVal.empty() && (law >= 7 || (law >= 4 && !next.whole_))) {
+            target.tables.push_back({-1, {law == 7 ? next.quiescent_ : law == 9 ? 0. : 1.}, 1});
+            continue;
+        }
+        if (!addTable(target, entry))
+            return false;
+        for (const auto& by : entry["by"].arrVal)
+            if (!addTable(target, by))
+                return false;
     }
+    next.positions_.assign(next.slots_.size(), 0.f);
     if (next.whole_) {
         next.inputHz_ = number(whole["input_highpass"]["hz"], 20.);
         next.inputQ_ = number(whole["input_highpass"]["q"], .707);
@@ -151,15 +182,17 @@ void DynamicsLight::prepare(double sampleRate) noexcept {
 }
 
 void DynamicsLight::update() noexcept {
-    attackMix_ = -std::expm1(-1. / (rate_ * laws_[0].at()));
-    releaseMix_ = -std::expm1(-1. / (rate_ * laws_[1].at()));
-    gain_ = laws_[2].at();
-    inputGain_ = laws_[4].at();
-    senseGain_ = laws_[5].at();
-    outputGain_ = laws_[6].at();
-    quiescent_ = laws_[7].at();
-    design(peak_.b0, peak_.b1, peak_.b2, peak_.a1, peak_.a2, false, peakHz_, peakQ_, 20. * std::log10(laws_[3].at()),
-           rate_);
+    const auto at = [&](size_t law) { return laws_[law].at(positions_); };
+    attackMix_ = -std::expm1(-1. / (rate_ * at(0)));
+    releaseMix_ = -std::expm1(-1. / (rate_ * at(1)));
+    gain_ = at(2);
+    inputGain_ = at(4);
+    senseGain_ = at(5);
+    outputGain_ = at(6);
+    quiescent_ = at(7);
+    scale_ = at(8);
+    offset_ = at(9);
+    design(peak_.b0, peak_.b1, peak_.b2, peak_.a1, peak_.a2, false, peakHz_, peakQ_, 20. * std::log10(at(3)), rate_);
 }
 
 void DynamicsLight::reset() noexcept {
@@ -173,26 +206,29 @@ void DynamicsLight::reset() noexcept {
     layers_.reset();
 }
 
-// Knobs past the laws are the layers' own, offset by the law count.
+// Knobs past the slots are the layers' own.
 int DynamicsLight::knobIndex(const std::string& name) const noexcept {
-    const auto law = std::ranges::find(laws_, name, &Law::knob);
-    if (!name.empty() && law != laws_.end())
-        return static_cast<int>(law - laws_.begin());
+    const auto slot = std::ranges::find(slots_, name);
+    if (!name.empty() && slot != slots_.end())
+        return static_cast<int>(slot - slots_.begin());
     const int layer = whole_ ? layers_.knobIndex(name) : -1;
-    return layer < 0 ? -1 : static_cast<int>(laws_.size()) + layer;
+    return layer < 0 ? -1 : slotLimit + layer;
 }
 
 int DynamicsLight::switchKnobIndex(const std::string& name, int throws) const noexcept {
-    const int law = knobIndex(name);
-    return law >= 0 && law < static_cast<int>(laws_.size()) && laws_[static_cast<size_t>(law)].points == throws ? law : -1;
+    const int slot = knobIndex(name);
+    if (slot < 0 || slot >= slotLimit)
+        return -1;
+    const auto& tables = laws_ | std::views::transform(&Law::tables) | std::views::join;
+    return std::ranges::all_of(tables, [&](const Table& t) { return t.slot != slot || t.points == throws; }) ? slot : -1;
 }
 
 void DynamicsLight::setKnob(int index, float position) noexcept {
-    if (index >= static_cast<int>(laws_.size())) {
-        layers_.setKnob(index - static_cast<int>(laws_.size()), position);
+    if (index >= slotLimit) {
+        layers_.setKnob(index - slotLimit, position);
         return;
     }
-    laws_[static_cast<size_t>(index)].position = position;
+    positions_[static_cast<size_t>(index)] = position;
     update();
 }
 
@@ -246,12 +282,12 @@ double DynamicsLight::rectify(double input) noexcept {
 
 double DynamicsLight::follow(double rectified) noexcept {
     level_ = lite::follow(level_, rectified, attackMix_, releaseMix_);
-    double control = quiescent_;
+    double control = 0.;
     for (size_t j = 0; j < knots_.size(); ++j) {
         const double width = j + 1 < knots_.size() ? knots_[j + 1] - knots_[j] : 1.e300;
         control += slopes_[j] * std::clamp(level_ - knots_[j], 0., width);
     }
-    return control;
+    return quiescent_ + offset_ + scale_ * control;
 }
 
 } // namespace livewdf
