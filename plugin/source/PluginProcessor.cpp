@@ -3831,6 +3831,9 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.deleteAllChildElements();
     state.removeAttribute("quick_rigs");
     state.removeAttribute("quick_rig");
+    // Kept in the state, the files would load again at their drawn knobs when this state is loaded, as a quick rig's is.
+    for (const auto& unit : chain::circuitSlots)
+        state.removeAttribute(juce::String(unit.id) + "_file");
     for (const juce::XmlElement* source : {&preset, static_cast<const juce::XmlElement*>(player.get())})
         for (const auto* param : source->getChildWithTagNameIterator("PARAM"))
             if (setsChain(param->getStringAttribute("id")) == (source == &preset))
