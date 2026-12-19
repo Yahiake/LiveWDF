@@ -398,11 +398,12 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
-    if (!host_) {
-        chainBlock_.storage.setSize(static_cast<int>(chainBlock_.plane.size() + chainBlock_.standIn.size()), dryBuffer_.getNumSamples(), false, false, true);
-        std::copy_n(chainBlock_.storage.getArrayOfWritePointers(), chainBlock_.plane.size(), chainBlock_.plane.begin());
-        std::copy_n(chainBlock_.storage.getArrayOfWritePointers() + chainBlock_.plane.size(), chainBlock_.standIn.size(), chainBlock_.standIn.begin());
-    }
+    for (auto& block : chainBlocks_)
+        if (!host_) {
+            block.storage.setSize(static_cast<int>(block.plane.size() + block.standIn.size()), dryBuffer_.getNumSamples(), false, false, true);
+            std::copy_n(block.storage.getArrayOfWritePointers(), block.plane.size(), block.plane.begin());
+            std::copy_n(block.storage.getArrayOfWritePointers() + block.plane.size(), block.standIn.size(), block.standIn.begin());
+        }
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
