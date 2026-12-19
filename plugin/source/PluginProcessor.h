@@ -19,6 +19,7 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "VoiceLite.h"
+#include "VoicePool.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
@@ -527,6 +528,7 @@ private:
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
+    std::unique_ptr<VoicePool> voices_; // an instrument's voice sets; the engine plays their shared parts
     // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
     struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
     std::array<HeldMidi, 512> heldMidi_{};
