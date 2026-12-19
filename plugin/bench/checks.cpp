@@ -1123,7 +1123,7 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
                 block.copyFrom(ch, 0, clip, 0, at, 128);
             // The clock reads one block as late.
             if (misses && (at == 300 * 128 || at == 301 * 128))
-                std::swap((preampLite ? processor.slot(chain::ampSlot) : processor).fallbackSampleCost_, cost);
+                std::swap((preampLite ? *processor.slots_[chain::ampSlot] : processor).fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
                 out[ch].insert(out[ch].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
