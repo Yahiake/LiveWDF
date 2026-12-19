@@ -292,25 +292,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto senseAt = [&](size_t s) { return volts.data() + (count + s) * length; };
     log("dynamics: " + std::to_string(count) + " settings of " + std::to_string(controls.size()) + " controls rendered at " + seconds() + " s");
 
-    // per setting: the rest volts in the silence, the attack and release times of the burst (to start the fit from)
+    // per setting: the rest volts in the silence; its attack and release once the gain law is known
     struct Trace {
         double rest, rise, fall;
     };
     std::vector<Trace> measured;
-    for (size_t s = 0; s < count; ++s) {
-        const float* c = controlAt(s);
-        const double soft = median({c + loudAt - rate / 10, c + loudAt}), steady = median({c + quietAt - rate / 10, c + quietAt}), span = steady - soft;
-        Trace t{median({c + rate / 8, c + rate / 4}), 0, 0};
-        for (size_t i = loudAt; std::abs(span) > 1e-6 && i < quietAt && t.rise <= 0; ++i)
-            t.rise = (c[i] - soft) / span > .63 ? static_cast<double>(std::max<size_t>(1, i - loudAt)) / rate : 0;
-        // the fall from where the control leaves its level, so a gate's hold does not read as release
-        size_t leaves = quietAt;
-        for (size_t i = quietAt; std::abs(span) > 1e-6 && i < quietAt + rate * 4 / 5 && t.fall <= 0; ++i) {
-            leaves = (c[i] - soft) / span > .9 ? i : leaves;
-            t.fall = (c[i] - soft) / span < .37 || i + 1 == quietAt + rate * 4 / 5 ? static_cast<double>(std::max<size_t>(1, i - leaves)) / rate : 0;
-        }
-        measured.push_back(t);
-    }
+    for (size_t s = 0; s < count; ++s)
+        measured.push_back({median({controlAt(s) + rate / 8, controlAt(s) + rate / 4}), 0, 0});
 
     // the gain element's law: a soft tone through the cut at volts across Full's control range
     std::vector<float> sorted;
@@ -342,6 +330,37 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const int g = std::min(static_cast<int>(place), grid - 2);
         return lawDb[static_cast<size_t>(g)] + (place - g) * (lawDb[static_cast<size_t>(g) + 1] - lawDb[static_cast<size_t>(g)]);
     };
+    // a control trace's attack and release on the burst in dB of the gain law, 1 ms means as the score reads the output: the 63 % rise from the
+    // step up, the 63 % fall from where it leaves its level (a gate's hold is no release); a fall the window cuts off goes on as an exponential
+    const size_t tail = quietAt + rate * 4 / 5;
+    const auto timesOf = [&](const float* c) {
+        constexpr size_t ms = rate / 1000;
+        const size_t begin = loudAt - rate / 10;
+        std::vector<double> g(tail - begin);
+        double sum = 0;
+        for (size_t i = begin - ms; i < tail; ++i) {
+            sum += lawAt(c[i]);
+            if (i >= begin)
+                sum -= lawAt(c[i - ms]), g[i - begin] = sum / ms;
+        }
+        const auto at = [&](size_t i) { return g[i - begin]; };
+        const double soft = median({g.begin(), g.begin() + rate / 10}), span = median({g.begin() + (quietAt - rate / 10 - begin), g.begin() + (quietAt - begin)}) - soft;
+        if (std::abs(span) < .5)
+            return std::pair{0., 0.};
+        double rise = 0, fall = 0;
+        for (size_t i = loudAt; i < quietAt && rise <= 0; ++i)
+            rise = (at(i) - soft) / span > .63 ? static_cast<double>(std::max<size_t>(1, i - loudAt)) / rate : 0;
+        size_t leaves = quietAt;
+        for (size_t i = quietAt; i < tail && fall <= 0; ++i) {
+            leaves = (at(i) - soft) / span > .9 ? i : leaves;
+            fall = (at(i) - soft) / span < .37 ? static_cast<double>(std::max<size_t>(1, i - leaves)) / rate : 0;
+        }
+        if (fall <= 0)
+            fall = static_cast<double>(tail - leaves) / rate * std::log(.9 / .37) / std::log(.9 / std::clamp((at(tail - 1) - soft) / span, .38, .89));
+        return std::pair{std::max(rise, 1. / rate), fall};
+    };
+    for (size_t s = 0; s < count; ++s)
+        std::tie(measured[s].rise, measured[s].fall) = timesOf(controlAt(s));
     std::vector<float> weight(count * length);
     for (size_t i = 0; i < count * length; ++i)
         weight[i] = static_cast<float>(std::pow(slopeAt(volts[i]), 2) + .1 * std::pow(10 / span, 2));
@@ -420,6 +439,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 start.push_back(l == 0 && t.rise > 0 ? std::log(t.rise / lawStart[0]) : l == 1 && t.fall > 0 ? std::log(t.fall / lawStart[1]) : 0);
             }
         }
+    }
+    // the attack and release parameters: held in the fit, set by retime from the burst
+    std::vector<char> timeParameter(start.size());
+    for (size_t l = 0; l < 2; ++l) {
+        timeParameter[first[l]] = 1;
+        for (size_t m = 0; m < moving.size(); ++m)
+            std::fill_n(timeParameter.begin() + static_cast<std::ptrdiff_t>(tableAt[m][l]), controls[moving[m]].anchors.size(), 1);
     }
     // per setting and law: the parameters it reads and their weights
     std::vector<std::array<std::vector<std::pair<size_t, double>>, lawsFitted>> reads(count);
@@ -602,7 +628,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t j = 0; j < p.size(); ++j)
                 (*g)[j] += share[j] / samples;
         for (size_t j = 3; j < p.size(); ++j)
-            (*g)[j] += (std::ranges::find(first, j) != first.end()) ? 0 : 2 * ridge * p[j];
+            (*g)[j] = timeParameter[j] ? 0 : (*g)[j] + ((std::ranges::find(first, j) != first.end()) ? 0 : 2 * ridge * p[j]);
         return f;
     };
     report("fitting the sidechain", .75);
@@ -634,17 +660,47 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             return true;
         });
     };
+    // the times, as the old staircase calibration set them from bursts: per anchor, its replayed attack and release against Full's, by the
+    // log of their ratio, three times; a setting the burst does not move follows the defaults
+    std::vector<float> played(count * length);
+    const auto retime = [&](Vec& p) {
+        for (int round = 0; round < 3; ++round) {
+            evaluate(p, nullptr);
+            std::vector<std::array<std::optional<double>, 2>> ratio(count);
+            parallel(threads, count, &cancel, [&](size_t, size_t s) {
+                const auto law = lawsAt(p, s);
+                float* out = played.data() + s * length;
+                tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+                    const auto phi = hinges(level, law[lawCount]);
+                    out[i] = static_cast<float>(std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]));
+                });
+                if (const auto [rise, fall] = timesOf(out); rise > 0 && measured[s].rise > 0)
+                    ratio[s] = {std::log(measured[s].rise / rise), std::log(measured[s].fall / fall)};
+                return true;
+            });
+            for (size_t l = 0; l < 2; ++l) {
+                const double base = ratio[0][l].value_or(0);
+                p[first[l]] += std::clamp(base, -1.5, 1.5);
+                for (size_t m = 0; m < moving.size(); ++m)
+                    for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+                        if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s)
+                            p[tableAt[m][l] + a] += std::clamp(ratio[*s][l].value_or(base) - base, -1.5, 1.5);
+            }
+        }
+    };
     const Setting plan = setting(Kind::dynamics);
     Vec fitted = start;
     constexpr int passes = 4;
     for (int pass = 0; pass < passes; ++pass) {
         if (pass)
             reweight(fitted);
+        retime(fitted);
         fitted = lbfgs([&](const Vec& p, Vec& g) { return evaluate(p, &g); }, fitted, pass ? plan.iterations / 2 : plan.iterations,
                        [&](int it, double, int) { report("fitting the sidechain", .75 + .25 * (pass + double(it) / plan.iterations) / passes); });
         if (cancel)
             return result.outcome = Result::Outcome::cancelled, result;
     }
+    retime(fitted);
     reweight(fitted);
     const double fittedLoss = evaluate(fitted, nullptr);
     if (!std::isfinite(fittedLoss))
