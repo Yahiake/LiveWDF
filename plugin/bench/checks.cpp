@@ -1308,6 +1308,8 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
         // Fake costs that fit, as checkAutoFull's: a reload sets the table's again.
         if (b % 37 == 0)
             trying.costUs_ = trying.powerUs_ = 100, trying.timerCallback(), lite.timerCallback();
+        if (b % 37 == 0 && std::getenv("LIVEWDF_CHECK_TRACE"))
+            std::printf("b %d side %d left %d prepared %d capture %d job %d published %d pending %d affineBusy %d overruns %d gen %llu\n", b, trying.sideState_.load(), trying.sideLeft_.load(), trying.previewPrepared_, (int)trying.captureState_.load(), trying.settledTransferJob_.valid(), trying.settledTransferPublished_, trying.pendingSettledTransfer_.load() != nullptr, trying.affineWorker().test(), trying.previewLoadOverruns_, (unsigned long long)trying.engineGeneration_);
         for (int ch = 0; ch < 2; ++ch)
             block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
         const bool side = trying.sideState_.load() == 1, warm = side && !trying.previewPrepared_;
