@@ -1030,7 +1030,8 @@ void iterDump(EngineStep& e, const std::vector<double>& vlin, const char* path) 
     std::fclose(f);
     say("iterate dump: %lld samples to %s\n", N - 2, path);
 }
-void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin) {
+// cmp: the net's point only where its residual is below the iterate's (one more law evaluation).
+void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, bool cmp = false) {
     const Sys& s = g.sys; const int m = s.m, K = s.K, nt = int(s.triO.size()), devs = int(s.devs.size()); const long long N = g.recorded;
     std::vector<double> i(m), F(m), vx(m), v2(m);
     std::vector<int> its(N, 0), evs(N, 0);
@@ -1048,8 +1049,13 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin) {
         if (!conv) {
             ++used;
             PT::ports(e, s, vx.data());
-            PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
+            const double rx = PT::resid(s, p, vx.data(), &g.r.pins[n * nt], F.data(), i.data(), nullptr);
             md.step(p, &g.r.p[(n - 1) * m], &g.r.v[(n - 1) * m], &g.r.v[(n - 2) * m], vx.data(), m, v2.data(), nullptr, s.Z.data(), F.data());
+            if (cmp) {
+                std::vector<double> F2(m);
+                ev += devs;
+                if (!(PT::resid(s, p, v2.data(), &g.r.pins[n * nt], F2.data(), i.data(), nullptr) < rx)) v2 = vx;
+            }
             const auto c2 = C(v2.data(), std::max(1, 8 - x));
             it += int(c2.iters); ev += devs + int(c2.evals); conv = c2.conv;
         }
@@ -1057,7 +1063,7 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin) {
         its[n] = it; evs[n] = ev;
     }
     PT::restore(e, saved);
-    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d", md.name.c_str(), x);
+    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s", md.name.c_str(), x, cmp ? " cmp" : "");
     std::vector<int> a(its.begin() + 2, its.end());
     double mi = 0, me = 0; for (long long n = 2; n < N; ++n) { mi += its[n]; me += evs[n]; }
     std::sort(a.begin(), a.end());
@@ -1384,7 +1390,8 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         for (size_t at = 0; at < all.size();) {
             const size_t c = std::min(all.find(',', at), all.size());
             Model md;
-            if (md.load(all.substr(at, c - at).c_str())) for (int x = 1; x <= 3; ++x) iterArm(e, md, x, vlin);
+            if (md.load(all.substr(at, c - at).c_str()))
+                for (int x = 1; x <= 3; ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp) iterArm(e, md, x, vlin, cmp);
             at = c + 1;
         }
     }
