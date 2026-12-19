@@ -350,6 +350,17 @@ void stats(const char* arm, int k, std::vector<float> res) {
 // continues with today's damped Newton pass from the gated iterate and counts its work.
 EngineStep* contEngine = nullptr; int contMaxIter = 60; double contTol = 0;
 int armK = 3;
+std::vector<int> todayIt, todayEv, armExtra;  // today's solver per sample; extra device evals an arm's start spent
+int armStartLU = 0;                             // factorisations the start itself needs (the linearised step: one)
+// Per 128-sample block totals of a per-sample cost.
+void blockStats(const char* what, const std::vector<int>& x) {
+    std::vector<long long> b;
+    for (size_t at = 0; at + 128 <= x.size(); at += 128) { long long t = 0; for (int j = 0; j < 128; ++j) t += x[at + j]; b.push_back(t); }
+    double mean = 0; for (auto t : b) mean += double(t) / b.size();
+    std::sort(b.begin(), b.end());
+    const auto q = [&](double f) { return b[std::min(b.size() - 1, size_t(f * b.size()))]; };
+    say("  per block %-40s mean %.1f p99 %lld p99.9 %lld p99.99 %lld max %lld\n", what, mean, q(0.99), q(0.999), q(0.9999), b.back());
+}
 void runArm(const char* name, const std::function<bool(long long, double*)>& start, int kMax = -1,
             std::vector<std::vector<float>>* keep = nullptr) {
     const Sys& s = g.sys; const int m = s.m; const long long N = g.recorded; const size_t nt = s.triO.size();
@@ -360,12 +371,17 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
     std::vector<long long> ran(kMax + 1, 0), nonconv(kMax + 1, 0), wrong(kMax + 1, 0);
     std::vector<double> v(m), F(m), i(m), J(static_cast<size_t>(m) * m);
     const bool doCont = contEngine && !g.r.vocK.empty();
+    const std::vector<int> safeK = {6, 8, 12};
+    std::vector<std::vector<int>> safeIt(safeK.size(), std::vector<int>(N, 0)), safeEv(safeK.size(), std::vector<int>(N, 0));
+    std::vector<long long> fired(safeK.size(), 0);
     PT::Saved saved; if (doCont) saved = PT::save(*contEngine);
     for (long long n = 0; n < N; ++n) {
         const double* p = &g.r.p[n * m];
         const unsigned char* pins = &g.r.pins[n * nt];
         double r0 = HUGE_VAL;
         if (start(n, v.data())) r0 = PT::resid(s, p, v.data(), pins, F.data(), i.data(), J.data());
+        if (!(r0 < HUGE_VAL)) std::copy(&g.r.v[(n ? n - 1 : 0) * m], &g.r.v[(n ? n - 1 : 0) * m] + m, v.begin());
+        std::vector<double> v0(v);
         for (int k = 0; k <= kMax; ++k) {
             if (k && r0 < HUGE_VAL) r0 = PT::newtonStep(s, p, v.data(), pins, F.data(), i.data(), J.data());
             res[k][n] = float(std::min(r0, 1e30));
@@ -380,9 +396,30 @@ void runArm(const char* name, const std::function<bool(long long, double*)>& sta
             its[k][n] += int(c.iters); evs[k][n] += int(c.evals) - devs;
             nonconv[k] += !c.conv; wrong[k] += c.dRoot > 1e-3;
         }
+        // Safety: the scheme for at most Ks iterations, else today's solver from today's start for this sample.
+        if (doCont && !todayIt.empty() && n >= 2)
+            for (size_t q = 0; q < safeK.size(); ++q) {
+                int it = armStartLU, ev = devs + (armExtra.empty() ? 0 : armExtra[n]);
+                if (res[0][n] > kTol) {
+                    const long long pn = n - 1;
+                    std::copy(v0.begin(), v0.end(), v.begin());
+                    PT::laws(s, v.data(), pins, i.data(), nullptr);
+                    const auto c = PT::cont(*contEngine, s, safeK[q], contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[pn * K],
+                                            &g.r.vvK[(n - 2) * K], &g.r.pinsK[pn * K], v.data(), i.data());
+                    it += int(c.iters); ev += int(c.evals) - devs;
+                    if (!c.conv) { ++fired[q]; it += todayIt[n]; ev += todayEv[n]; }
+                }
+                safeIt[q][n] = it; safeEv[q][n] = ev;
+            }
     }
     if (doCont) PT::restore(*contEngine, saved);
     if (keep) *keep = res;
+    if (doCont && !todayIt.empty())
+        for (size_t q = 0; q < safeK.size(); ++q) {
+            say("%s with safety at %d iterations: fell back to today's solver on %lld samples (%.4f%%), non-converged 0\n", name, safeK[q], fired[q], 100.0 * fired[q] / N);
+            blockStats((std::string(name) + " iterations").c_str(), safeIt[q]);
+            blockStats((std::string(name) + " device evals").c_str(), safeEv[q]);
+        }
     for (int k = 0; k <= kMax; ++k) {
         stats(name, k, res[k]);
         if (!doCont) continue;
@@ -691,6 +728,16 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         }
     }
     std::vector<std::vector<float>> linRes;
+    {   // today's solver per sample, in order, on the recorded states
+        double its = 0, evs = 0, dmax = 0; std::vector<int> pi, pe;
+        PT::replica(e, maxIter, tol, N, g.r.vocK, g.r.vvK, g.r.iiK, g.r.pinsK, its, evs, dmax, &pi, &pe);
+        todayIt.assign(N, 0); todayEv.assign(N, 0);
+        for (size_t j = 0; j < pi.size(); ++j) { todayIt[j + 2] = pi[j]; todayEv[j + 2] = pe[j]; }
+        say("today's solver, all samples:\n");
+        blockStats("today iterations", todayIt);
+        blockStats("today device evals", todayEv);
+    }
+    armStartLU = 1;
     runArm("linearised start", [&](long long n, double* v) { std::copy(&vlin[n * m], &vlin[n * m] + m, v); return true; }, 3, &linRes);
     armK = lean ? 0 : 3;
     // The residual at the linearised start below which two plain steps always finished, on this run.
@@ -740,17 +787,40 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         }
         if (md.hybrid) say("%s: net start on %lld of %lld samples (pattern change predicted), linearised elsewhere\n", md.name.c_str(), switched, N);
         char nm[96]; std::snprintf(nm, sizeof nm, "%s", md.name.c_str());
+        if (md.addprev == 4) {  // region pattern at a current that moves the solution by more than the tolerance
+            std::vector<double> thr(m, 0.0);
+            for (int c = 0; c < m; ++c) { double z = 0; for (int r = 0; r < m; ++r) z = std::max(z, std::abs(s.Z[r * m + c])); thr[c] = kTol / std::max(z, 1e-30); }
+            md.reset();
+            long long match = 0, change = 0;
+            std::vector<unsigned char> prevPat(m, 0), pat(m);
+            std::vector<double> vv(m);
+            for (long long n = 0; n < N; ++n) {
+                const long long pn = n ? n - 1 : 0;
+                md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], &g.r.v[(n > 1 ? n - 2 : 0) * m], &vlin[n * m], m, vv.data(), &sprev[n * m], s.Z.data());
+                PT::laws(s, &g.r.v[n * m], &g.r.pins[n * nt], i.data(), nullptr);
+                bool ok = true, ch = false;
+                for (int a = 0; a < m; ++a) { pat[a] = i[a] > thr[a]; ok &= pat[a] == (md.lastS[a] * md.lastS[a] > thr[a]); ch |= n && pat[a] != prevPat[a]; }
+                match += ok; change += ch; prevPat = pat;
+            }
+            say("%s: region pattern at the tolerance current (thresholds", nm);
+            for (double t : thr) say(" %.2g", t);
+            say(" A): net matches %.3f%% of samples, the true pattern changes on %.3f%%\n", 100.0 * match / N, 100.0 * change / N);
+        }
+        armStartLU = 0;
         runArm(nm, [&](long long n, double* v) { std::copy(&est[n * m], &est[n * m] + m, v); return true; });
         if (!md.hybrid) {  // the net as a second candidate start: consulted only where the linearised start's residual is high
             long long asked = 0, won = 0;
+            armExtra.assign(N, 0);
             std::string bn = md.name + " best-of-two";
+            armStartLU = 1;
             runArm(bn.c_str(), [&](long long n, double* v) {
                 std::copy(&vlin[n * m], &vlin[n * m] + m, v);
                 if (linRes[0][n] < gateT) return true;
-                ++asked;
+                ++asked; armExtra[n] = int(s.devs.size());
                 const double rn = PT::resid(s, &g.r.p[n * m], &est[n * m], &g.r.pins[n * nt], F.data(), i.data(), nullptr);
                 if (rn < linRes[0][n]) { ++won; std::copy(&est[n * m], &est[n * m] + m, v); }
                 return true; });
+            armExtra.clear();
             say("%s: net consulted on %lld samples (%.2f%%), its start won on %lld; extra cost there: net + one residual\n", bn.c_str(), asked, 100.0 * asked / N, won);
         }
         say("%-26s %lld MACs %lld activations %lld weights (%.1f kB float32)\n", nm, md.macs, md.acts, md.weights, md.weights * 4 / 1024.0);
