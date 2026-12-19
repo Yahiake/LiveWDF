@@ -1991,7 +1991,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     wantStereo = stereoRequested && numChannels > 1 && !standInFlags_;
     lock = tryLockEngine();
     // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
-    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty());
+    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty() || voices_);
     playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
     if (playsCv) {
         const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
