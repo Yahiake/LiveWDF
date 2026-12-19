@@ -727,6 +727,154 @@ void timeSchemes(EngineStep& e, int maxIter, double tol, std::vector<Model>& mod
     }
 }
 
+// Stage 2 for a two-headed model (L2WS-style): fine-tune it THROUGH k = 2 plain Newton steps with the real laws. Per batch:
+// MSE on both heads (head V weighted 0.1) plus a tail term, the mean over the worst 8 % of the batch of
+// log(1 + r2/tol)^2 with r2 the residual after two steps from head V's start; its gradient in v0 by forward differences.
+// The batch mixes training samples (first 60 %), re-mined failures (every 15 s) and kink-dense exact samples
+// (v moved near the device hinges, p = v + Z f(v), no solve). Adam; the result is written and returned for scoring.
+Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, double seconds, const char* outPath) {
+    const Sys& s = g.sys; const int m = s.m, nt = int(s.triO.size()); const long long N = g.recorded, Ntr = N * 6 / 10;
+    Model md = in;
+    std::vector<Layer*> L; Layer* norm = nullptr;
+    for (auto& l : md.layers) { if (l.type == "norm") norm = &l; else L.push_back(&l); }  // dense, dense, headv, headi
+    Layer &d1 = *L[0], &d2 = *L[1], &hv = *L[2], &hi = *L[3];
+    const int H1 = d1.nout, H2 = d2.nout, nin = d1.nin;
+    std::vector<std::vector<float>*> P = {&d1.W, &d1.b, &d2.W, &d2.b, &hv.W, &hv.b, &hi.W, &hi.b};
+    std::vector<std::vector<float>> gr(P.size()), m1(P.size()), m2(P.size());
+    for (size_t q = 0; q < P.size(); ++q) { gr[q].assign(P[q]->size(), 0.f); m1[q] = gr[q]; m2[q] = gr[q]; }
+    struct Smp { double p[16], vs[16], vp[16], vl[16], st[16]; unsigned char pins[4]; };
+    std::mt19937_64 rng(11); std::normal_distribution<double> nd(0, 1);
+    std::vector<double> i(m), J(size_t(m) * m), F(m), M, dd(m);
+    const auto fromRec = [&](long long n, Smp& x) {
+        for (int a = 0; a < m; ++a) { x.p[a] = g.r.p[n * m + a]; x.vs[a] = g.r.v[n * m + a]; x.vp[a] = g.r.v[(n - 1) * m + a]; x.vl[a] = vlin[n * m + a]; }
+        std::copy(&g.r.pins[n * nt], &g.r.pins[n * nt] + nt, x.pins);
+        PT::laws(s, x.vs, x.pins, i.data(), nullptr);
+        for (int a = 0; a < m; ++a) x.st[a] = std::sqrt(std::max(0.0, i[a]));
+    };
+    const auto kink = [&](long long n, Smp& x) {
+        fromRec(n, x);
+        for (int d : s.devs) { const RootDevice& dev = PT::dev(*s.e, d); const int a = s.local(dev.portBase); x.vs[a] += 5.0 * nd(rng); x.vs[a + 1] += 2.0 * nd(rng); }
+        PT::laws(s, x.vs, x.pins, i.data(), nullptr);
+        for (int a = 0; a < m; ++a) { double t = x.vs[a]; for (int b = 0; b < m; ++b) t += s.Z[a * m + b] * i[b]; x.p[a] = t; x.st[a] = std::sqrt(std::max(0.0, i[a])); }
+        PT::laws(s, x.vp, &g.r.pins[(n - 1) * nt], i.data(), J.data());  // the linearised start from the previous answer
+        PT::jacM(s, J.data(), M);
+        for (int a = 0; a < m; ++a) dd[a] = x.p[a] - g.r.p[(n - 1) * m + a];
+        luSolve(m, M, dd.data());
+        for (int a = 0; a < m; ++a) x.vl[a] = x.vp[a] + dd[a];
+    };
+    struct Fw { float x0[64], z1[64], h1[64], z2[64], h2[64], ov[16], oi[16]; double v0[16], sh[16]; bool clip[16]; };
+    const auto forward = [&](const Smp& x, Fw& f) {
+        float raw[64]; int k = 0;
+        for (int a = 0; a < m; ++a) raw[k++] = float(x.p[a]);
+        for (int a = 0; a < m; ++a) raw[k++] = float(x.vp[a]);
+        for (int a = 0; a < m; ++a) raw[k++] = float(x.vl[a] - x.vp[a]);
+        for (int a = 0; a < nin; ++a) f.x0[a] = (raw[a] - norm->mu[a]) / norm->sd[a];
+        for (int o = 0; o < H1; ++o) { float t = d1.b[o]; for (int a = 0; a < nin; ++a) t += d1.W[o * nin + a] * f.x0[a]; f.z1[o] = t; f.h1[o] = t > 0 ? t : 0.1f * t; }
+        for (int o = 0; o < H2; ++o) { float t = d2.b[o]; for (int a = 0; a < H1; ++a) t += d2.W[o * H1 + a] * f.h1[a]; f.z2[o] = t; f.h2[o] = t > 0 ? t : 0.1f * t; }
+        for (int o = 0; o < m; ++o) {
+            float t = hv.b[o], u = hi.b[o];
+            for (int a = 0; a < H2; ++a) { t += hv.W[o * H2 + a] * f.h2[a]; u += hi.W[o * H2 + a] * f.h2[a]; }
+            f.ov[o] = t; f.oi[o] = u;
+            const double c = double(t) * hv.sd[o];
+            f.clip[o] = std::abs(c) > hv.mu[o];
+            f.v0[o] = x.vl[o] + std::clamp(c, -double(hv.mu[o]), double(hv.mu[o]));
+            f.sh[o] = std::max(0.0, double(u) * hi.sd[o] + hi.mu[o]);
+        }
+    };
+    const auto after2 = [&](const Smp& x, const double* v0) {  // tail loss of the residual after two plain Newton steps
+        std::vector<double> v(v0, v0 + m);
+        double r = PT::resid(s, x.p, v.data(), x.pins, F.data(), i.data(), J.data());
+        for (int k = 0; k < 2 && r < HUGE_VAL && r > 0; ++k) r = PT::newtonStep(s, x.p, v.data(), x.pins, F.data(), i.data(), J.data());
+        const double l = std::log1p(std::min(std::isfinite(r) ? r : 1e12, 1e12) / kTol);
+        return std::pair<double, double>{l * l, r};
+    };
+    const auto backward = [&](const Fw& f, const float* gov, const float* goi) {
+        float dh2[64] = {}, dz2[64], dh1[64] = {}, dz1[64];
+        for (int o = 0; o < m; ++o) {
+            for (int a = 0; a < H2; ++a) { gr[4][o * H2 + a] += gov[o] * f.h2[a]; gr[6][o * H2 + a] += goi[o] * f.h2[a]; dh2[a] += gov[o] * hv.W[o * H2 + a] + goi[o] * hi.W[o * H2 + a]; }
+            gr[5][o] += gov[o]; gr[7][o] += goi[o];
+        }
+        for (int o = 0; o < H2; ++o) { dz2[o] = dh2[o] * (f.z2[o] > 0 ? 1.f : 0.1f); gr[3][o] += dz2[o]; for (int a = 0; a < H1; ++a) { gr[2][o * H1 + a] += dz2[o] * f.h1[a]; dh1[a] += dz2[o] * d2.W[o * H1 + a]; } }
+        for (int o = 0; o < H1; ++o) { dz1[o] = dh1[o] * (f.z1[o] > 0 ? 1.f : 0.1f); gr[1][o] += dz1[o]; for (int a = 0; a < nin; ++a) gr[0][o * nin + a] += dz1[o] * f.x0[a]; }
+    };
+    const auto heldOut = [&](const char* what, int which) {  // 0 linearised, 1 head V
+        long long ok = 0, cnt = 0; std::vector<double> rr; Smp x; Fw f;
+        for (long long n = Ntr; n < N; n += 4) {
+            fromRec(n, x); forward(x, f);
+            const double r = after2(x, which ? f.v0 : x.vl).second;
+            ok += r <= kTol; ++cnt; rr.push_back(std::isfinite(r) ? r : 1e30);
+        }
+        std::sort(rr.begin(), rr.end());
+        say("stage 2 held-out (every 4th of the last 40 %%) %s: within 20 uV after 2 plain steps %.3f%%, residual p99 %.3g p99.9 %.3g max %.3g\n",
+            what, 100.0 * ok / cnt, rr[size_t(0.99 * rr.size())], rr[size_t(0.999 * rr.size())], rr.back());
+    };
+    heldOut("linearised start", 0); heldOut("head V before", 1);
+    std::vector<long long> hard;
+    const int Bn = 128, worst = 10; const double lr = 1e-3, b1 = 0.9, b2 = 0.999, h = 0.02;
+    long long step = 0, mined = 0; double tailMean = 0;
+    const auto t0 = clk::now(); double nextMine = 0;
+    std::vector<Smp> batch(Bn); std::vector<Fw> fw(Bn); std::vector<double> lt(Bn);
+    while (secs(t0) < seconds) {
+        if (secs(t0) >= nextMine) {  // re-mine: failures after two steps among 8000 random training samples
+            Smp x; Fw f; hard.clear();
+            for (int j = 0; j < 8000; ++j) { const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(Ntr - 2)); fromRec(n, x); forward(x, f); if (after2(x, f.v0).second > kTol) hard.push_back(n); }
+            mined += hard.size(); nextMine += 15.0;
+            say("stage 2 at %.0f s: %zu of 8000 training samples miss 20 uV after 2 steps from head V (tail loss mean %.3g)\n", secs(t0), hard.size(), tailMean);
+        }
+        for (auto& gq : gr) std::fill(gq.begin(), gq.end(), 0.f);
+        for (int j = 0; j < Bn; ++j) {
+            const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(Ntr - 2));
+            if (j < Bn / 2 || hard.empty()) fromRec(n, batch[j]);
+            else if (j < 3 * Bn / 4) fromRec(hard[rng() % hard.size()], batch[j]);
+            else kink(n, batch[j]);
+            forward(batch[j], fw[j]);
+            lt[j] = after2(batch[j], fw[j].v0).first;
+            float gov[16], goi[16];
+            for (int o = 0; o < m; ++o) {
+                const Fw& f = fw[j];
+                const double ct = (batch[j].vs[o] - batch[j].vl[o]) / hv.sd[o];
+                gov[o] = f.clip[o] ? 0.f : float(0.1 * 2.0 / m * (f.ov[o] - ct) / Bn);
+                goi[o] = f.sh[o] > 0 ? float(2.0 / m * (f.sh[o] - batch[j].st[o]) / hi.sd[o] / Bn) : 0.f;
+            }
+            backward(fw[j], gov, goi);
+        }
+        std::vector<int> ord(Bn); for (int j = 0; j < Bn; ++j) ord[j] = j;
+        std::partial_sort(ord.begin(), ord.begin() + worst, ord.end(), [&](int a, int b) { return lt[a] > lt[b]; });
+        tailMean = 0;
+        for (int w = 0; w < worst; ++w) {
+            const int j = ord[w]; tailMean += lt[j] / worst;
+            if (lt[j] <= 0) continue;
+            float gov[16], goi[16] = {};
+            double vq[16];
+            for (int o = 0; o < m; ++o) {
+                std::copy(fw[j].v0, fw[j].v0 + m, vq); vq[o] += h;
+                gov[o] = fw[j].clip[o] ? 0.f : float((after2(batch[j], vq).first - lt[j]) / h * hv.sd[o] / worst);
+            }
+            backward(fw[j], gov, goi);
+        }
+        ++step;
+        const double c1 = 1 - std::pow(b1, double(step)), c2 = 1 - std::pow(b2, double(step));
+        for (size_t q = 0; q < P.size(); ++q)
+            for (size_t k = 0; k < P[q]->size(); ++k) {
+                const float gk = std::clamp(gr[q][k], -10.f, 10.f);
+                m1[q][k] = float(b1 * m1[q][k] + (1 - b1) * gk); m2[q][k] = float(b2 * m2[q][k] + (1 - b2) * gk * gk);
+                (*P[q])[k] -= float(lr * (m1[q][k] / c1) / (std::sqrt(m2[q][k] / c2) + 1e-8));
+            }
+    }
+    say("stage 2: %lld steps of %d in %.0f s, %lld failures re-mined in total\n", step, Bn, secs(t0), mined);
+    heldOut("head V after", 1);
+    if (FILE* f = std::fopen(outPath, "w")) {
+        const auto W = [&](const std::vector<float>& v) { for (float x : v) std::fprintf(f, " %.9g", x); };
+        std::fprintf(f, "ptmodel 2\nfeats 1 0 1 0 1 0\naddprev 5\nhybrid 0\nnorm %d", norm->nin); W(norm->mu); W(norm->sd);
+        for (Layer* l : {&d1, &d2}) { std::fprintf(f, "\ndense %d %d 2", l->nin, l->nout); W(l->W); W(l->b); }
+        std::fprintf(f, "\nheadv %d %d", hv.nin, hv.nout); W(hv.W); W(hv.b); W(hv.sd); W(hv.mu);
+        std::fprintf(f, "\nheadi %d %d", hi.nin, hi.nout); W(hi.W); W(hi.b); W(hi.mu); W(hi.sd);
+        std::fprintf(f, "\nend\n"); std::fclose(f);
+    }
+    md.name = in.name + "-k2";
+    return md;
+}
+
 void analyse(EngineStep& e, int maxIter, double tol) {
     PT::setupSys(e, g.sys, std::vector<int>(g.sys.devs));  // Z as played: knob settings land after the first samples
     Sys& s = g.sys; const int m = s.m, nt = static_cast<int>(s.triO.size()); const long long N = g.recorded;
@@ -908,6 +1056,11 @@ void analyse(EngineStep& e, int maxIter, double tol) {
     std::vector<double> thr(m, 0.0);  // per port: the current that moves the solution by the tolerance
     for (int c = 0; c < m; ++c) { double z = 0; for (int r = 0; r < m; ++r) z = std::max(z, std::abs(s.Z[r * m + c])); thr[c] = kTol / std::max(z, 1e-30); }
     std::vector<double> hats;  // last two-headed model's sqrt-currents per sample
+    if (const char* tr = std::getenv("LWDF_PTABLE_TRAIN2")) {  // <seconds>:<out file>, fine-tunes the first two-headed model
+        const char* colon = std::strchr(tr, ':');
+        for (size_t j = 0; j < models.size() && colon; ++j)
+            if (models[j].addprev == 5) { models.push_back(trainThroughNewton(models[j], vlin, std::atof(tr), colon + 1)); break; }
+    }
     for (auto& md : models) {
         md.reset();
         long long switched = 0;
