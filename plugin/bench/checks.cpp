@@ -2049,7 +2049,7 @@ static bool checkMoveAcrossAmp(const juce::File& amp, int slot, const juce::File
         const auto turnOn = [&](bool on) {
             const auto* id = unit == chain::cabUnit ? "cab_enabled" : unit == chain::reverbUnit ? "reverb_mix" : nullptr;
             auto* parameter = parameters.getParameter(id ? juce::String(id) : juce::String(chain::circuitSlots[static_cast<size_t>(unit)].id) + "_bypass");
-            parameter->setValueNotifyingHost(id ? (on ? 1.f : 0.f) : on ? 0.f : 1.f);
+            parameter->setValueNotifyingHost((id != nullptr) == on ? 1.f : 0.f);
         };
         turnOn(moved);
         processor.setNonRealtime(true);
