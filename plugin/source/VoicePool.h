@@ -124,6 +124,9 @@ private:
     std::vector<std::unique_ptr<BlockWorker>> workers_;
     std::vector<Job> jobs_;
     Job own_;
+    // Per block, sized once by startHelpers so the audio thread allocates nothing.
+    std::vector<Job*> lanes_;
+    std::vector<char> busy_, posted_;
 };
 
 }  // namespace livewdf
