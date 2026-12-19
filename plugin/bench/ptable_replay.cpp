@@ -157,7 +157,9 @@ struct PTableTap {
     static void setState(EngineStep& e, int K, const double* voc, const double* vp, const double* vp2, const double* ip, const unsigned char* pins) {
         std::copy(voc, voc + K, e.vOc_.begin()); std::copy(vp, vp + K, e.vvPrev_.begin()); std::copy(vp2, vp2 + K, e.vvPrev2_.begin());
         std::copy(vp, vp + K, e.vv_.begin()); std::copy(ip, ip + K, e.ii_.begin()); std::copy(pins, pins + K, e.triodeDomainPin_.begin());
+        e.newtonIters_ = 0; e.deviceEvals_ = 0;
     }
+    static long long iters(EngineStep& e) { return e.newtonIters_; }
     static void today(EngineStep& e, int maxIter, double tol) { e.solveRootsNewton(maxIter, tol); }
     static bool capped(EngineStep& e, const Sys& s, const double* start, int cap, int maxIter, double tol) {
         for (int a = 0; a < s.m; ++a) e.vv_[s.ports[a]] = start[a];
@@ -679,7 +681,7 @@ void timeSchemes(EngineStep& e, int maxIter, double tol, std::vector<Model>& mod
     const auto finish = [&](long long n, const double* start, int cap) {  // today's pass from the start, capped; else today's solve
         if (!PT::capped(e, s, start, cap, maxIter, tol)) { ++fired; setup(n); PT::today(e, maxIter, tol); }
     };
-    struct Scheme { std::string name; std::function<void(long long)> body; bool needJp = true; long long fired = 0; };
+    struct Scheme { std::string name; std::function<void(long long)> body; bool needJp = true; long long fired = 0, its = 0; };
     std::vector<Scheme> sc;
     sc.push_back({"today", [&](long long) { PT::today(e, maxIter, tol); }, false});
     for (int cap : {8, 12})
@@ -734,7 +736,7 @@ void timeSchemes(EngineStep& e, int maxIter, double tol, std::vector<Model>& mod
                     const auto t0 = clk::now();
                     sc[q].body(n);
                     const double dt = secs(t0);
-                    if (rep == 0) sc[q].fired += fired;
+                    if (rep == 0) { sc[q].fired += fired; sc[q].its += PT::iters(e); }
                     tb += dt; smp[q][n] = std::min(smp[q][n], dt);
                 }
                 blk[q][b] = std::min(blk[q][b], tb); rounds[q][rep] += tb / (B - 1);
@@ -746,9 +748,9 @@ void timeSchemes(EngineStep& e, int maxIter, double tol, std::vector<Model>& mod
         double ma = 0, mb = 0; for (double x : a) ma += x / a.size(); for (double x : b) mb += x / b.size();
         std::sort(a.begin(), a.end()); std::sort(b.begin(), b.end());
         const auto Q = [](const std::vector<double>& x, double f) { return x[std::min(x.size() - 1, size_t(f * x.size()))] * 1e6; };
-        say("  %-44s sample mean %.3f p99 %.2f p99.9 %.2f max %.1f | block mean %.1f p99 %.1f p99.9 %.1f max %.1f | round means %.1f %.1f %.1f | safety fired %lld\n",
+        say("  %-44s sample mean %.3f p99 %.2f p99.9 %.2f max %.1f | block mean %.1f p99 %.1f p99.9 %.1f max %.1f | round means %.1f %.1f %.1f | safety fired %lld | engine iterations/sample %.3f\n",
             sc[q].name.c_str(), ma * 1e6, Q(a, 0.99), Q(a, 0.999), a.back() * 1e6, mb * 1e6, Q(b, 0.99), Q(b, 0.999), b.back() * 1e6,
-            rounds[q][0] * 1e6, rounds[q][1] * 1e6, rounds[q][2] * 1e6, sc[q].fired);
+            rounds[q][0] * 1e6, rounds[q][1] * 1e6, rounds[q][2] * 1e6, sc[q].fired, double(sc[q].its) / (B - 1) / 128);
     }
 }
 
@@ -823,8 +825,9 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
             const double t = mx > 25.0 ? 25.0 / mx : 1.0;
             for (int a = 0; a < m; ++a) v[a] -= t * F[a];
         }
-        double err = 0; for (int a = 0; a < m; ++a) err = std::max(err, std::abs(v[a] - x.vs[a]));
-        const double l = std::log1p((std::isfinite(err) ? err : 1e6) / kTol);
+        double err = 0;
+        for (int a = 0; a < m; ++a) { const double d = std::abs(v[a] - x.vs[a]); err = std::max(err, std::isfinite(d) ? std::min(d, 1e6) : 1e6); }
+        const double l = std::log1p(err / kTol);
         return l * l;
     };
     const auto backward = [&](const Fw& f, const float* gov, const float* goi) {
@@ -900,7 +903,7 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
         const double c1 = 1 - std::pow(b1, double(step)), c2 = 1 - std::pow(b2, double(step));
         for (size_t q = 0; q < P.size(); ++q)
             for (size_t k = 0; k < P[q]->size(); ++k) {
-                const float gk = std::clamp(gr[q][k], -10.f, 10.f);
+                const float gk = std::isfinite(gr[q][k]) ? std::clamp(gr[q][k], -10.f, 10.f) : 0.f;
                 m1[q][k] = float(b1 * m1[q][k] + (1 - b1) * gk); m2[q][k] = float(b2 * m2[q][k] + (1 - b2) * gk * gk);
                 (*P[q])[k] -= float(lr * (m1[q][k] / c1) / (std::sqrt(m2[q][k] / c2) + 1e-8));
             }
