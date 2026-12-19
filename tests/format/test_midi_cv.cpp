@@ -37,6 +37,7 @@ TEST_CASE("A note moves pitch and gate at its sample offset") {
 TEST_CASE("A note played over a held one slides, and a loud note is accented") {
     wdf::LiveWDFDocument doc;
     doc.instrument = decltype(doc.instrument)::value_type{};
+    doc.instrument->retrigger = false;
     wdf::SchematicComponent slide, accent;
     slide.id = "SLIDE";
     accent.id = "ACCENT";
