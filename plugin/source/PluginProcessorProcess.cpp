@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "wdf/solver/Phases.h"
 #include "Calibration.h"
 
 #include "format/AcSource.h"
@@ -2034,6 +2035,10 @@ void LiveWDFPluginProcessor::runStandby() noexcept {
 
 LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engine& engine, std::vector<double>& sources, double input,
                                                                       const StepSettings& settings) noexcept {
+    struct PhaseExact {
+        std::uint64_t t0 = wdf::phases::g().armed ? __rdtsc() : 0;
+        ~PhaseExact() { if (t0) { wdf::phases::g().exactCyc += __rdtsc() - t0; ++wdf::phases::g().exactSteps; } }
+    } phaseExact;
     if (settings.in >= 0)
         sources[static_cast<size_t>(settings.in)] = input;
     double lite = 0., fullShare = 1.;

@@ -1,4 +1,5 @@
 #include "Bench.h"
+#include "wdf/solver/Phases.h"
 
 namespace livewdf {
 
@@ -90,9 +91,13 @@ struct CallbackCost {
 
 CallbackCost measureBlock(livewdf::LiveWDFPluginProcessor& processor,
                           juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
+    static long long blockNo = 0;
+    if (++blockNo == 751) wdf::phases::arm();
     const auto u0 = threadUsage();
     const auto w0 = std::chrono::steady_clock::now();
+    const std::uint64_t c0 = __rdtsc();
     processor.processBlock(buffer, midi);
+    if (wdf::phases::g().armed) { wdf::phases::g().blockCyc += __rdtsc() - c0; ++wdf::phases::g().blocks; }
     const auto w1 = std::chrono::steady_clock::now();
     const auto u1 = threadUsage();
     return {std::chrono::duration<double, std::nano>(w1 - w0).count(),

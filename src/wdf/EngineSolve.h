@@ -24,6 +24,7 @@
 #include "wdf/solver/RootClosedForms.h"
 #include "wdf/solver/RootNewton.h"
 #include "wdf/solver/Census.h"
+#include "wdf/solver/Phases.h"
 #include "wdf/solver/RootBlockSolve.h"
 #include "wdf/solver/RootGroups.h"
 #include "wdf/solver/RootLinearPlan.h"
@@ -145,6 +146,8 @@ protected:
     using EngineCore::EngineCore;
     bool dearJointFallback_ = false;
     census::Handle census_;
+    phases::Handle phases_;
+    long long phasesRevision_ = -2;
     long long censusSkip_ = 0;
     long long censusRevision_ = -2;
     std::string censusPartition(const std::vector<NewtonBlock>& blocks, const std::vector<int>& order, int count) const {
@@ -459,6 +462,8 @@ protected:
                     lamp_.order.push_back(b);
             view = {view.blocks, &lamp_.order, static_cast<int>(lamp_.order.size()), view.held, skip.data()};
         }
+        if (phases::cur) ++phases::cur->blockRoute;
+        phases::mark(phases::BlockWrap);
         solver::RootBlockSolve::solveRootBlocks(ctx, newtonCtx, view, maxIter, tol);
     }
 
