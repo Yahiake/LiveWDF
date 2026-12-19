@@ -2037,7 +2037,12 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
                                                                       const StepSettings& settings) noexcept {
     struct PhaseExact {
         std::uint64_t t0 = wdf::phases::g().armed ? __rdtsc() : 0;
-        ~PhaseExact() { if (t0) { wdf::phases::g().exactCyc += __rdtsc() - t0; ++wdf::phases::g().exactSteps; } }
+        ~PhaseExact() {
+            if (!t0) return;
+            auto& G = wdf::phases::g();
+            const std::uint64_t dt = __rdtsc() - t0;
+            if (dt <= G.cap) { G.exactCyc += dt; ++G.exactSteps; } else { ++G.exactDropped; }
+        }
     } phaseExact;
     if (settings.in >= 0)
         sources[static_cast<size_t>(settings.in)] = input;
