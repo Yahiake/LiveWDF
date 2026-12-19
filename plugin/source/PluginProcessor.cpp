@@ -2506,7 +2506,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         tuneKeys_.swap(tuneKeys);
         preampLight_ = preampLight;
         wholeLite_ = profileActive && lightSection != nullptr && lightSection->type == "amp";
-        preampStandIn_ = preampLoaded && standIn && !preampLight && (loopSplit || profileActive || section != AmpSection::both);
+        preampStandIn_ = preampLoaded && standIn && !preampLight && (loopSplit || profileActive || !hasPowerAmp || section != AmpSection::both);
         preampKnobs_.swap(preampKnobs);
         if (side) {
             side->light = std::move(light), side->lightRight = std::move(lightRight), side->lightKnobs = std::move(lightKnobs);
