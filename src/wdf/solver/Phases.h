@@ -37,9 +37,9 @@ struct Engine {
     std::uint64_t cyc[Count] = {}, stepCycAll = 0, stepCycSampled = 0;
     long long hits[Count] = {}, steps = 0, sampled = 0, clean = 0, droppedSampled = 0, dropped = 0;
     std::uint64_t stepCycClean = 0;
-    long long blkScalar[8] = {}, blkNewton[8] = {}, blkIters[8] = {}, blkEvals[8] = {};
+    long long blkScalar[8] = {}, blkNewton[8] = {}, blkIters[8] = {}, blkEvals[8] = {}, blkRedo[8] = {};
     long long blockRoute = 0, resolveConducts = 0, resolveRedo = 0, verifies = 0, verifySkipCurrents = 0, repairSweeps = 0,
-              pinChanged = 0, fallbacks = 0, otherSolve = 0, routed = 0;
+              pinChanged = 0, fallbacks = 0, otherSolve = 0, routed = 0, pinBeforeChanged = 0;
 };
 
 struct Global {
@@ -101,12 +101,12 @@ inline void dump() {
                      e->stepCycSampled * nsPerCyc / 1e3 / s);
         for (int b = 0; b < 8; ++b)
             if (e->blkScalar[b] + e->blkNewton[b])
-                std::fprintf(stderr, "  BLOCK %d scalar %.3f newton %.3f iters %.3f evals %.3f per sample\n", b, e->blkScalar[b] / s,
-                             e->blkNewton[b] / s, e->blkIters[b] / s, e->blkEvals[b] / s);
+                std::fprintf(stderr, "  BLOCK %d scalar %.3f newton %.3f iters %.3f evals %.3f resolve-redo %.4f per sample\n", b,
+                             e->blkScalar[b] / s, e->blkNewton[b] / s, e->blkIters[b] / s, e->blkEvals[b] / s, e->blkRedo[b] / s);
         std::fprintf(stderr, "  COUNTS per sample: blockRoute %.4f routed %.4f other %.4f resolveConducts %.4f resolveRedoBlocks %.4f "
-                     "verifies %.4f verifySkipCurrents %.4f repairSweeps %.5f pinChanged %.5f fallbacks %.5f\n",
+                     "verifies %.4f verifySkipCurrents %.4f repairSweeps %.5f pinChanged %.5f fallbacks %.5f pinBeforeChanged %.5f\n",
                      e->blockRoute / s, e->routed / s, e->otherSolve / s, e->resolveConducts / s, e->resolveRedo / s, e->verifies / s,
-                     e->verifySkipCurrents / s, e->repairSweeps / s, e->pinChanged / s, e->fallbacks / s);
+                     e->verifySkipCurrents / s, e->repairSweeps / s, e->pinChanged / s, e->fallbacks / s, e->pinBeforeChanged / s);
     }
 }
 

@@ -1216,7 +1216,7 @@ public:
         phases::mark(phases::LagIn);
         // Only a lamp replay's view leaves ports out of its blocks; every other view folds whole Z rows.
         const bool allPorts = !view.frozen;
-        RootClosedForms::pinTriodeDomains(
+        const bool pinBeforeChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K, allPorts);
         ctx.lastBlockFallback = false;
@@ -1234,6 +1234,7 @@ public:
         census::Engine* C = census::current;
         if (C) C->prepNs += census::now() - prepTimer.t0;
         prepTimer.e = nullptr;
+        if (phases::cur) phases::cur->pinBeforeChanged += pinBeforeChanged;
         phases::mark(phases::PinBefore);
         for (int s = 0; s < view.count && !failed; ++s) {
             const double t0 = C ? census::now() : 0.0;
@@ -1474,7 +1475,7 @@ public:
             if (redo) {
                 failed |= !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx);
                 moved = true;
-                if (phases::cur) ++phases::cur->resolveRedo;
+                if (phases::cur) { ++phases::cur->resolveRedo; ++phases::cur->blkRedo[std::min(s, 7)]; }
             }
         }
         return true;
