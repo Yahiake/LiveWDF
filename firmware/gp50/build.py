@@ -73,6 +73,8 @@ def main():
     a = ap.parse_args()
     work = Path(tempfile.mkdtemp(prefix='gp50rig-build-'))
     try:
+        run(sys.executable, HERE / 'tools/pedal_gen.py', a.opengp5 / 'platform/board/gp50.json', HERE / 'ui/maps/gp50.json',
+            HERE / 'ui/pedal_map.h')
         pack = [sys.executable, HERE / 'tools/pack_models.py', work / 'pack', '--opengp5', a.opengp5] + (['--costs', a.costs] if a.costs else []) \
             + [v for d in a.lites or [] for v in ('--lites', d)] + (['--all'] if a.all else []) \
             + (['--block', str(a.block)] if a.block else []) + [v for d in a.mods or [] for v in ('--mods', d)]
