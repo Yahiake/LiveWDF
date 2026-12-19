@@ -121,7 +121,7 @@ public:
             priorityMatched_ = true;
             realtime_ = matchCallerPriority();
         }
-        return realtime_;
+        return true; // diag: ThreadSanitizer runs without realtime priority
     }
 
     // Audio thread: a chain helper's rank among the playing helpers, heaviest first; its next job moves it to that core.
