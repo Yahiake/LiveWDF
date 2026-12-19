@@ -11,11 +11,12 @@ static std::atomic<bool> holdNow{false};
 static int holdAt = 0;
 static std::chrono::steady_clock::time_point holdUntil;
 static double holdMs = 3.;
+static int holdStage = -1, cutBlocks = 2;
 struct BenchHold {
     static bool out(const LiveWDFPluginProcessor& p) { return false; }
     static void stall(LiveWDFPluginProcessor& p) {
-        p.chainStall_ = [](int, int from, bool claimed) {
-            if (claimed && from == holdAt && holdNow.load())
+        p.chainStall_ = [](int stage, int from, bool claimed) {
+            if (claimed && from == holdAt && holdNow.load() && (holdStage < 0 || stage == holdStage))
                 std::this_thread::sleep_until(holdUntil);
         };
     }
@@ -236,8 +237,15 @@ int runWav(const juce::File& file, const WavOptions& options) {
         holdCut = std::strstr(hold, "cut") != nullptr;
         if (const char* ms = std::strstr(hold, "ms="))
             livewdf::holdMs = std::atof(ms + 3);
+        if (const char* k = std::strstr(hold, "stage="))
+            livewdf::holdStage = std::atoi(k + 6);
+        if (const char* k = std::strstr(hold, "blocks="))
+            livewdf::cutBlocks = std::atoi(k + 7);
         if (holdCut)
-            processor.slot(1).forcedFallback_ = [&](int s) { return start / options.blockSize % holdPeriod < 2 && s >= livewdf::holdAt; };
+            processor.slot(1).forcedFallback_ = [&](int s) {
+                const int b = start / options.blockSize % holdPeriod;
+                return start / options.blockSize >= holdPeriod && (b == 0 ? s >= livewdf::holdAt : b < livewdf::cutBlocks);
+            };
         else
             livewdf::BenchHold::stall(processor);
     }
@@ -254,7 +262,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         const auto workBefore = processor.engineWork();
         if (holdPeriod > 0 && !holdCut) {
             livewdf::holdUntil = std::chrono::steady_clock::now() + std::chrono::microseconds(static_cast<long long>(livewdf::holdMs * 1000.));
-            livewdf::holdNow = start / options.blockSize % holdPeriod < 2;
+            livewdf::holdNow = start / options.blockSize >= holdPeriod && start / options.blockSize % holdPeriod < 2;
         }
         const auto helperBefore = processor.helperJobTimes();
         const auto cost = measureBlock(processor, buffer, midi);
