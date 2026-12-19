@@ -392,7 +392,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
 // transient still running at the sample's end goes on in sub-steps of that length next sample.
 void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
     constexpr int deepest = 16, carryFrom = 2;
-    constexpr double maxError = 1e-3;
+    static const double maxError = std::getenv("LIVEWDF_SUB_LTE") ? std::atof(std::getenv("LIVEWDF_SUB_LTE")) : 1e-3;
     split_ = true;
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
     std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
