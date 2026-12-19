@@ -1155,6 +1155,9 @@ protected:
     std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();
     bool unboundedRetry_ = false;
     bool settling_ = false;
+    // A latch-free instrument: a sample its regenerative stages switch in is re-solved in sub-steps, and without a DC
+    // point from the cold Newton it starts the way the hardware does, by being switched on (EngineStep).
+    bool subSteps_ = false;
     static constexpr long long kNoCap = std::numeric_limits<long long>::max();
     long long blockCap_ = kNoCap, blockEvals_ = 0, evalCap_ = kNoCap, capped_ = 0;
     bool lastAborted_ = false;

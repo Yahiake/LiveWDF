@@ -516,17 +516,51 @@ TEST_CASE("An oscillator without a DC operating point starts near its running st
     REQUIRE(std::abs(engine.step(sources)[static_cast<size_t>(out)]) < 0.01);
 }
 
-TEST_CASE("A circuit with no start state fails to load instead of searching again every sample", "[newton][robustness]") {
-    // Minimoog oscillator 1 alone: no DC point is found and the solver cannot step its comparator's reset flip.
+// Minimoog oscillator 1 alone, its keyboard CV at `key` volts.
+static wdf::LiveWDFDocument minimoogOscillator(double key) {
     wdf::LiveWDFDocument document;
     std::string error;
     REQUIRE(document.loadFromFile("schematics/synths/Minimoog Model D.livewdf", error));
-    const std::string shared = " TUNE R22P BEND R25 R26 R27 R28 R29 RLT OSCMOD ";
+    const std::string shared = " KEY TUNE R22P BEND R25 R26 R27 R28 R29 RLT OSCMOD ";
     std::erase_if(document.components, [&](const auto& part) {
         return part.type != "rail" && part.type != "gnd" && part.type != "net_label" && !part.id.ends_with("_1") &&
                shared.find(" " + part.id + " ") == std::string::npos;
     });
+    for (auto& part : document.components) {
+        if (part.type == "net_label" && part.properties["name"] == "pbus")
+            part.properties["name"] = "keycv";
+        if (part.id == "KEY")
+            part.values["dc"] = key;
+    }
+    return document;
+}
+
+TEST_CASE("A circuit with no start state fails to load instead of searching again every sample", "[newton][robustness]") {
+    // Outside an instrument nothing steps the oscillator's reset flip, and it has no DC point.
+    auto document = minimoogOscillator(0.0);
+    document.instrument.reset();
     REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
+}
+
+TEST_CASE("An instrument's oscillator switches on and resets at its own time", "[newton][robustness]") {
+    // ngspice runs this oscillator, with the same junction capacitances, at 508.25 Hz.
+    const auto document = minimoogOscillator(2.75);
+    const auto circuit = document.toCircuit();
+    wdf::Engine engine(circuit, kFs);
+    const int out = engine.nodeIndex("out_1");
+    REQUIRE(out >= 0);
+    std::vector<double> crossings;
+    double last = 0.0;
+    for (int n = 0; n < 1440; ++n) {
+        const double v = engine.step(engine.dcValues())[static_cast<size_t>(out)];
+        if (n > 0 && last < 0.0 && v >= 0.0)
+            crossings.push_back(n - v / (v - last));
+        last = v;
+    }
+    CHECK(engine.stateRejectCount() == 0);
+    REQUIRE(crossings.size() > 8);
+    const double hz = kFs * double(crossings.size() - 3) / (crossings.back() - crossings[2]);
+    CHECK(std::abs(1200.0 * std::log2(hz / 508.25)) < 3.0);
 }
 
 TEST_CASE("A deadline abort restores the last accepted state and never counts toward recovery", "[deadline]") {

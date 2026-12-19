@@ -120,21 +120,21 @@ void EngineStep::detectSwitchLatches() {
             opAmpAlpha_[dev.compIndex] = 0.0;
         }
     }
-    if (latches_.empty())
-        return;
+    subSteps_ = latches_.empty();
     transferTau_ = T_;
     const size_t caps = comp_.cap.size(), amps = opAmps_.size();
     capPorts_.assign(caps, 0);
     for (int j = 0; j < P_; ++j)
         if (net_.capOf[static_cast<size_t>(j)] >= 0)
             capPorts_[static_cast<size_t>(net_.capOf[static_cast<size_t>(j)])] = j;
-    for (auto* v : {&capVolts_, &capFrom_, &capPrior_, &spanVolts_, &spanAmps_})
+    for (auto* v : {&capVolts_, &capFrom_, &capPrior_, &spanVolts_, &spanAmps_, &capAmpsPrev_})
         v->assign(caps, 0.0);
     spanVp_.assign(amps, 0.0);
     vpFrom_.assign(amps, 0.0);
     spanVv_.assign(k, 0.0);
     spanIi_.assign(k, 0.0);
-    detectExactSection();
+    if (!latches_.empty())
+        detectExactSection();
 }
 
 void EngineStep::resetSwitchLatches() noexcept {
@@ -143,8 +143,10 @@ void EngineStep::resetSwitchLatches() noexcept {
         l.dir = l.dirFrom = opAmpVp_[l.amp] >= 0.5 * (oa.railHigh() + oa.railLow()) ? 1 : -1;
         l.moving = l.movingFrom = !atRail(l, opAmpVp_[l.amp]);
     }
-    if (!latches_.empty() || exact_)
+    if (!latches_.empty() || exact_ || subSteps_)
         std::copy(capState_.begin(), capState_.end(), capVolts_.begin());
+    std::fill(capAmpsPrev_.begin(), capAmpsPrev_.end(), 0.0);
+    carryLevel_ = 0;
     resetExactSection();
 }
 
@@ -153,23 +155,85 @@ bool EngineStep::atRail(const SwitchLatch& latch, double vp) const noexcept {
     return std::abs(vp - (latch.dir > 0 ? oa.railHigh() : oa.railLow())) <= 1e-9 * (oa.railHigh() - oa.railLow());
 }
 
-// Latched circuits always take the joint Newton, which needs only the transfer and its reduced impedance, so a
-// sub-step skips the root-group refresh that dominates a full rebuild.
-void EngineStep::setStepLength(double tau) {
-    if (tau == transferTau_)
-        return;
-    transferTau_ = tau;
-    const double rate = tau == T_ ? fs_ : 1.0 / tau;
+void EngineStep::rebuildAt(double tau) {
     for (size_t k = 0; k < capPorts_.size(); ++k)
         net_.eG[static_cast<size_t>(capPorts_[k])] = 2.0 * comp_.cap[k].second / tau;
-    for (size_t i = 0; i < opAmps_.size(); ++i) {
-        opAmpAlpha_[i] = OpAmpEngineLaw::alpha(opAmps_[i], rate);
-        opAmpMaxDv_[i] = OpAmpEngineLaw::maxDv(opAmps_[i], rate);
-    }
     auto context = makeTransferContext();
     engine::DenseTransfer::rebuildLinear(context);
     refreshSparseTransfer();
     compileZred();
+}
+
+void EngineStep::swapTransfer(TransferLevel& level) noexcept {
+    std::swap(nLive_, level.nLive);
+    for (auto [a, b] : {std::pair{&Xe_, &level.Xe}, {&Xr_, &level.Xr}, {&Xis_, &level.Xis}, {&Z_, &level.Z},
+                        {&xeVals_, &level.xeVals}, {&xrVals_, &level.xrVals}, {&rootPanelValues_, &level.rootPanelValues},
+                        {&Zred_, &level.Zred}, {&Zpanels_, &level.Zpanels}})
+        a->swap(*b);
+    for (auto [a, b] : {std::pair{&xeRowOffsets_, &level.xeRowOffsets}, {&xeCols_, &level.xeCols},
+                        {&xrRowOffsets_, &level.xrRowOffsets}, {&xrCols_, &level.xrCols}})
+        a->swap(*b);
+    xeRows1_.swap(level.xeRows1);
+    xrRows1_.swap(level.xrRows1);
+    xeRows2_.swap(level.xeRows2);
+    xrRows2_.swap(level.xrRows2);
+    xeRowsN_.swap(level.xeRowsN);
+    xrRowsN_.swap(level.xrRowsN);
+    rootPanels_.swap(level.rootPanels);
+    isrcRows_.swap(level.isrcRows);
+    std::swap(networkFactors_, level.factors);
+}
+
+// Built from the network's present conductances, so a knob moved since needs no live correction on it.
+EngineStep::TransferLevel& EngineStep::transferLevel(double tau) {
+    auto& level = levels_[tau];
+    if (level.controls == liveControlRevision())
+        return level;
+    for (size_t k = 0; k < capPorts_.size(); ++k)
+        net_.eG[static_cast<size_t>(capPorts_[k])] = 2.0 * comp_.cap[k].second / tau;
+    long long rebuilds = 0;
+    decltype(linY_) linY, linRhs, linXe, linXr;
+    engine::TransferContext context{net_, N_, P_, K_, nIsrc_, level.nLive, level.Xe, level.Xr, level.Xis, level.Z, rebuilds,
+                                    linY, linRhs, linXe, linXr, level.xeRowOffsets, level.xeCols, level.xeVals,
+                                    level.xrRowOffsets, level.xrCols, level.xrVals, rootLayout_.nodeCol, level.factors};
+    engine::DenseTransfer::rebuildLinear(context);
+    for (size_t k = 0; k < capPorts_.size(); ++k) {
+        const size_t j = static_cast<size_t>(capPorts_[k]);
+        net_.eG[j] = 2.0 * comp_.cap[k].second / T_;
+        net_.elems[j].g = net_.eG[j];
+    }
+    swapTransfer(level);
+    refreshSparseTransfer();
+    compileZred();
+    swapTransfer(level);
+    level.controls = liveControlRevision();
+    return level;
+}
+
+// Latched circuits always take the joint Newton, which needs only the transfer and its reduced impedance, so a
+// sub-step skips the root-group refresh that dominates a full rebuild. A sub-step's power-of-two length is kept.
+void EngineStep::setStepLength(double tau) {
+    if (tau == transferTau_)
+        return;
+    if (levelSwapped_)
+        swapTransfer(levels_[transferTau_]);
+    else if (transferTau_ != T_)
+        rebuildAt(T_);
+    levelSwapped_ = false;
+    transferTau_ = tau;
+    int exponent = 0;
+    if (tau != T_ && subSteps_ && std::frexp(T_ / tau, &exponent) == 0.5) {
+        swapTransfer(transferLevel(tau));
+        levelSwapped_ = true;
+        ++linearRebuilds_;
+    } else if (tau != T_) {
+        rebuildAt(tau);
+    }
+    const double rate = tau == T_ ? fs_ : 1.0 / tau;
+    for (size_t i = 0; i < opAmps_.size(); ++i) {
+        opAmpAlpha_[i] = OpAmpEngineLaw::alpha(opAmps_[i], rate);
+        opAmpMaxDv_[i] = OpAmpEngineLaw::maxDv(opAmps_[i], rate);
+    }
 }
 
 // One trapezoid sub-step of length tau from the span state: the capacitor waves are rebuilt at tau's port
@@ -314,9 +378,89 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
     vvPrev2_ = vv_;
 }
 
+// SPICE's step control inside one sample: a sample whose full step misses (or whose local error says an edge started
+// in it) is re-solved from its start in power-of-two sub-steps, halved on a miss and doubled back once aligned, so only
+// that sample pays and its edge lands at its own time. Backward Euler over tau is the trapezoid transfer at 2 tau with
+// no history current: L-stable, so a junction capacitance stiff at that length does not ring on after the edge. A
+// sub-step's local error, tau/2C times the change of a capacitor's current, bounds the length as SPICE's LTE does; a
+// transient still running at the sample's end goes on in sub-steps of that length next sample.
+void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
+    constexpr int deepest = 16, carryFrom = 3;
+    constexpr double maxError = 1e-3;
+    split_ = true;
+    std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
+    std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
+    std::copy(vvSafe_.begin(), vvSafe_.end(), spanVv_.begin());
+    std::copy(iiSafe_.begin(), iiSafe_.end(), spanIi_.begin());
+    for (size_t k = 0; k < capPorts_.size(); ++k) {
+        spanVolts_[k] = capVolts_[k];
+        spanAmps_[k] = (capState_[k] - capVolts_[k]) * 2.0 * comp_.cap[k].second / T_;
+    }
+    const long long revision = linearRebuilds_, end = 1LL << deepest;
+    const bool carried = carryLevel_ > 0;
+    long long at = 0;
+    int level = std::max(1, carryLevel_), spans = 0;
+    bool ok = true;
+    while (at < end) {
+        const long long length = end >> level;
+        const double tau = double(length) / double(end) * T_;
+        spanTau_ = 2.0 * tau;
+        setStepLength(spanTau_);
+        for (size_t i = 0; i < opAmps_.size(); ++i) {
+            opAmpAlpha_[i] = OpAmpEngineLaw::alpha(opAmps_[i], 1.0 / tau);
+            opAmpMaxDv_[i] = OpAmpEngineLaw::maxDv(opAmps_[i], 1.0 / tau);
+        }
+        std::copy(spanVolts_.begin(), spanVolts_.end(), capState_.begin());
+        std::copy(spanVp_.begin(), spanVp_.end(), opAmpVp_.begin());
+        std::copy(spanVv_.begin(), spanVv_.end(), vv_.begin());
+        std::copy(spanIi_.begin(), spanIi_.end(), ii_.begin());
+        const bool adjusted = adjustedTransfer && !levelSwapped_;
+        assembleDrive();
+        openCircuitVoltages(adjusted);
+        solveRootsChord(3, tol);
+        if (!lastConverged_)
+            solveRootsNewtonPass(std::min(maxIter, 12), tol, false, true);
+        reconstructNodes(adjusted);
+        double error = 0.0;
+        // The first sub-step after a full one has only the trapezoid's current to compare with.
+        for (size_t k = 0; lastConverged_ && (spans > 0 || carried) && k < capPorts_.size(); ++k) {
+            const size_t j = static_cast<size_t>(capPorts_[k]);
+            const double c = comp_.cap[k].second;
+            const double amps = (acrossPort(j, node_) + eoff_[j] - capState_[k]) * c / tau;
+            error = std::max(error, std::abs(amps - spanAmps_[k]) * tau / (2.0 * c));
+        }
+        if (lastConverged_ && (error <= maxError || level == deepest)) {
+            commitSpan();
+            at += length;
+            ++spans;
+            carryLevel_ = level >= carryFrom ? level : 0;
+            if (level > 1 && at % (2 * length) == 0 && error <= 0.25 * maxError)
+                --level;
+        } else if (level < deepest) {
+            ++level;
+        } else {
+            ok = false;
+            carryLevel_ = 0;
+            break;
+        }
+    }
+    if (ok)
+        for (size_t k = 0; k < capPorts_.size(); ++k)
+            capState_[k] = spanVolts_[k] - T_ / (2.0 * comp_.cap[k].second) * spanAmps_[k];
+    lastConverged_ = ok;
+    setStepLength(T_);
+    for (size_t i = 0; i < opAmps_.size(); ++i) {
+        opAmpAlpha_[i] = OpAmpEngineLaw::alpha(opAmps_[i], fs_);
+        opAmpMaxDv_[i] = OpAmpEngineLaw::maxDv(opAmps_[i], fs_);
+    }
+    linearRebuilds_ = revision;
+    vvPrev_ = vv_;
+    vvPrev2_ = vv_;
+}
+
 const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceValues, size_t sourceCount,
                                                          std::chrono::steady_clock::time_point phaseTime) {
-    if (latches_.empty() && !exact_)
+    if (latches_.empty() && !exact_ && !subSteps_)
         return finishStep(sourceValues, sourceCount, phaseTime);
     std::copy(capState_.begin(), capState_.end(), capPrior_.begin());
     const auto& out = finishStep(sourceValues, sourceCount, phaseTime);
@@ -330,10 +474,15 @@ const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceVal
         }
         return out;
     }
+    for (size_t k = 0; k < capAmpsPrev_.size(); ++k)
+        capAmpsPrev_[k] = (capPrior_[k] - capVolts_[k]) * 2.0 * comp_.cap[k].second / T_;
     for (size_t k = 0; k < capVolts_.size(); ++k)
         capVolts_[k] = 0.5 * (capState_[k] + capPrior_[k]);
-    if (split_)
+    if (split_) {
         std::copy(spanVp_.begin(), spanVp_.end(), opAmpVp_.begin());
+        for (size_t k = 0; k < capAmpsPrev_.size(); ++k)
+            capAmpsPrev_[k] = (capState_[k] - capVolts_[k]) * 2.0 * comp_.cap[k].second / T_;
+    }
     return out;
 }
 
@@ -496,7 +645,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     evalCap_ = blockCap_ - blockEvals_;
 
     split_ = false;
-    if (!latches_.empty()) {
+    if (!latches_.empty() || subSteps_) {
         std::copy(opAmpVp_.begin(), opAmpVp_.end(), vpFrom_.begin());
         for (auto& l : latches_) {
             l.dirFrom = l.dir;
@@ -643,8 +792,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // from the one the last accepted root solves to this sample's, each step seeding the next. It
     // runs where its cost is bounded, before a deadline or offline. As in ACME and guitarix, a step
     // that fails is halved and tried again from the last drive that solved.
+    bool subStepped = subSteps_ && K_ > 0 && !folded && (!lastConverged_ || carryLevel_ > 0);
     const bool bounded = deadline_ != deadline_.max() && blockBound();
-    if (K_ > 0 && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
+    if (K_ > 0 && !subStepped && !lastConverged_ && !folded && (bounded || deadline_ == deadline_.max() || unboundedRetry_) &&
         deviceEvals_ < evalCap_) {
         for (int r = 0; r < K_; ++r) {
             double start = vvSafe_[static_cast<size_t>(r)];
@@ -716,7 +866,18 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
     reconstructNodes(adjustedTransfer);
-    if (!latches_.empty() && lastConverged_ && !folded)
+    // The full step's local error, T/12C times the second difference of each capacitor's current (the trapezoid's
+    // LTE): an edge that starts inside the sample bends a current the full step cannot follow.
+    for (size_t k = 0; subSteps_ && !subStepped && !folded && k < capPorts_.size(); ++k) {
+        const size_t j = static_cast<size_t>(capPorts_[k]);
+        const double c = comp_.cap[k].second;
+        const double now = (capState_[k] - capVolts_[k]) * 2.0 * c / T_;
+        const double next = (acrossPort(j, node_) + eoff_[j] - capState_[k]) * 2.0 * c / T_;
+        subStepped = std::abs(next - 2.0 * now + capAmpsPrev_[k]) * T_ / (12.0 * c) > 1e-2;
+    }
+    if (subStepped)
+        subStepSample(adjustedTransfer, maxIter, tol);
+    else if (!latches_.empty() && lastConverged_ && !folded)
         splitAtSwitchEvents(adjustedTransfer, maxIter, tol);
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
 }

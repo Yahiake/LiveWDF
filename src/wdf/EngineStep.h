@@ -7,6 +7,7 @@
 
 #include "wdf/EngineCompile.h"
 
+#include <map>
 #include <optional>
 #include <span>
 
@@ -54,7 +55,10 @@ public:
                 resetControlledDevices();
             }
         }
-        if (!haveDc) {
+        if (!haveDc && subSteps_) {
+            node.assign(static_cast<size_t>(N_), 0.0);
+            rootV.assign(static_cast<size_t>(K_), 0.0);
+        } else if (!haveDc) {
             std::vector<double> biasNode;
             if (solveNetworkBias(biasNode)) {
                 node = std::move(biasNode);
@@ -129,8 +133,8 @@ public:
                 continue;
             const auto k = static_cast<size_t>(net_.capOf[j]);
             capState_[k] = circuit_.cap[k].initialVolts.value_or(
-                acrossPort(static_cast<size_t>(j), node) +
-                net_.eoffAff[static_cast<size_t>(j)].eval(dcValues_));
+                !haveDc && subSteps_ ? 0.0 :
+                acrossPort(static_cast<size_t>(j), node) + net_.eoffAff[static_cast<size_t>(j)].eval(dcValues_));
         }
         // Inductor state is the incident wave `a = i * 2L/T` (the port resistance
         // is 2L/T), or `a = R_L * i` for coupled groups. Seeding it is what makes
@@ -164,10 +168,16 @@ public:
             // An oscillator has no stable DC point. Run it silently for two
             // seconds so its coupling capacitors start where the running circuit has them.
             // Stop before a stalled settle re-anchors: without a DC point that re-anchor is this reset again.
-            const std::vector<double> sources = dcValues_;
+            // An instrument is switched on instead: discharged, its supplies ramping up over a millisecond.
+            std::vector<double> sources = dcValues_;
             settling_ = true;
-            for (long n = static_cast<long>(2.0 / T_); n > 0 && consecutiveStateRejects_ < 8; --n)
+            const long samples = static_cast<long>((subSteps_ ? 3e-3 : 2.0) / T_);
+            for (long n = 1; n <= samples && consecutiveStateRejects_ < 8; ++n) {
+                if (subSteps_)
+                    for (size_t s = 0; s < sources.size(); ++s)
+                        sources[s] = std::min(1.0, double(n) * T_ / 1e-3) * dcValues_[s];
                 step(sources);
+            }
             settling_ = false;
         }
     }
@@ -445,6 +455,27 @@ protected:
     bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
     void commitSpan();
     void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);
+    int carryLevel_ = 0;
+    std::vector<double> capAmpsPrev_;
+    // The transfer at a sub-step's length, built once and swapped in, so a sub-stepped sample pays no rebuild.
+    struct TransferLevel {
+        long long controls = -1;
+        int nLive = 0;
+        std::vector<double> Xe, Xr, Xis, Z, xeVals, xrVals, rootPanelValues, Zred, Zpanels;
+        std::vector<int> xeRowOffsets, xeCols, xrRowOffsets, xrCols;
+        decltype(xeRows1_) xeRows1, xrRows1;
+        decltype(xeRows2_) xeRows2, xrRows2;
+        decltype(xeRowsN_) xeRowsN, xrRowsN;
+        decltype(rootPanels_) rootPanels;
+        decltype(isrcRows_) isrcRows;
+        FactoredTransfer factors;
+    };
+    std::map<double, TransferLevel> levels_;
+    bool levelSwapped_ = false;
+    void swapTransfer(TransferLevel& level) noexcept;
+    TransferLevel& transferLevel(double tau);
+    void rebuildAt(double tau);
+    void subStepSample(bool adjustedTransfer, int maxIter, double tol);
     const std::vector<double>& finishLatchedStep(const double* sourceValues, size_t sourceCount,
                                                  std::chrono::steady_clock::time_point phaseTime);
     void assembleDrive() noexcept;

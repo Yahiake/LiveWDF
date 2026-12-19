@@ -567,6 +567,13 @@ protected:
         solver::RootNewton::solveRootsNewtonSeeded(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_);
     }
 
+    std::vector<int> chordPivots_;
+    std::vector<double> chordJ_, chordM_;
+    void solveRootsChord(int maxFactors, double tol) {
+        auto ctx = makeNewtonContext();
+        solver::RootNewton::solveRootsChord(ctx, maxFactors, tol, chordPivots_, chordJ_, chordM_);
+    }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     void solveRootsNewtonPass(int maxIter, double tol, bool usePrediction,
                               bool useCurrentSeed = false) {

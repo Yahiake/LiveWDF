@@ -478,6 +478,8 @@ public:
         usedTol = 1e-14;
         if (solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-14, nullptr, currentOverrides, 0.0, nullptr, &direct))
             return true;
+        if (eng.subSteps_)
+            return false;
 
         std::vector<double> nodeTry(static_cast<size_t>(eng.N_));
         std::vector<double> rootTry(static_cast<size_t>(eng.K_));

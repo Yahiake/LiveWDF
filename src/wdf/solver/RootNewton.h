@@ -566,6 +566,56 @@ public:
         return usedExtraBacktracking;
     }
 
+    // Newton that keeps one LU while the residual at least halves (chord steps) and refactors when it does not, at
+    // most `maxFactors` times; for the short steps inside a sample, whose Jacobian barely moves between iterations.
+    static inline void solveRootsChord(NewtonContext& ctx, int maxFactors, double tol, std::vector<int>& piv,
+                                       std::vector<double>& jFactored, std::vector<double>& unusedM) noexcept {
+        const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
+        const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
+        const int n = ctx.nRed;
+        piv.resize(static_cast<size_t>(n));
+        unusedM.resize(static_cast<size_t>(n) * static_cast<size_t>(n));
+        int factors = 0;
+        double base = 0.0, prev = std::numeric_limits<double>::infinity();
+        ctx.lastConverged = false;
+        for (int it = 0; it < 8 * maxFactors && !(it > 0 && ctx.spent()); ++it) {
+            ++ctx.newtonIters;
+            currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+            residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+            base = maxAbs(ctx.F, ctx.K);
+            if (base < tol) {
+                ctx.lastConverged = true;
+                break;
+            }
+            if (factors == 0 || base > 0.5 * prev) {
+                if (factors == maxFactors || (factors > 0 && base >= prev))
+                    break;
+                RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, n, ctx.K,
+                    ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
+                if (!detail::factorLUData(ctx.Mr.data(), piv.data(), n))
+                    break;
+                jFactored = ctx.J;
+                ++factors;
+            } else {
+                RootJacobian::reducedAssemble(z, jFactored.data(), ctx.F.data(), colOf, n, ctx.K,
+                    ctx.rootDevices.data(), ctx.rootDevices.size(), unusedM.data(), ctx.rN.data());
+            }
+            detail::solveLUData(ctx.Mr.data(), piv.data(), ctx.rN.data(), n);
+            if (ctx.zPanels)
+                applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
+            else
+                RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, n, ctx.K, ctx.dv.data());
+            for (int r = 0; r < ctx.K; ++r)
+                ctx.vt[static_cast<size_t>(r)] = ctx.vv[static_cast<size_t>(r)] + ctx.dv[static_cast<size_t>(r)];
+            ctx.limitHits += limitDiodePorts(ctx, ctx.vt.data(), ctx.vv.data());
+            ctx.limitHits += limitBjtJunctions(ctx, ctx.vt.data(), ctx.vv.data());
+            ctx.vv.swap(ctx.vt);
+            prev = base;
+        }
+        ctx.keptBest = false;
+        ctx.lastResidual = base;
+    }
+
     static bool pinDomains(NewtonContext& ctx, const BlockView& view) noexcept {
         return RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
