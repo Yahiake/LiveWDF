@@ -880,7 +880,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const double c = comp_.cap[k].second;
         const double now = (capState_[k] - capVolts_[k]) * 2.0 * c / T_;
         const double next = (acrossPort(j, node_) + eoff_[j] - capState_[k]) * 2.0 * c / T_;
-        subStepped = std::abs(next - 2.0 * now + capAmpsPrev_[k]) * T_ / (12.0 * c) > 1e-2;
+        subStepped = std::abs(next - 2.0 * now + capAmpsPrev_[k]) * T_ / (12.0 * c) > 1e-3;
     }
     if (subStepped)
         subStepSample(adjustedTransfer, maxIter, tol);
