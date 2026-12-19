@@ -52,6 +52,12 @@ const int lossRound = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::ge
 const bool shareAmount = lossRound == 14;
 // =15 on: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
 const bool lopsided = lossRound >= 15;
+// =16 on: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
+const bool combAmount = lossRound >= 16;
+// =17 on: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
+const bool leftByLevel = lossRound >= 17;
+constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
+constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
@@ -505,7 +511,7 @@ constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1;
 constexpr double amountEdges[] = {40, 150, 400, 2000, 3000, 4500, 7000, 10000};
 constexpr int amountBands = static_cast<int>(std::size(amountEdges)) - 1;
 struct Amount {
-    double gain[amountFrames], kurt[kurtFrames], skew[kurtFrames], level[amountBands], share[amountBands], w[amountFrames], on;
+    double gain[amountFrames], kurt[kurtFrames], skew[kurtFrames], level[amountBands], share[amountBands], between[amountBands], left[levelBins], w[amountFrames], on;
 };
 
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
@@ -518,7 +524,9 @@ struct Work {
     std::vector<double> frame = std::vector<double>(chunk), gframe = std::vector<double>(chunk), specPower = std::vector<double>(static_cast<size_t>(spec[1].frames * spec[1].bins)),
         specGradient = specPower, specBands = std::vector<double>(static_cast<size_t>(spec[0].frames * MelBank::bands)),
                         bandPower = std::vector<double>(static_cast<size_t>(bands.frames * bands.bins)),
-                        amountPower, amountBins, input = std::vector<double>(chunk);
+                        amountPower, amountBins, input = std::vector<double>(chunk), combPower, leftH, leftGrad;
+    static constexpr int combFrames = chunk / 4096 + 1, combBins = static_cast<int>(10000 * 8192 / sampleRate) + 1;
+    Stft comb{13, 4096, chunk};
     void resize(int samples, const std::vector<int>& shape) {
         if (n == samples && pattern == shape)
             return;
@@ -534,7 +542,8 @@ struct Work {
     }
     // what amount() needs of the input x, which stays the same over a fit: its spectra (floats widened, so kept exactly) and
     // its level per frame in dB
-    static constexpr size_t amountSpectra = static_cast<size_t>(amountFrames) * (1024 / 2 + 1) * 2;  // spectra: 1024-point frames
+    static constexpr size_t amountSpectraOnly = static_cast<size_t>(amountFrames) * (1024 / 2 + 1) * 2;  // spectra: 1024-point frames
+    static inline const size_t amountSpectra = amountSpectraOnly + (combAmount ? static_cast<size_t>(combFrames * combBins) : 0);  // then the teeth
     void inputSpectra(const double* x, float* X, double* lx) {
         const int F = spectra.frames, K = spectra.bins;
         amountPower.resize(static_cast<size_t>(F * K));
@@ -542,6 +551,49 @@ struct Work {
         std::copy(spectra.kept.begin(), spectra.kept.end(), X);
         for (int f = 0; f < F; f++)
             lx[f] = 10 * std::log10(std::accumulate(amountPower.data() + f * K, amountPower.data() + (f + 1) * K, 0.0) + 1e-12);
+        if (!combAmount)
+            return;
+        combPower.resize(static_cast<size_t>(comb.frames * comb.bins));
+        comb.power(x, combPower.data(), false);
+        for (int f = 0; f < combFrames; f++)
+            teeth(combPower.data() + f * comb.bins, X + amountSpectraOnly + f * combBins);
+    }
+    // the input's harmonic comb in one 8192-point frame up to 10 kHz: 1 within 2 bins of a partial standing 10 dB over its
+    // neighbourhood (chords) or of a multiple of the frame's f0 (harmonic sum 60-1200 Hz, refined on the first 16 partials' peaks)
+    static int combBand(int k) {
+        for (int i = 0; i < amountBands; i++)
+            if (const double hz = sampleRate * k / 8192; hz >= amountEdges[i] && hz < amountEdges[i + 1])
+                return i;
+        return -1;
+    }
+    static void teeth(const double* p, float* m) {
+        const double top = *std::max_element(p, p + combBins);
+        const auto mark = [&](double c) {
+            for (long k = std::lround(c) - 2; k <= std::lround(c) + 2; k++)
+                if (k >= 0 && k < combBins)
+                    m[k] = 1;
+        };
+        std::fill(m, m + combBins, 0.0f);
+        for (int k = 6; k + 6 < combBins; k++)
+            if (p[k] > 1e-8 * top && p[k] >= p[k - 1] && p[k] >= p[k + 1] && p[k] > 10 * *std::min_element(p + k - 6, p + k + 7))
+                mark(k);
+        const auto at = [&](double c) { const long k = std::lround(c); return k < combBins ? std::sqrt(p[k]) : 0.0; };
+        double best = 0, f0 = 0, num = 0, den = 0;
+        for (double c = 60 * 8192 / sampleRate; c <= 1200 * 8192 / sampleRate; c += .25) {
+            double sum = 0;
+            for (int h = 1; h <= 8; h++)
+                sum += at(h * c) - at((h - .5) * c);
+            if (sum > best)
+                best = sum, f0 = c;
+        }
+        for (int h = 1; f0 > 0 && h <= 16 && h * f0 + 2 < combBins; h++) {
+            long k = std::lround(h * f0);
+            for (const long j : {k - 1, k + 1})
+                k = p[j] > p[k] ? j : k;
+            num += std::sqrt(p[k]) * h * static_cast<double>(k), den += std::sqrt(p[k]) * h * h;
+        }
+        for (double c = den > 0 ? num / den : 0; c > 0 && c < combBins; c += num / den)
+            mark(c);
     }
     // y's clip amount against x (its inputSpectra) into a; against a target t (weights by `scale`: gain, kurtosis, bands) also
     // the loss term, its gradient added onto gy
@@ -587,6 +639,71 @@ struct Work {
             a.level[b] = shareAmount ? sum[b] / power : 10 * std::log10(sum[b] + 1e-12);
             a.share[b] = shareAmount ? nonlinear[b] / (sum[b] + floorBand * power) : 10 * std::log10(nonlinear[b] / (sum[b] + 1e-12) + 1e-4);
         }
+        double leftLoss = 0;
+        if (leftByLevel) {
+            // H = Sxy / Sxx per bin over the chunk; E = Y - H X per frame; share left = |E|^2 / |Y|^2 summed over the frames of a level
+            // bin (from the input). Gradient, half by Re/Im of Y_f: c_f E_f - conj(Q) X_f / Sxx with Q = sum_g c_g conj(E_g) X_g
+            int binOf[amountFrames];
+            for (int f = 0; f < F; f++) {
+                binOf[f] = -1;
+                for (int i = levelBins - 1; i >= 0; i--)
+                    binOf[f] = loudest - lx[f] < levelBinEdges[i] ? i : binOf[f];
+            }
+            leftH.assign(static_cast<size_t>(K) * 2, 0.0);
+            for (int k = 0; k < K; k++)
+                if (bandOf(k) >= 0) {
+                    const double* v = syy.data() + k * 4;
+                    leftH[2 * k] = v[2] / (v[1] + 1e-20), leftH[2 * k + 1] = v[3] / (v[1] + 1e-20);
+                }
+            const auto residual = [&](int f, int k, double& re, double& im) {
+                const size_t u = static_cast<size_t>(f * K + k);
+                const double hr = leftH[2 * k], hi = leftH[2 * k + 1];
+                re = Y[2 * u] - (hr * X[2 * u] - hi * X[2 * u + 1]), im = Y[2 * u + 1] - (hr * X[2 * u + 1] + hi * X[2 * u]);
+            };
+            double all[levelBins] = {}, off[levelBins] = {}, total = 1e-20;
+            for (int f = 0; f < F; f++)
+                for (int k = 0; binOf[f] >= 0 && k < K; k++)
+                    if (bandOf(k) >= 0) {
+                        double re, im;
+                        residual(f, k, re, im);
+                        all[binOf[f]] += pyy[f * K + k], off[binOf[f]] += re * re + im * im;
+                    }
+            total = std::accumulate(all, all + levelBins, total);
+            for (int i = 0; i < levelBins; i++)
+                a.left[i] = off[i] / (all[i] + floorBand * total);
+            leftGrad.assign(t ? static_cast<size_t>(F * K) * 2 : 0, 0.0);
+            if (t) {  // a share difference of .05 weighs as 1 dB in the band parts
+                double c[levelBins], cSum = 0;
+                for (int i = 0; i < levelBins; i++) {
+                    const double e = 20 * (a.left[i] - t->left[i]);
+                    leftLoss += scale[2] * t->on * e * e;
+                    c[i] = 2 * scale[2] * t->on * e * 20 / (all[i] + floorBand * total);
+                    cSum += c[i] * a.left[i];
+                }
+                for (int k = 0; k < K; k++) {
+                    if (bandOf(k) < 0)
+                        continue;
+                    double qr = 0, qi = 0;  // Q = sum c conj(E) X
+                    for (int f = 0; f < F; f++)
+                        if (binOf[f] >= 0) {
+                            double re, im;
+                            residual(f, k, re, im);
+                            const size_t u = static_cast<size_t>(f * K + k);
+                            qr += c[binOf[f]] * (re * X[2 * u] + im * X[2 * u + 1]), qi += c[binOf[f]] * (re * X[2 * u + 1] - im * X[2 * u]);
+                        }
+                    const double sxx = syy[static_cast<size_t>(k) * 4 + 1] + 1e-20;
+                    for (int f = 0; f < F; f++) {
+                        const size_t u = static_cast<size_t>(f * K + k);
+                        const double byPower = binOf[f] >= 0 ? -c[binOf[f]] * a.left[binOf[f]] - floorBand * cSum : 0;
+                        double re = 0, im = 0;
+                        if (binOf[f] >= 0)
+                            residual(f, k, re, im), re *= c[binOf[f]], im *= c[binOf[f]];
+                        leftGrad[2 * u] = re - (qr * X[2 * u] + qi * X[2 * u + 1]) / sxx + byPower * Y[2 * u];
+                        leftGrad[2 * u + 1] = im - (qr * X[2 * u + 1] - qi * X[2 * u]) / sxx + byPower * Y[2 * u + 1];
+                    }
+                }
+            }
+        }
         double m2[kurtFrames], m3[kurtFrames], m4[kurtFrames];
         for (int j = 0; j < kurtFrames; j++) {
             m2[j] = m3[j] = m4[j] = 0;
@@ -599,9 +716,23 @@ struct Work {
             a.kurt[j] = 10 * std::log10(m4[j] / (m2[j] * m2[j] + 1e-20) + 1e-6);
             a.skew[j] = m3[j] / std::pow(m2[j] + 1e-10, 1.5);
         }
+        double combAll[amountBands] = {}, combTotal = 1e-20;
+        if (combAmount) {
+            const int CK = comb.bins;
+            combPower.resize(static_cast<size_t>(comb.frames * CK));
+            comb.power(y, combPower.data(), t != nullptr);
+            double off[amountBands] = {};
+            for (int f = 0; f < combFrames; f++)
+                for (int k = 0; k < combBins; k++)
+                    if (const int b = combBand(k); b >= 0)
+                        combAll[b] += combPower[static_cast<size_t>(f * CK + k)], off[b] += (1 - X[amountSpectraOnly + static_cast<size_t>(f * combBins + k)]) * combPower[static_cast<size_t>(f * CK + k)];
+            combTotal = std::accumulate(combAll, combAll + amountBands, combTotal);
+            for (int b = 0; b < amountBands; b++)
+                a.between[b] = off[b] / (combAll[b] + floorBand * combTotal);
+        }
         if (!t)
             return 0;
-        double loss = 0, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
+        double loss = leftLoss, gFrame[amountFrames], gBand[amountBands], gShare[amountBands];
         for (int f = 0; f < F; f++) {
             const double e = a.gain[f] - t->gain[f];
             loss += scale[0] * t->w[f] * e * e;
@@ -660,12 +791,28 @@ struct Work {
                 gy[j * 512 + i] += gs * (v * v - m3[j] * v / d);
             }
         }
+        if (combAmount) {  // a share difference of .05 weighs as 1 dB in the band parts; by power: through the share and both sums
+            double byShare[amountBands], shareSum = 0;
+            for (int b = 0; b < amountBands; b++) {
+                const double e = 20 * (a.between[b] - t->between[b]);
+                loss += scale[2] * t->on * e * e;
+                byShare[b] = 2 * scale[2] * t->on * e * 20 / (combAll[b] + floorBand * combTotal);
+                shareSum += byShare[b] * a.between[b];
+            }
+            const int CK = comb.bins;
+            for (int f = 0; f < combFrames; f++)
+                for (int k = 0; k < CK; k++) {
+                    const int b = k < combBins ? combBand(k) : -1;
+                    combPower[static_cast<size_t>(f * CK + k)] = b < 0 ? 0 : byShare[b] * (1 - X[amountSpectraOnly + static_cast<size_t>(f * combBins + k)] - a.between[b]) - floorBand * shareSum;
+                }
+            comb.adjoint(combPower.data(), gy);
+        }
         // d|Y|^2 = 2 Y, d|sum conj(X) Y|^2 = 2 C X: half of each
         spectra.adjointSpectra(gy, [&](int f, int k, int part) {
             const size_t u = static_cast<size_t>(f * K + k);
             const double* v = syy.data() + k * 4;
             const double cx = v[2] * X[2 * u] - v[3] * X[2 * u + 1], cy = v[2] * X[2 * u + 1] + v[3] * X[2 * u];
-            return (gFrame[f] + v[0]) * Y[2 * u + static_cast<size_t>(part)] + v[1] * (part ? cy : cx);
+            return (gFrame[f] + v[0]) * Y[2 * u + static_cast<size_t>(part)] + v[1] * (part ? cy : cx) + (leftByLevel ? leftGrad[2 * u + static_cast<size_t>(part)] : 0.0);
         });
         return loss;
     }
@@ -1953,7 +2100,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // 12: 11 with the clip count decided first, one clip against two after the same short fit, on the fold with the amount term on;
         // 13: 12 where a part the drop test took straight out again is not offered again
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
-        // 14: 13 with the clip amount term as shares of power (shareAmount) and on in every trial, drop test and clip test; 15: 13 with frame skewness in the amount term
+        // 14: 13 with the clip amount term as shares of power (shareAmount) and on in every trial, drop test and clip test; 15: 13 with frame skewness in the amount term;
+        // 16: 15 with the share between the input's harmonic comb per band in the amount term; 17: 16 with the share a linear map
+        // leaves per input level bin
         const bool fairMenu = keepGrown >= 8, pruned = keepGrown >= 10, clipCount = keepGrown >= 12;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
