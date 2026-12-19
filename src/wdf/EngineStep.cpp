@@ -389,7 +389,7 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
 // transient still running at the sample's end goes on in sub-steps of that length next sample.
 void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
     constexpr int deepest = 16, carryFrom = 2;
-    constexpr double maxError = 1e-3;
+    constexpr double maxError = 1e-2;
     split_ = true;
     std::copy(vpFrom_.begin(), vpFrom_.end(), spanVp_.begin());
     std::copy(capState_.begin(), capState_.end(), capFrom_.begin());
@@ -770,7 +770,16 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
-    if (K_ > 0 && !routed) {
+    // An instrument's full step keeps its chord LU from sample to sample while the residual still halves under it.
+    const bool kept = K_ > 0 && !routed && subSteps_ && !folded && !settling_;
+    if (kept) {
+        auto ctx = makeNewtonContext();
+        const bool reuse = keptRevision_ == linearRebuilds() && keptControls_ == liveControlRevision();
+        solver::RootNewton::solveRootsChord(ctx, 3, tol, keptPivots_, keptJ_, chordM_, &keptLU_, reuse);
+        keptRevision_ = linearRebuilds();
+        keptControls_ = liveControlRevision();
+    }
+    if (K_ > 0 && !routed && !(kept && lastConverged_)) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
         else if (explicitRootsActive_ && !adjustedTransfer)

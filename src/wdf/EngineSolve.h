@@ -568,7 +568,9 @@ protected:
     }
 
     std::vector<int> chordPivots_;
-    std::vector<double> chordJ_, chordM_;
+    std::vector<double> chordJ_, chordM_, keptJ_, keptLU_;
+    std::vector<int> keptPivots_;
+    long long keptRevision_ = -1, keptControls_ = -1;
     void solveRootsChord(int maxFactors, double tol) {
         auto ctx = makeNewtonContext();
         solver::RootNewton::solveRootsChord(ctx, maxFactors, tol, chordPivots_, chordJ_, chordM_);

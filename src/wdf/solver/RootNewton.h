@@ -568,14 +568,18 @@ public:
 
     // Newton that keeps one LU while the residual at least halves (chord steps) and refactors when it does not, at
     // most `maxFactors` times; for the short steps inside a sample, whose Jacobian barely moves between iterations.
+    // With `kept` the LU lives there and `reuse` starts from the one the last call left.
     static inline void solveRootsChord(NewtonContext& ctx, int maxFactors, double tol, std::vector<int>& piv,
-                                       std::vector<double>& jFactored, std::vector<double>& unusedM) noexcept {
+                                       std::vector<double>& jFactored, std::vector<double>& unusedM,
+                                       std::vector<double>* kept = nullptr, bool reuse = false) noexcept {
         const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
         const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
         const int n = ctx.nRed;
         piv.resize(static_cast<size_t>(n));
         unusedM.resize(static_cast<size_t>(n) * static_cast<size_t>(n));
-        int factors = 0;
+        double* lu = kept ? (kept->resize(static_cast<size_t>(n) * static_cast<size_t>(n)), kept->data()) : ctx.Mr.data();
+        int factors = reuse;
+        maxFactors += reuse;
         double base = 0.0, prev = std::numeric_limits<double>::infinity();
         ctx.lastConverged = false;
         for (int it = 0; it < 8 * maxFactors && !(it > 0 && ctx.spent()); ++it) {
@@ -591,8 +595,8 @@ public:
                 if (factors == maxFactors || (factors > 0 && base >= prev))
                     break;
                 RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, n, ctx.K,
-                    ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-                if (!detail::factorLUData(ctx.Mr.data(), piv.data(), n))
+                    ctx.rootDevices.data(), ctx.rootDevices.size(), lu, ctx.rN.data());
+                if (!detail::factorLUData(lu, piv.data(), n))
                     break;
                 jFactored = ctx.J;
                 ++factors;
@@ -600,7 +604,7 @@ public:
                 RootJacobian::reducedAssemble(z, jFactored.data(), ctx.F.data(), colOf, n, ctx.K,
                     ctx.rootDevices.data(), ctx.rootDevices.size(), unusedM.data(), ctx.rN.data());
             }
-            detail::solveLUData(ctx.Mr.data(), piv.data(), ctx.rN.data(), n);
+            detail::solveLUData(lu, piv.data(), ctx.rN.data(), n);
             if (ctx.zPanels)
                 applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
             else
