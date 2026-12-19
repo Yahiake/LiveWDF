@@ -1,4 +1,6 @@
 #include "wdf/EngineStep.h"
+#include <cstdio>
+#include <cstdlib>
 
 namespace wdf {
 
@@ -767,9 +769,24 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             vOcData[p] -= p == int(r) ? 0.0 : Z_[size_t(p) * K_ + r] * L.drive;
     }
 
+    static const bool diag = std::getenv("LIVEWDF_MOOG_DIAG") != nullptr;
+    static long long dN = 0, dPath[4] = {0, 0, 0, 0}, dIt = 0, dSub = 0;
+    static double dSolve = 0, dSubT = 0, dAll = 0;
+    const auto dT0 = std::chrono::steady_clock::now();
+    if (diag && dN == 0) {
+        std::fprintf(stderr, "DIAG N %d K %d nRed %d tri %d d %d ctrl %d jfet %d bjt %d opamp %d groups %d blocks %d lag %d plays lag %d closed %d subSteps %d jcaps %zu caps %zu\n",
+            N_, K_, nRed_, nTri_, nD_, nCtrl_, nJfet_, nBjt_, nOpAmp_, groupCount_, blockCount_, lagCount_, int(plays(route::lag)),
+            int(plays(route::closed)), int(subSteps_), junctionCaps_.size(), comp_.cap.size());
+        for (int b = 0; b < blockCount_; ++b)
+            std::fprintf(stderr, "DIAG block %d ports %zu devices %zu\n", b, newtonBlocks_[size_t(b)].ports.size(), newtonBlocks_[size_t(b)].devices.size());
+        for (int b = 0; b < lagCount_; ++b)
+            std::fprintf(stderr, "DIAG lagblock %d ports %zu devices %zu\n", b, lagBlocks_[size_t(b)].ports.size(), lagBlocks_[size_t(b)].devices.size());
+    }
     const long long fallbacksBefore = blockFallbacks_;
     plainBjtsActive_ = policy_.plainBjts && plainBjtsRevision_ == linearRebuilds();
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
+    if (diag)
+        ++dPath[routed ? 0 : (explicitRootsActive_ && !adjustedTransfer) ? 1 : ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0) ? 2 : 3];
     if (K_ > 0 && !routed) {
         if (folded || !latches_.empty())
             solveRootsNewton(maxIter, tol);
@@ -882,8 +899,22 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         const double next = (acrossPort(j, node_) + eoff_[j] - capState_[k]) * 2.0 * c / T_;
         subStepped = std::abs(next - 2.0 * now + capAmpsPrev_[k]) * T_ / (12.0 * c) > 1e-3;
     }
+    const auto dT1 = std::chrono::steady_clock::now();
     if (subStepped)
         subStepSample(adjustedTransfer, maxIter, tol);
+    if (diag) {
+        const auto dT2 = std::chrono::steady_clock::now();
+        dSolve += std::chrono::duration<double>(dT1 - dT0).count();
+        dSubT += std::chrono::duration<double>(dT2 - dT1).count();
+        dAll += std::chrono::duration<double>(dT2 - dT0).count();
+        dIt += newtonIters_;
+        dSub += subStepped;
+        if (++dN % 4800 == 0)
+            std::fprintf(stderr, "DIAG n %lld routed %lld groups %lld blocks %lld joint %lld newton %lld substepped %lld solve %.3f s sub %.3f s all %.3f s lagActive %d\n",
+                dN, dPath[0], dPath[1], dPath[2], dPath[3], dIt, dSub, dSolve, dSubT, dAll, int(slowLagActive()));
+    }
+    if (subStepped)
+        ;
     else if (!latches_.empty() && lastConverged_ && !folded)
         splitAtSwitchEvents(adjustedTransfer, maxIter, tol);
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
