@@ -16,14 +16,14 @@ namespace wdf {
 
 class MidiCv {
 public:
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, slide, accent };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
     struct Port {
         Kind kind;
         size_t source; // the circuit's source index
-        double volts, low = 0., perOctave = 1., refNote = 60., hzPerVolt = 0., widthSamples = 0.;
+        double volts, low = 0., perOctave = 1., refNote = 60., hzPerVolt = 0., widthSamples = 0., threshold = 100.;
         std::vector<float> buffer = std::vector<float>(kMaxBlock);
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
@@ -45,7 +45,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "slide", "accent"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -55,10 +55,11 @@ public:
                 port.hzPerVolt = value("hzPerVolt", 0.);
                 port.refNote = value("refNote", 60.);
                 port.low = value("refVolts", 0.);
-            } else if (port.kind == Kind::gate || port.kind == Kind::trigger) {
+            } else if (port.kind != Kind::velocity && port.kind != Kind::modwheel && port.kind != Kind::bend) {
                 port.volts = value("highVolts", 5.);
                 port.low = value("lowVolts", 0.);
                 port.widthSamples = std::max(1., value("widthMs", 1.) * 1e-3 * sampleRate);
+                port.threshold = value("velocity", 100.);
             } else {
                 port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : 5.);
             }
@@ -129,6 +130,11 @@ private:
                                                  : port.low + (note.note - port.refNote) / 12. * port.perOctave;
             else if (port.kind == Kind::gate)
                 port.value = port.volts;
+            // A note that starts while another is held slides to its pitch; a loud enough note is accented.
+            else if (port.kind == Kind::slide)
+                port.value = strike ? port.low : port.volts;
+            else if (port.kind == Kind::accent)
+                port.value = note.velocity >= port.threshold ? port.volts : port.low;
             if (!strike)
                 continue;
             if (port.kind == Kind::velocity)

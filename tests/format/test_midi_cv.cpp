@@ -33,3 +33,30 @@ TEST_CASE("A note moves pitch and gate at its sample offset") {
     CHECK(high[36] == 0.f);
     CHECK(high[37] == 5.f);
 }
+
+TEST_CASE("A note played over a held one slides, and a loud note is accented") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    doc.instrument->retrigger = false;
+    wdf::SchematicComponent slide, accent;
+    slide.id = "SLIDE";
+    accent.id = "ACCENT";
+    slide.type = accent.type = "src";
+    slide.properties["cv"] = "slide";
+    accent.properties["cv"] = "accent";
+    doc.components = {slide, accent};
+    std::vector<wdf::Src> sources(2);
+    sources[0].name = "SLIDE";
+    sources[1].name = "ACCENT";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    const std::uint8_t soft[] = {0x90, 60, 99}, loud[] = {0x90, 62, 100}, off[] = {0x80, 60, 0};
+    cv.play(0, soft, 3);
+    cv.play(10, loud, 3);
+    cv.play(20, off, 3);
+    cv.finish(30);
+    const auto& s = cv.ports()[0].buffer;
+    const auto& a = cv.ports()[1].buffer;
+    CHECK((s[5] == 0.f && a[5] == 0.f));
+    CHECK((s[15] == 5.f && a[15] == 5.f));
+    CHECK((s[25] == 5.f && a[25] == 5.f)); // the off of the note slid from changes nothing
+}

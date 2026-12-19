@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Parameters artist="Roland TB-303" amp_file="synths/Roland TB-303.livewdf" reverb_ir_factory="plate-studio">
+  <PARAM id="cab_enabled" value="0"/>
+  <PARAM id="reverb_mix" value="0"/>
+  <KNOB slot="amp" name="Tuning" value="5"/>
+  <KNOB slot="amp" name="Cut Off Freq" value="2"/>
+  <KNOB slot="amp" name="Resonance" value="10"/>
+  <KNOB slot="amp" name="Env Mod" value="10"/>
+  <KNOB slot="amp" name="Decay" value="6"/>
+  <KNOB slot="amp" name="Accent" value="10"/>
+  <KNOB slot="amp" name="Volume" value="7.5"/>
+  <SWITCH slot="amp" name="Waveform" value="0"/>
+</Parameters>
