@@ -1,6 +1,6 @@
 /* GP-50 lean firmware: the on-device interface (rows E25, E29). Screens: play (the rig), knobs, device picker,
- * looper, tuner. Input comes as panel events, the picture goes into a 160 x 128 frame in the panel's own pixel format
- * (gp5_color); the board layer sends the changed rows.
+ * looper, tuner. Input comes as panel events, the picture goes into a LEAN_W x LEAN_H frame in the panel's own pixel
+ * format (gp5_color); the board layer sends the changed rows.
  *
  *   Play     PARA turn: device, push: its knobs (empty slot: pick), hold: device on/off;
  *            L / M / R: the device's active row of knobs; DRUM: assign mode, then A / B / the jack's switch takes
