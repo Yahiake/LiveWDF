@@ -483,18 +483,19 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return loss / std::max(sum[features * features + features + 1], 1e-300);
     };
-    // the map by sign-constrained weighted least squares: its rest free, its slopes all of one sign
+    // the map by sign-constrained weighted least squares, its slopes all of one sign; its rest is Full's at the defaults, measured: where the
+    // gain law is flat the loss cannot see it, and the cut's gain still moves with it
     const auto solve = [&](const auto& sum, std::array<double, features>& best) {
         double bestLoss = 1e300;
         for (const double sign : {1., -1.}) {
             std::array<double, features> map{measured[0].rest};
             for (int sweep = 0; sweep < 300; ++sweep)
-                for (size_t a = 0; a < features; ++a) {
+                for (size_t a = 1; a < features; ++a) {
                     double r = sum[features * features + a];
                     for (size_t b = 0; b < features; ++b)
                         r -= b == a ? 0 : sum[std::min(a, b) * features + std::max(a, b)] * map[b];
                     const double diagonal = sum[a * features + a];
-                    map[a] = diagonal <= 0 ? 0 : a ? sign * std::max(0., sign * r / diagonal) : r / diagonal;
+                    map[a] = diagonal <= 0 ? 0 : sign * std::max(0., sign * r / diagonal);
                 }
             if (const double loss = error(sum, map); loss < bestLoss)
                 bestLoss = loss, best = map;
@@ -619,6 +620,26 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         tables(l < lawCount ? laws[l] : "scale", [&](size_t m, size_t v) { return std::exp(fitted[tableAt[m][l] + v]); }, std::exp(fitted[first[l]]));
     tables("offset", [&](size_t m, size_t v) { return offsets[m][v]; }, 0.);
     result.profileJson = text.str() + "}";
+    // the player on the same sense plays what the fit predicts, a sample later
+    double worst = 0;
+    DynamicsLight player;
+    player.load(result.profileJson);
+    player.prepare(rate);
+    for (size_t s = 0; s < count; ++s) {
+        for (const size_t q : moving)
+            player.setKnob(player.knobIndex(controls[q].name), static_cast<float>(controls[q].place(settings[s][q])));
+        player.reset();
+        const auto law = lawsAt(fitted, s);
+        double played = 0;
+        tangents(fitted, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+            const auto phi = hinges(level, law[lawCount]);
+            if (i > 0)
+                worst = std::max(worst, std::abs(std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]) - played));
+            played = player.process(senseAt(s)[i]);
+        });
+    }
+    if (!(worst < 1e-3 * swing))
+        return result.message = "the player does not play the fit (" + std::to_string(worst) + " V apart)", result;
     result.outcome = Result::Outcome::ok;
     report("done", 1);
     return result;
