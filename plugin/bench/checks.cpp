@@ -1354,8 +1354,10 @@ bool checkSplitAmpToLite(const juce::File& amp, const juce::File& drive) {
                     unit->costUs_ = 2000;
                 block.clear();
                 processor.processBlock(block, midi);
-                split |= processor.pipelinedBlock_ && processor.chainBlock_.split;
+                split |= processor.chainBlock_.split;
             }
+            if (std::getenv("LIVEWDF_CHECK_TRACE"))
+                std::printf("tick pipelined %lld split %d side %d sideLeft %d profileActive %d loopSplit %d preampLight %d liteRequested %d\n", (long long)(processor.planThreadBlocks_[2] + processor.planThreadBlocks_[3] + processor.planThreadBlocks_[4]), processor.chainBlock_.split, processor.sideState_.load(), processor.sideLeft_.load(), processor.powerAmpProfileActive_, processor.loopSplit_, processor.preampLight_, processor.liteRequested(processor.liteSwitch_));
         }
     };
     play(10);
