@@ -1,6 +1,6 @@
 #include "Bench.h"
 
-#ifdef __GLIBC__
+#if defined(__GLIBC__) && !defined(__SANITIZE_THREAD__) // diag: ThreadSanitizer interposes malloc itself
 #include <sys/resource.h>
 #include <time.h>
 
