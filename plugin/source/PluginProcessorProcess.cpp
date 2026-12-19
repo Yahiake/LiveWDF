@@ -2103,6 +2103,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
             applyAmpMakeUp(buffer);
             buffer.applyGain(outputGain);
+            // What plays once the circuit can goes on from these Lites, not from the last block before the reload.
+            heardGeneration_ = engineGeneration_;
+            for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2) && numSamples > 0; ++ch)
+                lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, numSamples - 1);
         } else
             buffer.applyGain(fallbackGain);
         playUnits(buffer, ampAt_ + 1, loopEndAt_);
