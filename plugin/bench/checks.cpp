@@ -1324,6 +1324,47 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
                 late, db);
     return warming > 0 && late < 2 && db < -60.;
 }
+
+// A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head
+// and a tail stage: the player's pick of its Lite there reaches the Lite.
+bool checkSplitAmpToLite(const juce::File& amp, const juce::File& drive) {
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    processor.prepareToPlay(kSampleRate, 128);
+    auto& pedal = processor.slot(1);
+    const auto choose = [](LiveWDFPluginProcessor& circuit, const char* id, float choice) {
+        auto& parameter = *circuit.getAPVTS().getParameter(id);
+        parameter.setValueNotifyingHost(parameter.convertTo0to1(choice));
+    };
+    choose(processor, "lite_block_preamp", 3.f);
+    choose(processor, "lite_block", 1.f);
+    choose(pedal, "lite_block", 3.f);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive) || !waitForBenchmarkPlan(processor, block, midi, true)
+        || !waitForBenchmarkPlan(pedal, block, midi, true))
+        return false;
+    bool split = false;
+    // Fake costs too big for one thread, so the pipeline plays the chain; a reload sets the table's again.
+    const auto play = [&](int ticks) {
+        for (int t = 0; t < ticks; ++t) {
+            LikeApp::tick(processor);
+            for (int b = 0; b < 37; ++b) {
+                for (auto* unit : {&processor, processor.slots_[chain::ampSlot].get(), &pedal})
+                    unit->costUs_ = 2000;
+                block.clear();
+                processor.processBlock(block, midi);
+                split |= processor.pipelinedBlock_ && processor.chainBlock_.split;
+            }
+        }
+    };
+    play(10);
+    choose(processor, "lite_block", 3.f);
+    play(30);
+    std::printf("amp split into pipeline stages %d; after the player picked the power amp's Lite: on its Lite %d, switch state %d\n", split,
+                processor.playingLite() & 1, processor.sideState_.load());
+    return split && (processor.playingLite() & 1) != 0;
+}
 } // namespace livewdf
 
 // A drive pedal plays Full, its stand-in and its Lite at the same latency in every oversampling setting.
@@ -2414,6 +2455,7 @@ const BenchCommand commands[] = {
     {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-pool-keeps-audio-cpu", true, 3, 3, [](const juce::File& f, int, char**) { return livewdf::checkPoolKeepsAudioCpu(f); }},
+    {"--check-split-amp-to-lite", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkSplitAmpToLite(f, juce::File(a[3]))); }},
     {"--check-auto-try-in-time", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoTryInTime(f, juce::File(a[3]))); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
