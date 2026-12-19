@@ -297,6 +297,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return result.message = "the gain law did not render", result;
     for (const double top = std::ranges::max(lawDb); auto& v : lawDb)
         v = std::max(v, top - 60);
+    std::string lawText;
+    for (const double v : lawDb)
+        lawText += " " + std::to_string(v).substr(0, 6);
+    log("dynamics gain law from " + std::to_string(low - .05 * span) + " V to " + std::to_string(low + 1.05 * span) + " V, rest " +
+        std::to_string(measured[0].rest) + " V, dB:" + lawText);
     // the loss in dB of gain to first order: each sample weighs the law's slope squared, plus 10 dB per swing at a tenth
     const double step = 1.1 * span / (grid - 1);
     const auto slopeAt = [&](double v) {
