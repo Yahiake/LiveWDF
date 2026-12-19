@@ -2,7 +2,7 @@
 
 // The gain kinds' Lite (amp, drive, preamp, power, EQ), defined once: layers of input EQ (biquad sections, RBJ designs the
 // knobs move in dB and octaves), table clip ((table(x drive + bias) - table(bias)) level, knots evenly over [-range, range],
-// linear between and past them), output EQ, and FIRs whose taps (kfir) mix one set per corner of up to three knobs; every
+// linear or monotone cubic between them, linear past them), output EQ, and FIRs whose taps (kfir) mix one set per corner of up to three knobs; every
 // knob reaches its values through a fitted curve. Each block function is generic over the sample: float or double for the
 // player, the fitter's vector of pieces, one per lane. Its adjoint sits beside it, as ModulationLite's backward does, and
 // reads what the forward kept (each stage's input; sections and FIRs need zeros before it, FIRs also after the gradient).
@@ -148,8 +148,12 @@ template <class T, class S> LITE_LANE_TARGET void firBackward(const T* taps, int
     }
 }
 
-/// The clip's table: `size` knots evenly over [-range, range], linear between them and past the ends.
-template <class C> Knots<C> clipTable(const C* knots, int size, C range) { return Knots<C>::over({knots, static_cast<size_t>(size)}, -range, range); }
+/// The clip's table: `size` knots evenly over [-range, range], linear between them (or `smooth`: their monotone cubic) and past the ends.
+template <class C> Knots<C> clipTable(const C* knots, int size, C range, bool smooth = false) {
+    auto table = Knots<C>::over({knots, static_cast<size_t>(size)}, -range, range);
+    table.monotone = smooth;
+    return table;
+}
 template <class T, class C> LITE_LANE_TARGET T lookup(const Knots<C>& table, T u) {
     for (int i = 0; i < laneCount(u); ++i)
         setLane(u, i, table.at(static_cast<C>(laneOf(u, i))));
