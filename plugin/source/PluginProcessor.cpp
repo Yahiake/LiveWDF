@@ -687,15 +687,13 @@ bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
     const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
+    // A split amp's power section plays Full where Auto gave its amp Full.
     const auto& block = host_ && slotIndex_ == chain::ampSlot ? *host_ : *this;
     const bool autoFull = own && !isNonRealtime() && (block.autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
     return choice >= 1 + int(autoFull) && compiledPreviewRequested();
 }
 
-// A split amp's power section plays as its amp's block.
 long LiveWDFPluginProcessor::blockLite(bool preamp) const {
-    if (host_ && slotIndex_ == chain::ampSlot)
-        return host_->blockLite(preamp);
     const auto own = std::lround(apvts_.getRawParameterValue(preamp ? "lite_block_preamp" : "lite_block")->load(std::memory_order_relaxed));
     return own > 0 ? own - 1 : std::lround(apvts_.getRawParameterValue(preamp ? liteSwitches[0] : liteSwitch_)->load(std::memory_order_relaxed));
 }
