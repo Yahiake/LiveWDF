@@ -493,8 +493,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::array<double, 2> d1{}, d2{};
         Tangent dLevel{};
         bool settled = false;
+        // the map reads the level above the rectifier's output in silence, so the control rests where Full's does
+        const double floor = std::log1p(std::exp(-20 * diode)) / 20, dFloor = -1 / (1 + std::exp(20 * diode));
         for (size_t s = 0; s < samples; ++s) {
-            visit(s, level, dLevel);
+            Tangent above = dLevel;
+            above[6] -= dFloor;
+            visit(s, level - floor, above);
             const double volt = input[s];
             if (!settled && volt != 0) {
                 settled = true;
@@ -726,7 +730,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
          << R"(, "q": 0.7}, "clip_volts": )" << std::exp(fitted[0]) << R"(, "diode_volts": )" << std::abs(fitted[2])
          << R"(, "diode_sharpness": 20, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
     for (int j = 0; j < features - 1; ++j)
-        text << (j ? ", " : "") << knots[j];
+        text << (j ? ", " : "") << knots[j] + std::log1p(std::exp(-20 * std::abs(fitted[2]))) / 20;
     text << R"(], "slopes": [)";
     for (int j = 1; j < features; ++j)
         text << (j > 1 ? ", " : "") << map[static_cast<size_t>(j)];
