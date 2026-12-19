@@ -533,6 +533,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // Only a port a source reaches has an offset that moves. The rest keep
     // what `allocateBuffers` seeded (eoff/roff = their constant part),
     // which is the value these loops used to rewrite on every sample.
+    phases::mark(phases::Top);
     const double* LIVEWDF_RESTRICT svData = sourceValues;
     const size_t svSize = sourceCount;
     double* LIVEWDF_RESTRICT eoffData = eoff_.data();
@@ -581,6 +582,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         for (const auto& rms : rmsDetectors_)
             isCur_[rms.outputCurrentIndex] = rms.detector.outputCurrent();
     }
+    phases::mark(phases::Sources);
 
     if (exact_ && stepExactSection()) {
         tock(prof_.solve);
@@ -591,9 +593,12 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         return finishLatchedStep(sourceValues, sourceCount, tPhase);
     }
     const bool adjustedTransfer = hasAdjustedLiveTransfer();
+    phases::mark(phases::ExactAffine);
     assembleDrive();
     tock(prof_.offsets);
+    phases::mark(phases::Drive);
     openCircuitVoltages(adjustedTransfer);
+    phases::mark(phases::OpenCircuit);
     double* LIVEWDF_RESTRICT vOcData = vOc_.data();
     tock(prof_.network);
     const bool folded = lampFolded();
@@ -632,7 +637,10 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     const double cT0 = C ? census::now() : 0.0;
     const long long cIt0 = newtonIters_, cEv0 = deviceEvals_;
+    phases::mark(phases::LampCensus);
     const bool routed = !folded && solveRootByRoute(maxIter, tol);
+    phases::mark(phases::RouteTry);
+    if (phases::cur && routed) ++phases::cur->routed;
     if (C) {
         C->routeNs += census::now() - cT0;
         ++C->steps;
@@ -645,9 +653,11 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             if (C) ++C->other;
             cJoint = true;
             solveRootsNewton(maxIter, tol);
+            phases::mark(phases::OtherSolve);
         } else if (explicitRootsActive_ && !adjustedTransfer) {
             if (C) ++C->explicitG;
             solveRootGroups(maxIter, tol);
+            phases::mark(phases::OtherSolve);
         } else if ((explicitRootsActive_ || blockRoots() || !lamp_.alone.empty()) && blockFallbackCooldown_ == 0) {
             if (C) ++(slowLagActive() ? C->lagBlocks : C->blocks);
             solveRootBlocks(maxIter, tol, slowLagActive(), adjustedTransfer);
@@ -655,7 +665,9 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
             if (C) ++(blockFallbackCooldown_ > 0 && (explicitRootsActive_ || blockRoots()) ? C->cooldown : C->joint);
             cJoint = true;
             solveRootsNewton(maxIter, tol);
+            phases::mark(phases::OtherSolve);
         }
+        if (phases::cur && cJoint) ++phases::cur->otherSolve;
         if (C && cJoint) {
             C->jointNs += census::now() - cT1;
             C->jointIters += newtonIters_ - cIt1;
@@ -763,6 +775,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
         blockFallbackCooldown_ = blockFallbackCooldownLimit_;
     else if (blockFallbackCooldown_ > 0)
         --blockFallbackCooldown_;
+    phases::mark(phases::AfterSolve);
 
     // Reconstruct the nodes before committing any state. A solved state
     // that is not a voltage this circuit can hold is a failed solve, not
@@ -772,6 +785,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     // sample started from it and never recovered. Reject it, restore the
     // last accepted state, and let the next sample solve again from there.
     reconstructNodes(adjustedTransfer);
+    phases::mark(phases::Reconstruct);
     if (!latches_.empty() && lastConverged_ && !folded)
         splitAtSwitchEvents(adjustedTransfer, maxIter, tol);
     return finishLatchedStep(sourceValues, sourceCount, tPhase);
@@ -859,6 +873,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         return node_;
     }
 
+    phases::mark(phases::RangeChecks);
     // Commit the op-amp dominant-pole state for the next sample. This is
     // the same backward-Euler expression the device law used during the
     // solve, evaluated at the accepted root voltages; recomputing it here
@@ -929,6 +944,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         rms.detector.step(rms.input.voltage(node_, sourceValues, sourceCount));
 
     stepHeldRails();
+    phases::mark(phases::DeviceState);
     // Incident waves, then store the reactive states for the next sample.
     // Direct pre-compiled updates avoid acrossPort indirections and branch checks.
     double* LIVEWDF_RESTRICT capStateData = capState_.data();
@@ -967,6 +983,7 @@ const std::vector<double>& EngineStep::finishStep(const double* sourceValues, si
         indStateData[u.indIdx] = 2.0 * vPort + indStateData[u.indIdx];
     }
     tock(prof_.post);
+    phases::mark(phases::ReactiveCommit);
     if (!unsolved)
         consecutiveStateRejects_ = 0;
     return node_;

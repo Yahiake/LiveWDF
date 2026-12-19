@@ -1,6 +1,7 @@
 #pragma once
 
 #include "wdf/solver/Census.h"
+#include "wdf/solver/Phases.h"
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -1210,7 +1211,9 @@ public:
         census::Timer prepTimer{&census::Engine::prepNs};
         if (!ctx.gridLag.empty())
             predictLaterGrids(ctx, view.frozen);
+        phases::mark(phases::Predict);
         laggedIntoOpenCircuit(ctx, view, -1.0);
+        phases::mark(phases::LagIn);
         RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
@@ -1229,6 +1232,7 @@ public:
         census::Engine* C = census::current;
         if (C) C->prepNs += census::now() - prepTimer.t0;
         prepTimer.e = nullptr;
+        phases::mark(phases::PinBefore);
         for (int s = 0; s < view.count && !failed; ++s) {
             const double t0 = C ? census::now() : 0.0;
             const long long it0 = ctx.newtonIters, ev0 = ctx.deviceEvals;
@@ -1241,6 +1245,14 @@ public:
                 C->blkEvals[s] += ctx.deviceEvals - ev0;
                 C->blkNs[s] += census::now() - t0;
             }
+            if (phases::cur) {
+                const int k = std::min(s, 7);
+                const long long it = ctx.newtonIters - it0;
+                ++(it ? phases::cur->blkNewton : phases::cur->blkScalar)[k];
+                phases::cur->blkIters[k] += it;
+                phases::cur->blkEvals[k] += ctx.deviceEvals - ev0;
+                phases::mark(phases::Blk0 + k);
+            }
         }
 
         // A predicted grid current can warm-start later blocks and be resolved
@@ -1249,7 +1261,9 @@ public:
         if (!failed && !ctx.gridLag.empty() && !ctx.spent()) {
             census::Timer t{&census::Engine::resolveNs};
             if (C) ++C->resolves;
-            resolveMissedGrids(ctx, view, maxIter, tol, failed);
+            const bool conducted = resolveMissedGrids(ctx, view, maxIter, tol, failed);
+            if (phases::cur) phases::cur->resolveConducts += conducted;
+            phases::mark(phases::Resolve);
         }
 
         census::Timer verifyTimer{&census::Engine::verifyNs};
@@ -1266,6 +1280,8 @@ public:
                 ctx.F[static_cast<size_t>(r)] = ctx.ii[static_cast<size_t>(r)];
             if (!acceptedDeviceCurrents)
                 RootNewton::currentsOnlyInto(newtonCtx, ctx.vv, ctx.ii);
+            if (phases::cur) { ++phases::cur->verifies; phases::cur->verifySkipCurrents += acceptedDeviceCurrents; }
+            phases::mark(phases::VerifyCurrents);
             for (int r = 0; view.frozen && r < ctx.K; ++r)
                 if (view.frozen[r])
                     ctx.ii[static_cast<size_t>(r)] = ctx.F[static_cast<size_t>(r)];
@@ -1286,6 +1302,7 @@ public:
         const bool resweepWorthwhile = ctx.powerTubes && view.count > 1 &&
             (ctx.K >= kCostlyJointRootPorts || dearPushPull);
 
+        phases::mark(phases::VerifyResidual);
         if (C) C->verifyNs += census::now() - verifyTimer.t0;
         verifyTimer.e = nullptr;
         int repairSweeps = 0;
@@ -1334,15 +1351,20 @@ public:
         }
         if (C) { C->repairNs += census::now() - repairTimer.t0; C->repairs += repairSweeps; }
         repairTimer.e = nullptr;
+        if (phases::cur) phases::cur->repairSweeps += repairSweeps;
+        phases::mark(phases::Repair);
 
         // The pin above is the previous sample's, so a block Newton may have
         // solved a triode in the wrong domain; the joint Newton re-decides it.
         const double pinT0 = C ? census::now() : 0.0;
         laggedIntoOpenCircuit(ctx, view, 1.0);
+        phases::mark(phases::LagOut);
         const bool pinChanged = RootClosedForms::pinTriodeDomains(
             view, ctx.Z.data(), ctx.vOc.data(), ctx.ii.data(),
             ctx.triodeDomainPin.data(), ctx.comp, ctx.rootDevices.data(), ctx.K);
         if (C) C->pinNs += census::now() - pinT0;
+        if (phases::cur) phases::cur->pinChanged += pinChanged;
+        phases::mark(phases::PinAfter);
         const bool acceptNearMiss = (repairSweeps > 0 && ctx.dearJointFallback &&
             ctx.lastBlockResidual <= ctx.policy.repairedNearMiss) || ctx.lastBlockResidual <= ctx.policy.rootNearMiss;
         if (!failed && !pinChanged && (ctx.lastBlockResidual <= effTol || acceptNearMiss)) {
@@ -1350,11 +1372,13 @@ public:
             ctx.lastResidual = ctx.lastBlockResidual;
             ctx.vvPrev2 = ctx.vvPrev;
             ctx.vvPrev = ctx.vv;
+            phases::mark(phases::Accept);
             return;
         }
 
         if (ctx.spent()) {
             ctx.lastConverged = false;
+            phases::mark(phases::Accept);
             return;
         }
         ctx.lastBlockFallback = true;
@@ -1369,6 +1393,8 @@ public:
         else
             RootNewton::solveRootsNewtonSeeded(newtonCtx, maxIter, tol, view, ctx.vvPrev, ctx.vvPrev2);
         if (C) { C->fbIters += ctx.newtonIters - fbIt; C->fbEvals += ctx.deviceEvals - fbEv; }
+        if (phases::cur) ++phases::cur->fallbacks;
+        phases::mark(phases::Fallback);
     }
 
     /// Move the lagged couplings of `view` into (sign -1) or back out of (+1)
@@ -1426,6 +1452,7 @@ public:
             if (redo) {
                 failed |= !solveBlock(view, (*view.order)[static_cast<size_t>(s)], s, maxIter, tol, false, ctx);
                 moved = true;
+                if (phases::cur) ++phases::cur->resolveRedo;
             }
         }
         return true;

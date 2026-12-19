@@ -72,6 +72,12 @@ public:
 
     const std::vector<double>& step(const double* sources, size_t count,
                                     int maxIter = kDefaultMaxIterations, double tol = kDefaultTolerance) {
+        if (phases_.e && phasesRevision_ != linearRebuilds()) {
+            phasesRevision_ = linearRebuilds();
+            phases_.e->partition = censusPartition(newtonBlocks_, groupOrder_, blockCount_) +
+                (slowLagActive() ? "\n  LAG ACTIVE: " + censusPartition(lagBlocks_, lagOrder_, lagCount_) : std::string(" (static view)"));
+        }
+        phases::Step phaseStep(phases_, K_);
         if (bipolarPreview_) releaseBipolarPreview();
         return EngineStep::step(sources, count, maxIter, tol);
     }
