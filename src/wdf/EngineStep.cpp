@@ -404,6 +404,13 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
     }
     const long long revision = linearRebuilds_, end = 1LL << deepest;
     const bool carried = carryLevel_ > 0;
+    static const bool multirate = std::getenv("LIVEWDF_MULTIRATE") != nullptr;
+    if (multirate && !carried)
+        chooseActiveDevices();
+    else if (!multirate)
+        activeDevs_.clear();
+    heldFrom_ = iiSafe_;
+    heldTo_ = carried || !lastConverged_ ? iiSafe_ : ii_;
     long long at = 0;
     int level = std::max(1, carryLevel_), spans = 0;
     bool ok = true;
@@ -423,9 +430,13 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
         const bool adjusted = adjustedTransfer && !levelSwapped_;
         assembleDrive();
         openCircuitVoltages(adjusted);
-        solveRootsChord(3, tol);
-        if (!lastConverged_)
-            solveRootsNewtonPass(std::min(maxIter, 12), tol, false, true);
+        if (!activeDevs_.empty()) {
+            solveActive(std::min(maxIter, 16), tol, double(at + length) / double(end));
+        } else {
+            solveRootsChord(3, tol);
+            if (!lastConverged_)
+                solveRootsNewtonPass(std::min(maxIter, 12), tol, false, true);
+        }
         static const bool jumps = std::getenv("LIVEWDF_EVENT_JUMP") != nullptr;
         if (jumps && !lastConverged_ && level == deepest)
             jumpAcrossFold(maxIter, tol);
@@ -435,6 +446,8 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
         for (size_t k : junctionCaps_) {
             if (!lastConverged_ || (spans == 0 && !carried))
                 break;
+            if (!activeDevs_.empty() && std::find(activeDevs_.begin(), activeDevs_.end(), capDevice_[k]) == activeDevs_.end())
+                continue;
             const size_t j = static_cast<size_t>(capPorts_[k]);
             const double c = comp_.cap[k].second;
             const double amps = (acrossPort(j, node_) + eoff_[j] - capState_[k]) * c / tau;
@@ -522,6 +535,157 @@ bool EngineStep::jumpAcrossFold(int maxIter, double tol) {
         }
     }
     return false;
+}
+
+// The devices a sub-stepped sample solves: those whose junction capacitance's local error over the full step passes a
+// tenth of the trigger, closed over the devices that move a solved port, or are moved by one, by more than 5 % per volt.
+void EngineStep::chooseActiveDevices() {
+    static const bool diag = std::getenv("LIVEWDF_MOOG_DIAG") != nullptr;
+    static long long chosen = 0, sizeSum = 0;
+    const size_t K = static_cast<size_t>(K_), D = rootDevices_.size();
+    if (capDevice_.empty()) {
+        capDevice_.assign(capPorts_.size(), -1);
+        for (size_t k : junctionCaps_) {
+            const size_t j = static_cast<size_t>(capPorts_[k]);
+            for (size_t d = 0; d < D && capDevice_[k] < 0; ++d) {
+                const auto& dev = rootDevices_[d];
+                bool a = false, b = false;
+                for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+                    for (int n : {rootPortInfo_[size_t(r)].a, rootPortInfo_[size_t(r)].b}) {
+                        a = a || n == net_.epA[j];
+                        b = b || n == net_.epB[j];
+                    }
+                if (a && b)
+                    capDevice_[k] = static_cast<int>(d);
+            }
+        }
+    }
+    std::vector<uint8_t> in(D, 0);
+    for (size_t k : junctionCaps_) {
+        const size_t j = static_cast<size_t>(capPorts_[k]);
+        const double c = comp_.cap[k].second;
+        const double now = (capState_[k] - capVolts_[k]) * 2.0 * c / T_;
+        const double next = (acrossPort(j, node_) + eoff_[j] - capState_[k]) * 2.0 * c / T_;
+        if (capDevice_[k] >= 0 && (!lastConverged_ || std::abs(next - 2.0 * now + capAmpsPrev_[k]) * T_ / (12.0 * c) > 1e-4))
+            in[size_t(capDevice_[k])] = 1;
+    }
+    std::vector<double> gain(K, 0.0), v(vvSafe_), i(K);
+    auto ctx = makeNewtonContext();
+    solver::RootNewton::currentsInto(ctx, v, i, J_);
+    for (const auto& dev : rootDevices_)
+        for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r)
+            for (int c = dev.portBase; c < dev.portBase + dev.numPorts; ++c)
+                gain[size_t(r)] = std::max(gain[size_t(r)], std::abs(J_[size_t(r) * K + size_t(c)]));
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (size_t h = 0; h < D; ++h) {
+            if (in[h])
+                continue;
+            const auto& dh = rootDevices_[h];
+            bool strong = false;
+            for (size_t g = 0; g < D && !strong; ++g) {
+                if (!in[g])
+                    continue;
+                const auto& dg = rootDevices_[g];
+                for (int r = dg.portBase; r < dg.portBase + dg.numPorts && !strong; ++r)
+                    for (int c = dh.portBase; c < dh.portBase + dh.numPorts && !strong; ++c)
+                        strong = std::abs(Z_[size_t(r) * K + size_t(c)]) * gain[size_t(c)] > 0.05 ||
+                                 std::abs(Z_[size_t(c) * K + size_t(r)]) * gain[size_t(r)] > 0.05;
+            }
+            if (strong) {
+                in[h] = 1;
+                grew = true;
+            }
+        }
+    }
+    activeDevs_.clear();
+    activePorts_.clear();
+    for (size_t d = 0; d < D; ++d)
+        if (in[d]) {
+            activeDevs_.push_back(static_cast<int>(d));
+            for (int r = rootDevices_[d].portBase; r < rootDevices_[d].portBase + rootDevices_[d].numPorts; ++r)
+                activePorts_.push_back(r);
+        }
+    if (activeDevs_.size() == D) {
+        activeDevs_.clear();
+        activePorts_.clear();
+    }
+    ++chosen;
+    sizeSum += static_cast<long long>(activePorts_.size());
+    if (diag && chosen % 200 == 1)
+        std::fprintf(stderr, "DIAG active %lld: ports %zu of %d (mean %.1f)\n", chosen, activePorts_.size(), K_, double(sizeSum) / double(chosen));
+}
+
+// Newton over the active ports only; the other devices' currents run linearly from the sample's start to its full step.
+void EngineStep::solveActive(int maxIter, double tol, double frac) {
+    const size_t K = static_cast<size_t>(K_), n = activePorts_.size();
+    for (size_t c = 0; c < K; ++c)
+        ii_[c] = heldFrom_[c] + frac * (heldTo_[c] - heldFrom_[c]);
+    activeBase_.assign(n, 0.0);
+    std::vector<uint8_t> active(K, 0);
+    for (int r : activePorts_) active[size_t(r)] = 1;
+    for (size_t a = 0; a < n; ++a) {
+        const size_t r = size_t(activePorts_[a]);
+        double s = vOc_[r];
+        for (size_t c = 0; c < K; ++c)
+            if (!active[c]) s -= Z_[r * K + c] * ii_[c];
+        activeBase_[a] = s;
+    }
+    auto ctx = makeNewtonContext();
+    activeI_.assign(K, 0.0);
+    activeJ_.assign(K * K, 0.0);
+    activeF_.resize(n);
+    activeM_.resize(n * n);
+    activePivots_.resize(n);
+    std::vector<double> vt(vv_);
+    lastConverged_ = false;
+    for (int it = 0; it < maxIter; ++it) {
+        ++newtonIters_;
+        for (int d : activeDevs_)
+            solver::RootResidual::currentsForDevice(rootDevices_[size_t(d)], ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(),
+                ctx.bjts.data(), ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(), ctx.opAmpMaxDv.data(), ctx.staticMode,
+                ctx.triodeDomainPin.data(), ctx.Z.data(), K_, vv_.data(), activeI_.data(), activeJ_.data(), deviceEvals_);
+        double worst = 0.0;
+        for (size_t a = 0; a < n; ++a) {
+            const size_t r = size_t(activePorts_[a]);
+            double f = vv_[r] - activeBase_[a];
+            for (int c : activePorts_) f += Z_[r * K + size_t(c)] * activeI_[size_t(c)];
+            activeF_[a] = f;
+            worst = std::max(worst, std::abs(f));
+        }
+        if (worst < tol) {
+            lastConverged_ = true;
+            break;
+        }
+        for (size_t a = 0; a < n; ++a) {
+            const size_t r = size_t(activePorts_[a]);
+            for (size_t b = 0; b < n; ++b) {
+                double m = a == b ? 1.0 : 0.0;
+                const size_t c = size_t(activePorts_[b]);
+                for (size_t e = 0; e < n; ++e)
+                    m += Z_[r * K + size_t(activePorts_[e])] * activeJ_[size_t(activePorts_[e]) * K + c];
+                activeM_[a * n + b] = m;
+            }
+        }
+        if (!detail::factorLUData(activeM_.data(), activePivots_.data(), static_cast<int>(n)))
+            break;
+        detail::solveLUData(activeM_.data(), activePivots_.data(), activeF_.data(), static_cast<int>(n));
+        vt = vv_;
+        for (size_t a = 0; a < n; ++a)
+            vt[size_t(activePorts_[a])] -= activeF_[a];
+        solver::RootResidual::limitBjtJunctions(vt.data(), vv_.data(), ctx.rootLayout, ctx.bjts.data());
+        vv_.swap(vt);
+    }
+    for (int r : activePorts_) ii_[size_t(r)] = activeI_[size_t(r)];
+    for (const auto& dev : rootDevices_) {
+        if (dev.kind != DeviceKind::OpAmp || active[size_t(dev.portBase)])
+            continue;
+        for (int r = dev.portBase; r < dev.portBase + dev.numPorts; ++r) {
+            double v = vOc_[size_t(r)];
+            for (size_t c = 0; c < K; ++c) v -= Z_[size_t(r) * K + c] * ii_[c];
+            vv_[size_t(r)] = v;
+        }
+    }
 }
 
 const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceValues, size_t sourceCount,

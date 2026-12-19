@@ -478,6 +478,13 @@ protected:
     void rebuildAt(double tau);
     void subStepSample(bool adjustedTransfer, int maxIter, double tol);
     bool jumpAcrossFold(int maxIter, double tol);
+    // Multirate sub-steps: only the devices whose junctions switch (and those strongly coupled to them) are solved
+    // inside the sample, the others' currents interpolated across it.
+    std::vector<int> capDevice_, activeDevs_, activePorts_;
+    std::vector<double> activeBase_, activeM_, activeF_, activeI_, activeJ_, heldFrom_, heldTo_;
+    std::vector<int> activePivots_;
+    void chooseActiveDevices();
+    void solveActive(int maxIter, double tol, double frac);
     std::vector<double> jumpM_, jumpX_;
     std::vector<int> jumpPivots_;
     const std::vector<double>& finishLatchedStep(const double* sourceValues, size_t sourceCount,
