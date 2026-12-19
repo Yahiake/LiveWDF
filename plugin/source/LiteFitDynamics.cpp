@@ -290,7 +290,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::ranges::sort(sorted);
     const double low = sorted[sorted.size() / 200], high = sorted[sorted.size() - 1 - sorted.size() / 200], span = std::max(high - low, 1e-6);
     sorted = {};
-    constexpr int grid = 12;
+    constexpr int grid = 64;
     // floored 60 dB under the top as autolite_dyn.py did: a closed gate's cliff to the noise floor outweighs the open level
     auto lawDb = gainLaw(cutAt, low - .05 * span, 1.1 * span, grid, threads, callTimers, cancel);
     if (lawDb.empty())
