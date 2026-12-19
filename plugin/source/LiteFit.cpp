@@ -72,6 +72,8 @@ const bool fewKnots = lossRound >= 31;
 // =28..30, =32 and up: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
 // the five points' start: a straight line over the track
 const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
+// =34: 33 with a full-wave rectifier among the clip offers (an octave fuzz's octave)
+const bool rectOffer = lossRound == 34;
 const bool knobRange = (lossRound >= 28 && lossRound <= 30) || lossRound >= 32;
 // =29, =30, =33 and up: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30: Q from .1 instead of .3
 const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound >= 33 ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
@@ -3021,8 +3023,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                             next.push_back(target[i]);
                     // the identity clip at drive 1 holds the signal inside the knots round silence, where the knots' slope is all it can
                     // change: the drive and the level after it split on a grid as the table solve's scan does
-                    for (const double drive : {1, 4, 16}) {
-                        if (next.size() == layers.size())
+                    for (const double drive : {1.0, 4.0, 16.0, 0.0}) {  // 0: =34's full-wave rectifier, the table started at |u| / (1 + |u|)
+                        if (next.size() == layers.size() || (!drive && !rectOffer))
                             break;
                         Part p{"clip", grow(model, shaped(next)), {}, 0};
                         for (size_t b = 0, l = 0; b < next.size(); b++)
@@ -3032,12 +3034,15 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                                 p.name += "+" + next[b];
                             else if (p.block.empty()) {
                                 const auto& c = p.m.layer[b];
-                                p.m.theta[static_cast<size_t>(c.in)] = unclamped(std::log(drive), std::log(.1), std::log(64.0));
-                                p.m.theta[static_cast<size_t>(c.out)] = unclamped(-std::log(drive), std::log(1e-3), std::log(1e3));
-                                for (int j = 0; j <= model.tableN; j++)
+                                p.m.theta[static_cast<size_t>(c.in)] = unclamped(std::log(drive ? drive : 4), std::log(.1), std::log(64.0));
+                                p.m.theta[static_cast<size_t>(c.out)] = unclamped(-std::log(drive ? drive : 4), std::log(1e-3), std::log(1e3));
+                                for (int j = 0; j <= model.tableN; j++) {
                                     p.block.push_back(c.table + j);
+                                    if (!drive)
+                                        p.m.theta[static_cast<size_t>(c.table + j)] = std::fabs(p.m.theta[static_cast<size_t>(c.table + j)]);
+                                }
                             }
-                        p.name += " drive " + number(drive);
+                        p.name += drive ? " drive " + number(drive) : std::string(" rectifier");
                         parts.push_back(std::move(p));
                     }
                     std::erase_if(parts, [&](const Part& p) { return pedalSlots(p.m) > maxSlots || refused.contains(p.name); });
