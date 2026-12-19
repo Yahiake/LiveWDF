@@ -47,8 +47,11 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
 enum Term { termWave, termLevel, termDc, termMel, termAmount, termBands, termReg, terms };
 int termMask = ~0;
 double on(Term k) { return termMask >> k & 1; }
-// =14 on: the clip amount term's band parts as shares of power (see Work::amount), smooth where a band or its distortion is empty
-const bool shareAmount = std::getenv("LIVEWDF_LITE_KEEP_GROWN") && std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) >= 14;
+const int lossRound = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
+// =14 only (failed its gradient check): the clip amount term's band parts as shares of power, smooth where a band or its distortion is empty
+const bool shareAmount = lossRound == 14;
+// =15 on: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
+const bool lopsided = lossRound >= 15;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
 constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
@@ -502,7 +505,7 @@ constexpr int amountFrames = chunk / 512 + 1, kurtFrames = chunk / 512 - 1;
 constexpr double amountEdges[] = {40, 150, 400, 2000, 3000, 4500, 7000, 10000};
 constexpr int amountBands = static_cast<int>(std::size(amountEdges)) - 1;
 struct Amount {
-    double gain[amountFrames], kurt[kurtFrames], level[amountBands], share[amountBands], w[amountFrames], on;
+    double gain[amountFrames], kurt[kurtFrames], skew[kurtFrames], level[amountBands], share[amountBands], w[amountFrames], on;
 };
 
 // ---------------------------------------------------------------- one thread's buffers, [time][lane]
@@ -584,15 +587,17 @@ struct Work {
             a.level[b] = shareAmount ? sum[b] / power : 10 * std::log10(sum[b] + 1e-12);
             a.share[b] = shareAmount ? nonlinear[b] / (sum[b] + floorBand * power) : 10 * std::log10(nonlinear[b] / (sum[b] + 1e-12) + 1e-4);
         }
-        double m2[kurtFrames], m4[kurtFrames];
+        double m2[kurtFrames], m3[kurtFrames], m4[kurtFrames];
         for (int j = 0; j < kurtFrames; j++) {
-            m2[j] = m4[j] = 0;
+            m2[j] = m3[j] = m4[j] = 0;
             for (int i = 0; i < 1024; i++) {
                 const double v = y[j * 512 + i] * y[j * 512 + i];
                 m2[j] += v / 1024;
+                m3[j] += v * y[j * 512 + i] / 1024;
                 m4[j] += v * v / 1024;
             }
             a.kurt[j] = 10 * std::log10(m4[j] / (m2[j] * m2[j] + 1e-20) + 1e-6);
+            a.skew[j] = m3[j] / std::pow(m2[j] + 1e-10, 1.5);
         }
         if (!t)
             return 0;
@@ -645,6 +650,14 @@ struct Work {
             for (int i = 0; i < 1024; i++) {
                 const double v = y[j * 512 + i];
                 gy[j * 512 + i] += (g4 * 4 * v * v * v + g2 * 2 * v) / 1024;
+            }
+            if (!lopsided)
+                continue;
+            const double es = a.skew[j] - t->skew[j], d = m2[j] + 1e-10, gs = 2 * scale[1] * t->w[j + 1] * es * 3 / (1024 * std::pow(d, 1.5));
+            loss += scale[1] * t->w[j + 1] * es * es;
+            for (int i = 0; i < 1024; i++) {
+                const double v = y[j * 512 + i];
+                gy[j * 512 + i] += gs * (v * v - m3[j] * v / d);
             }
         }
         // d|Y|^2 = 2 Y, d|sum conj(X) Y|^2 = 2 C X: half of each
@@ -1940,7 +1953,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // 12: 11 with the clip count decided first, one clip against two after the same short fit, on the fold with the amount term on;
         // 13: 12 where a part the drop test took straight out again is not offered again
         const int keepGrown = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
-        // 14: 13 with the clip amount term as shares of power (shareAmount) and on in every trial, drop test and clip test
+        // 14: 13 with the clip amount term as shares of power (shareAmount) and on in every trial, drop test and clip test; 15: 13 with frame skewness in the amount term
         const bool fairMenu = keepGrown >= 8, pruned = keepGrown >= 10, clipCount = keepGrown >= 12;
         bool grown = false;
         for (bool search = !plan.start.empty() && pool.fold > 0;; search = false) {
@@ -2405,7 +2418,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     if (low.pattern[l] == biquad)
                         low.sectionCount[l] = plan.floorSections[std::min(k++, plan.floorSections.size() - 1)];
                 const double floor = pedalSlots(low);
-                const double trialAmount = keepGrown >= 14 ? r.amount * f : 0;
+                const double trialAmount = shareAmount ? r.amount * f : 0;
                 kernel.setAmount(trialAmount);
                 double base = 1;
                 const auto pulled = [&](Model m, const std::vector<int>& block, const Batch& on, int iterations) {
