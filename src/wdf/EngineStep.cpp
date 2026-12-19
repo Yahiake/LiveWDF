@@ -1,4 +1,5 @@
 #include "wdf/EngineStep.h"
+#include "wdf/DenseSolve.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -425,6 +426,9 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
         solveRootsChord(3, tol);
         if (!lastConverged_)
             solveRootsNewtonPass(std::min(maxIter, 12), tol, false, true);
+        static const bool jumps = std::getenv("LIVEWDF_EVENT_JUMP") != nullptr;
+        if (jumps && !lastConverged_ && level == deepest)
+            jumpAcrossFold(maxIter, tol);
         reconstructNodes(adjusted);
         double error = 0.0;
         // The first sub-step after a full one has only the trapezoid's current to compare with.
@@ -463,6 +467,61 @@ void EngineStep::subStepSample(bool adjustedTransfer, int maxIter, double tol) {
     linearRebuilds_ = revision;
     vvPrev_ = vv_;
     vvPrev2_ = vv_;
+}
+
+// A fold of a regenerative loop ends the branch the sample was on. As the fast subsystem of a relaxation oscillator
+// jumps (singular perturbation), the capacitors hold while the loop moves to its other stable branch: Newton is seeded
+// along the fold's null direction (inverse iteration on I + ZJ from the trajectory's direction), on the side it heads.
+bool EngineStep::jumpAcrossFold(int maxIter, double tol) {
+    static long long jumpsTried = 0, jumpsOk = 0;
+    static const bool diag = std::getenv("LIVEWDF_MOOG_DIAG") != nullptr;
+    const size_t K = static_cast<size_t>(K_);
+    std::copy(spanVv_.begin(), spanVv_.end(), vv_.begin());
+    auto ctx = makeNewtonContext();
+    solver::RootNewton::currentsInto(ctx, vv_, ii_, J_);
+    jumpM_.assign(K * K, 0.0);
+    jumpPivots_.resize(K);
+    for (size_t r = 0; r < K; ++r) {
+        jumpM_[r * K + r] = 1.0;
+        for (const auto& d : rootDevices_)
+            for (int c = d.portBase; c < d.portBase + d.numPorts; ++c)
+                for (int k = d.portBase; k < d.portBase + d.numPorts; ++k)
+                    jumpM_[r * K + size_t(c)] += Z_[r * K + size_t(k)] * J_[size_t(k) * K + size_t(c)];
+    }
+    if (!detail::factorLUData(jumpM_.data(), jumpPivots_.data(), K_))
+        return false;
+    std::vector<double> heading(K);
+    for (size_t r = 0; r < K; ++r)
+        heading[r] = spanVv_[r] - vvSafe_[r];
+    jumpX_ = heading;
+    const auto peak = [&] { double m = 0.0; for (double x : jumpX_) m = std::max(m, std::abs(x)); return m; };
+    for (int pass = 0; pass < 3; ++pass) {
+        detail::solveLUData(jumpM_.data(), jumpPivots_.data(), jumpX_.data(), K_);
+        const double m = peak();
+        if (!(m > 0.0) || !std::isfinite(m))
+            return false;
+        for (double& x : jumpX_) x /= m;
+    }
+    double dot = 0.0;
+    for (size_t r = 0; r < K; ++r) dot += jumpX_[r] * heading[r];
+    if (dot < 0.0)
+        for (double& x : jumpX_) x = -x;
+    ++jumpsTried;
+    for (double push : {0.01, 0.03, 0.1, 0.3, 1.0, 3.0}) {
+        for (size_t r = 0; r < K; ++r)
+            vv_[r] = spanVv_[r] + push * jumpX_[r];
+        solveRootsNewtonPass(maxIter, tol, false, true);
+        if (lastConverged_) {
+            ++jumpsOk;
+            if (diag && jumpsTried % 50 == 1) {
+                int fast = 0;
+                for (double x : jumpX_) fast += std::abs(x) > 0.05;
+                std::fprintf(stderr, "DIAG jump %lld/%lld push %.2f fast ports %d\n", jumpsOk, jumpsTried, push, fast);
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceValues, size_t sourceCount,

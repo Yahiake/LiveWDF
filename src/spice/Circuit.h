@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -1004,6 +1005,8 @@ struct Circuit {
             throw std::invalid_argument("invalid BJT model parameters");
         const std::string bName = name.empty() ? ("Q" + std::to_string(bjt.size() + 1)) : name;
         bjt.push_back({collector, base, emitter, model, bName});
+        if (std::getenv("LIVEWDF_NO_JCAPS"))
+            return;
         if (model.cbe > 0.0) {
             addCap(base, emitter, model.cbe, bName + "$cbe");
             cap.back().junction = true;

@@ -477,6 +477,9 @@ protected:
     TransferLevel& transferLevel(double tau);
     void rebuildAt(double tau);
     void subStepSample(bool adjustedTransfer, int maxIter, double tol);
+    bool jumpAcrossFold(int maxIter, double tol);
+    std::vector<double> jumpM_, jumpX_;
+    std::vector<int> jumpPivots_;
     const std::vector<double>& finishLatchedStep(const double* sourceValues, size_t sourceCount,
                                                  std::chrono::steady_clock::time_point phaseTime);
     void assembleDrive() noexcept;
