@@ -27,7 +27,7 @@ struct Count {
     long long iters = 0, evals = 0, drvEvals = 0, cf = 0, lu = 0, luN3 = 0, back = 0, trials = 0, rejected = 0,
               flips = 0, gridTrans = 0, limits = 0, fails = 0, near = 0, verifyEvals = 0, verifyFails = 0,
               verifyNear = 0, nonconv = 0, multiFlip = 0;
-    double maxDv = 0.0, maxF = 0.0;
+    double maxDv = 0.0, maxF = 0.0, ns = 0.0;
     long long cause[6] = {0, 0, 0, 0, 0, 0};
     void add(const Count& o) {
         for (int k = 0; k < 6; ++k) cause[k] += o.cause[k];
@@ -35,7 +35,7 @@ struct Count {
         back += o.back; trials += o.trials; rejected += o.rejected; flips += o.flips; gridTrans += o.gridTrans;
         limits += o.limits; fails += o.fails; near += o.near; verifyEvals += o.verifyEvals;
         verifyFails += o.verifyFails; verifyNear += o.verifyNear; nonconv += o.nonconv; multiFlip += o.multiFlip;
-        maxDv = std::max(maxDv, o.maxDv); maxF = std::max(maxF, o.maxF);
+        maxDv = std::max(maxDv, o.maxDv); maxF = std::max(maxF, o.maxF); ns += o.ns;
     }
 };
 
@@ -61,7 +61,7 @@ void header(FILE* f) {
     std::fprintf(f, "block,real_iters,real_evals,real_fails,fallbacks");
     for (const char* a : {"A", "B", "C", "D", "E"})
         for (const char* k : {"iters", "evals", "drvJ", "cf", "lu", "luN3", "back", "trials", "rej", "flips", "gridTr",
-                              "fails", "near", "verifyEvals", "verifyFails", "verifyNear", "multiFlip", "maxDv", "maxF"})
+                              "fails", "near", "verifyEvals", "verifyFails", "verifyNear", "multiFlip", "maxDv", "maxF", "ns"})
             std::fprintf(f, ",%s_%s", a, k);
     std::fprintf(f, ",mismatchA\n");
 }
@@ -513,9 +513,9 @@ void flushBlock() {
     if (!g.out) return;
     std::fprintf(g.out, "%lld,%lld,%lld,%lld,%lld", g.samples / 128, g.realIters, g.realEvals, g.realFails, g.fallbacks);
     for (auto& b : g.blk)
-        std::fprintf(g.out, ",%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%.3g,%.3g",
+        std::fprintf(g.out, ",%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%.3g,%.3g,%.0f",
                      b.iters, b.evals, b.drvEvals, b.cf, b.lu, b.luN3, b.back, b.trials, b.rejected, b.flips,
-                     b.gridTrans, b.fails, b.near, b.verifyEvals, b.verifyFails, b.verifyNear, b.multiFlip, b.maxDv, b.maxF);
+                     b.gridTrans, b.fails, b.near, b.verifyEvals, b.verifyFails, b.verifyNear, b.multiFlip, b.maxDv, b.maxF, b.ns);
     std::fprintf(g.out, ",%lld\n", g.mismatch);
     for (int a = 0; a < 5; ++a) { g.tot[a].add(g.blk[a]); g.blk[a] = Count{}; }
     g.realIters = g.realEvals = g.realFails = g.fallbacks = g.mismatch = 0;
@@ -584,7 +584,11 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
     const bool pushPull = c.powerTubes && view.count > 1;
     const std::vector<double> none;
     Arm A(c, g.devs, -1, false, none);
+    using clk = std::chrono::steady_clock;
+    const auto since = [](clk::time_point t) { return std::chrono::duration<double, std::nano>(clk::now() - t).count(); };
+    auto t0 = clk::now();
     const int ra = A.solve(maxIter, tol, pushPull);
+    A.cnt.ns = since(t0);
     A.cnt.fails += ra == 2; A.cnt.near += ra == 1;
     if (A.cnt.iters != realIt || A.cnt.evals != realEv) {
         if (++g.mismatch, std::getenv("LWDF_ELIM_DEBUG") && g.samples < 5) {
@@ -595,7 +599,9 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
         }
     }
     Arm B(c, g.rest, g.drv, false, none);
+    t0 = clk::now();
     const int rb = B.solve(maxIter, tol, pushPull);
+    B.cnt.ns = since(t0);
     B.cnt.fails += rb == 2; B.cnt.near += rb == 1; B.cnt.multiFlip += B.flipsThisSolve > 1;
     std::vector<int> all = g.rest; all.push_back(g.drv);
     if (rb != 2) {
@@ -613,15 +619,22 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
         ++B.cnt.nonconv;
     }
     Arm C(c, g.rest, g.drv, true, c.ii);
+    t0 = clk::now();
     const int rc = C.solve(maxIter, tol, pushPull);
+    C.cnt.ns = since(t0);
     C.cnt.fails += rc == 2; C.cnt.near += rc == 1; C.cnt.cf += 1;
     for (int r : A.rows) A.cnt.maxDv = std::max(A.cnt.maxDv, std::abs(A.V[r] - c.vv[r]));
     // A missed first pass gets the second pass from the last solution, as solveRootsNewton does (counted in `near`).
     const auto joint = [&](const std::vector<int>& devs, int drv, bool fz) {
         Arm X(c, devs, drv, fz, c.ii);
-        if (X.solveJoint(maxIter, tol, nc, true) == 2) {
+        auto t = clk::now();
+        const int r1 = X.solveJoint(maxIter, tol, nc, true);
+        X.cnt.ns = since(t);
+        if (r1 == 2) {
             Arm Y(c, devs, drv, fz, c.ii);
+            t = clk::now();
             const int r2 = Y.solveJoint(maxIter, tol, nc, false);
+            Y.cnt.ns = since(t);
             X.cnt.add(Y.cnt);
             X.cnt.near += 1;
             X.cnt.fails += r2 == 2;
@@ -703,9 +716,9 @@ void report() {
                      t.cause[3] / S, t.cause[4] / S, t.cause[5] / S);
         std::fprintf(stderr, "elim %s per sample: iters %.3f evals %.3f drvJ %.3f cf %.3f lu %.3f back %.3f trials %.3f rej %.4f "
                      "flips %.4f gridTr %.4f fails %lld near %lld nonconv %lld verifyFail %lld verifyNear %lld multiFlip %lld "
-                     "verifyEvals %.3f maxDv %.3g maxF %.3g\n", names[a], t.iters / S, t.evals / S, t.drvEvals / S, t.cf / S,
+                     "verifyEvals %.3f maxDv %.3g maxF %.3g ns %.0f\n", names[a], t.iters / S, t.evals / S, t.drvEvals / S, t.cf / S,
                      t.lu / S, t.back / S, t.trials / S, t.rejected / S, t.flips / S, t.gridTrans / S, t.fails, t.near,
-                     t.nonconv, t.verifyFails, t.verifyNear, t.multiFlip, t.verifyEvals / S, t.maxDv, t.maxF);
+                     t.nonconv, t.verifyFails, t.verifyNear, t.multiFlip, t.verifyEvals / S, t.maxDv, t.maxF, t.ns / S);
     }
 }
 
