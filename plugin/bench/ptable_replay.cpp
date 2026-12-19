@@ -1414,8 +1414,10 @@ void analyse(EngineStep& e, int maxIter, double tol) {
             Model md;
             if (md.load(all.substr(at, c - at).c_str()))
                 for (int x = 1; x <= 3; ++x) for (int cmp = 0; cmp <= (std::getenv("LWDF_PTABLE_ITERCMP") != nullptr); ++cmp)
-                    for (int hint = 0; hint <= (md.addprev == 5 && md.fit); ++hint)
+                    for (int hint = 0; hint <= (md.addprev == 5 && md.fit); ++hint) {
+                        if (md.fit && md.layers[0].nin != g.sys.m * (2 * x + 2)) continue;  // a fit model serves only its own x
                         iterArm(e, md, x, vlin, thr, cmp, hint, std::getenv("LWDF_PTABLE_ITERSAFE") ? std::atoi(std::getenv("LWDF_PTABLE_ITERSAFE")) : 8);
+                    }
             at = c + 1;
         }
     }
