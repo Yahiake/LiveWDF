@@ -589,29 +589,37 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (const double f = evaluate(p, nullptr); f < startLoss || startLoss == HUGE_VAL)
                 startLoss = f, start = p;
         }
-    // iteratively reweighted: the second pass weighs each sample by the law's secant between Full's control and the fitted one, so its loss is
-    // the dB of gain the fit misses, also where the fitted control falls off a knee that Full's stays above
+    // iteratively reweighted: each later pass weighs a sample by the law's secant between Full's control and the fitted one, so its loss is
+    // the dB of gain the fit misses, also where the fitted control falls off a knee that Full's stays above; per setting the rms of that dB
+    std::vector<double> missDb(count);
+    const auto reweight = [&](const Vec& p) {
+        evaluate(p, nullptr);
+        parallel(threads, count, &cancel, [&](size_t, size_t s) {
+            const auto law = lawsAt(p, s);
+            double squares = 0;
+            tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+                const auto phi = hinges(level, law[lawCount]);
+                const double c = controlAt(s)[i], fit = std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]);
+                const double secant = std::abs(fit - c) > 1e-3 * span ? (lawAt(fit) - lawAt(c)) / (fit - c) : slopeAt(c);
+                weight[s * length + i] = static_cast<float>(secant * secant + .1 * std::pow(10 / span, 2));
+                squares += i < from ? 0 : std::pow(lawAt(fit) - lawAt(c), 2);
+            });
+            missDb[s] = std::sqrt(squares / static_cast<double>(length - from));
+            return true;
+        });
+    };
     const Setting plan = setting(Kind::dynamics);
     Vec fitted = start;
-    for (int pass = 0; pass < 2; ++pass) {
-        if (pass) {
-            evaluate(fitted, nullptr);
-            parallel(threads, count, &cancel, [&](size_t, size_t s) {
-                const auto law = lawsAt(fitted, s);
-                tangents(fitted, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
-                    const auto phi = hinges(level, law[lawCount]);
-                    const double c = controlAt(s)[i], fit = std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]);
-                    const double secant = std::abs(fit - c) > 1e-3 * span ? (lawAt(fit) - lawAt(c)) / (fit - c) : slopeAt(c);
-                    weight[s * length + i] = static_cast<float>(secant * secant + .1 * std::pow(10 / span, 2));
-                });
-                return true;
-            });
-        }
-        fitted = lbfgs([&](const Vec& p, Vec& g) { return evaluate(p, &g); }, fitted, plan.iterations,
-                       [&](int it, double, int) { report("fitting the sidechain", .75 + .125 * (pass + double(it) / plan.iterations)); });
+    constexpr int passes = 4;
+    for (int pass = 0; pass < passes; ++pass) {
+        if (pass)
+            reweight(fitted);
+        fitted = lbfgs([&](const Vec& p, Vec& g) { return evaluate(p, &g); }, fitted, pass ? plan.iterations / 2 : plan.iterations,
+                       [&](int it, double, int) { report("fitting the sidechain", .75 + .25 * (pass + double(it) / plan.iterations) / passes); });
         if (cancel)
             return result.outcome = Result::Outcome::cancelled, result;
     }
+    reweight(fitted);
     const double fittedLoss = evaluate(fitted, nullptr);
     if (!std::isfinite(fittedLoss))
         return result.message = "the fit overflowed", result;
@@ -621,10 +629,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t q = 0; q < controls.size(); ++q)
             if (settings[s][q] != settings[0][q])
                 name += (name.empty() ? "" : "+") + controls[q].name + "=" + std::to_string(settings[s][q]).substr(0, 4);
-        perRow += " " + name + " " + std::to_string(std::sqrt(error(perSetting[s], map))).substr(0, 5) + ",";
+        perRow += " " + name + " " + std::to_string(missDb[s]).substr(0, 5) + ",";
     }
-    log("dynamics fit at " + seconds() + " s: rms dB of gain (to first order) " + std::to_string(std::sqrt(startLoss)) + " at the start, " +
-        std::to_string(std::sqrt(fittedLoss)) + " fitted;" + perRow);
+    log("dynamics fit at " + seconds() + " s: rms dB of gain " + std::to_string(std::sqrt(startLoss)) + " at the start (to first order), per setting:" +
+        perRow);
 
     std::ostringstream text;
     text.precision(10);
