@@ -340,7 +340,7 @@ struct Layer {
     std::vector<float> W, b, Wh, bh, hist, h, mu, sd;
 };
 struct Model {
-    std::string name; int fp = 1, fdp = 0, fvp = 0, addprev = 0;
+    std::string name; int fp = 1, fdp = 0, fvp = 0, fdv = 0, flin = 0, addprev = 0;  // addprev: 1 v_prev, 2 extrapolation, 3 linearised
     std::vector<Layer> layers;
     long long macs = 0, acts = 0, weights = 0;
     bool load(const char* path) {
@@ -352,7 +352,7 @@ struct Model {
         while (std::fscanf(f, "%31s", w) == 1) {
             const std::string t = w;
             if (t == "ptmodel") { int ver; std::fscanf(f, "%d", &ver); }
-            else if (t == "feats") std::fscanf(f, "%d %d %d", &fp, &fdp, &fvp);
+            else if (t == "feats") std::fscanf(f, "%d %d %d %d %d", &fp, &fdp, &fvp, &fdv, &flin);
             else if (t == "addprev") std::fscanf(f, "%d", &addprev);
             else if (t == "end") break;
             else {
@@ -380,16 +380,19 @@ struct Model {
     }
     static float act(int a, float x) { return a == 1 ? std::tanh(x) : a == 2 ? (x > 0 ? x : 0.1f * x) : x; }
     void reset() { for (auto& l : layers) { std::fill(l.hist.begin(), l.hist.end(), 0.f); std::fill(l.h.begin(), l.h.end(), 0.f); l.pos = 0; } }
-    // One sample: feats -> estimate of v (m).
-    void step(const double* p, const double* pprev, const double* vprev, int m, double* v) {
+    // One sample: feats -> estimate of v (m). The output and its base stay in double.
+    void step(const double* p, const double* pprev, const double* vprev, const double* vprev2, const double* vlin, int m, double* v) {
         float a[256], b[256]; int n = 0;
         if (fp) for (int i = 0; i < m; ++i) a[n++] = float(p[i]);
         if (fdp) for (int i = 0; i < m; ++i) a[n++] = float(p[i] - pprev[i]);
         if (fvp) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i]);
+        if (fdv) for (int i = 0; i < m; ++i) a[n++] = float(vprev[i] - vprev2[i]);
+        if (flin) for (int i = 0; i < m; ++i) a[n++] = float(vlin[i] - vprev[i]);
+        const Layer* last = nullptr;
         float* x = a; float* y = b;
         for (auto& l : layers) {
             if (l.type == "norm") for (int i = 0; i < l.nin; ++i) y[i] = (x[i] - l.mu[i]) / l.sd[i];
-            else if (l.type == "denorm") for (int i = 0; i < l.nin; ++i) y[i] = x[i] * l.sd[i] + l.mu[i];
+            else if (l.type == "denorm") { last = &l; continue; }
             else if (l.type == "dense")
                 for (int o = 0; o < l.nout; ++o) { float s = l.b[o]; const float* w = &l.W[size_t(o) * l.nin]; for (int i = 0; i < l.nin; ++i) s += w[i] * x[i]; y[o] = act(l.act, s); }
             else if (l.type == "conv") {
@@ -419,7 +422,10 @@ struct Model {
             }
             std::swap(x, y);
         }
-        for (int i = 0; i < m; ++i) v[i] = double(x[i]) + (addprev ? vprev[i] : 0.0);
+        for (int i = 0; i < m; ++i) {
+            const double base = addprev == 1 ? vprev[i] : addprev == 2 ? 2 * vprev[i] - vprev2[i] : addprev == 3 ? vlin[i] : 0.0;
+            v[i] = base + (last ? double(x[i]) * last->sd[i] + last->mu[i] : double(x[i]));
+        }
     }
 };
 
@@ -536,6 +542,19 @@ void analyse(EngineStep& e, int maxIter, double tol) {
 
     // previous-sample answer (what a cache or extrapolation without a model gives) as the floor estimator
     runArm("previous solution", [&](long long n, double* v) { std::copy(&g.r.v[(n ? n - 1 : 0) * m], &g.r.v[(n ? n - 1 : 0) * m] + m, v); return true; });
+    std::vector<double> vlin(N * m);  // v_prev + (I + Z J_prev)^-1 (p - p_prev): one linear solve from the last answer
+    {
+        std::vector<double> M, d(m);
+        for (long long n = 0; n < N; ++n) {
+            const long long pn = n ? n - 1 : 0;
+            PT::laws(s, &g.r.v[pn * m], &g.r.pins[pn * nt], i.data(), J.data());
+            PT::jacM(s, J.data(), M);
+            for (int a = 0; a < m; ++a) d[a] = g.r.p[n * m + a] - g.r.p[pn * m + a];
+            luSolve(m, M, d.data());
+            for (int a = 0; a < m; ++a) vlin[n * m + a] = g.r.v[pn * m + a] + d[a];
+        }
+    }
+    runArm("linearised start", [&](long long n, double* v) { std::copy(&vlin[n * m], &vlin[n * m] + m, v); return true; });
     runArm("linear extrapolation", [&](long long n, double* v) {
         for (int a = 0; a < m; ++a) v[a] = n > 1 ? 2 * g.r.v[(n - 1) * m + a] - g.r.v[(n - 2) * m + a] : g.r.v[a];
         return true; });
@@ -555,7 +574,7 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         std::vector<double> est(N * m);
         for (long long n = 0; n < N; ++n) {
             const long long pn = n ? n - 1 : 0;
-            md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], m, &est[n * m]);
+            md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], &g.r.v[(n > 1 ? n - 2 : 0) * m], &vlin[n * m], m, &est[n * m]);
         }
         char nm[96]; std::snprintf(nm, sizeof nm, "%s", md.name.c_str());
         runArm(nm, [&](long long n, double* v) { std::copy(&est[n * m], &est[n * m] + m, v); return true; });
@@ -573,8 +592,15 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         };
         for (auto& md : models) {
             md.reset();
-            per(md.name.c_str(), [&](long long n) { const long long pn = n ? n - 1 : 0; md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], m, v.data()); sink += v[0]; });
+            per(md.name.c_str(), [&](long long n) { const long long pn = n ? n - 1 : 0; md.step(&g.r.p[n * m], &g.r.p[pn * m], &g.r.v[pn * m], &g.r.v[(n > 1 ? n - 2 : 0) * m], &vlin[n * m], m, v.data()); sink += v[0]; });
         }
+        per("linearised start (laws+J, LU)", [&](long long n) {
+            std::vector<double> M, d(m);
+            const long long pn = n ? n - 1 : 0;
+            PT::laws(s, &g.r.v[pn * m], &g.r.pins[pn * nt], i.data(), J.data());
+            PT::jacM(s, J.data(), M);
+            for (int a = 0; a < m; ++a) d[a] = g.r.p[n * m + a] - g.r.p[pn * m + a];
+            luSolve(m, M, d.data()); sink += d[0]; });
         per("laws+J at a point", [&](long long n) { PT::laws(s, &g.r.v[n * m], &g.r.pins[n * nt], i.data(), J.data()); sink += i[0]; });
         per("one Newton step (LU + laws+J)", [&](long long n) {
             std::copy(&g.r.v[n * m], &g.r.v[n * m] + m, v.begin());
