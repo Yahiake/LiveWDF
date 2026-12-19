@@ -307,7 +307,7 @@ public:
         bool converged = false;
         bool curValid = keptStart && startF >= effTol;  // a landing reads the laws afresh, so blockJ never ages there
         int fullDescent = 0;
-        double maxF = startF;
+        double maxF = curValid ? startF : 0.0;
         double prevF = 0.0;
         bool luValid = false;
         int luReuseCount = 0;
