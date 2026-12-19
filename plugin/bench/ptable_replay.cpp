@@ -537,6 +537,55 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         kc[0], kc[1], kc[2], mk.nk, mk.nh, pinNon0);
     stats("engine own answer", 0, engRes);
     if (const char* dp = std::getenv("LWDF_PTABLE_DUMP")) dump(s, e, dp, std::vector<double>(Jall.begin(), Jall.end()), flags);
+    // Sampled training data without audio: points around the first seconds of the trajectory, solved directly.
+    if (const char* sp = std::getenv("LWDF_PTABLE_SAMPLED")) {
+        const long long want = std::getenv("LWDF_PTABLE_SAMPLED_N") ? std::atoll(std::getenv("LWDF_PTABLE_SAMPLED_N")) : 100000;
+        const long long from = std::min<long long>(N * 6 / 10, std::getenv("LWDF_PTABLE_SAMPLED_FROM") ? std::atoll(std::getenv("LWDF_PTABLE_SAMPLED_FROM")) : 144000);
+        std::vector<double> mu(m, 0), sd(m, 0);
+        for (long long n = 0; n < from; ++n) for (int a = 0; a < m; ++a) mu[a] += g.r.p[n * m + a] / from;
+        for (long long n = 0; n < from; ++n) for (int a = 0; a < m; ++a) sd[a] += std::pow(g.r.p[n * m + a] - mu[a], 2) / from;
+        for (double& x : sd) x = std::sqrt(x);
+        std::mt19937_64 rng(7); std::normal_distribution<double> nd(0, 1);
+        std::vector<float> out; long long got = 0, failed = 0;
+        std::vector<double> pq(m), vq(m), Jb;
+        const auto t0 = clk::now();
+        for (long long j = 0; j < want * 3 && got < want; ++j) {
+            const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(from - 2));
+            const int kind = static_cast<int>(j % 4);
+            for (int a = 0; a < m; ++a) {
+                const double x = g.r.p[n * m + a];
+                pq[a] = kind == 0 ? x : kind == 1 ? x + 0.02 * sd[a] * nd(rng) : kind == 2 ? x + 0.1 * sd[a] * nd(rng) : mu[a] + 1.25 * (x - mu[a]);
+            }
+            std::copy(&g.r.v[n * m], &g.r.v[n * m] + m, vq.begin());
+            std::vector<unsigned char> pn(&g.r.pins[n * nt], &g.r.pins[n * nt] + nt);
+            if (!PT::solve(s, pq.data(), vq.data(), pn.data(), 1e-9)) { ++failed; continue; }
+            PT::resid(s, pq.data(), vq.data(), pn.data(), F.data(), i.data(), J.data());
+            for (double x : pq) out.push_back(float(x));
+            for (double x : vq) out.push_back(float(x));
+            const auto blocks = [&](const double* Jm) {
+                for (int d : s.devs) {
+                    const RootDevice& dev = PT::dev(e, d); const int a = s.local(dev.portBase), sz = dev.kind == DeviceKind::Triode ? 2 : dev.numPorts;
+                    for (int r = 0; r < sz; ++r) for (int c = 0; c < sz; ++c) out.push_back(float(Jm[(a + r) * m + a + c]));
+                }
+            };
+            blocks(J.data());
+            for (int a = 0; a < m; ++a) out.push_back(float(g.r.p[(n - 1) * m + a]));
+            for (int a = 0; a < m; ++a) out.push_back(float(g.r.v[(n - 1) * m + a]));
+            for (int a = 0; a < m; ++a) out.push_back(float(g.r.v[(n - 2) * m + a]));
+            PT::laws(s, &g.r.v[(n - 1) * m], &g.r.pins[(n - 1) * nt], i.data(), J.data());
+            blocks(J.data());
+            ++got;
+        }
+        say("sampled data: %lld points (%lld failed) from the first %lld samples in %.2f s\n", got, failed, from, secs(t0));
+        if (FILE* f = std::fopen(sp, "wb")) {
+            int jn = 0; std::vector<int> ds, dz;
+            for (int d : s.devs) { const RootDevice& dev = PT::dev(e, d); ds.push_back(s.local(dev.portBase)); dz.push_back(dev.kind == DeviceKind::Triode ? 2 : dev.numPorts); jn += dz.back() * dz.back(); }
+            const int hdr[5] = {0x50544232, m, int(ds.size()), jn, int(got)};
+            std::fwrite(hdr, 4, 5, f); std::fwrite(ds.data(), 4, ds.size(), f); std::fwrite(dz.data(), 4, dz.size(), f);
+            std::fwrite(s.Z.data(), 8, size_t(m) * m, f); std::fwrite(out.data(), 4, out.size(), f);
+            std::fclose(f);
+        }
+    }
     spectrum(s, N);
     if (g.block) return;
 
