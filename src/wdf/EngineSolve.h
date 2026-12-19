@@ -202,7 +202,7 @@ protected:
             plays(route::mixed) && (blockCount_ == 1 || policy_.mixedEveryBlock || mixedAffineHolds_),
             mixedAffineAttempts_, mixedAffineAccepted_, modeTol_,
             policy_, landsPowerTubes(), true, dearJointFallback_, false, deadline_, evalCap_,
-            linearisedStart() & 2 ? blockKeptV_.data() : nullptr
+            linearisedStart() & 2 ? blockKeptV_.data() : nullptr, linearisedSafety()
         };
     }
 
@@ -560,7 +560,8 @@ protected:
     void solveRootsNewton(int maxIter, double tol) {
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart() & 1;
-        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_, kept && keptV_ == vv_);
+        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
+                                             kept && keptV_ == vv_ ? linearisedSafety() : 0);
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
             keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
@@ -571,6 +572,12 @@ protected:
     int linearisedStart() const noexcept {
         static const int mode = [] { const char* e = std::getenv("LIVEWDF_LIN_START"); return e ? std::atoi(e) : 0; }();
         return policy_.linearisedStart ? mode : 0;
+    }
+
+    /// Newton steps after a kept start before the sample is solved as without it (LIVEWDF_LIN_SAFETY, default 8).
+    static int linearisedSafety() noexcept {
+        static const int steps = [] { const char* e = std::getenv("LIVEWDF_LIN_SAFETY"); return e ? std::atoi(e) : 8; }();
+        return steps;
     }
 
     /// Multiport Newton seeded from the block solve's result.

@@ -594,17 +594,15 @@ public:
     /// Multiport Newton for the device currents.
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
-                                        std::vector<double>& vvPrev2, bool keptJacobian = false) noexcept {
+                                        std::vector<double>& vvPrev2, int keptSteps = 0) noexcept {
         pinDomains(ctx, view);
         // Preview: the first step is Newton's from the last root with its kept Jacobian and this sample's drive, then at
-        // most 8 more. A miss runs the passes below unchanged (they reseed vv and re-read the laws), so this start can
-        // cost a sample some work but never its convergence.
-        if (keptJacobian) {
-            solveRootsNewtonPass(ctx, 9, tol, false, true, true, true);
+        if (keptSteps > 0) {
+            solveRootsNewtonPass(ctx, 1 + keptSteps, tol, false, true, true, true);
             ++lincount::jointTry;
             lincount::jointMiss += !ctx.lastConverged;
         }
-        const bool usedExtra = (!keptJacobian || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
+        const bool usedExtra = (keptSteps <= 0 || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
         if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))
