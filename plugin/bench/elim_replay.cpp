@@ -6,7 +6,7 @@
 //      into Zeff = Z_RR - Z_Rd G Z_dR, G = (I + J_d Z_dd)^-1 J_d; then the original block residual reconstructed,
 //   C  the floor: the rest of the block with the driver's currents fixed at the real solution.
 //   D  the standalone power amp's joint Newton (a copy of solveRootsNewtonPass, predicted seed, first trial with
-//      Jacobian, pentode plate projection, first-step accept) on C's problem: same states, joint algorithm,
+//      Jacobian, pentode plate projection; no first-step accept, its engine has one block) on C's problem,
 //   E  the same joint Newton on the whole block with the driver inside (A's problem).
 // Device evaluations are split by cause: fresh iterate, duplicate Jacobian re-evaluation, first line trial,
 // backtracked trials, plate projection, final evaluation.
@@ -403,7 +403,6 @@ struct Arm {
             if (!curValid) { ev(0, true); base = residual(); curValid = true; }
             const bool landing = poweredPreview && base < tol && base >= modeTol;
             if (base < tol && !landing) return 0;
-            const double firstBase = base;
             std::fill(M.begin(), M.end(), 0.0);
             int row = 0;
             for (int di : devs) {
@@ -467,8 +466,6 @@ struct Arm {
             curValid = stepHasJ;
             base = ft;
             if (base < tol && !(poweredPreview && base >= modeTol)) return 0;
-            if (c.policy.firstStep && it == 0 && h == 0 && scale == 1.0 && base <= 0.01 * firstBase && base < 100.0 * tol)
-                return 0;
             if (it > 0 && maxDelta < 1e-13 * std::max(1.0, maxV)) break;
         }
         if (!curValid) { ev(5, true); base = residual(); }
