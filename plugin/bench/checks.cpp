@@ -1252,50 +1252,34 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     return heldMs < 20. && worst > .5f ? 0 : 1;
 }
 
-// A preamp Lite before a Full power section splits the amp between helpers; the power section switched to Lite by hand
-// then plays its Lite. 77 without realtime priority.
-int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive) {
-    int result = 77;
-    std::thread([&] {
-        if (const sched_param priority{10}; pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0)
-            return;
-        result = 1;
-        LiveWDFPluginProcessor processor;
-        selectMode(processor, BenchMode::CompiledPreview);
-        processor.prepareToPlay(kSampleRate, 128);
-        const auto choose = [&](const char* id, float choice) {
-            auto& parameter = *processor.getAPVTS().getParameter(id);
-            parameter.setValueNotifyingHost(parameter.convertTo0to1(choice));
-        };
-        choose("lite_block_preamp", 3.f);
-        choose("lite_block", 1.f);
-        juce::AudioBuffer<float> block(2, 128);
-        juce::MidiBuffer midi;
-        if (!processor.loadCircuitFromFile(amp) || !processor.slot(1).loadCircuitFromFile(drive)
-            || !waitForBenchmarkPlan(processor, block, midi, true) || !waitForBenchmarkPlan(processor.slot(1), block, midi, true))
-            return;
-        bool split = false;
-        const auto play = [&](int ticks) {
-            for (int t = 0; t < ticks; ++t) {
-                LikeApp::tick(processor);
-                for (int b = 0; b < 37; ++b) {
-                    for (auto* unit : {&processor, processor.slots_[chain::ampSlot].get(), &processor.slot(1)})
-                        unit->costUs_ = 1000;
-                    block.clear();
-                    processor.processBlock(block, midi);
-                    split |= processor.pipelinedBlock_ && processor.chainBlock_.split;
-                }
-            }
-        };
-        play(10);
-        choose("lite_block", 3.f);
-        play(30);
-        std::printf("amp split between helpers %d, power section on its Lite %d\n", split, processor.playingLite() & 1);
-        result = split && (processor.playingLite() & 1) ? 0 : 1;
-    }).join();
-    if (result == 77)
-        std::printf("no realtime priority, so no helper plays the power section\n");
-    return result;
+// A Lite fit's pool plays its processors on a thread of its own while the chain plays: the audio thread's core, which no
+// helper may take, stays the one the audio thread runs on. 77 without two cores to put them on, or no calibrated core.
+int checkPoolKeepsAudioCpu(const juce::File& pedal) {
+    Calibration::start();
+    while (Calibration::running())
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    cpu_set_t allowed;
+    std::vector<int> cpus;
+    for (int cpu = 0; sched_getaffinity(0, sizeof(allowed), &allowed) == 0 && cpu < CPU_SETSIZE && cpus.size() < 2; ++cpu)
+        if (CPU_ISSET(cpu, &allowed))
+            cpus.push_back(cpu);
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (cpus.size() < 2 || Calibration::threads() == 0 || !Calibration::pin(pthread_self(), cpus[0]))
+        return 77;
+    LiveWDFPluginProcessor processor;
+    processor.prepareToPlay(kSampleRate, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    processor.processBlock(block, midi);
+    const int audio = Calibration::audioCpu();
+    std::vector<float> in(4096), out(4096);
+    const std::atomic<bool> cancel{false};
+    if (!Calibration::pin(pthread_self(), cpus[1]) || !wdf::LiveWDFDocument::loadFromFile(pedal.getFullPathName().toStdString(), doc, error)
+        || !litefit::renderJobs({{&doc, {}, in.data(), out.data()}}, {}, 4096, 1, true, cancel))
+        return 1;
+    std::printf("audio thread noted on cpu %d (it runs on %d); after a pool render on cpu %d: %d\n", audio, cpus[0], cpus[1], Calibration::audioCpu());
+    return audio == cpus[0] && Calibration::audioCpu() == cpus[0] ? 0 : 1;
 }
 
 // An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone, and no callback
@@ -2370,7 +2354,7 @@ const BenchCommand commands[] = {
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
     {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
-    {"--check-split-amp-to-lite", true, 4, 4, [](const juce::File& f, int, char** a) { return livewdf::checkSplitAmpToLite(f, juce::File(a[3])); }},
+    {"--check-pool-keeps-audio-cpu", true, 3, 3, [](const juce::File& f, int, char**) { return livewdf::checkPoolKeepsAudioCpu(f); }},
     {"--check-auto-try-in-time", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoTryInTime(f, juce::File(a[3]))); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
