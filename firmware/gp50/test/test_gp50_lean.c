@@ -1,6 +1,6 @@
 #include "../audio/lean_looper.h"
 #include "../audio/lean_tuner.h"
-#include "../ui/lean_footswitch.h"
+#include "../ui/lean_input.h"
 #include "../ui/lean_models.h"
 #include "../audio/lean_metronome.c"
 #include <math.h>
@@ -260,32 +260,48 @@ static void test_rectifier_red_treble_is_not_a_switch(void)
     CHECK(s.model != red && s.knob[1] == 153);
 }
 
+#define EV(press, a, b) LEAN_IN_EVENT(PEDAL_ON_##press, PEDAL_CTL_##a, PEDAL_CTL_##b)
+enum {
+    LEAN_FS_A_PRESS = EV(PRESS, FS_A, FS_A), LEAN_FS_B_PRESS = EV(PRESS, FS_B, FS_B),
+    LEAN_FS_A_COMMIT = EV(SHORT, FS_A, FS_A), LEAN_FS_B_COMMIT = EV(SHORT, FS_B, FS_B),
+    LEAN_FS_B_RELEASE = EV(RELEASE, FS_B, FS_B), LEAN_FS_B_HOLD = EV(LONG, FS_B, FS_B),
+    LEAN_FS_CANCEL = EV(CANCEL, FS_A, FS_B), LEAN_FS_CHORD_HINT = EV(HINT, FS_A, FS_B),
+    LEAN_FS_CHORD_SHORT = EV(SHORT, FS_A, FS_B), LEAN_FS_CHORD_LONG = EV(LONG, FS_A, FS_B)
+};
+
 static void test_footswitch_chords(void)
 {
-    lean_fs f;
+    lean_input f;
     int seq[16], n;
-#define DRAIN() do { n = 0; for (int e; (e = lean_fs_next(&f)) != LEAN_FS_NONE && n < 16;) seq[n++] = e; } while (0)
+#define DRAIN() do { n = 0; for (int e; (e = lean_in_next(&f)) != LEAN_IN_NONE && n < 16;) seq[n++] = e; } while (0)
     memset(&f, 0, sizeof f);
-    lean_fs_edge(&f, 0, 1, 1000); lean_fs_tick(&f, 1040); lean_fs_edge(&f, 1, 1, 1045);
-    lean_fs_tick(&f, 1300); lean_fs_edge(&f, 0, 0, 1350); lean_fs_edge(&f, 1, 0, 1360);
+    lean_in_edge(&f, 0, 1, 1000); lean_in_tick(&f, 1040); lean_in_edge(&f, 1, 1, 1045);
+    lean_in_tick(&f, 1300); lean_in_edge(&f, 0, 0, 1350); lean_in_edge(&f, 1, 0, 1360);
     DRAIN();
     CHECK(n == 3 && seq[0] == LEAN_FS_A_PRESS && seq[1] == LEAN_FS_CANCEL && seq[2] == LEAN_FS_CHORD_SHORT);
-    lean_fs_edge(&f, 1, 1, 2000); lean_fs_tick(&f, 2051); lean_fs_edge(&f, 1, 0, 2120);
+    lean_in_edge(&f, 1, 1, 2000); lean_in_tick(&f, 2051); lean_in_edge(&f, 1, 0, 2120);
     DRAIN();
     CHECK(n == 3 && seq[0] == LEAN_FS_B_PRESS && seq[1] == LEAN_FS_B_COMMIT && seq[2] == LEAN_FS_B_RELEASE);
-    lean_fs_edge(&f, 0, 1, 3000); lean_fs_tick(&f, 3060); lean_fs_edge(&f, 1, 1, 3060);   /* too late: no chord */
-    lean_fs_edge(&f, 1, 0, 3100); lean_fs_edge(&f, 0, 0, 3120);
+    lean_in_edge(&f, 0, 1, 3000); lean_in_tick(&f, 3060); lean_in_edge(&f, 1, 1, 3060);   /* too late: no chord */
+    lean_in_edge(&f, 1, 0, 3100); lean_in_edge(&f, 0, 0, 3120);
     DRAIN();
     CHECK(n == 6 && seq[1] == LEAN_FS_A_COMMIT && seq[2] == LEAN_FS_B_PRESS);
-    lean_fs_edge(&f, 1, 1, 4000); lean_fs_edge(&f, 0, 1, 4020);
-    for (uint32_t t = 4030; t < 5200; t += 10) lean_fs_tick(&f, t);
-    lean_fs_edge(&f, 0, 0, 5300); lean_fs_edge(&f, 1, 0, 5310);
+    lean_in_edge(&f, 1, 1, 4000); lean_in_edge(&f, 0, 1, 4020);
+    for (uint32_t t = 4030; t < 5200; t += 10) lean_in_tick(&f, t);
+    lean_in_edge(&f, 0, 0, 5300); lean_in_edge(&f, 1, 0, 5310);
     DRAIN();
     CHECK(n == 4 && seq[1] == LEAN_FS_CANCEL && seq[2] == LEAN_FS_CHORD_HINT && seq[3] == LEAN_FS_CHORD_LONG);
-    lean_fs_edge(&f, 1, 1, 6000);
-    for (uint32_t t = 6010; t < 7600; t += 10) lean_fs_tick(&f, t);
+    lean_in_edge(&f, 1, 1, 6000);
+    for (uint32_t t = 6010; t < 7600; t += 10) lean_in_tick(&f, t);
     DRAIN();
     CHECK(n == 3 && seq[2] == LEAN_FS_B_HOLD);
+    lean_in_edge(&f, PEDAL_CTL_GLOBAL, 1, 8000); lean_in_tick(&f, 8590); lean_in_edge(&f, PEDAL_CTL_GLOBAL, 0, 8599); DRAIN();
+    CHECK(n == 3 && seq[1] == EV(SHORT, GLOBAL, GLOBAL));
+    lean_in_edge(&f, PEDAL_CTL_GLOBAL, 1, 9000); lean_in_tick(&f, 9600); lean_in_edge(&f, PEDAL_CTL_GLOBAL, 0, 9600); DRAIN();
+    CHECK(n == 3 && seq[1] == EV(LONG, GLOBAL, GLOBAL));
+    lean_in_edge(&f, PEDAL_CTL_GLOBAL, 1, 10000); lean_in_edge(&f, PEDAL_CTL_SAVE, 1, 10010); lean_in_tick(&f, 10700);
+    lean_in_edge(&f, PEDAL_CTL_SAVE, 0, 10800); lean_in_edge(&f, PEDAL_CTL_GLOBAL, 0, 10810); DRAIN(); CHECK(n == 0);
+    lean_in_edge(&f, 0, 1, 11000); DRAIN(); lean_in_swallow(&f, 0); lean_in_edge(&f, 0, 0, 11020); DRAIN(); CHECK(n == 0);
 }
 
 /* hz after `seconds` of x: one more estimate than the smoother needs to settle */

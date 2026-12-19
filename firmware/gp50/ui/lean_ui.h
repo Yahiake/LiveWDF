@@ -34,17 +34,18 @@ enum lean_button_id { LEAN_BUTTON_DRUM, LEAN_BUTTON_EXIT, LEAN_BUTTON_GLOBAL, LE
 
 void lean_ui_init(void);
 void lean_ui_tick(uint32_t ms);                          /* every 10 ms */
-void lean_ui_footswitch(unsigned sw, int down, uint32_t ms);   /* 0 = A, 1 = B */
+void lean_ui_footswitch(unsigned action, unsigned sw, unsigned press, uint32_t ms);   /* FOOT, LOOP (sw 0 = A, 1 = B), TUNER, LOOPER */
 void lean_ui_knob(unsigned knob, int detents);
 void lean_ui_para_turn(int detents);
 void lean_ui_para_move(int detents);      /* turned while pushed: the device along the rig */
 void lean_ui_para_click(void);
 void lean_ui_para_hold(void);
 void lean_ui_button(unsigned button, uint32_t ms);       /* pressed */
-void lean_ui_drum(int down, uint32_t ms);                /* the Drum button: a click as DRUM above, a hold the metronome */
-void lean_ui_global(int down, uint32_t ms);              /* the Global button: a click opens the global page, a hold the factory rigs; -1 drops the press */
+void lean_ui_drum(unsigned action, uint32_t ms);         /* TAP, ASSIGN or METRONOME */
+void lean_ui_global(int hold, uint32_t ms);              /* the Global button: a click opens the global page, a hold the factory rigs */
 void lean_ui_expression(uint8_t value);
 void lean_ui_jack(unsigned line, int down);              /* a switch on the EXP/FS jack: 0 tip, 1 ring */
+unsigned lean_ui_context(void);                          /* the map's context (pedal_map.h) of the screen shown */
 int lean_ui_patch(unsigned n);                           /* load patch n as a footswitch would; 0: refused */
 /* Draw the whole screen into fb when something changed; returns 1 if it did. */
 int lean_ui_render(uint16_t *fb);

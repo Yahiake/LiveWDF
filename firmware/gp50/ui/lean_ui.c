@@ -1,6 +1,6 @@
 #include "lean_ui.h"
 #include "lean_engine.h"
-#include "lean_footswitch.h"
+#include "pedal_map.h"
 #include "lean_icons.h"
 #include "../opengp5/lean_link.h"
 #include "../audio/lean_looper.h"
@@ -21,7 +21,6 @@ enum { BG = 0x000000, FG = 0xFFFFFF, DIM = 0x8C8C8C, FAINT = 0x3A3A3A, MINT = 0x
        AMBER = 0xFFB020, GREEN = 0x45E05A, SEL = 0x1C3A4A };
 #define MESSAGE_MS 1800u
 #define PATCH_LEVEL_NAME "Patch Lvl"                     /* the patch view's right knob: the patch's level byte */
-#define HOLD_MS 600u
 #define RIGS_MAX 252u                                    /* the two headings, saved patches and factory rigs */
 enum { RIG_FACTORY = 0x80u, RIG_MINE_HEAD = 0xFEu, RIG_FACTORY_HEAD = 0xFFu };
 #define TAP_TIMEOUT_MS 2000u
@@ -36,13 +35,12 @@ static const char *const note_name[12] = { "C", "C#", "D", "D#", "E", "F", "F#",
 static struct {
     lean_patch patch;
     lean_global global, saved_global;
-    lean_fs fs;
     lean_engine_status st;
-    uint32_t now, taps[8], ntaps, msg_until, global_t0, drum_t0;
-    uint8_t screen, back, patch_no, focus, page, row, swallow, tuner_mute, rec_level, play_level, dirty;
+    uint32_t now, taps[8], ntaps, msg_until;
+    uint8_t screen, back, patch_no, focus, page, row, tuner_mute, rec_level, play_level, dirty;
     uint16_t pick;
-    uint8_t msg_bad, hint, preset, global_down, nrigs, rigs[RIGS_MAX], pick_for, exp_value, calibrating, assigning, knob_sel, jack_down;
-    uint8_t drum_down, metro_on;
+    uint8_t msg_bad, hint, preset, nrigs, rigs[RIGS_MAX], pick_for, exp_value, calibrating, assigning, knob_sel, jack_down;
+    uint8_t metro_on;
     unsigned cal_lo, cal_hi;
     char msg[3][28];
 } ui;
@@ -173,43 +171,27 @@ int lean_ui_patch(unsigned n)
     return 1;
 }
 
-static void footswitch_event(int e)
+void lean_ui_footswitch(unsigned action, unsigned sw, unsigned press, uint32_t ms)
 {
-    static const uint8_t to_looper[] = {
-        [LEAN_FS_A_PRESS] = LEAN_LOOP_A_PRESS, [LEAN_FS_B_PRESS] = LEAN_LOOP_B_PRESS,
-        [LEAN_FS_A_COMMIT] = LEAN_LOOP_COMMIT, [LEAN_FS_B_COMMIT] = LEAN_LOOP_COMMIT, [LEAN_FS_CANCEL] = LEAN_LOOP_CANCEL,
-        [LEAN_FS_A_RELEASE] = LEAN_LOOP_A_RELEASE, [LEAN_FS_A_HOLD] = LEAN_LOOP_A_HOLD, [LEAN_FS_B_HOLD] = LEAN_LOOP_B_HOLD,
+    static const uint8_t to_looper[][2] = {
+        [PEDAL_ON_PRESS] = { LEAN_LOOP_A_PRESS, LEAN_LOOP_B_PRESS }, [PEDAL_ON_SHORT] = { LEAN_LOOP_COMMIT, LEAN_LOOP_COMMIT },
+        [PEDAL_ON_LONG] = { LEAN_LOOP_A_HOLD, LEAN_LOOP_B_HOLD }, [PEDAL_ON_RELEASE] = { LEAN_LOOP_A_RELEASE, 0 },
+        [PEDAL_ON_CANCEL] = { LEAN_LOOP_CANCEL, LEAN_LOOP_CANCEL },
     };
-    if (ui.swallow) return;
-    if (ui.screen == S_TUNER) {
-        if (e == LEAN_FS_A_PRESS || e == LEAN_FS_B_PRESS) { enter(ui.back); ui.swallow = 1; }
-        return;
-    }
-    if (e == LEAN_FS_CHORD_SHORT) { enter(S_TUNER); return; }
-    if (e == LEAN_FS_CHORD_HINT) { ui.hint = 1; ui.msg_until = 0; ui.dirty = 1; return; }
-    if (e == LEAN_FS_CHORD_LONG) { ui.hint = 0; enter(ui.screen == S_LOOPER ? S_PLAY : S_LOOPER); return; }
-    if (ui.screen == S_LOOPER) {
-        if (e < (int)sizeof to_looper && to_looper[e]) lean_engine_looper(to_looper[e]);
-        return;
-    }
-    if (e != LEAN_FS_A_COMMIT && e != LEAN_FS_B_COMMIT) return;
-    /* A and B are mappable only while the jack holds one or two switches; otherwise they change patches */
-    if (jack_switch() || ui.assigning) switch_press(e == LEAN_FS_B_COMMIT);
-    else step_patch(e == LEAN_FS_A_COMMIT ? -1 : 1);
-}
-
-static void drain_footswitch(void)
-{
-    for (int e; (e = lean_fs_next(&ui.fs)) != LEAN_FS_NONE;) footswitch_event(e);
-    if (ui.swallow && !ui.fs.down[0] && !ui.fs.down[1]) ui.swallow = 0;
-    if (ui.hint && !(ui.fs.down[0] && ui.fs.down[1])) { ui.hint = 0; ui.dirty = 1; }
-}
-
-void lean_ui_footswitch(unsigned sw, int down, uint32_t ms)
-{
     ui.now = ms;
-    lean_fs_edge(&ui.fs, sw, down, ms);
-    drain_footswitch();
+    if (action == PEDAL_TUNER) enter(S_TUNER);
+    else if (action == PEDAL_LOOPER && press == PEDAL_ON_HINT) { ui.hint = 1; ui.msg_until = 0; ui.dirty = 1; }
+    else if (action == PEDAL_LOOPER && press == PEDAL_ON_HINT_END) { if (ui.hint) ui.hint = 0, ui.dirty = 1; }
+    else if (action == PEDAL_LOOPER) { ui.hint = 0; enter(ui.screen == S_LOOPER ? S_PLAY : S_LOOPER); }
+    else if (action == PEDAL_LOOP) { if (press < sizeof to_looper / sizeof *to_looper && to_looper[press][sw]) lean_engine_looper(to_looper[press][sw]); }
+    /* A and B are mappable only while the jack holds one or two switches; otherwise they change patches */
+    else if (jack_switch() || ui.assigning) switch_press(sw);
+    else step_patch(sw ? 1 : -1);
+}
+
+unsigned lean_ui_context(void)
+{
+    return ui.screen == S_LOOPER ? PEDAL_CTX_LOOPER : ui.screen == S_TUNER ? PEDAL_CTX_TUNER : PEDAL_CTX_STD;
 }
 
 static void rig_of(uint8_t item, lean_patch *p)
@@ -238,11 +220,7 @@ void lean_ui_tick(uint32_t ms)
 {
     lean_engine_status st;
     ui.now = ms;
-    lean_fs_tick(&ui.fs, ms);
-    drain_footswitch();
     if (ui.msg_until && (int32_t)(ms - ui.msg_until) >= 0) { ui.msg_until = 0; ui.dirty = 1; }
-    if (ui.global_down && ms - ui.global_t0 >= HOLD_MS) { ui.global_down = 0; open_rigs(); }
-    if (ui.drum_down && ms - ui.drum_t0 >= HOLD_MS) { ui.drum_down = 0; ui.ntaps = 0; if (ui.screen != S_METRO) enter(S_METRO); }
     unsigned raw;
     if (ui.calibrating && lean_engine_pedal_raw(&raw) && (raw < ui.cal_lo || raw > ui.cal_hi)) {
         if (raw < ui.cal_lo) ui.cal_lo = raw;
@@ -512,12 +490,10 @@ void lean_ui_para_hold(void)
     ui.dirty = 1;
 }
 
-void lean_ui_global(int down, uint32_t ms)
+void lean_ui_global(int hold, uint32_t ms)
 {
     ui.now = ms;
-    if (down) { ui.global_down = down > 0; ui.global_t0 = ms; return; }
-    if (!ui.global_down) return;                         /* the hold has opened the factory rigs */
-    ui.global_down = 0;
+    if (hold) { open_rigs(); return; }
     ui.page = 0;
     enter(ui.screen == S_GLOBAL ? S_PLAY : S_GLOBAL);
 }
@@ -527,17 +503,15 @@ static int assign_here(void)
     return (ui.screen == S_PLAY || ui.screen == S_DETAIL) && model_of(ui.focus) && (ui.screen == S_PLAY || model_of(ui.focus)->knobs);
 }
 
-void lean_ui_drum(int down, uint32_t ms)
+void lean_ui_drum(unsigned action, uint32_t ms)
 {
     ui.now = ms;
-    if (down) {
-        ui.drum_down = 1, ui.drum_t0 = ms;
+    if (action == PEDAL_TAP) {
         if (!assign_here()) tap_tempo();                 /* a tap counts when it lands, not when it lets go */
         return;
     }
-    int click = ui.drum_down && assign_here();          /* not after a hold, which has opened the metronome */
-    ui.drum_down = 0;
-    if (!click) return;
+    if (action == PEDAL_METRONOME) { ui.ntaps = 0; if (ui.screen != S_METRO) enter(S_METRO); return; }
+    if (!assign_here()) return;
     ui.assigning ^= 1u;
     ui.knob_sel = (uint8_t)(ui.page * 3u);
     ui.dirty = 1;

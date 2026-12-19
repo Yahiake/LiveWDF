@@ -30,7 +30,7 @@ target_compile_definitions(livewdf_lite_player_c_test PRIVATE LITE_PROFILES="${p
 target_link_libraries(livewdf_lite_player_c_test PRIVATE livewdf_options)
 add_test(NAME livewdf_lite_player_c COMMAND livewdf_lite_player_c_test)
 
-add_executable(livewdf_gp50_lean_tests test/test_gp50_lean.c audio/lean_looper.c audio/lean_tuner.c ui/lean_footswitch.c
+add_executable(livewdf_gp50_lean_tests test/test_gp50_lean.c audio/lean_looper.c audio/lean_tuner.c ui/lean_input.c
     ui/lean_models.c opengp5/nds32/lean_pack.c)
 if(NOT MSVC)
     target_link_libraries(livewdf_gp50_lean_tests PRIVATE m)
