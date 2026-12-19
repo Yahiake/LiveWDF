@@ -145,9 +145,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     report("measuring the sidechain", 0);
 
-    // the rest volts, then each candidate in Full and in the cut on a soft tone
+    // the rest volts, then each candidate in Full and in the cut on a soft and on a loud tone: a candidate past a removed part still matches
+    // Full on the soft one, where the sidechain idles at rest, and only the loud one tells it apart
     const int soft = rate;
-    const auto x = tones({{.01, 150.}, {.01, 1000.}, {.01, 4000.}}, soft);
+    const auto x = tones({{.01, 150.}, {.01, 1000.}, {.01, 4000.}}, soft), loud = tones({{.3, 150.}, {.3, 1000.}, {.3, 4000.}}, soft);
     std::vector<Doc> docs{probeAt(doc, controlPin)};
     std::vector<float> y(static_cast<size_t>(soft));
     if (!renderJobs({{&docs[0], {}, x.data(), y.data()}}, {}, soft, 1, callTimers, cancel))
@@ -160,29 +161,35 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         if (const auto pin = pinOn(net, false); !pin.first.empty())
             candidates.push_back(pin), nets.push_back(net), docs.push_back(probeAt(doc, pin)), docs.push_back(probeAt(restCut, pin));
     std::vector<RenderJob> jobs;
-    y.assign(docs.size() * soft, 0.f);
-    for (size_t d = 1; d < docs.size(); ++d)
-        jobs.push_back({&docs[d], {}, x.data(), y.data() + d * soft});
+    y.assign(2 * docs.size() * soft, 0.f);
+    for (size_t d = 1; d < 2 * docs.size(); ++d)
+        if (d % docs.size())
+            jobs.push_back({&docs[d % docs.size()], {}, (d < docs.size() ? x : loud).data(), y.data() + d * soft});
     if (!renderJobs(jobs, {}, soft, threads, callTimers, cancel))
         return result.message = "the cut did not render", result;
-    Pin sense = candidates.front();
+    std::optional<Pin> quiet, both;
     std::string choice;
     for (size_t c = 0; c < candidates.size(); ++c) {
-        const float* full = y.data() + (1 + 2 * c) * soft + soft / 2;
-        const float* cut = full + soft;
-        double meanFull = 0, meanCut = 0, power = 0, miss = 0;
-        for (int i = 0; i < soft / 2; ++i)
-            meanFull += full[i] / (soft / 2.), meanCut += cut[i] / (soft / 2.);
-        for (int i = 0; i < soft / 2; ++i)
-            power += std::pow(full[i] - meanFull, 2), miss += std::pow(cut[i] - meanCut - full[i] + meanFull, 2);
-        const double db = 10 * std::log10(miss / (power + 1e-30) + 1e-12);
+        std::array<double, 2> db{}, power{};
+        for (size_t level = 0; level < 2; ++level) {
+            const float* full = y.data() + (level * docs.size() + 1 + 2 * c) * soft + soft / 2;
+            const float* cut = full + soft;
+            double meanFull = 0, meanCut = 0, miss = 0;
+            for (int i = 0; i < soft / 2; ++i)
+                meanFull += full[i] / (soft / 2.), meanCut += cut[i] / (soft / 2.);
+            for (int i = 0; i < soft / 2; ++i)
+                power[level] += std::pow(full[i] - meanFull, 2), miss += std::pow(cut[i] - meanCut - full[i] + meanFull, 2);
+            db[level] = 10 * std::log10(miss / (power[level] + 1e-30) + 1e-12);
+        }
         const bool clean = std::ranges::none_of(parts, [&](const auto& p) {
             return removed(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return pin.second == nets[c]; });
         });
-        choice += " " + candidates[c].first + "." + std::to_string(candidates[c].second) + " " + std::to_string(static_cast<int>(db)) + " dB";
-        if (db < -20 && power > 1e-12 * soft / 2 && clean)
-            sense = candidates[c];
+        choice += " " + candidates[c].first + "." + std::to_string(candidates[c].second) + " " + std::to_string(static_cast<int>(db[0])) + "/" +
+                  std::to_string(static_cast<int>(db[1])) + " dB";
+        if (db[0] < -20 && power[0] > 1e-12 * soft / 2 && clean)
+            (db[1] < -20 ? both : quiet) = candidates[c];
     }
+    const Pin sense = both.value_or(quiet.value_or(candidates.front()));
     log("dynamics: removed " + std::to_string(gone.size()) + " parts, control " + controlPin.first + "." + std::to_string(controlPin.second) +
         " at rest " + std::to_string(rest) + " V, sense " + sense.first + "." + std::to_string(sense.second) + " of" + choice);
     const Doc senseFull = probeAt(doc, sense), controlFull = docs[0];
