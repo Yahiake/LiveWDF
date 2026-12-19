@@ -551,14 +551,26 @@ void analyse(EngineStep& e, int maxIter, double tol) {
         const auto t0 = clk::now();
         for (long long j = 0; j < want * 3 && got < want; ++j) {
             const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(from - 2));
-            const int kind = static_cast<int>(j % 4);
-            for (int a = 0; a < m; ++a) {
-                const double x = g.r.p[n * m + a];
-                pq[a] = kind == 0 ? x : kind == 1 ? x + 0.02 * sd[a] * nd(rng) : kind == 2 ? x + 0.1 * sd[a] * nd(rng) : mu[a] + 1.25 * (x - mu[a]);
-            }
+            const int kind = static_cast<int>(j % 5);
             std::copy(&g.r.v[n * m], &g.r.v[n * m] + m, vq.begin());
             std::vector<unsigned char> pn(&g.r.pins[n * nt], &g.r.pins[n * nt] + nt);
-            if (!PT::solve(s, pq.data(), vq.data(), pn.data(), 1e-9)) { ++failed; continue; }
+            if (kind == 4) {  // kink-dense: move the controlling voltages, p = v + Z f(v) is exact without a solve
+                for (int d : s.devs) {
+                    const RootDevice& dev = PT::dev(e, d); const int a = s.local(dev.portBase);
+                    vq[a] += 5.0 * nd(rng);
+                    vq[a + 1] += 2.0 * nd(rng);
+                }
+                PT::laws(s, vq.data(), pn.data(), i.data(), nullptr);
+                PT::repin(s, vq.data(), i.data(), pn.data());
+                PT::laws(s, vq.data(), pn.data(), i.data(), nullptr);
+                for (int a = 0; a < m; ++a) { double x = vq[a]; for (int b = 0; b < m; ++b) x += s.Z[a * m + b] * i[b]; pq[a] = x; }
+            } else {
+                for (int a = 0; a < m; ++a) {
+                    const double x = g.r.p[n * m + a];
+                    pq[a] = kind == 0 ? x : kind == 1 ? x + 0.02 * sd[a] * nd(rng) : kind == 2 ? x + 0.1 * sd[a] * nd(rng) : mu[a] + 1.25 * (x - mu[a]);
+                }
+                if (!PT::solve(s, pq.data(), vq.data(), pn.data(), 1e-9)) { ++failed; continue; }
+            }
             PT::resid(s, pq.data(), vq.data(), pn.data(), F.data(), i.data(), J.data());
             for (double x : pq) out.push_back(float(x));
             for (double x : vq) out.push_back(float(x));
