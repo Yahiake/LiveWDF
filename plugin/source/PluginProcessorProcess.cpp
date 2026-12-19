@@ -1173,9 +1173,6 @@ struct LiveWDFPluginProcessor::ChunkRun {
             for (auto* full : {&engine, right})
                 if (full != nullptr)
                     handBack(*full, lane ? *p.lfoRight_ : *p.lfoEngine_);
-        // While Full runs the Lite's LFO steps on from Full's, so a fade between them or a try dropped unheard moves no delay.
-        if (runFull && p.lfoEngine_)
-            followFull(engine, lane ? *p.lfoRight_ : *p.lfoEngine_);
         const double control = p.lfoEngine_ ? stepLfo(lane) : 0.;
         const double lite = p.voiceLoaded_ ? (setup.voicePlays ? p.voiceVolts_[voiceAt++] : 0.)
             : mix <= 0. ? 0. : playModulationLite(sample * scale / setup.presetInput, control, lane);
