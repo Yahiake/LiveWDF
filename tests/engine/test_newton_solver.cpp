@@ -516,8 +516,8 @@ TEST_CASE("An oscillator without a DC operating point starts near its running st
     REQUIRE(std::abs(engine.step(sources)[static_cast<size_t>(out)]) < 0.01);
 }
 
-// Minimoog oscillator 1 alone, its keyboard CV at `key` volts.
-static wdf::LiveWDFDocument minimoogOscillator(double key) {
+// Minimoog oscillator 1 alone, the keyboard CV straight into it.
+static wdf::LiveWDFDocument minimoogOscillator() {
     wdf::LiveWDFDocument document;
     std::string error;
     REQUIRE(document.loadFromFile("schematics/synths/Minimoog Model D.livewdf", error));
@@ -526,33 +526,31 @@ static wdf::LiveWDFDocument minimoogOscillator(double key) {
         return part.type != "rail" && part.type != "gnd" && part.type != "net_label" && !part.id.ends_with("_1") &&
                shared.find(" " + part.id + " ") == std::string::npos;
     });
-    for (auto& part : document.components) {
+    for (auto& part : document.components)
         if (part.type == "net_label" && part.properties["name"] == "pbus")
             part.properties["name"] = "keycv";
-        if (part.id == "KEY")
-            part.values["dc"] = key;
-    }
     return document;
 }
 
 TEST_CASE("A circuit with no start state fails to load instead of searching again every sample", "[newton][robustness]") {
     // Outside an instrument nothing steps the oscillator's reset flip, and it has no DC point.
-    auto document = minimoogOscillator(0.0);
+    auto document = minimoogOscillator();
     document.instrument.reset();
     REQUIRE_THROWS_WITH(wdf::Engine(document.toCircuit(), kFs), Catch::Contains("no DC operating point"));
 }
 
 TEST_CASE("An instrument's oscillator switches on and resets at its own time", "[newton][robustness]") {
     // ngspice runs this oscillator, with the same junction capacitances, at 508.25 Hz.
-    const auto document = minimoogOscillator(2.75);
-    const auto circuit = document.toCircuit();
+    const auto circuit = minimoogOscillator().toCircuit();
     wdf::Engine engine(circuit, kFs);
     const int out = engine.nodeIndex("out_1");
     REQUIRE(out >= 0);
+    auto drive = engine.dcValues();
+    drive[static_cast<size_t>(std::ranges::find(circuit.src, "KEY", &wdf::Src::name) - circuit.src.begin())] = 2.75;
     std::vector<double> crossings;
     double last = 0.0;
     for (int n = 0; n < 1440; ++n) {
-        const double v = engine.step(engine.dcValues())[static_cast<size_t>(out)];
+        const double v = engine.step(drive)[static_cast<size_t>(out)];
         if (n > 0 && last < 0.0 && v >= 0.0)
             crossings.push_back(n - v / (v - last));
         last = v;
