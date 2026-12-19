@@ -810,8 +810,22 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
         std::vector<double> v(v0, v0 + m);
         double r = PT::resid(s, x.p, v.data(), x.pins, F.data(), i.data(), J.data());
         for (int k = 0; k < 2 && r < HUGE_VAL && r > 0; ++k) r = PT::newtonStep(s, x.p, v.data(), x.pins, F.data(), i.data(), J.data());
-        const double l = std::log1p(std::min(std::isfinite(r) ? r : 1e12, 1e12) / kTol);
-        return std::pair<double, double>{l * l, r};
+        return std::pair<double, double>{0.0, r};
+    };
+    // The loss: two Newton steps limited to 25 V per port (bounded, so differences stay informative), error to the answer.
+    const auto loss2 = [&](const Smp& x, const double* v0) {
+        std::vector<double> v(v0, v0 + m);
+        for (int k = 0; k < 2; ++k) {
+            PT::resid(s, x.p, v.data(), x.pins, F.data(), i.data(), J.data());
+            PT::jacM(s, J.data(), M);
+            if (!luSolve(m, M, F.data())) break;
+            double mx = 0; for (double d : F) mx = std::max(mx, std::abs(d));
+            const double t = mx > 25.0 ? 25.0 / mx : 1.0;
+            for (int a = 0; a < m; ++a) v[a] -= t * F[a];
+        }
+        double err = 0; for (int a = 0; a < m; ++a) err = std::max(err, std::abs(v[a] - x.vs[a]));
+        const double l = std::log1p((std::isfinite(err) ? err : 1e6) / kTol);
+        return l * l;
     };
     const auto backward = [&](const Fw& f, const float* gov, const float* goi) {
         float dh2[64] = {}, dz2[64], dh1[64] = {}, dz1[64];
@@ -835,16 +849,21 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
     };
     heldOut("linearised start", 0); heldOut("head V before", 1);
     std::vector<long long> hard;
-    const int Bn = 128, worst = 10; const double lr = 1e-3, b1 = 0.9, b2 = 0.999, h = 0.02;
+    std::vector<std::vector<float>> best(P.size()); double bestHeld = HUGE_VAL;
+    for (size_t q = 0; q < P.size(); ++q) best[q] = *P[q];
+    const int Bn = 128, worst = 10; const double lr = 3e-4, b1 = 0.9, b2 = 0.999, h = 0.02;
     long long step = 0, mined = 0; double tailMean = 0;
     const auto t0 = clk::now(); double nextMine = 0;
     std::vector<Smp> batch(Bn); std::vector<Fw> fw(Bn); std::vector<double> lt(Bn);
     while (secs(t0) < seconds) {
         if (secs(t0) >= nextMine) {  // re-mine: failures after two steps among 8000 random training samples
             Smp x; Fw f; hard.clear();
-            for (int j = 0; j < 8000; ++j) { const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(Ntr - 2)); fromRec(n, x); forward(x, f); if (after2(x, f.v0).second > kTol) hard.push_back(n); }
+            for (int j = 0; j < 8000; ++j) { const long long n = 2 + static_cast<long long>(rng() % static_cast<unsigned long long>(Ntr - 2)); fromRec(n, x); forward(x, f); if (loss2(x, f.v0) > 1.0) hard.push_back(n); }
+            double hl = 0;  // keep the best weights by the loss on 4000 held-out samples
+            for (long long n = Ntr; n < N; n += (N - Ntr) / 4000) { fromRec(n, x); forward(x, f); hl += loss2(x, f.v0) / 4000; }
+            if (hl < bestHeld) { bestHeld = hl; for (size_t q = 0; q < P.size(); ++q) best[q] = *P[q]; }
             mined += hard.size(); nextMine += 15.0;
-            say("stage 2 at %.0f s: %zu of 8000 training samples miss 20 uV after 2 steps from head V (tail loss mean %.3g)\n", secs(t0), hard.size(), tailMean);
+            say("stage 2 at %.0f s: %zu of 8000 training samples off by > 35 uV after 2 limited steps; held-out loss %.3f (best %.3f); tail mean %.3g\n", secs(t0), hard.size(), hl, bestHeld, tailMean);
         }
         for (auto& gq : gr) std::fill(gq.begin(), gq.end(), 0.f);
         for (int j = 0; j < Bn; ++j) {
@@ -853,7 +872,7 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
             else if (j < 3 * Bn / 4) fromRec(hard[rng() % hard.size()], batch[j]);
             else kink(n, batch[j]);
             forward(batch[j], fw[j]);
-            lt[j] = after2(batch[j], fw[j].v0).first;
+            lt[j] = loss2(batch[j], fw[j].v0);
             float gov[16], goi[16];
             for (int o = 0; o < m; ++o) {
                 const Fw& f = fw[j];
@@ -873,7 +892,7 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
             double vq[16];
             for (int o = 0; o < m; ++o) {
                 std::copy(fw[j].v0, fw[j].v0 + m, vq); vq[o] += h;
-                gov[o] = fw[j].clip[o] ? 0.f : float((after2(batch[j], vq).first - lt[j]) / h * hv.sd[o] / worst);
+                gov[o] = fw[j].clip[o] ? 0.f : float(0.1 * (loss2(batch[j], vq) - lt[j]) / h * hv.sd[o] / worst);
             }
             backward(fw[j], gov, goi);
         }
@@ -886,7 +905,8 @@ Model trainThroughNewton(const Model& in, const std::vector<double>& vlin, doubl
                 (*P[q])[k] -= float(lr * (m1[q][k] / c1) / (std::sqrt(m2[q][k] / c2) + 1e-8));
             }
     }
-    say("stage 2: %lld steps of %d in %.0f s, %lld failures re-mined in total\n", step, Bn, secs(t0), mined);
+    for (size_t q = 0; q < P.size(); ++q) *P[q] = best[q];
+    say("stage 2: %lld steps of %d in %.0f s, %lld failures re-mined in total, kept the weights with held-out loss %.3f\n", step, Bn, secs(t0), mined, bestHeld);
     heldOut("head V after", 1);
     if (FILE* f = std::fopen(outPath, "w")) {
         const auto W = [&](const std::vector<float>& v) { for (float x : v) std::fprintf(f, " %.9g", x); };
