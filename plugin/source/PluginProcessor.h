@@ -19,7 +19,6 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "VoiceLite.h"
-#include "VoicePool.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
@@ -469,8 +468,6 @@ private:
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
-    friend bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav);
-    friend int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal);
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkBbdHandover(const juce::File& pedalFile);
@@ -528,7 +525,6 @@ private:
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
-    std::unique_ptr<VoicePool> voices_; // an instrument's voice sets; the engine plays their shared parts
     // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
     struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
     std::array<HeldMidi, 512> heldMidi_{};
