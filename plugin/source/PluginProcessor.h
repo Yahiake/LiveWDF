@@ -731,6 +731,11 @@ private:
     float fallbackPhase_ = 0.f;
     std::array<float, 2> standInOffset_{}, lastOut_{}, lastLite_{};
     int fallbackHold_ = 0;
+    // Set while the chain's audio thread plays this unit's stand-in and blend: the unit then only solves, writes its
+    // misses here and publishes its Lite's input and output scales and its output gain.
+    float* standInFlags_ = nullptr;
+    std::array<std::atomic<float>, 3> standInScales_{};
+    std::atomic<bool> standInRestore_{false};
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
@@ -987,6 +992,7 @@ private:
     double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void playStandIn(juce::AudioBuffer<float>& heard, float* lite, float* flag, bool timed) noexcept;
     void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
     void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
     void publishProbes(const OutputSample& last, int outIdx) noexcept;
@@ -1047,12 +1053,14 @@ private:
     struct ChainBlock {
         std::array<int, chain::circuitSlots.size() + 1> at{}, after{};
         std::array<ChainJob, chain::circuitSlots.size() + 1> jobs{};
-        int samples = 0, channels = 0;
+        int samples = 0, channels = 0, heardBy = -1;
         bool split = false;
         float inputGain = 1.f;
         std::chrono::steady_clock::time_point cutoff;
         juce::AudioBuffer<float> storage;
         std::array<float*, 2 * (chain::circuitSlots.size() + 2)> plane{};
+        // The audio thread's stand-in: its Lite, the unit's misses, the misses it blends with and the two heard lanes.
+        std::array<float*, 5> standIn{};
     } chainBlock_;
     void playChainStage(int k, int from, int to, long long* busyNs = nullptr) noexcept;
     void playChainJob(ChainJob& job) noexcept;
