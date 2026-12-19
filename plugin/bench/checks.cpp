@@ -1298,8 +1298,8 @@ int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive) {
     return result;
 }
 
-// An Auto try plays the amp's Lite while Full warms up unheard beside it: no callback before Full's Preview is ready runs
-// late for it.
+// An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone, and no callback
+// before Full's Preview is ready runs late for it.
 bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -1307,27 +1307,37 @@ bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
     juce::AudioBuffer<float> clip(2, 2000 * 128);
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return false;
-    LiveWDFPluginProcessor processor;
-    selectMode(processor, BenchMode::CompiledPreview);
-    processor.prepareToPlay(kSampleRate, 128);
-    for (const auto* id : {"lite_block", "lite_block_preamp"})
-        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(processor.getAPVTS().getParameter(id)->convertTo0to1(2.f));
+    LiveWDFPluginProcessor trying, lite;
+    juce::AudioBuffer<float> block(2, 128), alone(2, 128);
     juce::MidiBuffer midi;
-    if (!processor.loadCircuitFromFile(amp) || !waitForBenchmarkPlan(processor, clip, midi, true))
-        return false;
+    for (auto [processor, choice] : {std::pair(&trying, 2.f), {&lite, 3.f}}) {
+        selectMode(*processor, BenchMode::CompiledPreview);
+        processor->prepareToPlay(kSampleRate, 128);
+        for (const auto* id : {"lite_block", "lite_block_preamp"})
+            processor->getAPVTS().getParameter(id)->setValueNotifyingHost(processor->getAPVTS().getParameter(id)->convertTo0to1(choice));
+        if (!processor->loadCircuitFromFile(amp) || !waitForBenchmarkPlan(*processor, block, midi, true))
+            return false;
+    }
     int warming = 0, late = 0;
-    for (int b = 0; b < 2000 && (warming == 0 || processor.sideState_.load() == 1); ++b) {
+    double error = 0., signal = 0.;
+    for (int b = 0; b < 2000 && (warming == 0 || trying.sideState_.load() == 1); ++b) {
         if (b % 37 == 0)
-            processor.timerCallback();
-        juce::AudioBuffer<float> block(clip.getArrayOfWritePointers(), 2, b * 128, 128);
-        const bool warm = processor.sideState_.load() == 1 && !processor.previewPrepared_;
+            trying.timerCallback(), lite.timerCallback();
+        for (int ch = 0; ch < 2; ++ch)
+            block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
+        const bool side = trying.sideState_.load() == 1, warm = side && !trying.previewPrepared_;
         const auto start = std::chrono::steady_clock::now();
-        processor.processBlock(block, midi);
+        trying.processBlock(block, midi);
         warming += warm;
         late += warm && std::chrono::steady_clock::now() - start > std::chrono::duration<double>(128 / kSampleRate);
+        lite.processBlock(alone, midi);
+        for (int i = 0; side && i < 128; ++i)
+            error += std::pow(block.getSample(0, i) - alone.getSample(0, i), 2.f), signal += std::pow(alone.getSample(0, i), 2.f);
     }
-    std::printf("%d blocks played the Lite while Full's Preview loaded, %d of them late\n", warming, late);
-    return warming > 0 && late < 2;
+    const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
+    std::printf("%d blocks played the Lite while Full's Preview loaded, %d of them late; the try %.1f dB off the Lite alone\n", warming,
+                late, db);
+    return warming > 0 && late < 2 && db < -60.;
 }
 } // namespace livewdf
 
