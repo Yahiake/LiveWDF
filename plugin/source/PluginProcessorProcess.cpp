@@ -597,12 +597,6 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     bool tookUnclaimed = false, tookLate = false;
-    // A helper's misses count blocks: the audio thread can take its stage back every chunk.
-    unsigned missed = 0;
-    const auto miss = [&](int late) {
-        if (!(std::exchange(missed, missed | 1u << late) >> late & 1u))
-            cpu_.miss(1 + late);
-    };
     constexpr int outputPiece = 32;
     int outputDone = 0;
     const auto output = [&](int to) {
@@ -639,7 +633,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             if (!claimed && !job.worker->claimed()) {
                 if (!job.worker->takeBack())
                     continue;
-                miss(late);
+                cpu_.miss(1 + late);
                 tookUnclaimed = true;
                 lo = job.lo;
                 if (standIn >= 0)
@@ -647,7 +641,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 deadline = std::chrono::steady_clock::now() + lateLimit;
                 continue;
             }
-            miss(late);
+            cpu_.miss(1 + late);
             (claimed ? tookLate : tookUnclaimed) = true;
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // The stand-in plays the rest of the block from the last sample the helper published; it finishes its chunk unheard.
@@ -1560,8 +1554,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } publishLoads{!host_ && !pipelineChunk_ ? this : nullptr, chain::rig && ampPart == AmpPart::whole};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
-        // A Lite fit's pool plays its processors on threads of its own, never the audio one.
-        if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime() && !ownAffineWorker_)
+        if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime())
            #if JUCE_ANDROID
             Calibration::noteAudioCpu(true); // the app drives the processor itself, so no wrapper marks it standalone
            #else
@@ -2044,10 +2037,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     activeOversampler = lock.owns_lock() ? activePolyphaseOversampler() : nullptr;
     block = juce::dsp::AudioBlock<float>(buffer);
     // A heavy circuit's full solver can run several times slower than real time,
-    // so once it misses the deadline Preview treats the wait for its first plan like a rebuild; at once while the old
-    // Lites beside a switch are heard, as nothing of it would be.
+    // so once it misses the deadline Preview treats the wait for its first plan like a rebuild.
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
-        outputOnlyPreviewAllowed_ && !previewPrepared_ && (previewLoadOverruns_ >= 4 || sideState_.load(std::memory_order_relaxed) == 1) && !liteOnly();
+        outputOnlyPreviewAllowed_ && !previewPrepared_ && previewLoadOverruns_ >= 4 && !liteOnly();
     const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f || !hasCircuit();
     const bool canProcess = !circuitBypassed && lock.owns_lock() && leftEngine_ && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
@@ -2110,10 +2102,6 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
             applyAmpMakeUp(buffer);
             buffer.applyGain(outputGain);
-            // What plays once the circuit can goes on from these Lites, not from the last block before the reload.
-            heardGeneration_ = engineGeneration_;
-            for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2) && numSamples > 0; ++ch)
-                lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, numSamples - 1);
         } else
             buffer.applyGain(fallbackGain);
         playUnits(buffer, ampAt_ + 1, loopEndAt_);
