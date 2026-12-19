@@ -6,6 +6,7 @@
 #include "Document.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -16,9 +17,12 @@ namespace wdf {
 
 class MidiCv {
 public:
-    // voices: the summed voices of an instrument's voice set; shared: a net a voice takes from the shared part. Both are
-    // filled by the voice pool, not by MIDI.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, voices, shared };
+    // Computed like a CPU's or a chip's outputs: dco, a ramp from 0 to `volts` restarted at the note's every period at its
+    // exact time between samples (a timer resetting an integrator); sub, a flip-flop the same restart toggles; adsr, an
+    // envelope chip's output from the gate and four knobs named by label; noise, white noise of `volts` rms from a fixed
+    // seed, standing in for a noise junction and its amplifier. Filled by the voice pool, not by MIDI: voices,
+    // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, dco, sub, adsr, noise, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -30,6 +34,11 @@ public:
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
         int note = -1; // a trigger or gate that answers only this note, as a drum machine's instruments do
+        double hz = 0., phase = 0.;
+        bool high = false, gated = false, attacking = false;
+        std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
+        std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
+        double sustain = 0.;
     };
 
     MidiCv() = default;
@@ -37,6 +46,7 @@ public:
     MidiCv(const LiveWDFDocument& doc, const std::vector<Src>& sources, double sampleRate) {
         if (!doc.instrument)
             return;
+        fs_ = sampleRate;
         priority_ = doc.instrument->priority == "low" ? Priority::low : doc.instrument->priority == "high" ? Priority::high : Priority::last;
         retrigger_ = doc.instrument->retrigger;
         for (const auto& part : doc.components) {
@@ -48,7 +58,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "voices", "shared"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "dco", "sub", "adsr", "noise", "voices", "shared"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -63,12 +73,41 @@ public:
                 port.low = value("lowVolts", 0.);
                 port.widthSamples = std::max(1., value("widthMs", 1.) * 1e-3 * sampleRate);
                 port.note = static_cast<int>(value("note", -1.));
+            } else if (port.kind == Kind::sub) {
+                port.volts = value("highVolts", 15.);
+                port.low = value("lowVolts", 0.);
             } else {
-                port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : 5.);
+                port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : port.kind == Kind::dco ? -12. : 5.);
             }
             port.value = at->dc;
+            if (port.kind == Kind::adsr) {
+                static constexpr const char* stages[] = {"attack", "decay", "sustain", "release"};
+                for (size_t k = 0; k < 4; ++k)
+                    if (const auto label = part.properties.find(stages[k]); label != part.properties.end())
+                        port.knobs[k] = label->second;
+                port.times = {value("attackMs", 1.) * 1e-3, value("attackMaxMs", 3000.) * 1e-3, value("decayMs", 2.) * 1e-3, value("decayMaxMs", 12000.) * 1e-3};
+                port.value = 0.;
+            }
             ports_.push_back(std::move(port));
+            for (const auto& label : ports_.back().knobs)
+                setKnob(label, .5);
         }
+    }
+
+    /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
+    void setKnob(const std::string& label, double position) noexcept {
+        for (auto& port : ports_)
+            for (size_t k = 0; port.kind == Kind::adsr && k < 4; ++k)
+                if (port.knobs[k] == label) {
+                    // A segment's time is reaching within 1 % of its target, about 4.6 time constants; the attack
+                    // charges towards 1.2 times the peak and turns at the peak, as an RC envelope chip does.
+                    const double shortest = port.times[k == 0 ? 0 : 2], longest = port.times[k == 0 ? 1 : 3];
+                    const double seconds = shortest * std::pow(longest / shortest, position) / (k == 0 ? std::log(6.) : std::log(100.));
+                    if (k == 2)
+                        port.sustain = position;
+                    else
+                        port.rates[k] = 1. - std::exp(-1. / (seconds * fs_));
+                }
     }
 
     const std::vector<Port>& ports() const noexcept { return ports_; }
@@ -107,10 +146,30 @@ private:
             for (int s = at_; s < to && port.kind < Kind::voices; ++s) {
                 const bool pulsing = port.pulse > 0 && port.pulse--;
                 port.buffer[static_cast<size_t>(s)] = static_cast<float>(
-                    port.kind == Kind::trigger ? (pulsing ? port.volts : port.low)
+                    port.kind >= Kind::dco ? advance(port)
+                    : port.kind == Kind::trigger ? (pulsing ? port.volts : port.low)
                     : port.kind == Kind::gate && pulsing ? port.low : port.value);
             }
         at_ = to;
+    }
+
+    double advance(Port& port) noexcept {
+        if (port.kind == Kind::noise) {
+            noise_ ^= noise_ << 13, noise_ ^= noise_ >> 7, noise_ ^= noise_ << 17;
+            return port.volts * std::sqrt(3.) * (static_cast<double>(noise_ >> 11) * 0x1p-52 - 1.);
+        }
+        if (port.kind == Kind::adsr) {
+            if (port.attacking && (port.value += (1.2 * port.volts - port.value) * port.rates[0]) >= port.volts)
+                port.value = port.volts, port.attacking = false;
+            else if (!port.attacking)
+                port.value += ((port.gated ? port.sustain * port.volts : 0.) - port.value) * port.rates[port.gated ? 1 : 3];
+            return port.value;
+        }
+        if ((port.phase += port.hz / fs_) >= 1.) {
+            port.phase -= std::floor(port.phase);
+            port.high = !port.high;
+        }
+        return port.kind == Kind::dco ? port.volts * port.phase : port.high ? port.volts : port.low;
     }
 
     void set(Kind kind, double amount) noexcept {
@@ -136,10 +195,14 @@ private:
                                                  : port.low + (note.note - port.refNote) / 12. * port.perOctave;
             else if (port.kind == Kind::gate)
                 port.value = port.volts;
+            else if (port.kind == Kind::dco || port.kind == Kind::sub)
+                port.hz = 440. * std::exp2((note.note - 69) / 12.);
+            port.gated = true;
             if (!strike || (port.note >= 0 && port.note != note.note))
                 continue;
             if (port.kind == Kind::velocity)
                 port.value = port.volts * note.velocity / 127.;
+            port.attacking = true;
             // A retriggered gate drops for the pulse width, so an envelope fed by the gate alone starts again.
             if (port.kind == Kind::trigger || (port.kind == Kind::gate && held_.size() > 1))
                 port.pulse = static_cast<int>(port.widthSamples);
@@ -169,6 +232,8 @@ private:
     void allOff() noexcept {
         held_.clear();
         for (auto& port : ports_)
+            port.gated = port.attacking = false;
+        for (auto& port : ports_)
             if (port.kind == Kind::gate) {
                 port.value = port.low;
                 port.pulse = 0;
@@ -176,6 +241,8 @@ private:
     }
 
     std::vector<Port> ports_;
+    double fs_ = 48000.;
+    std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
     Priority priority_ = Priority::last;
     bool retrigger_ = true;

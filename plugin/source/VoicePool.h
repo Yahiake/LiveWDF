@@ -68,6 +68,11 @@ public:
         ++revision_;
     }
 
+    void setKnob(const std::string& label, double position) noexcept {
+        for (auto& voice : voices_)
+            voice->cv.setKnob(label, position);
+    }
+
     long long aborted() const noexcept { return aborted_; }
     int sounding() const noexcept { return sounding_; }
 

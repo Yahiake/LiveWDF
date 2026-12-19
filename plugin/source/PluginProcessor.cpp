@@ -3348,9 +3348,12 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 
 void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches) {
     if (!leftEngine_) return;
-    if (voices_)
+    if (voices_) {
         voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },
                              [&](int group) { return switchGroupStates_[static_cast<size_t>(group)]; }, switches);
+        for (int g = 0; g < potControlCount_; ++g)
+            voices_->setKnob(potGroupsInCircuit_[static_cast<size_t>(g)].name, potControls_[static_cast<size_t>(g)].position.getCurrentValue());
+    }
 
     // Every pot and switch member goes to the engine in one batch, so a moved
     // ganged group re-derives the linear transfer once, not once per member.
