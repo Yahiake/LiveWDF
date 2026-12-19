@@ -152,7 +152,7 @@ public:
         float load(double tableUs) const { return static_cast<float>(tableUs * factor / budgetUs); }
     };
     std::vector<Thread> chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order = {}, unsigned lite = 0,
-                                     unsigned twice = 0);
+                                     unsigned twice = 0, double ampShare = 1.);
     /// The first thread over its share of a block, or nothing when the chain fits; with a candidate only its thread.
     juce::String overloaded(const std::vector<Thread>& threads) const;
     /// One Lite switch per kind of device, each Full, Auto or Lite.
@@ -593,7 +593,7 @@ private:
     int ampAt_ = chain::ampSlot, loopEndAt_ = chain::cabUnit, gainAt_ = -1;
     bool trimBeforeAmp_ = false;
     float postGain_ = 1.0f;
-    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false;
+    bool attemptedLoopSplit_ = false, attemptedPowerAmpIn_ = false, loopSplit_ = false, loopAtPreamp_ = false, attemptedTwoEngines_ = false;
     bool loopStaged_ = false; // the pipeline plays the loop after the amp's output as stages of its own
     bool afterAmp_ = false;
     double afterAmpVolts_ = 0.;
@@ -601,11 +601,14 @@ private:
     unsigned overUnits_ = 0;
     int overTicks_ = 0;
     void splitOverloadedThread();
-    // Bit 0: Auto plays this block, or an amp's power amp, Full in Preview; bit 1: an amp's preamp. The timer's plan, in
+    // Bit 0: Auto plays this block, or an amp's power amp, Full in Preview; bit 1: an amp's preamp; bit 2: a whole amp
+    // that steps (ampSteps) plays its joint engine, else two exact engines split at its cut. The timer's plan, in
     // its 10 Hz ticks: when the block may take Full again, its last cut, when it took Full, what it saw cut so far, and the
-    // most it measured on Full over the table's figure.
+    // most it measured on Full over the table's figure; jointPlan_ the same for the joint engine's step.
     std::atomic<int> autoFull_{0};
-    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0; long long cut = 0; } autoPlan_;
+    struct AutoPlan { long ready = 0, cutAt = -100, since = 0; double wait = 2, ratio = 1, knobs = 0; long long cut = 0; } autoPlan_, jointPlan_;
+    bool ampSteps() const;
+    bool twoEngines() const { return !isNonRealtime() && (autoFull_.load(std::memory_order_relaxed) & 7) == 3 && ampSteps(); }
     long autoTick_ = 0, autoSettled_ = 0;
     int lateSeen_ = 0;
     void planAutoFull();

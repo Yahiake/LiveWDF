@@ -769,7 +769,8 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
 }
 // Auto in Preview on fake costs: with room the amp, both sections at once, and then the drive take Full one at a time; a drive too heavy to keep goes back to its Lite at once and the amp keeps Full; a drive that fits only without
 // the promotion margin neither takes nor drops Full for a minute; one that fits once but not twice, as its copy plays
-// beside it while it warms up, is not taken; a late callback sends the heaviest block back.
+// beside it while it warms up, is not taken; a late callback sends the heaviest block back a step. An amp whose joint
+// engine does not fit plays two engines, its Lite when those do not fit either, and steps back up in the same order.
 bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     LiveWDFPluginProcessor processor(false);
     selectMode(processor, BenchMode::CompiledPreview);
@@ -777,12 +778,14 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     auto& pedal = processor.slot(1);
     if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive))
         return false;
-    int driveUs = 100;
-    // Bits: 1 power amp, 2 preamp, 4 drive. A reload sets the table's costs again, so each tick sets the fake ones.
+    int driveUs = 100, ampUs = 100;
+    // Bits: 1 power amp, 2 preamp, 4 joint amp, 8 drive. A reload sets the table's costs again, so each tick sets the
+    // fake ones. Nothing plays, so the Lites a switch keeps beside the amp are dropped at once.
     const auto tick = [&] {
-        processor.costUs_ = 100, processor.powerUs_ = 100, processor.liteUs_ = 20, pedal.costUs_ = driveUs, pedal.liteUs_ = 10;
+        processor.costUs_ = ampUs, processor.powerUs_ = 100, processor.liteUs_ = 20, pedal.costUs_ = driveUs, pedal.liteUs_ = 10;
         processor.planAutoFull();
-        return processor.autoFull_.load() | pedal.autoFull_.load() << 2;
+        processor.side_.reset(), processor.sideState_ = 0;
+        return processor.autoFull_.load() | pedal.autoFull_.load() << 3;
     };
     std::vector<int> steps;
     for (int t = 0, last = 0; t < 100; ++t)
@@ -818,15 +821,32 @@ bool checkAutoFull(const juce::File& amp, const juce::File& drive) {
     pedal.autoFull_ = 0, pedal.autoPlan_ = {};
     bool takenTwice = false;
     for (int t = 0; t < 100; ++t)
-        takenTwice |= (tick() & 4) != 0;
+        takenTwice |= (tick() & 8) != 0;
     driveUs = 100, pedal.autoFull_ = 1;
     processor.recentPeak_ = 1.f, pedal.recentPeak_ = 0.f, ++processor.cpu_.thread[0].misses;
     const int late = tick();
+    driveUs = 1'000'000, processor.recentPeak_ = 0.f;
+    int jointFit = 100;
+    for (int step = 1 << 20; step > 0; step /= 2) {
+        processor.costUs_ = jointFit + step, processor.powerUs_ = 100;
+        jointFit += processor.overloaded(processor.chainThreads(-1, nullptr, true, {}, 1u << 1)).isEmpty() ? step : 0;
+    }
+    processor.autoFull_ = 0, processor.autoPlan_ = {}, processor.jointPlan_ = {};
+    std::vector<int> ampSteps{0};
+    for (const double scale : {.5, 1.2, 2., 1.2, .5}) {
+        ampUs = static_cast<int>(jointFit * scale);
+        for (int t = 0; t < 400; ++t)
+            if (const int now = tick() & 7; now != ampSteps.back())
+                ampSteps.push_back(now);
+    }
     for (const int step : steps)
         std::printf("Auto Full bits %d\n", step);
+    for (const int step : ampSteps)
+        std::printf("amp steps %d\n", step);
     std::printf("overloaded %d, border drive changed %d times, drive fitting once (%d us, twice %d) taken %d, after a late callback %d\n",
                 overloaded, changes, once, twice, takenTwice, late);
-    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && late == 4;
+    return steps == std::vector{7, 15} && overloaded == 7 && changes == 0 && once > twice && !takenTwice && late == 11
+        && ampSteps == std::vector{0, 7, 3, 0, 3, 7};
 }
 
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on

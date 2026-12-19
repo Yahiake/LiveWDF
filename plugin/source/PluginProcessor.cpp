@@ -581,6 +581,13 @@ bool LiveWDFPluginProcessor::loopHas(const chain::Order& order, bool playing) co
     });
 }
 
+// A whole amp on Auto in Preview with nothing in its loop steps from its joint engine down to two exact engines split
+// at its cut, which the loop split plays, before its Lite.
+bool LiveWDFPluginProcessor::ampSteps() const {
+    return chain::rig && !host_ && blockLite(false) == 1 && blockLite(true) == 1 && compiledPreviewRequested() && ampSection_ == AmpSection::both
+        && currentDoc_.preampTap() != nullptr && !loopHas(chainOrder(), false);
+}
+
 // The table is measured at 1x: Full costs its oversampling factor, and so does a Lite that plays inside the engine.
 void LiveWDFPluginProcessor::setCost(std::string_view name, int factor, bool liteInEngine) noexcept {
     costUs_.store(chain::worstUs(slotIndex_, name) * factor, std::memory_order_relaxed);
@@ -610,7 +617,7 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
 
 // With a loop the amp's power section is a stage of its own before the cab.
 std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads(int slot, const juce::String* name, bool full, std::optional<chain::Order> order,
-                                                                                 unsigned lite, unsigned twice) {
+                                                                                 unsigned lite, unsigned twice, double ampShare) {
     if (!order)
         order = chainOrder();
     const bool split = loopHas(*order, false);
@@ -642,6 +649,8 @@ std::vector<LiveWDFPluginProcessor::Thread> LiveWDFPluginProcessor::chainThreads
                 thread.us += liteUs - std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
             if (twice >> unit & 1u)
                 thread.us += std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
+            if (unit == chain::ampSlot)
+                thread.us -= (1. - ampShare) * std::ranges::find(units, unit, &std::pair<int, double>::first)->second;
         }
     }
     // Each thread at the speed of the core it plays on: a helper's core by its rank, the audio thread's own.
@@ -768,12 +777,15 @@ void LiveWDFPluginProcessor::splitOverloadedThread() {
 // 2 s doubling to 15 s, back to 2 s after 20 s on Full. A block taking Full plays its Lite for two more seconds while
 // Full runs unheard beside it, and goes over only with no cut and its measured cost within the room the plan made for
 // it. What it measured when sent back stops blocking: once its wait is over, the excess over the table halves every
-// two seconds it waits for room. Times in 10 Hz timer ticks.
+// two seconds it waits for room. A whole amp that steps takes its joint engine where that fits, else two engines, and
+// steps down and up between them as between Full and its Lite, the joint step with a plan of its own; on one thread two
+// engines cost about 0.6 of the joint one (12-19, Batocera p99 0.48-0.77 on 13 amps). Times in 10 Hz timer ticks.
 void LiveWDFPluginProcessor::planAutoFull() {
     const auto ticks = [](double seconds) { return static_cast<long>(seconds * 10); };
     ++autoTick_;
     std::array<int, chain::cabUnit> bits{};
     const bool preview = compiledPreviewRequested();
+    const bool steps = ampSteps();
     const auto order = chainOrder();
     struct Block { int unit, bit, rank; long at; };
     std::vector<Block> blocks;
@@ -789,10 +801,15 @@ void LiveWDFPluginProcessor::planAutoFull() {
                 static constexpr std::array rank{0, 2, 5, 4, 1, 3};
                 const auto kind = preamp || together ? 0 : std::ranges::find(liteSwitches, circuit.liteSwitch_) - std::begin(liteSwitches);
                 blocks.push_back({unit, together ? 3 : bit, rank[static_cast<size_t>(kind)], static_cast<long>(std::ranges::find(order, unit) - order.begin())});
-                bits[static_cast<size_t>(unit)] |= circuit.autoFull_.load(std::memory_order_relaxed) & blocks.back().bit;
+                if (unit == chain::ampSlot && together && steps)
+                    blocks.push_back({unit, 4, blocks.back().rank, blocks.back().at});
+                bits[static_cast<size_t>(unit)] |= circuit.autoFull_.load(std::memory_order_relaxed) & (together && steps ? 7 : blocks.back().bit);
             }
     }
-    std::ranges::sort(blocks, {}, [](const Block& b) { return std::pair(b.rank, b.at); });
+    std::ranges::sort(blocks, {}, [](const Block& b) { return std::tuple(b.rank, b.at, b.bit); });
+    const auto stepOf = [&](int unit) { return bits[static_cast<size_t>(unit)] & 4 ? 4 : 3; };
+    const auto planOf = [&](int unit, int bit) -> AutoPlan& { return bit == 4 ? slot(unit).jointPlan_ : slot(unit).autoPlan_; };
+    const auto ampShare = [&](int playing) { return steps && (playing & 7) == 3 ? .6 : 1.; };
     const auto fits = [&](double scale, unsigned twice) {
         unsigned lite = 0;
         bool power = true;
@@ -805,7 +822,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
             lite |= onLite(false) && (!(circuit.liteFitted() & 2) || onLite(true)) ? 1u << unit : 0u;
         }
         // The table times one channel; stereo plays each circuit twice, wherever its right side runs.
-        auto threads = chainThreads(-1, nullptr, power, order, lite, twice);
+        auto threads = chainThreads(-1, nullptr, power, order, lite, twice, ampShare(bits[chain::ampSlot]));
         for (auto& thread : threads)
             thread.us *= scale * (*apvts_.getRawParameterValue("stereo") > 0.5f ? 2. : 1.);
         return overloaded(threads).isEmpty();
@@ -814,7 +831,7 @@ void LiveWDFPluginProcessor::planAutoFull() {
     const auto tryFull = [&](const Block& block, double scale, bool take = false) {
         auto& bit = bits[static_cast<size_t>(block.unit)];
         bit |= block.bit;
-        bit &= fits(scale, take && block.unit != chain::ampSlot ? 1u << block.unit : 0u) ? ~0 : ~block.bit;
+        bit &= (block.bit != 4 || (bit & 3) == 3) && fits(scale, take && block.unit != chain::ampSlot ? 1u << block.unit : 0u) ? ~0 : ~block.bit;
         return (bit & block.bit) != 0;
     };
     // Sent back by what it measured, a block takes Full again only with room for that much more than the table says.
@@ -827,12 +844,13 @@ void LiveWDFPluginProcessor::planAutoFull() {
     const auto measured = [&](int unit) {
         const auto& circuit = slot(unit);
         const int tableUs = circuit.costUs_.load(std::memory_order_relaxed) + (unit == chain::ampSlot ? powerUs_.load(std::memory_order_relaxed) : 0);
-        return circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / (std::max(1, tableUs) * Calibration::factor());
+        const double share = unit == chain::ampSlot ? ampShare(circuit.autoFull_.load(std::memory_order_relaxed)) : 1.;
+        return circuit.recentPeak_.load(std::memory_order_relaxed) * blockMicros() / (std::max(1, tableUs) * share * Calibration::factor());
     };
     const auto back = [&](int unit, int bit, bool measuredBack = false) {
-        auto& plan = slot(unit).autoPlan_;
+        auto& plan = planOf(unit, bit);
         plan.ratio = measuredBack ? std::max(plan.ratio, measured(unit)) : plan.ratio;
-        bits[static_cast<size_t>(unit)] &= ~bit;
+        bits[static_cast<size_t>(unit)] &= ~(bit == 3 ? 7 : bit);
         plan.ready = autoTick_ + ticks(plan.wait);
         plan.wait = std::min(2 * plan.wait, 15.);
     };
@@ -841,28 +859,29 @@ void LiveWDFPluginProcessor::planAutoFull() {
     int heaviest = -1;
     for (int unit = 0; unit < chain::cabUnit; ++unit) {
         auto& circuit = slot(unit);
-        auto& plan = circuit.autoPlan_;
+        auto& plan = planOf(unit, stepOf(unit));
         const auto* copy = circuit.copy_.get();
         const long long cut = circuit.profileFallbacks_ + circuit.cutSamples_ + (copy ? copy->profileFallbacks_ + copy->cutSamples_ : 0);
-        // Tried beside its Lite, Full fails on any cut once its first half second has warmed it up.
+        // Tried beside its Lite, Full fails on any cut once its first half second has warmed it up. Between the joint
+        // engine and two the Lites bridge the step, and the engine on its way out is not what is being judged.
         const int side = circuit.sideState_.load(std::memory_order_relaxed);
         const bool trying = side == 1 || (side == 4 && circuit.sideFull_);
-        const bool cutNow = std::exchange(plan.cut, cut) < cut && autoTick_ - plan.since > ticks(trying ? .5 : 2);
-        if (bits[static_cast<size_t>(unit)] == 0 || !slotPlaying(unit))
+        const bool cutNow = std::exchange(circuit.autoPlan_.cut, cut) < cut && autoTick_ - plan.since > ticks(trying ? .5 : 2);
+        if (bits[static_cast<size_t>(unit)] == 0 || !slotPlaying(unit) || (circuit.side_ && side >= 4 && side <= 6))
             continue;
         // A knob turned during the try changes what it measures, so the try is dropped and taken again later.
         if (trying && knobs(circuit) != plan.knobs) {
-            bits[static_cast<size_t>(unit)] = 0, plan.ready = autoTick_ + ticks(2);
+            bits[static_cast<size_t>(unit)] &= stepOf(unit) == 4 ? ~4 : 0, plan.ready = autoTick_ + ticks(2);
             continue;
         }
         plan.wait = autoTick_ - std::max(plan.since, plan.cutAt) >= ticks(20) ? 2. : plan.wait;
         if (cutNow && (autoTick_ - std::exchange(plan.cutAt, autoTick_) <= ticks(1) || trying))
-            back(unit, 3, true);
+            back(unit, stepOf(unit), true);
         else if (heaviest < 0 || circuit.recentPeak_.load(std::memory_order_relaxed) > slot(heaviest).recentPeak_.load(std::memory_order_relaxed))
             heaviest = unit;
     }
     if (lateNow && heaviest >= 0)
-        back(heaviest, 3, true);
+        back(heaviest, stepOf(heaviest), true);
     // What still plays Full keeps it in the same order, each only while it fits beside those before it.
     for (const auto held = std::exchange(bits, {}); const auto& block : blocks)
         if (held[static_cast<size_t>(block.unit)] & block.bit && !tryFull(block, 1.))
@@ -872,15 +891,18 @@ void LiveWDFPluginProcessor::planAutoFull() {
         if (auto& circuit = slot(unit); bits[static_cast<size_t>(unit)] && circuit.sideLeft_.load(std::memory_order_relaxed) == 0) {
             if (int side = circuit.sideState_.load(std::memory_order_relaxed); side != 1 && !(side == 4 && circuit.sideFull_))
                 continue;
-            else if (measured(unit) > 1.15 * circuit.autoPlan_.ratio)
-                back(unit, 3, true);
+            else if (measured(unit) > 1.15 * planOf(unit, stepOf(unit)).ratio)
+                back(unit, stepOf(unit), true);
             else
                 circuit.sideState_.compare_exchange_strong(side, side == 1 ? 2 : 5, std::memory_order_relaxed);
         }
     for (const auto& block : blocks)
         if (auto& circuit = slot(block.unit); autoTick_ >= autoSettled_ && !(bits[static_cast<size_t>(block.unit)] & block.bit) && slotPlaying(block.unit)
-                && autoTick_ >= circuit.autoPlan_.ready && circuit.sideState_.load(std::memory_order_relaxed) == 0) {
-            if (auto& plan = circuit.autoPlan_; tryFull(block, 1.15 * plan.ratio, true))
+                && autoTick_ >= planOf(block.unit, block.bit).ready && circuit.sideState_.load(std::memory_order_relaxed) == 0) {
+            // From its Lite an amp that steps goes straight to its joint engine when that fits.
+            const bool joint = block.bit == 3 && steps && autoTick_ >= circuit.jointPlan_.ready
+                && tryFull({block.unit, 7, block.rank, block.at}, 1.15 * circuit.jointPlan_.ratio, true);
+            if (auto& plan = planOf(block.unit, joint ? 4 : block.bit); joint || tryFull(block, 1.15 * plan.ratio, true))
                 plan.since = autoTick_, autoSettled_ = autoTick_ + ticks(2), plan.knobs = knobs(circuit);
             else
                 plan.ratio = 1 + (plan.ratio - 1) * std::exp2(-1. / ticks(2));
@@ -1294,7 +1316,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
     const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_ && !voiceLoaded_)
-        || attemptedPreampLite_ != preampLiteChoice();
+        || attemptedPreampLite_ != preampLiteChoice() || attemptedTwoEngines_ != twoEngines();
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
@@ -1344,7 +1366,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
         powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
-        || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
+        || attemptedLoopSplit_ != (loopHas(chainOrder(), false) || twoEngines()) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
         || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_))) {
         const juce::File circuitFile = currentFile_;
@@ -1903,7 +1925,7 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     attemptedPreampLite_ = preampLiteChoice();
     // An amp with nothing in its loop plays its whole-amp Lite, where it has one, in place of its preamp and power Lites.
     const auto whole = std::ranges::find(sections, "amp", &wdf::ProfileSection::type);
-    const bool wholeLite = whole != sections.end() && section == AmpSection::both && !attemptedLoopSplit_ && attemptedPowerAmpProfile_
+    const bool wholeLite = whole != sections.end() && section == AmpSection::both && (!attemptedLoopSplit_ || attemptedTwoEngines_) && attemptedPowerAmpProfile_
         && attemptedPreampLite_ && tremoloSection == sections.end() && doc.sectionSwitchedAsFitted(*whole) && !modelJson(&*whole).empty();
     if (wholeLite)
         lightSection = &*whole, lightJson = modelJson(lightSection);
@@ -1986,14 +2008,17 @@ std::unique_ptr<LiveWDFPluginProcessor::Side> LiveWDFPluginProcessor::buildSide(
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     wdf::LiveWDFDocument cut;
     std::string error;
-    if (section == AmpSection::powerAmp || attemptedStereoLink_ || attemptedLoopSplit_ || (hasPowerAmp && !doc.makePreampDocument(cut, error))
+    if (section == AmpSection::powerAmp || attemptedStereoLink_ || (attemptedLoopSplit_ && !attemptedTwoEngines_) || (hasPowerAmp && !doc.makePreampDocument(cut, error))
         || std::ranges::any_of(sections, [&](const auto& found) {
                const auto sw = std::ranges::find(doc.components, found.tremolo.sw, &wdf::SchematicComponent::id);
                return sw != doc.components.end() && doc.partEnabled(*sw);
            }))
         return nullptr;
     const auto kept = std::pair(attemptedPowerAmpProfile_, attemptedPreampLite_);
+    // Between an amp's joint engine and two engines, Full both sides, its Lites bridge the reload.
+    const int full = autoFull_.exchange(0, std::memory_order_relaxed);
     auto lites = chooseLites(doc, sections, sections.end(), wdf::potControlGroups(doc), section, hasPowerAmp, false);
+    autoFull_.store(full, std::memory_order_relaxed);
     std::tie(attemptedPowerAmpProfile_, attemptedPreampLite_) = kept;
     if (!(lites.preampLight && (lites.profileActive || !hasPowerAmp || section != AmpSection::both))
         && !(lites.profileActive && lites.lightSection->type == "amp"))
@@ -2090,7 +2115,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const auto section = hasPowerAmp ? requestedSection : AmpSection::both;
     // Record what this load tries before it can fail, so the timer tries a failing change once and not every tick.
-    attemptedLoopSplit_ = loopHas(chainOrder(), false);
+    attemptedTwoEngines_ = twoEngines();
+    attemptedLoopSplit_ = loopHas(chainOrder(), false) || attemptedTwoEngines_;
     attemptedPowerAmpIn_ = powerAmpIn();
     attemptedOversamplingChoice_ = effectiveOversamplingChoice(doc);
     attemptedGridCurrent_ = *apvts_.getRawParameterValue("grid_current") > 0.5f;
@@ -2429,7 +2455,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const int sideState = sideState_.load(std::memory_order_relaxed);
     const bool carry = side_ && !initializePotParameters && (sideState == 1 || sideState == 6) && newLiteOnly && side_->preampOn == preampLight && side_->lightOn == profileActive;
     std::unique_ptr<Side> retired;
-    auto side = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && !loopSplit && !loopSplit_ && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo ? std::make_unique<Side>() : nullptr;
+    auto side = !side_ && !host_ && !isNonRealtime() && !initializePotParameters && (!loopSplit || attemptedTwoEngines_) && !loopSplit_ && liteOnly() && !newLiteOnly && !tremolo_ && !newTremolo ? std::make_unique<Side>() : nullptr;
     if (carry)
         adapt->load(side_->light->layers(), adaptLayers_);
     // Another device drops a switch's copy at once, and its side in the swap below.
@@ -2447,6 +2473,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         } else if (initializePotParameters && side_) {
             retired.swap(side_);
             sideState_.store(0, std::memory_order_relaxed);
+        } else if (side_ && !newLiteOnly && (sideState == 1 || sideState == 6)) {
+            // Full reloaded under the Lites heard beside it warms up unheard for the window, as from its Lite.
+            sideLeft_.store(switchWaits() ? static_cast<int>(kSwitchWindow * sampleRate_) : 0, std::memory_order_relaxed);
+            sideState_.store(1, std::memory_order_relaxed);
         }
         captureState_.store(CaptureState::idle, std::memory_order_release);
         capture_.work.reset();
