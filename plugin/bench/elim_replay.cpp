@@ -50,6 +50,7 @@ struct State {
     long long realIters = 0, realEvals = 0, realFails = 0, fallbacks = 0, mismatch = 0, sumDiffA = 0;
     Count blk[5], tot[5];
     const BlockSolveContext* ctx = nullptr;
+    double tol = -1.0, modeTol = -1.0;
 } g;
 // SLO-like engines switch between views (static and lag partition); each power block gets its own state and csv.
 std::map<std::vector<int>, State> parked;
@@ -385,9 +386,11 @@ struct Arm {
     }
 
     // RootNewton::solveRootsNewtonPass with the extrapolated seed, as the power amp alone runs it; 0 reached, 2 not.
-    int solveJoint(int maxIter, double tol, const NewtonContext& nc) {
+    int solveJoint(int maxIter, double tol, const NewtonContext& nc, bool predicted) {
         const bool poweredPreview = c.powerTubes && !c.staticMode;
-        for (int r : rows) V[r] = nc.vvPrev[r] + std::clamp(nc.vvPrev[r] - nc.vvPrev2[r], -nc.predDown[r], nc.predUp[r]);
+        for (int r : rows)
+            V[r] = predicted ? nc.vvPrev[r] + std::clamp(nc.vvPrev[r] - nc.vvPrev2[r], -nc.predDown[r], nc.predUp[r])
+                             : nc.vvPrev[r];
         for (const auto& gl : c.gridJunctionLimiters)
             for (int r : rows)
                 if (r == gl.port) { bool lim = false; V[r] = gl.limitGrid(nc.vvPrev[r], V[r], lim); }
@@ -448,7 +451,8 @@ struct Arm {
             int h = 0;
             for (; h < 4; ++h) {
                 ++cnt.trials; cnt.rejected += h > 0;
-                for (int r : rows) V[r] = Vs[r] + step * Dv[r];
+                for (int r : rows) { V[r] = Vs[r] + step * Dv[r]; Vold[r] = Vs[r]; }
+                limiters();
                 I = Is;
                 ev(h > 0 ? 3 : 2, h == 0);
                 stepHasJ = h == 0;
@@ -561,6 +565,11 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
                      block.ports.size(), g.drv, c.rootDevices[g.drv].portBase, view.count, s, tol, c.modeTol, c.policy.blockLanding);
     }
     if (phase == 0) {
+        if (tol != g.tol || c.modeTol != g.modeTol) {
+            g.tol = tol; g.modeTol = c.modeTol;
+            std::fprintf(stderr, "elim: n=%zu from sample %lld tol %.3g modeTol %.3g landing %.3g\n", block.ports.size(),
+                         g.samples, tol, c.modeTol, c.policy.blockLanding);
+        }
         g.vv0 = c.vv; g.ii0 = c.ii; g.pin0 = c.triodeDomainPin;
         g.base.assign(c.K, 0.0);
         int local = 0;
@@ -610,12 +619,22 @@ void hook(int phase, const BlockView& view, int b, int s, int maxIter, double to
     const int rc = C.solve(maxIter, tol, pushPull);
     C.cnt.fails += rc == 2; C.cnt.near += rc == 1; C.cnt.cf += 1;
     for (int r : A.rows) A.cnt.maxDv = std::max(A.cnt.maxDv, std::abs(A.V[r] - c.vv[r]));
-    Arm D(c, g.rest, g.drv, true, c.ii);
-    const int rd = D.solveJoint(maxIter, tol, nc);
-    D.cnt.fails += rd == 2; D.cnt.cf += 1;
-    Arm E(c, g.devs, -1, false, none);
-    const int re = E.solveJoint(maxIter, tol, nc);
-    E.cnt.fails += re == 2;
+    // A missed first pass gets the second pass from the last solution, as solveRootsNewton does (counted in `near`).
+    const auto joint = [&](const std::vector<int>& devs, int drv, bool fz) {
+        Arm X(c, devs, drv, fz, c.ii);
+        if (X.solveJoint(maxIter, tol, nc, true) == 2) {
+            Arm Y(c, devs, drv, fz, c.ii);
+            const int r2 = Y.solveJoint(maxIter, tol, nc, false);
+            X.cnt.add(Y.cnt);
+            X.cnt.near += 1;
+            X.cnt.fails += r2 == 2;
+            X.V = Y.V;
+        }
+        return X;
+    };
+    Arm D = joint(g.rest, g.drv, true);
+    D.cnt.cf += 1;
+    Arm E = joint(g.devs, -1, false);
     for (int r : D.rows) D.cnt.maxDv = std::max(D.cnt.maxDv, std::abs(D.V[r] - c.vv[r]));
     for (int r : E.rows) E.cnt.maxDv = std::max(E.cnt.maxDv, std::abs(E.V[r] - c.vv[r]));
     g.blk[0].add(A.cnt); g.blk[1].add(B.cnt); g.blk[2].add(C.cnt); g.blk[3].add(D.cnt); g.blk[4].add(E.cnt);
