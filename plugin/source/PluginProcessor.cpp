@@ -2216,7 +2216,8 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
                 return ground;
             for (const auto& other : full.components)
                 for (const auto& [pin, n] : other.pins)
-                    if (const auto* kept = findPart(power, other.id); n == fullNet && kept && kept->pins.contains(pin) && other.type != "rail")
+                    if (const auto* kept = findPart(power, other.id); n == fullNet && kept && kept->pins.contains(pin) && other.type != "rail" &&
+                                                                       other.type != "net_label" && other.type != "gnd")
                         return kept->pins.at(pin);
             return {};
         };
@@ -2228,6 +2229,10 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
             if (net.empty())
                 net = "FBS_net_" + rail.id;
             CutRail kept{rail.id, 0., -1, {}};
+            for (const auto& part : full.components)
+                if (std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == fullNet; }))
+                    std::fprintf(stderr, "cutfb S: rail %s net %s has %s (%s)%s\n", rail.id.c_str(), fullNet.c_str(), part.id.c_str(), part.type.c_str(),
+                                 findPart(power, part.id) ? " in the power half" : "");
             for (const auto& part : full.components) {
                 if (part.properties.contains("preampOnly") || part.properties.contains("powerAmp") || !full.partEnabled(part) || findPart(power, part.id) ||
                     !(part.type == "res" || part.type == "cap" || part.type == "ind") || part.pins.size() != 2)
