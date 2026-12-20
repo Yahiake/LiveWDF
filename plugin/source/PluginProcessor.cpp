@@ -2215,6 +2215,30 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
                 const auto held = std::ranges::find(rails, n, &MeteredRail::net);
                 return held != rails.end() ? held->dc : 0.;
             });
+        // Each boundary's own source resistance (the same 1 uA probe): what a late J has to carry across the delay.
+        for (const auto& b : cutBoundaries_) {
+            auto probed = pre;
+            wdf::SchematicComponent at = probe;
+            at.id = "FBB", at.pins = {{"pos", findPart(pre, b.id)->pins.at(b.pin)}, {"neg", ground}};
+            probed.components.push_back(at);
+            const auto c = probed.toCircuit();
+            wdf::Engine e(c, sampleRate_, attemptedGridCurrent_);
+            std::vector<double> v;
+            for (const auto& x : c.src)
+                v.push_back(x.dc);
+            for (const auto& x : c.isrc)
+                v.push_back(x.dc);
+            std::vector<double> still;
+            for (int i = 0; i < 9600; ++i)
+                still = e.step(v);
+            v[c.src.size() + static_cast<size_t>(std::ranges::find(c.isrc, std::string("FBB"), &wdf::Isrc::name) - c.isrc.begin())] = 1e-6;
+            const int n = e.nodeIndex(at.pins.at("pos"));
+            double ohms = 0.;
+            for (int i = 1; i <= 24; ++i)
+                if (const auto& now = e.step(v); i == 24 && n >= 0)
+                    ohms = (still[static_cast<size_t>(n)] - now[static_cast<size_t>(n)]) / 1e-6;
+            std::fprintf(stderr, "cutfb P: boundary %s source %.0f ohm\n", b.net.c_str(), ohms);
+        }
         if (!CutFeedback::has('S'))
             return;
         // The held rail's net keeps its own supply parts in the power half (the drop from the power supply, the filter cap):
