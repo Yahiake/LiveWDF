@@ -680,11 +680,15 @@ bool LiveWDFPluginProcessor::liteRequested(const char* liteSwitch) const {
     const bool preamp = std::string_view(liteSwitch) == liteSwitches[0];
     const bool own = preamp || std::string_view(liteSwitch) == liteSwitch_;
     const auto choice = own ? blockLite(preamp) : std::lround(apvts_.getRawParameterValue(liteSwitch)->load(std::memory_order_relaxed));
-    const bool autoFull = own && !isNonRealtime() && (autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
+    const auto& block = host_ && slotIndex_ == chain::ampSlot ? *host_ : *this;
+    const bool autoFull = own && !isNonRealtime() && (block.autoFull_.load(std::memory_order_relaxed) >> int(preamp) & 1);
     return choice >= 1 + int(autoFull) && compiledPreviewRequested();
 }
 
+// A split amp's power section plays as its amp's block.
 long LiveWDFPluginProcessor::blockLite(bool preamp) const {
+    if (host_ && slotIndex_ == chain::ampSlot)
+        return host_->blockLite(preamp);
     const auto own = std::lround(apvts_.getRawParameterValue(preamp ? "lite_block_preamp" : "lite_block")->load(std::memory_order_relaxed));
     return own > 0 ? own - 1 : std::lround(apvts_.getRawParameterValue(preamp ? liteSwitches[0] : liteSwitch_)->load(std::memory_order_relaxed));
 }
@@ -1899,7 +1903,10 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const wdf::ProfileSection* lightSection = playingSection(doc, sections);
     // A pedal's eq or drive section is the whole device, so its fitted profile plays where a preamp Lite does.
     const bool device = !hasPowerAmp && lightSection != nullptr && (lightSection->type == "eq" || lightSection->type == "drive");
-    const auto preampSection = device ? sections.begin() : std::ranges::find(sections, "preamp", &wdf::ProfileSection::type);
+    // A power section alone, as a split amp's is, stands in with its own Lite.
+    const bool powerStandIn = section == AmpSection::powerAmp && attemptedLiteFallback_;
+    const auto preampSection = device ? sections.begin()
+        : std::ranges::find(sections, powerStandIn ? "power-amp" : "preamp", &wdf::ProfileSection::type);
     // LIVEWDF_LITE_NEXT: a folder of refitted Lites (schematics/power-profiles-next) that play in place of the shipped ones it has
     const auto next = [](const std::string& file) {
         const char* folder = std::getenv("LIVEWDF_LITE_NEXT");
@@ -1982,9 +1989,10 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     const bool preampChosen = device ? attemptedPowerAmpProfile_
         : attemptedPreampLite_ && (section == AmpSection::preamp || (section == AmpSection::both && profileActive && !wholeLite) || beforeExactPower);
     // A drive pedal or a preamp alone keeps its Lite loaded on Full too, to stand in while the exact circuit runs late;
-    // so does a Full preamp before a power Lite while the Lite fallback is on.
+    // so does a Full preamp before a power Lite or split by its loop, or a Full power section, while the Lite fallback is on.
     const bool standIn = section == AmpSection::preamp || (device && lightSection->type == "drive")
-        || (section == AmpSection::both && profileActive && !wholeLite && attemptedLiteFallback_);
+        || (section == AmpSection::both && (profileActive || attemptedLoopSplit_) && !wholeLite && attemptedLiteFallback_)
+        || (powerStandIn && !profileActive);
     // A Full amp keeps it loaded to feed the power Lite when its standby preamp runs out of time, switches as fitted or not.
     const bool standbyLite = section == AmpSection::both && profileLoaded && !profileActive;
     const bool preampLoaded = (preampChosen || standIn || standbyLite) && preampSection != sections.end()
@@ -2010,7 +2018,8 @@ std::unique_ptr<LiveWDFPluginProcessor::Side> LiveWDFPluginProcessor::buildSide(
     std::erase_if(sections, [](const wdf::ProfileSection& found) { return found.detected; });
     wdf::LiveWDFDocument cut;
     std::string error;
-    if (section == AmpSection::powerAmp || attemptedStereoLink_ || attemptedLoopSplit_ || (hasPowerAmp && !doc.makePreampDocument(cut, error))
+    // An amp split at the cut can play as a head and a tail stage, and neither plays a side, so its switch would wait forever.
+    if (section == AmpSection::powerAmp || attemptedStereoLink_ || attemptedLoopSplit_ || loopSplit_ || (hasPowerAmp && !doc.makePreampDocument(cut, error))
         || std::ranges::any_of(sections, [&](const auto& found) {
                const auto sw = std::ranges::find(doc.components, found.tremolo.sw, &wdf::SchematicComponent::id);
                return sw != doc.components.end() && doc.partEnabled(*sw);
@@ -2503,7 +2512,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         tuneKeys_.swap(tuneKeys);
         preampLight_ = preampLight;
         wholeLite_ = profileActive && lightSection != nullptr && lightSection->type == "amp";
-        preampStandIn_ = preampLoaded && standIn && !preampLight;
+        preampStandIn_ = preampLoaded && standIn && !preampLight && (loopSplit || profileActive || !hasPowerAmp || section != AmpSection::both);
         preampKnobs_.swap(preampKnobs);
         if (side) {
             side->light = std::move(light), side->lightRight = std::move(lightRight), side->lightKnobs = std::move(lightKnobs);
@@ -3824,6 +3833,9 @@ bool LiveWDFPluginProcessor::loadRigPreset(const juce::XmlElement& saved) {
     state.deleteAllChildElements();
     state.removeAttribute("quick_rigs");
     state.removeAttribute("quick_rig");
+    // Kept in the state, the files would load again at their drawn knobs when this state is loaded, as a quick rig's is.
+    for (const auto& unit : chain::circuitSlots)
+        state.removeAttribute(juce::String(unit.id) + "_file");
     for (const juce::XmlElement* source : {&preset, static_cast<const juce::XmlElement*>(player.get())})
         for (const auto* param : source->getChildWithTagNameIterator("PARAM"))
             if (setsChain(param->getStringAttribute("id")) == (source == &preset))
