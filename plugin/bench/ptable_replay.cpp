@@ -1222,7 +1222,7 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
                     mixAt(md2 ? *md2 : md, vk.data(), Fk.data(), hist, v2.data()); ++mixes;
                     if (repDump) {
                         std::vector<float> r{float(n)};
-                        for (const double* q : {p, &g.r.v[(n - 1) * m], &g.r.v[n * m], (const double*)vk.data(), (const double*)Fk.data(), (const double*)dx.data(), &vlin[n * m]})
+                        for (const double* q : std::initializer_list<const double*>{p, &g.r.v[(n - 1) * m], &g.r.v[n * m], (const double*)vk.data(), (const double*)Fk.data(), (const double*)dx.data(), &vlin[n * m]})
                             for (int a = 0; a < m; ++a) r.push_back(float(q[a]));
                         std::fwrite(r.data(), 4, r.size(), repDump); std::fflush(repDump);
                     }
