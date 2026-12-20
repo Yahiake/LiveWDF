@@ -350,20 +350,23 @@ public:
     }
 
     /// The linearised start: one full Newton step from the last root, whose currents and Jacobian `ii` and `J` still
-    /// hold, with this sample's residual. No law is evaluated; the step costs one factorisation.
-    static inline bool linearisedStart(NewtonContext& ctx) noexcept {
+    /// hold, with this sample's residual. No law is evaluated; the step costs one factorisation. Returns the residual
+    /// at the last root, NaN when the step has no solution.
+    static inline double linearisedStart(NewtonContext& ctx) noexcept {
         residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+        const double atRoot = maxAbs(ctx.F, ctx.K);
         if (!newtonStep(ctx, [] {}))
-            return false;
+            return std::numeric_limits<double>::quiet_NaN();
         for (int r = 0; r < ctx.K; ++r)
             ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
-        return true;
+        return atRoot;
     }
 
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
-                                           bool allowExtraBacktracking = true) noexcept {
+                                           bool allowExtraBacktracking = true,
+                                           double firstBound = std::numeric_limits<double>::infinity()) noexcept {
         bool usedExtraBacktracking = false;
         using clk = std::chrono::steady_clock;
         const auto tick = [&] { return ctx.profileOn ? clk::now() : clk::time_point{}; };
@@ -429,6 +432,8 @@ public:
                 reached = true;
                 break;
             }
+            if (it == 0 && !(base < firstBound))
+                break;
 
             const double firstBase = base;
             tPhase = tick();
@@ -614,15 +619,20 @@ public:
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
         // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut. It runs
-        // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer.
-        const bool started = keptSteps > 0 && linearisedStart(ctx);
+        // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer. A start
+        // whose full step did not lower the residual (Armijo's test at a full step) has left the region its Jacobian
+        // describes, mostly a power tube pushed through cutoff, and stops after that one evaluation.
+        const double atRoot = keptSteps > 0 ? linearisedStart(ctx) : std::numeric_limits<double>::quiet_NaN();
+        const bool started = !std::isnan(atRoot);
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             linVv() = ctx.vv;
-            solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
+            const long long itersBefore = ctx.newtonIters;
+            solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true, true, atRoot);
             ctx.acceptFirstStep = firstStep;
             ++lincount::jointTry;
             lincount::jointMiss += !ctx.lastConverged;
+            lincount::jointReject += !ctx.lastConverged && ctx.newtonIters - itersBefore == 1;
             lincount::lastMiss = !ctx.lastConverged;
         }
         const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
