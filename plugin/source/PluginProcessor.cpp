@@ -2237,9 +2237,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     std::unique_ptr<VoicePool> newVoices;
     if (!voiceDocs.empty()) {
+        // When the VoiceLite is fitted, each voice is a cheap analytic copy, not a full WDF engine.
+        const bool voiceLite = fitted && lightSection->type == "voice" && factor == 1 && !lightJson.empty();
         std::vector<VoicePool::Set> sets;
         for (size_t k = 0; k < voiceDocs.size(); ++k) {
-            std::unique_ptr<wdf::Engine> voice, unused;
+            std::unique_ptr<wdf::Engine> voiceEngine, unused;
             std::array<std::string, numPorts> voiceFixtures;
             int voiceIn = -1, voiceOut = -1;
             double voiceBias = 0.;
@@ -2247,13 +2249,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             std::vector<AcSource> voiceAc;
             wdf::Circuit voiceControl;
             std::optional<bool> voicePairs;
-            buildEngineFromDoc(voiceDocs[k], effectiveFs, portPositions, voiceFixtures, voice, unused, voiceIn, voiceOut, voiceBias,
-                               voiceSources, voiceAc, voiceControl, voicePairs);
-            if (!voice || voiceOut < 0)
-                return false;
-            sets.push_back({std::move(voiceDocs[k]), std::move(voice), voiceOut, doc.instrument->voices[k]});
+            if (!voiceLite) {
+                buildEngineFromDoc(voiceDocs[k], effectiveFs, portPositions, voiceFixtures, voiceEngine, unused, voiceIn, voiceOut, voiceBias,
+                                   voiceSources, voiceAc, voiceControl, voicePairs);
+                if (!voiceEngine || voiceOut < 0)
+                    return false;
+            }
+            sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), voiceLite ? lightJson : std::string{}, voiceLite ? 0 : voiceOut, doc.instrument->voices[k]});
         }
-        newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs);
+        newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs, voiceLite);
         newVoices->startHelpers(helperThreads());
     }
     int dynamicsControl = -1, dynamicsSense = -1, dynamicsSenseRight = -1;
@@ -2756,8 +2760,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                          : leftEngine_->potIndexByName(member.id);
                 if (index >= 0)
                     potTargets_.push_back({i, index, varRes});
-                if (voices_)
-                    voices_->mapControl(i, member.id, varRes);
+                if (voices_) {
+                    if (voices_->lite())
+                        voices_->mapLiteControl(i, potGroupsInCircuit_[static_cast<size_t>(i)].name);
+                    else
+                        voices_->mapControl(i, member.id, varRes);
+                }
                 if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
                     part != doc.components.end() && potControls_[static_cast<size_t>(i)].stops.empty())
                     potControls_[static_cast<size_t>(i)].stops = wdf::potStops(*part);

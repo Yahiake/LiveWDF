@@ -2020,7 +2020,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         heldMidiCount_ = 0;
     cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     // The voice Lite plays every block from the CV Full reads, so a switch or a late block finds the same note.
-    voicePlays = voiceLoaded_ && playsCv;
+    // A voice pool in lite mode plays its own copies, so the mono Lite must stay silent to avoid doubling.
+    voicePlays = voiceLoaded_ && playsCv && !(voices_ && voices_->lite());
     if (voicePlays) {
         std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
         for (const auto& port : cvPorts)

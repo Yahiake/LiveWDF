@@ -10,8 +10,16 @@ namespace {
 constexpr int kQuietSamples = 4096; // released voices quieter than this long stop costing anything
 }
 
-VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs)
-    : engine(*s.engine), cv(s.doc, src, fs), set(index), out(s.out) {
+VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs, bool lite)
+    : cv(s.doc, src, fs), set(index), out(s.out) {
+    if (lite) {
+        liteVoice = std::make_unique<voicelite::Voice>();
+        liteVoice->load(s.liteJson, fs);
+        liteOutput.resize(wdf::MidiCv::kMaxBlock);
+        velocityScaled.resize(wdf::MidiCv::kMaxBlock);
+    } else {
+        engine = std::make_unique<wdf::Engine>(*s.engine);
+    }
     sources.resize(src.size());
     for (size_t i = 0; i < src.size(); ++i)
         sources[i] = src[i].dc;
@@ -22,22 +30,54 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
 }
 
 void VoicePool::Voice::run() noexcept {
+    if (liteVoice) {
+        // Lite mode: analytic DSP, ~100x cheaper than the full WDF solve.
+        for (const auto& [label, position] : liteMoves)
+            liteVoice->setKnob(label, position);
+        // Gather the MIDI CV buffers the Lite reads (pitch, gate, trigger, velocity, modwheel, bend).
+        const auto n = static_cast<size_t>(samples);
+        std::array<const float*, voicelite::Voice::midiNames.size()> midi{};
+        for (size_t j = 0; j < feeds.size(); ++j) {
+            const int column = feeds[j].second;
+            if (column < 0)
+                continue; // shared net -- the Lite does not read it
+            const auto& port = cv.ports()[static_cast<size_t>(column)];
+            const auto kind = static_cast<int>(port.kind);
+            if (kind < static_cast<int>(midi.size())) {
+                midi[static_cast<size_t>(kind)] = port.buffer.data();
+                if (port.kind == wdf::MidiCv::Kind::velocity) {
+                    for (size_t s = 0; s < n; ++s)
+                        velocityScaled[s] = port.buffer[s] / static_cast<float>(port.volts);
+                    midi[static_cast<size_t>(kind)] = velocityScaled.data();
+                }
+            }
+        }
+        // Run as many samples as we can before the deadline, but the Lite is cheap: it won't hit it.
+        liteVoice->process(midi.data(), liteOutput.data(), samples);
+        for (int s = 0; s < samples; ++s) {
+            output[static_cast<size_t>(s)] = static_cast<float>(liteOutput[static_cast<size_t>(s)]);
+            done.store(s + 1, std::memory_order_release);
+            if (stop.load(std::memory_order_relaxed))
+                break;
+        }
+        return;
+    }
     if (revision != wanted) {
         revision = wanted;
         if (switched != switchedWanted) {
             switched = switchedWanted;
-            engine.setParametersByIndex(pots, varRes, resistors);
+            engine->setParametersByIndex(pots, varRes, resistors);
         } else {
-            engine.setLiveControls(pots, varRes);
+            engine->setLiveControls(pots, varRes);
         }
     }
-    engine.setDeadline(cutoff);
+    engine->setDeadline(cutoff);
     const auto n = static_cast<size_t>(samples);
     for (int s = 0; s < samples && !stop.load(std::memory_order_relaxed); ++s) {
         for (size_t j = 0; j < feeds.size(); ++j)
             sources[feeds[j].first] = block[j * n + static_cast<size_t>(s)];
-        const auto& nodes = engine.step(sources, maxIter, tol);
-        if (engine.lastAborted()) {
+        const auto& nodes = engine->step(sources, maxIter, tol);
+        if (engine->lastAborted()) {
             ++aborted;
             break;
         }
@@ -46,8 +86,8 @@ void VoicePool::Voice::run() noexcept {
     }
 }
 
-VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs)
-    : sets_(std::move(sets)), controls_(sets_.size()) {
+VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, bool lite)
+    : sets_(std::move(sets)), controls_(sets_.size()), lite_(lite) {
     for (size_t k = 0; k < sets_.size(); ++k) {
         auto& set = sets_[k];
         first_.push_back(static_cast<int>(voices_.size()));
@@ -55,7 +95,7 @@ VoicePool::VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedS
         sumSources_.push_back(static_cast<size_t>(std::ranges::find(sharedSources, "VOICES_" + std::to_string(k), &wdf::Src::name) - sharedSources.begin()));
         const auto src = set.doc.toCircuit().src;
         for (int v = 0; v < set.spec.count; ++v) {
-            auto& voice = *voices_.emplace_back(std::make_unique<Voice>(set, static_cast<int>(k), src, fs));
+            auto& voice = *voices_.emplace_back(std::make_unique<Voice>(set, static_cast<int>(k), src, fs, lite_));
             for (const auto& net : set.spec.in) {
                 const auto at = std::ranges::find(src, "SHARED_" + net, &wdf::Src::name);
                 const int node = sharedEngine.nodeIndex(net);
@@ -98,6 +138,11 @@ void VoicePool::mapControl(int group, const std::string& id, bool varRes) {
     for (size_t k = 0; k < sets_.size(); ++k)
         if (const int index = varRes ? sets_[k].engine->varResIndexByName(id) : sets_[k].engine->potIndexByName(id); index >= 0)
             controls_[k].knobs.emplace_back(group, index, varRes);
+}
+
+void VoicePool::mapLiteControl(int group, const std::string& label) {
+    for (size_t k = 0; k < sets_.size(); ++k)
+        controls_[k].liteKnobs.emplace_back(group, label);
 }
 
 void VoicePool::mapSwitch(int group, const std::vector<std::string>& resistors) {
@@ -209,9 +254,13 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             std::copy_n(from, n, voice.block.begin() + static_cast<std::ptrdiff_t>(j * n));
         }
         if (const auto& controls = controls_[static_cast<size_t>(voice.set)]; voice.wanted != revision_) {
-            voice.pots = controls.pots, voice.varRes = controls.varRes;
-            if (voice.switchedWanted != controls.switched)
-                voice.resistors = controls.resistors, voice.switchedWanted = controls.switched;
+            if (lite_) {
+                voice.liteMoves = controls.liteMoves;
+            } else {
+                voice.pots = controls.pots, voice.varRes = controls.varRes;
+                if (voice.switchedWanted != controls.switched)
+                    voice.resistors = controls.resistors, voice.switchedWanted = controls.switched;
+            }
             voice.wanted = revision_;
         }
         voice.samples = samples, voice.maxIter = maxIter, voice.tol = tol, voice.cutoff = cutoff;
