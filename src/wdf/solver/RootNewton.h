@@ -357,8 +357,15 @@ public:
         const double atRoot = maxAbs(ctx.F, ctx.K);
         if (!newtonStep(ctx, [] {}))
             return std::numeric_limits<double>::quiet_NaN();
+        static const bool scaled = std::getenv("LIVEWDF_LIN_SCALE") != nullptr;
+        double scale = 1.0;
+        for (int r = 0; scaled && r < ctx.K; ++r) {
+            const double d = ctx.dv[static_cast<size_t>(r)];
+            const double lim = d >= 0.0 ? ctx.stepUp[static_cast<size_t>(r)] : ctx.stepDown[static_cast<size_t>(r)];
+            if (std::abs(d) * scale > lim) scale = lim / std::abs(d);
+        }
         for (int r = 0; r < ctx.K; ++r)
-            ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
+            ctx.vv[static_cast<size_t>(r)] += scale * ctx.dv[static_cast<size_t>(r)];
         return atRoot;
     }
 
@@ -628,7 +635,8 @@ public:
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             linVv() = ctx.vv;
             const long long itersBefore = ctx.newtonIters;
-            solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true, true, atRoot);
+            solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true, true,
+                                 std::getenv("LIVEWDF_LIN_ARMIJO") ? atRoot : std::numeric_limits<double>::infinity());
             ctx.acceptFirstStep = firstStep;
             ++lincount::jointTry;
             lincount::jointMiss += !ctx.lastConverged;
