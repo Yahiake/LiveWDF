@@ -2178,8 +2178,11 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
         std::fprintf(stderr, "cutfb probe: no preamp doc (%s)\n", error.c_str());
         return;
     }
+    // The stand-ins stay (opened, some preamps leave a node floating), so the probe reads the source in parallel with them.
+    double standInSiemens = 0.;
     for (const auto& id : cutStandIns(full))
-        std::ranges::find(pre.components, id, &wdf::SchematicComponent::id)->values["value"] = 1e9;
+        standInSiemens += 1. / findPart(pre, id)->values.at("value");
+    cutRstar_ = 0.;
     const auto net = findPart(pre, handoffId)->pins.at(handoffPin);
     const auto& ground = pre.groundNode.empty() ? std::string("0") : pre.groundNode;
     wdf::SchematicComponent probe;
@@ -2203,7 +2206,7 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
         sources[at] = 1e-6;
         for (int i = 1, k = 0; i <= 480; ++i)
             if (const auto& now = engine.step(sources); i == 1 || i == 24 || i == 480)
-                ohms[static_cast<size_t>(k++)] = (rest[node] - now[node]) / 1e-6;
+                ohms[static_cast<size_t>(k++)] = 1. / (1e-6 / (rest[node] - now[node]) - standInSiemens);
         cutRstar_ = CutFeedback::env("LIVEWDF_CUT_RS", ohms[static_cast<size_t>(CutFeedback::env("LIVEWDF_CUT_RSAT", 1.))]);
         std::fprintf(stderr, "cutfb probe: hand-off %s:%s net %s rest %.2f V, source %.0f / %.0f / %.0f ohm (1/24/480 samples), using %.0f\n",
                      handoffId.c_str(), handoffPin.c_str(), net.c_str(), rest[node], ohms[0], ohms[1], ohms[2], cutRstar_);
