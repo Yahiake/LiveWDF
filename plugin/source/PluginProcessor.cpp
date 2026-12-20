@@ -2256,7 +2256,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 if (!voiceEngine || voiceOut < 0)
                     return false;
             }
-            sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), voiceLite ? lightJson : std::string{}, voiceLite ? 0 : voiceOut, doc.instrument->voices[k]});
+            sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), voiceLite ? lightJson : std::string{},
+                            voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, doc.instrument->voices[k]});
         }
         newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs, voiceLite);
         newVoices->startHelpers(helperThreads());

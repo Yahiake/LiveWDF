@@ -26,7 +26,7 @@ public:
         wdf::LiveWDFDocument doc;
         std::unique_ptr<wdf::Engine> engine; // the compiled voice; each voice is a copy (full mode)
         std::string liteJson;               // the fitted Lite JSON (lite mode)
-        int out = -1;
+        int in = -1, out = -1;
         wdf::LiveWDFDocument::Instrument::Voices spec;
     };
 

@@ -19,6 +19,15 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
         velocityScaled.resize(wdf::MidiCv::kMaxBlock);
     } else {
         engine = std::make_unique<wdf::Engine>(*s.engine);
+        // Voice engines default to accurate mode (full Newton, tight tolerance, no early exit).
+        // The shared engine plays previewLive: aggressive SolvePolicy (rootNearMiss, blockNearMiss,
+        // firstStep, plainBjts, storedRecovery) and acceleration routes (affine, bipolar, triode, etc.).
+        // Using the same mode on voice engines cuts iterations per sample dramatically.
+        engine->useRoutes(wdf::route::Mode::previewLive);
+        if (s.in >= 0 && s.out >= 0) {
+            engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
+                                  true, 0., false, true, nullptr, nullptr);
+        }
     }
     sources.resize(src.size());
     for (size_t i = 0; i < src.size(); ++i)
@@ -72,6 +81,7 @@ void VoicePool::Voice::run() noexcept {
         }
     }
     engine->setDeadline(cutoff);
+    engine->capBlockWork(samples);
     const auto n = static_cast<size_t>(samples);
     for (int s = 0; s < samples && !stop.load(std::memory_order_relaxed); ++s) {
         for (size_t j = 0; j < feeds.size(); ++j)
