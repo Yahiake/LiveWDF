@@ -226,8 +226,14 @@ public:
         if (slope && std::getenv("LIVEWDF_CUT_GAINS")) {
             const auto name = [&](int g) {
                 const RootDevice& d = ctx.rootDevices[static_cast<size_t>(g)];
-                if (d.kind == DeviceKind::Triode) return ctx.circuit.tri[d.compIndex].name;
-                if (d.kind == DeviceKind::Pentode) return ctx.circuit.pent[d.compIndex].name;
+                if (d.kind == DeviceKind::Triode) {
+                    const auto& t = ctx.circuit.tri[d.compIndex];
+                    return t.name + "[tri g " + t.g + " p " + t.p + " k " + t.k + "]";
+                }
+                if (d.kind == DeviceKind::Pentode) {
+                    const auto& t = ctx.circuit.pent[d.compIndex];
+                    return t.name + "[pent g " + t.g + " p " + t.p + " k " + t.k + "]";
+                }
                 if (d.kind == DeviceKind::Diode) return ctx.circuit.diode[d.compIndex].name;
                 return "kind" + std::to_string(static_cast<int>(d.kind)) + "#" + std::to_string(d.compIndex);
             };

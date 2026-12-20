@@ -30,6 +30,7 @@
 #include "CutFeedback.h"
 
 #include <array>
+#include <functional>
 #include <atomic>
 #include <future>
 #include <limits>
@@ -607,7 +608,12 @@ private:
     double cutRstar_ = 0.;
     struct CutRail { std::string id; double restAmps = 0.; int source = -1; };
     std::vector<CutRail> cutRails_;
+    // P: the preamp nets that drive the power half's copy of the hand-off network, their rest and the power source on each.
+    struct CutBoundary { std::string net, id, pin; double rest = 0.; int source = -1; };  // net in the full doc, a part pin on it
+    std::vector<CutBoundary> cutBoundaries_;
     void probeCut(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power);
+    void copyHandoffNetwork(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power, const std::string& handoffId, const std::string& handoffPin,
+                            const std::function<double(const std::string&, const std::string&)>& restOf);
     double cutTapLp_ = 0.;
     std::unique_ptr<CutFeedback> prepareCutFeedback(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& preamp);
     bool playCutInterleaved(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;

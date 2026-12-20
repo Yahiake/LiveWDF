@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <functional>
 #include <numeric>
 #include <set>
 #include <thread>
@@ -2062,6 +2063,83 @@ std::vector<MeteredRail> meterRails(wdf::LiveWDFDocument& pre, const wdf::LiveWD
 }
 } // namespace
 
+// LIVEWDF_CUT_FB P, in the power slot: the preamp's passive network from the hand-off back to the nearest active
+// device or supply nets is copied into the power half; those boundary nets become sources set to the preamp's voltages
+// there (same sample), so the power half's grid sees the preamp's real source network (partial circuit duplication).
+void LiveWDFPluginProcessor::copyHandoffNetwork(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power, const std::string& handoffId,
+                                                const std::string& handoffPin, const std::function<double(const std::string&, const std::string&)>& restOf) {
+    static const std::set<std::string> passive{"res", "cap", "pot", "varres", "ind"};
+    const auto& fullGround = full.groundNode.empty() ? std::string("0") : full.groundNode;
+    const auto& ground = power.groundNode.empty() ? std::string("0") : power.groundNode;
+    const auto standIns = cutStandIns(full);
+    const auto start = findPart(full, handoffId)->pins.at(handoffPin);
+    const auto skipped = [&](const wdf::SchematicComponent& part) {
+        return part.id == handoffId || std::ranges::find(standIns, part.id) != standIns.end() || part.properties.contains("powerAmp") || !full.partEnabled(part);
+    };
+    const auto active = [&](const std::string& net) {
+        return std::ranges::any_of(full.components, [&](const auto& part) {
+            return !skipped(part) && !passive.contains(part.type) && part.type != "gnd" && part.type != "net_label" &&
+                   std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == net; });
+        });
+    };
+    std::set<std::string> nets{start}, boundary, parts;
+    std::vector<std::pair<std::string, int>> queue{{start, 0}};
+    for (size_t at = 0; at < queue.size(); ++at) {
+        const auto [net, depth] = queue[at];
+        if (net == fullGround)
+            continue;
+        if (active(net) || depth >= 8) {
+            boundary.insert(net);
+            continue;
+        }
+        for (const auto& part : full.components)
+            if (!skipped(part) && passive.contains(part.type) && std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == net; })) {
+                parts.insert(part.id);
+                for (const auto& [_, other] : part.pins)
+                    if (nets.insert(other).second)
+                        queue.push_back({other, depth + 1});
+            }
+    }
+    if (parts.empty() || parts.size() > 60 || !findPart(power, handoffId)) {
+        std::fprintf(stderr, "cutfb P: %zu parts from %s, not copied\n", parts.size(), start.c_str());
+        return;
+    }
+    const auto powerStart = findPart(power, handoffId)->pins.at(handoffPin);
+    const auto rename = [&](const std::string& net) { return net == fullGround ? ground : net == start ? powerStart : "FBX_" + net; };
+    for (const auto& id : parts) {
+        auto copy = *findPart(full, id);
+        copy.id = "FBX_" + id;
+        for (auto& [_, net] : copy.pins)
+            net = rename(net);
+        copy.properties.erase("preampOnly");
+        copy.properties.erase("label");
+        power.components.push_back(std::move(copy));
+    }
+    cutBoundaries_.clear();
+    for (const auto& net : boundary)
+        for (const auto& id : parts)
+            if (const auto& pins = findPart(full, id)->pins; std::ranges::any_of(pins, [&](const auto& p) { return p.second == net; })) {
+                const auto pin = std::ranges::find_if(pins, [&](const auto& p) { return p.second == net; })->first;
+                const double rest = restOf(id, pin);
+                wdf::SchematicComponent drive;
+                drive.id = "FBX_src_" + net, drive.type = "src", drive.pins = {{"pos", rename(net)}, {"neg", ground}}, drive.values = {{"dc", rest}};
+                power.components.push_back(std::move(drive));
+                cutBoundaries_.push_back({net, id, pin, rest, -1});
+                break;
+            }
+    // The power half's own input no longer reaches the cut.
+    if (auto in = std::ranges::find(power.components, std::string("in"), &wdf::SchematicComponent::type); in != power.components.end()) {
+        in->pins.at("sig") = "FBX_in";
+        wdf::SchematicComponent load;
+        load.id = "FBX_inload", load.type = "res", load.pins = {{"a", "FBX_in"}, {"b", ground}}, load.values = {{"value", 1e6}};
+        power.components.push_back(std::move(load));
+    }
+    std::string list;
+    for (const auto& b : cutBoundaries_)
+        list += " " + b.net + "@" + std::to_string(b.rest);
+    std::fprintf(stderr, "cutfb P: %zu parts copied from %s, boundary%s\n", parts.size(), start.c_str(), list.c_str());
+}
+
 // LIVEWDF_CUT_FB D/S, in the power slot: a throwaway preamp engine at rest gives the source resistance at the hand-off
 // node (a small current drawn there, the drop read 1, 24 and 480 samples later) and each held rail's draw.
 void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power) {
@@ -2101,6 +2179,14 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
         cutRstar_ = CutFeedback::env("LIVEWDF_CUT_RS", ohms[static_cast<size_t>(CutFeedback::env("LIVEWDF_CUT_RSAT", 1.))]);
         std::fprintf(stderr, "cutfb probe: hand-off %s:%s net %s rest %.2f V, source %.0f / %.0f / %.0f ohm (1/24/480 samples), using %.0f\n",
                      handoffId.c_str(), handoffPin.c_str(), net.c_str(), rest[node], ohms[0], ohms[1], ohms[2], cutRstar_);
+        if (CutFeedback::has('P'))
+            copyHandoffNetwork(full, power, handoffId, handoffPin, [&](const std::string& id, const std::string& pin) {
+                const auto& n = findPart(pre, id)->pins.at(pin);
+                if (const int i = engine.nodeIndex(n); i >= 0)
+                    return rest[static_cast<size_t>(i)];
+                const auto held = std::ranges::find(rails, n, &MeteredRail::net);
+                return held != rails.end() ? held->dc : 0.;
+            });
         if (!CutFeedback::has('S'))
             return;
         for (const auto& rail : rails) {
@@ -2204,6 +2290,13 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
         cut->drawSrc.push_back(rail.source);
         cut->drawRest.push_back(rail.restAmps);
         cut->drawLog.emplace_back(CutFeedback::kLog, rail.restAmps);
+    }
+    for (const auto& b : power.cutBoundaries_) {
+        cut->drawNets.push_back({find(preamp, b.id)->pins.at(b.pin), ""});
+        cut->draws.push_back({-1, -1, static_cast<int>(cut->drawSrc.size()), 0., b.rest, true});
+        cut->drawSrc.push_back(b.source);
+        cut->drawRest.push_back(b.rest);
+        cut->drawLog.emplace_back(CutFeedback::kLog, b.rest);
     }
     if (CutFeedback::has('B')) {
         for (const auto& id : standIns)
@@ -2471,9 +2564,10 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         return false;
     if (section == AmpSection::powerAmp && twoEngines_ && host_ && slotIndex_ == chain::ampSlot && !CutFeedback::mode().empty()) {
         cutRails_.clear();
-        if (CutFeedback::has('D') || CutFeedback::has('S'))
+        cutBoundaries_.clear();
+        if (CutFeedback::has('D') || CutFeedback::has('S') || CutFeedback::has('P'))
             probeCut(doc, sectionDoc);
-        if (CutFeedback::has('D'))
+        if (CutFeedback::has('D') || CutFeedback::has('P'))
             if (const auto [id, pin] = cutHandoff(doc); !id.empty()) {
                 // The real coupling cap, not the transparent DC block, and no stand-in load on the power half's input.
                 auto& handoff = *std::ranges::find(sectionDoc.components, id, &wdf::SchematicComponent::id);
@@ -2591,12 +2685,16 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             }
         cutFeedback->log = std::fopen(std::getenv("LIVEWDF_CUT_JLOG"), "wb");
     }
-    if (host_ && !cutRails_.empty()) {
+    if (host_ && (!cutRails_.empty() || !cutBoundaries_.empty())) {
         const auto circuit = playbackDoc.toCircuit();
         for (auto& rail : cutRails_)
             if (const auto at = std::ranges::find(circuit.isrc, "FBS_" + rail.id, &wdf::Isrc::name); at != circuit.isrc.end())
                 rail.source = static_cast<int>(circuit.src.size() + static_cast<size_t>(at - circuit.isrc.begin()));
         std::erase_if(cutRails_, [](const auto& rail) { return rail.source < 0; });
+        for (auto& b : cutBoundaries_)
+            if (const auto at = std::ranges::find(circuit.src, "FBX_src_" + b.net, &wdf::Src::name); at != circuit.src.end())
+                b.source = static_cast<int>(at - circuit.src.begin());
+        std::erase_if(cutBoundaries_, [](const auto& b) { return b.source < 0; });
     }
     if (cutFeedback && cutFeedback->joint) {
         cutFeedback->tapNode = newLeft->nodeIndex(cutFeedback->tapNet);
@@ -2616,8 +2714,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             cutFeedback->current = source("FB_I");
         for (size_t i = 0; i < cutFeedback->standIns.size(); ++i)
             cutFeedback->standIns[i].from = newLeft->nodeIndex(cutFeedback->standInNets[i][0]), cutFeedback->standIns[i].to = newLeft->nodeIndex(cutFeedback->standInNets[i][1]);
-        for (size_t i = 0; i < cutFeedback->draws.size(); ++i)
+        for (size_t i = 0; i < cutFeedback->draws.size(); ++i) {
             cutFeedback->draws[i].to = newLeft->nodeIndex(cutFeedback->drawNets[i][0]);
+            std::fprintf(stderr, "cutfb forward: %s node %d rest %.4g -> power source %d\n", cutFeedback->drawNets[i][0].c_str(), cutFeedback->draws[i].to,
+                         cutFeedback->drawRest[static_cast<size_t>(cutFeedback->draws[i].rail)], cutFeedback->drawSrc[static_cast<size_t>(cutFeedback->draws[i].rail)]);
+        }
         if (cutFeedback->dim) {
             cutFeedback->pNode = newLeft->nodeIndex(cutFeedback->pNet);
             cutFeedback->pRest = cutFeedback->pNode >= 0 ? newLeft->node_[static_cast<size_t>(cutFeedback->pNode)] : 0.;
