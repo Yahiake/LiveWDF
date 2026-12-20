@@ -492,6 +492,7 @@ struct Model {
             else {
                 Layer l; l.type = t;
                 if (t == "norm" || t == "denorm") { std::fscanf(f, "%d", &l.nin); l.nout = l.nin; if (!rd(l.mu, l.nin) || !rd(l.sd, l.nin)) return false; macs += l.nin; }
+                else if (t == "slog") { std::fscanf(f, "%d", &l.nin); l.nout = l.nin; if (!rd(l.sd, l.nin)) return false; }  // asinh(x / s) per input
                 else if (t == "dense") { std::fscanf(f, "%d %d %d", &l.nin, &l.nout, &l.act); if (!rd(l.W, size_t(l.nin) * l.nout) || !rd(l.b, l.nout)) return false; }
                 else if (t == "conv") {
                     std::fscanf(f, "%d %d %d %d %d %d", &l.nin, &l.nout, &l.k, &l.dil, &l.act, &l.res);
@@ -549,6 +550,7 @@ struct Model {
                 continue;
             }
             if (l.type == "norm") for (int i = 0; i < l.nin; ++i) y[i] = (x[i] - l.mu[i]) / l.sd[i];
+            else if (l.type == "slog") for (int i = 0; i < l.nin; ++i) y[i] = std::asinh(x[i] / l.sd[i]);
             else if (l.type == "denorm") { last = &l; continue; }
             else if (l.type == "dense")
                 for (int o = 0; o < l.nout; ++o) { float s = l.b[o]; const float* w = &l.W[size_t(o) * l.nin]; for (int i = 0; i < l.nin; ++i) s += w[i] * x[i]; y[o] = act(l.act, s); }
