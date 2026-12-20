@@ -9,7 +9,7 @@
     "retrigger": true,
     "voices": [
       {
-        "count": 2,
+        "count": 8,
         "assign": "rotate",
         "notes": [],
         "out": "voice_sum",

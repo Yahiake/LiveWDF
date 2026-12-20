@@ -2237,8 +2237,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     }
     std::unique_ptr<VoicePool> newVoices;
     if (!voiceDocs.empty()) {
-        // When the VoiceLite is fitted, each voice is a cheap analytic copy, not a full WDF engine.
-        const bool voiceLite = fitted && lightSection->type == "voice" && factor == 1 && !lightJson.empty();
+        // When the VoiceLite is fitted and the user selected lite/auto, each voice is a cheap analytic copy.
+        // Full mode still builds full WDF engine copies, as the user chose.
+        const bool voiceLite = fitted && lightSection->type == "voice" && factor == 1 && !lightJson.empty() && attemptedPowerAmpProfile_;
         std::vector<VoicePool::Set> sets;
         for (size_t k = 0; k < voiceDocs.size(); ++k) {
             std::unique_ptr<wdf::Engine> voiceEngine, unused;

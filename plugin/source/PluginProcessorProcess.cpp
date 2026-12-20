@@ -2020,9 +2020,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         heldMidiCount_ = 0;
     cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     // The voice Lite plays every block from the CV Full reads, so a switch or a late block finds the same note.
-    // A voice pool in lite mode plays its own copies, so the mono Lite must stay silent to avoid doubling.
-    voicePlays = voiceLoaded_ && playsCv && !(voices_ && voices_->lite());
-    if (voicePlays) {
+    // A voice pool in lite mode plays its own copies and the sum goes into voiceVolts_ after finish().
+    voicePlays = voiceLoaded_ && playsCv;
+    if (voicePlays && !(voices_ && voices_->lite())) {
         std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
         for (const auto& port : cvPorts)
             cv[static_cast<size_t>(port.kind)] = port.buffer.data();
@@ -2124,11 +2124,20 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     solveStart = std::chrono::steady_clock::now();
     solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
     // The voices play first, the shared parts after from their sums; an export waits for every voice.
-    if (voices_ && playsCv)
+    if (voices_ && playsCv) {
         voices_->finish(numSamples, midiCv_, isNonRealtime() ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
             wdf::Engine::kDefaultMaxIterations, solveTolerance);
+        // In lite mode the shared engine does not run, so the voice pool's sum goes into voiceVolts_ for the output path.
+        if (voices_->lite()) {
+            std::fill_n(voiceVolts_.data(), numSamples, 0.);
+            for (const auto& port : midiCv_.ports())
+                if (port.kind == wdf::MidiCv::Kind::voices)
+                    for (int s = 0; s < numSamples; ++s)
+                        voiceVolts_[static_cast<size_t>(s)] += port.buffer[static_cast<size_t>(s)];
+        }
+    }
     emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);

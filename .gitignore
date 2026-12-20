@@ -34,3 +34,4 @@ docs/
 __pycache__/
 firmware/gp50/opengp5/nds32/lean_pack_data.c
 firmware/gp50/opengp5/nds32/lean_pack_limits.h
+LiveWDF_Synth
