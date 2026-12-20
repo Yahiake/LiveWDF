@@ -612,11 +612,12 @@ public:
         pinDomains(ctx, view);
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
-        // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut.
+        // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut. It runs
+        // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer.
         const bool started = keptSteps > 0 && linearisedStart(ctx);
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
-            solveRootsNewtonPass(ctx, keptSteps, tol, false, true);
+            solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
             ctx.acceptFirstStep = firstStep;
         }
         const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
