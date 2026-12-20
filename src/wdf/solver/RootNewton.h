@@ -15,6 +15,7 @@
 #include "wdf/solver/PentodePlatePair.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/LinCount.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -617,8 +618,12 @@ public:
         const bool started = keptSteps > 0 && linearisedStart(ctx);
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
+            linVv() = ctx.vv;
             solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
             ctx.acceptFirstStep = firstStep;
+            ++lincount::jointTry;
+            lincount::jointMiss += !ctx.lastConverged;
+            lincount::lastMiss = !ctx.lastConverged;
         }
         const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
@@ -628,7 +633,13 @@ public:
         resolveTriodeDomains(ctx, maxIter, tol, view);
         vvPrev2 = vvPrev;
         vvPrev = ctx.vv;
+        lincount::worstPort = -1; lincount::worstErr = 0;
+        for (int r = 0; started && r < ctx.K; ++r) {
+            const double d = std::abs(linVv()[static_cast<size_t>(r)] - ctx.vv[static_cast<size_t>(r)]);
+            if (d > lincount::worstErr) { lincount::worstErr = d; lincount::worstPort = r; }
+        }
     }
+    static std::vector<double>& linVv() { static thread_local std::vector<double> v; return v; }
 
     /// Multiport Newton seeded from the block solve's result.
     static inline void solveRootsNewtonSeeded(NewtonContext& ctx, int maxIter, double tol,

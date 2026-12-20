@@ -565,12 +565,23 @@ protected:
             keptV_ = vv_;
             keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
         }
+        if (lincount::worstPort >= 0) {
+            for (const auto& dev : rootDevices_)
+                if (lincount::worstPort >= dev.portBase && lincount::worstPort < dev.portBase + dev.numPorts) {
+                    const auto port = "/p" + std::to_string(lincount::worstPort - dev.portBase);
+                    lincount::worstName = dev.kind == DeviceKind::Triode ? comp_.of<TriodeDevice>()[dev.compIndex].name + port
+                                        : dev.kind == DeviceKind::Pentode ? comp_.of<PentodeDevice>()[dev.compIndex].name + port
+                                        : dev.kind == DeviceKind::Diode ? comp_.of<DiodeDevice>()[dev.compIndex].name + port
+                                        : "kind" + std::to_string(static_cast<int>(dev.kind)) + port;
+                }
+            lincount::worstPort = -1;
+        }
     }
 
     /// Played Preview starts a power section's root from one Newton step with the last root's Jacobian. With the preamp
     /// in the same root, its gain stages flip between cutoff and grid current at an attack, that Jacobian predicts them
     /// wrong and the miss lands in the dearest blocks; a power section alone is driven by the already clipped hand-off.
-    bool linearisedStart() const noexcept { return policy_.linearisedStart && circuit_.powerSectionAlone; }
+    bool linearisedStart() const noexcept { return policy_.linearisedStart && lincount::mode() != 0 && (circuit_.powerSectionAlone || lincount::mode() == 2); }
 
     /// Multiport Newton seeded from the block solve's result.
     void solveRootsNewtonSeeded(int maxIter, double tol) {

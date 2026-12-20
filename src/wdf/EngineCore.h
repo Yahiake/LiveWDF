@@ -47,6 +47,7 @@
 #include "devices/Diode.h"
 #include "devices/PowerSupply.h"
 #include "spice/Net.h"
+#include "wdf/solver/LinCount.h"
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
 #include "wdf/compile/DcStarts.h"
@@ -1121,6 +1122,7 @@ protected:
     // topology-switch transient cannot accumulate in the reactive state.
     std::vector<double> vvSafe_, iiSafe_;
     std::vector<double> keptV_;  ///< the root the joint solve kept its currents and Jacobian at; NaN: none
+    lincount::Handle linCount_;
     std::vector<double> bestV_, bestI_;
     std::vector<double> F_, dv_, A_, vt_, ft_, iv_, Jt_;
     std::vector<double> Mr_, rN_;
