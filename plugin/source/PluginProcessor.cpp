@@ -2046,7 +2046,7 @@ std::vector<std::string> cutStandIns(const wdf::LiveWDFDocument& full) {
 }
 // S: each held rail of the preamp doc reaches its net through a 10 ohm meter, so the preamp's draw is a node voltage.
 struct MeteredRail { std::string id, net; double dc = 0.; };
-constexpr double kRailMeterOhms = 10.;
+constexpr double kRailMeterOhms = 10., kHandoffMeterOhms = 10.;
 std::vector<MeteredRail> meterRails(wdf::LiveWDFDocument& pre, const wdf::LiveWDFDocument& full) {
     std::vector<MeteredRail> rails;
     for (const auto& rail : full.components) {
@@ -2106,8 +2106,13 @@ void LiveWDFPluginProcessor::copyHandoffNetwork(const wdf::LiveWDFDocument& full
     }
     cutCopied_ = true;
     const auto powerStart = findPart(power, handoffId)->pins.at(handoffPin);
+    // The copy reaches the hand-off through a 10 ohm meter: J hands its current back to the preamp.
     cutMeasured_ = powerStart;
-    const auto rename = [&](const std::string& net) { return net == fullGround ? ground : net == start ? powerStart : "FBX_" + net; };
+    cutMeterIn_ = "FBX_" + start;
+    const auto rename = [&](const std::string& net) { return net == fullGround ? ground : "FBX_" + net; };
+    wdf::SchematicComponent meter;
+    meter.id = "FBX_meter", meter.type = "res", meter.pins = {{"a", cutMeterIn_}, {"b", powerStart}}, meter.values = {{"value", kHandoffMeterOhms}};
+    power.components.push_back(std::move(meter));
     // A copied pot or rheostat is fixed at the drawn position: the power half has no knob for it (diag: knobs stay put).
     const auto circuit = full.toCircuit();
     const auto fixed = [&](const std::string& id, const std::string& a, const std::string& b, double ohms) {
@@ -2335,7 +2340,18 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
     }
     if (CutFeedback::has('P'))
         cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
-    if (CutFeedback::has('A') || CutFeedback::has('J')) {
+    if (CutFeedback::has('J') && power.cutCopied_) {
+        // P: the preamp's own hand-off network carries the copy's current instead of the stand-in's, late.
+        for (const auto& id : standIns)
+            find(preamp, id)->values["value"] = 1e9;
+        cut->measureOhms = kHandoffMeterOhms;
+        cut->measureIn = power.leftEngine_->nodeIndex(power.cutMeterIn_);
+        cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
+        cut->currentA = CutFeedback::coefficient(CutFeedback::env("LIVEWDF_CUT_FC", 0.), fs);
+        const auto [id, pin] = cutHandoff(full);
+        add("FB_I", "isrc", {{"pos", find(preamp, id)->pins.at(pin)}, {"neg", ground}}, {{"dc", 0.}});
+        std::fprintf(stderr, "cutfb P+J: meter nodes %d -> %d\n", cut->measureIn, cut->measureOut);
+    } else if (CutFeedback::has('A') || CutFeedback::has('J')) {
         cut->measureOhms = power.cutThevenin() ? power.cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
         cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
         cut->currentA = CutFeedback::coefficient(CutFeedback::env("LIVEWDF_CUT_FC", 0.), fs);

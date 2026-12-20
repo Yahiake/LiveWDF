@@ -60,7 +60,7 @@ struct CutFeedback {
     std::vector<std::string> sourceNames;
     std::vector<std::array<std::string, 2>> standInNets;
     std::string tapNet;
-    int measureOut = -1, tapNode = -1;
+    int measureIn = -1, measureOut = -1, tapNode = -1;
     double tapRest = 0.;
     bool joint = false;  // LIVEWDF_CUT_JLOG: the joint render logs the same nodes
     bool dim = false;
@@ -138,7 +138,7 @@ struct CutFeedback {
         const bool aligned = read < written;
         const double standIn = aligned ? drawnByStandIn[read % kLog] : 0., tap = aligned ? tapByPreamp[read++ % kLog] : 0.;
         if (current >= 0) {
-            const double drawn = (in - at(nodes, measureOut)) / measureOhms;
+            const double drawn = ((measureIn >= 0 ? at(nodes, measureIn) : in) - at(nodes, measureOut)) / measureOhms;
             currentLp += currentA * (drawn - standIn - currentLp);
             currentValue = alpha * currentLp;
             sumJ2 += currentValue * currentValue;
