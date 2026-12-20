@@ -435,8 +435,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // the defaults' times from their burst; where the burst leaves the defaults at rest, the first setting's it moves (else 2 and 200 ms)
     const auto timed = std::ranges::find_if(measured, [](const Trace& t) { return t.rise > 0; });
     const Trace times = measured[0].rise > 0 ? measured[0] : timed != measured.end() ? *timed : Trace{0, 2e-3, .2};
-    // the sidechain gain at the defaults stays where the loudest sense drives the clip: with the map's slopes free it only trades against
-    // them, and a fit that shrinks it packs every level into the first hinge (the NS-2's gate became one slope of 3578 V)
+    // the sidechain gain at the defaults is held after a grid: with the map's slopes free it only trades against them, and a fit that shrank
+    // it packed every level into the first hinge (the NS-2's gate became one slope of 3578 V)
     const std::array<double, lawsFitted> lawStart{std::max(times.rise, 2e-5), std::max(times.fall, 1e-3), 2 / senseTop, 1, 1};
     for (size_t l = 0; l < lawsFitted; ++l) {
         first[l] = start.size();
@@ -654,17 +654,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return f;
     };
     report("fitting the sidechain", .75);
-    // stage one: the defaults alone; the diode on a grid first (a gate's threshold), then L-BFGS on the clip, the peak and the diode
+    // stage one: the defaults alone; the sidechain gain and the diode on a grid first (a gate's threshold sits 40 dB under the loudest sense,
+    // where only a gain that brings it to the diode makes an edge), then L-BFGS on the clip, the peak and the diode
     active[0] = 1;
     for (const size_t j : {size_t{0}, size_t{1}, size_t{2}, first[3]})
         loose[j] = 1;
     double startLoss = HUGE_VAL;
-    for (const double diode : {0., .1, .3, .6, 1.}) {
-        auto p = start;
-        p[2] = diode;
-        if (const double f = evaluate(p, nullptr); f < startLoss || startLoss == HUGE_VAL)
-            startLoss = f, start[2] = diode;
-    }
+    const auto unset = start;
+    for (const double gain : {-1., 0., 1., 2., 3., 4., 5.})
+        for (const double diode : {0., .1, .3, .6}) {
+            auto p = unset;
+            p[first[2]] += gain * std::log(4.), p[2] = diode;
+            if (const double f = evaluate(p, nullptr); f < startLoss || startLoss == HUGE_VAL)
+                startLoss = f, start = p;
+        }
     // iteratively reweighted: each later pass weighs a sample by the law's secant between Full's control and the fitted one, so its loss is
     // the dB of gain the fit misses, also where the fitted control falls off a knee that Full's stays above; per setting the rms of that dB
     std::vector<double> missDb(count);
