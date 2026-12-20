@@ -1793,6 +1793,10 @@ void LiveWDFPluginProcessor::buildEngineFromDoc(const wdf::LiveWDFDocument& doc,
             varyingSources.push_back(static_cast<std::size_t>(source.index));
         for (const wdf::MidiCv cv(doc, c.src, fs); const auto& port : cv.ports())
             varyingSources.push_back(port.source);
+        // LIVEWDF_CUT_FB P: the copied hand-off network's boundary sources follow the preamp.
+        for (size_t i = 0; i < c.src.size(); ++i)
+            if (c.src[i].name.starts_with("FBX_src_"))
+                varyingSources.push_back(i);
         try {
             auto reduced = c;
             auto reducedRight = cRight.value_or(c);
