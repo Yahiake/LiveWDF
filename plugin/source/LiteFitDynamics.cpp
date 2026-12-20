@@ -12,6 +12,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <map>
 #include <numbers>
@@ -751,6 +753,19 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     reweight(fitted);
     auto replay = fitted;
     retime(replay, true, 1);
+    if (const char* path = std::getenv("LIVEWDF_DYN_TRACE")) {  // experiment: Full's and the fit's control in law dB, 1 ms means per setting
+        std::vector<float> trace{static_cast<float>(count)};
+        for (size_t s = 0; s < count; ++s)
+            for (const float* c : {controlAt(s), played.data() + s * length})
+                for (size_t i = 0; i + 48 <= length; i += 48) {
+                    double sum = 0;
+                    for (size_t k = i; k < i + 48; ++k)
+                        sum += lawAt(c[k]);
+                    trace.push_back(static_cast<float>(sum / 48));
+                }
+        if (FILE* f = std::fopen(path, "wb"))
+            std::fwrite(trace.data(), sizeof(float), trace.size(), f), std::fclose(f);
+    }
     const double fittedLoss = evaluate(fitted, nullptr);
     if (!std::isfinite(fittedLoss))
         return result.message = "the fit overflowed", result;
