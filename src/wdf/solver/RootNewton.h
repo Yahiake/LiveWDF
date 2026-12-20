@@ -619,7 +619,8 @@ public:
             lincount::v0 = ctx.vv;
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
-            solveRootsNewtonPass(ctx, keptSteps, tol, false, true);
+            static const bool tight = std::getenv("LIVEWDF_LIN_TIGHT") != nullptr;
+            solveRootsNewtonPass(ctx, keptSteps, tight && ctx.modeTol > 0 ? std::min(tol, ctx.modeTol) : tol, false, true);
             ctx.acceptFirstStep = firstStep;
             ++lincount::jointTry;
             lincount::jointMiss += !ctx.lastConverged;
