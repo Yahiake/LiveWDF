@@ -1241,10 +1241,10 @@ void LiveWDFPluginProcessor::timerCallback() {
         rightWorker_.start();
     if (helpers && standbyEngine_)
         standbyWorker_.start();
-    // Only an amp playing Full adapts its fallback Lite; one playing its Lite plays the shipped profile as it is.
-    if (profileLoaded_ && !powerAmpProfileActive_)
+    // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
+    if (helpers && profileLoaded_ && !powerAmpProfileActive_)
         liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
-    if (preampStandIn_)
+    if (helpers && preampStandIn_)
         preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     for (int i = 0; helpers && i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))

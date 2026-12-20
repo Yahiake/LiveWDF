@@ -1289,8 +1289,8 @@ int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::F
             processor.processBlock(block, midi);
         }
         for (auto* unit : {&processor, &pedal})
-            started = started || unit->rightWorker_.started() || unit->standbyWorker_.started()
-                || std::ranges::any_of(unit->chainWorkers_, &BlockWorker::started);
+            started = started || unit->rightWorker_.started() || unit->standbyWorker_.started() || unit->liteAdapt_->started()
+                || unit->preampAdapt_->started() || std::ranges::any_of(unit->chainWorkers_, &BlockWorker::started);
     }
     std::printf("stages played elsewhere %d, a worker started %d\n", elsewhere.load(), int(started));
     return elsewhere == 0 && !started ? 0 : 1;
