@@ -151,6 +151,22 @@ struct PTableTap {
         for (int r = 0; r < K; ++r) c.dRoot = std::max(c.dRoot, std::abs(e.vv_[r] - vTrue[r]));
         return c;
     }
+    // Today's start-of-sample triode pins (solveRootsNewton): from this sample's drive and the previous sample's currents.
+    static void pinStart(EngineStep& e, const double* voc, const double* iiPrev, const unsigned char* pinsPrev, unsigned char* out) {
+        const int K = e.K_;
+        std::copy(voc, voc + K, e.vOc_.begin()); std::copy(iiPrev, iiPrev + K, e.ii_.begin()); std::copy(pinsPrev, pinsPrev + K, e.triodeDomainPin_.begin());
+        auto ctx = e.makeNewtonContext();
+        RootNewton::pinDomains(ctx, e.staticBlockView());
+        std::copy(e.triodeDomainPin_.begin(), e.triodeDomainPin_.end(), out);
+    }
+    // After a converged pass, as today: re-pin from the solved currents and solve again while a triode changed domain.
+    static Cont resolve(EngineStep& e, int maxIter, double tol) {
+        e.newtonIters_ = 0; e.deviceEvals_ = 0;
+        auto ctx = e.makeNewtonContext();
+        RootNewton::resolveTriodeDomains(ctx, maxIter, tol, e.staticBlockView());
+        Cont c; c.iters = e.newtonIters_; c.evals = e.deviceEvals_; c.conv = e.lastConverged_;
+        return c;
+    }
     static double modeTol(EngineStep& e) { return e.modeTol_; }
     static void ports(EngineStep& e, const Sys& s, double* v) { for (int a = 0; a < s.m; ++a) v[a] = e.vv_[s.ports[a]]; }
     // Timing: the engine as after sample n-1; today's solve; today's pass from a start capped at `cap` (false: not converged).
@@ -1139,11 +1155,15 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
     std::vector<int> its(N, 0), evs(N, 0);
     long long fired = 0, used = 0, hinted = 0;
     PT::Saved saved = PT::save(e);
+    static const bool pinToday = std::getenv("LWDF_PTABLE_ITERPIN") != nullptr;  // pins as today at the sample's start, re-pin after
+    std::vector<unsigned char> pin0(K);
     for (long long n = 2; n < N; ++n) {
         const double* p = &g.r.p[n * m];
+        if (pinToday) PT::pinStart(e, &g.r.vocK[n * K], &g.r.iiK[(n - 1) * K], &g.r.pinsK[(n - 1) * K], pin0.data());
+        const unsigned char* pins = pinToday ? pin0.data() : &g.r.pinsK[(n - 1) * K];
         const auto C = [&](const double* v0, int cap) {
             PT::laws(s, v0, &g.r.pins[n * nt], i.data(), nullptr);
-            return PT::cont(e, s, cap, contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[(n - 1) * K], &g.r.vvK[(n - 2) * K], &g.r.pinsK[(n - 1) * K], v0, i.data());
+            return PT::cont(e, s, cap, contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[(n - 1) * K], &g.r.vvK[(n - 2) * K], pins, v0, i.data());
         };
         if (PT::resid(s, p, &vlin[n * m], &g.r.pins[n * nt], F.data(), i.data(), nullptr) <= kTol) { its[n] = 1; evs[n] = devs; continue; }  // as the linearised arm: done at its start
         const auto c1 = C(&vlin[n * m], x);
@@ -1235,11 +1255,12 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
                 it += int(c2.iters); ev += devs + int(c2.evals); conv = c2.conv;
             }
         }
+        if (conv && pinToday) { const auto r = PT::resolve(e, safety, contTol); it += int(r.iters); ev += int(r.evals); conv = r.conv; }
         if (!conv) { ++fired; it += todayIt[n]; ev += todayEv[n]; }
         its[n] = it; evs[n] = ev;
     }
     PT::restore(e, saved);
-    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s%s%s s%d g%g", md.name.c_str(), x, cmp ? " cmp" : "", hint ? " hint" : "", again ? " rep" : "", safety, gateF);
+    char nm[160]; std::snprintf(nm, sizeof nm, "%s at x=%d%s%s%s%s s%d g%g", md.name.c_str(), x, pinToday ? " pin" : "", cmp ? " cmp" : "", hint ? " hint" : "", again ? " rep" : "", safety, gateF);
     std::vector<int> a(its.begin() + 2, its.end());
     double mi = 0, me = 0; for (long long n = 2; n < N; ++n) { mi += its[n]; me += evs[n]; }
     std::sort(a.begin(), a.end());
