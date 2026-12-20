@@ -381,14 +381,18 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 return std::optional<size_t>(s);
         return std::optional<size_t>();
     };
+    // a control moves when it moves the gain by a quarter dB rms over the probe or a burst time by a fifth: in volts a release switch and the
+    // 1176's knobs stayed under the bar while a knee of 145 dB/V turned their difference into 1.7 dB
     std::vector<size_t> moving;
     for (size_t q = 0; q < controls.size(); ++q)
         for (const double value : controls[q].anchors)
             if (const auto s = rowOf(q, value); s && *s) {
                 double miss = 0;
                 for (size_t i = rate / 8; i < length; ++i)
-                    miss += std::pow(controlAt(*s)[i] - controlAt(0)[i], 2);
-                if (std::sqrt(miss / static_cast<double>(length - rate / 8)) > .02 * swing) {
+                    miss += std::pow(lawAt(controlAt(*s)[i]) - lawAt(controlAt(0)[i]), 2);
+                const auto &t = measured[*s], &d = measured[0];
+                const bool retimed = t.rise > 0 && d.rise > 0 && std::max(std::abs(std::log(t.rise / d.rise)), std::abs(std::log(t.fall / d.fall))) > .2;
+                if (std::sqrt(miss / static_cast<double>(length - rate / 8)) > .25 || retimed) {
                     moving.push_back(q);
                     break;
                 }
