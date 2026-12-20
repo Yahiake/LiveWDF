@@ -262,18 +262,18 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return values;
     };
 
-    // the probe each setting plays: silence for the rest volts, a staircase from -66 to +6 dBFS peak in 3 dB steps on 1 kHz, 150 Hz and 4 kHz
-    // in turn (the detector's filter sets the threshold per frequency), a -40/-10/-40 dBFS burst for attack and release, then the pool's
-    // loudest and median pieces
+    // the probe each setting plays: silence for the rest volts, a -40/-10/-40 dBFS burst for attack and release (first, so no loud step before
+    // it is still releasing), a staircase from -66 to +6 dBFS peak in 3 dB steps on 1 kHz, 150 Hz and 4 kHz in turn (the detector's filter
+    // sets the threshold per frequency), then the pool's loudest and median pieces
     std::vector<float> probe(static_cast<size_t>(rate / 4));
     const auto tone = [&](double db, double hz, int length) {
         for (int i = 0; i < length; ++i)
             probe.push_back(static_cast<float>(std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * hz * i / rate) * std::min({1., i / 96., (length - i) / 96.})));
     };
+    const size_t loudAt = probe.size() + rate * 3 / 10, quietAt = loudAt + rate / 2, tail = quietAt + rate * 6 / 5;
+    tone(-40, 1000., rate * 3 / 10), tone(-10, 1000., rate / 2), tone(-40, 1000., rate * 6 / 5);
     for (int step = 0; step < 25; ++step)
         tone(-66 + 3 * step, std::array{1000., 150., 4000.}[static_cast<size_t>(step % 3)], rate / 12);
-    const size_t loudAt = probe.size() + rate * 3 / 10, quietAt = loudAt + rate / 2;
-    tone(-40, 1000., rate * 3 / 10), tone(-10, 1000., rate / 2), tone(-40, 1000., rate * 4 / 5);
     const size_t piece = static_cast<size_t>(pool.length), n = static_cast<size_t>(pool.pieces());
     std::vector<size_t> byLevel(n);
     std::iota(byLevel.begin(), byLevel.end(), size_t{0});
@@ -332,7 +332,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     // a control trace's attack and release on the burst in dB of the gain law, 1 ms means as the score reads the output: the 63 % rise from the
     // step up, the 63 % fall from where it leaves its level (a gate's hold is no release); a fall the window cuts off goes on as an exponential
-    const size_t tail = quietAt + rate * 4 / 5;
     const auto timesOf = [&](const float* c) {
         constexpr size_t ms = rate / 1000;
         const size_t begin = loudAt - rate / 10;
