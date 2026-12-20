@@ -606,7 +606,8 @@ private:
     std::string cutMeasured_;  // A: the power half's input net behind its measuring resistor
     // D/S, in the power slot: the preamp's source resistance at the hand-off node and its rest draw per held rail.
     double cutRstar_ = 0.;
-    struct CutRail { std::string id; double restAmps = 0.; int source = -1; };
+    struct CutFeed { std::string id, pin; double ohms = 1.; };  // a supply resistor into the rail's net, its far pin
+    struct CutRail { std::string id; double restAmps = 0.; int source = -1; std::vector<CutFeed> feeds; };
     std::vector<CutRail> cutRails_;
     // P: the preamp nets that drive the power half's copy of the hand-off network, their rest and the power source on each.
     struct CutBoundary { std::string net, id, pin; double rest = 0.; int source = -1; };  // net in the full doc, a part pin on it

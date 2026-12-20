@@ -119,7 +119,8 @@ struct CutFeedback {
         for (auto& log : drawLog)
             log[written % kLog] = 0.;
         for (const auto& d : draws)
-            drawLog[static_cast<size_t>(d.rail)][written % kLog] += d.voltage ? (d.to >= 0 ? at(nodes, d.to) : d.volts) : (d.volts - at(nodes, d.to)) / d.ohms;
+            drawLog[static_cast<size_t>(d.rail)][written % kLog] += d.voltage ? (d.to >= 0 ? at(nodes, d.to) : d.volts)
+                                                                               : ((d.from >= 0 ? at(nodes, d.from) : d.volts) - at(nodes, d.to)) / d.ohms;
         const double tap = at(nodes, tapNode);
         tapByPreamp[written % kLog] = tap;
         drawnByStandIn[written++ % kLog] = drawn;
