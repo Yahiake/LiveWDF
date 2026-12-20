@@ -15,6 +15,7 @@
 #include "wdf/solver/PentodePlatePair.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/LinCount.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -619,6 +620,8 @@ public:
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
             ctx.acceptFirstStep = firstStep;
+            ++lincount::jointTry;
+            lincount::jointMiss += !ctx.lastConverged;
         }
         const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
