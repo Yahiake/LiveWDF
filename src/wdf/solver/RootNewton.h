@@ -614,6 +614,8 @@ public:
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
         // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut.
+        if (keptSteps > 0)
+            lincount::i0 = ctx.ii;
         const bool started = keptSteps > 0 && linearisedStart(ctx);
         if (started)
             lincount::v0 = ctx.vv;
@@ -645,6 +647,12 @@ public:
                     e2 += e * e;
                 }
                 (missed ? lincount::missErr : lincount::hitErr)[d] += e2;
+                bool flip = false;
+                for (int p = dev.portBase; p < dev.portBase + dev.numPorts; ++p) {
+                    const double a = std::abs(lincount::i0[static_cast<size_t>(p)]), b = std::abs(ctx.ii[static_cast<size_t>(p)]);
+                    flip |= std::max(a, b) > 1e-6 && std::min(a, b) < 1e-2 * std::max(a, b);
+                }
+                (missed ? lincount::missFlip : lincount::hitFlip)[d] += flip;
                 if (e2 > best) { best = e2; arg = d; }
             }
             ++(missed ? lincount::missArg : lincount::hitArg)[arg];
