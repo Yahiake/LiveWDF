@@ -1143,6 +1143,7 @@ void iterArm(EngineStep& e, Model& md, int x, const std::vector<double>& vlin, c
             PT::laws(s, v0, &g.r.pins[n * nt], i.data(), nullptr);
             return PT::cont(e, s, cap, contTol, &g.r.vocK[n * K], &g.r.vvK[n * K], &g.r.vvK[(n - 1) * K], &g.r.vvK[(n - 2) * K], &g.r.pinsK[(n - 1) * K], v0, i.data());
         };
+        if (PT::resid(s, p, &vlin[n * m], &g.r.pins[n * nt], F.data(), i.data(), nullptr) <= kTol) { its[n] = 1; evs[n] = devs; continue; }  // as the linearised arm: done at its start
         const auto c1 = C(&vlin[n * m], x);
         int it = 1 + int(c1.iters), ev = int(c1.evals);
         bool conv = c1.conv;
