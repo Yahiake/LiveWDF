@@ -1320,7 +1320,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_ && !voiceLoaded_)
+    const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_ && (!voiceLoaded_ || (currentDoc_.instrument && !currentDoc_.instrument->voices.empty())))
         || attemptedPreampLite_ != preampLiteChoice();
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();

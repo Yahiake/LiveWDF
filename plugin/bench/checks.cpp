@@ -688,10 +688,19 @@ bool checkPolyphony(const juce::File& voice) {
             midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<juce::uint8>(100)), 0);
         if (b == 30)
             midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(100)), 0);
+        if (b == 40)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 72, static_cast<juce::uint8>(100)), 0);
+        if (b == 50)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 76, static_cast<juce::uint8>(100)), 0);
+        if (b == 60)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 79, static_cast<juce::uint8>(100)), 0);
+        if (b == 70)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 84, static_cast<juce::uint8>(100)), 0);
+        if (b == 80)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 88, static_cast<juce::uint8>(100)), 0);
         if (b == 200) {
-            midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
-            midi.addEvent(juce::MidiMessage::noteOff(1, 64), 0);
-            midi.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
+            for (int n : {60, 64, 67, 72, 76, 79, 84, 88})
+                midi.addEvent(juce::MidiMessage::noteOff(1, n), 0);
         }
         block.clear();
         processor.processBlock(block, midi);
