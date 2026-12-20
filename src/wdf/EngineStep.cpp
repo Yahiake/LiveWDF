@@ -316,7 +316,6 @@ void EngineStep::splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double 
 
 const std::vector<double>& EngineStep::finishLatchedStep(const double* sourceValues, size_t sourceCount,
                                                          std::chrono::steady_clock::time_point phaseTime) {
-    lincount::record(linCount_, K_, newtonIters_, deviceEvals_, stateRejections_ + aborts_);
     if (latches_.empty() && !exact_)
         return finishStep(sourceValues, sourceCount, phaseTime);
     std::copy(capState_.begin(), capState_.end(), capPrior_.begin());
@@ -724,6 +723,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
                                                    std::chrono::steady_clock::time_point phaseTime) {
+    lincount::record(linCount_, K_, newtonIters_, deviceEvals_, stateRejections_ + aborts_);
     const auto tock = [&](double& phase) {
         if (profileOn_)
             phase += std::chrono::duration<double>(std::chrono::steady_clock::now() - phaseTime).count();
