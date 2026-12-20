@@ -615,7 +615,7 @@ void LiteAdapt::forward(int index) noexcept {
         return;
     }
     if (layer.clipTableSize > 0) {
-        lite::clip(lite::clipTable(layer.clipTable.data(), layer.clipTableSize, layer.clipRange), static_cast<double>(layer.inputGain * layer.clipDrive),
+        lite::clip(lite::clipTable(layer.clipTable.data(), layer.clipTableSize, layer.clipRange, layer.clipSmooth), static_cast<double>(layer.inputGain * layer.clipDrive),
                    static_cast<double>(layer.clipBias + layer.clipShift), static_cast<double>(layer.outputGain * layer.clipLevel), in, out, window);
         return;
     }
@@ -731,7 +731,7 @@ void LiteAdapt::backward(int index, bool input) noexcept {
         std::copy_n(in, window, scratch_.begin());
         std::array<float, knots> knotGrad{};
         double driveGrad = 0., biasGrad = 0., levelGrad = 0.;
-        lite::clipBackward(lite::clipTable(layer.clipTable.data(), layer.clipTableSize, layer.clipRange), static_cast<double>(layer.inputGain * layer.clipDrive),
+        lite::clipBackward(lite::clipTable(layer.clipTable.data(), layer.clipTableSize, layer.clipRange, layer.clipSmooth), static_cast<double>(layer.inputGain * layer.clipDrive),
                            static_cast<double>(layer.clipBias + layer.clipShift), static_cast<double>(layer.outputGain * layer.clipLevel), scratch_.data(),
                            gradOut_.data(), 0, window, knotGrad.data(), driveGrad, biasGrad, levelGrad);
         const int size = layer.clipTableSize;
