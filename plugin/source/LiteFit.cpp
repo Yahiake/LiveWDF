@@ -51,38 +51,43 @@ double on(Term k) { return termMask >> k & 1; }
 const int lossRound = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::getenv("LIVEWDF_LITE_KEEP_GROWN")) : 0;
 // =14 only (failed its gradient check): the clip amount term's band parts as shares of power, smooth where a band or its distortion is empty
 const bool shareAmount = lossRound == 14;
+// =44..49: the knob-curve round below with one more change: =44 the smooth amount term (=20's), =45 + C (=24's), =46 + D (=25's),
+// =47 + C and D, =48 the rectifier offer (=34's), =49 reciprocal shelf pairs (=19's)
+const int knobBase = 41, curveRound = lossRound >= 44 && lossRound <= 49 ? knobBase : lossRound;
 // =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
 const bool lopsided = lossRound == 15;
 // =16: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
-const bool combAmount = lossRound == 16 || lossRound == 22 || lossRound == 24 || lossRound == 26;  // =26: C and D together, ratio forms
+const bool combAmount = lossRound == 16 || lossRound == 22 || lossRound == 24 || lossRound == 26 || lossRound == 45 || lossRound == 47;  // =26: C and D together, ratio forms
 // =17: the share of the output a chunk-wide linear map of the input leaves, per input frame level bin (Work::amount)
-const bool leftByLevel = lossRound == 17 || lossRound == 23 || lossRound == 25 || lossRound == 26;
+const bool leftByLevel = lossRound == 17 || lossRound == 23 || lossRound == 25 || lossRound == 26 || lossRound == 46 || lossRound == 47;
 // =22 (C), =23 (D): the same powers, not divided by the model's: compared as log(u + 1e-4) / 2 with u = the power over the
 // target's band (C) or level bin (D) power plus 1e-3 of its total, as the =20 term
-const bool combSmooth = lossRound == 22 || lossRound == 24, leftSmooth = lossRound == 23 || lossRound == 25;  // =24, =25: on =20's term
+const bool combSmooth = lossRound == 22 || lossRound == 24 || lossRound == 45 || lossRound == 47,
+           leftSmooth = lossRound == 23 || lossRound == 25 || lossRound == 46 || lossRound == 47;  // =24, =25: on =20's term
 // =20, =21: the amount term from powers and moments of y over constants of the target and input (no log, no model quantity
 // dividing), compared as log(u + d) with d a share of the target's scale: its slope stays bounded where a band, a frame or the
 // distortion is empty
-const bool smoothAmount = lossRound == 20 || lossRound == 21 || lossRound == 24 || lossRound == 25;
+const bool smoothAmount = lossRound == 20 || lossRound == 21 || lossRound == 24 || lossRound == 25 || (lossRound >= 44 && lossRound <= 47);
 // =27..30 (on =13): each knob curve is its first knot plus a running sum of softplus steps, so it never turns back (monotone
 // networks' and isotonic splines' parametrisation); the coefficients that read it carry the sign
-const bool monotoneKnobs = lossRound >= 27 && lossRound <= 30;
+const bool monotoneKnobs = curveRound >= 27 && curveRound <= 30;
 // =31..34: each knob curve is a smooth monotone curve through five points on its pot's track (fewPoints); =35..38 the same five points on
 // the knob's rotation (a log pot's taper already spreads its work over the rotation; on the track the RAT's default sat in the first fifth)
 // =39 (on 37), =40 (on 35): the curve runs from 0 to 1, its four steps a softmax, so the coefficients that read it carry the scale alone
-const bool fewKnots = lossRound >= 31 && lossRound <= 43, fewOnTrack = lossRound <= 34, fewNormal = (lossRound >= 39 && lossRound <= 40) || lossRound == 42;
+const bool fewKnots = curveRound >= 31 && curveRound <= 43, fewOnTrack = curveRound <= 34, fewNormal = (curveRound >= 39 && curveRound <= 40) || curveRound == 42;
 // =41 (on 35): knobs move a corner anywhere in 20 Hz-20 kHz (the player reads that range from the profile); the section's own range
 // bounds only its corner at the knobs' defaults (a RAT's Filter sweeps its corner about six octaves, a high shelf's range is three)
 // =42: 41 with the normalised curve (40's); =43: 41 with gains on +-30 dB
-const bool wideKnobs = lossRound >= 41 && lossRound <= 43;
+const bool wideKnobs = curveRound >= 41 && curveRound <= 43;
 // the five points' start: a straight line
 const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
 // =34, =38: 33 / 37 with a full-wave rectifier among the clip offers (an octave fuzz's octave)
-const bool rectOffer = lossRound == 34 || lossRound == 38;
+const bool rectOffer = lossRound == 34 || lossRound == 38 || lossRound == 48;
 // =28..30, 32..34, 36..38: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
-const bool knobRange = (lossRound >= 28 && lossRound <= 30) || (lossRound >= 32 && lossRound <= 34) || (lossRound >= 36 && lossRound <= 39);
+const bool knobRange = (curveRound >= 28 && curveRound <= 30) || (curveRound >= 32 && curveRound <= 34) || (curveRound >= 36 && curveRound <= 39);
 // =29, =30, 33, 34, 37, 38: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30: Q from .1 instead of .3
-const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound == 33 || lossRound == 34 || (lossRound >= 37 && lossRound <= 39) || lossRound == 43 ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
+const double gainSpan = (curveRound >= 29 && curveRound <= 30) || curveRound == 33 || curveRound == 34 || (curveRound >= 37 && curveRound <= 39) || curveRound == 43 ? 30 : 18,
+             qFloor = curveRound == 30 ? .1 : .3;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -2953,7 +2958,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                                 after = static_cast<int>(l), kAfter = static_cast<int>(k);
                             k++;
                         }
-                    const bool paired = keepGrown == 19 && before >= 0 && after >= 0;
+                    const bool paired = (keepGrown == 19 || keepGrown == 49) && before >= 0 && after >= 0;
                     for (size_t l = 0, k = 0; l < model.pattern.size(); l++) {
                         if (model.pattern[l] != biquad)
                             continue;
