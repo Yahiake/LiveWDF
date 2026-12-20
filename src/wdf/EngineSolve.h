@@ -565,14 +565,31 @@ protected:
             keptV_ = vv_;
             keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
         }
+        const auto devName = [&](const auto& dev) {
+            const std::string n = dev.kind == DeviceKind::Triode ? comp_.of<TriodeDevice>()[dev.compIndex].name
+                                : dev.kind == DeviceKind::Pentode ? comp_.of<PentodeDevice>()[dev.compIndex].name
+                                : dev.kind == DeviceKind::Diode ? comp_.of<DiodeDevice>()[dev.compIndex].name : std::string{};
+            return (n.empty() ? "#" + std::to_string(dev.compIndex) : n) + "[k" + std::to_string(static_cast<int>(dev.kind)) + "]";
+        };
+        if (lincount::on() && !rootListed_) {
+            rootListed_ = true;
+            std::string list;
+            for (const auto& dev : rootDevices_) list += " " + devName(dev) + ":" + std::to_string(dev.numPorts);
+            std::fprintf(stderr, "LINROOT K=%d%s\n", K_, list.c_str());
+        }
+        if (!solver::RootNewton::linErr().empty()) {
+            for (const auto& dev : rootDevices_) {
+                double m = 0;
+                for (int p = dev.portBase; p < dev.portBase + dev.numPorts && p < K_; ++p) m = std::max(m, solver::RootNewton::linErr()[static_cast<size_t>(p)]);
+                lincount::deviceErr.emplace_back(devName(dev), m);
+            }
+            solver::RootNewton::linErr().clear();
+        }
         if (lincount::worstPort >= 0) {
             for (const auto& dev : rootDevices_)
                 if (lincount::worstPort >= dev.portBase && lincount::worstPort < dev.portBase + dev.numPorts) {
                     const auto port = "/p" + std::to_string(lincount::worstPort - dev.portBase);
-                    lincount::worstName = dev.kind == DeviceKind::Triode ? comp_.of<TriodeDevice>()[dev.compIndex].name + port
-                                        : dev.kind == DeviceKind::Pentode ? comp_.of<PentodeDevice>()[dev.compIndex].name + port
-                                        : dev.kind == DeviceKind::Diode ? comp_.of<DiodeDevice>()[dev.compIndex].name + port
-                                        : "kind" + std::to_string(static_cast<int>(dev.kind)) + port;
+                    lincount::worstName = devName(dev) + port;
                 }
             lincount::worstPort = -1;
         }

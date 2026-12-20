@@ -1123,6 +1123,7 @@ protected:
     std::vector<double> vvSafe_, iiSafe_;
     std::vector<double> keptV_;  ///< the root the joint solve kept its currents and Jacobian at; NaN: none
     lincount::Handle linCount_;
+    bool rootListed_ = false;
     std::vector<double> bestV_, bestI_;
     std::vector<double> F_, dv_, A_, vt_, ft_, iv_, Jt_;
     std::vector<double> Mr_, rN_;

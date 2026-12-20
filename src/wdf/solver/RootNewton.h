@@ -638,8 +638,12 @@ public:
             const double d = std::abs(linVv()[static_cast<size_t>(r)] - ctx.vv[static_cast<size_t>(r)]);
             if (d > lincount::worstErr) { lincount::worstErr = d; lincount::worstPort = r; }
         }
+        linErr().assign(started ? static_cast<size_t>(ctx.K) : 0, 0.0);
+        for (int r = 0; started && r < ctx.K; ++r)
+            linErr()[static_cast<size_t>(r)] = std::abs(linVv()[static_cast<size_t>(r)] - ctx.vv[static_cast<size_t>(r)]);
     }
     static std::vector<double>& linVv() { static thread_local std::vector<double> v; return v; }
+    static std::vector<double>& linErr() { static thread_local std::vector<double> v; return v; }
 
     /// Multiport Newton seeded from the block solve's result.
     static inline void solveRootsNewtonSeeded(NewtonContext& ctx, int maxIter, double tol,

@@ -23,13 +23,15 @@ inline thread_local int worstPort = -1;
 inline thread_local double worstErr = 0;
 inline thread_local bool lastMiss = false;
 inline thread_local std::string worstName;
+/// Per root device, the start's largest port error against the sample's answer (filled by the engine after each started solve).
+inline thread_local std::vector<std::pair<std::string, double>> deviceErr;
 
 struct Rec {
     int K = 0;
     long long skip = 0, jt = 0, jm = 0, bt = 0, bm = 0, rej0 = -1, rej = 0;
     std::vector<int> it, ev;
     std::vector<char> miss;
-    std::map<std::string, std::array<double, 4>> worst;  // name -> misses, hits, sum err on misses, sum err on hits
+    std::map<std::string, std::array<double, 4>> worst, device;  // device: misses, hits, sum err on misses, sum err on hits  // name -> misses, hits, sum err on misses, sum err on hits
 };
 struct Handle {  // an engine copy counts on its own
     Rec* r = nullptr;
@@ -73,6 +75,9 @@ inline void report() {
                 for (size_t k = b * 128; k < b * 128 + 128; ++k) { all += r.miss[k]; if (be[b] >= cut) in += r.miss[k]; }
             std::fprintf(stderr, "LINMISS engine %zu misses %lld in top1%%blocks %lld\n", e, all, in);
         }
+        for (const auto& [n, w] : r.device)
+            std::fprintf(stderr, "LINDEV engine %zu %s misses %.0f meanErrMiss %.3g meanErrHit %.3g\n", e, n.c_str(), w[0],
+                         w[0] ? w[2] / w[0] : 0.0, w[1] ? w[3] / w[1] : 0.0);
         for (const auto& [n, w] : r.worst)
             std::fprintf(stderr, "LINWORST engine %zu %s misses %.0f hits %.0f meanErrMiss %.3g meanErrHit %.3g\n", e, n.c_str(), w[0], w[1],
                          w[0] ? w[2] / w[0] : 0.0, w[1] ? w[3] / w[1] : 0.0);
@@ -86,6 +91,7 @@ inline void record(Handle& h, int K, long long iters, long long evals, long long
     const long long bt = std::exchange(blockTry, 0), bm = std::exchange(blockMiss, 0);
     const std::string name = std::exchange(worstName, std::string{});
     const double err = worstErr;
+    const auto devs = std::exchange(deviceErr, {});
     if (!on() || K <= 0) return;
     if (!r) {
         std::lock_guard<std::mutex> l(mu());
@@ -100,6 +106,10 @@ inline void record(Handle& h, int K, long long iters, long long evals, long long
     r->rej = rejects;
     r->it.push_back(static_cast<int>(iters)); r->ev.push_back(static_cast<int>(evals));
     r->miss.push_back(static_cast<char>(jm > 0));
+    for (const auto& [n, d] : devs) {
+        auto& w = r->device[n];
+        w[jm > 0 ? 0 : 1] += 1; w[jm > 0 ? 2 : 3] += d;
+    }
     if (!name.empty()) {
         auto& w = r->worst[name];
         w[jm > 0 ? 0 : 1] += 1; w[jm > 0 ? 2 : 3] += err;
