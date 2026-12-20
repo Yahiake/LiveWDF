@@ -70,10 +70,11 @@ const bool monotoneKnobs = lossRound >= 27 && lossRound <= 30;
 // =31..34: each knob curve is a smooth monotone curve through five points on its pot's track (fewPoints); =35..38 the same five points on
 // the knob's rotation (a log pot's taper already spreads its work over the rotation; on the track the RAT's default sat in the first fifth)
 // =39 (on 37), =40 (on 35): the curve runs from 0 to 1, its four steps a softmax, so the coefficients that read it carry the scale alone
-const bool fewKnots = lossRound >= 31 && lossRound <= 41, fewOnTrack = lossRound <= 34, fewNormal = lossRound >= 39 && lossRound <= 40;
+const bool fewKnots = lossRound >= 31 && lossRound <= 43, fewOnTrack = lossRound <= 34, fewNormal = (lossRound >= 39 && lossRound <= 40) || lossRound == 42;
 // =41 (on 35): knobs move a corner anywhere in 20 Hz-20 kHz (the player reads that range from the profile); the section's own range
 // bounds only its corner at the knobs' defaults (a RAT's Filter sweeps its corner about six octaves, a high shelf's range is three)
-const bool wideKnobs = lossRound == 41;
+// =42: 41 with the normalised curve (40's); =43: 41 with gains on +-30 dB
+const bool wideKnobs = lossRound >= 41 && lossRound <= 43;
 // the five points' start: a straight line
 const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
 // =34, =38: 33 / 37 with a full-wave rectifier among the clip offers (an octave fuzz's octave)
@@ -81,7 +82,7 @@ const bool rectOffer = lossRound == 34 || lossRound == 38;
 // =28..30, 32..34, 36..38: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
 const bool knobRange = (lossRound >= 28 && lossRound <= 30) || (lossRound >= 32 && lossRound <= 34) || (lossRound >= 36 && lossRound <= 39);
 // =29, =30, 33, 34, 37, 38: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30: Q from .1 instead of .3
-const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound == 33 || lossRound == 34 || (lossRound >= 37 && lossRound <= 39) ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
+const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound == 33 || lossRound == 34 || (lossRound >= 37 && lossRound <= 39) || lossRound == 43 ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
