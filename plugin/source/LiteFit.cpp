@@ -69,15 +69,16 @@ const bool smoothAmount = lossRound == 20 || lossRound == 21 || lossRound == 24 
 const bool monotoneKnobs = lossRound >= 27 && lossRound <= 30;
 // =31..34: each knob curve is a smooth monotone curve through five points on its pot's track (fewPoints); =35..38 the same five points on
 // the knob's rotation (a log pot's taper already spreads its work over the rotation; on the track the RAT's default sat in the first fifth)
-const bool fewKnots = lossRound >= 31 && lossRound <= 38, fewOnTrack = lossRound <= 34;
+// =39 (on 37), =40 (on 35): the curve runs from 0 to 1, its four steps a softmax, so the coefficients that read it carry the scale alone
+const bool fewKnots = lossRound >= 31 && lossRound <= 40, fewOnTrack = lossRound <= 34, fewNormal = lossRound >= 39;
 // the five points' start: a straight line
 const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
 // =34, =38: 33 / 37 with a full-wave rectifier among the clip offers (an octave fuzz's octave)
 const bool rectOffer = lossRound == 34 || lossRound == 38;
 // =28..30, 32..34, 36..38: a squared barrier keeps every knob-moved corner and gain inside the player's clamps over the whole knob travel
-const bool knobRange = (lossRound >= 28 && lossRound <= 30) || (lossRound >= 32 && lossRound <= 34) || lossRound >= 36;
+const bool knobRange = (lossRound >= 28 && lossRound <= 30) || (lossRound >= 32 && lossRound <= 34) || (lossRound >= 36 && lossRound <= 39);
 // =29, =30, 33, 34, 37, 38: section gains map onto +-30 dB, the player's clamp, instead of +-18; =30: Q from .1 instead of .3
-const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound == 33 || lossRound == 34 || lossRound >= 37 ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
+const double gainSpan = (lossRound >= 29 && lossRound <= 30) || lossRound == 33 || lossRound == 34 || (lossRound >= 37 && lossRound <= 39) ? 30 : 18, qFloor = lossRound == 30 ? .1 : .3;
 constexpr double levelBinEdges[] = {6, 15, 30, 50};  // dB under the chunk's loudest input frame
 constexpr int levelBins = static_cast<int>(std::size(levelBinEdges));
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
@@ -252,7 +253,8 @@ struct Shared {
 D5 fewPoints(const double* raw, double r) {
     D5 v[5];
     for (int q = 0; q < 5; q++)
-        v[q] = var(q ? v[q - 1].v + softplus(raw[q]) : raw[0], q);
+        v[q] = var(!q ? (fewNormal ? 0 : raw[0]) : v[q - 1].v + (fewNormal ? std::exp(raw[q]) / (std::exp(raw[1]) + std::exp(raw[2]) + std::exp(raw[3]) + std::exp(raw[4]))
+                                                                        : softplus(raw[q])), q);
     const double h = .25, u = std::clamp(r / h - std::min(static_cast<int>(r / h), 3), 0.0, 1.0);
     const int k = std::min(static_cast<int>(r / h), 3);
     const auto secant = [&](int q) { return (v[q + 1] - v[q]) / D5(h); };
@@ -1440,11 +1442,16 @@ void sharedChain(const Shared& s, Acc& acc) {
                 points[q] += c[i] * knot.d[q];
         }
         std::fill_n(c, m.curvePoints, 0.0);
-        double after = 0;
-        for (int q = 4; q >= 0; q--) {
-            after += points[q];
-            c[q] = q ? after * sigmoid(m.theta[static_cast<size_t>(m.curve + j * m.curvePoints + q)]) : after;
-        }
+        const double* raw = m.theta.data() + m.curve + j * m.curvePoints;
+        double after = 0, from[5], step[5], sum = 0, dot = 0;
+        for (int q = 4; q >= 0; q--)
+            from[q] = after += points[q];  // a step lifts every point from it on
+        for (int q = 1; q < 5; q++)
+            sum += step[q] = std::exp(raw[q]);
+        for (int q = 1; q < 5; q++)
+            dot += (step[q] /= sum) * from[q];
+        for (int q = 0; q < 5; q++)
+            c[q] = !fewNormal ? (q ? from[q] * sigmoid(raw[q]) : from[q]) : q ? step[q] * (from[q] - dot) : 0;
     }
 }
 
