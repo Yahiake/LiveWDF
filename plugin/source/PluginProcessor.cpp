@@ -2771,7 +2771,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         cutFeedback->log = std::fopen(std::getenv("LIVEWDF_CUT_JLOG"), "wb");
     }
     if (host_ && (!cutRails_.empty() || !cutBoundaries_.empty())) {
-        const auto circuit = playbackDoc.toCircuit();
+        const auto& circuit = newSettledControlCircuit;  // the circuit the engine was built from, sources in its order
         for (auto& rail : cutRails_)
             if (const auto at = std::ranges::find(circuit.isrc, "FBS_" + rail.id, &wdf::Isrc::name); at != circuit.isrc.end())
                 rail.source = static_cast<int>(circuit.src.size() + static_cast<size_t>(at - circuit.isrc.begin()));
@@ -2791,7 +2791,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         cutFeedback->tapNode = newLeft->nodeIndex(cutFeedback->tapNet);
         std::fprintf(stderr, "cutfb joint log: tap node %d, %zu more nodes\n", cutFeedback->tapNode, cutFeedback->links.size());
     } else if (cutFeedback) {
-        const auto circuit = playbackDoc.toCircuit();
+        const auto& circuit = newSettledControlCircuit;  // the circuit the engine was built from, sources in its order
         const auto source = [&](const std::string& name) {
             if (const auto at = std::ranges::find(circuit.src, name, &wdf::Src::name); at != circuit.src.end())
                 return static_cast<int>(at - circuit.src.begin());
