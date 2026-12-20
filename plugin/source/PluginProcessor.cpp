@@ -2101,9 +2101,10 @@ void LiveWDFPluginProcessor::copyHandoffNetwork(const wdf::LiveWDFDocument& full
             }
     }
     if (parts.empty() || parts.size() > 60 || !findPart(power, handoffId)) {
-        std::fprintf(stderr, "cutfb P: %zu parts from %s, not copied\n", parts.size(), start.c_str());
+        std::fprintf(stderr, "cutfb P: %zu parts from %s, not copied: plays as D\n", parts.size(), start.c_str());
         return;
     }
+    cutCopied_ = true;
     const auto powerStart = findPart(power, handoffId)->pins.at(handoffPin);
     cutMeasured_ = powerStart;
     const auto rename = [&](const std::string& net) { return net == fullGround ? ground : net == start ? powerStart : "FBX_" + net; };
@@ -2169,7 +2170,7 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
         return;
     }
     for (const auto& id : cutStandIns(full))
-        std::ranges::find(pre.components, id, &wdf::SchematicComponent::id)->values["value"] = 1e12;
+        std::ranges::find(pre.components, id, &wdf::SchematicComponent::id)->values["value"] = 1e9;
     const auto net = findPart(pre, handoffId)->pins.at(handoffPin);
     const auto& ground = pre.groundNode.empty() ? std::string("0") : pre.groundNode;
     wdf::SchematicComponent probe;
@@ -2318,7 +2319,7 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
     for (const auto& part : full.components)
         if (part.properties.contains("preampOnly") && part.type == "res" && std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == tapNet; }))
             standIns.push_back(part.id);
-    if (CutFeedback::has('A') || CutFeedback::has('D')) {
+    if (CutFeedback::has('A') || power.cutThevenin()) {
         for (const auto& id : standIns) {
             const auto& part = *find(preamp, id);
             const bool fromA = part.pins.at("a") == preTapNet;
@@ -2326,7 +2327,7 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
             cut->standIns.push_back({-1, -1, part.values.at("value")});
         }
     }
-    if (CutFeedback::has('D')) {
+    if (power.cutThevenin()) {
         cut->dim = true;
         cut->rstar = power.cutRstar_;
         const auto [id, pin] = cutHandoff(full);
@@ -2335,7 +2336,7 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
     if (CutFeedback::has('P'))
         cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
     if (CutFeedback::has('A') || CutFeedback::has('J')) {
-        cut->measureOhms = CutFeedback::has('D') ? power.cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
+        cut->measureOhms = power.cutThevenin() ? power.cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
         cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
         cut->currentA = CutFeedback::coefficient(CutFeedback::env("LIVEWDF_CUT_FC", 0.), fs);
         add("FB_I", "isrc", {{"pos", preTapNet}, {"neg", ground}}, {{"dc", 0.}});
@@ -2628,6 +2629,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (section == AmpSection::powerAmp && twoEngines_ && host_ && slotIndex_ == chain::ampSlot && !CutFeedback::mode().empty()) {
         cutRails_.clear();
         cutBoundaries_.clear();
+        cutCopied_ = false;
         if (CutFeedback::has('D') || CutFeedback::has('S') || CutFeedback::has('P'))
             probeCut(doc, sectionDoc);
         if (CutFeedback::has('D') || CutFeedback::has('P'))
@@ -2638,14 +2640,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     handoff.values["value"] = findPart(doc, id)->values.at("value");
                 for (const auto& standIn : cutStandIns(doc))
                     if (auto at = std::ranges::find(sectionDoc.components, standIn, &wdf::SchematicComponent::id); at != sectionDoc.components.end())
-                        at->values["value"] = 1e12;
+                        at->values["value"] = 1e9;
             }
-        if (CutFeedback::has('A') || CutFeedback::has('D'))
+        if (CutFeedback::has('A') || cutThevenin())
             if (const auto in = std::ranges::find(sectionDoc.components, std::string("in"), &wdf::SchematicComponent::type); in != sectionDoc.components.end()) {
                 cutMeasured_ = std::exchange(in->pins.at("sig"), "FBM_in");
                 wdf::SchematicComponent measure;
                 measure.id = "FBM", measure.type = "res", measure.pins = {{"a", "FBM_in"}, {"b", cutMeasured_}};
-                measure.values["value"] = CutFeedback::has('D') ? cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
+                measure.values["value"] = cutThevenin() ? cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
                 sectionDoc.components.push_back(std::move(measure));
             }
         cutPowerDoc_ = sectionDoc;

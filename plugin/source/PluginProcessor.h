@@ -612,6 +612,8 @@ private:
     // P: the preamp nets that drive the power half's copy of the hand-off network, their rest and the power source on each.
     struct CutBoundary { std::string net, id, pin; double rest = 0.; int source = -1; };  // net in the full doc, a part pin on it
     std::vector<CutBoundary> cutBoundaries_;
+    bool cutCopied_ = false;  // P found a passive network to copy; without one P plays as D
+    bool cutThevenin() const noexcept { return CutFeedback::has('D') || (CutFeedback::has('P') && !cutCopied_); }
     void probeCut(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power);
     void copyHandoffNetwork(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power, const std::string& handoffId, const std::string& handoffPin,
                             const std::function<double(const std::string&, const std::string&)>& restOf);
