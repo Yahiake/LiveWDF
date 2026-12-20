@@ -6,6 +6,8 @@
 #include <cmath>
 #include <complex>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -386,6 +388,35 @@ TEST_CASE("Only a power section alone starts Preview Newton from the last root's
     REQUIRE(amp.makePowerAmpDocument(power, error));
     CHECK_FALSE(amp.toCircuit().powerSectionAlone);
     CHECK(power.toCircuit().powerSectionAlone);
+}
+
+TEST_CASE("A power section refuses another amp's solve net and solves as without one", "[newton][preview][pentode]") {
+    const auto powerSection = [](const char* amp) {
+        wdf::LiveWDFDocument whole, power;
+        std::string error;
+        REQUIRE(whole.loadFromFile(std::string("schematics/amps/") + amp + ".livewdf", error));
+        REQUIRE(whole.makePowerAmpDocument(power, error));
+        return power;
+    };
+    std::ifstream file("schematics/power-profiles/fender-twin-reverb-ab763.solvenet");
+    const std::string twinNet{std::istreambuf_iterator<char>(file), {}};
+    CHECK(wdf::Engine(powerSection("Fender Twin Reverb AB763").toCircuit(), kFs).loadSolveNet(twinNet));
+
+    const auto hiwatt = powerSection("Hiwatt DR103");
+    const auto circuit = hiwatt.toCircuit();
+    const auto input = static_cast<size_t>(std::ranges::find(circuit.src, hiwatt.inputId(), &wdf::Src::name) - circuit.src.begin());
+    wdf::Engine plain(circuit, kFs), refused(circuit, kFs);
+    CHECK_FALSE(refused.loadSolveNet(twinNet));
+    for (auto* engine : {&plain, &refused}) {
+        engine->prepareRoutes(input, engine->nodeIndex(hiwatt.outputNet()), wdf::route::forMode(wdf::route::Mode::previewLive), false);
+        engine->useRoutes(wdf::route::Mode::previewLive);
+    }
+    auto sources = plain.dcValues();
+    for (int n = 0; n < 512; ++n) {
+        sources[input] = 30.0 * std::sin(2.0 * M_PI * 220.0 * n / kFs);
+        REQUIRE(refused.step(sources, wdf::Engine::kDefaultMaxIterations, wdf::Engine::kFastLiveTolerance)
+                == plain.step(sources, wdf::Engine::kDefaultMaxIterations, wdf::Engine::kFastLiveTolerance));
+    }
 }
 
 TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Speed", "[newton][preview][pentode]") {

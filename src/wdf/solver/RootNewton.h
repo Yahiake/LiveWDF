@@ -15,6 +15,7 @@
 #include "wdf/solver/PentodePlatePair.h"
 #include "wdf/solver/RootJacobian.h"
 #include "wdf/solver/RootClosedForms.h"
+#include "wdf/solver/SolveNet.h"
 
 #if defined(_MSC_VER)
 #define LIVEWDF_RESTRICT __restrict
@@ -359,6 +360,28 @@ public:
         return true;
     }
 
+    /// After a pass that missed: one Newton step d at its iterate and the net's fraction of d on each law port.
+    static inline void solveNetStep(NewtonContext& ctx, const SolveNet& net) noexcept {
+        if (ctx.keptBest) {  // the pass went back to its best iterate, its Jacobian and residual are the last one's
+            currentsInto(ctx, ctx.vv, ctx.ii, ctx.J);
+            residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+        }
+        ++ctx.newtonIters;
+        if (!newtonStep(ctx, [] {}))
+            return;
+        constexpr size_t n = SolveNet::ports;
+        alignas(32) float in[3 * n], alpha[n];
+        for (size_t p = 0; p < n; ++p) {
+            const size_t r = net.rows[p];
+            in[p] = static_cast<float>(ctx.F[r]);
+            in[n + p] = static_cast<float>(ctx.dv[r]);
+            in[2 * n + p] = static_cast<float>(ctx.vv[r] - ctx.vvPrev[r]);
+        }
+        net.alphas(in, alpha);
+        for (size_t p = 0; p < n; ++p)
+            ctx.vv[net.rows[p]] += alpha[p] * ctx.dv[net.rows[p]];
+    }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
@@ -608,7 +631,8 @@ public:
     /// Multiport Newton for the device currents.
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
-                                        std::vector<double>& vvPrev2, int keptSteps = 0) noexcept {
+                                        std::vector<double>& vvPrev2, int keptSteps = 0,
+                                        const SolveNet* net = nullptr) noexcept {
         pinDomains(ctx, view);
         // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
@@ -617,7 +641,12 @@ public:
         const bool started = keptSteps > 0 && linearisedStart(ctx);
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
-            solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
+            const double stop = std::min(tol, ctx.modeTol);
+            solveRootsNewtonPass(ctx, net ? SolveNet::passSteps : keptSteps, stop, false, true);
+            if (net && !ctx.lastConverged && !ctx.spent()) {
+                solveNetStep(ctx, *net);
+                solveRootsNewtonPass(ctx, keptSteps - SolveNet::passSteps, stop, false, true);
+            }
             ctx.acceptFirstStep = firstStep;
         }
         const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
