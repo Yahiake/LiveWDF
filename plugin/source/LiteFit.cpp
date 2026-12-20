@@ -250,11 +250,17 @@ struct Shared {
 
 // a smooth monotone curve through five points evenly on the track fraction r (the engine's own taper of the knob's pot: a linear track for
 // a knob that is not a pot), Fritsch-Butland cubic: the points' first value and four softplus steps; duals by the five points' values
+double fewStep(const double* raw, int q) {  // softmax over raw[1..4], shifted by their largest
+    const double top = std::max({raw[1], raw[2], raw[3], raw[4]});
+    double sum = 0;
+    for (int p = 1; p < 5; p++)
+        sum += std::exp(raw[p] - top);
+    return std::exp(raw[q] - top) / sum;
+}
 D5 fewPoints(const double* raw, double r) {
     D5 v[5];
     for (int q = 0; q < 5; q++)
-        v[q] = var(!q ? (fewNormal ? 0 : raw[0]) : v[q - 1].v + (fewNormal ? std::exp(raw[q]) / (std::exp(raw[1]) + std::exp(raw[2]) + std::exp(raw[3]) + std::exp(raw[4]))
-                                                                        : softplus(raw[q])), q);
+        v[q] = var(!q ? (fewNormal ? 0 : raw[0]) : v[q - 1].v + (fewNormal ? fewStep(raw, q) : softplus(raw[q])), q);
     const double h = .25, u = std::clamp(r / h - std::min(static_cast<int>(r / h), 3), 0.0, 1.0);
     const int k = std::min(static_cast<int>(r / h), 3);
     const auto secant = [&](int q) { return (v[q + 1] - v[q]) / D5(h); };
@@ -1443,13 +1449,11 @@ void sharedChain(const Shared& s, Acc& acc) {
         }
         std::fill_n(c, m.curvePoints, 0.0);
         const double* raw = m.theta.data() + m.curve + j * m.curvePoints;
-        double after = 0, from[5], step[5], sum = 0, dot = 0;
+        double after = 0, from[5], step[5], dot = 0;
         for (int q = 4; q >= 0; q--)
             from[q] = after += points[q];  // a step lifts every point from it on
         for (int q = 1; q < 5; q++)
-            sum += step[q] = std::exp(raw[q]);
-        for (int q = 1; q < 5; q++)
-            dot += (step[q] /= sum) * from[q];
+            dot += (step[q] = fewStep(raw, q)) * from[q];
         for (int q = 0; q < 5; q++)
             c[q] = !fewNormal ? (q ? from[q] * sigmoid(raw[q]) : from[q]) : q ? step[q] * (from[q] - dot) : 0;
     }
