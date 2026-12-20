@@ -32,6 +32,17 @@ struct CutFeedback {
         const char* v = std::getenv(name);
         return v ? std::atof(v) : fallback;
     }
+    // Samples whose solve the engine rejected (preamp or whole amp, power half), printed at exit under any cut switch.
+    static std::array<long long, 2>& rejected() {
+        static struct Count {
+            std::array<long long, 2> n{};
+            ~Count() {
+                if (std::getenv("LIVEWDF_TWO_ENGINES") || std::getenv("LIVEWDF_CUT_GAINS"))
+                    std::fprintf(stderr, "cut rejected samples: preamp or whole %lld, power %lld\n", n[0], n[1]);
+            }
+        } count;
+        return count.n;
+    }
     static double coefficient(double hz, double fs) { return hz > 0. ? 1. - std::exp(-2. * M_PI * hz / fs) : 1.; }
 
     struct Link {
