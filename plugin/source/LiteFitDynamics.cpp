@@ -656,15 +656,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     active[0] = 1;
     for (const size_t j : {size_t{0}, size_t{1}, size_t{2}, first[3]})
         loose[j] = 1;
-    double startLoss = HUGE_VAL;
-    const auto unset = start;
+    std::vector<std::pair<double, Vec>> starts;
     for (const double gain : {-1., 0., 1., 2., 3., 4., 5.})
         for (const double diode : {0., .1, .3, .6}) {
-            auto p = unset;
+            auto p = start;
             p[first[2]] += gain * std::log(4.), p[2] = diode;
-            if (const double f = evaluate(p, nullptr); f < startLoss || startLoss == HUGE_VAL)
-                startLoss = f, start = p;
+            starts.emplace_back(evaluate(p, nullptr), p);
         }
+    std::ranges::sort(starts, {}, &std::pair<double, Vec>::first);
+    const double startLoss = starts[0].first;
     // iteratively reweighted: each later pass weighs a sample by the law's secant between Full's control and the fitted one, so its loss is
     // the dB of gain the fit misses, also where the fitted control falls off a knee that Full's stays above; per setting the rms of that dB
     std::vector<double> missDb(count);
@@ -737,8 +737,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         retime(fitted, base);
         return true;
     };
-    if (!stage(true))
-        return result.outcome = Result::Outcome::cancelled, result;
+    // stage one from the grid's three best starts, the one with the defaults' least true dB miss kept: the grid's first-order loss alone
+    // picked gains the reweighted fit left at 2 dB on the 1176 (0.2 from the old start) and 6.5 on the Lindell (1.8)
+    const auto initial = weight;
+    auto kept = std::tuple{HUGE_VAL, fitted, map, initial};
+    for (size_t k = 0; k < std::min<size_t>(3, starts.size()); ++k) {
+        fitted = starts[k].second;
+        std::copy_n(initial.begin(), length, weight.begin());
+        if (!stage(true))
+            return result.outcome = Result::Outcome::cancelled, result;
+        reweight(fitted);
+        if (missDb[0] < std::get<0>(kept))
+            kept = {missDb[0], fitted, map, weight};
+    }
+    std::tie(std::ignore, fitted, map, weight) = kept;
     // stage two: the map and the defaults held, each moving control's gain, peak gain and scale at its other anchors on the settings that
     // move only it
     holdMap = true;
