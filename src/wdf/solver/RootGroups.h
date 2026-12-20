@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <vector>
 
 #include "circuit/SignalFlow.h"
@@ -218,6 +221,22 @@ public:
             return (back <= forward || (useSignalFlow && flowReach[static_cast<size_t>(g) * nGroups + h])) &&
                    back * forward < 1e-4 && gain(g, h, true) < 0.05;
         };
+
+        // LIVEWDF_CUT_GAINS (diag): every device pair's back and forward gain, for the cut's loop gain across a late read.
+        if (slope && std::getenv("LIVEWDF_CUT_GAINS")) {
+            const auto name = [&](int g) {
+                const RootDevice& d = ctx.rootDevices[static_cast<size_t>(g)];
+                if (d.kind == DeviceKind::Triode) return ctx.circuit.tri[d.compIndex].name;
+                if (d.kind == DeviceKind::Pentode) return ctx.circuit.pent[d.compIndex].name;
+                if (d.kind == DeviceKind::Diode) return ctx.circuit.diode[d.compIndex].name;
+                return "kind" + std::to_string(static_cast<int>(d.kind)) + "#" + std::to_string(d.compIndex);
+            };
+            for (int g = 0; g < nGroups; ++g)
+                for (int h = g + 1; h < nGroups; ++h)
+                    if (zCoupled(g, h) || zCoupled(h, g))
+                        std::fprintf(stderr, "cutgain\t%s\t%s\t%.4g\t%.4g\t%.4g\t%.4g\n", name(g).c_str(), name(h).c_str(), gain(g, h), gain(h, g),
+                                     gain(g, h, true), gain(h, g, true));
+        }
 
         // A grid sitting on the driving plate has no coupling cap to absorb its
         // current, so predicting it misses for a whole conduction episode.
