@@ -220,6 +220,8 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
             const auto gain = static_cast<float>(device ? wdf::LiveWDFDocument::kChainVoltsPerFullScale / pedalVoltsPerFullScale : 1.);
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 juce::FloatVectorOperations::copyWithMultiply(buffer.getWritePointer(ch), taps_[tap - 1].data() + at, gain, samples);
+        } else if (twoEngines_ && loopSplit_ && cutFb_ && cutFb_->dim) {
+            // D: the source resistance in the power half carries the load, so no tap gain.
         } else if (twoEngines_ && loopSplit_ && !loopHas(order_, true) && cutFb_ && cutFb_->current >= 0) {
             // The late current corrects the stand-in's load below its corner, the tap gain above it.
             const double a = cutFb_->currentA, g = standbyTapGain_;
@@ -1420,17 +1422,17 @@ struct LiveWDFPluginProcessor::ChunkRun {
                     sources[rail.source] = rail.from + (rail.volts - rail.from) * railAt;
             if (linked)
                 sources[static_cast<size_t>(p.linkIn_)] = linkIn;
-            if (!right && p.cutFb_ && !p.host_)
-                p.cutFb_->beforePreamp(sources);
+            if (!right && p.cutFb_)
+                p.host_ ? p.cutFb_->beforePower(sources) : p.cutFb_->beforePreamp(sources);
             auto result = right ? solveRight(engine, sources, x, scale) : solveLeft(engine, sources, x, scale);
             if (right)
                 return result;
-            // The power half is fed the tap's swing: its input is the cut's DC block, charged at the power half's rest.
-            if (p.cutFb_ && !p.host_)
-                result.volts -= p.cutFb_->tapRest;
-            lastLeft = result;
             if (p.cutFb_ && result.nodes)
                 p.host_ ? p.cutFb_->afterPower(*result.nodes, sources[static_cast<size_t>(setup.inIdx)]) : p.cutFb_->afterPreamp(*result.nodes);
+            // The power half is fed the tap's swing: its input is the cut's DC block, charged at the power half's rest.
+            if (p.cutFb_ && !p.host_)
+                result.volts = p.cutFb_->dim ? p.cutFb_->forwardVolts : result.volts - p.cutFb_->tapRest;
+            lastLeft = result;
             if (p.cutFb_ && p.cutFb_->joint && result.nodes)
                 p.cutFb_->afterPower(*result.nodes, sources[static_cast<size_t>(setup.inIdx)]);
             // The send jack's voltage in the input's units, as the next device takes a signal.

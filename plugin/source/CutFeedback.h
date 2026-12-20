@@ -6,6 +6,10 @@
 //   B  the power half's parts at the cut (up to the receiving grid, and that grid's junction as a diode) are copied
 //      into the preamp half; the nets past them are sources set to the power half's node voltages, read late.
 //   C  the preamp's held supply rails follow the power half's supply node (its swing from rest), read late.
+//   D  the power half is driven from the hand-off's preamp node through the preamp's own source resistance there and the
+//      real coupling cap: the preamp's open-circuit voltage, same sample (the interface's damping impedance).
+//   J  with D: the power half's input current less the stand-in's, low-passed, drawn from the preamp's tap late.
+//   S  the power half's supply nets carry the preamp's draw from its held rails, same sample.
 // The preamp half reads what the power half published last: a block, a LIVEWDF_CUT_X chunk or one sample late.
 
 #include <algorithm>
@@ -48,6 +52,19 @@ struct CutFeedback {
     int measureOut = -1, tapNode = -1;
     double tapRest = 0.;
     bool joint = false;  // LIVEWDF_CUT_JLOG: the joint render logs the same nodes
+    bool dim = false;
+    int pNode = -1;
+    std::string pNet;
+    double pRest = 0., rstar = 0., sRest = 0., forwardVolts = 0.;
+    struct Draw {
+        int from = -1, to = -1, rail = 0;
+        double ohms = 1.;
+    };
+    std::vector<Draw> draws;
+    std::vector<std::array<std::string, 2>> drawNets;
+    std::vector<int> drawSrc;
+    std::vector<double> drawRest;
+    std::vector<std::vector<double>> drawLog;
     double measureOhms = 1000., currentA = 1., currentLp = 0., currentValue = 0., alpha = 1.;
     static constexpr size_t kLog = 1 << 15;
     std::vector<double> drawnByStandIn = std::vector<double>(kLog), tapByPreamp = std::vector<double>(kLog);
@@ -72,10 +89,25 @@ struct CutFeedback {
         if (current >= 0)
             sources[static_cast<size_t>(current)] = currentValue;
     }
-    void afterPreamp(const std::vector<double>& nodes) noexcept {
+    double standInCurrent(const std::vector<double>& nodes) const noexcept {
         double drawn = 0.;
         for (const auto& s : standIns)
             drawn += (at(nodes, s.from) - at(nodes, s.to)) / s.ohms;
+        return drawn;
+    }
+    void beforePower(std::vector<double>& sources) const noexcept {
+        const bool aligned = read < written;
+        for (size_t k = 0; k < drawSrc.size(); ++k)
+            sources[static_cast<size_t>(drawSrc[k])] = aligned ? drawLog[k][read % kLog] : drawRest[k];
+    }
+    void afterPreamp(const std::vector<double>& nodes) noexcept {
+        const double drawn = standInCurrent(nodes);
+        if (dim)
+            forwardVolts = at(nodes, pNode) - pRest + rstar * (drawn + (current >= 0 ? currentValue : 0.) - sRest);
+        for (auto& log : drawLog)
+            log[written % kLog] = 0.;
+        for (const auto& d : draws)
+            drawLog[static_cast<size_t>(d.rail)][written % kLog] += (at(nodes, d.from) - at(nodes, d.to)) / d.ohms;
         const double tap = at(nodes, tapNode);
         tapByPreamp[written % kLog] = tap;
         drawnByStandIn[written++ % kLog] = drawn;

@@ -603,6 +603,11 @@ private:
     CutFeedback* cutFb_ = nullptr;  // the top's, in both halves while it plays
     wdf::LiveWDFDocument cutPowerDoc_;
     std::string cutMeasured_;  // A: the power half's input net behind its measuring resistor
+    // D/S, in the power slot: the preamp's source resistance at the hand-off node and its rest draw per held rail.
+    double cutRstar_ = 0.;
+    struct CutRail { std::string id; double restAmps = 0.; int source = -1; };
+    std::vector<CutRail> cutRails_;
+    void probeCut(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power);
     double cutTapLp_ = 0.;
     std::unique_ptr<CutFeedback> prepareCutFeedback(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& preamp);
     bool playCutInterleaved(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;

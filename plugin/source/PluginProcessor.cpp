@@ -2009,6 +2009,125 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
             beforeExactPower, standIn, preampLoaded, preampLight};
 }
 
+namespace {
+const wdf::SchematicComponent* findPart(const wdf::LiveWDFDocument& doc, const std::string& id) {
+    const auto part = std::ranges::find(doc.components, id, &wdf::SchematicComponent::id);
+    return part == doc.components.end() ? nullptr : &*part;
+}
+// The part and pin the power half's input takes the cut through, as makePowerAmpDocument picks them.
+std::pair<std::string, std::string> cutHandoff(const wdf::LiveWDFDocument& full) {
+    const auto* tap = full.preampTap();
+    if (tap == nullptr)
+        return {};
+    const auto& pin = tap->properties.at("preampTap");
+    const auto& net = tap->pins.at(pin);
+    const auto other = [](const wdf::SchematicComponent& part, const std::string& own) {
+        return std::ranges::find_if(part.pins, [&](const auto& p) { return p.first != own; })->first;
+    };
+    if (tap->type != "cap" && tap->properties.contains("preampOnly"))
+        for (const auto& part : full.components)
+            if (part.type == "cap" && !part.properties.contains("powerAmp") && part.pins.size() == 2)
+                for (const auto& [own, at] : part.pins)
+                    if (at == net)
+                        return {part.id, other(part, own)};
+    return {tap->id, tap->type == "cap" ? other(*tap, pin) : pin};
+}
+std::vector<std::string> cutStandIns(const wdf::LiveWDFDocument& full) {
+    std::vector<std::string> ids;
+    const auto* tap = full.preampTap();
+    if (tap == nullptr)
+        return ids;
+    const auto& net = tap->pins.at(tap->properties.at("preampTap"));
+    for (const auto& part : full.components)
+        if (part.properties.contains("preampOnly") && part.type == "res" && std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == net; }))
+            ids.push_back(part.id);
+    return ids;
+}
+// The resistors on a held rail's net in the preamp doc that the power half does not have: what the preamp draws there.
+std::vector<std::pair<std::array<std::string, 2>, double>> railLoads(const wdf::LiveWDFDocument& pre, const wdf::LiveWDFDocument& power, const std::string& net) {
+    std::vector<std::pair<std::array<std::string, 2>, double>> loads;
+    for (const auto& part : pre.components) {
+        if (part.type == "rail" || findPart(power, part.id) || !std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == net; }))
+            continue;
+        if (part.type == "res" && part.pins.size() == 2) {
+            const bool fromA = part.pins.at("a") == net;
+            loads.push_back({{net, part.pins.at(fromA ? "b" : "a")}, part.values.at("value")});
+        } else {
+            std::fprintf(stderr, "cutfb S: %s (%s) on rail net %s not counted\n", part.id.c_str(), part.type.c_str(), net.c_str());
+        }
+    }
+    return loads;
+}
+} // namespace
+
+// LIVEWDF_CUT_FB D/S, in the power slot: a throwaway preamp engine at rest gives the source resistance at the hand-off
+// node (a small current drawn there, the drop read 1, 24 and 480 samples later) and each held rail's draw.
+void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power) {
+    wdf::LiveWDFDocument pre;
+    std::string error;
+    const auto [handoffId, handoffPin] = cutHandoff(full);
+    if (handoffId.empty() || !full.makePreampDocument(pre, error)) {
+        std::fprintf(stderr, "cutfb probe: no preamp doc (%s)\n", error.c_str());
+        return;
+    }
+    for (const auto& id : cutStandIns(full))
+        std::ranges::find(pre.components, id, &wdf::SchematicComponent::id)->values["value"] = 1e12;
+    const auto net = findPart(pre, handoffId)->pins.at(handoffPin);
+    const auto& ground = pre.groundNode.empty() ? std::string("0") : pre.groundNode;
+    wdf::SchematicComponent probe;
+    probe.id = "FBP", probe.type = "isrc", probe.pins = {{"pos", net}, {"neg", ground}}, probe.values = {{"dc", 0.}};
+    pre.components.push_back(probe);
+    try {
+        const auto circuit = pre.toCircuit();
+        wdf::Engine engine(circuit, sampleRate_, attemptedGridCurrent_);
+        std::vector<double> sources;
+        for (const auto& s : circuit.src)
+            sources.push_back(s.dc);
+        for (const auto& s : circuit.isrc)
+            sources.push_back(s.dc);
+        const auto at = circuit.src.size() + static_cast<size_t>(std::ranges::find(circuit.isrc, std::string("FBP"), &wdf::Isrc::name) - circuit.isrc.begin());
+        std::vector<double> rest;
+        for (int i = 0; i < 9600; ++i)
+            rest = engine.step(sources);
+        const auto node = static_cast<size_t>(engine.nodeIndex(net));
+        std::array<double, 3> ohms{};
+        sources[at] = 1e-6;
+        for (int i = 1, k = 0; i <= 480; ++i)
+            if (const auto& now = engine.step(sources); i == 1 || i == 24 || i == 480)
+                ohms[static_cast<size_t>(k++)] = (rest[node] - now[node]) / 1e-6;
+        cutRstar_ = CutFeedback::env("LIVEWDF_CUT_RS", ohms[static_cast<size_t>(CutFeedback::env("LIVEWDF_CUT_RSAT", 1.))]);
+        std::fprintf(stderr, "cutfb probe: hand-off %s:%s net %s rest %.2f V, source %.0f / %.0f / %.0f ohm (1/24/480 samples), using %.0f\n",
+                     handoffId.c_str(), handoffPin.c_str(), net.c_str(), rest[node], ohms[0], ohms[1], ohms[2], cutRstar_);
+        if (!CutFeedback::has('S'))
+            return;
+        for (const auto& rail : full.components) {
+            if (rail.type != "rail" || !rail.properties.contains("preampOnly"))
+                continue;
+            const auto& fullNet = rail.pins.at("pos");
+            const auto& railNet = findPart(pre, rail.id)->pins.at("pos");
+            double amps = 0.;
+            for (const auto& [nets, r] : railLoads(pre, power, railNet))
+                amps += (rest[static_cast<size_t>(engine.nodeIndex(nets[0]))] - rest[static_cast<size_t>(engine.nodeIndex(nets[1]))]) / r;
+            std::string powerNet;
+            for (const auto& other : full.components)
+                if (other.type != "rail" && powerNet.empty())
+                    for (const auto& [pin, n] : other.pins)
+                        if (const auto* kept = findPart(power, other.id); n == fullNet && kept && kept->pins.contains(pin))
+                            powerNet = kept->pins.at(pin);
+            std::fprintf(stderr, "cutfb S: rail %s draws %.3g A at rest, power net '%s'\n", rail.id.c_str(), amps, powerNet.c_str());
+            if (powerNet.empty())
+                continue;
+            wdf::SchematicComponent sink;
+            sink.id = "FBS_" + rail.id, sink.type = "isrc", sink.pins = {{"pos", powerNet}, {"neg", power.groundNode.empty() ? std::string("0") : power.groundNode}};
+            sink.values = {{"dc", amps}};
+            power.components.push_back(sink);
+            cutRails_.push_back({rail.id, amps, -1});
+        }
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "cutfb probe failed: %s\n", e.what());
+    }
+}
+
 // LIVEWDF_CUT_FB: adds the feedback's parts to a two-engine split's preamp doc and says what to read from the power half,
 // which loaded first (CutFeedback.h).
 std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& preamp) {
@@ -2059,18 +2178,36 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
     for (const auto& part : full.components)
         if (part.properties.contains("preampOnly") && part.type == "res" && std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == tapNet; }))
             standIns.push_back(part.id);
-    if (CutFeedback::has('A')) {
-        cut->measureOhms = CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
-        cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
-        cut->currentA = CutFeedback::coefficient(CutFeedback::env("LIVEWDF_CUT_FC", 0.), fs);
+    if (CutFeedback::has('A') || CutFeedback::has('D')) {
         for (const auto& id : standIns) {
             const auto& part = *find(preamp, id);
             const bool fromA = part.pins.at("a") == preTapNet;
             cut->standInNets.push_back({part.pins.at(fromA ? "a" : "b"), part.pins.at(fromA ? "b" : "a")});
             cut->standIns.push_back({-1, -1, part.values.at("value")});
         }
+    }
+    if (CutFeedback::has('D')) {
+        cut->dim = true;
+        cut->rstar = power.cutRstar_;
+        const auto [id, pin] = cutHandoff(full);
+        cut->pNet = find(preamp, id)->pins.at(pin);
+    }
+    if (CutFeedback::has('A') || CutFeedback::has('J')) {
+        cut->measureOhms = CutFeedback::has('D') ? power.cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
+        cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
+        cut->currentA = CutFeedback::coefficient(CutFeedback::env("LIVEWDF_CUT_FC", 0.), fs);
         add("FB_I", "isrc", {{"pos", preTapNet}, {"neg", ground}}, {{"dc", 0.}});
-        std::fprintf(stderr, "cutfb A: %zu stand-in(s), measured node %d\n", standIns.size(), cut->measureOut);
+        std::fprintf(stderr, "cutfb A/J: %zu stand-in(s), measured node %d\n", standIns.size(), cut->measureOut);
+    }
+    for (const auto& rail : power.cutRails_) {
+        const auto& net = find(preamp, rail.id)->pins.at("pos");
+        for (const auto& [nets, ohms] : railLoads(preamp, power.cutPowerDoc_, net)) {
+            cut->drawNets.push_back(nets);
+            cut->draws.push_back({-1, -1, static_cast<int>(cut->drawSrc.size()), ohms});
+        }
+        cut->drawSrc.push_back(rail.source);
+        cut->drawRest.push_back(rail.restAmps);
+        cut->drawLog.emplace_back(CutFeedback::kLog, rail.restAmps);
     }
     if (CutFeedback::has('B')) {
         for (const auto& id : standIns)
@@ -2337,12 +2474,25 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     if (section == AmpSection::powerAmp && !doc.makePowerAmpDocument(sectionDoc, lastError_, !(host_ && slotIndex_ == chain::ampSlot && !(feeds_ & powerAmpInFeed))))
         return false;
     if (section == AmpSection::powerAmp && twoEngines_ && host_ && slotIndex_ == chain::ampSlot && !CutFeedback::mode().empty()) {
-        if (CutFeedback::has('A'))
+        cutRails_.clear();
+        if (CutFeedback::has('D') || CutFeedback::has('S'))
+            probeCut(doc, sectionDoc);
+        if (CutFeedback::has('D'))
+            if (const auto [id, pin] = cutHandoff(doc); !id.empty()) {
+                // The real coupling cap, not the transparent DC block, and no stand-in load on the power half's input.
+                auto& handoff = *std::ranges::find(sectionDoc.components, id, &wdf::SchematicComponent::id);
+                if (handoff.type == "cap")
+                    handoff.values["value"] = findPart(doc, id)->values.at("value");
+                for (const auto& standIn : cutStandIns(doc))
+                    if (auto at = std::ranges::find(sectionDoc.components, standIn, &wdf::SchematicComponent::id); at != sectionDoc.components.end())
+                        at->values["value"] = 1e12;
+            }
+        if (CutFeedback::has('A') || CutFeedback::has('D'))
             if (const auto in = std::ranges::find(sectionDoc.components, std::string("in"), &wdf::SchematicComponent::type); in != sectionDoc.components.end()) {
                 cutMeasured_ = std::exchange(in->pins.at("sig"), "FBM_in");
                 wdf::SchematicComponent measure;
                 measure.id = "FBM", measure.type = "res", measure.pins = {{"a", "FBM_in"}, {"b", cutMeasured_}};
-                measure.values["value"] = CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
+                measure.values["value"] = CutFeedback::has('D') ? cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
                 sectionDoc.components.push_back(std::move(measure));
             }
         cutPowerDoc_ = sectionDoc;
@@ -2445,6 +2595,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             }
         cutFeedback->log = std::fopen(std::getenv("LIVEWDF_CUT_JLOG"), "wb");
     }
+    if (host_ && !cutRails_.empty()) {
+        const auto circuit = playbackDoc.toCircuit();
+        for (auto& rail : cutRails_)
+            if (const auto at = std::ranges::find(circuit.isrc, "FBS_" + rail.id, &wdf::Isrc::name); at != circuit.isrc.end())
+                rail.source = static_cast<int>(circuit.src.size() + static_cast<size_t>(at - circuit.isrc.begin()));
+        std::erase_if(cutRails_, [](const auto& rail) { return rail.source < 0; });
+    }
     if (cutFeedback && cutFeedback->joint) {
         cutFeedback->tapNode = newLeft->nodeIndex(cutFeedback->tapNet);
         std::fprintf(stderr, "cutfb joint log: tap node %d, %zu more nodes\n", cutFeedback->tapNode, cutFeedback->links.size());
@@ -2463,6 +2620,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             cutFeedback->current = source("FB_I");
         for (size_t i = 0; i < cutFeedback->standIns.size(); ++i)
             cutFeedback->standIns[i].from = newLeft->nodeIndex(cutFeedback->standInNets[i][0]), cutFeedback->standIns[i].to = newLeft->nodeIndex(cutFeedback->standInNets[i][1]);
+        for (size_t i = 0; i < cutFeedback->draws.size(); ++i)
+            cutFeedback->draws[i].from = newLeft->nodeIndex(cutFeedback->drawNets[i][0]), cutFeedback->draws[i].to = newLeft->nodeIndex(cutFeedback->drawNets[i][1]);
+        if (cutFeedback->dim) {
+            cutFeedback->pNode = newLeft->nodeIndex(cutFeedback->pNet);
+            cutFeedback->pRest = cutFeedback->pNode >= 0 ? newLeft->node_[static_cast<size_t>(cutFeedback->pNode)] : 0.;
+            cutFeedback->sRest = cutFeedback->standInCurrent(newLeft->node_);
+            std::fprintf(stderr, "cutfb D: node %s (%d) rest %.2f V, stand-in %.3g A, source %.0f ohm, %zu rail loads\n", cutFeedback->pNet.c_str(),
+                         cutFeedback->pNode, cutFeedback->pRest, cutFeedback->sRest, cutFeedback->rstar, cutFeedback->draws.size());
+        }
         cutFeedback->tapNode = newLeft->nodeIndex(cutFeedback->tapNet);
         if (cutFeedback->tapNode >= 0)
             cutFeedback->tapRest = newLeft->node_[static_cast<size_t>(cutFeedback->tapNode)];
