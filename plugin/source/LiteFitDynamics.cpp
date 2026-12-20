@@ -426,22 +426,30 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     double senseTop = 1e-9;
     for (size_t i = rate / 8; i < length; i += 7)
         senseTop = std::max(senseTop, static_cast<double>(std::abs(senseAt(0)[i] - senseAt(0)[rate / 8])));
-    const std::array<double, lawsFitted> lawStart{std::max(measured[0].rise, 2e-5), std::max(measured[0].fall, 1e-3), 2 / senseTop, 1, 1};
+    // the defaults' times from their burst; where the burst leaves the defaults at rest, the first setting's it moves (else 2 and 200 ms)
+    const auto timed = std::ranges::find_if(measured, [](const Trace& t) { return t.rise > 0; });
+    const Trace times = measured[0].rise > 0 ? measured[0] : timed != measured.end() ? *timed : Trace{0, 2e-3, .2};
+    // the sidechain gain at the defaults stays where the loudest sense drives the clip: with the map's slopes free it only trades against
+    // them, and a fit that shrinks it packs every level into the first hinge (the NS-2's gate became one slope of 3578 V)
+    const std::array<double, lawsFitted> lawStart{std::max(times.rise, 2e-5), std::max(times.fall, 1e-3), 2 / senseTop, 1, 1};
     for (size_t l = 0; l < lawsFitted; ++l) {
         first[l] = start.size();
         start.push_back(std::log(lawStart[l]));
         for (size_t m = 0; m < moving.size(); ++m) {
             tableAt[m][l] = start.size();
             for (const double value : controls[moving[m]].anchors) {
-                // a time starts at the ratio the burst measured there
+                // a time starts at the ratio the burst measured there; the defaults' anchor stays at 1, so they play what was fitted there
                 const auto s = rowOf(moving[m], value);
                 const auto& t = measured[s.value_or(0)];
-                start.push_back(l == 0 && t.rise > 0 ? std::log(t.rise / lawStart[0]) : l == 1 && t.fall > 0 ? std::log(t.fall / lawStart[1]) : 0);
+                start.push_back(s == 0 ? 0 : l == 0 && t.rise > 0 ? std::log(t.rise / lawStart[0]) : l == 1 && t.fall > 0 ? std::log(t.fall / lawStart[1]) : 0);
             }
         }
     }
-    // the attack and release parameters: held in the fit, set by retime from the burst
-    std::vector<char> timeParameter(start.size());
+    // the fit runs in two stages (ballistics and static curve apart, as compressor models are characterised): the defaults alone, the
+    // detector's shape, the map and the base laws; then each control's table on the settings that move only it, the rest held. `free`
+    // marks what L-BFGS moves, `active` the settings in the loss; attack and release are never loose, retime sets them from the burst
+    std::vector<char> loose(start.size()), active(count), timeParameter(start.size());
+    bool holdMap = false;
     for (size_t l = 0; l < 2; ++l) {
         timeParameter[first[l]] = 1;
         for (size_t m = 0; m < moving.size(); ++m)
@@ -580,12 +588,14 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::array<double, features> map{};
     std::vector<Sums> perSetting(count);
     const auto from = static_cast<size_t>(rate / 8);
-    const auto samples = static_cast<double>(count * (length - from));
+    const auto samples = [&] { return static_cast<double>(std::ranges::count(active, 1) * (length - from)); };
     // the loss: Full's control against the map of the level the detector plays from Full's sense, each setting's map at its scale and offset,
     // the map the least-squares optimum, so the loss moves with the parameters only through the levels; with `g`, its gradient
     const auto evaluate = [&](const Vec& p, Vec* g) {
         perSetting.assign(count, Sums{});
         parallel(threads, count, &cancel, [&](size_t, size_t s) {
+            if (!active[s])
+                return true;
             const auto law = lawsAt(p, s);
             const float *c = controlAt(s), *w = weight.data() + s * length;
             tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
@@ -598,13 +608,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (const auto& part : perSetting)
             for (size_t j = 0; j < sum.size(); ++j)
                 sum[j] += part[j];
-        double f = solve(sum, map) * sum[features * features + features + 1] / samples;
+        double f = (holdMap ? error(sum, map) : solve(sum, map)) * sum[features * features + features + 1] / samples();
         for (size_t j = 3; j < p.size(); ++j)
             f += (std::ranges::find(first, j) != first.end()) ? 0 : ridge * p[j] * p[j];
         if (!g || !std::isfinite(f))
             return std::isfinite(f) ? f : HUGE_VAL;
         std::vector<Vec> shares(count, Vec(p.size()));
         parallel(threads, count, &cancel, [&](size_t, size_t s) {
+            if (!active[s])
+                return true;
             const auto law = lawsAt(p, s);
             const float *c = controlAt(s), *w = weight.data() + s * length;
             Tangent d{};
@@ -630,27 +642,31 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         g->assign(p.size(), 0);
         for (const auto& share : shares)
             for (size_t j = 0; j < p.size(); ++j)
-                (*g)[j] += share[j] / samples;
-        for (size_t j = 3; j < p.size(); ++j)
-            (*g)[j] = timeParameter[j] ? 0 : (*g)[j] + ((std::ranges::find(first, j) != first.end()) ? 0 : 2 * ridge * p[j]);
+                (*g)[j] += share[j] / samples();
+        for (size_t j = 0; j < p.size(); ++j)
+            (*g)[j] = !loose[j] ? 0 : (*g)[j] + (j < 3 || std::ranges::find(first, j) != first.end() ? 0 : 2 * ridge * p[j]);
         return f;
     };
     report("fitting the sidechain", .75);
-    // settle the sidechain gain and the diode on a grid first, then L-BFGS
+    // stage one: the defaults alone; the diode on a grid first (a gate's threshold), then L-BFGS on the clip, the peak and the diode
+    active[0] = 1;
+    for (const size_t j : {size_t{0}, size_t{1}, size_t{2}, first[3]})
+        loose[j] = 1;
     double startLoss = HUGE_VAL;
-    for (const double gain : {-2., -1., 0., 1., 2., 3.})
-        for (const double diode : {0., .1, .3}) {
-            auto p = start;
-            p[first[2]] += gain * std::numbers::ln2 * 2, p[2] = diode;
-            if (const double f = evaluate(p, nullptr); f < startLoss || startLoss == HUGE_VAL)
-                startLoss = f, start = p;
-        }
+    for (const double diode : {0., .1, .3, .6, 1.}) {
+        auto p = start;
+        p[2] = diode;
+        if (const double f = evaluate(p, nullptr); f < startLoss || startLoss == HUGE_VAL)
+            startLoss = f, start[2] = diode;
+    }
     // iteratively reweighted: each later pass weighs a sample by the law's secant between Full's control and the fitted one, so its loss is
     // the dB of gain the fit misses, also where the fitted control falls off a knee that Full's stays above; per setting the rms of that dB
     std::vector<double> missDb(count);
     const auto reweight = [&](const Vec& p) {
         evaluate(p, nullptr);
         parallel(threads, count, &cancel, [&](size_t, size_t s) {
+            if (!active[s])
+                return true;
             const auto law = lawsAt(p, s);
             double squares = 0;
             tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
@@ -664,15 +680,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             return true;
         });
     };
-    // the times, as the old staircase calibration set them from bursts: per anchor, its replayed attack and release against Full's, by the
-    // log of their ratio, three times; a setting the burst does not move follows the defaults
+    // the times, as the old staircase calibration set them from bursts: the defaults' (stage one) or per anchor (stage two) its replayed attack
+    // and release against Full's, by the log of their ratio, three times; a setting the burst does not move keeps its start
     std::vector<float> played(count * length);
     std::vector<std::pair<double, double>> replayed(count);
-    const auto retime = [&](Vec& p) {
-        for (int round = 0; round < 3; ++round) {
+    const auto retime = [&](Vec& p, bool base, int rounds = 3) {
+        for (int round = 0; round < rounds; ++round) {
             evaluate(p, nullptr);
             std::vector<std::array<std::optional<double>, 2>> ratio(count);
             parallel(threads, count, &cancel, [&](size_t, size_t s) {
+                if (!active[s])
+                    return true;
                 const auto law = lawsAt(p, s);
                 float* out = played.data() + s * length;
                 tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
@@ -685,12 +703,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 return true;
             });
             for (size_t l = 0; l < 2; ++l) {
-                const double base = ratio[0][l].value_or(0);
-                p[first[l]] += std::clamp(base, -1.5, 1.5);
-                for (size_t m = 0; m < moving.size(); ++m)
+                if (base)
+                    p[first[l]] += std::clamp(ratio[0][l].value_or(0), -1.5, 1.5);
+                for (size_t m = 0; m < moving.size() && !base; ++m)
                     for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
-                        if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s)
-                            p[tableAt[m][l] + a] += std::clamp(ratio[*s][l].value_or(base) - base, -1.5, 1.5);
+                        if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s && active[*s])
+                            p[tableAt[m][l] + a] += std::clamp(ratio[*s][l].value_or(0), -1.5, 1.5);
             }
             // within a factor 8 of the burst's own times, so a time the replay cannot reach does not run off
             for (size_t j = 0; j < p.size(); ++j)
@@ -700,17 +718,39 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const Setting plan = setting(Kind::dynamics);
     Vec fitted = start;
     constexpr int passes = 4;
-    for (int pass = 0; pass < passes; ++pass) {
-        if (pass)
-            reweight(fitted);
-        retime(fitted);
-        fitted = lbfgs([&](const Vec& p, Vec& g) { return evaluate(p, &g); }, fitted, pass ? plan.iterations / 2 : plan.iterations,
-                       [&](int it, double, int) { report("fitting the sidechain", .75 + .25 * (pass + double(it) / plan.iterations) / passes); });
-        if (cancel)
-            return result.outcome = Result::Outcome::cancelled, result;
-    }
-    retime(fitted);
+    const auto stage = [&](bool base) {
+        for (int pass = 0; pass < passes; ++pass) {
+            if (pass)
+                reweight(fitted);
+            retime(fitted, base);
+            fitted = lbfgs([&](const Vec& p, Vec& g) { return evaluate(p, &g); }, fitted, pass ? plan.iterations / 2 : plan.iterations,
+                           [&](int it, double, int) { report("fitting the sidechain", .75 + .125 * (!base + (pass + double(it) / plan.iterations) / passes)); });
+            if (cancel)
+                return false;
+        }
+        retime(fitted, base);
+        return true;
+    };
+    if (!stage(true))
+        return result.outcome = Result::Outcome::cancelled, result;
+    // stage two: the map and the defaults held, each moving control's gain, peak gain and scale at its other anchors on the settings that
+    // move only it
+    holdMap = true;
+    std::ranges::fill(loose, 0);
+    active[0] = 0;
+    for (size_t m = 0; m < moving.size(); ++m)
+        for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+            if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s) {
+                active[*s] = 1;
+                for (size_t l = 2; l < lawsFitted; ++l)
+                    loose[tableAt[m][l] + a] = 1;
+            }
+    if (std::ranges::count(active, 1) && !stage(false))
+        return result.outcome = Result::Outcome::cancelled, result;
+    std::ranges::fill(active, 1);
     reweight(fitted);
+    auto replay = fitted;
+    retime(replay, true, 1);
     const double fittedLoss = evaluate(fitted, nullptr);
     if (!std::isfinite(fittedLoss))
         return result.message = "the fit overflowed", result;
@@ -722,7 +762,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 name += (name.empty() ? "" : "+") + controls[q].name + "=" + std::to_string(settings[s][q]).substr(0, 4);
         perRow += " " + name + " " + std::to_string(missDb[s]).substr(0, 5) + " (ms " + std::to_string(static_cast<int>(1e3 * measured[s].rise)) + "/" +
                   std::to_string(static_cast<int>(1e3 * measured[s].fall)) + " vs " + std::to_string(static_cast<int>(1e3 * replayed[s].first)) + "/" +
-                  std::to_string(static_cast<int>(1e3 * replayed[s].second)) + "),";
+                  std::to_string(static_cast<int>(1e3 * replayed[s].second)) + ", gain " + std::to_string(lawsAt(fitted, s)[2]).substr(0, 7) +
+                  " scale " + std::to_string(lawsAt(fitted, s)[lawCount]).substr(0, 5) + "),";
     }
     log("dynamics fit at " + seconds() + " s: rms dB of gain " + std::to_string(std::sqrt(startLoss)) + " at the start (to first order), per setting:" +
         perRow);
