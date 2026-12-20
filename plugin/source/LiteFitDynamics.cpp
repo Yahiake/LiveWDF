@@ -333,7 +333,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return lawDb[static_cast<size_t>(g)] + (place - g) * (lawDb[static_cast<size_t>(g) + 1] - lawDb[static_cast<size_t>(g)]);
     };
     // a control trace's attack and release on the burst in dB of the gain law, 1 ms means as the score reads the output: the 63 % rise from the
-    // step up, the 63 % fall from where it leaves its level (a gate's hold is no release); a fall the window cuts off goes on as an exponential
+    // step up, the 63 % fall from the step down, as the score reads them (the Lite has no hold, so a release from where Full leaves its level
+    // played the Lindell's 431 ms as 255); a fall the window cuts off goes on as an exponential
     const auto timesOf = [&](const float* c) {
         constexpr size_t ms = rate / 1000;
         const size_t begin = loudAt - rate / 10;
@@ -351,14 +352,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         double rise = 0, fall = 0;
         for (size_t i = loudAt; i < quietAt && rise <= 0; ++i)
             rise = (at(i) - soft) / span > .63 ? static_cast<double>(std::max<size_t>(1, i - loudAt)) / rate : 0;
-        size_t leaves = quietAt;
-        for (size_t i = quietAt; i < tail && fall <= 0; ++i) {
-            leaves = (at(i) - soft) / span > .9 ? i : leaves;
-            fall = (at(i) - soft) / span < .37 ? static_cast<double>(std::max<size_t>(1, i - leaves)) / rate : 0;
-        }
+        for (size_t i = quietAt; i < tail && fall <= 0; ++i)
+            fall = (at(i) - soft) / span < .37 ? static_cast<double>(std::max<size_t>(1, i - quietAt)) / rate : 0;
         if (fall <= 0)
-            fall = static_cast<double>(tail - (leaves + 1 < tail ? leaves : quietAt)) / rate * std::log(.9 / .37) /
-                   std::log(.9 / std::clamp((at(tail - 1) - soft) / span, .38, .89));
+            fall = static_cast<double>(tail - quietAt) / rate / std::log(1 / std::clamp((at(tail - 1) - soft) / span, .38, .99));
         return std::pair{std::max(rise, 1. / rate), fall};
     };
     for (size_t s = 0; s < count; ++s)
