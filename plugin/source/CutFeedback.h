@@ -69,7 +69,7 @@ struct CutFeedback {
     double pRest = 0., rstar = 0., sRest = 0., forwardVolts = 0.;
     struct Draw {
         int from = -1, to = -1, rail = 0;
-        double ohms = 1.;
+        double ohms = 1., volts = 0.;  // from the held rail's volts through the meter to the node
     };
     std::vector<Draw> draws;
     std::vector<std::array<std::string, 2>> drawNets;
@@ -118,7 +118,7 @@ struct CutFeedback {
         for (auto& log : drawLog)
             log[written % kLog] = 0.;
         for (const auto& d : draws)
-            drawLog[static_cast<size_t>(d.rail)][written % kLog] += (at(nodes, d.from) - at(nodes, d.to)) / d.ohms;
+            drawLog[static_cast<size_t>(d.rail)][written % kLog] += (d.volts - at(nodes, d.to)) / d.ohms;
         const double tap = at(nodes, tapNode);
         tapByPreamp[written % kLog] = tap;
         drawnByStandIn[written++ % kLog] = drawn;
