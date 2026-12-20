@@ -1140,13 +1140,19 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
         pattern);
 
     const int chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-    fileChooser_->launchAsync(chooserFlags, [this](const juce::FileChooser& fc) {
+    // The slot is taken now: while the dialog is open, a slot just added and still empty gives way to the amp.
+    fileChooser_->launchAsync(chooserFlags, [this, slot = circuitSlot_](const juce::FileChooser& fc) {
+        const auto load = [this, slot](const juce::File& file, std::function<void(bool)> then = {}) {
+            if (circuitSlot_ != slot)
+                selectedSlot_ = circuitSlot_ = slot;
+            loadCircuitFile(file, std::move(then));
+        };
 #if JUCE_ANDROID
         const auto url = fc.getURLResult();
         if (url.isEmpty())
             return;
         if (url.isLocalFile()) {
-            loadCircuitFile(url.getLocalFile());
+            load(url.getLocalFile());
             return;
         }
 
@@ -1171,11 +1177,11 @@ void LiveWDFPluginEditor::openCircuitFileChooser() {
             presetStepper_.setName("Could not save the imported circuit");
             return;
         }
-        loadCircuitFile(file, [file](bool loaded) { if (!loaded) file.deleteFile(); });
+        load(file, [file](bool loaded) { if (!loaded) file.deleteFile(); });
 #else
         const auto result = fc.getResult();
         if (result.existsAsFile())
-            loadCircuitFile(result);
+            load(result);
 #endif
     });
 }
@@ -1589,10 +1595,12 @@ void LiveWDFPluginEditor::showUnits() {
     const int mods = std::max(CircuitView::mods(drawn, units[0]), CircuitView::mods(drawn, units[1]));
     if (mods > 0)
         text << ", " << mods << (mods == 1 ? " mod" : " mods");
-    if (!ideal && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0)
-        text << ", Lite Ideal";
+    const auto [tuning, tuned] = unitLites_ = circuit().unitLites();
+    const bool liteIdeal = !tuned && (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0;
+    if (!ideal && (tuning || liteIdeal))
+        text << (tuning ? ", Lite tuning" : ", Lite Ideal");
     unitBox_.setText(text, juce::dontSendNotification);
-    circuitView_.setUnits(units, (circuit().liteFitted() & 1) != 0 && circuit().blockLite(false) != 0);
+    circuitView_.setUnits(units, liteIdeal);
     const auto& parts = drawn.components;
     const bool trimmable = std::ranges::any_of(parts, wdf::isTrimmer);
     unitBox_.setItemEnabled(4, std::ranges::any_of(parts, [](const auto& part) { return wdf::isTrimmer(part) && part.properties.contains("calibrate"); }));
@@ -2122,6 +2130,8 @@ void LiveWDFPluginEditor::timerCallback() {
         quickRigBtns_[static_cast<size_t>(i)].setToggleState(processor_.activeQuickRig() == i, juce::dontSendNotification);
     }
     refreshChain();
+    if (circuit().unitLites() != unitLites_)
+        showUnits();
     const auto revision = processor_.getRestoredDocumentRevision();
     // A quick switch shows the stand-in's rig from the click on, and this chain's again once it has loaded it.
     if (const auto* shown = &processor_.shown(); revision != restoredDocumentRevision_ || shown != std::exchange(shown_, shown)) {
@@ -2276,7 +2286,8 @@ void LiveWDFPluginEditor::paint(juce::Graphics& g) {
 
     if (devicePicture_.isNotEmpty()) {
         const auto area = circuitView_.getBounds().toFloat().reduced(8.0f);
-        editor::DevicePicture::draw(g, area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight() * 1.8f), area.getHeight()), devicePicture_);
+        editor::DevicePicture::draw(g, area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight() * 1.8f), area.getHeight()), devicePicture_,
+                                  processor_.shown().slot(circuitSlot_).kind() == chain::ampSlot);
     }
 
     // File Drag & Drop visual indicator

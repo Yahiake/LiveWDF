@@ -242,7 +242,8 @@
       "id": "D5_D6",
       "properties": {
         "label": "D5 and D6 in series",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {

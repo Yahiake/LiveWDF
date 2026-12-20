@@ -127,7 +127,9 @@
     },
     {
       "id": "C5",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -362,7 +364,8 @@
       "id": "Q1",
       "properties": {
         "label": "",
-        "model": "2N2222"
+        "model": "2N2222",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -384,7 +387,8 @@
       "id": "Q2",
       "properties": {
         "label": "Q2",
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {
@@ -440,7 +444,9 @@
   "name": "MSA Pedal Steel Fuzz",
   "version": 3,
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {

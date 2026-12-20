@@ -131,7 +131,8 @@
     {
       "id": "Q1",
       "properties": {
-        "model": "2N3906"
+        "model": "2N3906",
+        "tol": "-50%/+50% gauss3"
       },
       "type": "bjt",
       "values": {},
@@ -292,7 +293,9 @@
     },
     {
       "id": "RleakQ2",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 2200000.0
@@ -432,7 +435,9 @@
     },
     {
       "id": "RleakQ3",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 2200000.0
@@ -697,7 +702,9 @@
     },
     {
       "id": "RleakQ4",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 2200000.0

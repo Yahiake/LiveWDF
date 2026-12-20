@@ -1004,7 +1004,9 @@
     },
     {
       "id": "R047",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "type": "res",
       "values": {
         "value": 900000

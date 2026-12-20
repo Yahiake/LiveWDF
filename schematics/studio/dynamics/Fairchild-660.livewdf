@@ -110,7 +110,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 A 1"
+        "label": "6386 A 1",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 2.985677976e-07,
@@ -129,7 +131,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 B 1"
+        "label": "6386 B 1",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 2.985677976e-07,
@@ -148,7 +152,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 A 2"
+        "label": "6386 A 2",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 6.80671336e-07,
@@ -167,7 +173,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 B 2"
+        "label": "6386 B 2",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 6.80671336e-07,
@@ -186,7 +194,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 A 3"
+        "label": "6386 A 3",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 2.090587084e-06,
@@ -205,7 +215,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 B 3"
+        "label": "6386 B 3",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 2.090587084e-06,
@@ -224,7 +236,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 A 4"
+        "label": "6386 A 4",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 1.838742464e-06,
@@ -243,7 +257,9 @@
       "type": "triode",
       "properties": {
         "model": "Custom",
-        "label": "6386 B 4"
+        "label": "6386 B 4",
+        "tol": "30% gauss3",
+        "match": "V1 6386 pair"
       },
       "values": {
         "kp2": 1.838742464e-06,
@@ -379,7 +395,9 @@
     {
       "id": "RL",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 600
       },
@@ -663,7 +681,9 @@
     {
       "id": "R11",
       "type": "res",
-      "properties": {},
+      "properties": {
+        "tol": "1% gauss3"
+      },
       "values": {
         "value": 40000
       },
@@ -734,7 +754,8 @@
       "id": "V6A",
       "type": "triode",
       "properties": {
-        "model": "12BH7A"
+        "model": "12BH7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -748,7 +769,8 @@
       "id": "V6B",
       "type": "triode",
       "properties": {
-        "model": "12BH7A"
+        "model": "12BH7A",
+        "tol": "30% gauss3"
       },
       "values": {},
       "visual": {
@@ -957,7 +979,9 @@
     {
       "id": "C12B",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 6e-05
       },
@@ -1191,7 +1215,9 @@
     {
       "id": "C7",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 2e-06
       },
@@ -1751,7 +1777,9 @@
     {
       "id": "C11",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 2e-06
       },
@@ -1791,7 +1819,9 @@
     {
       "id": "C10",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 2e-05
       },
@@ -1875,7 +1905,9 @@
     {
       "id": "C9",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 4e-06
       },
@@ -1915,7 +1947,9 @@
     {
       "id": "C8",
       "type": "cap",
-      "properties": {},
+      "properties": {
+        "tol": "-10%/+50% gauss2"
+      },
       "values": {
         "value": 8e-06
       },
@@ -2052,7 +2086,9 @@
     }
   ],
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "10% gauss2",
+    "pot": "20% unif",
+    "res": "10% gauss2"
   },
   "wires": [
     {

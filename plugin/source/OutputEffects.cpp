@@ -847,6 +847,17 @@ void OutputEffects::takePending() noexcept {
     }
 }
 
+void OutputEffects::clear(int parts) noexcept {
+    if (!active_)
+        return;
+    if (parts & cabinetPart)
+        active_->cabinet.reset();
+    if (parts & echoPart)
+        active_->echo.reset(), active_->chorus.reset();
+    if (parts & reverbPart)
+        active_->reverb->reverb->clear(), active_->preDelay.reset(), active_->fadeRemaining = 0;
+}
+
 void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {
     if (parts == allParts)
         takePending();

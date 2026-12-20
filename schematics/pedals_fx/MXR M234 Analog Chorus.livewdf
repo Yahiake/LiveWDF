@@ -45,7 +45,9 @@
     },
     {
       "id": "C001",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -71,7 +73,9 @@
     },
     {
       "id": "C002",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.0001
@@ -137,7 +141,9 @@
     },
     {
       "id": "C005",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -179,7 +185,9 @@
     },
     {
       "id": "C020",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 4.7e-05
@@ -342,7 +350,9 @@
     },
     {
       "id": "C039",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -454,7 +464,8 @@
       "id": "D2",
       "properties": {
         "label": "BZX84-C3V0",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -475,7 +486,8 @@
       "id": "D3",
       "properties": {
         "label": "BZX84-C3V0",
-        "model": "Custom"
+        "model": "Custom",
+        "tol": "10% gauss3"
       },
       "type": "diode",
       "values": {
@@ -756,7 +768,9 @@
     },
     {
       "id": "C014",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -858,7 +872,9 @@
     },
     {
       "id": "C015",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-05
@@ -1170,7 +1186,9 @@
     },
     {
       "id": "C103",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1597,7 +1615,9 @@
     },
     {
       "id": "C037",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1643,7 +1663,9 @@
     },
     {
       "id": "C104",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1671,7 +1693,9 @@
     },
     {
       "id": "C038",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 1e-06
@@ -1913,7 +1937,8 @@
     {
       "id": "R116",
       "properties": {
-        "label": "Thru load"
+        "label": "Thru load",
+        "tol": "0"
       },
       "type": "res",
       "values": {
@@ -2046,7 +2071,8 @@
     {
       "id": "C2122",
       "properties": {
-        "label": "10µ + 10µ"
+        "label": "10µ + 10µ",
+        "tol": "20% gauss3"
       },
       "type": "cap",
       "values": {
@@ -2250,7 +2276,9 @@
   },
   "name": "MXR M234 Analog Chorus",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [

@@ -133,7 +133,9 @@
     },
     {
       "id": "C_S_20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2e-06
@@ -260,7 +262,9 @@
     },
     {
       "id": "C_L_20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2e-06
@@ -387,7 +391,9 @@
     },
     {
       "id": "C_M_20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2e-06
@@ -514,7 +520,9 @@
     },
     {
       "id": "C_H_20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2e-06
@@ -641,7 +649,9 @@
     },
     {
       "id": "C_T_20",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 2e-06
@@ -1036,7 +1046,9 @@
     },
     {
       "id": "C_64",
-      "properties": {},
+      "properties": {
+        "tol": "20% gauss3"
+      },
       "type": "cap",
       "values": {
         "value": 0.00047
@@ -1175,7 +1187,9 @@
     },
     {
       "id": "L_72",
-      "properties": {},
+      "properties": {
+        "tol": "10% gauss3"
+      },
       "type": "ind",
       "values": {
         "value": 0.0001
@@ -1219,7 +1233,9 @@
     },
     {
       "id": "R_LOAD",
-      "properties": {},
+      "properties": {
+        "tol": "0"
+      },
       "type": "res",
       "values": {
         "value": 100000.0
@@ -1441,7 +1457,9 @@
   "name": "Mäag EQ4-500 Parallel Circuit Model",
   "outputNode": "out",
   "tolerances": {
-    "pot": "20% unif"
+    "cap": "5% gauss3",
+    "pot": "20% unif",
+    "res": "1% gauss3"
   },
   "version": 3,
   "wires": [

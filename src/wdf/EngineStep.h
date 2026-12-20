@@ -165,8 +165,10 @@ public:
             // seconds so its coupling capacitors start where the running circuit has them.
             // Stop before a stalled settle re-anchors: without a DC point that re-anchor is this reset again.
             const std::vector<double> sources = dcValues_;
+            settling_ = true;
             for (long n = static_cast<long>(2.0 / T_); n > 0 && consecutiveStateRejects_ < 8; --n)
                 step(sources);
+            settling_ = false;
         }
     }
 
@@ -566,15 +568,9 @@ protected:
 
     /// A sample may only commit reactive state after a verified solve.
     /// `lastConverged_` is the solver's certification; a finite residual alone
-    /// is not proof that the original system was solved. The explicit
-    /// closed-form roots deliberately leave the residual unevaluated (NaN),
-    /// but their converged flag is still mandatory.
+    /// is not proof that the original system was solved.
     bool stateAcceptable() const {
-        if (!lastConverged_)
-            return false;
-        if (std::isnan(lastResidual_))
-            return explicitRootsActive_;
-        return std::isfinite(lastResidual_) && lastResidual_ <= 1e12;
+        return lastConverged_ && std::isfinite(lastResidual_) && lastResidual_ <= 1e12;
     }
 
     /// Forwards construction down the chain (see `EngineSolve`).
