@@ -558,7 +558,25 @@ protected:
     /// Multiport Newton for the device currents.
     void solveRootsNewton(int maxIter, double tol) {
         auto ctx = makeNewtonContext();
-        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_);
+        const bool kept = linearisedStart();
+        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
+                                             kept && keptV_ == vv_ ? linearisedSafety() : 0);
+        if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
+            keptV_ = vv_;
+            keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
+        }
+    }
+
+    /// LIVEWDF_LIN_START=1: played Preview's joint Newton starts from the linearised start.
+    bool linearisedStart() const noexcept {
+        static const bool on = [] { const char* e = std::getenv("LIVEWDF_LIN_START"); return e && std::atoi(e) == 1; }();
+        return policy_.linearisedStart && on;
+    }
+
+    /// Newton steps after the linearised start before the sample is solved as without it (LIVEWDF_LIN_SAFETY, default 8).
+    static int linearisedSafety() noexcept {
+        static const int steps = [] { const char* e = std::getenv("LIVEWDF_LIN_SAFETY"); return e ? std::atoi(e) : 8; }();
+        return steps;
     }
 
     /// Multiport Newton seeded from the block solve's result.

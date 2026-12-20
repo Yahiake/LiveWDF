@@ -7,6 +7,7 @@
 #include <limits>
 #include <cstddef>
 #include <cstring>
+#include <utility>
 
 #include "wdf/DenseTopology.h"
 #include "wdf/RuntimeKernels.h"
@@ -326,6 +327,38 @@ public:
         return false;
     }
 
+    /// The Newton step `dv` from `F` and `J` at `vv`; `assembled` runs between the reduced assembly and its solve.
+    template<class Mark>
+    static inline bool newtonStep(NewtonContext& ctx, Mark&& assembled) noexcept {
+        const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
+        const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
+        RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
+            ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
+        assembled();
+        const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
+        const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
+                          : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
+                                          : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
+        if (solved) {
+            if (ctx.zPanels)
+                applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
+            else
+                RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
+        }
+        return solved;
+    }
+
+    /// The linearised start: one full Newton step from the last root, whose currents and Jacobian `ii` and `J` still
+    /// hold, with this sample's residual. No law is evaluated; the step costs one factorisation.
+    static inline bool linearisedStart(NewtonContext& ctx) noexcept {
+        residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
+        if (!newtonStep(ctx, [] {}))
+            return false;
+        for (int r = 0; r < ctx.K; ++r)
+            ctx.vv[static_cast<size_t>(r)] += ctx.dv[static_cast<size_t>(r)];
+        return true;
+    }
+
     /// One pass of `solveRootsNewton`, with or without the extrapolated seed.
     static inline bool solveRootsNewtonPass(NewtonContext& ctx, int maxIter, double tol,
                                            bool usePrediction, bool useCurrentSeed = false,
@@ -398,24 +431,11 @@ public:
 
             const double firstBase = base;
             tPhase = tick();
-            const double* z = ctx.Zred.empty() ? ctx.Z.data() : ctx.Zred.data();
-            const int* colOf = ctx.Zred.empty() ? ctx.redCol.data() : nullptr;
-            RootJacobian::reducedAssemble(z, ctx.J.data(), ctx.F.data(), colOf, ctx.nRed, ctx.K,
-                ctx.rootDevices.data(), ctx.rootDevices.size(), ctx.Mr.data(), ctx.rN.data());
-            if (ctx.prof)
-                tock(ctx.prof->jacobian);
-
-            tPhase = tick();
-            const bool drop = ctx.dropZeroCorrections && !ctx.staticMode && ctx.nRed >= 8 && !ctx.Zred.empty();
-            const bool solved = drop ? detail::solveDroppingZeroCorrections(ctx.Mr.data(), ctx.rN.data(), ctx.nRed)
-                              : ctx.nRed == 1 ? detail::solve1(ctx.Mr.data(), ctx.rN.data())
-                                              : detail::solveData(ctx.Mr.data(), ctx.rN.data(), ctx.nRed);
-            if (solved) {
-                if (ctx.zPanels)
-                    applyPanels<false>(ctx, ctx.rN.data(), ctx.F.data(), ctx.dv.data());
-                else
-                    RootJacobian::expandStep(ctx.rN.data(), z, ctx.F.data(), colOf, ctx.nRed, ctx.K, ctx.dv.data());
-            }
+            const bool solved = newtonStep(ctx, [&] {
+                if (ctx.prof)
+                    tock(ctx.prof->jacobian);
+                tPhase = tick();
+            });
             if (ctx.prof)
                 tock(ctx.prof->lu);
             if (!solved)
@@ -588,9 +608,18 @@ public:
     /// Multiport Newton for the device currents.
     static inline void solveRootsNewton(NewtonContext& ctx, int maxIter, double tol,
                                         const BlockView& view, std::vector<double>& vvPrev,
-                                        std::vector<double>& vvPrev2) noexcept {
+                                        std::vector<double>& vvPrev2, int keptSteps = 0) noexcept {
         pinDomains(ctx, view);
-        const bool usedExtra = solveRootsNewtonPass(ctx, maxIter, tol, true);
+        // Preview: the pass starts from the linearised start and gets `keptSteps` steps. A miss runs the passes below
+        // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
+        // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut.
+        const bool started = keptSteps > 0 && linearisedStart(ctx);
+        if (started) {
+            const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
+            solveRootsNewtonPass(ctx, keptSteps, tol, false, true);
+            ctx.acceptFirstStep = firstStep;
+        }
+        const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);
         // A failed deeply damped search can stall near a switching boundary.
         // With the usual four trials, the retry takes a different path even from the same voltage.
         if (!ctx.lastConverged && !ctx.spent() && (usedExtra || !ctx.policy.skipIdenticalRetry || predictionChangesSeed(ctx)))
