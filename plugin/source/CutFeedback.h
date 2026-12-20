@@ -148,7 +148,8 @@ struct CutFeedback {
         // Per sample: the preamp's tap, the power half's input, the current source, the first two late values.
         if (log) {
             const float row[] = {static_cast<float>(tap), static_cast<float>(in), static_cast<float>(currentValue),
-                                 static_cast<float>(links.size() > 0 ? links[0].value : 0.), static_cast<float>(links.size() > 1 ? links[1].value : 0.)};
+                                 static_cast<float>(links.size() > 0 ? links[0].value : 0.),
+                                 static_cast<float>(links.size() > 1 ? links[1].value : at(nodes, measureOut))};
             std::fwrite(row, sizeof row, 1, log);
         }
     }

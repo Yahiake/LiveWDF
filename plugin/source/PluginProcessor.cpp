@@ -2105,8 +2105,26 @@ void LiveWDFPluginProcessor::copyHandoffNetwork(const wdf::LiveWDFDocument& full
         return;
     }
     const auto powerStart = findPart(power, handoffId)->pins.at(handoffPin);
+    cutMeasured_ = powerStart;
     const auto rename = [&](const std::string& net) { return net == fullGround ? ground : net == start ? powerStart : "FBX_" + net; };
+    // A copied pot or rheostat is fixed at the drawn position: the power half has no knob for it (diag: knobs stay put).
+    const auto circuit = full.toCircuit();
+    const auto fixed = [&](const std::string& id, const std::string& a, const std::string& b, double ohms) {
+        wdf::SchematicComponent r;
+        r.id = id, r.type = "res", r.pins = {{"a", rename(a)}, {"b", rename(b)}}, r.values = {{"value", ohms}};
+        power.components.push_back(std::move(r));
+    };
     for (const auto& id : parts) {
+        if (const auto pot = std::ranges::find(circuit.pots, id, &wdf::Pot::name); pot != circuit.pots.end()) {
+            const auto segments = pot->segments();
+            fixed("FBX_" + id + "_1", pot->n1, pot->wiper, segments[0]);
+            fixed("FBX_" + id + "_2", pot->wiper, pot->n2, segments[1]);
+            continue;
+        }
+        if (const auto var = std::ranges::find(circuit.varRes, id, &wdf::VarRes::name); var != circuit.varRes.end()) {
+            fixed("FBX_" + id, var->a, var->b, wdf::VarRes::resistance(var->maxResistance, var->position, var->taper, var->taperMid));
+            continue;
+        }
         auto copy = *findPart(full, id);
         copy.id = "FBX_" + id;
         for (auto& [_, net] : copy.pins)
@@ -2309,6 +2327,8 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
         const auto [id, pin] = cutHandoff(full);
         cut->pNet = find(preamp, id)->pins.at(pin);
     }
+    if (CutFeedback::has('P'))
+        cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
     if (CutFeedback::has('A') || CutFeedback::has('J')) {
         cut->measureOhms = CutFeedback::has('D') ? power.cutRstar_ : CutFeedback::env("LIVEWDF_CUT_RM", 1000.);
         cut->measureOut = power.leftEngine_->nodeIndex(power.cutMeasured_);
