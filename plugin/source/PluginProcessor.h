@@ -468,6 +468,7 @@ private:
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
+    friend int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav);
     friend int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal);
@@ -564,7 +565,8 @@ private:
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
-    static int helperThreads() noexcept;
+    int helperThreads() const noexcept;
+    bool noHelpers() const noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;

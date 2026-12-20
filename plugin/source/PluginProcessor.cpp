@@ -188,6 +188,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // guitar/amp chains are mono until the very end.
     addBool("stereo", 1, "Stereo circuits", false);
     addBool("two_cores", 1, "Two cores", true);
+    // A host that runs each instance on a thread of its own sets it: every block then plays on the calling thread.
+    // Not "two_cores": no longer read, it stays off in states saved while it defaulted off.
+    addBool("no_helpers", 1, "No helper threads", false, false);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
     // parameter, and a document with more keeps their saved positions.
     for (int i = 0; i < kMaxPotKnobs; ++i)
@@ -350,7 +353,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     samplesPerBlock_ = samplesPerBlock;
     chainChanged_ = true;
     wdf::blockBound();
-    if (!host_)
+    if (!host_ && !noHelpers())
         keepAwake_.prepare();
     for (auto& tap : taps_)
         tap.assign(chain::rig && !host_ ? static_cast<size_t>(std::max(samplesPerBlock, 8192)) : 0, 0.f);
@@ -406,6 +409,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     }
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
+    outputEffects_.reverbThread = !noHelpers();
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -605,8 +609,13 @@ bool LiveWDFPluginProcessor::litePlaying() const {
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
-int LiveWDFPluginProcessor::helperThreads() noexcept {
-    return Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
+int LiveWDFPluginProcessor::helperThreads() const noexcept {
+    return noHelpers() ? 0 : Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
+}
+
+bool LiveWDFPluginProcessor::noHelpers() const noexcept {
+    static const bool forced = juce::SystemStats::getEnvironmentVariable("LIVEWDF_NO_HELPERS", {}) == "1";
+    return forced || *(host_ ? host_ : this)->apvts_.getRawParameterValue("no_helpers") > 0.5f;
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
@@ -1227,16 +1236,17 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
-    if (*apvts_.getRawParameterValue("stereo") > 0.5f)
+    const bool helpers = !noHelpers();
+    if (helpers && *apvts_.getRawParameterValue("stereo") > 0.5f)
         rightWorker_.start();
-    if (standbyEngine_)
+    if (helpers && standbyEngine_)
         standbyWorker_.start();
     // Only an amp playing Full adapts its fallback Lite; one playing its Lite plays the shipped profile as it is.
     if (profileLoaded_ && !powerAmpProfileActive_)
         liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     if (preampStandIn_)
         preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
-    for (int i = 0; i < static_cast<int>(chainWorkers_.size()); ++i)
+    for (int i = 0; helpers && i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
     if (!isNonRealtime()) {
