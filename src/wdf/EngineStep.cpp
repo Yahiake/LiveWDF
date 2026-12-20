@@ -723,6 +723,20 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
 
 const std::vector<double>& EngineStep::finishStep(const double* sourceValues, size_t sourceCount,
                                                    std::chrono::steady_clock::time_point phaseTime) {
+    if (lincount::on() && !linCount_.r && K_ > 0) {
+        const FlowGraph fg = analyzeSignalFlow(circuit_);
+        std::string line;
+        for (size_t st = 0; st < fg.stages.size(); ++st) {
+            line += " [";
+            for (int d : fg.stages[st].devices) {
+                line += fg.elements[size_t(d)].name + "->";
+                for (int t : fg.flowAdj[size_t(d)]) line += fg.elements[size_t(t)].name + ",";
+                line += " ";
+            }
+            line += "]";
+        }
+        std::fprintf(stderr, "LINFLOW K=%d elements %d stages %zu:%s\n", K_, fg.numElements, fg.stages.size(), line.c_str());
+    }
     lincount::record(linCount_, K_, newtonIters_, deviceEvals_, stateRejections_ + aborts_, blockCount_ * 10000 + groupCount_ * 100 + halfBlock_ * 10 + int(nPent_ > 0));
     const auto tock = [&](double& phase) {
         if (profileOn_)
