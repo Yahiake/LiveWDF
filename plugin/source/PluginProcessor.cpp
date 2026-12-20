@@ -2690,6 +2690,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         for (auto& rail : cutRails_)
             if (const auto at = std::ranges::find(circuit.isrc, "FBS_" + rail.id, &wdf::Isrc::name); at != circuit.isrc.end())
                 rail.source = static_cast<int>(circuit.src.size() + static_cast<size_t>(at - circuit.isrc.begin()));
+        for (const auto& rail : cutRails_) {
+            const auto* sink = findPart(playbackDoc, "FBS_" + rail.id);
+            const int node = sink ? newLeft->nodeIndex(sink->pins.at("pos")) : -1;
+            std::fprintf(stderr, "cutfb S: power sink %s source %d, net %s rests at %.2f V\n", rail.id.c_str(), rail.source, sink ? sink->pins.at("pos").c_str() : "-",
+                         node >= 0 ? newLeft->node_[static_cast<size_t>(node)] : -1.);
+        }
         std::erase_if(cutRails_, [](const auto& rail) { return rail.source < 0; });
         for (auto& b : cutBoundaries_)
             if (const auto at = std::ranges::find(circuit.src, "FBX_src_" + b.net, &wdf::Src::name); at != circuit.src.end())
