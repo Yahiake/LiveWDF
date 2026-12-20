@@ -1252,7 +1252,7 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     return heldMs < 20. && worst > .5f ? 0 : 1;
 }
 
-// With "no_helpers" on, Full and Lite alike, the chain plays every stage on the calling thread and starts no worker.
+// With LIVEWDF_NO_HELPERS=1, Full and Lite alike, the chain plays every stage on the calling thread and starts no worker.
 int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -1264,7 +1264,7 @@ int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::F
     static std::atomic<int> elsewhere{0};
     caller = std::this_thread::get_id();
     LiveWDFPluginProcessor processor;
-    for (const auto* id : {"solve_quality", "no_helpers", "stereo"})
+    for (const auto* id : {"solve_quality", "stereo"})
         processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
     processor.prepareToPlay(kSampleRate, 128);
     juce::AudioBuffer<float> block(2, 128);

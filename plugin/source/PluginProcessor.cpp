@@ -188,9 +188,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // guitar/amp chains are mono until the very end.
     addBool("stereo", 1, "Stereo circuits", false);
     addBool("two_cores", 1, "Two cores", true);
-    // A host that runs each instance on a thread of its own sets it: every block then plays on the calling thread.
-    // Not "two_cores": no longer read, it stays off in states saved while it defaulted off.
-    addBool("no_helpers", 1, "No helper threads", false, false);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
     // parameter, and a document with more keeps their saved positions.
     for (int i = 0; i < kMaxPotKnobs; ++i)
@@ -609,13 +606,15 @@ bool LiveWDFPluginProcessor::litePlaying() const {
 }
 
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
-int LiveWDFPluginProcessor::helperThreads() const noexcept {
+int LiveWDFPluginProcessor::helperThreads() noexcept {
     return noHelpers() ? 0 : Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
 }
 
-bool LiveWDFPluginProcessor::noHelpers() const noexcept {
-    static const bool forced = juce::SystemStats::getEnvironmentVariable("LIVEWDF_NO_HELPERS", {}) == "1";
-    return forced || *(host_ ? host_ : this)->apvts_.getRawParameterValue("no_helpers") > 0.5f;
+// A host that plays each instance on a thread of its own starts it with LIVEWDF_NO_HELPERS=1: every block then plays on
+// the calling thread.
+bool LiveWDFPluginProcessor::noHelpers() noexcept {
+    static const bool off = juce::SystemStats::getEnvironmentVariable("LIVEWDF_NO_HELPERS", {}) == "1";
+    return off;
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.

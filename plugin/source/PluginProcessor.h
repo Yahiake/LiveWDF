@@ -565,8 +565,8 @@ private:
     // The budget is checked only when the chain changes.
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
-    int helperThreads() const noexcept;
-    bool noHelpers() const noexcept;
+    static int helperThreads() noexcept;
+    static bool noHelpers() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;
