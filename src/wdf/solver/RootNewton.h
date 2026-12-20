@@ -96,6 +96,10 @@ struct NewtonContext {
     }
 };
 
+// diag/solve-net-counts: what the last solveRootsNewton did
+struct NetCount { bool started = false, startOnly = false, net = false, keptBest = false, safety = false; };
+inline thread_local NetCount gNetCount;
+
 class RootNewton {
 public:
     static inline double maxAbs(const std::vector<double>& v, int n) noexcept {
@@ -639,14 +643,21 @@ public:
         // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut. It runs
         // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer.
         const bool started = keptSteps > 0 && linearisedStart(ctx);
+        gNetCount = {};
+        gNetCount.started = started;
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             const double stop = std::min(tol, ctx.modeTol);
+            const long long trials = ctx.lineTrials;
             solveRootsNewtonPass(ctx, net ? SolveNet::passSteps : keptSteps, stop, false, true);
+            gNetCount.startOnly = ctx.lastConverged && ctx.lineTrials == trials;
             if (net && !ctx.lastConverged && !ctx.spent()) {
+                gNetCount.net = true;
+                gNetCount.keptBest = ctx.keptBest;
                 solveNetStep(ctx, *net);
                 solveRootsNewtonPass(ctx, keptSteps - SolveNet::passSteps, stop, false, true);
             }
+            gNetCount.safety = !ctx.lastConverged;
             ctx.acceptFirstStep = firstStep;
         }
         const bool usedExtra = (!started || !ctx.lastConverged) && solveRootsNewtonPass(ctx, maxIter, tol, true);

@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <atomic>
 #include <optional>
 #include <string_view>
 
@@ -175,6 +176,7 @@ protected:
     long long lagRevision_ = -1;
     double modeTol_ = 0.0;
     std::optional<solver::SolveNet> solveNet_;
+    std::FILE* netCountFile_ = nullptr;  // diag/solve-net-counts
     /// Preview: a lamp side with no coupling to the rest, replayed from one recorded period of its port currents.
     /// Where the watched cell shunts a node to ground ahead of tube inputs, it is folded into Z at a held value
     /// and its swing enters as the extra current it draws, read from the other ports one sample late.
@@ -584,8 +586,23 @@ protected:
     void solveRootsNewton(int maxIter, double tol) {
         auto ctx = makeNewtonContext();
         const bool kept = linearisedStart();
+        const long long it0 = newtonIters_, ev0 = deviceEvals_;
         solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
                                              kept && keptV_ == vv_ ? 12 : 0, solveNet_ ? &*solveNet_ : nullptr);
+        // diag/solve-net-counts: per sample, iterations and law evaluations counted as the replay counts them (the
+        // start's factorisation and the net's Newton step are iterations, the net's law evaluation always counted)
+        static const char* countTo = std::getenv("LIVEWDF_NETCOUNT");
+        if (countTo != nullptr && kept) {
+            static std::atomic<int> files{0};
+            if (netCountFile_ == nullptr)
+                netCountFile_ = std::fopen((std::string(countTo) + "." + std::to_string(files++) + ".i16").c_str(), "wb");
+            const auto& c = solver::gNetCount;
+            const int devs = static_cast<int>(rootDevices_.size());
+            const short rec[3] = {static_cast<short>(newtonIters_ - it0 + (c.started && !c.startOnly)),
+                                  static_cast<short>(deviceEvals_ - ev0 + (c.net && !c.keptBest ? devs : 0)),
+                                  static_cast<short>(c.started | c.net << 1 | c.safety << 2 | c.keptBest << 3)};
+            std::fwrite(rec, sizeof rec, 1, netCountFile_);
+        }
         if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
             keptV_ = vv_;
             keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
