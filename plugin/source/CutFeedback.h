@@ -32,7 +32,7 @@ struct CutFeedback {
 
     struct Link {
         int source = -1, node = -1;
-        double restPower = 0., restPreamp = 0., offset = 0., a = 1., lp = 0., value = 0.;
+        double restPower = 0., restPreamp = 0., offset = 0., a = 1., lp = 0., value = 0., k = 0.;
     };
     std::vector<Link> links;
     int current = -1;
@@ -85,7 +85,8 @@ struct CutFeedback {
     void afterPower(const std::vector<double>& nodes, double in) noexcept {
         for (auto& l : links) {
             l.lp += l.a * (at(nodes, l.node) - l.lp);
-            l.value = l.restPreamp + alpha * (l.lp - l.restPower) + l.offset;
+            // With LIVEWDF_CUT_K the source sits behind k times the tap in the preamp half, so it carries only the late rest.
+            l.value = l.restPreamp + alpha * (l.lp - l.restPower) + l.offset - l.k * (tapRest + in);
         }
         inMean += 1e-4 * (in - inMean);
         sumIn2 += (in - inMean) * (in - inMean);

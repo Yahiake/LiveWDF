@@ -1905,6 +1905,16 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
             if (node < 0) {
                 std::fprintf(stderr, "cutfb B: %s:%s not in the power half, held at 0 V\n", id.c_str(), pin.c_str());
                 add(name + "_src", "src", {{"pos", name}, {"neg", ground}}, {{"dc", 0.}});
+            } else if (const double k = CutFeedback::env("LIVEWDF_CUT_K", 0.); k > 0. && !grid.empty()) {
+                // The far end's response to the grid, linearised, stays inside the preamp half: k times the grid
+                // now, plus the late part only (EMTP's stubline split: delay only what the far side adds).
+                const int gridNode = powerNode(std::ranges::find_if(full.components, [&](const auto& tubePart) {
+                    return tube(tubePart) && tubePart.pins.contains("grid") && tubePart.pins.at("grid") == grid; })->id, "grid");
+                add(name + "_k", "vcvs", {{"in", named.at(grid)}, {"out", name + "_k"}}, {{"gain", k}});
+                const double late = link(name + "_src", node, std::nan(""), offset, CutFeedback::env("LIVEWDF_CUT_FCB", 0.));
+                cut->links.back().k = k;
+                cut->links.back().value = late - k * (gridNode >= 0 ? rest[static_cast<size_t>(gridNode)] : 0.);
+                add(name + "_src", "src", {{"pos", name}, {"neg", name + "_k"}}, {{"dc", cut->links.back().value}});
             } else {
                 add(name + "_src", "src", {{"pos", name}, {"neg", ground}}, {{"dc", link(name + "_src", node, std::nan(""), offset, CutFeedback::env("LIVEWDF_CUT_FCB", 0.))}});
             }
