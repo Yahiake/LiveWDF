@@ -174,6 +174,11 @@ bool checkPowerAmp(const juce::File& file) {
     auto* powerAmp = parameters.getParameter("power_amp");
     auto* powerAmpProfile = parameters.getParameter("lite_power_amp");
     const bool preampLite = preampLitePlays();
+    // A switch hands over on the audio thread, so the throws moved above finish before the next one.
+    juce::AudioBuffer<float> quiet(2, 128);
+    juce::MidiBuffer none;
+    for (int block = 0; block < 8; ++block)
+        quiet.clear(), processor.processBlock(quiet, none);
     powerAmpProfile->setValueNotifyingHost(0.f);
     processor.timerCallback();
     if (processor.preampLight_ != preampLite || processor.loopSplit_ != preampLite
@@ -767,6 +772,90 @@ bool checkLiteReplan(const juce::File& amp, const juce::File& drive) {
     processor.processBlock(block, midi);
     return !processor.litePlan_.pipelined;
 }
+// Auto in Preview on fake costs: with room the amp, both sections at once, and then the drive take Full one at a time; a drive too heavy to keep goes back to its Lite at once and the amp keeps Full; a drive that fits only without
+// the promotion margin neither takes nor drops Full for a minute; one that fits once but not twice, as its copy plays
+// beside it while it warms up, is not taken; a late callback sends the heaviest block back. A modulation block cut on
+// Full after every take settles on its Lite within a few takes, and a knob move lets it take Full again at once.
+bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation) {
+    LiveWDFPluginProcessor processor(false);
+    selectMode(processor, BenchMode::CompiledPreview);
+    processor.prepareToPlay(48000., 128);
+    auto& pedal = processor.slot(1);
+    if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive))
+        return false;
+    int driveUs = 100;
+    // Bits: 1 power amp, 2 preamp, 4 drive. A reload sets the table's costs again, so each tick sets the fake ones.
+    const auto tick = [&] {
+        processor.costUs_ = 100, processor.powerUs_ = 100, processor.liteUs_ = 20, pedal.costUs_ = driveUs, pedal.liteUs_ = 10;
+        processor.planAutoFull();
+        return processor.autoFull_.load() | pedal.autoFull_.load() << 2;
+    };
+    std::vector<int> steps;
+    for (int t = 0, last = 0; t < 100; ++t)
+        if (const int now = tick(); now != std::exchange(last, now))
+            steps.push_back(now);
+    driveUs = 1'000'000;
+    const int overloaded = tick();
+    // The heaviest drive whose chain still fits with every block Full.
+    int fit = 100;
+    for (int step = 1 << 20; step > 0; step /= 2) {
+        processor.costUs_ = 100, processor.powerUs_ = 100, pedal.costUs_ = fit + step;
+        fit += processor.overloaded(processor.chainThreads(-1, nullptr, true)).isEmpty() ? step : 0;
+    }
+    driveUs = static_cast<int>(fit / 1.07);
+    int changes = 0, last = tick();
+    for (int t = 0; t < 1200; ++t) {
+        if (t == 600)
+            pedal.autoFull_ = 1, last = tick();
+        const int now = tick();
+        changes += now != std::exchange(last, now);
+    }
+    const auto fitsAt = [&](int us, unsigned doubled) {
+        processor.costUs_ = 100, processor.powerUs_ = 100, pedal.costUs_ = us;
+        auto threads = processor.chainThreads(-1, nullptr, true, {}, 0, doubled);
+        for (auto& thread : threads)
+            thread.us *= 1.15 * (*processor.apvts_.getRawParameterValue("stereo") > .5f ? 2. : 1.);
+        return processor.overloaded(threads).isEmpty();
+    };
+    int once = 100, twice = 100;
+    for (int step = 1 << 20; step > 0; step /= 2)
+        once += fitsAt(once + step, 0) ? step : 0, twice += fitsAt(twice + step, 2) ? step : 0;
+    driveUs = (once + twice) / 2;
+    pedal.autoFull_ = 0, pedal.autoPlan_ = {};
+    bool takenTwice = false;
+    for (int t = 0; t < 100; ++t)
+        takenTwice |= (tick() & 4) != 0;
+    driveUs = 100, pedal.autoFull_ = 1;
+    processor.recentPeak_ = 1.f, pedal.recentPeak_ = 0.f, ++processor.cpu_.thread[0].misses;
+    const int late = tick();
+    auto& chorus = processor.slot(5);
+    if (!chorus.loadCircuitFromFile(modulation))
+        return false;
+    // The chorus alone on Auto, so only its own tries count.
+    for (auto [circuit, id, value] : {std::tuple(&chorus, "lite_block", 2.f), {&processor, "lite_block", 3.f}, {&processor, "lite_block_preamp", 3.f}, {&pedal, "lite_block", 3.f}})
+        circuit->getAPVTS().getParameter(id)->setValueNotifyingHost(circuit->getAPVTS().getParameter(id)->convertTo0to1(value));
+    pedal.autoFull_ = 0, processor.autoFull_ = 0, processor.recentPeak_ = 0.f;
+    int takes = 0, retaken = -1;
+    for (int t = 0, since = 0; t < 6600; ++t) {
+        if (t == 6000)
+            chorus.knobParameters().getRawParameterValue(chorus.potParameterId(0))->store(.9f);
+        chorus.costUs_ = 100, chorus.liteUs_ = 50;
+        tick();
+        if (chorus.autoFull_.load() == 0)
+            since = -1;
+        else if (since < 0)
+            since = t, takes += t < 6000, retaken = t >= 6000 && retaken < 0 ? t - 6000 : retaken;
+        chorus.cutSamples_ += since >= 0 && (t - since == 30 || t - since == 31);
+    }
+    for (const int step : steps)
+        std::printf("Auto Full bits %d\n", step);
+    std::printf("overloaded %d, border drive changed %d times, drive fitting once (%d us, twice %d) taken %d, after a late callback %d, "
+                "modulation cut on Full taken %d times in 600 s, again %.1f s after a knob move\n",
+                overloaded, changes, once, twice, takenTwice, late, takes, retaken / 10.);
+    return steps == std::vector{3, 7} && overloaded == 3 && changes == 0 && once > twice && !takenTwice && late == 4 && takes <= 10
+        && retaken >= 0 && retaken <= 30;
+}
+
 // A gate + comp + amp + modulation chain whose pedals are cut mid-block plays their inputs from there with no step on
 // either channel, never cuts the amp, plays them again the next block, and is unchanged up to the cut: all Lite, and
 // Full at 2x oversampling. A compressor cut from its first sample passes its input. At 16 samples and 96 kHz a unit
@@ -977,17 +1066,23 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::
         processor.timerCallback();
         const bool adaptsOnFull = (processor.*adapt)->started();
         lite(1.f);
-        processor.timerCallback();  // reloads on Lite after the worker step, so the next tick is the one that could start it
+        // The switch hands over to the Lite on the audio thread, the tick after reloads on it, and the next could start it.
+        processor.timerCallback();
+        for (int at = 100 * 128; at < 108 * 128; at += 128) {
+            reader->read(&block, 0, 128, at, true, false);
+            processor.processBlock(block, midi);
+        }
+        processor.timerCallback();
         processor.timerCallback();
         return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !(processor.*adapt)->started();
     };
     return adaptsOnFullOnly(amp, &LiveWDFPluginProcessor::liteAdapt_) && adaptsOnFullOnly(pedal, &LiveWDFPluginProcessor::preampAdapt_);
 }
 
-// A drive pedal, an amp its Vibrato's lamp keeps on one core, or a Full preamp before a power Lite hands a late block on
-// Full to its Lite and back smoothly, in stereo on each channel. With the Lite fallback off every block is late and plays
+// A drive pedal, an amp its Vibrato's lamp keeps on one core, a Full preamp before a power Lite or a Full power section
+// after a preamp Lite hands a late block on Full to its Lite and back smoothly, in stereo on each channel. With the Lite fallback off every block is late and plays
 // Full, without the fallback's delay.
-bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite) {
+bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
     const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
@@ -1002,7 +1097,12 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(accurate ? 0.f : 1.f);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             processor.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
-        processor.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[1])->setValueNotifyingHost(powerLite ? 1.f : 0.f);
+        // Split by its preamp Lite, the amp block's Full plays the exact power section whatever the chain's power switch.
+        processor.getAPVTS().getParameter(LiveWDFPluginProcessor::liteSwitches[1])->setValueNotifyingHost(preampLite ? misses ? 1.f : .5f : powerLite ? 1.f : 0.f);
+        if (preampLite)
+            processor.setBlockLite(false, 0);
+        auto* preampBlock = processor.getAPVTS().getParameter("lite_block_preamp");
+        preampBlock->setValueNotifyingHost(preampBlock->convertTo0to1(preampLite ? 3.f : 0.f));
         processor.getAPVTS().getParameter("stereo")->setValueNotifyingHost(stereo ? 1.f : 0.f);
         int at = 0;
         double cost = 1.;
@@ -1018,12 +1118,12 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
         if (const auto vibrato = std::ranges::find(groups, "Vibrato", &wdf::LiveControlGroup::name); vibrato != groups.end())
             processor.setSwitchGroupPosition(static_cast<int>(vibrato - groups.begin()), 1);
         processor.applyPendingCircuitOptions();
-        for (ready = ready && (accurate || livewdf::waitForBenchmarkPlan(processor, block, midi, true)); ready && at < clip.getNumSamples(); at += 128) {
+        for (ready = ready && processor.loopSplit_ == preampLite && (accurate || livewdf::waitForBenchmarkPlan(processor, block, midi, true)); ready && at < clip.getNumSamples(); at += 128) {
             for (int ch = 0; ch < 2; ++ch)
                 block.copyFrom(ch, 0, clip, 0, at, 128);
             // The clock reads one block as late.
             if (misses && (at == 300 * 128 || at == 301 * 128))
-                std::swap(processor.fallbackSampleCost_, cost);
+                std::swap((preampLite ? *processor.slots_[chain::ampSlot] : processor).fallbackSampleCost_, cost);
             processor.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
                 out[ch].insert(out[ch].end(), block.getReadPointer(ch), block.getReadPointer(ch) + 128);
@@ -1051,6 +1151,16 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
     const int pad = delayed ? LiveWDFPluginProcessor::kFallbackCheck : 0;
     const auto alone = render(false, false);
     liteFallback::on = true;
+    if (preampLite) {
+        LiveWDFPluginProcessor lite;
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            lite.getAPVTS().getParameter(id)->setValueNotifyingHost(0.f);
+        lite.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+        lite.setBlockLite(false, 2);
+        lite.prepareToPlay(kSampleRate, 128);
+        if (!lite.loadCircuitFromFile(pedalFile) || !lite.powerAmpProfileActive_)
+            return false;
+    }
     if (full[0].empty() || fell[0].size() != full[0].size() || alone[0].size() != full[0].size())
         return false;
     bool smooth = lfoGap < 1e-3 && !delayed;
@@ -1140,6 +1250,130 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), quietest held block vs unheld %.2f\n",
                 stalls.load(), heldMs, freeMs, worst);
     return heldMs < 20. && worst > .5f ? 0 : 1;
+}
+
+// A Lite fit's pool plays its processors on a thread of its own while the chain plays: the audio thread's core, which no
+// helper may take, stays the one the audio thread runs on. 77 without two cores to put them on, or no calibrated core.
+int checkPoolKeepsAudioCpu(const juce::File& pedal) {
+    Calibration::start();
+    while (Calibration::running())
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    const auto allowed = Calibration::allowedCpus();
+    std::vector<int> cpus;
+    for (int cpu = 0; cpu < 64 && cpus.size() < 2; ++cpu)
+        if (allowed[static_cast<size_t>(cpu)])
+            cpus.push_back(cpu);
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (cpus.size() < 2 || Calibration::threads() == 0 || !Calibration::pin(pthread_self(), cpus[0]))
+        return 77;
+    LiveWDFPluginProcessor processor;
+    processor.prepareToPlay(kSampleRate, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    processor.processBlock(block, midi);
+    const int audio = Calibration::audioCpu();
+    std::vector<float> in(4096), out(4096);
+    const std::atomic<bool> cancel{false};
+    if (!Calibration::pin(pthread_self(), cpus[1]) || !wdf::LiveWDFDocument::loadFromFile(pedal.getFullPathName().toStdString(), doc, error)
+        || !litefit::renderJobs({{&doc, {}, in.data(), out.data()}}, {}, 4096, 1, true, cancel))
+        return 1;
+    std::printf("audio thread noted on cpu %d (it runs on %d); after a pool render on cpu %d: %d\n", audio, cpus[0], cpus[1], Calibration::audioCpu());
+    return audio == cpus[0] && Calibration::audioCpu() == cpus[0] ? 0 : 1;
+}
+
+// An Auto try plays the amp's Lite while Full warms up unheard beside it: it sounds as the Lite alone, and no callback
+// before Full's Preview is ready runs late for it.
+bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(2, 2000 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return false;
+    LiveWDFPluginProcessor trying, lite;
+    juce::AudioBuffer<float> block(2, 128), alone(2, 128);
+    juce::MidiBuffer midi;
+    for (auto [processor, choice] : {std::pair(&trying, 2.f), {&lite, 3.f}}) {
+        selectMode(*processor, BenchMode::CompiledPreview);
+        processor->prepareToPlay(kSampleRate, 128);
+        for (const auto* id : {"lite_block", "lite_block_preamp"})
+            processor->getAPVTS().getParameter(id)->setValueNotifyingHost(processor->getAPVTS().getParameter(id)->convertTo0to1(choice));
+        if (!processor->loadCircuitFromFile(amp) || !waitForBenchmarkPlan(*processor, block, midi, true))
+            return false;
+    }
+    int warming = 0, late = 0;
+    double error = 0., signal = 0.;
+    for (int b = 0; b < 2000 && (warming == 0 || trying.sideState_.load() == 1); ++b) {
+        // Fake costs that fit, as checkAutoFull's: a reload sets the table's again.
+        if (b % 37 == 0)
+            trying.costUs_ = trying.powerUs_ = 100, trying.timerCallback(), lite.timerCallback();
+        for (int ch = 0; ch < 2; ++ch)
+            block.copyFrom(ch, 0, clip, ch, b * 128, 128), alone.copyFrom(ch, 0, clip, ch, b * 128, 128);
+        const bool side = trying.sideState_.load() == 1, warm = side && !trying.previewPrepared_;
+        const auto start = std::chrono::steady_clock::now();
+        trying.processBlock(block, midi);
+        warming += warm;
+        late += warm && std::chrono::steady_clock::now() - start > std::chrono::duration<double>(128 / kSampleRate);
+        lite.processBlock(alone, midi);
+        for (int i = 0; side && i < 128; ++i)
+            error += std::pow(block.getSample(0, i) - alone.getSample(0, i), 2.f), signal += std::pow(alone.getSample(0, i), 2.f);
+    }
+    const double db = 10. * std::log10((error + 1e-30) / (signal + 1e-30));
+    std::printf("%d blocks played the Lite while Full's Preview loaded, %d of them late; the try %.1f dB off the Lite alone\n", warming,
+                late, db);
+    return warming > 0 && late < 2 && db < -60.;
+}
+
+// A power amp on Full beside a chosen preamp Lite plays split at the cut, which the chain's pipeline plays as a head
+// and a tail stage: the player's pick of its Lite there reaches the Lite. 77 without real-time priority for the helpers.
+int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive) {
+    int result = 77;
+    std::thread([&] {
+        if (const sched_param priority{10}; pthread_setschedparam(pthread_self(), SCHED_FIFO, &priority) != 0)
+            return;
+        result = 1;
+        LiveWDFPluginProcessor processor(false);
+        selectMode(processor, BenchMode::CompiledPreview);
+        processor.prepareToPlay(kSampleRate, 128);
+        auto& pedal = processor.slot(1);
+        const auto choose = [](LiveWDFPluginProcessor& circuit, const char* id, float choice) {
+            auto& parameter = *circuit.getAPVTS().getParameter(id);
+            parameter.setValueNotifyingHost(parameter.convertTo0to1(choice));
+        };
+        choose(processor, "lite_block_preamp", 3.f);
+        choose(processor, "lite_block", 1.f);
+        choose(pedal, "lite_block", 3.f);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive) || !waitForBenchmarkPlan(processor, block, midi, true)
+            || !waitForBenchmarkPlan(pedal, block, midi, true))
+            return;
+        long long split = 0;
+        // Fake costs too big for one thread, so the pipeline plays the chain; a reload sets the table's again.
+        const auto play = [&](int ticks) {
+            for (int t = 0; t < ticks; ++t) {
+                LikeApp::tick(processor);
+                for (int b = 0; b < 37; ++b) {
+                    for (auto* unit : {&processor, processor.slots_[chain::ampSlot].get(), &pedal})
+                        unit->costUs_ = 2000;
+                    const auto blocks = processor.planThreadBlocks_;
+                    block.clear();
+                    processor.processBlock(block, midi);
+                    split += processor.chainBlock_.split && processor.planThreadBlocks_ != blocks;
+                }
+            }
+        };
+        play(10);
+        choose(processor, "lite_block", 3.f);
+        play(30);
+        std::printf("%lld blocks played the amp split into pipeline stages; after the player picked the power amp's Lite: on its Lite %d, "
+                    "switch state %d\n", split, processor.playingLite() & 1, processor.sideState_.load());
+        result = split > 0 && (processor.playingLite() & 1) != 0 ? 0 : 1;
+    }).join();
+    if (result == 77)
+        std::printf("no real-time priority, so no helper plays a stage\n");
+    return result;
 }
 } // namespace livewdf
 
@@ -2133,6 +2367,63 @@ bool checkTwoDrives(const juce::File& pedals) {
 }
 } // namespace livewdf
 
+// A quick rig pressed while another rig plays keeps its preset's knobs once it is handed back, and then plays as a rig
+// that loaded only the preset.
+static bool checkQuickRigKnobs(const juce::File& preset) {
+    using namespace livewdf;
+    const auto make = [] {
+        auto rig = std::make_unique<LiveWDFPluginProcessor>(false);
+        rig->setNonRealtime(true);
+        rig->setPlayConfigDetails(2, 2, kSampleRate, 128);
+        rig->prepareToPlay(kSampleRate, 128);
+        return rig;
+    };
+    auto playing = make(), alone = make();
+    if (!playing->rigPresetLoad(preset.getSiblingFile("Frusciante Clean.rig"))() || !alone->rigPresetLoad(preset)())
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto play = [&](LiveWDFPluginProcessor& rig, int at) {
+        for (int i = 0; i < 128; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(at + i)));
+        rig.processBlock(block, midi);
+        return block.getRMSLevel(0, 0, 128);
+    };
+    // Its stand-in builds and takes over while the rig plays, then the rig loads it and plays it again, its tail rung out.
+    playing->assignQuickRig(0, preset);
+    int at = 0, handedBack = -1;
+    bool swapped = false;
+    for (; at < 60 * static_cast<int>(kSampleRate) && (handedBack < 0 || at < handedBack + 10 * static_cast<int>(kSampleRate)); at += 128) {
+        play(*playing, at);
+        if (at % 4800 < 128)
+            LikeApp::tick(*playing);
+        swapped |= &playing->shown() != playing.get();
+        if (handedBack < 0 && swapped && &playing->shown() == playing.get())
+            handedBack = at;
+    }
+    bool same = handedBack >= 0;
+    for (auto* parameter : alone->getParameters())
+        if (auto* own = dynamic_cast<juce::RangedAudioParameter*>(parameter); own && own->getParameterID().contains("pot_"))
+            if (const float theirs = playing->getAPVTS().getParameter(own->getParameterID())->getValue(); std::abs(theirs - own->getValue()) > 1e-4f) {
+                std::printf("%s: %.3f, the preset's %.3f\n", own->getParameterID().toRawUTF8(), theirs, own->getValue());
+                same = false;
+            }
+    double rigLevel = 0, aloneLevel = 0;
+    for (int i = 0; i < 3 * static_cast<int>(kSampleRate); i += 128, at += 128) {
+        if (i % 4800 < 128) {
+            LikeApp::tick(*playing);
+            LikeApp::tick(*alone);
+        }
+        const bool measured = i >= 2 * static_cast<int>(kSampleRate);
+        rigLevel += measured * std::pow(play(*playing, at), 2.f);
+        aloneLevel += measured * std::pow(play(*alone, at), 2.f);
+    }
+    const double apart = 10 * std::log10(rigLevel / aloneLevel);
+    std::printf("handed back at %.1f s, level %.2f dB from the preset alone\n", handedBack / kSampleRate, apart);
+    return same && std::abs(apart) < .1;
+}
+
 static bool checkSingleLegPot() {
     wdf::Circuit circuit;
     circuit.addSrc("in", "0", 1.0);
@@ -2160,21 +2451,27 @@ const BenchCommand commands[] = {
     {"--check-live-preview-pot-motion", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewPotMotion(f)); }},
     {"--check-live-preview-capture", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLivePreviewCapture(f)); }},
     {"--check-factory-output-irs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkFactoryOutputIrState(f)); }},
+    {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
+    {"--check-auto-full", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoFull(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-amp-only-session", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkAmpOnlySession(f, juce::File(a[3]))); }},
     {"--check-merged-session", true, 6, 7, [](const juce::File& f, int n, char** a) { return ok(checkMergedSession(f, a[3], a[4], std::atoi(a[5]), n == 7 ? a[6] : "")); }},
     {"--check-device-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkDeviceLite(f)); }},
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
     {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
+    {"--check-pool-keeps-audio-cpu", true, 3, 3, [](const juce::File& f, int, char**) { return livewdf::checkPoolKeepsAudioCpu(f); }},
+    {"--check-split-amp-to-lite", true, 4, 4, [](const juce::File& f, int, char** a) { return livewdf::checkSplitAmpToLite(f, juce::File(a[3])); }},
+    {"--check-auto-try-in-time", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoTryInTime(f, juce::File(a[3]))); }},
     {"--check-device-fallback", true, 4, 5, [](const juce::File& f, int n, char** a) {
         const std::string_view option = n == 5 ? a[4] : "";
-        return !option.empty() && option != "--accurate" && option != "--stereo" && option != "--power-lite" ? 1
-            : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), option == "--accurate", option == "--stereo", option == "--power-lite")); }},
+        return !option.empty() && option != "--accurate" && option != "--stereo" && option != "--power-lite" && option != "--preamp-lite" ? 1
+            : ok(livewdf::checkDeviceFallback(f, juce::File(a[3]), option == "--accurate", option == "--stereo", option == "--power-lite",
+                                              option == "--preamp-lite")); }},
     {"--check-card-oversampling", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkCardOversampling(f, juce::File(a[3]))); }},
     {"--check-lite-latency", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(checkLiteLatency(f, juce::File(a[3]))); }},
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},

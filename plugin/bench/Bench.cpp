@@ -39,6 +39,9 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
     const char* mode = preview ? "Compiled Preview" : "Accurate";
     if (processor.dsp_.load() != LiveWDFPluginProcessor::Dsp::none)
         return true;
+    // A preamp Lite before the exact power section splits the amp only once its options apply; the split's power
+    // section then waits for its own plan below.
+    processor.applyPendingCircuitOptions();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (std::chrono::steady_clock::now() < deadline) {
         if (!appTimerThread)
