@@ -751,6 +751,24 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 for (size_t l = 2; l < lawsFitted; ++l)
                     loose[tableAt[m][l] + a] = 1;
             }
+    // each anchor's sidechain gain (where it starts to compress) on a grid first, all at once: with the map held the settings' losses are
+    // apart; L-BFGS from the defaults' gain traded a threshold the Dyna Comp's Sensitivity moves 12 dB for ratio
+    std::vector<std::pair<double, double>> bestGain(count, {HUGE_VAL, 0.});
+    for (const double step : {-3., -2., -1., 0., 1., 2., 3.}) {
+        auto p = fitted;
+        for (size_t m = 0; m < moving.size(); ++m)
+            for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+                if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s)
+                    p[tableAt[m][2] + a] += step * std::log(4.);
+        evaluate(p, nullptr);
+        for (size_t s = 1; s < count; ++s)
+            if (const double loss = error(perSetting[s], map); active[s] && loss < bestGain[s].first)
+                bestGain[s] = {loss, step * std::log(4.)};
+    }
+    for (size_t m = 0; m < moving.size(); ++m)
+        for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+            if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s)
+                fitted[tableAt[m][2] + a] += bestGain[*s].second;
     if (std::ranges::count(active, 1) && !stage(false))
         return result.outcome = Result::Outcome::cancelled, result;
     std::ranges::fill(active, 1);
