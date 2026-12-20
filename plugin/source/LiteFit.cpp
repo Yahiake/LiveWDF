@@ -36,6 +36,7 @@
 #include <memory>
 #include <numeric>
 #include <random>
+#include <ranges>
 #include <regex>
 #include <span>
 
@@ -79,6 +80,11 @@ const bool fewKnots = curveRound >= 31 && curveRound <= 43, fewOnTrack = curveRo
 // bounds only its corner at the knobs' defaults (a RAT's Filter sweeps its corner about six octaves, a high shelf's range is three)
 // =42: 41 with the normalised curve (40's); =43: 41 with gains on +-30 dB
 const bool wideKnobs = curveRound >= 41 && curveRound <= 43;
+// LIVEWDF_LITE_POST_KNOBS=<name,...> (experiment): these knobs move nothing before the last clip, neither a section, a level nor the knob FIR
+bool postKnob(const std::string& name) {
+    static const std::string list = std::getenv("LIVEWDF_LITE_POST_KNOBS") ? "," + std::string(std::getenv("LIVEWDF_LITE_POST_KNOBS")) + "," : "";
+    return !list.empty() && list.find("," + name + ",") != std::string::npos;
+}
 // the five points' start: a straight line
 const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
 // =34, =38: 33 / 37 with a full-wave rectifier among the clip offers (an octave fuzz's octave)
@@ -1415,6 +1421,19 @@ void sharedChain(const Shared& s, Acc& acc) {
     const Model& m = *s.m;
     const bool pruned = m.eqLayer >= 0;
     double* g = acc.g.data();
+    const int lastClip = static_cast<int>(std::ranges::find(std::views::reverse(m.pattern), static_cast<int>(clip)).base() - m.pattern.begin()) - 1;
+    for (int l = 0; l < lastClip; l++)
+        for (int j = 0, pair = s.nk; m.pattern[static_cast<size_t>(l)] == biquad && j < s.nk; j++) {
+            const auto& at = m.layer[static_cast<size_t>(l)];
+            for (int i = j + 1; m.knobPairs && i < s.nk; i++, pair++)
+                if (postKnob(m.knobs[static_cast<size_t>(j)].name) || postKnob(m.knobs[static_cast<size_t>(i)].name))
+                    g[at.level + pair] = 0;
+            if (!postKnob(m.knobs[static_cast<size_t>(j)].name))
+                continue;
+            g[at.level + j] = 0;
+            for (int row = 0; row < sections * 2; row++)
+                g[at.eq + row * s.nk + j] = 0;
+        }
     for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
         const int mode = m.pattern[static_cast<size_t>(l)];
@@ -2279,6 +2298,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             kfirKnobs.assign(tone.begin(), tone.begin() + std::min<std::ptrdiff_t>(3, std::ssize(tone)));
             if (tone.size() < 2 && gain >= 0)
                 kfirKnobs.push_back(gain);
+            std::erase_if(kfirKnobs, [&](int j) { return postKnob(knobs[static_cast<size_t>(j)].name); });
             if (kfirKnobs.empty() && nk > 0)
                 kfirKnobs.push_back(0);
         }
