@@ -2305,13 +2305,17 @@ static bool checkEmptyStart(const juce::File& amp) {
     }
     juce::MemoryBlock empty, withAmp;
     fresh.getStateInformation(empty);
+    // The default amp waits for its first need: a host that restores a state before it prepares never gets it.
     livewdf::LiveWDFPluginProcessor loaded;
     loaded.setStateInformation(empty.getData(), static_cast<int>(empty.getSize()));
+    loaded.prepareToPlay(48000.0, 256);
     livewdf::LiveWDFPluginProcessor older;
+    const bool deferred = !older.hasCircuit();
+    older.prepareToPlay(48000.0, 256);
     older.getStateInformation(withAmp);
     livewdf::LiveWDFPluginProcessor restored(false);
     restored.setStateInformation(withAmp.getData(), static_cast<int>(withAmp.getSize()));
-    return !fresh.hasCircuit() && fresh.getLatencySamples() == 0 && !loaded.hasCircuit()
+    return deferred && !fresh.hasCircuit() && fresh.getLatencySamples() == 0 && !loaded.hasCircuit()
         && restored.hasCircuit() && restored.getCurrentCircuitFile().getFileName() == amp.getFileName();
 }
 
