@@ -467,6 +467,32 @@ TEST_CASE("A ladder rung tied to the circuit only by transistor pins follows its
     CHECK(vx == Approx(4.45).margin(0.1));
 }
 
+TEST_CASE("A long-tailed pair on a transistor tail finds its DC operating point", "[bjt][engine][dc]") {
+    using namespace wdf;
+    const auto& npn = findBjtByName("2N5088")->model;
+    Circuit c;
+    c.addSrc("vcc", "0", 18.0);
+    c.addSrc("vee", "0", -18.0);
+    c.addRes("vcc", "cb", 2430.0);
+    c.addBjt("cb", "b", "eb", npn);
+    c.addRes("eb", "tail", 30.0);
+    c.addRes("vcc", "ca", 2430.0);
+    c.addBjt("ca", "a", "ea", npn);
+    c.addRes("ea", "tail", 30.0);
+    c.addRes("a", "0", 16000.0);
+    c.addBjt("tail", "bias", "sink", findBjtByName("BC182B")->model);
+    c.addRes("sink", "vee", 82.0);
+    c.addSrc("bias", "0", -16.14);
+    c.addRes("b", "0", 16000.0);
+
+    Engine e(c, 48000.0);
+    std::vector<double> nodes, roots;
+    REQUIRE(e.solveDc(nodes, roots));
+    // ngspice-47 .op of the exported deck
+    CHECK(nodes[static_cast<size_t>(e.nodeIndex("tail"))] == Approx(-1.10394).margin(1e-3));
+    CHECK(nodes[static_cast<size_t>(e.nodeIndex("ca"))] == Approx(0.95212).margin(1e-2));
+}
+
 TEST_CASE("floating-emitter BJT DC Jacobian differentiates the root residual",
           "[bjt][engine][dc][jacobian]") {
     struct Probe : wdf::Engine {
