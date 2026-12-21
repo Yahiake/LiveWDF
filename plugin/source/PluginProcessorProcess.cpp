@@ -589,6 +589,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             }
         if (fits && (standInLock = std::unique_lock(unit.tailMutex_, std::try_to_lock)).owns_lock() && unit.preampStandIn_) {
             standIn = k;
+            unit.takeThrowCover();
             unit.standInFlags_ = block.standIn[1];
             std::fill_n(block.standIn[1], numSamples, 0.f);
         }
@@ -914,6 +915,14 @@ void LiveWDFPluginProcessor::blendFallback(juce::AudioBuffer<float>& buffer, flo
                     profileFallback_.getWritePointer(ch));
     if (numChannels > 1 && !rightTap)
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
+}
+
+// On Full a new throw's Lite takes over unheard: it only plays while the exact circuit is late. The thread that plays the cover calls it.
+void LiveWDFPluginProcessor::takeThrowCover() noexcept {
+    if (int ready = 1; throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
+        preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_), preampAdapt_.swap(throwAdapt_);
+        throwState_.store(0, std::memory_order_release);
+    }
 }
 
 // The chain's audio thread plays a helper unit's stand-in on the unit's own input and blends what the helper has
@@ -1749,11 +1758,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             values[k].second = position;
         }
     };
-    // On Full a new throw's Lite takes over unheard: it only plays while the exact amp is late.
-    if (int ready = 1; !preampLight_ && throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
-        preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_);
-        throwState_.store(0, std::memory_order_release);
-    }
+    if (!preampLight_ && !standInFlags_)
+        takeThrowCover();
     // A standby still finishing an earlier step keeps its engine, knobs and buffers; this block the preamp Lite stands in.
     const bool standbyBusy = standbyBusy_ && !standbyWorker_.finished();
     if (!standbyBusy)
@@ -2141,7 +2147,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep it as late as its output.
     // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before; a unit played
     // outside its host's block (a bench's plan wait) would time against the last block's start.
-    unitBound = wdf::blockBound() && host_ && !handoverCopy_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
+    unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
     for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)

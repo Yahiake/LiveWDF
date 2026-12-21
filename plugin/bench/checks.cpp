@@ -2053,7 +2053,7 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
     const auto level = [&](LiveWDFPluginProcessor& p) {
         auto& unit = p.slot(0);
         const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-        for (int t = 0; t < 3 || ((unit.sideState_ != 0 || unit.gatedSwitchChanged_ || unit.settling(lite == 2))
+        for (int t = 0; t < 3 || ((unit.sideState_ != 0 || unit.gatedSwitchChanged_ || unit.settling())
                                   && std::chrono::steady_clock::now() < until); ++t)
             tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(2));
         double power = 0.;

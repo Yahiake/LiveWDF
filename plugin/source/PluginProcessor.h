@@ -772,7 +772,7 @@ private:
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
-    std::unique_ptr<LiteAdapt> liteAdapt_, preampAdapt_;
+    std::unique_ptr<LiteAdapt> liteAdapt_, preampAdapt_, throwAdapt_;
     float fallbackPhase_ = 0.f;
     // A Lite/Full switch while playing keeps a Lite-only path beside the main one for a window, then fades over (playSide):
     // the old Lite heard while Full warms up and proves it fits, or the new Lite warming up unheard before it takes over.
@@ -810,8 +810,11 @@ private:
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
-    // Not yet playing as a switch asked: its Lite not derived, or Preview still loading under it.
-    bool settling(bool lite) const { return litePlaying() != lite || (!lite && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_); }
+    // Not yet playing as it was loaded to: its EQ Lite still being derived, or Preview still loading.
+    bool settling() const {
+        return eqLight_ && !eqDerived_ ? eqDerivedKey_.empty() || eqJob_.valid()
+                                       : !litePlaying() && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_;
+    }
     std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
     void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
     void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
@@ -1090,6 +1093,7 @@ private:
     double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void takeThrowCover() noexcept;
     void playStandIn(juce::AudioBuffer<float>& heard, float* lite, float* flag, bool timed) noexcept;
     void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
     void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;
