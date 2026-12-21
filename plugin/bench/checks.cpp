@@ -2388,10 +2388,10 @@ static int diagStorm(int argc, char** argv) {
             juce::MemoryBlock saved;
             rig.getStateInformation(saved);
             delete rig.createEditor();
-            LikeApp::tick(rig);
+            livewdf::LikeApp::tick(rig);
         }
         ++editors;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     run = false;
     audio.join();
