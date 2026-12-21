@@ -3403,9 +3403,6 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         applyLiveControlsToEngines(false, true);
     else
         glideContacts();
-    // A slot's quality hand-over copy plays the same device, so it moves with it.
-    if (copy_)
-        copy_->setSwitchGroupPosition(index, position);
 }
 
 // The contacts glide from where they are to the new throws; the audio thread plays the glide with the pots.
