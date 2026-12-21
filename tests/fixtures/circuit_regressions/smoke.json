@@ -13873,6 +13873,74 @@
       "wave": "3019b400f9bf37991de43bdc26745a89112f60430bf0974514248621db9582da.f32.gz",
       "wave_sha256": "3019b400f9bf37991de43bdc26745a89112f60430bf0974514248621db9582da",
       "reference_stride": 7
+    },
+    "SSL 4000 E 82E291 Mic Line Amplifier/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 91200,
+      "line_trials": 3967,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 4905,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10849643664665155,
+        "mean": -0.0005434345220254062,
+        "peak": 0.3208232781133603,
+        "max_step": 0.07906702539539624,
+        "band_375": 0.10010220859817927,
+        "band_1500": 0.0600585113736701,
+        "band_6000": 0.0399694313364435
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10849643664665155,
+        "mean": -0.0005434345220254062,
+        "peak": 0.3208232781133603,
+        "max_step": 0.07906702539539624
+      },
+      "circuit_sha256": "5eb8c8bdaf91292687bb4d9a5d421dab145b49593aadf735aafc4a4ed7aacccd",
+      "case": "SSL 4000 E 82E291 Mic Line Amplifier",
+      "wave": "a74feed50080bdbc11db248425766d960057e494251b1fb794a0e337a9afe0ce.f32.gz",
+      "wave_sha256": "a74feed50080bdbc11db248425766d960057e494251b1fb794a0e337a9afe0ce",
+      "reference_stride": 7
+    },
+    "SSL 4000 E 82E291 Mic Line Amplifier/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 2048,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10849643667588627,
+        "mean": -0.0005434386968125739,
+        "peak": 0.3208232747793237,
+        "max_step": 0.07906702436053682,
+        "band_375": 0.1001022090538633,
+        "band_1500": 0.06005851137901375,
+        "band_6000": 0.03996943137442239
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10849643667588627,
+        "mean": -0.0005434386968125739,
+        "peak": 0.3208232747793237,
+        "max_step": 0.07906702436053682
+      },
+      "circuit_sha256": "5eb8c8bdaf91292687bb4d9a5d421dab145b49593aadf735aafc4a4ed7aacccd",
+      "case": "SSL 4000 E 82E291 Mic Line Amplifier",
+      "wave": "3033d2a59ece9a6ad9eecfc6ad58c74995552fefd52ccafc41017a2b5f3dcddc.f32.gz",
+      "wave_sha256": "3033d2a59ece9a6ad9eecfc6ad58c74995552fefd52ccafc41017a2b5f3dcddc",
+      "reference_stride": 7
     }
   },
   "provenance": {
