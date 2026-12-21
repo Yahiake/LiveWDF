@@ -240,6 +240,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 auto& row = control.rows.emplace_back(control.anchors.size());
                 row[k] = 1 - t, row[k + 1] = t;
             }
+            // the two table points around a default between them read the default's anchor alone, so the defaults play what stage one fitted
+            // (the Lindell's Input .17 read 7 % of the Input=0 anchor, whose gain stage two sent to 1/64: a quarter of the defaults' gain gone)
+            if (const double at = control.defaultValue * 16; at != std::floor(at))
+                for (const auto r : {static_cast<size_t>(at), static_cast<size_t>(at) + 1}) {
+                    std::ranges::fill(control.rows[r], 0.);
+                    control.rows[r][static_cast<size_t>(std::ranges::find(control.anchors, control.defaultValue) - control.anchors.begin())] = 1;
+                }
         }
     }
     std::vector<std::vector<double>> settings(1);
