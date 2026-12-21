@@ -325,9 +325,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t c = 0; c < 2; ++c)
                 jobs.push_back({&throwDocs[2 * r + c], knobRow(spread(j)), (c ? quiet : pool.input).data() + spread(j) * piece,
                                 thrownOut.data() + ((2 * r + c) * perThrow + j) * piece});
-    // long rows: four pool pieces back to back at the first one's knobs, Full and the open cut, so a slow attack or release
-    // (the Dyna Comp's, the LA-2A's) settles as it does in playing; a pool piece starts from rest and ends before
-    constexpr size_t longRows = 16, perLong = 4;
+    // the detector's rows: six pool pieces back to back at the first one's knobs, Full and the open cut, so a slow attack or
+    // release (the Dyna Comp's takes a second) settles as it does in playing; a pool piece starts from rest and ends before
+    constexpr size_t longRows = 24, perLong = 6;
     const size_t longLength = perLong * piece;
     const auto spreadLong = [&](size_t j) { return (2 * j + 1) * n / (2 * longRows); };
     std::vector<float> longIn(longRows * longLength), longQuiet(longIn.size()), longOut(2 * longIn.size());
@@ -359,7 +359,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         Row row{pool.input.data() + i * piece, pool.target.data() + i * piece, opened.data() + i * piece, {}, false, piece, {}, {}, {}, {}, {}};
         for (size_t q = 0; q < controls.size(); ++q)
             row.position.push_back(column[q] < k ? pool.positions[i * k + column[q]] : controls[q].defaultPosition);
-        row.heldOut = i % 8 == 7;
         rows.push_back(std::move(row));
     }
     for (size_t r = 0; r < throwRows.size(); ++r)
@@ -763,15 +762,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         return loss;
     };
-    // trained on the setting's count of pool pieces spread over the pool, and every switch piece; every eighth pool piece held out
+    // trained on the long rows and every switch piece; every fourth long row held out
     const Setting plan = setting(Kind::dynamics);
     std::vector<size_t> fast, held;
-    for (size_t r = 0; r < n; ++r)
-        if (rows[r].heldOut)
-            held.push_back(r);
-    for (size_t r = 0, every = std::max<size_t>(1, (n - held.size()) / static_cast<size_t>(std::max(1, plan.pieces))), seen = 0; r < n; ++r)
-        if (!rows[r].heldOut && seen++ % every == 0)
-            fast.push_back(r);
     for (size_t r = n; r < rows.size(); ++r)
         (rows[r].heldOut ? held : fast).push_back(r);
     const auto error = [&](const Layout& layout, const Vec& theta, const std::vector<size_t>& use, bool closed) {
