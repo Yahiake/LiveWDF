@@ -59,7 +59,7 @@ bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start) {
 void keepDcStart(std::uint64_t key, const DcStart& start) {
     const std::lock_guard lock(mutex);
     if (isolated > 0) {
-        isolatedStarts.emplace(key, start);  // the first answer stays, so which worker solves again cannot change it
+        isolatedStarts[key] = start;
         return;
     }
     starts[key] = start;

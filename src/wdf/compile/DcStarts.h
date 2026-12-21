@@ -15,8 +15,8 @@ struct DcStart {
 };
 
 void keepDcStartsIn(const std::string& utf8Folder);
-// While one lives, compiles read and keep starts only among themselves, the first answer per circuit, so a render
-// repeats bit for bit whatever this process or an earlier one compiled before (Prepare Lite's fits).
+// While one lives, compiles read and keep starts only among themselves, in memory, so a render repeats bit for bit
+// whatever this process or an earlier one compiled before (Prepare Lite's fits).
 struct IsolatedDcStarts {
     IsolatedDcStarts();
     ~IsolatedDcStarts();
