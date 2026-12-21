@@ -978,7 +978,8 @@ int runSpice(const juce::File& file, const std::string& outDir) {
     return 0;
 }
 
-int runProbe(const juce::File& file, const std::string& outCsv, double fs, double drive = 0.001, double freq = 1000.0) {
+int runProbe(const juce::File& file, const std::string& outCsv, double fs, double drive = 0.001, double freq = 1000.0,
+             bool preview = false) {
     livewdf::LiveWDFPluginProcessor processor;
     processor.prepareToPlay(fs, 512);
     if (!processor.loadCircuitFromFile(file)) {
@@ -1011,6 +1012,9 @@ int runProbe(const juce::File& file, const std::string& outCsv, double fs, doubl
         std::printf("probe: no input source found\n");
         return 1;
     }
+    if (preview)
+        engine->prepareRoutes(static_cast<size_t>(plan.inputSrc), engine->nodeIndex(doc.outputNet()),
+                              wdf::route::forMode(wdf::route::Mode::previewLive), false, drive, false);
 
     std::vector<double> sv(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i)
@@ -1057,8 +1061,8 @@ int runProbe(const juce::File& file, const std::string& outCsv, double fs, doubl
             phase -= 2.0 * kPi;
     }
 
-    std::printf("probe: %s: %d samples, drive=%.4g V, freq=%.1f Hz, %lld non-converged, %lld block fallbacks\n",
-                outCsv.c_str(), samples, drive, freq, failures, fallbacks);
+    std::printf("%s probe: %s: %d samples, drive=%.4g V, freq=%.1f Hz, %lld non-converged, %lld block fallbacks\n",
+                preview ? "Preview" : "Accurate", outCsv.c_str(), samples, drive, freq, failures, fallbacks);
     return 0;
 }
 
@@ -1829,6 +1833,9 @@ const BenchCommand commands[] = {
     {"--probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);
         return p ? runProbe(f, a[3], p->rate, p->drive, p->freq) : 1; }},
+    {"--preview-probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
+        const auto p = probeOptions(n, a);
+        return p ? runProbe(f, a[3], p->rate, p->drive, p->freq, true) : 1; }},
     {"--plugin-probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);
         return p ? runPluginProbe(f, a[3], p->drive, p->freq) : 1; }},
