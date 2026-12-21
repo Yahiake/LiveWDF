@@ -151,7 +151,7 @@ struct SlotQuality final : juce::AudioParameterChoice {
 struct SwitchThrow final : juce::AudioParameterInt {
     SwitchThrow(const juce::String& id, const juce::String& name)
         : AudioParameterInt({id, 8}, name, 0, wdf::kMaxSwitchThrows - 1, 0, juce::AudioParameterIntAttributes().withAutomatable(false)) {}
-    void valueChanged(int) override { moved = !following; }
+    void valueChanged(int) override { moved = true; }
     juce::String getText(float value, int) const override {
         const juce::SpinLock::ScopedLockType hold(lock);
         const int at = juce::roundToInt(convertFrom0to1(value));
@@ -161,7 +161,7 @@ struct SwitchThrow final : juce::AudioParameterInt {
         const juce::SpinLock::ScopedLockType hold(lock);
         positions = std::move(throws);
     }
-    std::atomic<bool> moved{false}, following{false};
+    std::atomic<bool> moved{false};
     juce::StringArray positions;
     mutable juce::SpinLock lock;
 };
@@ -2592,7 +2592,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_.swap(lightKnobs);
         preampLeft_.swap(preamp);
-        throwState_.store(0, std::memory_order_relaxed), throwFade_ = 0;
+        throwState_.store(0, std::memory_order_relaxed), throwFade_ = 0, throwLitePending_.clear();
         preampAdapt_.swap(preampAdapt);
         preampRight_.swap(preampRight);
         tuneKeys_.swap(tuneKeys);
@@ -3576,13 +3576,10 @@ void LiveWDFPluginProcessor::followSwitchParameters() {
                 throws.add(juce::String(at));
             parameter.name(throws);
         }
-        if (parameter.moved.exchange(false) && i < count && parameter.get() != getSwitchGroupPosition(i))
+        if (parameter.moved.exchange(false) && !newDevice && i < count && parameter.get() != getSwitchGroupPosition(i))
             setSwitchGroupPosition(i, parameter.get());
-        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at) {
-            parameter.following = true;
+        if (const int at = i < count ? getSwitchGroupPosition(i) : 0; parameter.get() != at)
             parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(at)));
-            parameter.following = false;
-        }
     }
 }
 
@@ -3833,6 +3830,10 @@ void LiveWDFPluginProcessor::setStateInformation(const void* data, int sizeInByt
             cables_ = std::move(cables);
         }
         apvts_.replaceState(state);
+        // A host move not yet played belongs to the state being replaced, and the restored documents carry the throws.
+        for (auto* parameter : getParameters())
+            if (auto* own = dynamic_cast<SwitchThrow*>(parameter))
+                own->moved = false;
         forcePhoneSettings();
         const auto word = static_cast<std::uint64_t>(static_cast<juce::int64>(
             state.getProperty("chain_order", static_cast<juce::int64>(chain::pack(chain::defaultOrder)))));
