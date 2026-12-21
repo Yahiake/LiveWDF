@@ -2381,7 +2381,10 @@ static int writeState(int argc, char** argv) {
             for (int ch = 0; ch < 2; ++ch)
                 out.write(block.getReadPointer(ch), 128 * sizeof(float));
         }
-        return juce::MD5(out.getData(), out.getDataSize()).toHexString();
+        std::uint64_t hash = 14695981039346656037ull;
+        for (size_t i = 0; i < out.getDataSize(); ++i)
+            hash = (hash ^ static_cast<const std::uint8_t*>(out.getData())[i]) * 1099511628211ull;
+        return juce::String::toHexString(static_cast<juce::int64>(hash));
     };
     const auto cwd = juce::File::getCurrentWorkingDirectory();
     LiveWDFPluginProcessor built(false), restored(false);
@@ -2421,7 +2424,7 @@ static int writeState(int argc, char** argv) {
                     block.getCurrentCircuitFile().getFileName().toRawUTF8(), block.litePlaying() ? "Lite playing" : "Full playing");
     }
     const auto builtHash = render(built), restoredHash = render(restored);
-    std::printf("full_ready %d, render md5 built %s restored %s\n", restored.getAPVTS().getParameter("full_ready")->getValue() > .5f,
+    std::printf("full_ready %d, render FNV-1a 64 built %s restored %s\n", restored.getAPVTS().getParameter("full_ready")->getValue() > .5f,
                 builtHash.toRawUTF8(), restoredHash.toRawUTF8());
     return ok(plays && builtHash == restoredHash);
 }
