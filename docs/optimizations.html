@@ -366,6 +366,17 @@
       </table></div>
       <p>Played Preview only. Against the previous Preview the power sections null at −145 to −154 dB, and their distance from Accurate does not change.</p>
 
+      <h3>Solve the output tube pair exactly</h3>
+      <p>In that start, Newton runs only on the phase inverter's rows. The push-pull output pair is solved exactly at every step: each grid in closed form, one tube as a single monotone unknown in its emission, both conducting as two plate voltages, and the pair's own Jacobian folded into the phase inverter's. The pass runs to the mode's stop and then takes one linear step, because what is left on the phase inverter's rows comes out of the output stage multiplied. A miss or twelve steps hands the sample to the start above, unchanged.</p>
+      <p>It acts where the two output grids couple to nothing inside the pair, the screens share a non-negative mutual and every other device in the root is a triode: the Mark IIC+ and the Twin Reverb. The Dual Rectifier, JCM800 and Deluxe Reverb feed both grids from one bias network, so they solve as before, bit for bit. The switch is <em>Exact output tube solve (experimental)</em> in the settings, on by default; <code>LIVEWDF_PAIR_SOLVE=0|1</code> overrides it.</p>
+      <div class="facts-wrap"><table class="facts">
+        <thead><tr><th scope="col">Measured, one core, time per buffer against the start above</th><th scope="col">Typical</th><th scope="col">Worst buffer</th></tr></thead>
+        <tr><td>Mark IIC+ power section, normal knobs</td><td class="num">1.14</td><td class="num">0.91</td></tr>
+        <tr><td>Mark IIC+ power section, all knobs up</td><td class="num">0.95</td><td class="num">0.59</td></tr>
+        <tr><td>Twin Reverb power section</td><td class="num">1.26</td><td class="num">1.29</td></tr>
+      </table></div>
+      <p>Played Preview only; Accurate is unchanged. Against Accurate the IIC+ and Twin power halves move from −150 to −155 dB to −171 to −201 dB.</p>
+
       <h3>The 6L6GC table</h3>
       <p>Accurate uses a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>
       <div class="facts-wrap"><table class="facts">
