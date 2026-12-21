@@ -460,9 +460,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
         }
     }
-    // last the log of the diode's sharpness, set by the grid only: a gate's edge and a hard knee want it sharper than 20 per volt
-    const size_t sharpAt = start.size();
-    start.push_back(std::log(20.));
+    // last the log of the diode's sharpness and the detector's law (1: square, an RMS sensing's), set by the grid only: a gate's edge and a
+    // hard knee want it sharper than 20 per volt, and a peak detector calibrated on tones over-compressed the RNLA's music by 2.3 dB
+    const size_t sharpAt = start.size(), squareAt = sharpAt + 1;
+    start.insert(start.end(), {std::log(20.), 0.});
     // the fit runs in two stages (ballistics and static curve apart, as compressor models are characterised): the defaults alone, the
     // detector's shape, the map and the base laws; then each control's table on the settings that move only it, the rest held. `free`
     // marks what L-BFGS moves, `active` the settings in the loss; attack and release are never loose, retime sets them from the burst
@@ -520,6 +521,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         Tangent dLevel{};
         bool settled = false;
         // the map reads the level above the rectifier's output in silence, so the control rests where Full's does
+        const bool square = p[squareAt] > .5;
         const double sharp = std::exp(p[sharpAt]), floor = std::log1p(std::exp(-sharp * diode)) / sharp, dFloor = -1 / (1 + std::exp(sharp * diode));
         for (size_t s = 0; s < samples; ++s) {
             Tangent above = dLevel;
@@ -541,10 +543,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 d2[j] = dPeak[j][2] * hp - dPeak[j][4] * u - peak[4] * du[j];
             }
             z1 = peak[1] * hp - peak[3] * u + z2, z2 = peak[2] * hp - peak[4] * u;
-            const double driven = current[2] * u, t = std::tanh(driven / clip), clipped = clip * t, root = std::sqrt(clipped * clipped + 1e-8);
-            const double over = (root - diode) * sharp, rect = (over > 30 ? over : std::log1p(std::exp(over))) / sharp;
-            const double open = over > 30 ? 1 : 1 / (1 + std::exp(-over)), dDriven = open * clipped / root * (1 - t * t);
-            const Tangent dRect{0, 0, dDriven * driven, dDriven * current[2] * du[1], open * clipped / root * (clipped - driven * (1 - t * t)),
+            const double driven = current[2] * u, t = std::tanh(driven / clip), clipped = clip * t;
+            const double magnitude = square ? clipped * clipped : std::sqrt(clipped * clipped + 1e-8), slope = square ? 2 * clipped : clipped / magnitude;
+            const double over = (magnitude - diode) * sharp, rect = (over > 30 ? over : std::log1p(std::exp(over))) / sharp;
+            const double open = over > 30 ? 1 : 1 / (1 + std::exp(-over)), dDriven = open * slope * (1 - t * t);
+            const Tangent dRect{0, 0, dDriven * driven, dDriven * current[2] * du[1], open * slope * (clipped - driven * (1 - t * t)),
                                 dDriven * current[2] * du[0], -open};
             const bool rising = rect > level;
             const double mix = rising ? attack : release;
@@ -675,11 +678,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<std::pair<double, Vec>> starts;
     for (const double gain : {-1., 0., 1., 2., 3., 4., 5.})
         for (const double diode : {0., .1, .3, .6})
-            for (const double sharp : {20., 80.}) {
-                auto p = start;
-                p[first[2]] += gain * std::log(4.), p[2] = diode, p[sharpAt] = std::log(sharp);
-                starts.emplace_back(evaluate(p, nullptr), p);
-            }
+            for (const double sharp : {20., 80.})
+                for (const double square : {0., 1.}) {
+                    auto p = start;
+                    p[first[2]] += gain * std::log(4.), p[2] = diode, p[sharpAt] = std::log(sharp), p[squareAt] = square;
+                    starts.emplace_back(evaluate(p, nullptr), p);
+                }
     std::ranges::sort(starts, {}, &std::pair<double, Vec>::first);
     const double startLoss = starts[0].first;
     // stage one runs from three gains: where the loudest sense drives the clip (the start the Lindell and the 1176 fit best from, which the
@@ -871,7 +875,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     text << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
          << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(fitted[1])
          << R"(, "q": 0.7}, "clip_volts": )" << std::exp(fitted[0]) << R"(, "diode_volts": )" << std::abs(fitted[2])
-         << R"(, "diode_sharpness": )" << std::exp(fitted[sharpAt]) << R"(, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
+         << R"(, "diode_sharpness": )" << std::exp(fitted[sharpAt]) << (fitted[squareAt] > .5 ? R"(, "detector": "square")" : "") << R"(, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
     for (int j = 0; j < features - 1; ++j)
         text << (j ? ", " : "") << knots[j] + std::log1p(std::exp(-std::exp(fitted[sharpAt]) * std::abs(fitted[2]))) / std::exp(fitted[sharpAt]);
     text << R"(], "slopes": [)";

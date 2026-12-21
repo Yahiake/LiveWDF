@@ -77,6 +77,7 @@ bool DynamicsLight::load(const std::string& json, double rate) {
     next.clip_ = number(root["clip_volts"], 1.);
     next.diode_ = number(root["diode_volts"], .6);
     next.sharpness_ = number(root["diode_sharpness"], 20.);
+    next.square_ = root["detector"].asString("") == "square";
     next.quiescent_ = number(root["quiescent_volts"], 0.);
     for (const auto& knot : root["knots"].arrVal)
         next.knots_.push_back(number(knot, 0.));
@@ -276,7 +277,7 @@ double DynamicsLight::rectify(double input) noexcept {
     }
     const double driven = gain_ * peak_.process(highPass_.process(input));
     const double clipped = clip_ * std::tanh(driven / clip_);
-    const double over = (std::sqrt(clipped * clipped + 1.e-8) - diode_) * sharpness_;
+    const double over = ((square_ ? clipped * clipped : std::sqrt(clipped * clipped + 1.e-8)) - diode_) * sharpness_;
     return (over > 30. ? over : std::log1p(std::exp(over))) / sharpness_;
 }
 
