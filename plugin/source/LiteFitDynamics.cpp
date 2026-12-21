@@ -166,7 +166,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     const Pin controlPin = pinOn(controlNet, true);
     // the sense: from the section's sense ports through its kept parts, never across the control, a supply or the input
-    std::set<std::string> supply{doc.groundNode, doc.inputNet()};  // the input jack is a source, not a solved node
+    std::set<std::string> supply{doc.groundNode, doc.inputNet()};
     for (const auto& p : parts)
         if (p.type == "rail")
             for (const auto& [_, net] : p.pins)
@@ -679,7 +679,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t s = 0; s < piece; ++s) {
                 const double at = std::clamp((static_cast<double>(s) + .5) / frame - .5, 0., static_cast<double>(frames - 1));
                 const size_t f = std::min(static_cast<size_t>(at), frames - 2);
-                row.source[s] = static_cast<float>(row.u[s] * std::pow(10., std::min(std::lerp(row.target[f], row.target[f + 1], at - static_cast<double>(f)), 20.f) / 20));
+                row.source[s] = static_cast<float>(row.u[s] * std::pow(10., std::min<double>(std::lerp(row.target[f], row.target[f + 1], at - static_cast<double>(f)), 20.) / 20));
             }
         }
     }
