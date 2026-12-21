@@ -2020,9 +2020,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         heldMidiCount_ = 0;
     cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     // The voice Lite plays every block from the CV Full reads, so a switch or a late block finds the same note.
-    // A voice pool in lite mode plays its own copies and the sum goes into voiceVolts_ after finish().
+    // A voice pool plays its own copies; in lite mode their sum goes into voiceVolts_ after finish().
     voicePlays = voiceLoaded_ && playsCv;
-    if (voicePlays && !(voices_ && voices_->lite())) {
+    if (voicePlays && !voices_) {
         std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
         for (const auto& port : cvPorts)
             cv[static_cast<size_t>(port.kind)] = port.buffer.data();
@@ -2128,7 +2128,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         voices_->finish(numSamples, midiCv_, isNonRealtime() ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
-            wdf::Engine::kDefaultMaxIterations, solveTolerance);
+            wdf::Engine::kDefaultMaxIterations, solveTolerance,
+            !compiledPreview ? wdf::route::Mode::accurate : isNonRealtime() ? wdf::route::Mode::preview : wdf::route::Mode::previewLive);
         // In lite mode the shared engine does not run, so the voice pool's sum goes into voiceVolts_ for the output path.
         if (voices_->lite()) {
             std::fill_n(voiceVolts_.data(), numSamples, 0.);

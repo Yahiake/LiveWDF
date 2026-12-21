@@ -42,7 +42,7 @@ public:
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;
     /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports.
-    void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int maxIter, double tol) noexcept;
+    void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int maxIter, double tol, wdf::route::Mode mode) noexcept;
     /// The shared engine's solved nodes at sample `at`, which the voices read next block.
     void record(int at, const std::vector<double>& nodes) noexcept {
         for (size_t k = 0; k < sharedNodes_.size(); ++k)
@@ -105,6 +105,7 @@ private:
         long long revision = -1, wanted = 0, switched = 0, switchedWanted = 0;
         int samples = 0, maxIter = 0;
         double tol = 0.;
+        wdf::route::Mode mode = wdf::route::Mode::accurate;
         std::chrono::steady_clock::time_point cutoff;
         std::atomic<int> done{0};
         std::atomic<bool> stop{false};

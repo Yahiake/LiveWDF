@@ -2310,7 +2310,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                             voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, doc.instrument->voices[k]});
         }
         newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs, voiceLite);
-        newVoices->startHelpers(helperThreads());
+        newVoices->startHelpers(voiceLite ? 0 : helperThreads());
     }
     int dynamicsControl = -1, dynamicsSense = -1, dynamicsSenseRight = -1;
     if (dynamicsLight) {

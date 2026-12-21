@@ -19,11 +19,6 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
         velocityScaled.resize(wdf::MidiCv::kMaxBlock);
     } else {
         engine = std::make_unique<wdf::Engine>(*s.engine);
-        // Voice engines default to accurate mode (full Newton, tight tolerance, no early exit).
-        // The shared engine plays previewLive: aggressive SolvePolicy (rootNearMiss, blockNearMiss,
-        // firstStep, plainBjts, storedRecovery) and acceleration routes (affine, bipolar, triode, etc.).
-        // Using the same mode on voice engines cuts iterations per sample dramatically.
-        engine->useRoutes(wdf::route::Mode::previewLive);
         if (s.in >= 0 && s.out >= 0) {
             engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
                                   true, 0., false, true, nullptr, nullptr);
@@ -80,6 +75,7 @@ void VoicePool::Voice::run() noexcept {
             engine->setLiveControls(pots, varRes);
         }
     }
+    engine->useRoutes(mode);
     engine->setDeadline(cutoff);
     engine->capBlockWork(samples);
     const auto n = static_cast<size_t>(samples);
@@ -229,7 +225,7 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
     }
 }
 
-void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int maxIter, double tol) noexcept {
+void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int maxIter, double tol, wdf::route::Mode mode) noexcept {
     const auto n = static_cast<size_t>(samples);
     // A job still running from an earlier block keeps its voices; they hold their last output until it returns.
     auto& busy = busy_;
@@ -273,7 +269,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             }
             voice.wanted = revision_;
         }
-        voice.samples = samples, voice.maxIter = maxIter, voice.tol = tol, voice.cutoff = cutoff;
+        voice.samples = samples, voice.maxIter = maxIter, voice.tol = tol, voice.cutoff = cutoff, voice.mode = mode;
         voice.done.store(0, std::memory_order_relaxed);
         voice.stop.store(false, std::memory_order_relaxed);
         // The helpers first, so this thread, which plays the shared part after, takes the smallest share.
