@@ -14213,6 +14213,142 @@
       "wave": "3e435acef4ad97129d63ec21e7d8e6bffbf4a671ea2efd961fac4e97fcfe2f0f.f32.gz",
       "wave_sha256": "3e435acef4ad97129d63ec21e7d8e6bffbf4a671ea2efd961fac4e97fcfe2f0f",
       "reference_stride": 7
+    },
+    "API 2520 Lossless Combining Amplifier/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1706836854484334,
+        "mean": -0.0015528579582772884,
+        "peak": 0.5028993210573579,
+        "max_step": 0.1259564417499632,
+        "band_375": 0.157525193537365,
+        "band_1500": 0.09446019592657895,
+        "band_6000": 0.06262749412390665
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1706836854484334,
+        "mean": -0.0015528579582772884,
+        "peak": 0.5028993210573579,
+        "max_step": 0.1259564417499632
+      },
+      "circuit_sha256": "91d07b734d4ccb443f578a0593e3ff4629eb2dd19c2407018e91c57a2fbeb2fa",
+      "case": "API 2520 Lossless Combining Amplifier",
+      "wave": "5ce7e2144dab756e876d533d4818b7e7ce4b43e6ae29561527a1b5c87c0bc79b.f32.gz",
+      "wave_sha256": "5ce7e2144dab756e876d533d4818b7e7ce4b43e6ae29561527a1b5c87c0bc79b",
+      "reference_stride": 7
+    },
+    "API 2520 Lossless Combining Amplifier/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 2048,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.17068368544824516,
+        "mean": -0.001552857957999613,
+        "peak": 0.5028993210438975,
+        "max_step": 0.12595644175463827,
+        "band_375": 0.1575251935371122,
+        "band_1500": 0.09446019592654643,
+        "band_6000": 0.06262749412388564
+      },
+      "wave_bounds": {
+        "ac_rms": 0.17068368544824516,
+        "mean": -0.001552857957999613,
+        "peak": 0.5028993210438975,
+        "max_step": 0.12595644175463827
+      },
+      "circuit_sha256": "91d07b734d4ccb443f578a0593e3ff4629eb2dd19c2407018e91c57a2fbeb2fa",
+      "case": "API 2520 Lossless Combining Amplifier",
+      "wave": "5ce7e2144dab756e876d533d4818b7e7ce4b43e6ae29561527a1b5c87c0bc79b.f32.gz",
+      "wave_sha256": "5ce7e2144dab756e876d533d4818b7e7ce4b43e6ae29561527a1b5c87c0bc79b",
+      "reference_stride": 7
+    },
+    "API 325 Line Amplifier/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1714334667798027,
+        "mean": -0.0011403618703731257,
+        "peak": 0.51371884716765,
+        "max_step": 0.12771156627997188,
+        "band_375": 0.15855634312787983,
+        "band_1500": 0.09504767909540625,
+        "band_6000": 0.06193417992295463
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1714334667798027,
+        "mean": -0.0011403618703731257,
+        "peak": 0.51371884716765,
+        "max_step": 0.12771156627997188
+      },
+      "circuit_sha256": "b2c75c3a5657c197cfd8f0452f716255dc66a9c1851b9918136cfe94d8401bf5",
+      "case": "API 325 Line Amplifier",
+      "wave": "c20afca7d7555a318675cf7913d61b7d74e85cdda8fa3be684bfc92f97073a0f.f32.gz",
+      "wave_sha256": "c20afca7d7555a318675cf7913d61b7d74e85cdda8fa3be684bfc92f97073a0f",
+      "reference_stride": 7
+    },
+    "API 325 Line Amplifier/preview": {
+      "affine_hits": 2048,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2048,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 2048,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.17143346677984797,
+        "mean": -0.0011403618704109815,
+        "peak": 0.5137188471678227,
+        "max_step": 0.12771156627999103,
+        "band_375": 0.15855634312792155,
+        "band_1500": 0.09504767909542917,
+        "band_6000": 0.06193417992297094
+      },
+      "wave_bounds": {
+        "ac_rms": 0.17143346677984797,
+        "mean": -0.0011403618704109815,
+        "peak": 0.5137188471678227,
+        "max_step": 0.12771156627999103
+      },
+      "circuit_sha256": "b2c75c3a5657c197cfd8f0452f716255dc66a9c1851b9918136cfe94d8401bf5",
+      "case": "API 325 Line Amplifier",
+      "wave": "c20afca7d7555a318675cf7913d61b7d74e85cdda8fa3be684bfc92f97073a0f.f32.gz",
+      "wave_sha256": "c20afca7d7555a318675cf7913d61b7d74e85cdda8fa3be684bfc92f97073a0f",
+      "reference_stride": 7
     }
   },
   "provenance": {
