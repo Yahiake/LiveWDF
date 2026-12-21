@@ -109,12 +109,13 @@ bool knobOn(const Knob& knob, int layer) {
         }
     return false;
 }
-// LIVEWDF_LITE_DEFAULT_FIRST (experiment): the seed and a quarter of the L-BFGS budget on the pieces at the knobs' defaults first
+// LIVEWDF_LITE_DEFAULT_FIRST (experiment): the seed and a quarter of the L-BFGS budget on the pieces near the knobs' defaults first
+// (every knob within .13 of its default: the pool holds none exactly there)
 const bool defaultFirst = std::getenv("LIVEWDF_LITE_DEFAULT_FIRST") != nullptr;
 bool atDefaults(const Pool& pool, int piece) {
     const size_t nk = pool.knobs.size();
     for (size_t o = 0; o < nk; o++)
-        if (pool.positions[static_cast<size_t>(piece) * nk + o] != static_cast<float>(pool.knobs[o].defaultValue))
+        if (std::fabs(pool.positions[static_cast<size_t>(piece) * nk + o] - pool.knobs[o].defaultValue) > .13)
             return false;
     return true;
 }
