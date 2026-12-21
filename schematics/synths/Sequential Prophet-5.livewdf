@@ -14974,7 +14974,7 @@
       }
     },
     {
-      "id": "U412_CT",
+      "id": "U412_TRIG_CAP",
       "type": "cap",
       "values": {
         "value": 1e-08
@@ -18848,7 +18848,7 @@
       }
     },
     {
-      "id": "U417_CT",
+      "id": "U417_TRIG_CAP",
       "type": "cap",
       "values": {
         "value": 1e-08
