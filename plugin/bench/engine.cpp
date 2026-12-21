@@ -46,9 +46,6 @@ struct Reference {
     std::string inputName;
 };
 
-/// Build the direct engine exactly as `buildEngineFromDoc` does, then apply the
-/// live controls the processor says are in force. Returns false with `why` set
-/// when the document does not build.
 /// Every throw contact of a `switch_res` at `selected`, as the plug-in sets them: the selected contact closed, the rest open.
 std::vector<std::pair<std::string, double>> switchContacts(const wdf::SchematicComponent& comp, int selected) {
     std::vector<std::pair<std::string, double>> contacts;
@@ -61,6 +58,9 @@ std::vector<std::pair<std::string, double>> switchContacts(const wdf::SchematicC
     return contacts;
 }
 
+/// Build the direct engine exactly as `buildEngineFromDoc` does, then apply the
+/// live controls the processor says are in force. Returns false with `why` set
+/// when the document does not build.
 bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
                     const std::map<std::string, double>& pots,
                     const std::map<std::string, int>& switches,
