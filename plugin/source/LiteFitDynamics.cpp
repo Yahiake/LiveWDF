@@ -315,7 +315,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return fail("the open cell did not render");
     std::vector<Row> rows;
     for (size_t i = 0; i < n; ++i) {
-        Row row{pool.input.data() + i * piece, pool.target.data() + i * piece, opened.data() + i * piece};
+        Row row{pool.input.data() + i * piece, pool.target.data() + i * piece, opened.data() + i * piece, {}, false, {}, {}, {}, {}, {}};
         for (size_t q = 0; q < controls.size(); ++q)
             row.position.push_back(column[q] < k ? pool.positions[i * k + column[q]] : controls[q].defaultPosition);
         row.heldOut = i % 8 == 7;
@@ -367,7 +367,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     for (int i = 0; i < size; ++i) {
                         const double w = .5 - .5 * std::cos(2 * std::numbers::pi * i / size);
                         const auto e = std::polar(w, -2 * std::numbers::pi * bin * i / size);
-                        sx += probe[static_cast<size_t>(at + i)] * e, sy += static_cast<double>(y[at + i]) * e;
+                        sx += static_cast<double>(probe[static_cast<size_t>(at + i)]) * e, sy += static_cast<double>(y[at + i]) * e;
                     }
                     in[b] += std::norm(sx), out[b] += std::norm(sy);
                 }
@@ -839,16 +839,16 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     s << R"(], "parameters": {)";
     bool firstParameter = true;
     for (int p = 0; p < gb::count; ++p) {
-        const auto& from = p == gb::makeup ? makeup : layout;
+        const auto& fitted = p == gb::makeup ? makeup : layout;
         const auto& t = p == gb::makeup ? makeupTheta : theta;
         const bool shaperParameter = p >= gb::drive;
-        if (from.base[static_cast<size_t>(p)] < 0 && !(shaperParameter && shaped))
+        if (fitted.base[static_cast<size_t>(p)] < 0 && !(shaperParameter && shaped))
             continue;
-        const double base = shaperParameter ? shaper[static_cast<size_t>(p - gb::drive)] : t[static_cast<size_t>(from.base[static_cast<size_t>(p)])] * scale[static_cast<size_t>(p)];
+        const double base = shaperParameter ? shaper[static_cast<size_t>(p - gb::drive)] : t[static_cast<size_t>(fitted.base[static_cast<size_t>(p)])] * scale[static_cast<size_t>(p)];
         s << (firstParameter ? "" : ", ") << '"' << gb::names[p] << R"(": {"base": )" << base << R"(, "curves": {)";
         firstParameter = false;
         bool firstCurve = true;
-        for (const auto& term : from.terms) {
+        for (const auto& term : fitted.terms) {
             if (term.parameter != p)
                 continue;
             std::vector<double> values;
