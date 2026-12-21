@@ -3406,7 +3406,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         && (sections.front().fingerprint.empty() || sections.front().fingerprint == currentDoc_.sectionFingerprint(sections.front())))
         throwLitePending_ = next->second;
     else
-        reload = reload || (fittedThrow && playing) || picked;
+        reload = reload || (fittedThrow && (playing || preampLight_)) || picked;
 
     // A fitted Lite move takes the existing warm replacement path.
     if (reload) {
