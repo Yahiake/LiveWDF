@@ -162,7 +162,8 @@ void EngineStep::powerOn() {
     std::vector<double> sources(dcValues_.size()), lo(static_cast<size_t>(N_), inf), hi(static_cast<size_t>(N_), -inf);
     std::vector<double> lastLo, lastHi;
     settling_ = true;
-    for (long n = 1; n <= most && consecutiveStateRejects_ < 8; ++n) {
+    for (powerOnSamples_ = 1; powerOnSamples_ <= most && consecutiveStateRejects_ < 8; ++powerOnSamples_) {
+        const long n = powerOnSamples_;
         const double scale = n < ramp ? 0.5 * (1.0 - std::cos(std::numbers::pi * double(n) / double(ramp))) : 1.0;
         for (size_t s = 0; s < sources.size(); ++s)
             sources[s] = scale * dcValues_[s];

@@ -458,6 +458,7 @@ protected:
     void setStepLength(double tau);
     // No DC point and no start from the network bias: switched on from empty instead (powerOn), and again on every reset.
     bool poweredOn_ = false;
+    long powerOnSamples_ = 0;
     void powerOn();
     bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
     void commitSpan();
