@@ -303,7 +303,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             for (auto* voice : jobs_[w].share)
                 voice->stop.store(true, std::memory_order_relaxed);
     }
-    // Sum each set; a voice's samples past what it finished hold its last one.
+    // Sum each set; a voice's samples past what it finished come from its Lite, or hold its last one.
+    std::fill_n(liteSum_.begin(), n, 0.);
     for (size_t k = 0; k < sets_.size(); ++k) {
         auto port = std::ranges::find(sums.ports(), sumSources_[k], &wdf::MidiCv::Port::source);
         if (port == sums.ports().end())
@@ -323,6 +324,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 voice.held = x;
                 lo = std::min(lo, x), hi = std::max(hi, x);
                 sum[s] += x;
+                liteSum_[s] += lite_ ? x : covered ? voice.liteOutput[s] : 0.;
             }
             aborted_ += std::exchange(voice.aborted, 0);
             if (ran && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
