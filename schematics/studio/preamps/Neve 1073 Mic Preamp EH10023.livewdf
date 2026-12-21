@@ -5798,6 +5798,126 @@
     "file": "neve-1073-mic-preamp-eh10023.json"
    },
    "type": "drive"
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-0.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 0
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-2.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 2
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-3.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 3
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-4.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 4
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-5.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 5
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-8.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 8
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-9.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 9
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-10.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 10
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-11.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 11
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-12.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 12
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-13.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic gain": 13
+   }
   }
  ],
  "tolerances": {
