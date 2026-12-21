@@ -43,14 +43,14 @@ bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
 
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
-    if (processor.getCurrentDocument().name != "Marshall JCM800 2203")
-        return false;
     // The Lite switches act in Preview only.
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
+    if (processor.getCurrentDocument().name != "Marshall JCM800 2203")
+        return false;
     if (!processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return false;
