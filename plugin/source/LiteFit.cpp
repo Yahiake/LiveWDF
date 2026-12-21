@@ -109,6 +109,15 @@ bool knobOn(const Knob& knob, int layer) {
         }
     return false;
 }
+// LIVEWDF_LITE_DEFAULT_FIRST (experiment): the seed and a quarter of the L-BFGS budget on the pieces at the knobs' defaults first
+const bool defaultFirst = std::getenv("LIVEWDF_LITE_DEFAULT_FIRST") != nullptr;
+bool atDefaults(const Pool& pool, int piece) {
+    const size_t nk = pool.knobs.size();
+    for (size_t o = 0; o < nk; o++)
+        if (pool.positions[static_cast<size_t>(piece) * nk + o] != static_cast<float>(pool.knobs[o].defaultValue))
+            return false;
+    return true;
+}
 // LIVEWDF_LITE_POST_AUTO's measure: knob j's move from its low end to 1 per octave band 125 Hz-8 kHz on each piece the pool holds it
 // at both, alone (the others at their defaults): the largest median move and the largest spread over the pieces (p90 - p10), in dB.
 // A linear stage after the clipping moves loud and quiet pieces alike, one before it does not.
@@ -2592,6 +2601,21 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         return seedLoss(m, r, from, linear, response, &g, threads);
                     };
                     const double before = seedLoss(seeded, r, from, linear, response, nullptr, threads);
+                    if (defaultFirst) {  // the default's response first; at the default every knob's move is zero, so the knobs keep 0
+                        std::vector<int> atDefault;
+                        std::vector<double> its;
+                        for (size_t i = 0; i < linear.size(); i++)
+                            if (atDefaults(from, linear[i])) {
+                                atDefault.push_back(linear[i]);
+                                its.insert(its.end(), response.begin() + static_cast<std::ptrdiff_t>(i * seedBands), response.begin() + static_cast<std::ptrdiff_t>((i + 1) * seedBands));
+                            }
+                        seeded.theta = atDefault.empty() ? seeded.theta : lbfgs([&](const Vec& x, Vec& g) {
+                            Model m = seeded;
+                            m.theta = x;
+                            return seedLoss(m, r, from, atDefault, its, &g, threads);
+                        }, seeded.theta, 200, [](int, double, int) {});
+                        log("spectral seed on " + std::to_string(atDefault.size()) + " default pieces first");
+                    }
                     seeded.theta = lbfgs(seedObjective, seeded.theta, 200, [](int, double, int) {});
                     log("spectral seed dB^2 " + number(before) + " -> " + number(seedLoss(seeded, r, from, linear, response, nullptr, threads)));
                     return seeded;
@@ -2861,6 +2885,22 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                 gradCheck("search end");
             int evaluations = 0, iterationsDone = 0;
             double lbfgsLoss = 0;
+            if (defaultFirst && !grown) {  // a quarter of the budget on the default pieces alone, then every row jointly
+                std::vector<int> atDefault;
+                std::ranges::copy_if(pieces, std::back_inserter(atDefault), [&](int i) { return atDefaults(pool, i); });
+                while (!atDefault.empty() && atDefault.size() % lanes)
+                    atDefault.push_back(atDefault.back());
+                if (!atDefault.empty()) {
+                    const Batch defaults = kernel.batch(pool, atDefault, 2 * chunk, chunk, true);
+                    model.theta = lbfgs([&](const Vec& x, Vec& g) {
+                        Model m = model;
+                        m.theta = x;
+                        return kernel.evaluate(m, pool, defaults, &g);
+                    }, model.theta, directIterations / 4, [](int, double, int) {});
+                    iterationsDone = directIterations / 4;
+                    log("L-BFGS on " + std::to_string(atDefault.size()) + " default pieces first");
+                }
+            }
             // =4: a stopped run starts again with its history reset (steepest descent) until the iteration budget is spent
             for (const int budget = (search ? directIterations / 4 : directIterations) - (grown ? 0 : trialIterations);;) {
                 const int before = iterationsDone;
