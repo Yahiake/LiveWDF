@@ -2094,24 +2094,22 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         log("Adam batch targets " + number(batchSeconds) + " s");
         stage("Adam", static_cast<double>(set.adam) * batchSize * length, adamLoss);
 
-        // the last knot of each knob's curve and, in the same solve, the knob pairs, on every row: the average over the panel left the
+        // each knob curve's end knots and, in the same solve, the knob pairs, on every row: the average over the panel left the
         // ends far off (clean-family, +19 dB at full Volume), a knot solved alone moved every corner too far for pairs fitted after it
         // to bring back, and pairs solved on the corner rows alone traded the level before a clip against the level after it
-        std::vector<int> edges;
         std::vector<size_t> knots;
-        for (int j = 0; set.edges && j < nk; j++) {
-            const size_t before = edges.size();
-            for (int i = 0; i < P; i++) {
-                const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
-                bool alone = row[j] == 1;
-                for (int o = 0; alone && o < nk; o++)
-                    alone = o == j || row[o] == static_cast<float>(knobs[static_cast<size_t>(o)].defaultValue);
-                if (alone)
-                    edges.push_back(i);
+        for (int j = 0; set.edges && j < nk; j++)
+            for (const float end : {1.f, knobs[static_cast<size_t>(j)].level ? .02f : 0.f}) {  // the pool's rows with the knob alone there
+                bool held = false;
+                for (int i = 0; i < P && !held; i++) {
+                    const float* row = pool.positions.data() + static_cast<size_t>(i) * static_cast<size_t>(nk);
+                    held = row[j] == end;
+                    for (int o = 0; held && o < nk; o++)
+                        held = o == j || row[o] == static_cast<float>(knobs[static_cast<size_t>(o)].defaultValue);
+                }
+                if (held)
+                    knots.push_back(static_cast<size_t>(model.curve + j * model.curvePoints + (end == 1 ? model.curvePoints - 1 : 0)));
             }
-            if (edges.size() > before)
-                knots.push_back(static_cast<size_t>(model.curve + (j + 1) * model.curvePoints - 1));
-        }
         model.knobPairs = plan.edges > 0;
         for (const auto& at : model.layer)
             for (int p = nk; model.knobPairs && at.level >= 0 && p < nk * (nk + 1) / 2; p++)
