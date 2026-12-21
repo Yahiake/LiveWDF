@@ -153,14 +153,9 @@ int runWav(const juce::File& file, const WavOptions& options) {
         std::printf("load failed: %s\n", processor.lastError().c_str());
         return 1;
     }
-    // <slot>:<id> sets a parameter of that slot's own, such as its lite_block.
     for (const auto& [id, value] : options.settings) {
-        if (!id.containsChar(':')) {
+        if (!id.containsChar(':'))
             setParameter(processor, id.toRawUTF8(), value);
-            continue;
-        }
-        auto* parameter = processor.slot(id.getIntValue()).getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false));
-        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
     }
     for (const auto& [index, slotFile] : options.slots)
         if (!processor.slot(index).loadCircuitFromFile(slotFile)) {
@@ -181,6 +176,15 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (options.mode != BenchMode::Accurate &&
             !waitForBenchmarkPlan(processor.slot(index), buffer, midi, true))
             return 1;
+    // A slot switch can replace its plan, so its explicit overrides follow the loaded document and its first settled plan.
+    for (const auto& [id, value] : options.settings) {
+        if (!id.containsChar(':'))
+            continue;
+        auto& slot = processor.slot(id.getIntValue());
+        setParameter(slot, id.fromFirstOccurrenceOf(":", false, false).toRawUTF8(), value);
+        if (options.mode != BenchMode::Accurate && !waitForBenchmarkPlan(slot, buffer, midi, true))
+            return 1;
+    }
     std::printf("thread plan:");
     for (const auto& thread : processor.chainThreads(-1, nullptr, !processor.liteRequested("lite_power_amp")))
         std::printf(" %s %.0f us %.0f%%", thread.title.toRawUTF8(), thread.us, 100. * thread.load(thread.us));

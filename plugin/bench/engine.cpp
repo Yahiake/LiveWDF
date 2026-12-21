@@ -978,7 +978,8 @@ int runSpice(const juce::File& file, const std::string& outDir) {
     return 0;
 }
 
-int runProbe(const juce::File& file, const std::string& outCsv, double fs, double drive = 0.001, double freq = 1000.0) {
+int runProbe(const juce::File& file, const std::string& outCsv, double fs, double drive = 0.001, double freq = 1000.0,
+             bool preview = false, const std::vector<std::string>& requestedNodes = {}) {
     livewdf::LiveWDFPluginProcessor processor;
     processor.prepareToPlay(fs, 512);
     if (!processor.loadCircuitFromFile(file)) {
@@ -1006,11 +1007,31 @@ int runProbe(const juce::File& file, const std::string& outCsv, double fs, doubl
         return 1;
     }
 
-    const SpiceProbePlan plan = makeSpiceProbePlan(doc, c, *engine);
+    auto plan = makeSpiceProbePlan(doc, c, *engine);
     if (plan.inputSrc < 0) {
         std::printf("probe: no input source found\n");
         return 1;
     }
+    if (!requestedNodes.empty()) {
+        plan.nets = requestedNodes;
+        plan.engineIndex.clear();
+        for (const auto& node : plan.nets) {
+            int index = engine->nodeIndex(node);
+            for (const auto& part : doc.components)
+                if (index < 0 && part.type == "net_label" && part.properties.contains("name") && part.properties.at("name") == node)
+                    for (const auto& pin : part.pins)
+                        if ((index = engine->nodeIndex(pin.second)) >= 0)
+                            break;
+            if (index < 0) {
+                std::printf("probe: node not found: %s\n", node.c_str());
+                return 1;
+            }
+            plan.engineIndex.push_back(index);
+        }
+    }
+    if (preview)
+        engine->prepareRoutes(static_cast<size_t>(plan.inputSrc), engine->nodeIndex(doc.outputNet()),
+                              wdf::route::forMode(wdf::route::Mode::previewLive), false, drive, false);
 
     std::vector<double> sv(c.src.size());
     for (size_t i = 0; i < c.src.size(); ++i)
@@ -1057,8 +1078,8 @@ int runProbe(const juce::File& file, const std::string& outCsv, double fs, doubl
             phase -= 2.0 * kPi;
     }
 
-    std::printf("probe: %s: %d samples, drive=%.4g V, freq=%.1f Hz, %lld non-converged, %lld block fallbacks\n",
-                outCsv.c_str(), samples, drive, freq, failures, fallbacks);
+    std::printf("%s probe: %s: %d samples, drive=%.4g V, freq=%.1f Hz, %lld non-converged, %lld block fallbacks\n",
+                preview ? "Preview" : "Accurate", outCsv.c_str(), samples, drive, freq, failures, fallbacks);
     return 0;
 }
 
@@ -1741,12 +1762,19 @@ int runRuntimeCheck(const juce::File& file) {
 // --probe and --plugin-probe take their sine as [--probe-rate <hz>] [--probe-drive <volts>] [--probe-freq <hz>].
 struct Probe {
     double rate = kSampleRate, drive = 0.001, freq = 1000.0;
+    std::vector<std::string> nodes;
 };
 
 std::optional<Probe> probeOptions(int argc, char** argv) {
     Probe probe;
     for (int i = 4; i < argc; i += 2) {
         const std::string_view flag(argv[i]);
+        if (flag == "--probe-node") {
+            if (i + 1 >= argc)
+                return {};
+            probe.nodes.emplace_back(argv[i + 1]);
+            continue;
+        }
         double* value = flag == "--probe-rate" ? &probe.rate : flag == "--probe-drive" ? &probe.drive : flag == "--probe-freq" ? &probe.freq : nullptr;
         if (value == nullptr || i + 1 >= argc)
             return {};
@@ -1828,7 +1856,10 @@ const BenchCommand commands[] = {
     {"--spice", true, 4, 4, [](const juce::File& f, int, char** a) { return runSpice(f, a[3]); }},
     {"--probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);
-        return p ? runProbe(f, a[3], p->rate, p->drive, p->freq) : 1; }},
+        return p ? runProbe(f, a[3], p->rate, p->drive, p->freq, false, p->nodes) : 1; }},
+    {"--preview-probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
+        const auto p = probeOptions(n, a);
+        return p ? runProbe(f, a[3], p->rate, p->drive, p->freq, true, p->nodes) : 1; }},
     {"--plugin-probe", true, 4, std::numeric_limits<int>::max(), [](const juce::File& f, int n, char** a) {
         const auto p = probeOptions(n, a);
         return p ? runPluginProbe(f, a[3], p->drive, p->freq) : 1; }},
