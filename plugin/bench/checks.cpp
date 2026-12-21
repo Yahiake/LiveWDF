@@ -1657,7 +1657,7 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
 }
 
 // The host's full_ready: 1 on an empty instance, 0 from a load on Full until its plan is in, 1 at once on the device's
-// Lite, and 0 while a load runs.
+// Lite, which plans no Full, 0 again back on Full until it has, and 0 while a load runs.
 bool checkFullReady(const juce::File& device) {
     LiveWDFPluginProcessor p(false);
     p.prepareToPlay(kSampleRate, 128);
@@ -1683,6 +1683,10 @@ bool checkFullReady(const juce::File& device) {
         return p.loadCircuitFromFile(device);
     };
     if (!ready() || !lite(0.f) || ready() || !settles() || !lite(2.f) || !ready())
+        return false;
+    for (int b = 0; b < 200; ++b, ready())
+        block.clear(), p.processBlock(block, midi);
+    if (p.previewPrepared_ || p.settledTransferJob_.valid() || !lite(0.f) || ready() || !settles())
         return false;
     std::promise<void> gate;
     p.loadAsync([opened = gate.get_future().share()] {
