@@ -1812,7 +1812,29 @@ bool checkSwitchParameters(const juce::File& drive) {
     auto* restoredSensitivity = restored.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
     for (int k = 0; k < 500 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
         LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
+    if (restored.slot(1).getSwitchGroupPosition(at) != 1 || restoredSensitivity->getValue() != sensitivity->getValue())
+        return false;
+    // With the EQ in the derived EQ Lite plays, follows every selector without a reload, and a recall keeps it.
+    const auto groupAt = [&](const char* name) { return static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin()); };
+    const auto settled = [](LiveWDFPluginProcessor& top, LiveWDFPluginProcessor& block, unsigned long long from) {
+        for (int k = 0; k < 500 && (LikeApp::generation(block) == from || !block.litePlaying()); ++k)
+            LikeApp::tick(top), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return block.litePlaying();
+    };
+    unit.setSwitchGroupPosition(groupAt("EQ"), 1);
+    if (!settled(p, unit, LikeApp::generation(unit)))
+        return false;
+    const auto eqGeneration = LikeApp::generation(unit);
+    for (const int throwAt : {1, 3, 6}) {
+        unit.setSwitchGroupPosition(groupAt("Mid frequency"), throwAt);
+        for (int k = 0; k < 20; ++k)
+            LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!unit.litePlaying() || LikeApp::generation(unit) != eqGeneration)
+            return false;
+    }
+    p.getStateInformation(saved);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    return settled(restored, restored.slot(1), 0) && restored.slot(1).getSwitchGroupPosition(groupAt("EQ")) == 1;
 }
 
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
