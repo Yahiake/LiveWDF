@@ -58,6 +58,8 @@ void VoicePool::Voice::cover(int n) noexcept {
 }
 
 void VoicePool::Voice::run() noexcept {
+    if (capSteps == 0)
+        return;
     if (revision != wanted) {
         revision = wanted;
         if (switched != switchedWanted) {
@@ -69,14 +71,14 @@ void VoicePool::Voice::run() noexcept {
     }
     engine->useRoutes(mode);
     engine->setDeadline(cutoff);
-    engine->capBlockWork(capSteps);
+    engine->capBlockWork(std::max(0, capSteps));
     const auto n = static_cast<size_t>(samples);
     for (int s = 0; s < samples && !stop.load(std::memory_order_relaxed); ++s) {
         for (size_t j = 0; j < feeds.size(); ++j)
             sources[feeds[j].first] = block[j * n + static_cast<size_t>(s)];
         const auto& nodes = engine->step(sources, maxIter, tol);
         if (engine->lastAborted()) {
-            ++aborted;
+            aborted.fetch_add(1, std::memory_order_relaxed);
             break;
         }
         output[static_cast<size_t>(s)] = static_cast<float>(nodes[static_cast<size_t>(out)]);
@@ -134,13 +136,23 @@ void VoicePool::startHelpers(int helpers) {
 
 void VoicePool::mapControl(int group, const std::string& id, bool varRes) {
     for (size_t k = 0; k < sets_.size(); ++k)
-        if (const int index = varRes ? sets_[k].engine->varResIndexByName(id) : sets_[k].engine->potIndexByName(id); index >= 0)
+        if (const int index = varRes ? sets_[k].engine->varResIndexByName(id) : sets_[k].engine->potIndexByName(id); index >= 0) {
             controls_[k].knobs.emplace_back(group, index, varRes);
+            (varRes ? controls_[k].varRes : controls_[k].pots).emplace_back(index, 0.);
+            for (auto& voice : voices_)
+                if (voice->set == static_cast<int>(k))
+                    (varRes ? voice->varRes : voice->pots).emplace_back(index, 0.);
+        }
 }
 
 void VoicePool::mapLiteControl(int group, const std::string& label) {
-    for (size_t k = 0; k < sets_.size(); ++k)
+    for (size_t k = 0; k < sets_.size(); ++k) {
         controls_[k].liteKnobs.emplace_back(group, label);
+        controls_[k].liteMoves.emplace_back(label, 0.);
+        for (auto& voice : voices_)
+            if (voice->set == static_cast<int>(k))
+                voice->liteMoves.emplace_back(label, 0.);
+    }
 }
 
 void VoicePool::mapSwitch(int group, const std::vector<std::string>& resistors) {
@@ -148,8 +160,16 @@ void VoicePool::mapSwitch(int group, const std::vector<std::string>& resistors) 
         std::vector<int> indices;
         for (const auto& name : resistors)
             indices.push_back(sets_[k].engine->resIndexByName(name));
-        if (std::ranges::any_of(indices, [](int index) { return index >= 0; }))
+        if (std::ranges::any_of(indices, [](int index) { return index >= 0; })) {
             controls_[k].switches.emplace_back(group, std::move(indices));
+            for (const int index : controls_[k].switches.back().second)
+                if (index >= 0) {
+                    controls_[k].resistors.emplace_back(index, 0.);
+                    for (auto& voice : voices_)
+                        if (voice->set == static_cast<int>(k))
+                            voice->resistors.emplace_back(index, 0.);
+                }
+        }
     }
 }
 
@@ -165,7 +185,7 @@ VoicePool::Voice& VoicePool::pick(size_t set) noexcept {
             break;
     }
     // Every voice held: the one struck longest ago is taken over, as the hardware assigners do.
-    for (int k = 0; !best && k < count; ++k)
+    for (int k = 0; k < count; ++k)
         if (auto& voice = *voices_[static_cast<size_t>(first + k)]; !best || voice.since < best->since)
             best = &voice;
     for (int k = 0; best && k < count; ++k)
@@ -217,7 +237,7 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
     }
 }
 
-void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept {
+void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, bool helpers, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept {
     const auto n = static_cast<size_t>(samples);
     // A job still running from an earlier block keeps its voices' engines; their Lites play until it returns.
     auto& busy = busy_;
@@ -236,7 +256,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
     for (size_t w = 0; w < jobs_.size(); ++w)
         if (!busy[w]) {
             jobs_[w].share.clear();
-            lanes.push_back(&jobs_[w]);
+            if (helpers)
+                lanes.push_back(&jobs_[w]);
         }
     lanes.push_back(&own_);
     sounding_ = 0;
@@ -254,10 +275,11 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             std::copy_n(from, n, voice.block.begin() + static_cast<std::ptrdiff_t>(j * n));
         }
         if (const auto& controls = controls_[static_cast<size_t>(voice.set)]; voice.wanted != revision_) {
-            voice.liteMoves = controls.liteMoves;
-            voice.pots = controls.pots, voice.varRes = controls.varRes;
+            std::ranges::copy(controls.liteMoves, voice.liteMoves.begin());
+            std::ranges::copy(controls.pots, voice.pots.begin());
+            std::ranges::copy(controls.varRes, voice.varRes.begin());
             if (voice.switchedWanted != controls.switched)
-                voice.resistors = controls.resistors, voice.switchedWanted = controls.switched;
+                std::ranges::copy(controls.resistors, voice.resistors.begin()), voice.switchedWanted = controls.switched;
             voice.wanted = revision_;
         }
         voice.done.store(0, std::memory_order_relaxed);
@@ -268,10 +290,11 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         ++sounding_;
     }
     // The engines split one block's work cap, so a chord bounds the block as one voice does.
+    int engine = 0;
     for (auto* lane : lanes)
         for (auto* voice : lane->share) {
             voice->samples = samples, voice->maxIter = maxIter, voice->tol = tol, voice->cutoff = cutoff, voice->mode = mode;
-            voice->capSteps = capSteps > 0 ? std::max(1, capSteps / engines) : 0;
+            voice->capSteps = capSteps < 0 ? -1 : capSteps / engines + (engine++ < capSteps % engines);
         }
     auto& posted = posted_;
     for (size_t w = 0; w < workers_.size(); ++w)
@@ -322,8 +345,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 sum[s] += x;
                 liteSum_[s] += voice.covered ? voice.liteOutput[s] : 0.;
             }
-            if (ran)
-                aborted_ += std::exchange(voice.aborted, 0);
+            aborted_ += voice.aborted.exchange(0, std::memory_order_relaxed);
             if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
                 voice.idle = true;
         }
