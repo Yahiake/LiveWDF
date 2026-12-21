@@ -810,6 +810,36 @@
     "file": "api-2520-lossless-combining-amplifier.json"
    },
    "type": "drive"
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "api-2520-lossless-combining-amplifier-inputs-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Inputs": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "api-2520-lossless-combining-amplifier-inputs-2.json"
+   },
+   "type": "drive",
+   "when": {
+    "Inputs": 2
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "api-2520-lossless-combining-amplifier-inputs-3.json"
+   },
+   "type": "drive",
+   "when": {
+    "Inputs": 3
+   }
   }
  ],
  "tolerances": {
