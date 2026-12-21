@@ -719,6 +719,16 @@ private:
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::string litePick_;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
+    // A device fitted per throw keeps every throw's Lite text, so a move swaps in its Lite without a reload or a file read:
+    // the timer builds it into the spare pair (state 0), the audio thread takes it (1) and fades out of what it swapped out (2).
+    std::map<std::string, std::string> throwLites_;
+    std::string throwLitePending_;
+    std::unique_ptr<SuperSimplePowerAmp> throwLeft_, throwRight_;
+    std::vector<std::pair<int, const std::atomic<float>*>> throwKnobs_;
+    std::atomic<int> throwState_{0};
+    int throwFade_ = 0;
+    std::array<std::array<float, 64>, 2> throwOld_{};
+    static constexpr double kThrowFade = .005;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackCheck = 16;
@@ -1196,6 +1206,7 @@ private:
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
     void followSwitchParameters();
+    void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
