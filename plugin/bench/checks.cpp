@@ -2462,6 +2462,92 @@ static bool checkEchoAfterPrepare(const juce::File& echo) {
 // Writes a rig's state for devices in slots, each with its block's Full, Auto or Lite: the processor's own bytes, and the
 // VST3 component state JUCE's wrapper saves (those bytes, then its private data). A fresh rig restores the file and must
 // play what was asked and render as the rig built from the files; renders repeat only with LIVEWDF_NO_HELPERS=1.
+// diag: <out base> <slot> <Full|Lite> <device> <switch> <from> <to> <sine|wav> <move s>: one render with the switch moved by
+// its host parameter at <move s> and one without, paced like a live host; prints the largest sample-to-sample step.
+static int diagSwitchMove(int, char** argv) {
+    using livewdf::LiveWDFPluginProcessor;
+    const auto cwd = juce::File::getCurrentWorkingDirectory();
+    const auto slot = std::ranges::find_if(livewdf::chain::circuitSlots, [&](const auto& s) { return std::string_view(s.id) == argv[3]; });
+    const int index = static_cast<int>(slot - livewdf::chain::circuitSlots.begin()), choice = juce::StringArray{"Full", "Auto", "Lite"}.indexOf(argv[4]);
+    const int from = std::atoi(argv[7]), to = std::atoi(argv[8]), moveAt = static_cast<int>(std::atof(argv[10]) * kSampleRate) / 128 * 128;
+    const int length = moveAt + static_cast<int>(2 * kSampleRate) / 128 * 128;
+    juce::AudioBuffer<float> input(1, length);
+    if (std::string_view(argv[9]) == "sine") {
+        for (int i = 0; i < length; ++i)
+            input.setSample(0, i, .1f * std::sin(juce::MathConstants<float>::twoPi * 220.f * static_cast<float>(i) / static_cast<float>(kSampleRate)));
+    } else {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(cwd.getChildFile(argv[9])));
+        if (reader == nullptr || !reader->read(&input, 0, length, 0, true, false))
+            return std::fprintf(stderr, "bad input\n"), 1;
+    }
+    int landed = -1;
+    const auto run = [&](bool move) {
+        LiveWDFPluginProcessor p(false);
+        p.prepareToPlay(kSampleRate, 128);
+        auto& unit = p.slot(index);
+        juce::AudioBuffer<float> out(2, length), block(2, 128);
+        if (!unit.loadCircuitFromFile(cwd.getChildFile(argv[5])))
+            return out.clear(), out;
+        unit.setBlockLite(false, choice), unit.setBlockLite(true, choice);
+        const auto groups = unit.getSwitchGroups();
+        const int at = static_cast<int>(std::ranges::find(groups, std::string(argv[6]), &livewdf::wdf::LiveControlGroup::name) - groups.begin());
+        auto* parameter = p.getAPVTS().getParameter((index == livewdf::chain::ampSlot ? juce::String() : juce::String(slot->id) + "_") + "switch_" + juce::String(at));
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(from)));
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 4000 && (b < 400 || p.getAPVTS().getParameter("full_ready")->getValue() < .5f); ++b) {
+            livewdf::LikeApp::tick(p);
+            block.clear();
+            p.processBlock(block, midi);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        std::printf("%s: switch %d '%s' at %d, %s, full_ready %d\n", move ? "move" : "still", at, argv[6], unit.getSwitchGroupPosition(at),
+                    unit.litePlaying() ? "Lite" : "Full", p.getAPVTS().getParameter("full_ready")->getValue() > .5f);
+        auto next = std::chrono::steady_clock::now();
+        for (int i = 0; i < length; i += 128) {
+            if (i / 128 % 4 == 0)
+                livewdf::LikeApp::tick(p);
+            if (move && i == moveAt)
+                parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(to)));
+            if (move && landed < 0 && unit.getSwitchGroupPosition(at) == to)
+                landed = i;
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, input, 0, i, 128);
+            p.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out.copyFrom(ch, 0, block, ch, 0, 128);
+            std::this_thread::sleep_until(next += std::chrono::microseconds(2667));
+        }
+        std::printf("after: %s\n", unit.litePlaying() ? "Lite" : "Full");
+        return out;
+    };
+    const auto still = run(false), moved = run(true);
+    const auto step = [](const juce::AudioBuffer<float>& audio, int begin, int end) {
+        float largest = 0.f;
+        for (int i = std::max(begin, 1); i < std::min(end, audio.getNumSamples()); ++i)
+            largest = std::max(largest, std::abs(audio.getSample(0, i) - audio.getSample(0, i - 1)));
+        return largest;
+    };
+    int differs = moveAt;
+    while (differs < length && std::abs(moved.getSample(0, differs) - still.getSample(0, differs)) < 1e-6f)
+        ++differs;
+    const int half = static_cast<int>(.0025 * kSampleRate);
+    std::printf("set at %.3f s, throw landed +%.1f ms, output differs +%.1f ms\n", moveAt / kSampleRate, (landed - moveAt) * 1e3 / kSampleRate,
+                (differs - moveAt) * 1e3 / kSampleRate);
+    std::printf("largest step, 5 ms around the change: moved %.5f, still %.5f; moved 100-600 ms after %.5f; whole tail moved %.5f still %.5f; peak %.4f\n",
+                step(moved, differs - half, differs + half), step(still, differs - half, differs + half),
+                step(moved, differs + 4800, differs + 28800), step(moved, differs - half, length), step(still, differs - half, length),
+                moved.getMagnitude(0, differs, length - differs));
+    for (const auto& [name, audio] : {std::pair("move", &moved), std::pair("still", &still)}) {
+        const juce::File file(cwd.getChildFile(argv[2]).getFullPathName() + "-" + name + ".wav");
+        file.deleteFile();
+        std::unique_ptr<juce::AudioFormatWriter> writer(juce::WavAudioFormat().createWriterFor(new juce::FileOutputStream(file), kSampleRate, 1, 16, {}, 0));
+        writer->writeFromAudioSampleBuffer(*audio, 0, length);
+    }
+    return 0;
+}
+
 static int writeState(int argc, char** argv) {
     using livewdf::LiveWDFPluginProcessor;
     const auto settle = [](LiveWDFPluginProcessor& rig) {
@@ -2753,6 +2839,7 @@ const BenchCommand commands[] = {
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
+    {"--diag-switch-move", false, 11, 11, [](const juce::File&, int argc, char** argv) { return diagSwitchMove(argc, argv); }},
     {"--write-state", false, 6, 30, [](const juce::File&, int argc, char** argv) { return (argc - 3) % 3 ? 1 : writeState(argc, argv); }},
     {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
