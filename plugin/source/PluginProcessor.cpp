@@ -2724,6 +2724,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 sectionDoc.components.push_back(std::move(measure));
             }
         cutPowerDoc_ = sectionDoc;
+        if (const char* path = std::getenv("LIVEWDF_CUT_DUMP"))
+            sectionDoc.saveToFile(path);
     }
     const bool cutReady = section == AmpSection::both && (profileLoaded || loopSplit)
         && doc.makePreampDocument(sectionDoc, lastError_);
