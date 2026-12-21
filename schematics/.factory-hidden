@@ -8,3 +8,5 @@ synths/Minimoog Model D.livewdf
 synths/Minimoog Noise.livewdf
 synths/Generic LFO.livewdf
 synths/Generic Ring Modulator.livewdf
+# Sequential Prophet-5: the CEM3310 and CEM3320 macros do not reach a DC point yet (schematics/synths/Sequential Prophet-5.md)
+synths/Sequential Prophet-5.livewdf
