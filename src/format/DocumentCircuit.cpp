@@ -1,5 +1,6 @@
 #include "format/Document.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
@@ -20,6 +21,11 @@ namespace wdf {
 Circuit LiveWDFDocument::toCircuit() const {
     Circuit c;
     c.timesSwitchEvents = instrument.has_value();
+    c.powerSectionAlone = std::ranges::any_of(components, [](const auto& part) { return part.type == "pentode"; }) &&
+        std::ranges::all_of(components, [](const auto& part) {
+            const auto power = part.properties.find("powerAmp");
+            return (part.type != "triode" && part.type != "pentode") || (power != part.properties.end() && power->second == "1");
+        });
     struct DocumentBucketBrigade {
         std::string input, output, clock, common, name;
         BucketBrigadeModel model;

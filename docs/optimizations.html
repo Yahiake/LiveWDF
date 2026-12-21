@@ -178,6 +178,15 @@
       <h3>Safety that also saves time</h3>
       <p>A sample only commits its state after a verified solve. A result that is not a voltage the circuit can hold (over 500 V on a rail, over 2 kV on a plate) is rejected and the last good state restored. Before this, one bad sample poisoned every later one and kept the CPU at its iteration limit. After eight rejected samples in a row the engine re-anchors at the resting point instead of repeating the same failing search.</p>
 
+      <h3>Comparators that snap</h3>
+      <p>An op-amp with positive feedback, like a gate comparator with hysteresis, runs from one rail to the other in a few samples, held back only by its slew limit. When a sample's solve from the last answer fails there, the answer it needs lies past a fold, so neither a damped step nor stepping the sources reaches it. The sample is solved once more with each comparator whose input already asks for its far rail started at the end of its swing for this sample: a railed one once this sample's input crosses its threshold with every current still at the last answer, one between its rails when the last answer itself asked for the far rail. A comparator inside its window stays where it is, and the decision never depends on where the failed solve stopped. Fixed-step simulators iterate a switch's state the same way. The retry only starts while the buffer's work cap has room, so it adds at most one Newton pass to a sample.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Gains most</th><td>Side chains with gates and comparators.</td></tr>
+        <tr><th scope="row">Time</th><td>SSL 82E10 dynamics at the audit's quiet level, median per 128-sample buffer on one laptop core: Preview 36.9 to 9.4 ms, Accurate 39.2 to 17.5 ms.</td></tr>
+        <tr><th scope="row">Waveform difference</th><td>None where a solve already converged: all 410 smoke renders bit-identical. The 82E10 audit went from 240 unsolved samples to none.</td></tr>
+        <tr><th scope="row">Falls back to</th><td>Source stepping inside the sample, then the best iterate, as before.</td></tr>
+      </table></div>
+
       <h3>A work cap per buffer</h3>
       <p>While playing, every solve in a buffer, retries and second methods included, draws on one allowance of Newton work, the way SPICE caps the iterations of a transient step (ngspice ITL4). It is counted in device evaluations as the solver goes: 64 iterations per sample on average in Preview, four times that in Fast and Accurate, which stop far tighter. Once it is spent, each remaining sample takes one iteration and keeps its last iterate if it passes the voltage checks, and a re-anchor waits for the next buffer. Exports have no cap, and the wall-clock cutoff with its Lite stand-in is unchanged. Two earlier budgets sized the allowance from a circuit's typical cost and then rejected, or loosely kept, the cut samples: they cut normal playing, caused re-anchors and clicked.</p>
       <div class="facts-wrap"><table class="facts">
@@ -355,6 +364,27 @@
         <tr><th scope="row">Time</th><td>Small Stone worst buffer 32.3 to 20.4 M instructions on a fade, 24.3 M on a hard pick.</td></tr>
         <tr><th scope="row">Waveform difference</th><td>Small Stone against the previous Preview: −86 dB loud, −103 dB at −30 dB input, −142 dB at −60 dB, −225 dB in silence. Dyna Comp −78 dB.</td></tr>
       </table></div>
+
+      <h3>Start the power section from the last answer's slope</h3>
+      <p>A power section played on its own, behind a Lite preamp or split at an effects loop, starts each sample from one Newton step with the previous sample's Jacobian, which costs a factorisation and no tube law. If that start has not converged after twelve steps, the sample is solved as before. A whole amp keeps the old start: with the preamp in the same root the step throws the output tubes through cutoff several times as often and every miss pays the whole root.</p>
+      <div class="facts-wrap"><table class="facts">
+        <thead><tr><th scope="col">Measured, tube laws per sample / worst 128-sample buffer</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tr><td>Mark IIC+ power section, input +12 dB</td><td class="num">18.8 / 6670</td><td class="num">14.0 / 3680</td></tr>
+        <tr><td>Dual Rectifier power section, input +12 dB</td><td class="num">15.3 / 5888</td><td class="num">11.6 / 2900</td></tr>
+        <tr><td>Hiwatt DR103 power section, all knobs up, +12 dB</td><td class="num">40.3 / 28648</td><td class="num">33.1 / 31882</td></tr>
+      </table></div>
+      <p>Played Preview only. Against the previous Preview the power sections null at −145 to −154 dB, and their distance from Accurate does not change.</p>
+
+      <h3>Solve the output tube pair exactly</h3>
+      <p>In that start, Newton runs only on the phase inverter's rows. The push-pull output pair is solved exactly at every step: each grid in closed form, one tube as a single monotone unknown in its emission, both conducting as two plate voltages, and the pair's own Jacobian folded into the phase inverter's. The pass runs to the mode's stop and then takes one linear step, because what is left on the phase inverter's rows comes out of the output stage multiplied. A miss or twelve steps hands the sample to the start above, unchanged.</p>
+      <p>It acts where the two output grids couple to nothing inside the pair, the screens share a non-negative mutual and every other device in the root is a triode: the Mark IIC+ and the Twin Reverb. The Dual Rectifier, JCM800 and Deluxe Reverb feed both grids from one bias network, so they solve as before, bit for bit. The switch is <em>Exact output tube solve (experimental)</em> in the settings, on by default; <code>LIVEWDF_PAIR_SOLVE=0|1</code> overrides it.</p>
+      <div class="facts-wrap"><table class="facts">
+        <thead><tr><th scope="col">Measured, one core, time per buffer against the start above</th><th scope="col">Typical</th><th scope="col">Worst buffer</th></tr></thead>
+        <tr><td>Mark IIC+ power section, normal knobs</td><td class="num">1.14</td><td class="num">0.91</td></tr>
+        <tr><td>Mark IIC+ power section, all knobs up</td><td class="num">0.95</td><td class="num">0.59</td></tr>
+        <tr><td>Twin Reverb power section</td><td class="num">1.26</td><td class="num">1.29</td></tr>
+      </table></div>
+      <p>Played Preview only; Accurate is unchanged. Against Accurate the IIC+ and Twin power halves move from −150 to −155 dB to −171 to −201 dB.</p>
 
       <h3>The 6L6GC table</h3>
       <p>Accurate uses a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>
@@ -590,6 +620,7 @@
         <div><dt>2026-12-11</dt><dd>OTA and VCA cells join the loaded-junction route: the OTA's tanh evaluated per correction with its held bias, no two-dimensional table. Tubes get no answer table: the quadric triode is already a closed form, and a table read costs the same.</dd></div>
         <div><dt>2026-12-16</dt><dd>Preview Full is not slower than before the 12-10 device-list refactor once a rig has played a few seconds: the Fuzz Face, Neve 1073, Twin and Triple Rectifier are faster, and the Twin with a Small Clone is level. What still costs time is designed: a modulation pedal switched to Full plays its Lite while Full warms for two seconds, and while playing live its BBD Lite runs beside Full every sample as the stand-in.</dd></div>
         <div><dt>2026-12-17</dt><dd>Fast goes: you pick Accurate or Preview. A session saved on Fast opens in Preview.</dd></div>
+        <div><dt>2026-12-21</dt><dd>A comparator caught between its rails retries from the end of its swing, so a gate's hysteresis snap solves in the sample it happens.</dd></div>
       </dl>
     </section>
   </main>
