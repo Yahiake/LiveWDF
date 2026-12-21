@@ -46,12 +46,24 @@ struct Reference {
     std::string inputName;
 };
 
+/// Every throw contact of a `switch_res` at `selected`, as the plug-in sets them: the selected contact closed, the rest open.
+std::vector<std::pair<std::string, double>> switchContacts(const wdf::SchematicComponent& comp, int selected) {
+    std::vector<std::pair<std::string, double>> contacts;
+    const int closed = wdf::switchResContact(comp, selected);
+    for (int position = 0; position < wdf::switchResThrowCount(comp); ++position) {
+        const int contact = wdf::switchResContact(comp, position);
+        contacts.emplace_back(comp.id + "_" + static_cast<char>('A' + contact),
+                              contact == closed ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+    }
+    return contacts;
+}
+
 /// Build the direct engine exactly as `buildEngineFromDoc` does, then apply the
 /// live controls the processor says are in force. Returns false with `why` set
 /// when the document does not build.
 bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
                     const std::map<std::string, double>& pots,
-                    const std::map<std::string, bool>& switches,
+                    const std::map<std::string, int>& switches,
                     Reference& ref, std::string& why) {
     wdf::Circuit c;
     try {
@@ -130,14 +142,13 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
             varResUpdates.emplace_back(varRes, position);
     }
 
-    // The same SPDT throws: one label is one switch, both resistor branches.
-    for (const auto& [id, throwB] : switches) {
-        const int resA = ref.engine->resIndexByName(id + "_A");
-        const int resB = ref.engine->resIndexByName(id + "_B");
-        if (resA < 0 || resB < 0)
+    for (const auto& comp : doc.components) {
+        const auto it = comp.type == "switch_res" ? switches.find(comp.id) : switches.end();
+        if (it == switches.end())
             continue;
-        resistorUpdates.emplace_back(resA, throwB ? wdf::kSpdtOpenOhms : wdf::kSpdtClosedOhms);
-        resistorUpdates.emplace_back(resB, throwB ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+        for (const auto& [name, ohms] : switchContacts(comp, it->second))
+            if (const int res = ref.engine->resIndexByName(name); res >= 0)
+                resistorUpdates.emplace_back(res, ohms);
     }
     if (!ref.engine->setParametersByIndex(potUpdates, varResUpdates, resistorUpdates)) {
         why = "reference control settings could not be applied";
@@ -262,7 +273,7 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     }
 
     const auto pots = processor.getLivePotPositions();
-    const auto switches = processor.getLiveSwitchStates();
+    const auto switches = processor.getLiveSwitchPositions();
     const auto& doc = processor.getCurrentDocument();
 
     Reference ref;
@@ -294,7 +305,7 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
                     ++infoToFill->potMismatches;
             } else if (comp.type == "switch_res") {
                 const auto it = switches.find(comp.id);
-                if (it != switches.end() && it->second != wdf::switchResSelectsB(comp))
+                if (it != switches.end() && it->second != wdf::switchResPosition(comp))
                     ++infoToFill->switchMismatches;
             }
         }
@@ -1603,7 +1614,7 @@ int runRuntimeCheck(const juce::File& file) {
 
     // The same live controls the plugin applies every block.
     const auto pots = processor.getLivePotPositions();
-    const auto switches = processor.getLiveSwitchStates();
+    const auto switches = processor.getLiveSwitchPositions();
 
     for (const auto& comp : doc.components) {
         if (comp.type == "pot") {
@@ -1640,20 +1651,13 @@ int runRuntimeCheck(const juce::File& file) {
             const auto it = switches.find(comp.id);
             if (it == switches.end())
                 continue;
-            const bool throwB = it->second;
-            const double a = throwB ? wdf::kSpdtOpenOhms : wdf::kSpdtClosedOhms;
-            const double b = throwB ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
-            switchUpdates.emplace_back(comp.id + "_A", a);
-            switchUpdates.emplace_back(comp.id + "_B", b);
-
-            if (const auto handleA = runtime->parameters().find(comp.id + "_A"))
-                batch.push_back({*handleA, a});
-            else
-                ++missingHandles;
-            if (const auto handleB = runtime->parameters().find(comp.id + "_B"))
-                batch.push_back({*handleB, b});
-            else
-                ++missingHandles;
+            for (const auto& [name, ohms] : switchContacts(comp, it->second)) {
+                switchUpdates.emplace_back(name, ohms);
+                if (const auto handle = runtime->parameters().find(name))
+                    batch.push_back({*handle, ohms});
+                else
+                    ++missingHandles;
+            }
         }
     }
 
@@ -1788,6 +1792,8 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
         cv.finish(block);
         const float* midi[6]{};
         for (const auto& port : cv.ports()) {
+            if (port.kind == wdf::MidiCv::Kind::noise)
+                continue;
             midi[static_cast<size_t>(port.kind)] = port.buffer.data();
             if (port.kind == wdf::MidiCv::Kind::velocity) // the voice Lite takes velocity as 0..1, each drawn port has its own volts
                 for (size_t n = 0; n < velocity.size(); ++n)

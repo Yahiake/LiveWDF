@@ -81,6 +81,37 @@ void addSchmitt(wdf::Circuit& c, const std::string& n, const std::string& feedba
     amp.setVRailBounds(-14.5, 13.5);
     c.addOpAmp("out" + n, "neg" + n, "pos" + n, "vcc", "vee", amp, "U" + n);
 }
+
+// A drum voice struck at 0.3 s (TRIG at 5 V for 2 ms, the other sources at rest) and the frequency of its output's
+// upward crossings of its mean over samples [from, to) after the strike.
+double strikeDrum(const char* schematic, int from, int to) {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile(schematic, error));
+    const auto circuit = document.toCircuit();
+    std::vector<double> sources;
+    for (const auto& source : circuit.src)
+        sources.push_back(source.dc);
+    const auto trig = static_cast<size_t>(std::ranges::find(circuit.src, std::string("TRIG"), &wdf::Src::name) - circuit.src.begin());
+    wdf::Engine engine(circuit, kFs);
+    const int out = engine.nodeIndex(document.outputNet());
+    constexpr int strike = 14400;
+    std::vector<double> tail;
+    for (int sample = 0; sample < strike + to; ++sample) {
+        sources[trig] = sample >= strike && sample < strike + 96 ? 5.0 : 0.0;
+        const double v = engine.step(sources)[static_cast<size_t>(out)];
+        if (sample >= strike + from)
+            tail.push_back(v);
+    }
+    REQUIRE(engine.stateRejectCount() == 0);
+    const double mean = std::accumulate(tail.begin(), tail.end(), 0.0) / tail.size();
+    std::vector<double> edges;
+    for (size_t n = 1; n < tail.size(); ++n)
+        if (tail[n - 1] < mean && tail[n] >= mean)
+            edges.push_back(n - 1 + (mean - tail[n - 1]) / (tail[n] - tail[n - 1]));
+    REQUIRE(edges.size() > 2);
+    return kFs * (edges.size() - 1) / (edges.back() - edges.front());
+}
 }  // namespace
 
 TEST_CASE("Coupled circuits strictly engage and exercise the Newton solver", "[newton][convergence]") {
@@ -278,6 +309,11 @@ TEST_CASE("The Mono Voice plays note 72 in tune and keeps its 20 kHz harmonic wi
     CHECK(std::abs(20.0 * std::log10(level(38) / level(1)) - -54.49) < 0.5);
 }
 
+TEST_CASE("The TR-909 rim shot rings at ngspice's pitch when struck", "[newton][robustness]") {
+    // ngspice (engine op-amp law and BJT thermal voltage) on the engine's export, struck the same way.
+    CHECK(std::abs(1200.0 * std::log2(strikeDrum("schematics/synths/TR-909 Rim Shot.livewdf", 96, 1920) / 292.02)) < 10.0);
+}
+
 TEST_CASE("Long-Tailed Pair produces differential balanced phase outputs", "[newton][ltp]") {
     wdf::Engine e(lwdf_test::longTailedPair(), kFs);
     e.reset();
@@ -390,6 +426,15 @@ TEST_CASE("Preview Newton recovers through repeated compressor overloads", "[new
         preview.step(sources, preview.kDefaultMaxIterations, preview.kFastLiveTolerance);
     }
     CHECK(preview.stateRejectCount() == 0);
+}
+
+TEST_CASE("Only a power section alone starts Preview Newton from the last root's Jacobian", "[newton][preview][pentode]") {
+    wdf::LiveWDFDocument amp, power;
+    std::string error;
+    REQUIRE(amp.loadFromFile("schematics/amps/Fender Twin Reverb AB763.livewdf", error));
+    REQUIRE(amp.makePowerAmpDocument(power, error));
+    CHECK_FALSE(amp.toCircuit().powerSectionAlone);
+    CHECK(power.toCircuit().powerSectionAlone);
 }
 
 TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Speed", "[newton][preview][pentode]") {
@@ -556,6 +601,28 @@ TEST_CASE("A comparator with hysteresis leaves its rail in ngspice's sample and 
     }
     // ngspice, this op-amp law (pole, slew, clamped pole state) at a 20 ns step, leaves the rails at 364.68 and 743.86.
     CHECK(leaves == std::vector<int>{365, 744});
+}
+
+TEST_CASE("A comparator fed from one that flips stays inside its window", "[newton][robustness]") {
+    wdf::Circuit c;
+    c.addSrc("inA", "0", 4.0);
+    c.addSrc("vcc", "0", 15.0);
+    c.addSrc("vee", "0", -15.0);
+    c.addSrc("n5", "0", -5.0);
+    addSchmitt(c, "A", "outA");
+    addSchmitt(c, "B", "outB", wdf::OpAmpType::Tl072);
+    c.addRes("outA", "inB", 24e3);
+    c.addRes("inB", "0", 1e3);
+    wdf::Engine engine(c, kFs);
+    const auto b = static_cast<size_t>(engine.nodeIndex("outB"));
+    auto drive = engine.dcValues();
+    const bool high = engine.step(drive)[b] > 0.0;
+    for (int n = 1; n < 1000; ++n) {
+        drive[0] = 4.0 * std::cos(2.0 * M_PI * 50.0 * n / kFs);
+        const auto& v = engine.step(drive);
+        REQUIRE(engine.lastConverged());
+        REQUIRE((v[b] > 0.0) == high);
+    }
 }
 
 TEST_CASE("A comparator whose feedback a zener clamps solves every sample of its snap", "[newton][robustness]") {
