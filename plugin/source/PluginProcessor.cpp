@@ -1457,6 +1457,12 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         if (side || copy) {
             side_.swap(side);
             copy_.swap(copy);
+            if (switchHandOver_ && preampLight_ && copy_ && copy_->preampLight_) {
+                throwLeft_ = std::make_unique<SuperSimplePowerAmp>(*copy_->preampLeft_);
+                throwRight_ = std::make_unique<SuperSimplePowerAmp>(*copy_->preampRight_);
+                throwKnobs_ = preampKnobs_;
+                throwState_.store(1, std::memory_order_release);
+            }
             sideFull_ = copy_ && litePlaying();
             sideMix_ = 0.f;
             sideDelayed_ = false;
@@ -1468,7 +1474,13 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const int side = sideState_.load(std::memory_order_relaxed);
     const bool sideWaits = handOver && side != 0 && side != 1 && side != 6;
     const bool reloadUnderCopy = side == 6 && copy_;
-    if (!sideWaits && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
+    const bool swapSwitchLite = reloadUnderCopy && switchHandOver_ && preampLight_ && copy_->preampLight_;
+    if (swapSwitchLite) {
+        switchHandOver_ = false;
+        sideLeft_.store(static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed);
+        sideState_.store(7, std::memory_order_relaxed);
+    }
+    if (!sideWaits && !swapSwitchLite && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
@@ -3387,10 +3399,12 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     else
         reload = reload || fittedThrow || picked;
 
-    // A move the reload brings keeps the playing circuit as it is until the reload swaps in the new one.
-    if (reload)
+    // A fitted Lite move glides the unheard exact circuit too; its warm replacement takes the existing throw-fade path.
+    if (reload) {
+        if (!contactGlides_.empty())
+            glideContacts();
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
-    else if (lfoEngine_ || contactGlides_.empty())
+    } else if (lfoEngine_ || contactGlides_.empty())
         applyLiveControlsToEngines(false, true);
     else
         glideContacts();
