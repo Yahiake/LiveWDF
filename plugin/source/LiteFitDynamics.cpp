@@ -665,7 +665,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         loose[j] = 1;
     std::vector<std::pair<double, Vec>> starts;
     for (const double gain : {-1., 0., 1., 2., 3., 4., 5.})
-        for (const double diode : {0., .1, .3, .6, 1.}) {
+        for (const double diode : {0., .1, .3, .6}) {
             auto p = start;
             p[first[2]] += gain * std::log(4.), p[2] = diode;
             starts.emplace_back(evaluate(p, nullptr), p);
