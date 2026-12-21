@@ -2172,11 +2172,14 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     solveStart = std::chrono::steady_clock::now();
     solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
+    // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.
+    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
     // The voices play first, the shared parts after from their sums; an export waits for every voice, and so does one
-    // with no Lite to take the rest of a late block, as a Full device without its fallback does.
+    // with no Lite to take the rest of a late block, as a Full device without its fallback does: inside the work cap.
     if (voices_ && playsCv) {
+        const bool forced = voices_->covered() && forcedFallback_ && forcedFallback_(0);
         const bool cut = voices_->covered() && liteFallback::on.load(std::memory_order_relaxed) && !isNonRealtime() && timedFallback_;
-        voices_->finish(numSamples, midiCv_, !cut ? std::chrono::steady_clock::time_point::max()
+        voices_->finish(numSamples, midiCv_, forced ? std::chrono::steady_clock::time_point::min() : !cut ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
             wdf::Engine::kDefaultMaxIterations, solveTolerance,
@@ -2188,8 +2191,6 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
-    // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.
-    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
     if (route.processStereo && std::exchange(rightFollowsLeft_, false)) {
         rightEngine_->copyStateFrom(*leftEngine_);
         svRight_ = svLeft_;
