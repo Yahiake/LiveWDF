@@ -2,6 +2,7 @@
 
 #include "FittedRate.h"
 #include "GainLite.h"
+#include "spice/Circuit.h"
 
 #include <array>
 #include <cmath>
@@ -11,67 +12,62 @@
 
 namespace livewdf {
 
-/// The grey-box form of a dynamics device's whole Lite: the classic compressor of Giannoulis, Massberg and Reiss (JAES
-/// 2012) with every parameter set by the controls, as Wright and Valimaki's grey-box LA-2A (DAFx 2022). Each parameter is
-/// a base in its natural domain (dB, log seconds) plus one curve per control that moves it.
+/// A dynamics device's whole Lite, part by part as its circuit is drawn: the sidechain's amplifier, the capacitor its rectifier
+/// charges, the gain element at the volts that reach its own control pin, and the audio path. Each part is fitted on the nets of
+/// Full that bound it (identification by parts: Eichas and Zoelzer's optocoupler, AES 2016; the gain trace instead of the
+/// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
-enum Param { threshold, slope, expansion, knee, range, rest, attack, release, average, slowShare, slowAttack, slowRelease, lagAttack,
-             lagRelease, sidechainHz, makeup, drive, driveDepth, bias, biasDepth, count };
-inline constexpr const char* names[count] = {"threshold_db", "slope", "expansion", "knee_db", "range_db", "rest_db", "log_attack_s", "log_release_s",
-                                             "log_average_s", "slow_share", "log_slow_attack_s", "log_slow_release_s", "log_lag_attack_s",
-                                             "log_lag_release_s", "log_sidechain_hz", "makeup_db", "drive_db", "drive_per_db", "bias",
-                                             "bias_per_db"};
+enum Param { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
+             coupling, memory, share, rest, clip, clipBias, count };
+inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
+                                             "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
+                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_clip", "clip_bias"};
+using Values = std::array<double, count>;
 
-/// Each parameter where its stage does nothing: times of 1e-13 s (a share of 1), no range, no slow share, no shaper.
-inline constexpr std::array<double, count> identity{0., 0., 0., .01, 0., 0., -30., -30., -30., 0., -30., -30., -30., -30., 2.3, 0., 0., 0., 0., 0.};
-
-/// A one-pole's share per sample for a time in log seconds.
-template <class T> T mix(T logSeconds, double rate) {
-    using std::exp;
-    return 1. - exp(-1. / (rate * exp(logSeconds)));
-}
-
-/// The sidechain, one sample: high-pass, rectifier (peak or square law), an optional averager, the attack/release peak
-/// follower, the gain computer in dB (threshold, compression slope above it, expansion slope below it, a quadratic knee, the
-/// range as a soft floor, the depth the cell rests at), then a slow follower of the depth whose share slows the release after long compression (program
-/// dependence) and the cell's own lag. A stage whose mix is 1 or share 0 is the identity. T is double for the player, a
-/// dual number for the fit.
-template <class T> struct Detector {
-    lite::Coefficients<T> sidechain{T(1.), T(0.), T(0.), T(0.), T(0.)};
-    T threshold{}, slope{}, expansion{}, knee{}, range{}, rest{};
-    T attack{1.}, release{1.}, average{1.}, slowShare{}, slowAttack{1.}, slowRelease{1.}, lagAttack{1.}, lagRelease{1.};
-    bool square = false;
-    T z1{}, z2{}, mean{}, level{}, slow{}, lag{};
-
-    T depth(T source) {
-        using std::abs, std::log, std::tanh;
-        const T s = sidechain[0] * source + z1;
-        z1 = sidechain[1] * source - sidechain[3] * s + z2;
-        z2 = sidechain[2] * source - sidechain[4] * s;
-        mean += average * ((square ? s * s : abs(s)) - mean);
-        level = lite::follow(level, mean, attack, release);
-        const T x = (square ? 10. / std::numbers::ln10 : 20. / std::numbers::ln10) * log(level + 1e-12) - threshold, half = .5 * knee;
-        T d = x > half ? slope * x : x < -1. * half ? -1. * expansion * x
-            : (slope * (x + half) * (x + half) + expansion * (x - half) * (x - half)) / (2. * knee);
-        if (range > 0.)
-            d = range * tanh(d / range);
-        d = d + rest;
-        slow = lite::follow(slow, d, slowAttack, slowRelease);
-        d = d + slowShare * (slow - d);
-        lag = lite::follow(lag, d, lagAttack, lagRelease);
-        return lag;
-    }
+/// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over the same at the
+/// default; a divider and a capacitor's charging resistor both follow it. An `end` under -1 is a pot wired the other way.
+struct KnobLaw {
+    double scale = 0., end = 1.;
+    double at(double fraction, double atDefault) const noexcept { return scale * std::log(std::max((fraction + end) / (atDefault + end), 1e-9)); }
 };
 
-/// The gain cell at a depth: gain times the sample through a saturating shaper whose ceiling and bias follow the depth.
-template <class T> T cell(T u, T depth, T drive, T driveDepth, T bias, T biasDepth, bool shaped) {
-    using std::exp, std::tanh;
-    const T v = exp(depth * (-std::numbers::ln10 / 20.)) * u;
-    if (!shaped)
-        return v;
-    const T ceiling = exp((drive - driveDepth * depth) * (std::numbers::ln10 / 20.)), b = bias + biasDepth * depth, t = tanh(b);
-    return ceiling * (tanh(v / ceiling + b) - t) / (1. - t * t);
-}
+/// tanh with a ceiling and a bias, unit gain at zero.
+struct Clip {
+    double ceiling = 1e9, bias = 0., offset = 0., norm = 1.;
+    void set(double top, double shift) noexcept { ceiling = top, bias = shift, offset = std::tanh(shift), norm = 1. / (1. - offset * offset); }
+    double operator()(double x) const noexcept { return ceiling * (std::tanh(x / ceiling + bias) - offset) * norm; }
+};
+
+/// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
+/// amplifier's clip and its output coupling; then a full-wave rectifier charging a capacitor through a diode and the attack
+/// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
+class Detector {
+public:
+    void set(const Values& p, double direction, double rate) noexcept;
+    double operator()(double sense) noexcept;
+
+private:
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0.;
+    double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
+    double x1_ = 0., cut_ = 0., z1_ = 0., z2_ = 0., lag_ = 0., y1_ = 0., out_ = 0., volts_ = 0., memory_ = 0.;
+    Clip clip_;
+};
+
+/// A photocell lit by the control volts: its conductance follows the light with its own attack and release (Circuit.h).
+struct Photocell {
+    wdf::PhotoresistorControl part;
+    double dark = 1e-7, attack = 1., release = 1., conductance = 1e-7;
+    void prepare(double rate) noexcept;
+    double operator()(double volts) noexcept;
+};
+
+/// The gain element: attenuation of the output and the sense's level over the output's, evenly spaced over its control (volts, or
+/// the photocells' conductance), both 1 at rest. A shunt element's attenuation is linear between the points.
+struct Cell {
+    double from = 0., step = 1.;
+    std::vector<double> attenuation{1., 1.}, sense{1., 1.};
+    std::pair<double, double> at(double control) const noexcept;
+};
 
 /// A biquad from an analog section's low-, band- and high-pass weights around one pole pair (all ones: flat).
 lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, double rate);
@@ -84,8 +80,8 @@ lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, d
 /// high-pass and peak biquads, gain into a tanh clip, a full-wave rectifier with a soft diode drop, an attack/release peak
 /// detector and a monotone piecewise-linear map to control volts.
 ///
-/// Whole (a "whole" section, the grey-box form above): no circuit runs. Pre biquad, the cell, post biquad and make-up; the
-/// detector reads the pre biquad's output (feed-forward) or the cell's output one sample late (feedback).
+/// Whole (a "whole" section, the parts above): no circuit runs. The input path to the gain element, the element at its control one
+/// sample late, make-up, the output stage's clip and the output path; the detector reads the sense net behind the element.
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
@@ -120,14 +116,18 @@ public:
         float position = 0.f;
         std::string taper = "Linear";
         double taperMid = 0.;
-        bool level = false;  // a level pot: its axis is the dB of its track fraction over the last 100 dB
+        double fraction(double at) const noexcept { return throws > 0 ? at : wdf::taperFraction(at, wdf::potTaperNamed(taper), taperMid); }
+    };
+    /// What a control adds to a parameter.
+    struct Curve {
+        size_t parameter, control;
+        std::vector<double> values;  // none: the law
+        greybox::KnobLaw law;
     };
     std::vector<Control> controls;
-    std::array<double, greybox::count> parameters{};
-    /// A control's curve axis at a position, [0, 1]: a knob's track fraction (its dB for a level pot), a switch's throw.
-    static double axis(const Control& control, double position) noexcept;
-    /// A curve's value on that axis: evenly spaced points for a knob, one per throw for a switch.
-    static double curveAt(const std::vector<double>& values, int throws, double axis) noexcept;
+    greybox::Values parameters{};
+    /// A curve's value at a control's position: evenly spaced points over a knob's track fraction, one per throw for a switch.
+    static double curveAt(const std::vector<double>& values, const Control& control, double position) noexcept;
 
 private:
     static constexpr int tablePoints = 17;
@@ -154,17 +154,17 @@ private:
     double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
     bool settled_ = false;
 
-    struct Curve {
-        int parameter, control;
-        std::vector<double> values;
-    };
-    std::array<double, greybox::count> base_{};
+    greybox::Values base_{};
     std::vector<Curve> curves_;
     std::array<double, 5> preShape_{1., 1., 1., 1000., .5}, postShape_{1., 1., 1., 1000., .5};
     Biquad pre_, post_;
-    greybox::Detector<double> detector_;
-    bool whole_ = false, feedback_ = false, shaped_ = false, dirty_ = true;
-    double cellOut_ = 0., makeup_ = 1.;
+    greybox::Detector detector_;
+    std::vector<greybox::Photocell> photocells_;
+    std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_
+    int cellSwitch_ = -1;
+    greybox::Clip outputClip_;
+    bool whole_ = false, clipped_ = false, clipFirst_ = false, dirty_ = true;
+    double direction_ = 1., preGain_ = 1., makeup_ = 1., control_ = 0.;
     void update() noexcept;
 };
 
