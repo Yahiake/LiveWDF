@@ -12,6 +12,8 @@
 #include <string_view>
 #include <thread>
 
+std::atomic<long> diagStandIns{0}, diagFits{0};
+
 namespace livewdf {
 
 namespace {
@@ -576,8 +578,11 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 const auto tap = feeds >> (8 * j) & 255u;
                 fits = tap != 3 + static_cast<size_t>(unitAt(k)) && tap != 3 + chain::circuitSlots.size() + static_cast<size_t>(unitAt(k));
             }
+        if (fits) // diag: widen the window between the unlocked read above and the lock
+            diagFits.fetch_add(1, std::memory_order_relaxed), std::this_thread::sleep_for(std::chrono::microseconds(200));
         if (fits && (standInLock = std::unique_lock(unit.tailMutex_, std::try_to_lock)).owns_lock() && unit.preampStandIn_) {
             standIn = k;
+            diagStandIns.fetch_add(1, std::memory_order_relaxed);
             unit.standInFlags_ = block.standIn[1];
             std::fill_n(block.standIn[1], numSamples, 0.f);
         }
