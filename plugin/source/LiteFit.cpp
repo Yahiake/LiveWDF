@@ -45,9 +45,7 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
-constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
-// experiment clip-spline-2026-12-19: the clip tables play their knots' monotone cubic, exported as clip_smooth
-const bool smoothClip = std::getenv("LIVEWDF_CLIP_SMOOTH") != nullptr;
+constexpr double tableRange = 4;  // the table clip's knots span [-range, range], their monotone cubic between them, linear past them
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
 constexpr int lanes = 8;  // a ymm register, two NEON registers
@@ -197,6 +195,7 @@ struct Shared {
     int L, nk, nkf;
     double lg, la, fa, sa;
     double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][11];
+    wdf::Hermite<double> cubic[maxLayers][maxTable + 1];
 };
 
 Shared derive(const Model& m, const Recipe& r) {
@@ -232,6 +231,8 @@ Shared derive(const Model& m, const Recipe& r) {
         p[9] = s.og[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
+        if (at.table >= 0)
+            lite::clipTable(m.theta.data() + at.table, m.tableN + 1, tableRange).monotone(s.cubic[l]);
     }
     return s;
 }
@@ -722,7 +723,7 @@ struct Pack {
     LITEFIT_HOT V drive(int l) const { return gather([&](int i) { return s.p[l][0] * std::exp(ln[i].kc[l][0]); }); }
     LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
-    lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange, smoothClip); }
+    lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange, s.cubic[l]); }
     LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
         if (l != s.m->sagLayer)
             return lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N);
@@ -1590,7 +1591,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"input_gain\": " + number(isClip ? s.p[l][0] : 4.25) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (at.table >= 0)
-            json += std::string(smoothClip ? ", \"clip_smooth\": 1" : "") + ", \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
+            json += ", \"clip_smooth\": true, \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
         if (l == sagLayer)
             json += ", \"sag_depth\": " + number(s.p[l][7]);
         if (at.kclip >= 0)
@@ -2066,40 +2067,6 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             });
             report("L-BFGS", (1.25 * directIterations - evaluations) * unit);
             stage("L-BFGS", static_cast<double>(evaluations) * static_cast<double>(first.pieces.size()) * 2 * chunk, lbfgsLoss);
-            // experiment clip-spline-2026-12-19, LIVEWDF_LITE_GRADCHECK: per parameter group the analytic derivative along the group's
-            // gradient against central differences at steps 1e-2..1e-5 (exp/keep-grown's check, whole loss only)
-            if (std::getenv("LIVEWDF_LITE_GRADCHECK")) {
-                std::map<std::string, std::vector<int>> groups;
-                for (size_t i = 0; i < model.names.size(); i++) {
-                    const auto& name = model.names[i].first;
-                    std::string group = "other";
-                    for (const char* g : {"clip_bias", "kclip", "clip_table", "biquad_", "kfir_taps", "input_gain", "output_gain", "knob_curve"})
-                        if (name.find(g) != std::string::npos) {
-                            group = g;
-                            break;
-                        }
-                    for (int j = model.names[i].second; j < (i + 1 < model.names.size() ? model.names[i + 1].second : static_cast<int>(model.theta.size())); j++)
-                        groups[group].push_back(j);
-                }
-                Vec g;
-                const double value = kernel.evaluate(model, pool, first, &g);
-                for (const auto& [name, idx] : groups) {
-                    double norm = 0;
-                    for (const int j : idx)
-                        norm += g[static_cast<size_t>(j)] * g[static_cast<size_t>(j)];
-                    if (norm == 0)
-                        continue;
-                    norm = std::sqrt(norm);
-                    std::string line = "gradcheck " + number(value) + " | " + name + " | analytic " + number(norm) + " | central";
-                    for (const double h : {1e-2, 1e-3, 1e-4, 1e-5}) {
-                        Model up = model, down = model;
-                        for (const int j : idx)
-                            up.theta[static_cast<size_t>(j)] += h * g[static_cast<size_t>(j)] / norm, down.theta[static_cast<size_t>(j)] -= h * g[static_cast<size_t>(j)] / norm;
-                        line += " " + number((kernel.evaluate(up, pool, first, nullptr) - kernel.evaluate(down, pool, first, nullptr)) / (2 * h));
-                    }
-                    log(line);
-                }
-            }
             polarityCheck();
             for (size_t l = 0; l < model.pattern.size(); l++)
                 for (size_t c = 1; model.tied && model.pattern[l] == kfir && c < size_t{1} << kfirKnobs.size(); c++)
