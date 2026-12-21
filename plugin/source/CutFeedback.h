@@ -70,7 +70,8 @@ struct CutFeedback {
     struct Draw {
         int from = -1, to = -1, rail = 0;
         double ohms = 1., volts = 0.;  // from the held rail's volts through the meter to the node
-        bool voltage = false;           // P: the node's voltage itself (volts while the preamp has no node there)
+        bool voltage = false;           // P: the node's voltage (volts while the preamp has no node there) ...
+        double rb = 0.;                 // ... plus its source resistance times the current through the meter from it
     };
     std::vector<Draw> draws;
     std::vector<std::array<std::string, 2>> drawNets;
@@ -119,8 +120,9 @@ struct CutFeedback {
         for (auto& log : drawLog)
             log[written % kLog] = 0.;
         for (const auto& d : draws)
-            drawLog[static_cast<size_t>(d.rail)][written % kLog] += d.voltage ? (d.to >= 0 ? at(nodes, d.to) : d.volts)
-                                                                               : ((d.from >= 0 ? at(nodes, d.from) : d.volts) - at(nodes, d.to)) / d.ohms;
+            drawLog[static_cast<size_t>(d.rail)][written % kLog] +=
+                d.voltage ? (d.to >= 0 ? at(nodes, d.to) + d.rb * (at(nodes, d.to) - at(nodes, d.from)) / d.ohms : d.volts)
+                          : ((d.from >= 0 ? at(nodes, d.from) : d.volts) - at(nodes, d.to)) / d.ohms;
         const double tap = at(nodes, tapNode);
         tapByPreamp[written % kLog] = tap;
         drawnByStandIn[written++ % kLog] = drawn;

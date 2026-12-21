@@ -610,7 +610,8 @@ private:
     struct CutRail { std::string id; double restAmps = 0.; int source = -1; std::vector<CutFeed> feeds; };
     std::vector<CutRail> cutRails_;
     // P: the preamp nets that drive the power half's copy of the hand-off network, their rest and the power source on each.
-    struct CutBoundary { std::string net, id, pin; double rest = 0.; int source = -1; };  // net in the full doc, a part pin on it
+    struct CutBoundary { std::string net, id, pin; double rest = 0.; int source = -1; double ohms = 0.; };  // net in the full doc, a part pin on it
+    std::vector<std::string> cutRegion_;  // P: the copied parts' ids
     std::vector<CutBoundary> cutBoundaries_;
     std::string cutMeterIn_;  // P: the copy's side of its meter into the hand-off
     bool cutCopied_ = false;  // P found a passive network to copy; without one P plays as D

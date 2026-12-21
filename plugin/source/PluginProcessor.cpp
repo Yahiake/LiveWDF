@@ -2144,14 +2144,18 @@ void LiveWDFPluginProcessor::copyHandoffNetwork(const wdf::LiveWDFDocument& full
         power.components.push_back(std::move(copy));
     }
     cutBoundaries_.clear();
+    cutRegion_.assign(parts.begin(), parts.end());
     for (const auto& net : boundary)
         for (const auto& id : parts)
             if (const auto& pins = findPart(full, id)->pins; std::ranges::any_of(pins, [&](const auto& p) { return p.second == net; })) {
                 const auto pin = std::ranges::find_if(pins, [&](const auto& p) { return p.second == net; })->first;
                 const double rest = restOf(id, pin);
-                wdf::SchematicComponent drive;
-                drive.id = "FBX_src_" + net, drive.type = "src", drive.pins = {{"pos", rename(net)}, {"neg", ground}}, drive.values = {{"dc", rest}};
+                // The boundary drives the copy through its own source resistance (set once probed), as D does at the hand-off.
+                wdf::SchematicComponent drive, source;
+                drive.id = "FBX_src_" + net, drive.type = "src", drive.pins = {{"pos", "FBX_drv_" + net}, {"neg", ground}}, drive.values = {{"dc", rest}};
+                source.id = "FBX_rb_" + net, source.type = "res", source.pins = {{"a", "FBX_drv_" + net}, {"b", rename(net)}}, source.values = {{"value", 1.}};
                 power.components.push_back(std::move(drive));
+                power.components.push_back(std::move(source));
                 cutBoundaries_.push_back({net, id, pin, rest, -1});
                 break;
             }
@@ -2219,10 +2223,16 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
                 return held != rails.end() ? held->dc : 0.;
             });
         // Each boundary's own source resistance (the same 1 uA probe): what a late J has to carry across the delay.
-        for (const auto& b : cutBoundaries_) {
+        for (auto& b : cutBoundaries_) {
             auto probed = pre;
+            const auto own = findPart(pre, b.id)->pins.at(b.pin);
+            for (auto& part : probed.components)
+                if (std::ranges::find(cutRegion_, part.id) != cutRegion_.end())
+                    for (auto& [_, n] : part.pins)
+                        if (n == own)
+                            n = "FBQ_open";
             wdf::SchematicComponent at = probe;
-            at.id = "FBB", at.pins = {{"pos", findPart(pre, b.id)->pins.at(b.pin)}, {"neg", ground}};
+            at.id = "FBB", at.pins = {{"pos", own}, {"neg", ground}};
             probed.components.push_back(at);
             const auto c = probed.toCircuit();
             wdf::Engine e(c, sampleRate_, attemptedGridCurrent_);
@@ -2240,7 +2250,10 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
             for (int i = 1; i <= 24; ++i)
                 if (const auto& now = e.step(v); i == 24 && n >= 0)
                     ohms = (still[static_cast<size_t>(n)] - now[static_cast<size_t>(n)]) / 1e-6;
-            std::fprintf(stderr, "cutfb P: boundary %s source %.0f ohm\n", b.net.c_str(), ohms);
+            b.ohms = CutFeedback::has('R') ? 0. : std::max(ohms, 0.);
+            if (auto r = std::ranges::find(power.components, "FBX_rb_" + b.net, &wdf::SchematicComponent::id); r != power.components.end())
+                r->values["value"] = std::max(b.ohms, 1.);
+            std::fprintf(stderr, "cutfb P: boundary %s source %.0f ohm%s\n", b.net.c_str(), ohms, CutFeedback::has('R') ? " (R: driven ideally)" : "");
         }
         if (!CutFeedback::has('S'))
             return;
@@ -2402,9 +2415,19 @@ std::unique_ptr<CutFeedback> LiveWDFPluginProcessor::prepareCutFeedback(const wd
         cut->drawRest.push_back(rail.restAmps);
         cut->drawLog.emplace_back(CutFeedback::kLog, rail.restAmps);
     }
-    for (const auto& b : power.cutBoundaries_) {
-        cut->drawNets.push_back({find(preamp, b.id)->pins.at(b.pin), ""});
-        cut->draws.push_back({-1, -1, static_cast<int>(cut->drawSrc.size()), 0., b.rest, true});
+    // Each boundary reaches the preamp's own copy of the network through a 10 ohm meter: the copy in the power half is
+    // driven by the boundary's open-circuit voltage, v + R_b i.
+    for (size_t k = 0; k < power.cutBoundaries_.size(); ++k) {
+        const auto& b = power.cutBoundaries_[k];
+        const auto net = find(preamp, b.id)->pins.at(b.pin), meter = "FBQ_" + std::to_string(k);
+        for (auto& part : preamp.components)
+            if (std::ranges::find(power.cutRegion_, part.id) != power.cutRegion_.end())
+                for (auto& [_, n] : part.pins)
+                    if (n == net)
+                        n = meter;
+        add(meter, "res", {{"a", net}, {"b", meter}}, {{"value", kHandoffMeterOhms}});
+        cut->drawNets.push_back({net, meter});
+        cut->draws.push_back({-1, -1, static_cast<int>(cut->drawSrc.size()), kHandoffMeterOhms, b.rest, true, b.ohms});
         cut->drawSrc.push_back(b.source);
         cut->drawRest.push_back(b.rest);
         cut->drawLog.emplace_back(CutFeedback::kLog, b.rest);
