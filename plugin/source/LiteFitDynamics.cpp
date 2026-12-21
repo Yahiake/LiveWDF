@@ -316,11 +316,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (std::abs(t - controls[q].defaultPosition * (controls[q].throws - 1)) > .5)
                 throwRows.emplace_back(q, t), throwDocs.push_back(thrown(q, t)), throwDocs.push_back(cutAt(throwDocs.back(), openVolts));
     constexpr size_t perThrow = 6;
+    const auto spread = [&](size_t j) { return (2 * j + 1) * n / (2 * perThrow); };
     std::vector<float> thrownOut(2 * throwRows.size() * perThrow * piece);
     for (size_t r = 0; r < throwRows.size(); ++r)
         for (size_t j = 0; j < perThrow; ++j)
             for (size_t c = 0; c < 2; ++c)
-                jobs.push_back({&throwDocs[2 * r + c], knobRow(j), (c ? quiet : pool.input).data() + j * piece, thrownOut.data() + ((2 * r + c) * perThrow + j) * piece});
+                jobs.push_back({&throwDocs[2 * r + c], knobRow(spread(j)), (c ? quiet : pool.input).data() + spread(j) * piece,
+                                thrownOut.data() + ((2 * r + c) * perThrow + j) * piece});
     report("rendering the open cell", .1);
     if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
         return fail("the open cell did not render");
@@ -340,7 +342,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     for (size_t r = 0; r < throwRows.size(); ++r)
         for (size_t j = 0; j < perThrow; ++j) {
-            auto row = rows[j];
+            auto row = rows[spread(j)];
             row.y = thrownOut.data() + (2 * r * perThrow + j) * piece, row.open = thrownOut.data() + ((2 * r + 1) * perThrow + j) * piece;
             row.position[throwRows[r].first] = throwRows[r].second / (controls[throwRows[r].first].throws - 1.);
             row.heldOut = false;
@@ -484,7 +486,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // per row and control, the curve points' weights at its position less theirs at the default
     const auto weights = [&](const Row& row, size_t q) {
         const auto& c = controls[q];
-        const size_t points = c.throws > 0 ? static_cast<size_t>(c.throws) : 5;
+        const size_t points = c.throws > 0 ? static_cast<size_t>(c.throws) : 6;
         std::vector<double> w(points);
         for (const auto [position, sign] : {std::pair{row.position[q], 1.}, {c.defaultPosition, -1.}}) {
             const double scaled = DynamicsLight::axis(c, position) * static_cast<double>(points - 1);
@@ -507,7 +509,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         layout.base[static_cast<size_t>(p)] = static_cast<int>(theta.size());
         theta.push_back(start / scale[static_cast<size_t>(p)]);
         for (size_t q = 0; q < controls.size(); ++q) {
-            const size_t points = controls[q].throws > 0 ? static_cast<size_t>(controls[q].throws) : 5;
+            const size_t points = controls[q].throws > 0 ? static_cast<size_t>(controls[q].throws) : 6;
             layout.terms.push_back({p, q, theta.size(), points});
             theta.insert(theta.end(), points, 0.);
         }
@@ -601,7 +603,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     softest = s ? softest : h1;
                     const std::array<double, 3> h{std::max(harmonicDb(y, window, 2) - h1, -90.), std::max(harmonicDb(y, window, 3) - h1, -90.), h1 - softest - 12 * s};
                     const auto& f = fullColour[d * 3 + static_cast<size_t>(s)];
-                    sum += (std::pow(h[0] - f[0], 2) + std::pow(h[1] - f[1], 2) + std::pow(h[2] - f[2], 2)) / static_cast<double>(3 * fullColour.size());
+                    // the squash is the level, so it weighs four times a harmonic
+                    sum += (std::pow(h[0] - f[0], 2) + std::pow(h[1] - f[1], 2) + 4 * std::pow(h[2] - f[2], 2)) / static_cast<double>(6 * fullColour.size());
                     if (out)
                         out->push_back(h);
                 }

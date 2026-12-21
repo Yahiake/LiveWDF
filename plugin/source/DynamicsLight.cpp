@@ -50,7 +50,13 @@ double DynamicsLight::axis(const Control& control, double position) noexcept {
     if (control.throws > 0)
         return position;
     const double fraction = wdf::taperFraction(position, wdf::potTaperNamed(control.taper), control.taperMid);
-    return control.level ? std::clamp(1. + std::log10(std::max(fraction, 1e-9)) / 5., 0., 1.) : fraction;
+    if (control.level)
+        return std::clamp(1. + std::log10(std::max(fraction, 1e-9)) / 5., 0., 1.);
+    // a pot that sets a sidechain gain or a time moves its parameter as the log of its fraction near zero, so the curve's six
+    // points sit at fractions 0, .03, .1, .25, .5 and 1
+    constexpr std::array<double, 6> knots{0., .03, .1, .25, .5, 1.};
+    const auto k = std::min<size_t>(static_cast<size_t>(std::upper_bound(knots.begin(), knots.end(), fraction) - knots.begin()), knots.size() - 1) - 1;
+    return std::clamp((static_cast<double>(k) + (fraction - knots[k]) / (knots[k + 1] - knots[k])) / (knots.size() - 1), 0., 1.);
 }
 
 double DynamicsLight::curveAt(const std::vector<double>& values, int throws, double axis) noexcept {

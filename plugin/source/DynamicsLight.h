@@ -124,7 +124,7 @@ public:
     };
     std::vector<Control> controls;
     std::array<double, greybox::count> parameters{};
-    /// A control's curve axis at a position, [0, 1]: a knob's taper (its track fraction, or its dB for a level pot), a switch's throw.
+    /// A control's curve axis at a position, [0, 1]: a knob's track fraction (its dB for a level pot), a switch's throw.
     static double axis(const Control& control, double position) noexcept;
     /// A curve's value on that axis: evenly spaced points for a knob, one per throw for a switch.
     static double curveAt(const std::vector<double>& values, int throws, double axis) noexcept;
