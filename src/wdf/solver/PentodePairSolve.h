@@ -112,37 +112,57 @@ public:
     }
 
     /// B (6 x n, row-major) := (I + Zp J)^-1 B: how the pair's ports follow its drive. J is eliminate's, one block per tube.
+    /// A grid's row of I + Zp J is its diagonal alone, so the grids solve first and leave plates and screens a 4 x 4.
     static bool sensitivity(const double (&Zp)[6][6], const double (&J)[6][6], double* B, int n) noexcept {
-        double A[6][6]{};
-        for (int r = 0; r < 6; ++r) {
-            A[r][r] = 1.;
-            for (int k = 0; k < 6; ++k)
-                for (int c = k / 3 * 3; c < k / 3 * 3 + 3 && Zp[r][k] != 0.; ++c)
-                    A[r][c] += Zp[r][k] * J[k][c];
+        constexpr int ps[4] = {0, 2, 3, 5};
+        for (const int g : {1, 4}) {
+            const double d = 1. + Zp[g][g] * J[g][g];
+            if (!(std::abs(d) > 0.))
+                return false;
+            for (int j = 0; j < n; ++j)
+                B[g * n + j] /= d;
         }
-        for (int c = 0; c < 6; ++c) {
+        double A[4][6]{};
+        int perm[4] = {0, 1, 2, 3};
+        for (int a = 0; a < 4; ++a) {
+            A[a][ps[a]] = 1.;
+            for (int k = 0; k < 6; ++k)
+                for (int c = k / 3 * 3; c < k / 3 * 3 + 3 && Zp[ps[a]][k] != 0.; ++c)
+                    A[a][c] += Zp[ps[a]][k] * J[k][c];
+            for (int j = 0; j < n; ++j)
+                B[ps[a] * n + j] -= A[a][1] * B[n + j] + A[a][4] * B[4 * n + j];
+        }
+        // LU with partial pivoting over the columns ps: multipliers below the diagonal, reciprocal pivots on it.
+        for (int c = 0; c < 4; ++c) {
             int p = c;
-            for (int r = c + 1; r < 6; ++r)
-                p = std::abs(A[r][c]) > std::abs(A[p][c]) ? r : p;
-            if (!(std::abs(A[p][c]) > 0.))
+            for (int r = c + 1; r < 4; ++r)
+                p = std::abs(A[r][ps[c]]) > std::abs(A[p][ps[c]]) ? r : p;
+            if (!(std::abs(A[p][ps[c]]) > 0.))
                 return false;
             std::swap(A[p], A[c]);
-            std::swap_ranges(B + p * n, B + p * n + n, B + c * n);
-            for (int r = c + 1; r < 6; ++r) {
-                const double f = A[r][c] / A[c][c];
-                for (int j = c; j < 6 && f != 0.; ++j)
-                    A[r][j] -= f * A[c][j];
-                for (int j = 0; j < n && f != 0.; ++j)
-                    B[r * n + j] -= f * B[c * n + j];
+            std::swap(perm[p], perm[c]);
+            A[c][ps[c]] = 1. / A[c][ps[c]];
+            for (int r = c + 1; r < 4; ++r) {
+                A[r][ps[c]] *= A[c][ps[c]];
+                for (int k = c + 1; k < 4; ++k)
+                    A[r][ps[k]] -= A[r][ps[c]] * A[c][ps[k]];
             }
         }
-        for (int c = 5; c >= 0; --c)
-            for (int j = 0; j < n; ++j) {
-                double x = B[c * n + j];
-                for (int k = c + 1; k < 6; ++k)
-                    x -= A[c][k] * B[k * n + j];
-                B[c * n + j] = x / A[c][c];
+        for (int j = 0; j < n; ++j) {
+            double x[4];
+            for (int a = 0; a < 4; ++a) {
+                x[a] = B[ps[perm[a]] * n + j];
+                for (int k = 0; k < a; ++k)
+                    x[a] -= A[a][ps[k]] * x[k];
             }
+            for (int a = 3; a >= 0; --a) {
+                for (int k = a + 1; k < 4; ++k)
+                    x[a] -= A[a][ps[k]] * x[k];
+                x[a] *= A[a][ps[a]];
+            }
+            for (int a = 0; a < 4; ++a)
+                B[ps[a] * n + j] = x[a];
+        }
         return true;
     }
 
