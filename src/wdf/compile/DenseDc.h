@@ -38,7 +38,8 @@ public:
                           const std::vector<double>* currentOverrides = nullptr,
                           double capStep = 0.0,
                           const std::vector<double>* capVolts = nullptr,
-                          DirectTransfer* direct = nullptr) {
+                          DirectTransfer* direct = nullptr,
+                          bool gminOnEveryNode = false) {
         const bool savedStatic = eng.staticMode_;
         eng.staticMode_ = true;
         struct StaticModeGuard {
@@ -98,7 +99,10 @@ public:
         if ((!directTransfer && !stabilizedTransfer) || gminOverride > 0.0) {
             std::vector<ElemPort> leaky = elements;
             leaky.reserve(elements.size() + static_cast<size_t>(eng.N_));
-            if (gminOverride > 0.0) {
+            if (gminOnEveryNode) {
+                for (int n = 0; n < eng.N_; ++n)
+                    leaky.push_back({n, -1, gminOverride});
+            } else if (gminOverride > 0.0) {
                 // Removing capacitors can isolate a whole resistive island.
                 // A nonzero diagonal only says a node has conductance to a
                 // neighbor. Find the connected components and give each one
@@ -493,9 +497,13 @@ public:
             }
         }
 
+        const auto lastResort = [&] {
+            return solvePseudoTransient(eng, node, rootV, currentOverrides) ||
+                   solveGminStepping(eng, node, rootV, currentOverrides, direct, usedGmin);
+        };
         const double gmin = 1e-10;
         if (!solveDcAt(eng, nodeTry, rootTry, 0.0, gmin, tol, nullptr, currentOverrides, 0.0, nullptr, &direct))
-            return solvePseudoTransient(eng, node, rootV, currentOverrides);
+            return lastResort();
 
         std::vector<double> warm = rootTry;
         double reached = 0.0;
@@ -521,10 +529,43 @@ public:
             } else {
                 rung *= 0.5;
                 if (rung < 1.0 / 1024.0)
-                    return solvePseudoTransient(eng, node, rootV, currentOverrides);
+                    return lastResort();
             }
         }
-        return solvePseudoTransient(eng, node, rootV, currentOverrides);
+        return lastResort();
+    }
+
+    // ngspice's gmin stepping (cktop.c dynamic_gmin): a conductance from every node to ground,
+    // 1 mS first, divided down while Newton follows its last answer. It ends on the engine's own
+    // gmin, which anchors only the node groups held by device ports alone: towards zero gmin such
+    // a group's port transfer grows as 1/gmin and Newton stalls on rounding before its tolerance.
+    template <typename EngineType>
+    static bool solveGminStepping(const EngineType& eng, std::vector<double>& node,
+                                  std::vector<double>& rootV,
+                                  const std::vector<double>* currentOverrides, DirectTransfer& direct,
+                                  double& usedGmin) {
+        std::vector<double> nodeTry, rootTry, warm;
+        double gmin = 1e-3, solved = 0.0, factor = 10.0;
+        for (int rung = 0; rung < 100 && factor > 1.00005 && solved != kGminDc; ++rung) {
+            if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, 1e-10, warm.empty() ? nullptr : &warm,
+                          currentOverrides, 0.0, nullptr, &direct, true)) {
+                warm = rootTry;
+                solved = gmin;
+                factor = std::min(10.0, factor * std::sqrt(factor));
+                gmin = std::max(kGminDc, gmin / factor);
+            } else {
+                factor = std::sqrt(std::sqrt(factor));
+                gmin = (solved > 0.0 ? solved : 1e-2) / factor;
+            }
+        }
+        if (warm.empty())
+            return false;
+        for (double g : {0.0, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8})
+            if (solveDcAt(eng, node, rootV, 1.0, g, 1e-10, &warm, currentOverrides, 0.0, nullptr, &direct)) {
+                usedGmin = g;
+                return true;
+            }
+        return false;
     }
 
     // ngspice's transient-op fallback, for circuits such as the CE-2 LFO that
