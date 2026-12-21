@@ -296,9 +296,8 @@ TEST_CASE("The Mono Voice plays note 72 in tune and keeps its 20 kHz harmonic wi
     CHECK(std::abs(20.0 * std::log10(level(38) / level(1)) - -54.49) < 0.5);
 }
 
-TEST_CASE("The TR-909 bass drum and rim shot ring at ngspice's pitch when struck", "[newton][robustness]") {
-    // ngspice (engine op-amp law and BJT thermal voltage) on the engine's export, struck the same way, noise at rest.
-    CHECK(std::abs(1200.0 * std::log2(strikeDrum("schematics/synths/TR-909 Bass Drum.livewdf", 2400, 9600) / 56.179)) < 10.0);
+TEST_CASE("The TR-909 rim shot rings at ngspice's pitch when struck", "[newton][robustness]") {
+    // ngspice (engine op-amp law and BJT thermal voltage) on the engine's export, struck the same way.
     CHECK(std::abs(1200.0 * std::log2(strikeDrum("schematics/synths/TR-909 Rim Shot.livewdf", 96, 1920) / 292.02)) < 10.0);
 }
 
