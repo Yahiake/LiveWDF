@@ -895,7 +895,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     theta = bestOf(layout, theta, {-66, -60, -54, -48, -42, -36, -30, -24, -18, -12, -6, 0}, {.5, .8, 1., 3., 10.});
     theta = train(layout, theta, steps, plan.iterations, false);
     log("dynamics: static curve " + std::to_string(error(layout, theta, steps, layout.feedback)) + " dB rms of gain on the steps");
-    theta = train(layout, theta, measuring, plan.iterations, layout.feedback);
+    theta = train(layout, theta, measuring, plan.iterations, false);
     double heldError = error(layout, theta, held, layout.feedback);
     log("dynamics: base form held-out " + std::to_string(heldError) + " dB rms of gain");
     // then each stage, kept when it lowers the held-out error (closed loop where the detector is feedback)
