@@ -43,6 +43,7 @@ struct Knob {
     bool level = false, isSwitch = false;
     int taper = 0;  // its pot's wdf::PotTaper (Linear for a knob that is not a pot) and taper mid, from the document
     double taperMid = 0;
+    bool post = false;  // experiment (keep-grown): acts after the clipping, LiteFit.cpp knobMove
 };
 
 // A Lite training pool: input and target [piece][length], positions [piece][knob].

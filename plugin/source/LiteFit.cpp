@@ -81,9 +81,63 @@ const bool fewKnots = curveRound >= 31 && curveRound <= 43, fewOnTrack = curveRo
 // =42: 41 with the normalised curve (40's); =43: 41 with gains on +-30 dB
 const bool wideKnobs = curveRound >= 41 && curveRound <= 43;
 // LIVEWDF_LITE_POST_KNOBS=<name,...> (experiment): these knobs move nothing before the last clip, neither a section, a level nor the knob FIR
-bool postKnob(const std::string& name) {
+// (or found so in the pool, LIVEWDF_LITE_POST_AUTO)
+bool postKnob(const Knob& knob) {
     static const std::string list = std::getenv("LIVEWDF_LITE_POST_KNOBS") ? "," + std::string(std::getenv("LIVEWDF_LITE_POST_KNOBS")) + "," : "";
-    return !list.empty() && list.find("," + name + ",") != std::string::npos;
+    return knob.post || (!list.empty() && list.find("," + knob.name + ",") != std::string::npos);
+}
+// LIVEWDF_LITE_POST_AUTO's measure: knob j's move from its low end to 1 per octave band 125 Hz-8 kHz on each piece the pool holds it
+// at both, alone (the others at their defaults): the largest median move and the largest spread over the pieces (p90 - p10), in dB.
+// A linear stage after the clipping moves loud and quiet pieces alike, one before it does not.
+std::pair<double, double> knobMove(const Pool& pool, int P, size_t j) {
+    const size_t nk = pool.knobs.size(), L = static_cast<size_t>(pool.length);
+    const auto alone = [&](int i, float v) {
+        for (size_t o = 0; o < nk; o++)
+            if (pool.positions[static_cast<size_t>(i) * nk + o] != (o == j ? v : static_cast<float>(pool.knobs[o].defaultValue)))
+                return false;
+        return true;
+    };
+    std::vector<int> high, low;
+    for (int i = 0; i < P; i++) {
+        if (alone(i, 1))
+            high.push_back(i);
+        if (alone(i, pool.knobs[j].level ? .02f : 0.f))
+            low.push_back(i);
+    }
+    constexpr int order = 13, n = 1 << order, bands = 7;
+    if (high.empty() || high.size() != low.size() || L < static_cast<size_t>(n))
+        return {0, 0};
+    juce::dsp::FFT fft(order);
+    std::vector<float> buffer(2 * n);
+    const auto energy = [&](int i) {
+        const float* y = pool.target.data() + static_cast<size_t>(i + 1) * L - n;
+        std::ranges::fill(buffer, 0.f);
+        for (int t = 0; t < n; t++)
+            buffer[static_cast<size_t>(t)] = y[t] * static_cast<float>(.5 - .5 * std::cos(2 * std::numbers::pi * t / n));
+        fft.performFrequencyOnlyForwardTransform(buffer.data(), true);
+        std::array<double, bands> e{};
+        for (int k = 1; k <= n / 2; k++)
+            if (const int b = static_cast<int>(std::floor(std::log2(k * 48000.0 / n / 125) + .5)); b >= 0 && b < bands)
+                e[static_cast<size_t>(b)] += static_cast<double>(buffer[static_cast<size_t>(k)]) * buffer[static_cast<size_t>(k)];
+        return e;
+    };
+    std::array<std::vector<double>, bands> moves;
+    for (size_t p = 0; p < high.size(); p++) {
+        const auto in = [&](int i) { return pool.input.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(i) * L); };
+        if (!std::equal(in(high[p]), in(high[p] + 1), in(low[p])))
+            return {0, 0};
+        const auto a = energy(high[p]), b = energy(low[p]);
+        for (size_t k = 0; k < bands; k++)
+            moves[k].push_back(10 * std::log10((a[k] + 1e-20) / (b[k] + 1e-20)));
+    }
+    double effect = 0, spread = 0;
+    for (auto& v : moves) {
+        std::ranges::sort(v);
+        const auto at = [&](double q) { return v[static_cast<size_t>(std::lround(q * static_cast<double>(v.size() - 1)))]; };
+        effect = std::max(effect, std::abs(at(.5)));
+        spread = std::max(spread, at(.9) - at(.1));
+    }
+    return {effect, spread};
 }
 // the five points' start: a straight line
 const double fewStart[] = {0, std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), std::log(std::expm1(.25)), 0};
@@ -1429,9 +1483,9 @@ void sharedChain(const Shared& s, Acc& acc) {
         for (int j = 0, pair = s.nk; m.pattern[static_cast<size_t>(l)] == biquad && j < s.nk; j++) {
             const auto& at = m.layer[static_cast<size_t>(l)];
             for (int i = j + 1; m.knobPairs && i < s.nk; i++, pair++)
-                if (postKnob(m.knobs[static_cast<size_t>(j)].name) || postKnob(m.knobs[static_cast<size_t>(i)].name))
+                if (postKnob(m.knobs[static_cast<size_t>(j)]) || postKnob(m.knobs[static_cast<size_t>(i)]))
                     g[at.level + pair] = 0;
-            if (!postKnob(m.knobs[static_cast<size_t>(j)].name))
+            if (!postKnob(m.knobs[static_cast<size_t>(j)]))
                 continue;
             g[at.level + j] = 0;
             for (int row = 0; row < sections * 2; row++)
@@ -2254,6 +2308,13 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         pool.knobs = knobs;
         pool.positions = std::move(positions);
         const int nk = static_cast<int>(knobs.size());
+        // experiment (keep-grown): LIVEWDF_LITE_POST_AUTO=<share>: a knob whose move spreads over the pieces less than this share of
+        // the move itself acts after the clipping, as a named LIVEWDF_LITE_POST_KNOBS knob does
+        for (size_t j = 0; std::getenv("LIVEWDF_LITE_POST_AUTO") && j < knobs.size(); j++)
+            if (const auto [effect, spread] = knobMove(pool, P, j); !knobs[j].isSwitch && effect > 0) {
+                knobs[j].post = pool.knobs[j].post = spread < std::atof(std::getenv("LIVEWDF_LITE_POST_AUTO")) * effect;
+                log("knob " + knobs[j].name + " moves " + number(effect) + " dB, spread " + number(spread) + (knobs[j].post ? ": after the clipping" : ""));
+            }
 
         std::vector<std::string> shape = {"biquad", "clip", "biquad", "kfir", "clip", "biquad"};
         std::vector<int> kfirKnobs, zeroKnobs;
@@ -2301,7 +2362,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             kfirKnobs.assign(tone.begin(), tone.begin() + std::min<std::ptrdiff_t>(3, std::ssize(tone)));
             if (tone.size() < 2 && gain >= 0)
                 kfirKnobs.push_back(gain);
-            std::erase_if(kfirKnobs, [&](int j) { return postKnob(knobs[static_cast<size_t>(j)].name); });
+            std::erase_if(kfirKnobs, [&](int j) { return postKnob(knobs[static_cast<size_t>(j)]); });
             if (kfirKnobs.empty() && nk > 0)
                 kfirKnobs.push_back(0);
         }
