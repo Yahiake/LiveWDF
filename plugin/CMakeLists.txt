@@ -350,6 +350,10 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-held-lite-stage
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     set_tests_properties(livewdf_held_lite_stage PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME livewdf_no_helpers COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-no-helpers
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    set_tests_properties(livewdf_no_helpers PROPERTIES ENVIRONMENT LIVEWDF_NO_HELPERS=1)
     add_test(NAME livewdf_pool_keeps_audio_cpu COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-pool-keeps-audio-cpu)
     set_tests_properties(livewdf_pool_keeps_audio_cpu PROPERTIES SKIP_RETURN_CODE 77)

@@ -1252,6 +1252,50 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     return heldMs < 20. && worst > .5f ? 0 : 1;
 }
 
+// With LIVEWDF_NO_HELPERS=1, Full and Lite alike, the chain plays every stage on the calling thread and starts no worker.
+int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav) {
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(wav));
+    juce::AudioBuffer<float> clip(1, 200 * 128);
+    if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
+        return 1;
+    static std::thread::id caller;
+    static std::atomic<int> elsewhere{0};
+    caller = std::this_thread::get_id();
+    LiveWDFPluginProcessor processor;
+    for (const auto* id : {"solve_quality", "stereo"})
+        processor.getAPVTS().getParameter(id)->setValueNotifyingHost(1.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    auto& pedal = processor.slot(1);
+    if (!processor.loadCircuitFromFile(amp) || !pedal.loadCircuitFromFile(drive)
+        || !waitForBenchmarkPlan(processor, block, midi, true) || !waitForBenchmarkPlan(pedal, block, midi, true))
+        return 1;
+    processor.chainStall_ = [](int, int, bool) { elsewhere += std::this_thread::get_id() != caller; };
+    bool started = false;
+    for (const float choice : {1.f, 3.f}) { // Full, then Lite
+        for (auto* unit : {&processor, &pedal})
+            for (const auto* id : {"lite_block", "lite_block_preamp"}) {
+                auto& parameter = *unit->getAPVTS().getParameter(id);
+                parameter.setValueNotifyingHost(parameter.convertTo0to1(choice));
+            }
+        for (int b = 0; b < 200; ++b) {
+            if (b % 10 == 0)
+                processor.timerCallback(), pedal.timerCallback();
+            for (int ch = 0; ch < 2; ++ch)
+                block.copyFrom(ch, 0, clip, 0, b * 128, 128);
+            processor.processBlock(block, midi);
+        }
+        for (auto* unit : {&processor, &pedal})
+            started = started || unit->rightWorker_.started() || unit->standbyWorker_.started() || unit->liteAdapt_->started()
+                || unit->preampAdapt_->started() || std::ranges::any_of(unit->chainWorkers_, &BlockWorker::started);
+    }
+    std::printf("stages played elsewhere %d, a worker started %d\n", elsewhere.load(), int(started));
+    return elsewhere == 0 && !started ? 0 : 1;
+}
+
 // A Lite fit's pool plays its processors on a thread of its own while the chain plays: the audio thread's core, which no
 // helper may take, stays the one the audio thread runs on. 77 without two cores to put them on, or no calibrated core.
 int checkPoolKeepsAudioCpu(const juce::File& pedal) {
@@ -2464,6 +2508,7 @@ const BenchCommand commands[] = {
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
     {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
+    {"--check-no-helpers", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkNoHelpers(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-pool-keeps-audio-cpu", true, 3, 3, [](const juce::File& f, int, char**) { return livewdf::checkPoolKeepsAudioCpu(f); }},
     {"--check-split-amp-to-lite", true, 4, 4, [](const juce::File& f, int, char** a) { return livewdf::checkSplitAmpToLite(f, juce::File(a[3])); }},
     {"--check-auto-try-in-time", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAutoTryInTime(f, juce::File(a[3]))); }},

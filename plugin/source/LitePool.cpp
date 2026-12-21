@@ -373,24 +373,29 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
                 row[turned[b]] = static_cast<double>(c >> b & 1);
             add(list[c % list.size()], row);
         }
-        for (const size_t j : turned)
-            for (int w = 0; w < extra.edges; ++w) {
+        const auto ends = [&](auto at) {  // each knob alone at an end, then all of them there
+            for (const size_t j : turned)
+                for (int w = 0; w < extra.edges; ++w) {
+                    auto row = rest;
+                    row[j] = at(j, true);
+                    add(list[static_cast<size_t>(w) % list.size()], row);
+                }
+            for (int w = 0; !turned.empty() && w < extra.edges; ++w) {
                 auto row = rest;
-                row[j] = 1;
+                for (const size_t j : turned)
+                    row[j] = at(j, false);
                 add(list[static_cast<size_t>(w) % list.size()], row);
             }
-        for (int w = 0; !turned.empty() && w < extra.edges; ++w) {
-            auto row = rest;
-            for (const size_t j : turned)
-                row[j] = 1;
-            add(list[static_cast<size_t>(w) % list.size()], row);
-        }
+        };
+        ends([](size_t, bool) { return 1.; });
         for (size_t a = 0; extra.corners && a < turned.size(); ++a)
             for (size_t b = a + 1; b < turned.size(); ++b) {
                 auto row = rest;
                 row[turned[a]] = row[turned[b]] = 1;
                 add(list[listed.size() % list.size()], row);
             }
+        // last, so an older pool is a prefix; a level knob alone at rule 9's floor, at rest when all go low
+        ends([&](size_t j, bool alone) { return !all[j].level ? 0. : alone ? levelLow[0] : rest[j]; });
         jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
     }
