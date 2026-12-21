@@ -30,7 +30,7 @@
 namespace livewdf::litefit {
 namespace {
 namespace gb = greybox;
-constexpr int rate = 48000, frame = 48, dims = gb::sidechainHz + 1;
+constexpr int rate = 48000, frame = 48, dims = gb::makeup + 1;
 constexpr double ln10 = std::numbers::ln10;
 // The fit's step per parameter: L-BFGS moves every parameter in units of its own scale.
 constexpr std::array<double, gb::count> scale{10, .3, 1, 6, 20, 3, 1, 1, 1, .3, 1, 1, 1, 1, 1, 6, 6, .3, .3, .03};
@@ -95,7 +95,7 @@ struct Row {
     bool heldOut = false;
     size_t length = 0;
     std::vector<float> u, source;  // the open path's output, and a feedback detector's teacher-forced input
-    std::vector<float> target, floor, weight;  // per frame: Full's gain in dB, the floor's, the frame's weight (0: unscored)
+    std::vector<float> target, floor, weight;  // per frame: Full's output level in dB, the floor's, the frame's weight (0: unscored)
 };
 }  // namespace
 
@@ -688,9 +688,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             (shaped ? "shaper on" : "shaper off") + table.str());
     }
 
-    // Full's gain per 1 ms frame: the output's level against the open cut's (both without DC); under the floor (-70 dBFS) a frame scores
-    // only how far the Lite stays above it, so a closed gate counts its leakage and silence nothing else. Each piece weighs the same, and
-    // within it the attack, sustain and release frames each a third.
+    // Full's output level per 1 ms frame (without DC), as the Lite's is scored; under the floor (-70 dBFS) a frame scores only how far
+    // the Lite stays above it, so a closed gate counts its leakage and silence nothing else. Each piece weighs the same, and within it
+    // the attack, sustain and release frames (by Full's gain against the open cut) each a third.
     constexpr double floorPower = frame * 1e-7, dcPole = 1 - 2 * std::numbers::pi * 10 / rate;
     const size_t firstFrame = leadIn / frame;
     for (auto& row : rows) {
@@ -698,6 +698,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         row.target.assign(frames, 0), row.floor.assign(frames, INFINITY), row.weight.assign(frames, 0);
         double y1 = 0, yh = 0, o1 = 0, oh = 0, py = 0, po = 0;
         std::vector<int> phase(frames, -1);
+        std::vector<float> gain(frames, 0.f);  // Full's gain against the open cut, for the phases and a feedback detector's teacher
         std::array<double, 3> count{};
         for (size_t s = 0; s < row.length; ++s) {
             yh = row.y[s] - y1 + dcPole * yh, y1 = row.y[s], oh = row.open[s] - o1 + dcPole * oh, o1 = row.open[s];
@@ -706,10 +707,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 continue;
             const size_t f = s / frame;
             if (f >= firstFrame && po > frame * 1e-10) {
-                row.target[f] = static_cast<float>(10 * std::log10(std::max(py, floorPower) / po));
+                row.target[f] = static_cast<float>(10 * std::log10(std::max(py, floorPower)));
+                gain[f] = static_cast<float>(10 * std::log10(std::max(py, floorPower) / po));
                 if (py < floorPower)
                     row.floor[f] = row.target[f];
-                const double step = f > firstFrame ? row.target[f] - row.target[f - 1] : 0;
+                const double step = f > firstFrame ? gain[f] - gain[f - 1] : 0;
                 phase[f] = step < -.1 ? 0 : step > .1 ? 2 : 1;
                 ++count[static_cast<size_t>(phase[f])];
             }
@@ -724,7 +726,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t s = 0; s < row.length; ++s) {
                 const double at = std::clamp((static_cast<double>(s) + .5) / frame - .5, 0., static_cast<double>(frames - 1));
                 const size_t f = std::min(static_cast<size_t>(at), frames - 2);
-                row.source[s] = static_cast<float>(row.u[s] * std::pow(10., std::min<double>(std::lerp(row.target[f], row.target[f + 1], at - static_cast<double>(f)), 20.) / 20));
+                row.source[s] = static_cast<float>(row.u[s] * std::pow(10., std::min<double>(std::lerp(gain[f], gain[f + 1], at - static_cast<double>(f)), 20.) / 20));
             }
         }
     }
@@ -741,25 +743,27 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         det.slowShare = v[gb::slowShare], det.slowAttack = gb::mix(v[gb::slowAttack], rate), det.slowRelease = gb::mix(v[gb::slowRelease], rate);
         det.lagAttack = gb::mix(v[gb::lagAttack], rate), det.lagRelease = gb::mix(v[gb::lagRelease], rate);
         det.square = square;
-        T loss{}, sum{}, last{};
-        double o1 = 0, oh = 0, po = 0;
+        // the Lite as it plays: cell, post filter, make-up, its DC blocked as Full's is
+        const T lift = exp(v[gb::makeup] * (ln10 / 20));
+        T loss{}, sum{}, last{}, z1{}, z2{}, y1{}, yh{};
         for (size_t s = 0; s < row.length; ++s) {
             const T depth = det.depth(!feedback ? T(row.u[s]) : closed ? last : T(row.source[s]));
             last = gb::cell<T>(T(row.u[s]), depth, T(shaper[0]), T(shaper[1]), T(shaper[2]), T(shaper[3]), shaped);
-            oh = row.open[s] - o1 + dcPole * oh, o1 = row.open[s];
-            // the cell's gain on this sample, its shaper's squash included, applied to the open path
-            const T cellGain = shaped && std::abs(row.u[s]) > 1e-9f ? last * (1. / row.u[s]) : exp(depth * (-ln10 / 20));
-            sum += cellGain * cellGain * (oh * oh), po += oh * oh;
+            const T out = postC[0] * last + z1;
+            z1 = postC[1] * last - postC[3] * out + z2, z2 = postC[2] * last - postC[4] * out;
+            const T lifted = lift * out;
+            yh = lifted - y1 + dcPole * yh, y1 = lifted;
+            sum += yh * yh;
             if ((s + 1) % frame)
                 continue;
             const size_t f = s / frame;
             if (row.weight[f] > 0) {
-                T gain = (10 / ln10) * log(sum * (1 / po));
-                if (std::isfinite(row.floor[f]) && value(gain) - row.floor[f] < 30)
-                    gain = T(row.floor[f]) + log(1. + exp(gain - T(row.floor[f])));
-                loss += row.weight[f] * ((gain - T(row.target[f])) * (gain - T(row.target[f])));
+                T level = (10 / ln10) * log(sum + 1e-30);
+                if (std::isfinite(row.floor[f]) && value(level) - row.floor[f] < 30)
+                    level = T(row.floor[f]) + log(1. + exp(level - T(row.floor[f])));
+                loss += row.weight[f] * ((level - T(row.target[f])) * (level - T(row.target[f])));
             }
-            sum = T{}, po = 0;
+            sum = T{};
         }
         return loss;
     };
@@ -826,6 +830,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const auto [p, start] : {std::pair{gb::threshold, -30.}, {gb::slope, .8}, {gb::knee, 6.}, {gb::attack, std::log(.005)}, {gb::release, std::log(.2)},
                                   {gb::sidechainHz, std::log(20.)}, {gb::rest, 0.}})
         curved(layout, theta, p, start);
+    curved(layout, theta, gb::makeup, 0);  // from the open levels' fit
+    theta[static_cast<size_t>(layout.base[gb::makeup])] = makeupTheta[static_cast<size_t>(makeup.base[gb::makeup])];
+    for (const auto& term : layout.terms)
+        if (term.parameter == gb::makeup)
+            for (const auto& earlier : makeup.terms)
+                if (earlier.control == term.control)
+                    std::copy_n(makeupTheta.begin() + static_cast<std::ptrdiff_t>(earlier.first), term.points, theta.begin() + static_cast<std::ptrdiff_t>(term.first));
     const auto set = [&](Vec& t, const Layout& l, gb::Param p, double v) { t[static_cast<size_t>(l.base[p])] = v / scale[p]; };
     {
         Vec best = theta;
@@ -911,8 +922,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     s << R"(], "parameters": {)";
     bool firstParameter = true;
     for (int p = 0; p < gb::count; ++p) {
-        const auto& fitted = p == gb::makeup ? makeup : layout;
-        const auto& t = p == gb::makeup ? makeupTheta : theta;
+        const auto& fitted = layout;
+        const auto& t = theta;
         const bool shaperParameter = p >= gb::drive;
         if (fitted.base[static_cast<size_t>(p)] < 0 && !(shaperParameter && shaped))
             continue;
