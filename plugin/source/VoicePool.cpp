@@ -185,9 +185,10 @@ VoicePool::Voice& VoicePool::pick(size_t set) noexcept {
             break;
     }
     // Every voice held: the one struck longest ago is taken over, as the hardware assigners do.
-    for (int k = 0; k < count; ++k)
-        if (auto& voice = *voices_[static_cast<size_t>(first + k)]; !best || voice.since < best->since)
-            best = &voice;
+    if (!best)
+        for (int k = 0; k < count; ++k)
+            if (auto& voice = *voices_[static_cast<size_t>(first + k)]; !best || voice.since < best->since)
+                best = &voice;
     for (int k = 0; best && k < count; ++k)
         if (voices_[static_cast<size_t>(first + k)].get() == best)
             next_[set] = (k + 1) % count;
