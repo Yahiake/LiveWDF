@@ -1056,14 +1056,15 @@ private:
     }
     // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
     std::unique_lock<std::mutex> lockEngines() noexcept {
-        // Not held while a chain helper still runs, or the audio thread could not lock the engine for the whole hold.
+        // Waited for unlocked, or the audio thread could not lock the engine for the whole hold.
         for (;;) {
+            while (std::ranges::any_of(chainWorkers_, &BlockWorker::busy))
+                std::this_thread::sleep_for(std::chrono::microseconds(100));
             std::unique_lock lock(engineMutex_);
-            waitStandby();
-            if (std::ranges::none_of(chainWorkers_, &BlockWorker::busy))
+            if (std::ranges::none_of(chainWorkers_, &BlockWorker::busy)) {
+                waitStandby();
                 return lock;
-            lock.unlock();
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            }
         }
     }
     // The standby preamp's block, owned here so a step still running past the cutoff finishes on its own: it reads
