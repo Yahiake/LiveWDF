@@ -639,6 +639,10 @@ bool LiveWDFPluginProcessor::litePlaying() const {
         || (eqLight_ && eqDerived_) || ((lfoEngine_ || voiceLoaded_) && playsLite());
 }
 
+bool LiveWDFPluginProcessor::liteChosen() const {
+    return litePlaying() && blockLite(false) == 2 && (!(liteFitted() & 2) || blockLite(true) == 2);
+}
+
 // Calibration counts the threads that keep full speed side by side; the audio thread is one of them.
 int LiveWDFPluginProcessor::helperThreads() noexcept {
     return noHelpers() ? 0 : Calibration::threads() > 0 ? Calibration::threads() - 1 : std::max(0, static_cast<int>(std::thread::hardware_concurrency()) - 2);
@@ -1339,7 +1343,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
         if (!settledTransferJob_.valid() && !settledTransferPublished_ &&
             captureState_.load(std::memory_order_acquire) == CaptureState::idle &&
-            audioRevision != adjustedAudioTransfer)
+            audioRevision != adjustedAudioTransfer && !liteChosen())
             prepareFastLiveAffine(audioRevision);
     }
     updateReportedLatency();
@@ -1497,6 +1501,8 @@ void LiveWDFPluginProcessor::prepareSettledLiveTransfer(bool audioActive) {
         }
         return;
     }
+    if (liteChosen())
+        return;
     // The timer can inspect an idle engine immediately. While playing a heavy
     // circuit, service the same request at a block boundary under the audio
     // thread's existing lock. The control thread owns all snapshot storage.

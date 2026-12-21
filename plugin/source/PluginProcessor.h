@@ -169,6 +169,8 @@ public:
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
     bool litePlaying() const;
+    /// Plays its Lite by its block's or its kind's choice, so it plays no Full to plan for.
+    bool liteChosen() const;
     /// Message thread: whether a playing Lite still tunes to its unit, and whether every one that steps is tuned.
     std::pair<bool, bool> unitLites() const;
     int preampLiteChoice() const;
