@@ -26,20 +26,20 @@ public:
     using LiteMoves = std::vector<std::pair<std::string, double>>;
     struct Set {
         wdf::LiveWDFDocument doc;
-        std::unique_ptr<wdf::Engine> engine; // the compiled voice; each voice is a copy (full mode)
-        std::string liteJson;               // the fitted Lite JSON: each voice in lite mode, and what covers a full voice's late samples
+        std::unique_ptr<wdf::Engine> engine; // the compiled voice, each voice a copy; none where the set plays its Lite
+        std::string liteJson;               // the fitted Lite JSON: a set without an engine, and what covers a full voice's late samples
         int in = -1, out = -1;
         wdf::LiveWDFDocument::Instrument::Voices spec;
     };
 
     /// `sets` from LiveWDFDocument::makeVoiceDocuments, each with its built engine; `shared` is the shared document's
     /// circuit, whose `voices` sources take the sums and whose nodes feed the voices' `shared` sources.
-    VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs, bool lite = false);
+    VoicePool(std::vector<Set> sets, const std::vector<wdf::Src>& sharedSources, const wdf::Engine& sharedEngine, double fs);
     ~VoicePool();
 
     bool lite() const noexcept { return lite_; }
     /// Full voices that a late block hands to their Lites, as a Full device hands its rest to its Lite.
-    bool covered() const noexcept { return !lite_ && !voices_.empty() && voices_.front()->liteVoice; }
+    bool covered() const noexcept { return !lite_ && !voices_.empty() && std::ranges::all_of(voices_, [](const auto& voice) { return voice->liteVoice != nullptr; }); }
 
     /// Message thread, before the pool plays.
     void startHelpers(int helpers);
@@ -104,7 +104,6 @@ private:
         std::vector<std::pair<size_t, int>> feeds; // source, column of `block`: CV ports first, then shared nets
         std::vector<float> block, output;          // this block's inputs by column, and its output
         LiteMoves liteMoves;                       // knob label and position, copied per block
-        std::vector<float> velocityScaled;         // velocity / volts, per block
         std::vector<double> liteOutput;            // the Lite's block
         int note = -1;
         long long since = 0;
@@ -122,7 +121,7 @@ private:
         std::atomic<bool> stop{false};
         bool covered = false; // its Lite played this block
         std::atomic<long long> aborted{0};
-        Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs, bool lite);
+        Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs);
         void cover(int samples) noexcept;
         void run() noexcept;
     };
@@ -150,10 +149,10 @@ private:
     std::vector<size_t> sharedNodes_;
     std::vector<std::vector<float>> sharedIn_;
     std::vector<Controls> controls_;
+    bool lite_ = false; // no set has an engine
     long long revision_ = 0, now_ = 0, aborted_ = 0;
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
-    bool lite_ = false;
     float quietVolts_ = 1e-5f;
     std::vector<std::unique_ptr<BlockWorker>> workers_;
     std::vector<Job> jobs_;

@@ -4,9 +4,14 @@
 // last sample's tanh gains must not blow up past self-oscillation or far past the input pair's range.
 #include "../source/VoiceLiteFilters.h"
 
+#include "../source/VoiceLite.h"
+
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <random>
 
 namespace {
@@ -40,10 +45,36 @@ bool ladderBounded() {
     return true;
 }
 
+// The kit's bass drum: silent until its trigger, then a hit that an accent makes louder and that dies away.
+bool drumRings(const char* path) {
+    std::ifstream file(path);
+    const std::string profile{std::istreambuf_iterator<char>(file), {}};
+    double peaks[2]{};
+    for (int accent = 0; accent < 2; ++accent) {
+        livewdf::voicelite::Voice voice;
+        if (!voice.load(profile, 48000.))
+            return false;
+        std::vector<float> trigger(48000), loud(48000);
+        for (size_t n = 480; n < 576; ++n)
+            trigger[n] = 5.f, loud[n] = 5.f * static_cast<float>(accent);
+        const float* midi[7] = {nullptr, nullptr, trigger.data(), nullptr, nullptr, nullptr, loud.data()};
+        std::vector<double> out(48000);
+        voice.process(midi, out.data(), 48000);
+        const auto top = [&](size_t from, size_t to) {
+            const auto [low, high] = std::minmax_element(out.begin() + static_cast<std::ptrdiff_t>(from), out.begin() + static_cast<std::ptrdiff_t>(to));
+            return *high - *low;
+        };
+        peaks[accent] = top(480, 9600);
+        if (top(0, 480) > 1e-9 || peaks[accent] < .1 || top(43200, 48000) > .01 * peaks[accent])
+            return false;
+    }
+    return peaks[1] > 1.5 * peaks[0];
+}
+
 } // namespace
 
-int main() {
-    if (!ladderBounded())
+int main(int, char** argv) {
+    if (!ladderBounded() || !drumRings(argv[1]))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
