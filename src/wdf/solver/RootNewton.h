@@ -6,6 +6,7 @@
 #include <chrono>
 #include <limits>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <utility>
@@ -599,16 +600,26 @@ public:
     /// Is = E S(vp)); inside the pair plates couple only to plates, grids to nothing (they solve first) and screens only
     /// to screens with a mutual >= 0 (a tube cut off stays off); every other device a triode with its grid row.
     static const RootDevice* eliminablePair(const NewtonContext& ctx) noexcept {
-        const RootDevice* pair = gPairSolve && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
-        if (!pair || 2 * (ctx.rootDevices.size() - 2) > kPairOuterRows)
+        static int told = 0;  // diag: LWDF_PAIR_WHY prints the first refusal
+        const auto no = [&](const char* why) -> const RootDevice* {
+            if (std::getenv("LWDF_PAIR_WHY") && told++ < 1)
+                std::fprintf(stderr, "pair why: %s (K %d, devices %zu)\n", why, ctx.K, ctx.rootDevices.size());
             return nullptr;
+        };
+        if (!gPairSolve || ctx.frozen)
+            return nullptr;
+        const RootDevice* pair = coupledPentodes(ctx);
+        if (!pair)
+            return no("no coupled pentode pair");
+        if (2 * (ctx.rootDevices.size() - 2) > kPairOuterRows)
+            return no("too many outer rows");
         for (const auto& d : ctx.rootDevices)
             if (d.kind != DeviceKind::Pentode && !(d.kind == DeviceKind::Triode && d.numActiveRows == 2))
-                return nullptr;
+                return no("a device other than a triode");
         for (const RootDevice* d : {pair, pair + 1}) {
             const auto& m = ctx.pentodes[d->compIndex];
             if (m.modelKind != PentodeModelKind::Reefman || !m.useReefman || !m.reefman.quadric)
-                return nullptr;
+                return no("not a quadric law");
         }
         const auto z = [&](int a, int b) {
             return ctx.Z[static_cast<size_t>(pair[a / 3].portBase + a % 3) * ctx.K + pair[b / 3].portBase + b % 3];
@@ -616,8 +627,8 @@ public:
         for (int a = 0; a < 6; ++a)
             for (int b = 0; b < 6; ++b)
                 if ((a % 3 != b % 3 || (a % 3 == 1 && a != b)) && z(a, b) != 0.)
-                    return nullptr;
-        return z(2, 5) >= 0. && z(1, 1) > 0. && z(4, 4) > 0. ? pair : nullptr;
+                    return no(a % 3 == 1 || b % 3 == 1 ? "a grid coupled in the pair" : "plate-screen coupling in the pair");
+        return z(2, 5) >= 0. && z(1, 1) > 0. && z(4, 4) > 0. ? pair : no("negative screen mutual or grid self-Z");
     }
 
     /// A pass with the pentode pair eliminated exactly at every iterate (PentodePairSolve): Newton on the triodes' rows
