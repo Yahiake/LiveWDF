@@ -429,11 +429,12 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     swapBuffer_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
     standbyTap_.setSize(4, dryBuffer_.getNumSamples(), false, false, true);
     cutInput_.setSize(2, dryBuffer_.getNumSamples(), false, false, true);
-    if (!host_) {
-        chainBlock_.storage.setSize(static_cast<int>(chainBlock_.plane.size() + chainBlock_.standIn.size()), dryBuffer_.getNumSamples(), false, false, true);
-        std::copy_n(chainBlock_.storage.getArrayOfWritePointers(), chainBlock_.plane.size(), chainBlock_.plane.begin());
-        std::copy_n(chainBlock_.storage.getArrayOfWritePointers() + chainBlock_.plane.size(), chainBlock_.standIn.size(), chainBlock_.standIn.begin());
-    }
+    for (auto& block : chainBlocks_)
+        if (!host_) {
+            block.storage.setSize(static_cast<int>(block.plane.size() + block.standIn.size()), dryBuffer_.getNumSamples(), false, false, true);
+            std::copy_n(block.storage.getArrayOfWritePointers(), block.plane.size(), block.plane.begin());
+            std::copy_n(block.storage.getArrayOfWritePointers() + block.plane.size(), block.standIn.size(), block.standIn.begin());
+        }
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.reverbThread = !noHelpers();
@@ -463,11 +464,11 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
 }
 
 void LiveWDFPluginProcessor::releaseResources() {
+    const auto lock = lockEngines();
     for (auto& slot : slots_)
         if (slot)
             slot->releaseResources();
     outputEffects_.release();
-    const auto lock = lockEngines();
     oversampler2x_->reset();
     oversampler4x_->reset();
     oversampler8x_->reset();
@@ -1032,7 +1033,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         if (circuit) {
             for (size_t j = 0; j < kJacks; ++j) {
                 const auto tap = circuit->feeds_.load(std::memory_order_relaxed) >> (8 * j) & 255u;
-                circuit->feed_[j] = fits && tap > 0 ? taps_[tap - 1].data() + circuit->blockAt_ : nullptr;
+                circuit->feed_[j] = fits && tap > 0 && !tapHeld(tap) ? taps_[tap - 1].data() + circuit->blockAt_ : nullptr;
             }
             // A send passes its input through until the circuit writes it, as a bypassed or idle device does.
             circuit->send_ = fits ? taps_[2 + chain::circuitSlots.size() + static_cast<size_t>(unit)].data() + circuit->blockAt_ : nullptr;

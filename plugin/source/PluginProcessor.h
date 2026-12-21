@@ -467,7 +467,7 @@ private:
     friend bool checkAutoFull(const juce::File& amp, const juce::File& drive, const juce::File& modulation);
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite);
-    friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
+    friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav, bool full);
     friend int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav);
     friend int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive);
@@ -1065,9 +1065,16 @@ private:
     }
     // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
     std::unique_lock<std::mutex> lockEngines() noexcept {
-        std::unique_lock lock(engineMutex_);
-        waitStandby();
-        return lock;
+        // Waited for unlocked, or the audio thread could not lock the engine for the whole hold.
+        for (;;) {
+            while (std::ranges::any_of(chainWorkers_, &BlockWorker::busy))
+                std::this_thread::sleep_for(std::chrono::microseconds(100));
+            std::unique_lock lock(engineMutex_);
+            if (std::ranges::none_of(chainWorkers_, &BlockWorker::busy)) {
+                waitStandby();
+                return lock;
+            }
+        }
     }
     // The standby preamp's block, owned here so a step still running past the cutoff finishes on its own: it reads
     // standbyTap_ channel 2, writes channel 3 and counts the samples it has published.
@@ -1092,7 +1099,6 @@ private:
     BlockWorker standbyWorker_;
     static constexpr int PIPELINE_CHUNK = 16;
     std::array<BlockWorker, chain::circuitSlots.size() + 1> chainWorkers_; // the last one plays a split amp's tail
-    std::array<std::atomic<int>, chain::circuitSlots.size() + 1> chainNext_{}, chainReady_{};
     bool pipelineChunk_ = false;
     CpuMeter cpu_;
     // A block skipped for a lock the control side holds is a dropout, so the meter counts it with the late ones.
@@ -1100,11 +1106,13 @@ private:
     int hostBlock_ = 0;
     void (*chainStall_)(int stage, int from, bool claimed) = nullptr; // the takeover checks delay workers with it
     bool playChainPipelined(juce::AudioBuffer<float>& buffer, float inputGain) noexcept;
+    struct ChainBlock;
     struct ChainJob {
         LiveWDFPluginProcessor* p = nullptr;
         BlockWorker* worker = nullptr;
         int lo = 0, hi = 0, us = 0;
         long long busyNs = 0;
+        ChainBlock* block = nullptr;
         void operator()() noexcept { p->playChainJob(*this); }
     };
     // A pipelined block's stages and buffers, kept off the callback's stack and the host's buffer so that a helper
@@ -1120,8 +1128,24 @@ private:
         std::array<float*, 2 * (chain::circuitSlots.size() + 2)> plane{};
         // The audio thread's stand-in: its Lite, the unit's misses, the misses it blends with and the two heard lanes.
         std::array<float*, 5> standIn{};
-    } chainBlock_;
-    void playChainStage(int k, int from, int to, long long* busyNs = nullptr) noexcept;
+        // next[k] only decides which thread plays stage k's next chunk, so it is relaxed. Samples and circuit state
+        // reach the next thread through ready[k]'s release/acquire, and the starting values through post()'s release.
+        std::array<std::atomic<int>, chain::circuitSlots.size() + 1> next{}, ready{};
+    };
+    // A helper still inside its stand-in stage when its block ended owns that block's context, the units the stage
+    // plays (chainOut_) and their stand-in flags until its worker stops running; until then the audio thread plays the
+    // other context with that stage on its stand-in and leaves those units alone: no reset, no meters, no arrangement.
+    std::array<ChainBlock, 2> chainBlocks_;
+    ChainBlock* chainBlock_ = chainBlocks_.data();
+    std::atomic<unsigned> chainOut_ = 0;
+    int outUnit_ = -1;
+    // Until the held helper is back, a cable from a unit it plays reads as unplugged: it still writes that unit's taps.
+    bool tapHeld(unsigned tap) const noexcept {
+        const auto unit = tap - 3;
+        return unit < 2 * chain::circuitSlots.size() && chainOut_.load(std::memory_order_relaxed) >> unit % chain::circuitSlots.size() & 1u;
+    }
+    void chainBack() noexcept;
+    void playChainStage(ChainBlock& block, int k, int from, int to, long long* busyNs = nullptr) noexcept;
     void playChainJob(ChainJob& job) noexcept;
 
     /// A source that is running an AC signal: which source, how big, how fast.
