@@ -42,8 +42,8 @@ struct QuadricEmission {
 
     double screenShare(double vpk) const noexcept { return rho + sigma / (1.0 + beta * vpk); }
 
-    void currents(double vgk, double vsk, double vpk, PentodeCurrents& c) const noexcept {
-        double e = 0.0, eg = 0.0, es = 0.0;
+    void emission(double vgk, double vsk, double& e, double& eg, double& es) const noexcept {
+        e = 0.0, eg = 0.0, es = 0.0;
         for (int j = 0; j < 5; ++j) {
             const double h = vgk + av[j] * vsk - knot[j];
             if (h > 0.0) {
@@ -56,6 +56,11 @@ struct QuadricEmission {
         es = es * fade + e * 2.0 * vsk * screenFade * screenFade / (d * d);
         e *= fade;
         eg *= fade;
+    }
+
+    void currents(double vgk, double vsk, double vpk, PentodeCurrents& c) const noexcept {
+        double e, eg, es;
+        emission(vgk, vsk, e, eg, es);
         if (vpk < 0.0) {
             // With the plate below the cathode the screen keeps its Vpk = 0 current.
             c.is = e * (rho + sigma);

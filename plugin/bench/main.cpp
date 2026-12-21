@@ -75,9 +75,11 @@ int usage() {
 
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
-    // The checks run with the Lite fallback on, whatever this machine's app setting says.
+    // The checks run with the Lite fallback and the exact output tube solve on, whatever this machine's app settings say.
     livewdf::liteFallback::load();
     livewdf::liteFallback::on = true;
+    livewdf::pairSolve::load();
+    wdf::solver::setPairSolve(true);
     if (const auto* command = findCommand(false, argc, argv))
         return command->run({}, argc, argv);
     const juce::File file(argc > 1 ? argv[1] : "");
