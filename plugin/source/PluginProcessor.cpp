@@ -1316,6 +1316,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     followSwitchParameters();
+    swapThrowLite();
     // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
     if (helpers && profileLoaded_ && !powerAmpProfileActive_)
         liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
@@ -2002,6 +2003,11 @@ LiveWDFPluginProcessor::LiteChoice LiveWDFPluginProcessor::chooseLites(const wdf
     };
     auto lightJson = modelJson(lightSection);
     const auto preampJson = modelJson(preampSection == sections.end() ? nullptr : &*preampSection);
+    throwLites_.clear();
+    for (const auto& variant : doc.profileSections)
+        if (device && preampSection != sections.end() && variant.type == preampSection->type
+            && std::ranges::any_of(doc.profileSections, [](const auto& section) { return !section.when.empty(); }))
+            throwLites_[variant.modelFile] = modelJson(&variant);
     liteSwitch_ = liteSwitches[lightSection == nullptr ? 1 : lightSection->type == "eq" ? 2
                                : lightSection->type == "dynamics" ? 3 : lightSection->type == "drive" ? 4
                                : lightSection->type == "modulation" ? 5 : 1];
@@ -2587,6 +2593,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_.swap(lightKnobs);
         preampLeft_.swap(preamp);
+        throwState_.store(0, std::memory_order_relaxed), throwFade_ = 0;
         preampAdapt_.swap(preampAdapt);
         preampRight_.swap(preampRight);
         tuneKeys_.swap(tuneKeys);
@@ -3319,8 +3326,9 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
             }
         }
     }
-    bool reload = changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name)
+    const bool fittedThrow = changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name)
         != liteSectionSwitches_.end();
+    bool reload = false;
     for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members)
         reload = reload || (changed && std::ranges::any_of(currentDoc_.components, [&](const auto& comp) {
                 const auto gate = comp.properties.find("enabledBy");
@@ -3329,7 +3337,15 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
             }));
     if (changed && eqLight_)
         eqSeries_ = EqLight::seriesOpAmps(currentDoc_);
-    reload = (changed && storeLiteFitted(currentDoc_)) || reload;
+    const bool picked = changed && storeLiteFitted(currentDoc_);
+    const auto sections = currentDoc_.sections();
+    const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
+    if (picked && !reload && preampLight_ && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
+        && currentDoc_.sectionSwitchedAsFitted(sections.front())
+        && (sections.front().fingerprint.empty() || sections.front().fingerprint == currentDoc_.sectionFingerprint(sections.front())))
+        throwLitePending_ = next->second;
+    else
+        reload = reload || fittedThrow || picked;
 
     // A move the reload brings keeps the playing circuit as it is until the reload swaps in the new one.
     if (reload)
@@ -3520,6 +3536,22 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
         take(job());
     else
         eqJob_ = std::async(std::launch::async, std::move(job));
+}
+
+void LiveWDFPluginProcessor::swapThrowLite() {
+    if (throwLitePending_.empty() || throwState_.load(std::memory_order_acquire) != 0)
+        return;
+    throwLeft_ = std::make_unique<SuperSimplePowerAmp>(), throwRight_ = std::make_unique<SuperSimplePowerAmp>();
+    if (!throwLeft_->load(std::exchange(throwLitePending_, {}), sampleRate_))
+        return gatedSwitchChanged_.store(true, std::memory_order_relaxed);
+    throwLeft_->followFullScale(currentDoc_.outputFullScaleVolts());
+    *throwRight_ = *throwLeft_;
+    throwKnobs_.clear();
+    const auto groups = wdf::potControlGroups(currentDoc_);
+    for (int group = 0; group < std::min(kMaxPotKnobs, static_cast<int>(groups.size())); ++group)
+        if (const int knob = throwLeft_->knobIndex(groups[static_cast<size_t>(group)].name); knob >= 0)
+            throwKnobs_.emplace_back(knob, knobParameters().getRawParameterValue(potParameterId(group)));
+    throwState_.store(1, std::memory_order_release);
 }
 
 // The host's switch parameters and the device's throws agree each tick: a host move goes through the live switch path
