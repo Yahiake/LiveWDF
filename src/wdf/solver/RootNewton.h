@@ -6,7 +6,6 @@
 #include <chrono>
 #include <limits>
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <utility>
 
@@ -26,12 +25,6 @@
 #endif
 
 namespace wdf::solver {
-
-/// LIVEWDF_PAIR_SOLVE=1: Preview's linearised start solves an eligible pentode pair by elimination (solvePairPass).
-inline bool gPairSolve = [] {
-    const char* on = std::getenv("LIVEWDF_PAIR_SOLVE");
-    return on && *on == '1';
-}();
 
 struct NewtonContext {
     // Buffers and topology references
@@ -599,7 +592,7 @@ public:
     /// Is = E S(vp)); inside the pair plates couple only to plates, grids to nothing (they solve first) and screens only
     /// to screens with a mutual >= 0 (a tube cut off stays off); every other device a triode with its grid row.
     static const RootDevice* eliminablePair(const NewtonContext& ctx) noexcept {
-        const RootDevice* pair = gPairSolve && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
+        const RootDevice* pair = gPairSolve.load(std::memory_order_relaxed) && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
         if (!pair || 2 * (ctx.rootDevices.size() - 2) > kPairOuterRows)
             return nullptr;
         for (const auto& d : ctx.rootDevices)

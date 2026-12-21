@@ -3,11 +3,21 @@
 #include "wdf/solver/PentodePlatePair.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <utility>
 
 namespace wdf::solver {
+
+/// Preview's linearised start solves an eligible pentode pair by elimination (RootNewton::solvePairPass): the setting
+/// "Exact output tube solve", on by default. LIVEWDF_PAIR_SOLVE=0|1 overrides it, for benches and tests.
+inline std::atomic<bool> gPairSolve{[] { const char* on = std::getenv("LIVEWDF_PAIR_SOLVE"); return !on || *on != '0'; }()};
+inline void setPairSolve(bool on) {
+    if (!std::getenv("LIVEWDF_PAIR_SOLVE"))
+        gPairSolve.store(on, std::memory_order_relaxed);
+}
 
 // A push-pull pentode pair solved exactly at a drive q on its six ports (plate, grid, screen of each tube, the rest of
 // the circuit held): v = q - Zp i. Every quadric law is Ip = E P(vp), Is = E S(vp) with emission E(vg, vs). For a given
