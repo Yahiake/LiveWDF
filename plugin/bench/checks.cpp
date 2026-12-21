@@ -1694,6 +1694,41 @@ bool checkFullReady(const juce::File& device) {
     return !midLoad && settles();
 }
 
+// A host's eq_quality is the EQ slot's own block choice: Full there plays that slot Full, full_ready 0 until its plan is in,
+// while the same EQ in slot 1 stays on its kind's Lite; a state with the choice only in the slot's own state brings it back.
+bool checkSlotQuality(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false);
+    p.prepareToPlay(kSampleRate, 128);
+    setParameter(p, "lite_eqs", 2.f);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto ready = [&] {
+        LikeApp::tick(p);
+        return p.getAPVTS().getParameter("full_ready")->getValue() > .5f;
+    };
+    const auto settles = [&] {
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30); std::chrono::steady_clock::now() < until;
+             std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
+            if (ready())
+                return true;
+            block.clear();
+            p.processBlock(block, midi);
+        }
+        return false;
+    };
+    if (!p.slot(1).loadCircuitFromFile(eq) || !p.slot(6).loadCircuitFromFile(eq) || !settles() || !p.slot(6).litePlaying())
+        return false;
+    setParameter(p, "eq_quality", 1.f);
+    const bool compiling = !ready();
+    if (!compiling || !settles() || p.slot(6).litePlaying() || !p.slot(1).litePlaying())
+        return false;
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    LiveWDFPluginProcessor restored(false);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    return restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
+}
+
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
 // Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
 // offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
@@ -2561,6 +2596,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
+    {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},
