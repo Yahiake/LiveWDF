@@ -2392,6 +2392,88 @@ static bool checkEchoAfterPrepare(const juce::File& echo) {
     return repeats(running) && repeats(restored);
 }
 
+// Writes a rig's state for devices in slots, each with its block's Full, Auto or Lite: the processor's own bytes, and the
+// VST3 component state JUCE's wrapper saves (those bytes, then its private data). A fresh rig restores the file and must
+// play what was asked and render as the rig built from the files; renders repeat only with LIVEWDF_NO_HELPERS=1.
+static int writeState(int argc, char** argv) {
+    using livewdf::LiveWDFPluginProcessor;
+    const auto settle = [](LiveWDFPluginProcessor& rig) {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(2); std::chrono::steady_clock::now() < until;
+             std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
+            livewdf::LikeApp::tick(rig);
+            if (rig.getAPVTS().getParameter("full_ready")->getValue() > .5f)
+                return true;
+            block.clear();
+            rig.processBlock(block, midi);
+        }
+        return false;
+    };
+    const auto render = [](LiveWDFPluginProcessor& rig) {
+        rig.releaseResources();
+        rig.prepareToPlay(kSampleRate, 128);
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        juce::MemoryOutputStream out;
+        juce::Random random(1);
+        for (int b = 0; b < 375; ++b) {
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, .1f * (random.nextFloat() * 2.f - 1.f)), block.setSample(1, i, block.getSample(0, i));
+            rig.processBlock(block, midi);
+            for (int ch = 0; ch < 2; ++ch)
+                out.write(block.getReadPointer(ch), 128 * sizeof(float));
+        }
+        std::uint64_t hash = 14695981039346656037ull;
+        for (size_t i = 0; i < out.getDataSize(); ++i)
+            hash = (hash ^ static_cast<const std::uint8_t*>(out.getData())[i]) * 1099511628211ull;
+        return juce::String::toHexString(static_cast<juce::int64>(hash));
+    };
+    const auto cwd = juce::File::getCurrentWorkingDirectory();
+    LiveWDFPluginProcessor built(false), restored(false);
+    built.prepareToPlay(kSampleRate, 128);
+    std::vector<std::pair<int, int>> asked;
+    for (int i = 3; i + 2 < argc; i += 3) {
+        const auto slot = std::ranges::find_if(livewdf::chain::circuitSlots, [&](const auto& s) { return std::string_view(s.id) == argv[i]; });
+        const int index = static_cast<int>(slot - livewdf::chain::circuitSlots.begin()), choice = juce::StringArray{"Full", "Auto", "Lite"}.indexOf(argv[i + 1]);
+        if (slot == livewdf::chain::circuitSlots.end() || choice < 0 || !built.slot(index).loadCircuitFromFile(cwd.getChildFile(argv[i + 2])))
+            return std::fprintf(stderr, "bad slot, choice or device: %s %s %s\n", argv[i], argv[i + 1], argv[i + 2]), 1;
+        built.slot(index).setBlockLite(false, choice), built.slot(index).setBlockLite(true, choice);
+        asked.emplace_back(index, choice);
+    }
+    if (!settle(built))
+        return std::fprintf(stderr, "full_ready stayed 0\n"), 1;
+    juce::MemoryBlock state;
+    built.getStateInformation(state);
+    juce::MemoryOutputStream vst3;
+    vst3.write(state.getData(), state.getSize());
+    vst3.writeInt64(0);
+    juce::ValueTree("JUCEPrivateData").setProperty("Bypass", false, nullptr).writeToStream(vst3);
+    vst3.writeInt64(static_cast<juce::int64>(vst3.getDataSize() - state.getSize() - sizeof(juce::int64)));
+    vst3 << "JUCEPrivateData";
+    const auto base = cwd.getChildFile(argv[2]).getFullPathName();
+    const juce::File processorFile(base + ".processor-state.bin");
+    if (!processorFile.replaceWithData(state.getData(), state.getSize()) || !juce::File(base + ".vst3-component-state.bin").replaceWithData(vst3.getData(), vst3.getDataSize()))
+        return 1;
+    juce::MemoryBlock read;
+    processorFile.loadFileAsData(read);
+    restored.prepareToPlay(kSampleRate, 128);
+    restored.setStateInformation(read.getData(), static_cast<int>(read.getSize()));
+    bool plays = settle(restored);
+    for (const auto& [index, choice] : asked) {
+        auto& block = restored.slot(index);
+        plays = plays && block.hasCircuit() && (choice == 1 || block.litePlaying() == (choice == 2));
+        std::printf("%s: %s, %s\n", livewdf::chain::circuitSlots[static_cast<size_t>(index)].id,
+                    block.getCurrentCircuitFile().getFileName().toRawUTF8(), block.litePlaying() ? "Lite playing" : "Full playing");
+    }
+    // On Full the first render differs between two loads of the same chain, so the second is compared.
+    render(built), render(restored);
+    const auto builtHash = render(built), restoredHash = render(restored);
+    std::printf("full_ready %d, render FNV-1a 64 built %s restored %s\n", restored.getAPVTS().getParameter("full_ready")->getValue() > .5f,
+                builtHash.toRawUTF8(), restoredHash.toRawUTF8());
+    return ok(plays && builtHash == restoredHash);
+}
+
 static bool checkEmptyStart(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor fresh(false);
     fresh.setNonRealtime(true);
@@ -2604,6 +2686,7 @@ const BenchCommand commands[] = {
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
+    {"--write-state", false, 6, 30, [](const juce::File&, int argc, char** argv) { return (argc - 3) % 3 ? 1 : writeState(argc, argv); }},
     {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
