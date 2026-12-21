@@ -742,7 +742,8 @@ public:
         bool reached = false;
         int steps = 0;
         for (;; ++steps) {
-            const bool landing = poweredPreview && cur->norm < tol && cur->norm >= ctx.modeTol;
+            static const bool landAll = std::getenv("LWDF_PAIR_LANDALL") != nullptr;  // diag: every stop lands
+            const bool landing = poweredPreview && cur->norm < tol && (landAll || cur->norm >= ctx.modeTol);
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
             double dv[nMax];
