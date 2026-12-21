@@ -68,6 +68,19 @@ std::pair<std::vector<double>, double> playSynth(const char* schematic, double k
     REQUIRE(edges.size() > 90);
     return {tail, kFs * (edges.size() - 1) / (edges.back() - edges.front())};
 }
+
+// The SSL 82E10's gate comparator: a Schmitt trigger between +13.5 and -14.5 V, fed back from `feedback`.
+void addSchmitt(wdf::Circuit& c, const std::string& n, const std::string& feedback, wdf::OpAmpType type = wdf::OpAmpType::Lm324) {
+    c.addRes("in" + n, "neg" + n, 1e3);
+    c.addRes("hx" + n, "0", 3300.0);
+    c.addRes("hx" + n, "n5", 1e4);
+    c.addRes("hx" + n, "pos" + n, 15e3);
+    c.addRes(feedback, "pos" + n, 120e3);
+    c.addRes("out" + n, "0", 1e4);
+    auto amp = wdf::OpAmpModel::fromType(type);
+    amp.setVRailBounds(-14.5, 13.5);
+    c.addOpAmp("out" + n, "neg" + n, "pos" + n, "vcc", "vee", amp, "U" + n);
+}
 }  // namespace
 
 TEST_CASE("Coupled circuits strictly engage and exercise the Newton solver", "[newton][convergence]") {
@@ -523,6 +536,59 @@ TEST_CASE("An oscillator without a DC operating point starts near its running st
     wdf::Engine engine(circuit, 48000.0);
     const int out = engine.nodeIndex(document.outputNet());
     REQUIRE(std::abs(engine.step(sources)[static_cast<size_t>(out)]) < 0.01);
+}
+
+TEST_CASE("A comparator with hysteresis leaves its rail in ngspice's sample and one held inside its window stays put", "[newton][robustness]") {
+    wdf::Circuit c;
+    c.addSrc("inA", "0", 4.0);
+    c.addSrc("inB", "0", -1.0);
+    c.addSrc("vcc", "0", 15.0);
+    c.addSrc("vee", "0", -15.0);
+    c.addSrc("n5", "0", -5.0);
+    addSchmitt(c, "A", "outA");
+    addSchmitt(c, "B", "outB", wdf::OpAmpType::Tl072);
+    wdf::Engine engine(c, kFs);
+    const auto a = static_cast<size_t>(engine.nodeIndex("outA")), b = static_cast<size_t>(engine.nodeIndex("outB"));
+    auto drive = engine.dcValues();
+    const auto& first = engine.step(drive);
+    const bool high = first[b] > 0.0;
+    double last = first[a];
+    std::vector<int> leaves;
+    for (int n = 1; n < 1000; ++n) {
+        drive[0] = 4.0 * std::cos(2.0 * M_PI * 50.0 * n / kFs);
+        const auto& v = engine.step(drive);
+        REQUIRE(engine.lastConverged());
+        REQUIRE((v[b] > 0.0) == high);
+        if (std::abs(last) > 13.0 && std::abs(v[a] - last) > 5.0)
+            leaves.push_back(n);
+        last = v[a];
+    }
+    // ngspice, this op-amp law (pole, slew, clamped pole state) at a 20 ns step, leaves the rails at 364.68 and 743.86.
+    CHECK(leaves == std::vector<int>{365, 744});
+}
+
+TEST_CASE("A comparator whose feedback a zener clamps solves every sample of its snap", "[newton][robustness]") {
+    wdf::Circuit c;
+    c.addSrc("inA", "0", 4.0);
+    c.addSrc("vcc", "0", 15.0);
+    c.addSrc("vee", "0", -15.0);
+    c.addSrc("n5", "0", -5.0);
+    addSchmitt(c, "A", "qx");
+    c.addRes("outA", "qx", 4700.0);
+    c.addDiode("0", "qx", wdf::DiodeModel(1e-14, 1.0, 3.6, 0.0, 6.728, 0.02, 0.98), "D11");
+    wdf::Engine engine(c, kFs);
+    const auto a = static_cast<size_t>(engine.nodeIndex("outA"));
+    auto drive = engine.dcValues();
+    double last = engine.step(drive)[a];
+    int flips = 0;
+    for (int n = 1; n < 1000; ++n) {
+        drive[0] = 4.0 * std::cos(2.0 * M_PI * 50.0 * n / kFs);
+        const auto& v = engine.step(drive);
+        REQUIRE(engine.lastConverged());
+        flips += (v[a] > 0.0) != (last > 0.0);
+        last = v[a];
+    }
+    CHECK(flips == 2);
 }
 
 TEST_CASE("A circuit with no start state fails to load instead of searching again every sample", "[newton][robustness]") {
