@@ -25,6 +25,9 @@ public:
     ~OutputEffects();
 
     void prepare(const juce::dsp::ProcessSpec&, float reverbSize);
+    /// Builds the cab, reverb and echo at their first use, so a device that never plays them holds no impulses and no
+    /// loader threads. Off the audio thread; the audio thread takes them at its next block.
+    void use();
     bool reverbThread = true; // off, the reverb's tail renders on the calling thread
     void release();
     void reclaim();
@@ -91,7 +94,8 @@ private:
 
     mutable std::mutex setupMutex_;
     Impulse cabinet_, reverb_;
-    juce::dsp::ProcessSpec spec_{};
+    juce::dsp::ProcessSpec spec_{}, prepared_{};
+    bool used_ = false;
     std::unique_ptr<Prepared> active_;
     std::atomic<Prepared*> pending_{nullptr}, retired_{nullptr};
     std::atomic<PreparedRoom*> pendingRoom_{nullptr}, retiredRoom_{nullptr};
