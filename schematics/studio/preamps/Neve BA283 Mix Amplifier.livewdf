@@ -4201,7 +4201,88 @@
    "model": {
     "file": "neve-ba283-mix-amplifier.json"
    },
-   "type": "drive"
+   "type": "drive",
+   "when": {
+    "Gain": 1,
+    "Inputs": 2
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier-inputs-0.json"
+   },
+   "type": "drive",
+   "when": {
+    "Gain": 1,
+    "Inputs": 0
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier-inputs-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Gain": 1,
+    "Inputs": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier-inputs-3.json"
+   },
+   "type": "drive",
+   "when": {
+    "Gain": 1,
+    "Inputs": 3
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier-gain-0.json"
+   },
+   "type": "drive",
+   "when": {
+    "Gain": 0,
+    "Inputs": 2
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier-gain-2.json"
+   },
+   "type": "drive",
+   "when": {
+    "Gain": 2,
+    "Inputs": 2
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier-gain-3.json"
+   },
+   "type": "drive",
+   "when": {
+    "Gain": 3,
+    "Inputs": 2
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier-gain-4.json"
+   },
+   "type": "drive",
+   "when": {
+    "Gain": 4,
+    "Inputs": 2
+   }
   }
  ],
  "tolerances": {
