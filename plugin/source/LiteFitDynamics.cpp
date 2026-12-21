@@ -750,7 +750,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 (*g)[j] += share[j] / samples();
         for (size_t j = 0; j < p.size(); ++j)
             (*g)[j] = !loose[j] ? 0 : (*g)[j] + (j < 3 || std::ranges::find(first, j) != first.end() ? 0 : 2 * ridge * p[j]);
-        return f;
+        // a loop that rings grows its derivatives without bound (the LA-2A's overflowed): refused like an overflow
+        return std::ranges::all_of(*g, [](double v) { return std::isfinite(v); }) ? f : HUGE_VAL;
     };
     report("fitting the sidechain", .75);
     // stage one: the defaults alone; the sidechain gain and the diode on a grid first (a gate's threshold sits 40 dB under the loudest sense,
@@ -820,12 +821,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 return true;
             });
             for (size_t l = 0; l < 2; ++l) {
+                const auto by = [&](size_t s) { return std::isfinite(ratio[s][l].value_or(0)) ? std::clamp(ratio[s][l].value_or(0), -1.5, 1.5) : 0; };
                 if (base)
-                    p[first[l]] += std::clamp(ratio[0][l].value_or(0), -1.5, 1.5);
+                    p[first[l]] += by(0);
                 for (size_t m = 0; m < moving.size() && !base; ++m)
                     for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
                         if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s && active[*s])
-                            p[tableAt[m][l] + a] += std::clamp(ratio[*s][l].value_or(0), -1.5, 1.5);
+                            p[tableAt[m][l] + a] += by(*s);
             }
             // within a factor 8 of the burst's own times, so a time the replay cannot reach does not run off
             for (size_t j = 0; j < p.size(); ++j)
