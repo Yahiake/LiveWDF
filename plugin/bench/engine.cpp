@@ -1776,9 +1776,15 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
         std::fprintf(stderr, "no voice Lite profile\n");
         return 1;
     }
+    int notes[] = {48, 55, 60, 67, 55};
+    std::vector<wdf::LiveWDFDocument> sets;
+    if (wdf::LiveWDFDocument shared; doc.instrument && doc.makeVoiceDocuments(shared, sets, error))
+        for (size_t k = 0; k < sets.size(); ++k)
+            if (const auto& set = doc.instrument->voices[k]; set.out == section->id && !set.notes.empty())
+                doc = sets[k], std::ranges::fill(notes, set.notes.front());
     const auto circuit = doc.toCircuit();
     wdf::MidiCv cv(doc, circuit.src, fs);
-    const int notes[] = {48, 55, 60, 67, 55}, noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
+    const int noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
     std::vector<float> out(static_cast<size_t>(total));
     std::vector<double> volts(block), cost;
     for (int start = 0; start < total; start += block) {
