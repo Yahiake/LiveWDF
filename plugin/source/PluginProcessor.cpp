@@ -2611,7 +2611,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         liteSectionSwitches_ = attemptedPowerAmpProfile_ ? std::move(coveredSwitches) : std::vector<std::string>{};
         if (lightSection != nullptr && (lightSection->type == "power-amp" || lightSection->type == "amp") && attemptedPowerAmpProfile_)
             liteSectionSwitches_ = lightSection->switches;
-        if (preampSection != sections.end() && preampLoaded && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
+        if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_.swap(lightKnobs);
         preampLeft_.swap(preamp);
@@ -3370,7 +3370,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     const bool picked = changed && storeLiteFitted(currentDoc_);
     const auto sections = currentDoc_.sections();
     const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
-    if (picked && !reload && preampLight_ && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
+    if (picked && !reload && preampLeft_ && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
         && currentDoc_.sectionSwitchedAsFitted(sections.front())
         && (sections.front().fingerprint.empty() || sections.front().fingerprint == currentDoc_.sectionFingerprint(sections.front())))
         throwLitePending_ = next->second;
@@ -3396,17 +3396,22 @@ void LiveWDFPluginProcessor::glideContacts() {
     const double at = glideAt();
     for (size_t i = 0; i < contactGlides_.size() && i < resistorMoves_.size(); ++i) {
         auto& contact = contactGlides_[i];
-        contact.from += (contact.to - contact.from) * at;
+        contact.from = std::log(contactOhms(contact, at));
         contact.to = std::log(contact.ohms = resistorMoves_[i].second);
     }
     glideLength_ = glideLeft_ = std::max(1, static_cast<int>(kSwitchGlide * sampleRate_));
     potsMoving_ = true;
 }
 
+// The glide spends its time between 1 ohm and 100 megohms, where a contact meets the circuit around it.
+double LiveWDFPluginProcessor::contactOhms(const ContactGlide& contact, double at) noexcept {
+    const auto heard = [](double log) { return std::clamp(log, 0., std::log(1e8)); };
+    return at >= 1. || contact.from == contact.to ? contact.ohms : std::exp(heard(contact.from) + (heard(contact.to) - heard(contact.from)) * at);
+}
+
 void LiveWDFPluginProcessor::appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const {
     for (const auto& contact : contactGlides_)
-        moves.emplace_back(contact.resistor, at >= 1. || contact.from == contact.to ? contact.ohms
-                                                                                      : std::exp(contact.from + (contact.to - contact.from) * at));
+        moves.emplace_back(contact.resistor, contactOhms(contact, at));
 }
 
 double LiveWDFPluginProcessor::PotControl::targetPosition() const {
