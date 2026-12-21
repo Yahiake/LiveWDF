@@ -893,7 +893,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     // a feedback detector reaches a high ratio only past a slope of 1
     theta = bestOf(layout, theta, {-66, -60, -54, -48, -42, -36, -30, -24, -18, -12, -6, 0}, {.5, .8, 1., 3., 10.});
-    theta = train(layout, theta, steps, plan.iterations, layout.feedback);
+    theta = train(layout, theta, steps, plan.iterations, false);
     log("dynamics: static curve " + std::to_string(error(layout, theta, steps, layout.feedback)) + " dB rms of gain on the steps");
     theta = train(layout, theta, measuring, plan.iterations, layout.feedback);
     double heldError = error(layout, theta, held, layout.feedback);
@@ -926,7 +926,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         if (stage.name == std::string("expander"))  // a gate's threshold sits far under a compressor's
             t = bestOf(next, t, {-90, -80, -70, -60, -50, -40, -30, -20}, {0., .5});
-        t = train(next, t, measuring, plan.iterations / 2, next.feedback);
+        t = train(next, t, measuring, plan.iterations / 2, false);
         const double e = error(next, t, held, next.feedback);
         log("dynamics: + " + std::string(stage.name) + " held-out " + std::to_string(e) + " dB" + (e < .98 * heldError ? " (kept)" : ""));
         if (e < .98 * heldError)
