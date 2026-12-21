@@ -678,7 +678,7 @@ public:
                     f += Ztt[r][t] * x.i[t];
                 for (int c = 0; c < 6; ++c)
                     f += Ztp[r][c] * x.iP[c];
-                x.F[r] = f, x.norm = std::max(x.norm, std::abs(f));
+                x.F[r] = f, x.norm = std::isnan(f) ? f : std::max(x.norm, std::abs(f));
             }
             return std::isfinite(x.norm);
         };
@@ -767,7 +767,7 @@ public:
                 }
             }
             double s = 1.;
-            for (int h = 0; h < 4; ++h, s *= .5) {
+            for (int h = 0; h < 4 && !(h > 0 && ctx.spent()); ++h, s *= .5) {
                 ++ctx.lineTrials;
                 for (int t = 0; t < n; ++t)
                     trial->v[t] = cur->v[t] + s * dv[t];
