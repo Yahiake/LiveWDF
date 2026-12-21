@@ -15,15 +15,15 @@ namespace livewdf {
 /// 2012) with every parameter set by the controls, as Wright and Valimaki's grey-box LA-2A (DAFx 2022). Each parameter is
 /// a base in its natural domain (dB, log seconds) plus one curve per control that moves it.
 namespace greybox {
-enum Param { threshold, slope, expansion, knee, range, attack, release, average, slowShare, slowAttack, slowRelease, lagAttack,
+enum Param { threshold, slope, expansion, knee, range, rest, attack, release, average, slowShare, slowAttack, slowRelease, lagAttack,
              lagRelease, sidechainHz, makeup, drive, driveDepth, bias, biasDepth, count };
-inline constexpr const char* names[count] = {"threshold_db", "slope", "expansion", "knee_db", "range_db", "log_attack_s", "log_release_s",
+inline constexpr const char* names[count] = {"threshold_db", "slope", "expansion", "knee_db", "range_db", "rest_db", "log_attack_s", "log_release_s",
                                              "log_average_s", "slow_share", "log_slow_attack_s", "log_slow_release_s", "log_lag_attack_s",
                                              "log_lag_release_s", "log_sidechain_hz", "makeup_db", "drive_db", "drive_per_db", "bias",
                                              "bias_per_db"};
 
 /// Each parameter where its stage does nothing: times of 1e-13 s (a share of 1), no range, no slow share, no shaper.
-inline constexpr std::array<double, count> identity{0., 0., 0., .01, 0., -30., -30., -30., 0., -30., -30., -30., -30., 2.3, 0., 0., 0., 0., 0.};
+inline constexpr std::array<double, count> identity{0., 0., 0., .01, 0., 0., -30., -30., -30., 0., -30., -30., -30., -30., 2.3, 0., 0., 0., 0., 0.};
 
 /// A one-pole's share per sample for a time in log seconds.
 template <class T> T mix(T logSeconds, double rate) {
@@ -33,12 +33,12 @@ template <class T> T mix(T logSeconds, double rate) {
 
 /// The sidechain, one sample: high-pass, rectifier (peak or square law), an optional averager, the attack/release peak
 /// follower, the gain computer in dB (threshold, compression slope above it, expansion slope below it, a quadratic knee, the
-/// range as a soft floor), then a slow follower of the depth whose share slows the release after long compression (program
+/// range as a soft floor, the depth the cell rests at), then a slow follower of the depth whose share slows the release after long compression (program
 /// dependence) and the cell's own lag. A stage whose mix is 1 or share 0 is the identity. T is double for the player, a
 /// dual number for the fit.
 template <class T> struct Detector {
     lite::Coefficients<T> sidechain{T(1.), T(0.), T(0.), T(0.), T(0.)};
-    T threshold{}, slope{}, expansion{}, knee{}, range{};
+    T threshold{}, slope{}, expansion{}, knee{}, range{}, rest{};
     T attack{1.}, release{1.}, average{1.}, slowShare{}, slowAttack{1.}, slowRelease{1.}, lagAttack{1.}, lagRelease{1.};
     bool square = false;
     T z1{}, z2{}, mean{}, level{}, slow{}, lag{};
@@ -55,6 +55,7 @@ template <class T> struct Detector {
             : (slope * (x + half) * (x + half) + expansion * (x - half) * (x - half)) / (2. * knee);
         if (range > 0.)
             d = range * tanh(d / range);
+        d = d + rest;
         slow = lite::follow(slow, d, slowAttack, slowRelease);
         d = d + slowShare * (slow - d);
         lag = lite::follow(lag, d, lagAttack, lagRelease);

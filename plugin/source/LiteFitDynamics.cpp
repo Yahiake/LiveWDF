@@ -33,7 +33,7 @@ namespace gb = greybox;
 constexpr int rate = 48000, frame = 48, dims = gb::sidechainHz + 1;
 constexpr double ln10 = std::numbers::ln10;
 // The fit's step per parameter: L-BFGS moves every parameter in units of its own scale.
-constexpr std::array<double, gb::count> scale{10, .3, 1, 6, 20, 1, 1, 1, .3, 1, 1, 1, 1, 1, 6, 6, .3, .3, .03};
+constexpr std::array<double, gb::count> scale{10, .3, 1, 6, 20, 3, 1, 1, 1, .3, 1, 1, 1, 1, 1, 6, 6, .3, .3, .03};
 
 using Doc = wdf::LiveWDFDocument;
 using Pin = std::pair<std::string, int>;
@@ -274,6 +274,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
         return from + width * static_cast<double>(deep) / (grid - 1);
     };
+    const double restAt = std::clamp((rest - from) / width * (grid - 1), 0., grid - 1.), restDepth = law[static_cast<size_t>(open)] -
+        std::lerp(law[static_cast<size_t>(restAt)], law[std::min<size_t>(static_cast<size_t>(restAt) + 1, grid - 1)], restAt - std::floor(restAt));
     const Doc openCut = cutAt(doc, openVolts);
     // feedback: the sense follows the cell; the cut at the open volts and the deepest, the sense on the soft tone
     std::array<Doc, 2> senseDocs{probeAt(openCut, sense), probeAt(cutAt(doc, voltsAt(std::min(lawSpan, 20.))), sense)};
@@ -292,7 +294,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     const bool feedback = std::abs(acDb(sensed.data()) - acDb(sensed.data() + soft.size())) > .5;
     log("dynamics: removed " + std::to_string(gone.size()) + " parts, control " + controlPin.first + "." + std::to_string(controlPin.second) + " rest " +
-        std::to_string(rest) + " V, open " + std::to_string(openVolts) + " V, law " + std::to_string(lawSpan) + " dB deep, sense " + sense.first + "." +
+        std::to_string(rest) + " V (" + std::to_string(restDepth) + " dB under open), open " + std::to_string(openVolts) + " V, law " + std::to_string(lawSpan) + " dB deep, sense " + sense.first + "." +
         std::to_string(sense.second) + (feedback ? " follows the cell: feedback" : " does not follow the cell: feed-forward"));
 
     // the open cut on the pool, and Full and the open cut on six pieces at each other switch throw; the open cut 20 dB down and
@@ -687,7 +689,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         using std::exp, std::log;
         gb::Detector<T> det;
         det.sidechain = lite::rbj<T>(lite::Shape::lowCut, exp(v[gb::sidechainHz]), T(0.), T(.707), rate);
-        det.threshold = v[gb::threshold], det.slope = v[gb::slope], det.expansion = v[gb::expansion], det.range = v[gb::range];
+        det.threshold = v[gb::threshold], det.slope = v[gb::slope], det.expansion = v[gb::expansion], det.range = v[gb::range], det.rest = v[gb::rest];
         det.knee = value(v[gb::knee]) < .01 ? T(.01) : v[gb::knee];
         det.attack = gb::mix(v[gb::attack], rate), det.release = gb::mix(v[gb::release], rate), det.average = gb::mix(v[gb::average], rate);
         det.slowShare = v[gb::slowShare], det.slowAttack = gb::mix(v[gb::slowAttack], rate), det.slowRelease = gb::mix(v[gb::slowRelease], rate);
@@ -776,7 +778,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     layout.base.fill(-1);
     Vec theta;
     for (const auto [p, start] : {std::pair{gb::threshold, -30.}, {gb::slope, .8}, {gb::knee, 6.}, {gb::attack, std::log(.005)}, {gb::release, std::log(.2)},
-                                  {gb::sidechainHz, std::log(20.)}})
+                                  {gb::sidechainHz, std::log(20.)}, {gb::rest, restDepth}})
         curved(layout, theta, p, start);
     const auto set = [&](Vec& t, const Layout& l, gb::Param p, double v) { t[static_cast<size_t>(l.base[p])] = v / scale[p]; };
     {

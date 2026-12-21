@@ -166,7 +166,7 @@ void DynamicsLight::update() noexcept {
         const auto at = [&](Param p) { return parameters[static_cast<size_t>(p)]; };
         auto& d = detector_;
         d.sidechain = lite::rbj(lite::Shape::lowCut, std::exp(at(sidechainHz)), 0., .707, rate_);
-        std::tie(d.threshold, d.slope, d.expansion, d.knee, d.range) = std::tuple{at(threshold), at(slope), at(expansion), std::max(at(knee), .01), at(range)};
+        std::tie(d.threshold, d.slope, d.expansion, d.knee, d.range, d.rest) = std::tuple{at(threshold), at(slope), at(expansion), std::max(at(knee), .01), at(range), at(rest)};
         const auto timed = [&](Param p) { return mix(at(p), rate_); };
         std::tie(d.attack, d.release, d.average) = std::tuple{timed(attack), timed(release), timed(average)};
         std::tie(d.slowShare, d.slowAttack, d.slowRelease, d.lagAttack, d.lagRelease) = std::tuple{at(slowShare), timed(slowAttack), timed(slowRelease), timed(lagAttack), timed(lagRelease)};
