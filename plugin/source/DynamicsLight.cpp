@@ -78,6 +78,8 @@ bool DynamicsLight::load(const std::string& json, double rate) {
     next.diode_ = number(root["diode_volts"], .6);
     next.sharpness_ = number(root["diode_sharpness"], 20.);
     next.square_ = root["detector"].asString("") == "square";
+    next.rms_ = root["detector"].asString("") == "rms";
+    next.rmsSeconds_ = number(root["rms_seconds"], .008);
     next.quiescent_ = number(root["quiescent_volts"], 0.);
     for (const auto& knot : root["knots"].arrVal)
         next.knots_.push_back(number(knot, 0.));
@@ -167,6 +169,7 @@ bool DynamicsLight::load(const std::string& json, double rate) {
 
 void DynamicsLight::prepare(double sampleRate) noexcept {
     rate_ = sampleRate;
+    rmsMix_ = -std::expm1(-1. / (rate_ * rmsSeconds_));
     design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0.,
            rate_);
     for (auto& cell : photo_) {
@@ -197,7 +200,7 @@ void DynamicsLight::update() noexcept {
 }
 
 void DynamicsLight::reset() noexcept {
-    highPass_.z1 = highPass_.z2 = peak_.z1 = peak_.z2 = level_ = sense = 0.;
+    highPass_.z1 = highPass_.z2 = peak_.z1 = peak_.z2 = level_ = meanSquare_ = sense = 0.;
     settled_ = false;
     for (auto* section : {&inputHighPass_, &senseHighPass_, &sensePeak_})
         section->z1 = section->z2 = 0.;
@@ -277,7 +280,9 @@ double DynamicsLight::rectify(double input) noexcept {
     }
     const double driven = gain_ * peak_.process(highPass_.process(input));
     const double clipped = clip_ * std::tanh(driven / clip_);
-    const double over = ((square_ ? clipped * clipped : std::sqrt(clipped * clipped + 1.e-8)) - diode_) * sharpness_;
+    meanSquare_ += rms_ ? rmsMix_ * (clipped * clipped - meanSquare_) : 0.;
+    const double magnitude = rms_ ? .5 * std::log(meanSquare_ + 1.e-30) : square_ ? clipped * clipped : std::sqrt(clipped * clipped + 1.e-8);
+    const double over = (magnitude - diode_) * sharpness_;
     return (over > 30. ? over : std::log1p(std::exp(over))) / sharpness_;
 }
 
