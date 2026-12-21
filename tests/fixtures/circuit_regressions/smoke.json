@@ -13698,7 +13698,7 @@
         "peak": 0.31772923660332936,
         "max_step": 0.07828091038643958
       },
-      "circuit_sha256": "08b836d4b6817a85db0833054d062a674d9cfaab47ff427fe4d6cdd1be0fd34b",
+      "circuit_sha256": "dbb07eb57742b69378c78233bad758407c87f7e7534470f1247888ee9dbf106f",
       "case": "SSL 4000 E 82E13 VCA Fader",
       "wave": "50b477fe5f3403bcddb6bf53e79cf1e8e273458ea908b16abf081468716fec42.f32.gz",
       "wave_sha256": "50b477fe5f3403bcddb6bf53e79cf1e8e273458ea908b16abf081468716fec42",
@@ -13732,7 +13732,7 @@
         "peak": 0.3177292365591351,
         "max_step": 0.07828091047473476
       },
-      "circuit_sha256": "08b836d4b6817a85db0833054d062a674d9cfaab47ff427fe4d6cdd1be0fd34b",
+      "circuit_sha256": "dbb07eb57742b69378c78233bad758407c87f7e7534470f1247888ee9dbf106f",
       "case": "SSL 4000 E 82E13 VCA Fader",
       "wave": "74500304fa35157d272696d714542285cbecc04975791d7a6478dda21dfbda88.f32.gz",
       "wave_sha256": "74500304fa35157d272696d714542285cbecc04975791d7a6478dda21dfbda88",
@@ -13742,34 +13742,34 @@
       "affine_hits": 0,
       "affine_node_hits": 0,
       "bipolar_hits": 0,
-      "evaluations": 417240,
-      "line_trials": 26387,
+      "evaluations": 410770,
+      "line_trials": 26646,
       "loaded_hits": 0,
       "mode": "accurate",
       "moves": 0,
-      "newton": 15583,
+      "newton": 15341,
       "plan_hits": 0,
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.11572461222840698,
-        "mean": -0.0043939437991584816,
-        "peak": 0.34562407178648297,
-        "max_step": 0.0845911826744102,
-        "band_375": 0.10677794853556531,
-        "band_1500": 0.06406206883628925,
-        "band_6000": 0.04260769332721897
+        "ac_rms": 0.11572612309328374,
+        "mean": -0.0005570823126213275,
+        "peak": 0.34171198394159613,
+        "max_step": 0.08459100524955109,
+        "band_375": 0.10678118901952578,
+        "band_1500": 0.06406287434011604,
+        "band_6000": 0.04260787934749073
       },
       "wave_bounds": {
-        "ac_rms": 0.11572461222840698,
-        "mean": -0.0043939437991584816,
-        "peak": 0.34562407178648297,
-        "max_step": 0.0845911826744102
+        "ac_rms": 0.11572612309328374,
+        "mean": -0.0005570823126213275,
+        "peak": 0.34171198394159613,
+        "max_step": 0.08459100524955109
       },
-      "circuit_sha256": "9879c2b716e063b958d49cc555886c871ec02bb1046bafe09e887580bf168b9a",
+      "circuit_sha256": "6bd4f2371c42e09ca009e7f7b325bc3051687c534b6536e5100f48987e7a8421",
       "case": "SSL 4000 82E26 Mix Amplifier",
-      "wave": "6070b16345232f7c837987e4f0733f506e58555370574939fdd581127ba29d84.f32.gz",
-      "wave_sha256": "6070b16345232f7c837987e4f0733f506e58555370574939fdd581127ba29d84",
+      "wave": "d1de4c125e1f912bb325347a9c9491834c5ab31e2def0a6793383543236ec83d.f32.gz",
+      "wave_sha256": "d1de4c125e1f912bb325347a9c9491834c5ab31e2def0a6793383543236ec83d",
       "reference_stride": 7
     },
     "SSL 4000 82E26 Mix Amplifier/preview": {
@@ -13786,30 +13786,30 @@
       "rejected": 0,
       "samples": 2048,
       "features": {
-        "ac_rms": 0.11572397307414116,
-        "mean": -0.004393367480667558,
-        "peak": 0.34562131727538603,
-        "max_step": 0.08459075464279188,
-        "band_375": 0.10677718259200804,
-        "band_1500": 0.06406168829236153,
-        "band_6000": 0.04260778206265633
+        "ac_rms": 0.11572548532164176,
+        "mean": -0.0005564501703232784,
+        "peak": 0.3417091241275686,
+        "max_step": 0.08459064889268106,
+        "band_375": 0.10678042467921085,
+        "band_1500": 0.06406249534346461,
+        "band_6000": 0.04260796852622416
       },
       "wave_bounds": {
-        "ac_rms": 0.11572397307414116,
-        "mean": -0.004393367480667558,
-        "peak": 0.34562131727538603,
-        "max_step": 0.08459075464279188
+        "ac_rms": 0.11572548532164176,
+        "mean": -0.0005564501703232784,
+        "peak": 0.3417091241275686,
+        "max_step": 0.08459064889268106
       },
-      "circuit_sha256": "9879c2b716e063b958d49cc555886c871ec02bb1046bafe09e887580bf168b9a",
+      "circuit_sha256": "6bd4f2371c42e09ca009e7f7b325bc3051687c534b6536e5100f48987e7a8421",
       "case": "SSL 4000 82E26 Mix Amplifier",
-      "wave": "f8e6ae2de0b81656ee345f2f041fe394a3c146207a6f2ab765cfd48d7596f5ad.f32.gz",
-      "wave_sha256": "f8e6ae2de0b81656ee345f2f041fe394a3c146207a6f2ab765cfd48d7596f5ad",
+      "wave": "dc2d23f32ee53d2cfcf901f0d3e0f542697b059453b7d53b1f3229ac192769e3.f32.gz",
+      "wave_sha256": "dc2d23f32ee53d2cfcf901f0d3e0f542697b059453b7d53b1f3229ac192769e3",
       "reference_stride": 7
     }
   },
   "provenance": {
-    "declared_core_revision": "2d36e12faab578f2b627320ea3636a301e68f176",
-    "renderer_sha256": "0fe53629d3efc67ba01901491da00ccac31ab49d54d8d8ef20b7bbd46f327d73",
+    "declared_core_revision": "7dd581a7b4fdb0ef687bfe247edeb8d7f9f98fdc",
+    "renderer_sha256": "8b13ca3523280b43a80fd47dfe3b0e1e816834c131ea28e8428b9e5dbb7ec4af",
     "sample_rate": 48000,
     "block_size": 128,
     "oversampling": 1,
