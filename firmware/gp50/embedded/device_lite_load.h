@@ -216,6 +216,8 @@ bool loadLite(Player& next, const wdf::json::Value& root, double rate) {
         layer.railLow = number(value["rail_low"], 0.f);
         layer.railHigh = number(value["rail_high"], 0.f);
         layer.clipBias = number(value["clip_bias"], 0.f);
+        if (value["clip_smooth"].asBool())  // the device has no smooth clip table: refused, never played straight
+            return false;
         layer.sagAmount = number(value["sag_amount"], 0.f);
         layer.sagDecay = number(value["sag_decay"], .988f);
         layer.hysteresis = number(value["hysteresis_amount"], 0.f);

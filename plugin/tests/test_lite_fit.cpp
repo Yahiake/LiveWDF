@@ -1,3 +1,4 @@
+#include "../source/GainLite.h"
 #include "../source/LiteFit.h"
 
 #include <algorithm>
@@ -8,7 +9,8 @@
 #include <vector>
 
 // The fit's hand-written gradient against central differences of its loss along each parameter group's gradient, on four pieces,
-// with the same bits on any thread count; and a fit asked to stop returns within a second with nothing.
+// with the same bits on any thread count; a monotone clip table stays monotone between its knots on its smooth curve, and
+// straight past its ends; and a fit asked to stop returns within a second with nothing.
 int main() {
     using namespace livewdf::litefit;
     Pool pool;
@@ -67,6 +69,16 @@ int main() {
         std::printf("%d threads: %s as one thread\n", threads, same ? "the same bits" : "other bits");
         ok = ok && same;
     }
+
+    const double knots[] = {-1, -.9, -.5, 0, .2, .21, .9, 1};
+    wdf::Hermite<double> cubic[8];
+    livewdf::lite::clipTable(knots, 8, 4.).monotone(cubic);
+    const auto smooth = livewdf::lite::clipTable(knots, 8, 4., cubic), straight = livewdf::lite::clipTable(knots, 8, 4.);
+    bool monotone = true;
+    for (double x = -6, before = -2; x <= 6; before = smooth.at(x), x += 1e-3)
+        monotone = monotone && smooth.at(x) >= before && (std::fabs(x) < 4 || std::fabs(smooth.at(x) - straight.at(x)) < 1e-12);
+    std::printf("smooth clip table: %s\n", monotone ? "monotone, straight past the ends" : "not monotone or bent past the ends");
+    ok = ok && monotone;
 
     std::atomic<bool> cancel{false}, started{false};
     std::chrono::steady_clock::time_point asked;
