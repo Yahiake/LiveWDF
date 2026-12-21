@@ -41,6 +41,12 @@ Vec casesLoss(int threads, const std::atomic<bool>& cancel, size_t points, size_
 // its objective: the gradient by forward differences of `step`, every point's loss from one call; a loss of 1e30 moves nothing
 Objective forwardDifferences(const std::function<Vec(const std::vector<Vec>& points)>& losses, double step);
 
+// the measurement rows a kind adds to its pool (POOL-SPEC.md, level steps and bursts): a 1 kHz sine, `leadIn` samples at its first
+// level, then held at -60 to 0 dBFS peak in 6 dB steps of a quarter second, or a burst of one second at `db` out of -50 dBFS
+constexpr int burstOn = leadIn + 24000, burstOff = burstOn + 48000;
+std::vector<float> levelSteps();
+std::vector<float> toneBurst(double db);
+
 // torch's randperm on its CPU generator
 std::vector<int> randperm(int n, std::uint32_t seed);
 

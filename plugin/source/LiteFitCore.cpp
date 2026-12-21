@@ -239,6 +239,21 @@ void adam(Vec& x, int steps, double rate, const std::function<void(int, Vec&)>& 
     }
 }
 
+static std::vector<float> heldTone(std::initializer_list<std::pair<int, double>> samplesDb) {
+    std::vector<float> x;
+    for (const auto [samples, db] : samplesDb)
+        for (int i = 0; i < samples; ++i)
+            x.push_back(static_cast<float>(std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * 1000 * static_cast<double>(x.size()) / 48000)));
+    return x;
+}
+
+std::vector<float> levelSteps() {
+    return heldTone({{leadIn, -60.}, {12000, -60.}, {12000, -54.}, {12000, -48.}, {12000, -42.}, {12000, -36.}, {12000, -30.}, {12000, -24.}, {12000, -18.},
+                     {12000, -12.}, {12000, -6.}, {12000, 0.}});
+}
+
+std::vector<float> toneBurst(double db) { return heldTone({{burstOn, -50.}, {burstOff - burstOn, db}, {96000, -50.}}); }
+
 std::vector<int> randperm(int n, std::uint32_t seed) {
     std::mt19937 g(seed);
     std::vector<int> r(static_cast<size_t>(n));
