@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <type_traits>
 
@@ -159,6 +160,157 @@ template <class T, class C> LITE_LANE_TARGET T lookup(const Knots<C>& table, T u
     for (int i = 0; i < laneCount(u); ++i)
         setLane(u, i, table.at(static_cast<C>(laneOf(u, i))));
     return u;
+}
+
+// Experiment (keep-grown 12-21, clip_adaa): first-order antiderivative antialiasing of the table clip (Parker, Zavalishin, Le Bivic
+// DAFx-16; Bilbao, Esqueda, Parker, Valimaki IEEE SPL 2017): y[n] = (F(u[n]) - F(u[n-1])) / (u[n] - u[n-1]), F the table's integral
+// from its low end in closed form (a quartic per cubic segment, a parabola past the ends), the table at the midpoint when the step
+// is tiny. `below` holds F at each knot (clipBelow, made when the knots move).
+constexpr double adaaStep = 1e-5;
+template <class C> void clipBelow(const Knots<C>& table, double* below) {
+    below[0] = 0;
+    for (size_t k = 0; k + 1 < table.value.size(); ++k) {
+        const double v0 = table.value[k], v1 = table.value[k + 1];
+        below[k + 1] = below[k] + (table.hermite.empty() ? (v0 + v1) / 2 : table.hermite[k].p + table.hermite[k].m / 2 + table.hermite[k].c / 3 + table.hermite[k].d / 4) / table.scale;
+    }
+}
+// F(x): `below` up to x's segment, x's own part in closed form
+template <class C> double clipIntegral(const Knots<C>& table, const double* below, double x) {
+    const double q = (x - table.lo) * table.scale;
+    const int k = static_cast<int>(std::min(std::max(0., q), static_cast<double>(table.value.size() - 2)));
+    const double t = q - k;
+    if (table.hermite.empty())
+        return below[k] + t * (table.value[k] + t * (table.value[k + 1] - table.value[k]) / 2) / table.scale;
+    if (t < 0 || t >= 1) {
+        const int end = t >= 1 ? k + 1 : k;
+        const double s = q - end;
+        return below[end] + s * (table.hermite[end].p + s * table.hermite[end].m / 2) / table.scale;
+    }
+    const auto& h = table.hermite[k];
+    return below[k] + t * (h.p + t * (h.m / 2 + t * (h.c / 3 + t * h.d / 4))) / table.scale;
+}
+// w times clipIntegral's derivatives by the knots into g, except the whole segments below x's: their weight goes to cover[k] (k as
+// clipIntegral's), which clipCoverSpread turns into knot derivatives once per block.
+template <class C, class G> void clipIntegralSpread(const Knots<C>& table, double x, double w, G* g, double* cover) {
+    const double q = (x - table.lo) * table.scale;
+    const int last = static_cast<int>(table.value.size()) - 1, k = static_cast<int>(std::min(std::max(0., q), static_cast<double>(last - 1)));
+    const double t = q - k, ws = w / table.scale;
+    if (table.hermite.empty()) {
+        cover[k] += w;
+        g[k] += ws * (t - t * t / 2), g[k + 1] += ws * t * t / 2;
+        return;
+    }
+    const auto secant = [&](int j, double by) { g[j] -= by, g[j + 1] += by; };
+    if (t < 0 || t >= 1) {  // the end knot's line: its value and its slope, the end secant
+        const int end = t >= 1 ? k + 1 : k;
+        const double s = q - end;
+        cover[end] += w;
+        g[end] += ws * s;
+        secant(end == last ? last - 1 : 0, ws * s * s / 2);
+        return;
+    }
+    cover[k] += w;
+    const double t2 = t * t, t3 = t2 * t, t4 = t3 * t, h10 = ws * (t2 / 2 - 2 * t3 / 3 + t4 / 4), h11 = ws * (t4 / 4 - t3 / 3);
+    g[k] += ws * (t - t3 + t4 / 2), g[k + 1] += ws * (t3 - t4 / 2);
+    C da0, db0, da1, db1;
+    table.slope(k, da0, db0), table.slope(k + 1, da1, db1);
+    if (k > 0)
+        secant(k - 1, h10 * da0);
+    secant(k, h10 * db0 + h11 * da1);
+    if (k + 2 <= last)
+        secant(k + 1, h11 * db1);
+}
+// cover[k] times below[k]'s derivatives by the knots into g: the trapezoid of the knots, and with the cubic (m0 - mk) / 12.
+template <class C, class G> void clipCoverSpread(const Knots<C>& table, const double* cover, G* g) {
+    const int last = static_cast<int>(table.value.size()) - 1;
+    double above = 0;  // cover past knot i
+    for (int i = last; i >= 1; --i) {
+        g[i] += (above + cover[i] / 2) / table.scale;
+        above += cover[i];
+    }
+    g[0] += above / 2 / table.scale;
+    if (table.hermite.empty())
+        return;
+    const auto tangent = [&](int j, double by) {  // by times m_j's derivatives
+        C da, db;
+        table.slope(j, da, db);
+        if (j > 0)
+            g[j - 1] -= by * da, g[j] += by * da;
+        if (j < last)
+            g[j] -= by * db, g[j + 1] += by * db;
+    };
+    tangent(0, above / 12 / table.scale);
+    for (int k = 1; k <= last; ++k)
+        tangent(k, -cover[k] / 12 / table.scale);
+}
+
+/// clip() antialiased (no sag, y may be x): `uPrev` and `fPrev` carry u[n-1] and F(u[n-1]) per lane over blocks, a NaN uPrev takes
+/// the first sample's; D is double where T is float, F needs it.
+template <class T, class S, class C, class D> LITE_LANE_TARGET void clipAntialiased(const Knots<C>& table, const double* below, T drive, T bias,
+                                                                                    T level, const S* x, S* y, int n, D& uPrev, D& fPrev) {
+    const T zero = lookup(table, bias);
+    for (int t = 0; t < n; ++t) {
+        T u = static_cast<T>(x[t]) * drive + bias, v = u;
+        for (int i = 0; i < laneCount(u); ++i) {
+            const double ui = laneOf(u, i), fi = clipIntegral(table, below, ui);
+            double up = laneOf(uPrev, i), fp = laneOf(fPrev, i);
+            if (!(up == up))
+                up = ui, fp = fi;
+            const double d = ui - up;
+            setLane(v, i, std::abs(d) < adaaStep ? static_cast<double>(table.at(static_cast<C>((ui + up) / 2))) : (fi - fp) / d);
+            setLane(uPrev, i, ui), setLane(fPrev, i, fi);
+        }
+        y[t] = static_cast<S>((v - zero) * level);
+    }
+}
+/// clipAntialiased()'s adjoint over [from, n), its forward started from a NaN uPrev; otherwise as clipBackward's.
+template <class T, class S, class C> LITE_LANE_TARGET void clipAntialiasedBackward(const Knots<C>& table, const double* below, T drive, T bias, T level,
+                                                                                   const S* x, S* g, int from, int n, C* gKnots, T& gDrive,
+                                                                                   T& gBias, T& gLevel) {
+    const T zero = lookup(table, bias);
+    double cover[64] = {};
+    T rest{}, before{};  // before: the previous sample's own part of dL/du, waiting for the next sample's
+    gDrive = gBias = gLevel = T{};
+    for (int t = from; t < n; ++t) {
+        const int p = t > 0 ? t - 1 : 0;
+        const T go = static_cast<T>(g[t]), gy = go * level, u = static_cast<T>(x[t]) * drive + bias, up = static_cast<T>(x[p]) * drive + bias;
+        T value = u, now = u, back = u;  // y, dy/du[t], dy/du[t - 1]
+        for (int i = 0; i < laneCount(u); ++i) {
+            const double ui = laneOf(u, i), pi = laneOf(up, i), d = ui - pi, w = laneOf(gy, i);
+            if (std::abs(d) < adaaStep) {
+                C s;
+                const C mid = static_cast<C>((ui + pi) / 2);
+                setLane(value, i, table.at(mid, s)), setLane(now, i, s / 2), setLane(back, i, s / 2);
+                table.spread(mid, static_cast<C>(w), gKnots);
+                continue;
+            }
+            const double y = (clipIntegral(table, below, ui) - clipIntegral(table, below, pi)) / d;
+            setLane(value, i, y), setLane(now, i, (table.at(static_cast<C>(ui)) - y) / d), setLane(back, i, (y - table.at(static_cast<C>(pi))) / d);
+            clipIntegralSpread(table, ui, w / d, gKnots, cover), clipIntegralSpread(table, pi, -w / d, gKnots, cover);
+        }
+        T a = gy * now, b = gy * back;
+        if (t == 0)
+            a += b, b = T{};
+        gLevel += go * (value - zero);
+        rest += gy;
+        gDrive += a * static_cast<T>(x[t]) + b * static_cast<T>(x[p]);
+        gBias += a + b;
+        if (t > from)
+            g[t - 1] = static_cast<S>((before + b) * drive);
+        before = a;
+    }
+    if (n > from)
+        g[n - 1] = static_cast<S>(before * drive);
+    clipCoverSpread(table, cover, gKnots);
+    T slope = bias;
+    for (int i = 0; i < laneCount(bias); ++i) {
+        const C bi = static_cast<C>(laneOf(bias, i));
+        C s;
+        table.at(bi, s);
+        setLane(slope, i, s);
+        table.spread(bi, -static_cast<C>(laneOf(rest, i)), gKnots);
+    }
+    gBias -= rest * slope;
 }
 
 /// The gain cell's attack/release peak detector (DynamicsLight's too): one step of `level` toward `x`.

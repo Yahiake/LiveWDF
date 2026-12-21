@@ -58,6 +58,8 @@ const int knobBase = 41, curveRound = lossRound >= 44 && lossRound <= 50 ? knobB
 // =50: 41 with the clip drive bounded at 256 (48 dB) instead of 64 and a grown clip's start scan up to 48 dB: grown hard clips ended at
 // drive 51-62, against the bound
 const double driveMax = lossRound == 50 ? 256 : 64;
+// experiment keep-grown 12-21: LIVEWDF_LITE_ADAA fits and writes the antialiased table clip (clip_adaa)
+const bool adaa = std::getenv("LIVEWDF_LITE_ADAA") != nullptr;
 // =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
 const bool lopsided = lossRound == 15;
 // =16: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
@@ -319,6 +321,7 @@ struct Shared {
     double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][11];
     double knot[maxKnobs][maxCurve];  // each knob curve's knots
     wdf::Hermite<double> cubic[maxLayers][maxTable + 1];
+    double below[maxLayers][maxTable + 1];  // the clip table's integral at its knots (clip_adaa)
 };
 
 // a smooth monotone curve through five points evenly on the track fraction r (the engine's own taper of the knob's pot: a linear track for
@@ -389,8 +392,10 @@ Shared derive(const Model& m, const Recipe& r) {
         p[9] = s.og[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
-        if (at.table >= 0)
+        if (at.table >= 0) {
             lite::clipTable(m.theta.data() + at.table, m.tableN + 1, tableRange).monotone(s.cubic[l]);
+            lite::clipBelow(lite::clipTable(m.theta.data() + at.table, m.tableN + 1, tableRange, s.cubic[l]), s.below[l]);
+        }
     }
     return s;
 }
@@ -1168,6 +1173,10 @@ struct Pack {
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
     lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange, s.cubic[l]); }
     LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
+        if (l != s.m->sagLayer && adaa) {
+            V u = V{} + std::numeric_limits<double>::quiet_NaN(), f;
+            return lite::clipAntialiased(table(l), s.below[l], drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N, u, f);
+        }
         if (l != s.m->sagLayer)
             return lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N);
         const lite::Sag sag(sampleRate);
@@ -1178,8 +1187,12 @@ struct Pack {
         V gDrive, gBias, gLevel, gDepth;
         const bool sag = l == s.m->sagLayer;
         // every lane shares the knots, so the pack's knot gradient all goes into lane 0's
-        lite::clipBackward(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(w.g), from, N, ln[0].gp[l] + 11, gDrive, gBias, gLevel,
-                           V{} + s.p[l][7], sag ? steps(w.envelope) : nullptr, sag ? &gDepth : nullptr);
+        if (adaa && !sag)
+            lite::clipAntialiasedBackward(table(l), s.below[l], drive(l), bias(l), level(l), steps(w.s[l][0]), steps(w.g), from, N, ln[0].gp[l] + 11,
+                                          gDrive, gBias, gLevel);
+        else
+            lite::clipBackward(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(w.g), from, N, ln[0].gp[l] + 11, gDrive, gBias, gLevel,
+                               V{} + s.p[l][7], sag ? steps(w.envelope) : nullptr, sag ? &gDepth : nullptr);
         for (int i = 0; i < lanes; i++) {
             Lane& a = ln[i];
             const double e0 = std::exp(a.kc[l][0]), e2 = std::exp(a.kc[l][2]);
@@ -2199,7 +2212,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"input_gain\": " + number(isClip ? s.p[l][0] : 4.25) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (at.table >= 0)
-            json += ", \"clip_smooth\": true, \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
+            json += std::string(adaa && l != sagLayer ? ", \"clip_adaa\": true" : "") + ", \"clip_smooth\": true, \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
         if (l == sagLayer)
             json += ", \"sag_depth\": " + number(s.p[l][7]);
         if (at.kclip >= 0)

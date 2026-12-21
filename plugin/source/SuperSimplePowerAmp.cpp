@@ -211,6 +211,7 @@ bool SuperSimplePowerAmp::load(const std::string& json, double rate) {
         layer.clipTableSize = readNumbers(value["clip_table"], layer.clipTable);
         layer.clipRange = number(value["clip_range"], 4.f);
         layer.clipSmooth = value["clip_smooth"].asBool();
+        layer.clipAdaa = value["clip_adaa"].asBool();
         layer.sagDepth = number(value["sag_depth"], 0.f);
         layer.tabulateKnee();
         layer.tabulateClip();

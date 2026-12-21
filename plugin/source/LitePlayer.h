@@ -134,9 +134,15 @@ struct LitePlayer {
         std::array<wdf::Hermite<float>, 33> clipCubic{};
         int clipTableSize = 0;
         bool clipSmooth = false;
+        // clip_adaa (experiment): the table clip antialiased (lite::clipAntialiased), its integral at the knots and last step's u and F
+        bool clipAdaa = false;
+        std::array<double, 33> clipBelow{};
+        double adaaU = std::numeric_limits<double>::quiet_NaN(), adaaF = 0.;
         void tabulateClip() noexcept {
             if (clipSmooth)
                 lite::clipTable(clipTable.data(), clipTableSize, clipRange).monotone(clipCubic.data());
+            if (clipAdaa && clipTableSize)
+                lite::clipBelow(clipKnots(), clipBelow.data());
         }
         lite::Knots<float> clipKnots() const noexcept {
             return lite::clipTable(clipTable.data(), clipTableSize, clipRange, clipSmooth ? clipCubic.data() : nullptr);
@@ -247,6 +253,7 @@ void LitePlayer<Real, limits>::Layer::reset() noexcept {
     history.fill(0.f);
     for (auto& section : biquads) section.reset();
     previous = lowState = sagState = sagLevel = 0.f;
+    adaaU = std::numeric_limits<double>::quiet_NaN();
 }
 
 template <class Real, LiteLimits limits>
@@ -307,6 +314,9 @@ void LitePlayer<Real, limits>::Layer::process(
     }
 
     if (clipTableSize) {
+        if (clipAdaa && sagDepth == 0.f)
+            return lite::clipAntialiased(clipKnots(), clipBelow.data(), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
+                                         samples, samples, frames, adaaU, adaaF);
         const lite::Sag sag(static_cast<double>(rate));
         lite::clip(clipKnots(), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
                    samples, samples, frames, sagDepth != 0.f ? &sag : nullptr, sagDepth, &sagLevel);
