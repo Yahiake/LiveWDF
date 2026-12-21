@@ -123,6 +123,14 @@
         <tr><th scope="row">Accuracy</th><td>Exact. Deciding the triode state after the solve also removed out-and-back plate spikes of over 20 V that the earlier order produced: 959 to 0 on the 5150, 680 to 0 on the Dual Rectifier.</td></tr>
       </table></div>
 
+      <h3>Triode state check only where a plate can reach zero</h3>
+      <p>The block route decides each triode's state before the solve and checks it after. The check is skipped when every plate sits above zero by more than the accepted residual could move it, since only a plate below zero changes the state. The decision before the solve reads whole impedance rows instead of walking the blocks port by port.</p>
+      <div class="facts-wrap"><table class="facts">
+        <tr><th scope="row">Mode</th><td>Preview, since 19 December 2026.</td></tr>
+        <tr><th scope="row">Time</th><td>Batocera, audio thread p50 per 128 samples, old/new/new/old: Mark IIC+ 63% to 58%, SLO-100 74% to 67%, Dual Rectifier 59% to 56%.</td></tr>
+        <tr><th scope="row">Accuracy</th><td>Bit-identical in Preview and Accurate on eight amps and two pedal rigs, at recorded level and +12 dB, normal knobs, all knobs at max and with knob moves.</td></tr>
+      </table></div>
+
       <h3>Newton, done carefully</h3>
       <p>The blocks that do iterate use Newton's method with a few habits that save iterations:</p>
       <ul>
@@ -347,6 +355,16 @@
         <tr><th scope="row">Time</th><td>Small Stone worst buffer 32.3 to 20.4 M instructions on a fade, 24.3 M on a hard pick.</td></tr>
         <tr><th scope="row">Waveform difference</th><td>Small Stone against the previous Preview: −86 dB loud, −103 dB at −30 dB input, −142 dB at −60 dB, −225 dB in silence. Dyna Comp −78 dB.</td></tr>
       </table></div>
+
+      <h3>Start the power section from the last answer's slope</h3>
+      <p>A power section played on its own, behind a Lite preamp or split at an effects loop, starts each sample from one Newton step with the previous sample's Jacobian, which costs a factorisation and no tube law. If that start has not converged after twelve steps, the sample is solved as before. A whole amp keeps the old start: with the preamp in the same root the step throws the output tubes through cutoff several times as often and every miss pays the whole root.</p>
+      <div class="facts-wrap"><table class="facts">
+        <thead><tr><th scope="col">Measured, tube laws per sample / worst 128-sample buffer</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tr><td>Mark IIC+ power section, input +12 dB</td><td class="num">18.8 / 6670</td><td class="num">14.0 / 3680</td></tr>
+        <tr><td>Dual Rectifier power section, input +12 dB</td><td class="num">15.3 / 5888</td><td class="num">11.6 / 2900</td></tr>
+        <tr><td>Hiwatt DR103 power section, all knobs up, +12 dB</td><td class="num">40.3 / 28648</td><td class="num">33.1 / 31882</td></tr>
+      </table></div>
+      <p>Played Preview only. Against the previous Preview the power sections null at −145 to −154 dB, and their distance from Accurate does not change.</p>
 
       <h3>The 6L6GC table</h3>
       <p>Accurate uses a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>

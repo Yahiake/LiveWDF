@@ -558,8 +558,19 @@ protected:
     /// Multiport Newton for the device currents.
     void solveRootsNewton(int maxIter, double tol) {
         auto ctx = makeNewtonContext();
-        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_);
+        const bool kept = linearisedStart();
+        solver::RootNewton::solveRootsNewton(ctx, maxIter, tol, staticBlockView(), vvPrev_, vvPrev2_,
+                                             kept && keptV_ == vv_ ? 12 : 0);
+        if (kept) {  // J_ holds the laws' Jacobian at a converged root; anything that moves vv_ after this drops it
+            keptV_ = vv_;
+            keptV_[0] = lastConverged_ && !keptBest_ ? keptV_[0] : NAN;
+        }
     }
+
+    /// Played Preview starts a power section's root from one Newton step with the last root's Jacobian. With the preamp
+    /// in the same root that Jacobian mispredicts the whole chain at an attack, so the step throws the output tubes
+    /// through cutoff several times as often and every miss pays the whole amp's root, in the dearest blocks.
+    bool linearisedStart() const noexcept { return policy_.linearisedStart && circuit_.powerSectionAlone; }
 
     /// Multiport Newton seeded from the block solve's result.
     void solveRootsNewtonSeeded(int maxIter, double tol) {

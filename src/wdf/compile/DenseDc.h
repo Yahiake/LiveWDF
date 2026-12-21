@@ -38,7 +38,8 @@ public:
                           const std::vector<double>* currentOverrides = nullptr,
                           double capStep = 0.0,
                           const std::vector<double>* capVolts = nullptr,
-                          DirectTransfer* direct = nullptr) {
+                          DirectTransfer* direct = nullptr,
+                          bool gminOnEveryNode = false) {
         const bool savedStatic = eng.staticMode_;
         eng.staticMode_ = true;
         struct StaticModeGuard {
@@ -98,7 +99,10 @@ public:
         if ((!directTransfer && !stabilizedTransfer) || gminOverride > 0.0) {
             std::vector<ElemPort> leaky = elements;
             leaky.reserve(elements.size() + static_cast<size_t>(eng.N_));
-            if (gminOverride > 0.0) {
+            if (gminOnEveryNode) {
+                for (int n = 0; n < eng.N_; ++n)
+                    leaky.push_back({n, -1, gminOverride});
+            } else if (gminOverride > 0.0) {
                 // Removing capacitors can isolate a whole resistive island.
                 // A nonzero diagonal only says a node has conductance to a
                 // neighbor. Find the connected components and give each one
@@ -231,6 +235,18 @@ public:
             }
         }
 
+        // tol 0 asks for each port's residual within the rounding of its own terms: a node group held
+        // only by device ports has a transfer near 1/gmin, so its terms reach 1e9 V and no fixed tol is met.
+        const auto atRoundingFloor = [&](const std::vector<double>& F) {
+            for (int r = 0; r < eng.K_; ++r) {
+                double terms = std::fabs(v[static_cast<size_t>(r)]) + std::fabs(vOc[static_cast<size_t>(r)]);
+                for (int c = 0; c < eng.K_; ++c)
+                    terms += std::fabs(Z[static_cast<size_t>(r) * eng.K_ + c] * i[static_cast<size_t>(c)]);
+                if (std::fabs(F[static_cast<size_t>(r)]) > 64.0 * std::numeric_limits<double>::epsilon() * terms)
+                    return false;
+            }
+            return true;
+        };
         bool converged = false;
         int lastIt = 0;
         for (int it = 0; it < 200; ++it) {
@@ -240,7 +256,7 @@ public:
             double base = 0.0;
             for (double e : F)
                 base = std::max(base, std::fabs(e));
-            if (base < tol) {
+            if (base < tol || (tol == 0.0 && atRoundingFloor(F))) {
                 converged = true;
                 break;
             }
@@ -495,9 +511,15 @@ public:
             }
         }
 
+        // Not in a recovery from rejected samples: that one runs on the audio thread.
+        const auto lastResort = [&] {
+            return solvePseudoTransient(eng, node, rootV, currentOverrides) ||
+                   (!eng.ownDcStartOnly_ &&
+                    solveGminStepping(eng, node, rootV, currentOverrides, direct, usedGmin, usedTol));
+        };
         const double gmin = 1e-10;
         if (!solveDcAt(eng, nodeTry, rootTry, 0.0, gmin, tol, nullptr, currentOverrides, 0.0, nullptr, &direct))
-            return solvePseudoTransient(eng, node, rootV, currentOverrides);
+            return lastResort();
 
         std::vector<double> warm = rootTry;
         double reached = 0.0;
@@ -523,10 +545,40 @@ public:
             } else {
                 rung *= 0.5;
                 if (rung < 1.0 / 1024.0)
-                    return solvePseudoTransient(eng, node, rootV, currentOverrides);
+                    return lastResort();
             }
         }
-        return solvePseudoTransient(eng, node, rootV, currentOverrides);
+        return lastResort();
+    }
+
+    // ngspice's gmin stepping (cktop.c dynamic_gmin): a conductance from every node to ground,
+    // 1 mS first, divided down while Newton follows its last answer, then removed.
+    template <typename EngineType>
+    static bool solveGminStepping(const EngineType& eng, std::vector<double>& node,
+                                  std::vector<double>& rootV,
+                                  const std::vector<double>* currentOverrides, DirectTransfer& direct,
+                                  double& usedGmin, double& usedTol) {
+        std::vector<double> nodeTry, rootTry, warm;
+        double gmin = 1e-3, solved = 0.0, factor = 10.0;
+        for (int rung = 0; rung < 100 && factor > 1.00005 && solved != kGminDc; ++rung) {
+            if (solveDcAt(eng, nodeTry, rootTry, 1.0, gmin, 0.0, warm.empty() ? nullptr : &warm,
+                          currentOverrides, 0.0, nullptr, &direct, true)) {
+                warm = rootTry;
+                solved = gmin;
+                factor = std::min(10.0, factor * std::sqrt(factor));
+                gmin = std::max(kGminDc, gmin / factor);
+            } else {
+                factor = std::sqrt(std::sqrt(factor));
+                gmin = (solved > 0.0 ? solved : 1e-2) / factor;
+            }
+        }
+        usedTol = 0.0;
+        for (double g : {0.0, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8})
+            if (!warm.empty() && solveDcAt(eng, node, rootV, 1.0, g, 0.0, &warm, currentOverrides, 0.0, nullptr, &direct)) {
+                usedGmin = g;
+                return true;
+            }
+        return false;
     }
 
     // ngspice's transient-op fallback, for circuits such as the CE-2 LFO that

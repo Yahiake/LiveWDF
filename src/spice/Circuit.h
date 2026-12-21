@@ -511,6 +511,8 @@ struct Circuit {
     std::vector<std::pair<std::string, std::string>> nodeAliases;
     // An instrument's oscillator pitch rides on when its comparators flip, so the engine times each flip inside the sample.
     bool timesSwitchEvents = false;
+    // Every amplifying tube is a power-amp part: the circuit is a power section driven by the preamp's hand-off.
+    bool powerSectionAlone = false;
     std::uint64_t unit = 0;  // LiveWDFDocument::unit
 
     template <class D>
