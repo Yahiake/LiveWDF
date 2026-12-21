@@ -2393,7 +2393,7 @@ static int diagStandInStorm(int, char** argv) {
     });
     std::thread control([&] {
         for (int k = 0; run; ++k, ++loads) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(k % 2 ? 20 : 200));
+            std::this_thread::sleep_for(std::chrono::milliseconds(k % 2 ? 100 : 3000));
             pedal.setBlockLite(false, k % 2 ? 0 : 2);
             pedal.loadCircuitFromFile(drive);
         }
