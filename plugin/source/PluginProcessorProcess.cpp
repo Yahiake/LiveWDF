@@ -1397,7 +1397,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 return;
             }
             const auto& step = p.controlLog_[static_cast<size_t>(at - chunkFrom)];
-            p.replayStep(engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_, step, p.potLog_);
+            p.replayStep(engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_,
+                         right ? p.rightResistorMoves_ : p.resistorMoves_, step, p.potLog_);
             scale = step.scale;
             gainMakeup = step.makeup;
         };
@@ -1423,6 +1424,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             if (right)
                 return result;
             lastLeft = result;
+            if (p.voices_ && result.nodes)
+                p.voices_->record(at, *result.nodes);
             // The send jack's voltage in the input's units, as the next device takes a signal.
             if (p.send_ && p.sendNode_ >= 0 && result.nodes) {
                 const double volts = (*result.nodes)[static_cast<size_t>(p.sendNode_)];
@@ -1482,6 +1485,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             const int row = advanceControls(false) ? potRows++ : -1;
             for (int g = 0; row >= 0 && g < p.potControlCount_; ++g)
                 p.potLog_[static_cast<size_t>(row)][static_cast<size_t>(g)] = p.potControls_[static_cast<size_t>(g)].position.getCurrentValue();
+            if (row >= 0)
+                p.potLog_[static_cast<size_t>(row)].back() = p.glideAt();
             p.controlLog_[static_cast<size_t>(s - from)] = {paddedInputScale, makeup, padSettled, row};
         }
         chunkFrom = from;
@@ -1744,6 +1749,11 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             values[k].second = position;
         }
     };
+    // On Full a new throw's Lite takes over unheard: it only plays while the exact amp is late.
+    if (int ready = 1; !preampLight_ && throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
+        preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_);
+        throwState_.store(0, std::memory_order_release);
+    }
     // A standby still finishing an earlier step keeps its engine, knobs and buffers; this block the preamp Lite stands in.
     const bool standbyBusy = standbyBusy_ && !standbyWorker_.finished();
     if (!standbyBusy)
@@ -2063,17 +2073,22 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     wantStereo = stereoRequested && numChannels > 1 && !standInFlags_;
     lock = tryLockEngine();
     // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
-    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty());
+    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty() || voices_);
     playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
     if (playsCv) {
+        const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
+            midiCv_.play(offset, bytes, size);
+            if (voices_)
+                voices_->play(offset, bytes, size);
+        };
         for (const auto& held : std::span(heldMidi_).first(heldMidiCount_))
-            midiCv_.play(0, held.bytes.data(), held.size);
+            play(0, held.bytes.data(), held.size);
         if (std::exchange(smokeNote_, false)) {
             const std::uint8_t noteOn[] = {0x90, 60, 100};
-            midiCv_.play(0, noteOn, 3);
+            play(0, noteOn, 3);
         }
         for (const auto event : midiMessages)
-            midiCv_.play(event.samplePosition, event.data, event.numBytes);
+            play(event.samplePosition, event.data, event.numBytes);
         midiCv_.finish(numSamples);
     } else if (takesMidi) {
         for (const auto event : midiMessages)
@@ -2087,8 +2102,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         heldMidiCount_ = 0;
     cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     // The voice Lite plays every block from the CV Full reads, so a switch or a late block finds the same note.
+    // A voice pool plays its own copies; in lite mode their sum goes into voiceVolts_ after finish().
     voicePlays = voiceLoaded_ && playsCv;
-    if (voicePlays) {
+    if (voicePlays && !voices_) {
         std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
         for (const auto& port : cvPorts)
             if (port.kind < wdf::MidiCv::Kind::noise)
@@ -2125,7 +2141,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep it as late as its output.
     // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before; a unit played
     // outside its host's block (a bench's plan wait) would time against the last block's start.
-    unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
+    unitBound = wdf::blockBound() && host_ && !handoverCopy_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
     for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
@@ -2190,11 +2206,29 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     }
     solveStart = std::chrono::steady_clock::now();
     solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
+    // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.
+    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
+    // The voices play first, the shared parts after from their sums; an export waits for every voice, and so does one
+    // with no Lite to take the rest of a late block, as a Full device without its fallback does: inside the work cap.
+    int sharedCapSteps = capSteps;
+    if (voices_ && playsCv) {
+        const bool forced = voices_->covered() && forcedFallback_ && forcedFallback_(0);
+        const bool cut = voices_->covered() && liteFallback::on.load(std::memory_order_relaxed) && !isNonRealtime() && timedFallback_;
+        const int voiceCapSteps = isNonRealtime() ? -1 : !voices_->lite() ? capSteps / 2 : 0;
+        if (voiceCapSteps > 0)
+            sharedCapSteps -= voiceCapSteps;
+        voices_->finish(numSamples, midiCv_, forced ? std::chrono::steady_clock::time_point::min() : !cut ? std::chrono::steady_clock::time_point::max()
+            : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
+                + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
+            isNonRealtime() || cut || forced, voiceCapSteps, wdf::Engine::kDefaultMaxIterations, solveTolerance,
+            !compiledPreview ? wdf::route::Mode::accurate : isNonRealtime() ? wdf::route::Mode::preview : wdf::route::Mode::previewLive);
+        // The voices' Lites are the device's Lite: all it plays in lite mode, and what a late Full block hands over to.
+        if (voiceLoaded_)
+            std::copy_n(voices_->liteSum(), numSamples, voiceVolts_.begin());
+    }
     emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
-    // Accurate stops far tighter than Preview, so its normal playing takes up to about four times the iterations.
-    const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
     if (route.processStereo && std::exchange(rightFollowsLeft_, false)) {
         rightEngine_->copyStateFrom(*leftEngine_);
         svRight_ = svLeft_;
@@ -2204,7 +2238,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     rightIdle_ = !(route.processStereo || (lfoEngine_ && wantStereo));
     if (rightStale_ && rightEngine_ && (!rightIdle_ || !potsMoving_)) {
         rightStale_ = false;
-        rightEngine_->setLiveControls(potMoves_, varResMoves_);
+        rightEngine_->setLiveControls(potMoves_, varResMoves_, resistorMoves_);
     }
     // In Preview, finish a gesture in the callback that first receives it.
     // Measure the ramp in host frames for every oversampling setting.
@@ -2238,7 +2272,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // Every engine the block may step plays its mode, the idle ones too, so none starts a block on stale routes.
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine) {
-            engine->capBlockWork(capSteps);
+            engine->capBlockWork(sharedCapSteps);
             engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}));
         }
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());
@@ -2310,14 +2344,16 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
 }
 
 void LiveWDFPluginProcessor::replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots,
-                                        std::vector<std::pair<int, double>>& varRes, const ControlStep& step,
-                                        const decltype(potLog_)& log) noexcept {
+                                        std::vector<std::pair<int, double>>& varRes, std::vector<std::pair<int, double>>& resistors,
+                                        const ControlStep& step, const decltype(potLog_)& log) noexcept {
     if (step.potRow >= 0) {
         pots.clear();
         varRes.clear();
+        resistors.clear();
         for (const auto& t : potTargets_)
             (t.varRes ? varRes : pots).emplace_back(t.index, log[static_cast<size_t>(step.potRow)][static_cast<size_t>(t.group)]);
-        if (!engine.setLiveControls(pots, varRes))
+        appendContactMoves(resistors, log[static_cast<size_t>(step.potRow)].back());
+        if (!engine.setLiveControls(pots, varRes, resistors))
             liveControlUpdateFailed_.store(true, std::memory_order_relaxed);
         if (lfoEngine_ && &engine == leftEngine_.get()) {
             lfoPotMoves_.clear();

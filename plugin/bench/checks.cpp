@@ -555,6 +555,44 @@ bool checkHeldMidi(const juce::File& voice) {
     return released < .1 * held;
 }
 
+// Six held notes and a seventh that takes over the oldest voice: the take-over keeps that voice's level, so no step
+// at the hand-over is larger than the chord's own steps, and after all keys are up every voice releases to silence.
+bool checkVoiceSteal(const juce::File& instrument) {
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitFromFile(instrument))
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    constexpr int notes[] = {48, 52, 55, 59, 62, 65, 69};
+    float before = 0.f, during = 0.f;
+    double held = 0., released = 0.;
+    for (int b = 0; b < 1600; ++b) {
+        juce::MidiBuffer midi;
+        for (int k = 0; k < 7; ++k) {
+            if ((k < 6 && b == 10 + k) || (k == 6 && b == 400))
+                midi.addEvent(juce::MidiMessage::noteOn(1, notes[k], static_cast<juce::uint8>(100)), 64);
+            if (b == 800)
+                midi.addEvent(juce::MidiMessage::noteOff(1, notes[k]), 0);
+        }
+        block.clear();
+        processor.processBlock(block, midi);
+        const float* out = block.getReadPointer(0);
+        float step = 0.f;
+        for (int i = 1; i < 128; ++i)
+            step = std::max(step, std::abs(out[i] - out[i - 1]));
+        if (b == 400)
+            during = step;
+        else if (b >= 300 && b < 400)
+            before = std::max(before, step);
+        held += b >= 300 && b < 400 ? block.getRMSLevel(0, 0, 128) : 0.;
+        released += b >= 1500 ? block.getRMSLevel(0, 0, 128) : 0.;
+    }
+    std::printf("largest step held %.4f, at the take-over %.4f; held %.1f dB, released %.1f dB\n", before, during,
+                20. * std::log10(held / 100. + 1e-20), 20. * std::log10(released / 100. + 1e-20));
+    return held > 0. && during <= 2.f * before && released < .01 * held;
+}
+
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
 // window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
 bool checkVoiceLiteSwitch(const juce::File& voice) {
@@ -595,6 +633,185 @@ bool checkVoiceLiteSwitch(const juce::File& voice) {
     const double lowest = sorted.front() / sorted[sorted.size() / 2], inLite = 10. * std::log10(difference / power + 1e-30);
     std::printf("held note through Full, Lite, Full: lowest window %.2f of the median, Lite vs Full %.1f dB\n", lowest, inLite);
     return lowest > .3 && inLite > -40.;
+}
+
+// A synth's voice sets play as copies of one compiled voice: overlapping notes sound on different voices at once,
+// the sums reach the output, and nothing crashes or corrupts. An instrument with no voice sets is made polyphonic
+// with one set of four voices, so the test exercises the pool with any synth schematic.
+bool checkPolyphony(const juce::File& voice) {
+    wdf::LiveWDFDocument doc;
+    std::string error;
+    if (!wdf::LiveWDFDocument::loadFromFile(voice.getFullPathName().toStdString(), doc, error))
+        return false;
+    if (!doc.instrument)
+        return false;
+    if (doc.instrument->voices.empty()) {
+        // The output terminal names its net "out", a reserved name makeVoiceDocuments' net_label cannot join.
+        // Two coupling resistors bridge the gap: one in the voice parts connects the circuit's output to the
+        // VOICE_OUT terminal's "voice_sum" net; one in the shared parts connects the VOICES source's "voice_sum"
+        // net to OUT1's "out" net, giving each engine a solvable circuit with a named output node.
+        constexpr const char* sumName = "voice_sum";
+        const auto place = [](wdf::SchematicComponent& part, int x, int y) {
+            part.visual.x = part.visual.y = 0.f;
+            const auto pin = livewdf::editor::pinAt(part, 0);
+            part.visual.x = static_cast<float>(x - pin.x);
+            part.visual.y = static_cast<float>(y - pin.y);
+        };
+        if (const auto* out = doc.terminal("out")) {
+            const auto outPin = livewdf::editor::pinAt(*out, 0);
+            // Voice-side coupler: pin 0 at the circuit output, pin 1 on "voice_sum".
+            auto voiceCoupler = wdf::SchematicComponent{};
+            voiceCoupler.id = "VOICE_COUPLER";
+            voiceCoupler.type = "res";
+            voiceCoupler.values["value"] = 1000.0;
+            place(voiceCoupler, outPin.x, outPin.y);
+            const auto voicePin1 = livewdf::editor::pinAt(voiceCoupler, 1);
+            auto voiceSumLabel = wdf::SchematicComponent{};
+            voiceSumLabel.id = "VOICE_SUM_LABEL";
+            voiceSumLabel.type = "net_label";
+            voiceSumLabel.properties["name"] = sumName;
+            place(voiceSumLabel, voicePin1.x, voicePin1.y);
+            doc.components.push_back(std::move(voiceCoupler));
+            doc.components.push_back(std::move(voiceSumLabel));
+            // Shared-side coupler: pin 0 at the output pin (on "out" with OUT1), pin 1 on "voice_sum".
+            auto sharedCoupler = wdf::SchematicComponent{};
+            sharedCoupler.id = "SHARED_COUPLER";
+            sharedCoupler.type = "res";
+            sharedCoupler.values["value"] = 1000.0;
+            place(sharedCoupler, outPin.x, outPin.y);
+            const auto sharedPin1 = livewdf::editor::pinAt(sharedCoupler, 1);
+            auto sharedSumLabel = wdf::SchematicComponent{};
+            sharedSumLabel.id = "SHARED_SUM_LABEL";
+            sharedSumLabel.type = "net_label";
+            sharedSumLabel.properties["name"] = sumName;
+            place(sharedSumLabel, sharedPin1.x, sharedPin1.y);
+            doc.components.push_back(std::move(sharedCoupler));
+            doc.components.push_back(std::move(sharedSumLabel));
+        }
+        doc.instrument->voices.resize(1);
+        auto& set = doc.instrument->voices.front();
+        set.count = 4;
+        set.rotate = true;
+        set.out = sumName;
+        for (const auto& part : doc.components)
+            if (part.type != "rail" && part.type != "gnd" && part.type != "net_label"
+                && part.type != "out" && part.type != "in" && part.id != "SHARED_COUPLER")
+                set.parts.push_back(part.id);
+        wdf::LiveWDFDocument shared;
+        std::vector<wdf::LiveWDFDocument> voiceDocs;
+        if (!doc.makeVoiceDocuments(shared, voiceDocs, error))
+            return false;
+    }
+    LiveWDFPluginProcessor processor(false);
+    processor.timedFallback_ = false;
+    processor.setNonRealtime(true);
+    processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    processor.prepareToPlay(kSampleRate, 128);
+    if (!processor.loadCircuitDocument(doc)) {
+        std::fprintf(stderr, "%s\n", processor.lastError().c_str());
+        return false;
+    }
+    if (!processor.voices_)
+        return false;
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    bool finite = true;
+    int maxSounding = 0;
+    double maxLevel = 0.;
+    long long allocations = 0;
+    std::vector<int> reused, assigned;
+    for (int b = 0; b < 500; ++b) {
+        midi.clear();
+        if (b == 10)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+        if (b == 20)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 64, static_cast<juce::uint8>(100)), 0);
+        if (b == 30)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(100)), 0);
+        if (b == 40)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 72, static_cast<juce::uint8>(100)), 0);
+        if (b == 45)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 64), 0);
+        if (b == 50)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 76, static_cast<juce::uint8>(100)), 0);
+        if (b == 60)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 79, static_cast<juce::uint8>(100)), 0);
+        if (b == 70)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 84, static_cast<juce::uint8>(100)), 0);
+        if (b == 80)
+            midi.addEvent(juce::MidiMessage::noteOn(1, 88, static_cast<juce::uint8>(100)), 0);
+        if (b == 200) {
+            for (int n : {60, 64, 67, 72, 76, 79, 84, 88})
+                midi.addEvent(juce::MidiMessage::noteOff(1, n), 0);
+        }
+        if (b == 100)
+            processor.getAPVTS().getParameter("pot_0")->setValueNotifyingHost(.2f);
+        block.clear();
+#if defined(__GLIBC__)
+        const auto before = threadUsage().allocs;
+#endif
+        processor.processBlock(block, midi);
+#if defined(__GLIBC__)
+        allocations += b >= 10 ? threadUsage().allocs - before : 0;
+#endif
+        if (processor.voices_)
+            maxSounding = std::max(maxSounding, processor.voices_->sounding());
+        if (b == 50 || b == 80) {
+            auto& notes = b == 50 ? reused : assigned;
+            for (const auto& voice : processor.voices_->voices_)
+                if (voice->note >= 0)
+                    notes.push_back(voice->note);
+            std::ranges::sort(notes);
+        }
+        const double level = block.getRMSLevel(0, 0, 128);
+        maxLevel = std::max(maxLevel, level);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 128; ++i)
+                finite = finite && std::isfinite(static_cast<double>(block.getSample(ch, i)));
+    }
+    // Forced late with the first knob turned down, a Full pool plays every voice's Lite at that knob: its sums are the
+    // Lite pool's, sample for sample.
+    const auto lateSums = [&](int lite) {
+        LiveWDFPluginProcessor unit(false);
+        unit.timedFallback_ = false;
+        unit.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+        unit.prepareToPlay(kSampleRate, 128);
+        unit.setBlockLite(false, lite);
+        std::vector<float> sums;
+        if (!unit.loadCircuitDocument(doc) || !unit.voices_ || unit.voices_->lite() != (lite == 2))
+            return sums;
+        unit.getAPVTS().getParameter("pot_0")->setValueNotifyingHost(.2f);
+        bool late = false;
+        unit.forcedFallback_ = [&](int) { return late; };
+        juce::AudioBuffer<float> block(2, 128);
+        for (int b = 0; b < 120; ++b) {
+            juce::MidiBuffer midi;
+            for (int n : {60, 64, 67, 72})
+                if (b == 10)
+                    midi.addEvent(juce::MidiMessage::noteOn(1, n, static_cast<juce::uint8>(100)), 0);
+            late = b >= 100;
+            block.clear();
+            unit.processBlock(block, midi);
+            const auto& port = *std::ranges::find(unit.midiCv_.ports(), wdf::MidiCv::Kind::voices, &wdf::MidiCv::Port::kind);
+            if (late)
+                sums.insert(sums.end(), port.buffer.begin(), port.buffer.begin() + 128);
+        }
+        return sums;
+    };
+    const auto full = lateSums(0), lite = lateSums(2);
+    double difference = 0., power = 0.;
+    for (size_t i = 0; i < full.size() && full.size() == lite.size(); ++i)
+        difference += (full[i] - lite[i]) * (full[i] - lite[i]), power += lite[i] * lite[i];
+    const double late = !full.empty() && full.size() == lite.size() && power > 0. ? 10. * std::log10(difference / power + 1e-30) : 0.;
+    std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, allocations %lld, reused %d %d %d %d, notes %d %d %d %d, "
+                "late Full blocks vs the Lite pool %.1f dB\n", maxSounding, maxLevel, finite ? "yes" : "no", allocations,
+                reused.size() > 0 ? reused[0] : -1, reused.size() > 1 ? reused[1] : -1,
+                reused.size() > 2 ? reused[2] : -1, reused.size() > 3 ? reused[3] : -1,
+                assigned.size() > 0 ? assigned[0] : -1, assigned.size() > 1 ? assigned[1] : -1,
+                assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late);
+    return finite && maxSounding >= 2 && maxLevel > 1e-6 && allocations == 0
+        && reused == std::vector<int>({60, 67, 72, 76})
+        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60.;
 }
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
@@ -2805,7 +3022,9 @@ const BenchCommand commands[] = {
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
+    {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
+    {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
     {"--check-loop-cables", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), true)); }},
     {"--check-gain-reduction", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkGainReduction(f)); }},

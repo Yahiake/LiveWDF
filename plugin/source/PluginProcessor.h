@@ -19,6 +19,7 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "VoiceLite.h"
+#include "VoicePool.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
@@ -490,6 +491,7 @@ private:
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
+    friend bool checkPolyphony(const juce::File& voice);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -541,6 +543,7 @@ private:
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
+    std::unique_ptr<VoicePool> voices_; // an instrument's voice sets; the engine plays their shared parts
     // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
     struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
     std::array<HeldMidi, 512> heldMidi_{};
@@ -786,13 +789,16 @@ private:
     // 1 old Lite heard while Full is tried, 2 fading back to the main path, 3 done, 4 the other one running unheard,
     // 5 fading to it, 6 heard, 7 the reloaded slot warming up under its copy, 9 a dropped copy the audio thread lets go of.
     std::atomic<int> sideState_{0}, sideLeft_{0};
+    bool switchHandOver_ = false;
+    bool switchCopy_ = false;
+    bool handoverCopy_ = false;
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     bool sideDelayed_ = false;
     int sideTailAt_ = 0;
     std::array<std::array<float, kFallbackCheck>, 2> sideTail_{};
     juce::AudioBuffer<float> sideIn_;
-    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kCopyWarm = .5;
+    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     bool liteOnly() const noexcept {
         return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both))
             || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
@@ -1006,6 +1012,15 @@ private:
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
+    // A moved switch's contacts glide in log-ohms on the pots' live path: no rebuild.
+    struct ContactGlide { int resistor; double from, to, ohms; };
+    std::vector<ContactGlide> contactGlides_;
+    int glideLeft_ = 0, glideLength_ = 1;
+    static constexpr double kSwitchGlide = .020;
+    double glideAt() const noexcept { return 1. - static_cast<double>(glideLeft_) / glideLength_; }
+    static double contactOhms(const ContactGlide& contact, double at) noexcept;
+    void appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const;
+    void glideContacts();
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_, modulationRight_;
@@ -1038,8 +1053,8 @@ private:
     struct ControlStep { double scale, makeup; bool retry; int potRow; };
     static constexpr int kControlChunk = 1024;
     std::array<ControlStep, kControlChunk> controlLog_;
-    std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
-    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
+    std::array<std::array<double, kMaxPotKnobs + numPorts + 1>, kControlChunk / 8 + 2> potLog_;
+    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_, rightResistorMoves_;
     BlockWorker rightWorker_;
     long long rightSeenNs_ = 0; // the right worker's job time at the last block
     struct OutputSample {
@@ -1049,7 +1064,7 @@ private:
     struct StepSettings { int in, out; double tolerance; };
     OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
     void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
-                    const ControlStep& step, const decltype(potLog_)& log) noexcept;
+                    std::vector<std::pair<int, double>>& resistors, const ControlStep& step, const decltype(potLog_)& log) noexcept;
     // Which engines and Lites play a block, decided once at its start.
     struct BlockRoute {
         bool profileOnly, lightOnly, modulationLite, modulationPlays, linked, lanesShared, processStereo;
