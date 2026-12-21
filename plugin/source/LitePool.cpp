@@ -142,6 +142,7 @@ struct PoolWorker {
         if (!processor.loadCircuitDocument(piece) || !settle(processor))
             return false;
         processor.easeOffset_ = {};  // no ease from the worker's last piece: a piece renders the same on any worker
+        processor.heardGeneration_ = ~0ull;
         for (int at = 0; at < samples && !cancel; at += block) {
             const int frames = std::min(block, samples - at);
             wet.setSize(2, frames, false, false, true);
