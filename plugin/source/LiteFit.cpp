@@ -2605,11 +2605,15 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     if (defaultFirst) {  // the default's response first; at the default every knob's move is zero, so the knobs keep 0
                         std::vector<int> atDefault;
                         std::vector<double> its;
-                        for (size_t i = 0; i < linear.size(); i++)
-                            if (atDefaults(from, linear[i])) {
-                                atDefault.push_back(linear[i]);
-                                its.insert(its.end(), response.begin() + static_cast<std::ptrdiff_t>(i * seedBands), response.begin() + static_cast<std::ptrdiff_t>((i + 1) * seedBands));
-                            }
+                        for (int piece = 0; piece < from.pieces() - from.fold; piece++) {  // the whole pool's: the start's pieces hold few
+                            const size_t at = static_cast<size_t>(piece) * static_cast<size_t>(from.length) + leadIn;
+                            double db[seedBands];
+                            if (!atDefaults(from, piece) || quiet(from.input.data() + at) || quiet(from.target.data() + at))
+                                continue;
+                            transferDb(st, from.input.data() + at, from.target.data() + at, db);
+                            if (std::all_of(db, db + seedBands, [](double v) { return std::isfinite(v); }))
+                                atDefault.push_back(piece), its.insert(its.end(), db, db + seedBands);
+                        }
                         seeded.theta = atDefault.empty() ? seeded.theta : lbfgs([&](const Vec& x, Vec& g) {
                             Model m = seeded;
                             m.theta = x;
@@ -2888,7 +2892,9 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
             double lbfgsLoss = 0;
             if (defaultFirst && !grown) {  // a quarter of the budget on the default pieces alone, then every row jointly
                 std::vector<int> atDefault;
-                std::ranges::copy_if(pieces, std::back_inserter(atDefault), [&](int i) { return atDefaults(pool, i); });
+                for (int i = 0; i < pool.pieces() - pool.fold; i++)
+                    if (atDefaults(pool, i))
+                        atDefault.push_back(i);
                 while (!atDefault.empty() && atDefault.size() % lanes)
                     atDefault.push_back(atDefault.back());
                 if (!atDefault.empty()) {
