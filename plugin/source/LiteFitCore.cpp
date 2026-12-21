@@ -97,7 +97,7 @@ Step strongWolfe(const Objective& obj, const Vec& x, double t, const Vec& d, dou
         br = {0, t}; brF = {f, fNew}; brG = {g, gNew}; size = 2;
     }
     bool insufficient = false;
-    int low = brF[0] <= brF[size - 1] ? 0 : 1, high = 1 - low;
+    int low = size == 2 && brF[1] < brF[0] ? 1 : 0, high = 1 - low;  // a NaN loss stays at 0: one bracket has no second gradient
     while (!done && ls < maxLs) {
         if (std::fabs(br[1] - br[0]) * dNorm < toleranceChange)
             break;
