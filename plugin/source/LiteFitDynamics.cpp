@@ -26,8 +26,8 @@
 
 namespace livewdf::litefit {
 namespace {
-constexpr int rate = 48000, features = 11, lawCount = 4;
-constexpr std::array ladder{0., .02, .05, .1, .2, .4, .8, 1.6, 3.2, 6.4};
+constexpr int rate = 48000, features = 13, lawCount = 4;
+constexpr std::array ladder{0., .02, .05, .1, .2, .4, .8, 1.6, 3.2, 6.4, 12.8, 25.6};
 constexpr const char* laws[] = {"attack", "release", "gain", "peak_gain"};
 
 using Doc = wdf::LiveWDFDocument;
@@ -962,7 +962,29 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // steps left the NS-2's Threshold=1 edge 6 dB late
     // every anchor ends at the best of the defaults' laws, the grid's gain and the fit by its true dB miss: the reweighted fit alone left the
     // NS-2's Decay=0 13.6 dB short of Full's open level
+    // the map's hinges past the defaults' loudest level, which stage one leaves flat (no data there): solved on the settings that reach them
+    // with the rest held, slopes of the map's sign (the 1176's Input=1 drives its detector there and stopped compressing); a few passes, as
+    // in a closed loop the levels move with the map
+    const auto solveAbove = [&](size_t unseen) {
+      for (int pass = 0; pass < 3; ++pass) {
+        evaluate(fitted, nullptr);
+        Sums sum{};
+        for (const auto& part : perSetting)
+            for (size_t j = 0; j < sum.size(); ++j)
+                sum[j] += part[j];
+        const double sign = std::accumulate(map.begin() + 1, map.end(), 0.) < 0 ? -1 : 1;
+        for (int sweep = 0; sweep < 100; ++sweep)
+            for (size_t a = unseen; a < features; ++a) {
+                double r = sum[features * features + a];
+                for (size_t b = 0; b < features; ++b)
+                    r -= b == a ? 0 : sum[std::min(a, b) * features + std::max(a, b)] * map[b];
+                const double diagonal = sum[a * features + a];
+                map[a] = diagonal <= 0 ? map[a - 1] : sign * std::max(0., sign * r / diagonal);
+            }
+      }
+    };
     std::vector<std::pair<Vec, std::vector<double>>> tried;
+    solveAbove(static_cast<size_t>(std::ranges::find_if(knots, [&](double k) { return k >= knots.back() / ladder.back() * 4; }) - knots.begin()) + 1);
     reweight(fitted);
     tried.emplace_back(fitted, missDb);
     std::vector<std::pair<double, double>> bestGain(count, {HUGE_VAL, 0.});
