@@ -18,7 +18,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <complex>
 #include <numbers>
 #include <numeric>
@@ -540,16 +539,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     curved(makeup, makeupTheta, gb::makeup, 0);
     {
         std::vector<double> offset(rows.size());
+        std::vector<size_t> heard;  // pieces the open cut plays above -90 dBFS
         std::vector<float> path(piece);
         for (size_t r = 0; r < rows.size(); ++r) {
             filter(postC, rows[r].u.data(), path.data(), piece);
-            offset[r] = 10 * std::log10((meanSquare(rows[r].open + leadIn, pool.length - leadIn) + 1e-20) / (meanSquare(path.data() + leadIn, pool.length - leadIn) + 1e-20));
+            const double openPower = meanSquare(rows[r].open + leadIn, pool.length - leadIn);
+            offset[r] = 10 * std::log10((openPower + 1e-20) / (meanSquare(path.data() + leadIn, pool.length - leadIn) + 1e-20));
+            if (openPower > 1e-9)
+                heard.push_back(r);
         }
         const auto miss = [&](const Vec& t, Vec* g) {
             double sum = ridge(makeup, t, g);
-            for (size_t r = 0; r < rows.size(); ++r) {
-                const double e = valuesAt(makeup, t, r)[gb::makeup] - offset[r], share = 2 * e * scale[gb::makeup] / static_cast<double>(rows.size());
-                sum += e * e / static_cast<double>(rows.size());
+            for (const size_t r : heard) {
+                const double e = valuesAt(makeup, t, r)[gb::makeup] - offset[r], share = 2 * e * scale[gb::makeup] / static_cast<double>(heard.size());
+                sum += e * e / static_cast<double>(heard.size());
                 if (!g)
                     continue;
                 (*g)[static_cast<size_t>(makeup.base[gb::makeup])] += share;
@@ -561,36 +564,26 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         };
         makeupTheta = lbfgs([&](const Vec& t, Vec& g) { g.assign(t.size(), 0); return miss(t, &g); }, makeupTheta, 100, [](int, double, int) {});
         log("dynamics: make-up rms " + std::to_string(std::sqrt(miss(makeupTheta, nullptr))) + " dB over the pieces' open levels");
-        if (std::getenv("DYNGREY_DEBUG")) {
-            std::vector<size_t> worst(rows.size());
-            std::iota(worst.begin(), worst.end(), size_t{0});
-            std::ranges::sort(worst, [&](size_t a, size_t b) { return std::abs(valuesAt(makeup, makeupTheta, a)[gb::makeup] - offset[a]) > std::abs(valuesAt(makeup, makeupTheta, b)[gb::makeup] - offset[b]); });
-            for (size_t j = 0; j < 12; ++j) {
-                std::string at;
-                for (const double v : rows[worst[j]].position)
-                    at += " " + std::to_string(v);
-                log("  piece " + std::to_string(worst[j]) + " offset " + std::to_string(offset[worst[j]]) + " fit " + std::to_string(valuesAt(makeup, makeupTheta, worst[j])[gb::makeup]) + " at" + at +
-                    " open dBFS " + std::to_string(10 * std::log10(meanSquare(rows[worst[j]].open + leadIn, pool.length - leadIn) + 1e-20)));
-            }
-        }
     }
     report("fitting the cell", .5);
 
-    // the cell's shaper: Full's second and third harmonics against the fundamental at each held depth and tone level
+    // the cell's shaper: Full's second and third harmonics against the fundamental, and the fundamental's squash against the
+    // softest tone's, at each held depth and tone level
     std::array<double, 4> shaper{};
     bool shaped = false;
     {
         constexpr int window = rate / 10;
-        std::vector<std::array<double, 2>> fullColour;
+        std::vector<std::array<double, 3>> fullColour;
         for (size_t d = 0; d < depths.size(); ++d)
             for (int s = 0; s < 3; ++s) {
                 const float* y = probed.data() + d * probe.size() + noiseLength + (s + 1) * toneLength - window;
                 const double h1 = harmonicDb(y, window, 1);
-                fullColour.push_back({std::max(harmonicDb(y, window, 2) - h1, -90.), std::max(harmonicDb(y, window, 3) - h1, -90.)});
+                fullColour.push_back({std::max(harmonicDb(y, window, 2) - h1, -90.), std::max(harmonicDb(y, window, 3) - h1, -90.),
+                                      h1 - (s ? harmonicDb(y - s * toneLength, window, 1) : h1) - 12 * s});
             }
         std::vector<float> path(static_cast<size_t>(toneLength));
-        const auto colour = [&](const std::array<double, 4>& sh, bool on, std::vector<std::array<double, 2>>* out) {
-            double sum = 0;
+        const auto colour = [&](const std::array<double, 4>& sh, bool on, std::vector<std::array<double, 3>>* out) {
+            double sum = 0, soft = 0;
             for (size_t d = 0; d < depths.size(); ++d)
                 for (int s = 0; s < 3; ++s) {
                     filter(preC, probe.data() + noiseLength + s * toneLength, path.data(), static_cast<size_t>(toneLength));
@@ -599,9 +592,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     filter(postC, path.data(), path.data(), static_cast<size_t>(toneLength));
                     const float* y = path.data() + toneLength - window;
                     const double h1 = harmonicDb(y, window, 1);
-                    const std::array<double, 2> h{std::max(harmonicDb(y, window, 2) - h1, -90.), std::max(harmonicDb(y, window, 3) - h1, -90.)};
+                    soft = s ? soft : h1;
+                    const std::array<double, 3> h{std::max(harmonicDb(y, window, 2) - h1, -90.), std::max(harmonicDb(y, window, 3) - h1, -90.), h1 - soft - 12 * s};
                     const auto& f = fullColour[d * 3 + static_cast<size_t>(s)];
-                    sum += (std::pow(h[0] - f[0], 2) + std::pow(h[1] - f[1], 2)) / static_cast<double>(2 * fullColour.size());
+                    sum += (std::pow(h[0] - f[0], 2) + std::pow(h[1] - f[1], 2) + std::pow(h[2] - f[2], 2)) / static_cast<double>(3 * fullColour.size());
                     if (out)
                         out->push_back(h);
                 }
@@ -624,7 +618,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         shaped = fitted < plain - 1;
         if (shaped)
             shaper = {best[0], best[1], best[2], best[3]};
-        std::vector<std::array<double, 2>> lite;
+        std::vector<std::array<double, 3>> lite;
         colour(shaper, shaped, &lite);
         std::ostringstream table;
         table.precision(3);
@@ -634,9 +628,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             double rms = 0;
             for (size_t b = 0; b < bands.size(); ++b)
                 rms += std::pow(at[b] - fullResponse[b] + depths[d], 2) / static_cast<double>(bands.size());
-            table << std::sqrt(rms) << " dB; H2/H3 dB re H1 Full | Lite at -30/-18/-6 dBFS:";
+            table << std::sqrt(rms) << " dB; H2/H3 dB re H1, squash dB, Full | Lite at -30/-18/-6 dBFS:";
             for (size_t s = 0; s < 3; ++s)
-                table << " " << fullColour[d * 3 + s][0] << "/" << fullColour[d * 3 + s][1] << " | " << lite[d * 3 + s][0] << "/" << lite[d * 3 + s][1];
+                table << " " << fullColour[d * 3 + s][0] << "/" << fullColour[d * 3 + s][1] << "/" << fullColour[d * 3 + s][2] << " | " << lite[d * 3 + s][0] << "/"
+                      << lite[d * 3 + s][1] << "/" << lite[d * 3 + s][2];
         }
         log("dynamics: colour rms " + std::to_string(std::sqrt(plain)) + " dB plain, " + std::to_string(std::sqrt(fitted)) + " shaped: " +
             (shaped ? "shaper on" : "shaper off") + table.str());
