@@ -1761,7 +1761,7 @@ bool checkSlotQuality(const juce::File& eq) {
 
 // A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
 // the sound follows, the text names the throw, a switch the device lacks stays 0, the editor's move shows in the parameter,
-// and a saved state brings the throw back.
+// and a saved state brings the throw back, also into the running instance.
 bool checkSwitchParameters(const juce::File& drive) {
     LiveWDFPluginProcessor p(false), restored(false);
     p.prepareToPlay(kSampleRate, 128);
@@ -1801,6 +1801,13 @@ bool checkSwitchParameters(const juce::File& drive) {
         return false;
     juce::MemoryBlock saved;
     p.getStateInformation(saved);
+    // A move the timer has not played yet belongs to the state a recall replaces.
+    sensitivity->setValueNotifyingHost(sensitivity->convertTo0to1(6.f));
+    p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    for (int k = 0; k < 50; ++k)
+        LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (p.slot(1).getSwitchGroupPosition(at) != 1 || sensitivity->getValue() != sensitivity->convertTo0to1(1.f))
+        return false;
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     auto* restoredSensitivity = restored.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
     for (int k = 0; k < 500 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
