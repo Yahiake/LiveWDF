@@ -294,11 +294,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::to_string(rest) + " V, open " + std::to_string(openVolts) + " V, law " + std::to_string(lawSpan) + " dB deep, sense " + sense.first + "." +
         std::to_string(sense.second) + (feedback ? " follows the cell: feedback" : " does not follow the cell: feed-forward"));
 
-    // the open cut on the pool, and Full and the open cut on six pieces at each other switch throw
-    std::vector<float> opened(n * piece);
+    // the open cut on the pool, and Full and the open cut on six pieces at each other switch throw; the open cut 20 dB down and
+    // scaled back, so a cell that saturates when held open on loud pieces (the Dyna Comp's OTA) still gives its linear level
+    std::vector<float> opened(n * piece), quiet(pool.input.size());
+    std::ranges::transform(pool.input, quiet.begin(), [](float x) { return .1f * x; });
     jobs.clear();
     for (size_t i = 0; i < n; ++i)
-        jobs.push_back({&openCut, knobRow(i), pool.input.data() + i * piece, opened.data() + i * piece});
+        jobs.push_back({&openCut, knobRow(i), quiet.data() + i * piece, opened.data() + i * piece});
     std::vector<std::pair<size_t, int>> throwRows;
     std::vector<Doc> throwDocs;
     for (size_t q = 0; q < controls.size(); ++q)
@@ -310,10 +312,16 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t r = 0; r < throwRows.size(); ++r)
         for (size_t j = 0; j < perThrow; ++j)
             for (size_t c = 0; c < 2; ++c)
-                jobs.push_back({&throwDocs[2 * r + c], knobRow(j), pool.input.data() + j * piece, thrownOut.data() + ((2 * r + c) * perThrow + j) * piece});
+                jobs.push_back({&throwDocs[2 * r + c], knobRow(j), (c ? quiet : pool.input).data() + j * piece, thrownOut.data() + ((2 * r + c) * perThrow + j) * piece});
     report("rendering the open cell", .1);
     if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
         return fail("the open cell did not render");
+    quiet = {};
+    for (auto& v : opened)
+        v *= 10;
+    for (size_t r = 0; r < throwRows.size(); ++r)
+        for (size_t i = (2 * r + 1) * perThrow * piece; i < (2 * r + 2) * perThrow * piece; ++i)
+            thrownOut[i] *= 10;
     std::vector<Row> rows;
     for (size_t i = 0; i < n; ++i) {
         Row row{pool.input.data() + i * piece, pool.target.data() + i * piece, opened.data() + i * piece, {}, false, {}, {}, {}, {}, {}};

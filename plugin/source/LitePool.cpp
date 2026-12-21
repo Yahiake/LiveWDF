@@ -141,6 +141,7 @@ struct PoolWorker {
             std::ranges::find(piece.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
         if (!processor.loadCircuitDocument(piece) || !settle(processor))
             return false;
+        processor.heardGeneration_ = ~0ull;  // no ease from the worker's last piece: a piece renders the same on any worker
         for (int at = 0; at < samples && !cancel; at += block) {
             const int frames = std::min(block, samples - at);
             wet.setSize(2, frames, false, false, true);
