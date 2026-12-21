@@ -1767,6 +1767,7 @@ bool checkSwitchParameters(const juce::File& eq) {
     restored.prepareToPlay(kSampleRate, 128);
     if (!p.slot(6).loadCircuitFromFile(eq))
         return false;
+    p.slot(6).setBlockLite(false, 0);
     const auto groups = p.slot(6).getSwitchGroups();
     const int at = static_cast<int>(std::ranges::find(groups, "Low Gain", &wdf::LiveControlGroup::name) - groups.begin());
     auto* gain = p.getAPVTS().getParameter("eq_switch_" + juce::String(at));

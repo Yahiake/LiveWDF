@@ -3525,7 +3525,7 @@ void LiveWDFPluginProcessor::deriveEqLight(bool wait) {
 // The host's switch parameters and the device's throws agree each tick: a host move goes through the live switch path
 // here on the message thread, a move by the editor or a load shows in the parameter, and a switch the device lacks stays 0.
 void LiveWDFPluginProcessor::followSwitchParameters() {
-    if (loading() || (host_ && slotIndex_ == chain::ampSlot))
+    if (loading())
         return;
     const auto groups = getSwitchGroups();
     const auto count = static_cast<int>(groups.size());
