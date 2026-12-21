@@ -785,6 +785,7 @@ private:
     std::atomic<int> sideState_{0}, sideLeft_{0};
     bool switchHandOver_ = false;
     bool switchCopy_ = false;
+    bool handoverCopy_ = false;
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     bool sideDelayed_ = false;

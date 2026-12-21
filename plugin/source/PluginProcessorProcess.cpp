@@ -2131,7 +2131,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // Under the bound a pedal past its cutoff plays its input for the rest of the block, so keep it as late as its output.
     // During a rig swap both rigs time against the swap's start, so their pedals play unbounded as before; a unit played
     // outside its host's block (a bench's plan wait) would time against the last block's start.
-    unitBound = wdf::blockBound() && host_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
+    unitBound = wdf::blockBound() && host_ && !handoverCopy_ && slotIndex_ != chain::ampSlot && blockAt_ < hostBlock_ && !isNonRealtime()
         && host_->timedFallback_ && swapStartNs == 0
         && cutInput_.getNumSamples() >= numSamples;
     for (int ch = 0; unitBound && ch < std::min(buffer.getNumChannels(), cutInput_.getNumChannels()); ++ch)
