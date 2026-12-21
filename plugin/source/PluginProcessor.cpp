@@ -1361,9 +1361,7 @@ void LiveWDFPluginProcessor::timerCallback() {
             again ? installNam(nullptr, namName_, namHash_, NamStatus::broken) : void(loadNamCapture(namName_, namHash_));
             return namRebuilt_ = true;
         });
-    // The copy's timer prepares it while unheard. Once heard, servicing it would run its static-gain probe through the
-    // same stateful Lite the audio thread is playing.
-    if (copy_ && sideState_.load(std::memory_order_relaxed) == 4)
+    if (copy_ && (!switchCopy_ || sideState_.load(std::memory_order_relaxed) == 4))
         copy_->timerCallback();
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
@@ -1446,6 +1444,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     } else if (state == 3) {
         const auto retired = std::pair(std::move(side_), std::move(copy_));
+        switchCopy_ = false;
         sideState_.store(0, std::memory_order_relaxed);
     } else if (((state == 5 || state == 6) && !handOver) || (state == 1 && !profileChanged && approve)) {
         sideState_.store(2, std::memory_order_relaxed);
@@ -1459,6 +1458,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         if (side || copy) {
             side_.swap(side);
             copy_.swap(copy);
+            switchCopy_ = switchHandOver_;
             if (switchHandOver_ && preampLight_ && copy_ && copy_->preampLight_) {
                 throwLeft_ = std::make_unique<SuperSimplePowerAmp>(*copy_->preampLeft_);
                 throwRight_ = std::make_unique<SuperSimplePowerAmp>(*copy_->preampRight_);
@@ -3396,10 +3396,8 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     else
         reload = reload || fittedThrow || picked;
 
-    // A fitted Lite move glides the unheard exact circuit too; its warm replacement takes the existing throw-fade path.
+    // A fitted Lite move takes the existing warm replacement path.
     if (reload) {
-        if (!contactGlides_.empty())
-            glideContacts();
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
     } else if (lfoEngine_ || contactGlides_.empty() || dsp_.load(std::memory_order_relaxed) == Dsp::none)
         applyLiveControlsToEngines(false, true);
