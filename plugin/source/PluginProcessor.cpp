@@ -2288,8 +2288,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     std::unique_ptr<VoicePool> newVoices;
     if (!voiceDocs.empty()) {
         // When the VoiceLite is fitted and the user selected lite/auto, each voice is a cheap analytic copy.
-        // Full mode still builds full WDF engine copies, as the user chose.
-        const bool voiceLite = fitted && lightSection->type == "voice" && factor == 1 && !lightJson.empty() && attemptedPowerAmpProfile_;
+        // Full mode still builds full WDF engine copies, as the user chose, each with its Lite for a late block's rest.
+        const bool voiceFitted = fitted && lightSection->type == "voice" && factor == 1 && !lightJson.empty();
+        const bool voiceLite = voiceFitted && attemptedPowerAmpProfile_;
         std::vector<VoicePool::Set> sets;
         for (size_t k = 0; k < voiceDocs.size(); ++k) {
             std::unique_ptr<wdf::Engine> voiceEngine, unused;
@@ -2306,7 +2307,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 if (!voiceEngine || voiceOut < 0)
                     return false;
             }
-            sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), voiceLite ? lightJson : std::string{},
+            sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), voiceFitted ? lightJson : std::string{},
                             voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, doc.instrument->voices[k]});
         }
         newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs, voiceLite);
@@ -2816,9 +2817,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 if (index >= 0)
                     potTargets_.push_back({i, index, varRes});
                 if (voices_) {
-                    if (voices_->lite())
-                        voices_->mapLiteControl(i, potGroupsInCircuit_[static_cast<size_t>(i)].name);
-                    else
+                    voices_->mapLiteControl(i, potGroupsInCircuit_[static_cast<size_t>(i)].name);
+                    if (!voices_->lite())
                         voices_->mapControl(i, member.id, varRes);
                 }
                 if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
