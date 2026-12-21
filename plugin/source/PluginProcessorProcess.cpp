@@ -2182,7 +2182,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         voices_->finish(numSamples, midiCv_, forced ? std::chrono::steady_clock::time_point::min() : !cut ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
-            wdf::Engine::kDefaultMaxIterations, solveTolerance,
+            capSteps, wdf::Engine::kDefaultMaxIterations, solveTolerance,
             !compiledPreview ? wdf::route::Mode::accurate : isNonRealtime() ? wdf::route::Mode::preview : wdf::route::Mode::previewLive);
         // The voices' Lites are the device's Lite: all it plays in lite mode, and what a late Full block hands over to.
         if (voiceLoaded_)
