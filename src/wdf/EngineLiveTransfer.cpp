@@ -136,7 +136,7 @@ const SolvePolicy& route::policy(Mode mode) {
         {.powerTubeStop = 3e-3, .blockNearMiss = 1e-4, .blockLanding = 1e-5, .rootNearMiss = 3e-5,
          .repairedNearMiss = 3e-2, .repairSweeps = 2, .pushPullSteps = 48, .pushPullStall = 40, .railBacktracks = 10,
          .firstStep = true, .skipIdenticalRetry = true, .mixedEveryBlock = true, .plainBjts = true,
-         .storedRecovery = true, .retryClosedTriodes = true}};  // previewLive
+         .storedRecovery = true, .retryClosedTriodes = true, .linearisedStart = true}};  // previewLive
     return table[static_cast<int>(mode)];
 }
 
