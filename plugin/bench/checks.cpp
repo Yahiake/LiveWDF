@@ -1978,9 +1978,15 @@ bool checkSlotQuality(const juce::File& eq) {
 
 // A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
 // the sound follows, the text names the throw, a switch the device lacks stays 0, the editor's move shows in the parameter,
-// and a saved state brings the throw back, also into the running instance.
+// and a saved state brings the throw back, also into the running instance. An amp drawn on Lead stays there.
 bool checkSwitchParameters(const juce::File& drive) {
-    LiveWDFPluginProcessor p(false), restored(false);
+    LiveWDFPluginProcessor p(false), restored(false), amp(false);
+    if (!amp.loadCircuitFromFile(drive.getParentDirectory().getChildFile("../../amps/Mesa Boogie Mark IIC+.livewdf")))
+        return false;
+    for (int k = 0; k < 3; ++k)
+        LikeApp::tick(amp);
+    if (amp.getSwitchGroupPosition(0) != 1)
+        return false;
     p.prepareToPlay(kSampleRate, 128);
     restored.prepareToPlay(kSampleRate, 128);
     auto& unit = p.slot(1);
