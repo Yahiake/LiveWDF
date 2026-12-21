@@ -516,6 +516,40 @@ TEST_CASE("An oscillator without a DC operating point starts near its running st
     REQUIRE(std::abs(engine.step(sources)[static_cast<size_t>(out)]) < 0.01);
 }
 
+TEST_CASE("A comparator with hysteresis solves every sample and flips within a sample of ngspice", "[newton][robustness]") {
+    wdf::Circuit c;
+    c.addSrc("in", "0", 4.0);
+    c.addSrc("vcc", "0", 15.0);
+    c.addSrc("vee", "0", -15.0);
+    c.addSrc("n5", "0", -5.0);
+    c.addRes("in", "neg", 1e3);
+    c.addRes("hx", "0", 3300.0);
+    c.addRes("hx", "n5", 1e4);
+    c.addRes("hx", "pos", 15e3);
+    c.addRes("out", "pos", 120e3);
+    c.addRes("out", "0", 1e4);
+    auto lm324 = wdf::OpAmpModel::fromType(wdf::OpAmpType::Lm324);
+    lm324.setVRailBounds(-14.5, 13.5);
+    c.addOpAmp("out", "neg", "pos", "vcc", "vee", lm324, "U1");
+    wdf::Engine engine(c, kFs);
+    const auto out = static_cast<size_t>(engine.nodeIndex("out"));
+    auto drive = engine.dcValues();
+    std::vector<double> crossings;
+    double last = engine.step(drive)[out];
+    for (int n = 1; n < 1000; ++n) {
+        drive[0] = 4.0 * std::cos(2.0 * M_PI * 50.0 * n / kFs);
+        const double v = engine.step(drive)[out];
+        REQUIRE(engine.lastConverged());
+        if ((v > 0.0) != (last > 0.0))
+            crossings.push_back(n - 1 + last / (last - v));
+        last = v;
+    }
+    // ngspice, this op-amp law (pole, slew, clamped pole state) at a 20 ns step: zero crossings at these samples.
+    REQUIRE(crossings.size() == 2);
+    CHECK(std::abs(crossings[0] - 366.17) < 1.0);
+    CHECK(std::abs(crossings[1] - 745.25) < 1.0);
+}
+
 TEST_CASE("A circuit with no start state fails to load instead of searching again every sample", "[newton][robustness]") {
     // Minimoog oscillator 1 alone: no DC point is found and the solver cannot step its comparator's reset flip.
     wdf::LiveWDFDocument document;
