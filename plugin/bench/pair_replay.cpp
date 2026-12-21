@@ -87,8 +87,20 @@ struct PairReplayTap {
                 if (noStepLimit && arm == 2)
                     e.stepUp_ = up, e.stepDown_ = down;
                 double err = 0.;
-                for (size_t r = 0; r < K; ++r)
-                    err = std::max(err, std::abs(e.vv_[r] - vv[n * K + r]));
+                static const bool resid = std::getenv("LWDF_PAIR_RESID") != nullptr;  // diag: full residual at the answer
+                if (resid) {
+                    auto c = e.makeNewtonContext();
+                    std::vector<double> iF(K), JF = e.J_;
+                    solver::RootNewton::currentsInto(c, e.vv_, iF, JF);
+                    for (size_t r = 0; r < K; ++r) {
+                        double f = e.vv_[r] - e.vOc_[r];
+                        for (size_t q = 0; q < K; ++q)
+                            f += c.Z[r * K + q] * iF[q];
+                        err = std::max(err, std::abs(f));
+                    }
+                } else
+                    for (size_t r = 0; r < K; ++r)
+                        err = std::max(err, std::abs(e.vv_[r] - vv[n * K + r]));
                 cols[arm].insert(cols[arm].end(), {int(e.newtonIters_), int(e.deviceEvals_), int(std::min<long long>(ns, 2000000000)),
                                                    int(std::min(err * 1e9, 2e9)), int(e.lastConverged_)});
             }
