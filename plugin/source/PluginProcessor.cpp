@@ -1255,11 +1255,6 @@ void LiveWDFPluginProcessor::timerCallback() {
         rightWorker_.start();
     if (helpers && standbyEngine_)
         standbyWorker_.start();
-    // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
-    if (helpers && profileLoaded_ && !powerAmpProfileActive_)
-        liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
-    if (helpers && preampStandIn_)
-        preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     for (int i = 0; helpers && i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
@@ -1268,6 +1263,11 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
+    if (helpers && profileLoaded_ && !powerAmpProfileActive_)
+        liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
+    if (helpers && preampStandIn_)
+        preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     if (unitTunes_->finished.exchange(false)) {
         const auto lock = lockEngines();
         const std::lock_guard tailLock(tailMutex_);
