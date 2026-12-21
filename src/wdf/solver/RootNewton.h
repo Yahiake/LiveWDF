@@ -697,13 +697,17 @@ public:
                 std::copy(Zpt[c], Zpt[c] + n, W + c * n);
             if (!PentodePairSolve::sensitivity(Zpp, x.JP, W, n))
                 return false;
+            double V[6][nMax]{};
+            for (int c = 0; c < 6; ++c)
+                for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
+                    for (int t = 0; t < n; ++t)
+                        V[c][t] += x.JP[c][e] * W[e * n + t];
             for (int r = 0; r < n; ++r) {
                 double g[nMax];
                 for (int t = 0; t < n; ++t) {
                     g[t] = Ztt[r][t];
                     for (int c = 0; c < 6; ++c)
-                        for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
-                            g[t] -= Ztp[r][c] * x.JP[c][e] * W[e * n + t];
+                        g[t] -= Ztp[r][c] * V[c][t];
                 }
                 for (int t = 0; t < n; ++t) {
                     M[r * n + t] = r == t;
