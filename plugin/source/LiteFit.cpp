@@ -92,6 +92,23 @@ bool postKnob(const Knob& knob) {
     static const std::string list = std::getenv("LIVEWDF_LITE_POST_KNOBS") ? "," + std::string(std::getenv("LIVEWDF_LITE_POST_KNOBS")) + "," : "";
     return knob.post || (!list.empty() && list.find("," + knob.name + ",") != std::string::npos);
 }
+// LIVEWDF_LITE_KNOB_LAYERS=<knob>=<layer>.<layer>;... (experiment, the schematic's stages): a knob moves only the layers listed for
+// it, their sections, level, clip drive or knob FIR; a knob not listed moves none
+bool knobOn(const Knob& knob, int layer) {
+    static const char* masks = std::getenv("LIVEWDF_LITE_KNOB_LAYERS");
+    if (!masks)
+        return true;
+    std::stringstream items(masks);
+    for (std::string item; std::getline(items, item, ';');)
+        if (item.find('=') == knob.name.size() && item.starts_with(knob.name)) {
+            std::stringstream layers(item.substr(knob.name.size() + 1));
+            for (std::string l; std::getline(layers, l, '.');)
+                if (!l.empty() && std::atoi(l.c_str()) == layer)
+                    return true;
+            return false;
+        }
+    return false;
+}
 // LIVEWDF_LITE_POST_AUTO's measure: knob j's move from its low end to 1 per octave band 125 Hz-8 kHz on each piece the pool holds it
 // at both, alone (the others at their defaults): the largest median move and the largest spread over the pieces (p90 - p10), in dB.
 // A linear stage after the clipping moves loud and quiet pieces alike, one before it does not.
@@ -1508,6 +1525,23 @@ void sharedChain(const Shared& s, Acc& acc) {
             for (int row = 0; row < sections * 2; row++)
                 g[at.eq + row * s.nk + j] = 0;
         }
+    for (int l = 0; l < s.L; l++)
+        for (int j = 0, pair = s.nk; j < s.nk; j++) {
+            const auto& at = m.layer[static_cast<size_t>(l)];
+            const bool on = knobOn(m.knobs[static_cast<size_t>(j)], l);
+            if (m.pattern[static_cast<size_t>(l)] == clip && at.kclip >= 0 && j == m.clipKnob && !on)
+                std::fill(g + at.kclip, g + at.kclip + 3 * maxCurve, 0.0);
+            if (m.pattern[static_cast<size_t>(l)] != biquad)
+                continue;
+            for (int i = j + 1; m.knobPairs && i < s.nk; i++, pair++)
+                if (!on || !knobOn(m.knobs[static_cast<size_t>(i)], l))
+                    g[at.level + pair] = 0;
+            if (on)
+                continue;
+            g[at.level + j] = 0;
+            for (int row = 0; row < sections * 2; row++)
+                g[at.eq + row * s.nk + j] = 0;
+        }
     for (int l = 0; l < s.L; l++) {
         const auto& at = m.layer[static_cast<size_t>(l)];
         const int mode = m.pattern[static_cast<size_t>(l)];
@@ -2389,6 +2423,8 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         }
         shape = plan.layers.empty() ? shape : plan.layers;
         std::vector<std::string> target = shape;
+        if (const auto at = std::ranges::find(target, std::string("kfir")); at != target.end())
+            std::erase_if(kfirKnobs, [&](int j) { return !knobOn(knobs[static_cast<size_t>(j)], static_cast<int>(at - target.begin())); });
         shape = plan.start.empty() ? shape : plan.start;
         std::vector<int> counts = plan.startSections.empty() ? plan.sections : plan.startSections;
         std::vector<std::vector<int>> places;  // the found shape's section slots per biquad layer
