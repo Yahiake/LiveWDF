@@ -1,0 +1,6555 @@
+{
+ "author": "LiveWDF",
+ "category": "Preamp",
+ "components": [
+  {
+   "id": "IN1",
+   "properties": {},
+   "type": "in",
+   "values": {
+    "referenceMillivoltsRms": 775.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_IN1_0",
+   "properties": {
+    "name": "BI1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 12,
+    "y": 6
+   }
+  },
+  {
+   "id": "JK2",
+   "properties": {
+    "jack": "Bus In 2",
+    "label": "Channel 2 bus feed"
+   },
+   "type": "src",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_JK2_0",
+   "properties": {
+    "name": "BI2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_JK2_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 12
+   }
+  },
+  {
+   "id": "JK3",
+   "properties": {
+    "enabledAt": "1|2|3",
+    "enabledBy": "INPUTS",
+    "jack": "Bus In 3",
+    "label": "Channel 3 bus feed"
+   },
+   "type": "src",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_JK3_0",
+   "properties": {
+    "name": "BI3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 66,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_JK3_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 12
+   }
+  },
+  {
+   "id": "RB1",
+   "properties": {
+    "label": "Channel 1 bus resistor 10K",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_RB1_0",
+   "properties": {
+    "name": "BI1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_RB1_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 12
+   }
+  },
+  {
+   "id": "RB2",
+   "properties": {
+    "label": "Channel 2 bus resistor 10K",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_RB2_0",
+   "properties": {
+    "name": "BI2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_RB2_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 12
+   }
+  },
+  {
+   "id": "RB3",
+   "properties": {
+    "enabledAt": "1|2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 3 bus resistor 10K",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_RB3_0",
+   "properties": {
+    "name": "BI3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_RB3_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 156,
+    "y": 12
+   }
+  },
+  {
+   "id": "RB4",
+   "properties": {
+    "enabledAt": "1|2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 4 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 6
+   }
+  },
+  {
+   "id": "G_RB4_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 4
+   }
+  },
+  {
+   "id": "N_RB4_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 186,
+    "y": 12
+   }
+  },
+  {
+   "id": "RB5",
+   "properties": {
+    "enabledAt": "1|2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 5 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 6
+   }
+  },
+  {
+   "id": "G_RB5_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 4
+   }
+  },
+  {
+   "id": "N_RB5_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 12
+   }
+  },
+  {
+   "id": "RB6",
+   "properties": {
+    "enabledAt": "1|2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 6 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB6_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB6_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB7",
+   "properties": {
+    "enabledAt": "1|2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 7 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB7_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB7_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB8",
+   "properties": {
+    "enabledAt": "1|2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 8 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB8_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB8_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 66,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB9",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 9 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB9_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB9_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB10",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 10 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB10_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB10_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB11",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 11 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB11_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB11_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 156,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB12",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 12 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB12_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB12_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 186,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB13",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 13 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 24
+   }
+  },
+  {
+   "id": "G_RB13_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_RB13_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 30
+   }
+  },
+  {
+   "id": "RB14",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 14 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB14_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB14_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB15",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 15 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB15_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB15_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB16",
+   "properties": {
+    "enabledAt": "2|3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 16 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB16_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB16_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 66,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB17",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 17 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB17_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB17_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB18",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 18 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB18_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB18_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB19",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 19 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB19_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB19_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 156,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB20",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 20 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB20_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB20_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 186,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB21",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 21 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 42
+   }
+  },
+  {
+   "id": "G_RB21_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 40
+   }
+  },
+  {
+   "id": "N_RB21_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 48
+   }
+  },
+  {
+   "id": "RB22",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 22 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 60
+   }
+  },
+  {
+   "id": "G_RB22_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 58
+   }
+  },
+  {
+   "id": "N_RB22_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 66
+   }
+  },
+  {
+   "id": "RB23",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 23 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 60
+   }
+  },
+  {
+   "id": "G_RB23_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 58
+   }
+  },
+  {
+   "id": "N_RB23_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 66
+   }
+  },
+  {
+   "id": "RB24",
+   "properties": {
+    "enabledAt": "3",
+    "enabledBy": "INPUTS",
+    "label": "Channel 24 bus resistor 10K (idle channel, 0 V)",
+    "valueNote": "assumed: 10K bus resistor + 50 ohm channel output source"
+   },
+   "type": "res",
+   "values": {
+    "value": 10050.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 60
+   }
+  },
+  {
+   "id": "G_RB24_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 58
+   }
+  },
+  {
+   "id": "N_RB24_1",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 66,
+    "y": 66
+   }
+  },
+  {
+   "id": "INPUTS",
+   "properties": {
+    "label": "Inputs",
+    "select": "2",
+    "steps": "2|8|16|24",
+    "stepsNote": "channels on the bus: picks how many idle 0 V legs load it; not a panel control, the frame size of the console",
+    "throws": "4"
+   },
+   "type": "switch_res",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 60
+   }
+  },
+  {
+   "id": "T2",
+   "properties": {
+    "label": "31267",
+    "model": "Real \u2014 Manual",
+    "valueNote": "assumed: 31267 as the mix amp input transformer (the 1073 line input transformer), primary straight on the bus"
+   },
+   "type": "transformer",
+   "values": {
+    "Lm": 18,
+    "dcrPrimary": 200,
+    "dcrSecondary": 15,
+    "leakage": 0.0012,
+    "turnsPrimary": 4,
+    "turnsSecondary": 1
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 60
+   }
+  },
+  {
+   "id": "N_T2_0",
+   "properties": {
+    "name": "BUS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 119,
+    "y": 57
+   }
+  },
+  {
+   "id": "G_T2_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 121,
+    "y": 65
+   }
+  },
+  {
+   "id": "N_T2_2",
+   "properties": {
+    "name": "U"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 133,
+    "y": 57
+   }
+  },
+  {
+   "id": "G_T2_3",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 131,
+    "y": 65
+   }
+  },
+  {
+   "id": "R1",
+   "properties": {
+    "label": "R1 2K2 31267 secondary load",
+    "valueNote": "assumed: the 1073 line input termination (EH10023 R1), secondary straight into BA283 pin U; no sensitivity ladder"
+   },
+   "type": "res",
+   "values": {
+    "value": 2200
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 60
+   }
+  },
+  {
+   "id": "N_R1_0",
+   "properties": {
+    "name": "U"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 54
+   }
+  },
+  {
+   "id": "G_R1_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 66
+   }
+  },
+  {
+   "id": "C6",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 2.2e-09
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 60
+   }
+  },
+  {
+   "id": "N_C6_0",
+   "properties": {
+    "name": "U"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 54
+   }
+  },
+  {
+   "id": "G_C6_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 66
+   }
+  },
+  {
+   "id": "R38",
+   "properties": {
+    "label": "R38 18K S-U feedback",
+    "valueNote": "assumed: the 1073 S-U feedback resistor (EH10023); the BA283NV leaves it to the system"
+   },
+   "type": "res",
+   "values": {
+    "value": 18000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 60
+   }
+  },
+  {
+   "id": "N_R38_0",
+   "properties": {
+    "name": "S"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R38_1",
+   "properties": {
+    "name": "U"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 66
+   }
+  },
+  {
+   "id": "NV_R9",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 120000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_NV_R9_0",
+   "properties": {
+    "name": "U"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 72
+   }
+  },
+  {
+   "id": "G_NV_R9_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 84
+   }
+  },
+  {
+   "id": "NV_C8",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_NV_C8_0",
+   "properties": {
+    "name": "U"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 72
+   }
+  },
+  {
+   "id": "N_NV_C8_1",
+   "properties": {
+    "name": "B4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 84
+   }
+  },
+  {
+   "id": "TR4",
+   "properties": {
+    "label": "BC184C",
+    "model": "Custom",
+    "tol": "-29%/+41% unif"
+   },
+   "type": "bjt",
+   "values": {
+    "bf": 520,
+    "br": 2.209,
+    "is": 7.049e-15,
+    "nf": 1.0,
+    "nr": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_TR4_0",
+   "properties": {
+    "name": "C4N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 67,
+    "y": 71
+   }
+  },
+  {
+   "id": "N_TR4_1",
+   "properties": {
+    "name": "B4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 59,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_TR4_2",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 67,
+    "y": 85
+   }
+  },
+  {
+   "id": "NV_C9",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_NV_C9_0",
+   "properties": {
+    "name": "B4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 72
+   }
+  },
+  {
+   "id": "N_NV_C9_1",
+   "properties": {
+    "name": "C4N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 84
+   }
+  },
+  {
+   "id": "NV_C10",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1.5e-09
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_NV_C10_0",
+   "properties": {
+    "name": "B4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 72
+   }
+  },
+  {
+   "id": "N_NV_C10_1",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 84
+   }
+  },
+  {
+   "id": "NV_R10",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 68000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_NV_R10_0",
+   "properties": {
+    "name": "B4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 72
+   }
+  },
+  {
+   "id": "N_NV_R10_1",
+   "properties": {
+    "name": "E5B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 156,
+    "y": 84
+   }
+  },
+  {
+   "id": "NV_R12",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 47000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_NV_R12_0",
+   "properties": {
+    "name": "BS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 72
+   }
+  },
+  {
+   "id": "N_NV_R12_1",
+   "properties": {
+    "name": "C4N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 186,
+    "y": 84
+   }
+  },
+  {
+   "id": "NV_R11",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 33000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 78
+   }
+  },
+  {
+   "id": "N_NV_R11_0",
+   "properties": {
+    "name": "NVS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 72
+   }
+  },
+  {
+   "id": "N_NV_R11_1",
+   "properties": {
+    "name": "BS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 84
+   }
+  },
+  {
+   "id": "NV_C12",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 2.2e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_NV_C12_0",
+   "properties": {
+    "name": "BS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 90
+   }
+  },
+  {
+   "id": "G_NV_C12_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 102
+   }
+  },
+  {
+   "id": "NV_C11",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 6.8e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_NV_C11_0",
+   "properties": {
+    "name": "C4N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 90
+   }
+  },
+  {
+   "id": "G_NV_C11_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 102
+   }
+  },
+  {
+   "id": "TR5",
+   "properties": {
+    "label": "BC184C",
+    "model": "Custom",
+    "tol": "-29%/+41% unif"
+   },
+   "type": "bjt",
+   "values": {
+    "bf": 520,
+    "br": 2.209,
+    "is": 7.049e-15,
+    "nf": 1.0,
+    "nr": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_TR5_0",
+   "properties": {
+    "name": "C5N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 67,
+    "y": 89
+   }
+  },
+  {
+   "id": "N_TR5_1",
+   "properties": {
+    "name": "C4N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 59,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_TR5_2",
+   "properties": {
+    "name": "E5"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 67,
+    "y": 103
+   }
+  },
+  {
+   "id": "NV_R13",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 5100
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_NV_R13_0",
+   "properties": {
+    "name": "NVS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 90
+   }
+  },
+  {
+   "id": "N_NV_R13_1",
+   "properties": {
+    "name": "C5N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 102
+   }
+  },
+  {
+   "id": "NV_R14",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 470
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_NV_R14_0",
+   "properties": {
+    "name": "E5"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 90
+   }
+  },
+  {
+   "id": "N_NV_R14_1",
+   "properties": {
+    "name": "E5B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 102
+   }
+  },
+  {
+   "id": "NV_R15",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1500
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_NV_R15_0",
+   "properties": {
+    "name": "E5B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 90
+   }
+  },
+  {
+   "id": "G_NV_R15_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 102
+   }
+  },
+  {
+   "id": "NV_C13",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.000125
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_NV_C13_0",
+   "properties": {
+    "name": "E5B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 90
+   }
+  },
+  {
+   "id": "G_NV_C13_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 102
+   }
+  },
+  {
+   "id": "NV_C14",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 2.2e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_NV_C14_0",
+   "properties": {
+    "name": "E5"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 90
+   }
+  },
+  {
+   "id": "N_NV_C14_1",
+   "properties": {
+    "name": "S"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 102
+   }
+  },
+  {
+   "id": "NV_R16",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_NV_R16_0",
+   "properties": {
+    "name": "S"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 108
+   }
+  },
+  {
+   "id": "G_NV_R16_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 120
+   }
+  },
+  {
+   "id": "TR6",
+   "properties": {
+    "label": "BC184C",
+    "model": "Custom",
+    "tol": "-29%/+41% unif"
+   },
+   "type": "bjt",
+   "values": {
+    "bf": 520,
+    "br": 2.209,
+    "is": 7.049e-15,
+    "nf": 1.0,
+    "nr": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_TR6_0",
+   "properties": {
+    "name": "NVS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 37,
+    "y": 107
+   }
+  },
+  {
+   "id": "N_TR6_1",
+   "properties": {
+    "name": "C5N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 29,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_TR6_2",
+   "properties": {
+    "name": "E6"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 37,
+    "y": 121
+   }
+  },
+  {
+   "id": "NV_R17",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 2200
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_NV_R17_0",
+   "properties": {
+    "name": "E6"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 66,
+    "y": 108
+   }
+  },
+  {
+   "id": "N_NV_R17_1",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 66,
+    "y": 120
+   }
+  },
+  {
+   "id": "NV_R18",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 390
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_NV_R18_0",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 108
+   }
+  },
+  {
+   "id": "G_NV_R18_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 120
+   }
+  },
+  {
+   "id": "NV_C17",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.0004
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_NV_C17_0",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 108
+   }
+  },
+  {
+   "id": "N_NV_C17_1",
+   "properties": {
+    "name": "T"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 120
+   }
+  },
+  {
+   "id": "NV_R19",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1800
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_NV_R19_0",
+   "properties": {
+    "name": "T"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 108
+   }
+  },
+  {
+   "id": "G_NV_R19_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 120
+   }
+  },
+  {
+   "id": "NV_C16",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1e-09
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_NV_C16_0",
+   "properties": {
+    "name": "E6"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 108
+   }
+  },
+  {
+   "id": "G_NV_C16_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 120
+   }
+  },
+  {
+   "id": "NV_C15",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 2.2e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_NV_C15_0",
+   "properties": {
+    "name": "E6"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 108
+   }
+  },
+  {
+   "id": "N_NV_C15_1",
+   "properties": {
+    "name": "P"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 120
+   }
+  },
+  {
+   "id": "NV_R20",
+   "properties": {
+    "label": "R20 51K",
+    "valueNote": "EX/10283 and the BA283NV parts list both read 51K (the 1073 line device has 5K1 here)"
+   },
+   "type": "res",
+   "values": {
+    "value": 51000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_NV_R20_0",
+   "properties": {
+    "name": "P"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 126
+   }
+  },
+  {
+   "id": "G_NV_R20_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 138
+   }
+  },
+  {
+   "id": "R51",
+   "properties": {
+    "label": "R51 270R pre-amp supply feed",
+    "valueNote": "assumed: 1073 chassis decoupling (EH10023) for pin N"
+   },
+   "type": "res",
+   "values": {
+    "value": 270
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 132
+   }
+  },
+  {
+   "id": "V_R51_0",
+   "properties": {
+    "label": "+24 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 24.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 128
+   }
+  },
+  {
+   "id": "N_R51_1",
+   "properties": {
+    "name": "NVS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 138
+   }
+  },
+  {
+   "id": "C4",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.00047
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_C4_0",
+   "properties": {
+    "name": "NVS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 66,
+    "y": 126
+   }
+  },
+  {
+   "id": "G_C4_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 138
+   }
+  },
+  {
+   "id": "AM_C1",
+   "properties": {
+    "tol": "20% gauss3",
+    "valueNote": "assumed: pre-amp out P straight to output-stage in L (the 1073 EQ insert and its pad are not on a mix amp)"
+   },
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_AM_C1_0",
+   "properties": {
+    "name": "P"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 126
+   }
+  },
+  {
+   "id": "N_AM_C1_1",
+   "properties": {
+    "name": "L1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 138
+   }
+  },
+  {
+   "id": "AM_R1",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 2200
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_AM_R1_0",
+   "properties": {
+    "name": "L1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 126
+   }
+  },
+  {
+   "id": "N_AM_R1_1",
+   "properties": {
+    "name": "B1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 138
+   }
+  },
+  {
+   "id": "TR1",
+   "properties": {
+    "label": "BC184C",
+    "model": "Custom",
+    "tol": "-29%/+41% unif"
+   },
+   "type": "bjt",
+   "values": {
+    "bf": 520,
+    "br": 2.209,
+    "is": 7.049e-15,
+    "nf": 1.0,
+    "nr": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_TR1_0",
+   "properties": {
+    "name": "C1A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 157,
+    "y": 125
+   }
+  },
+  {
+   "id": "N_TR1_1",
+   "properties": {
+    "name": "B1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 149,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_TR1_2",
+   "properties": {
+    "name": "K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 157,
+    "y": 139
+   }
+  },
+  {
+   "id": "AM_C2",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 2.2e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_AM_C2_0",
+   "properties": {
+    "name": "B1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 126
+   }
+  },
+  {
+   "id": "N_AM_C2_1",
+   "properties": {
+    "name": "C1A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 186,
+    "y": 138
+   }
+  },
+  {
+   "id": "AM_C3",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 4.7e-09
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 132
+   }
+  },
+  {
+   "id": "N_AM_C3_0",
+   "properties": {
+    "name": "B1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 126
+   }
+  },
+  {
+   "id": "N_AM_C3_1",
+   "properties": {
+    "name": "K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 216,
+    "y": 138
+   }
+  },
+  {
+   "id": "AM_R2",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 56000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_AM_R2_0",
+   "properties": {
+    "name": "B1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_AM_R2_1",
+   "properties": {
+    "name": "RVW"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 156
+   }
+  },
+  {
+   "id": "AM_R3",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 68000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_AM_R3_0",
+   "properties": {
+    "name": "AMS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_AM_R3_1",
+   "properties": {
+    "name": "C1A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 156
+   }
+  },
+  {
+   "id": "AM_R4",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1200
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_AM_R4_0",
+   "properties": {
+    "name": "K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 66,
+    "y": 144
+   }
+  },
+  {
+   "id": "G_AM_R4_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 156
+   }
+  },
+  {
+   "id": "KJ_C",
+   "properties": {
+    "label": "K-J link 80uF",
+    "tol": "20% gauss3",
+    "valueNote": "BA283AM gain table: C 80 uF in series with R between K and J"
+   },
+   "type": "cap",
+   "values": {
+    "value": 8e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_KJ_C_0",
+   "properties": {
+    "name": "K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_KJ_C_1",
+   "properties": {
+    "name": "KJ"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 156
+   }
+  },
+  {
+   "id": "GAIN",
+   "properties": {
+    "label": "Gain",
+    "select": "1",
+    "steps": "15 dB|20 dB|25 dB|30 dB|35 dB",
+    "stepsNote": "BA283AM gain table (EX/10283 sheet 4), balanced output gain of the output stage set by the R+C link K-J: none, 1K2, 470, 220, 110 ohm with 80 uF; a frame link, not a panel knob",
+    "throws": "5"
+   },
+   "type": "switch_res",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_GAIN_0",
+   "properties": {
+    "name": "KJ"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 156
+   }
+  },
+  {
+   "id": "N_GAIN_1",
+   "properties": {
+    "name": "G15"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 122,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_GAIN_2",
+   "properties": {
+    "name": "G20"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 124,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_GAIN_3",
+   "properties": {
+    "name": "G25"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_GAIN_4",
+   "properties": {
+    "name": "G30"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 128,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_GAIN_5",
+   "properties": {
+    "name": "G35"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 130,
+    "y": 144
+   }
+  },
+  {
+   "id": "KJ_R20",
+   "properties": {
+    "label": "K-J link R 1200 ohm (20 dB)"
+   },
+   "type": "res",
+   "values": {
+    "value": 1200.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_KJ_R20_0",
+   "properties": {
+    "name": "G20"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 144
+   }
+  },
+  {
+   "id": "G_KJ_R20_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 156
+   }
+  },
+  {
+   "id": "KJ_R25",
+   "properties": {
+    "label": "K-J link R 470 ohm (25 dB)"
+   },
+   "type": "res",
+   "values": {
+    "value": 470.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_KJ_R25_0",
+   "properties": {
+    "name": "G25"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 144
+   }
+  },
+  {
+   "id": "G_KJ_R25_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 156
+   }
+  },
+  {
+   "id": "KJ_R30",
+   "properties": {
+    "label": "K-J link R 220 ohm (30 dB)"
+   },
+   "type": "res",
+   "values": {
+    "value": 220.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_KJ_R30_0",
+   "properties": {
+    "name": "G30"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 144
+   }
+  },
+  {
+   "id": "G_KJ_R30_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 156
+   }
+  },
+  {
+   "id": "KJ_R35",
+   "properties": {
+    "label": "K-J link R 110 ohm (35 dB)"
+   },
+   "type": "res",
+   "values": {
+    "value": 110.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_KJ_R35_0",
+   "properties": {
+    "name": "G35"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 162
+   }
+  },
+  {
+   "id": "G_KJ_R35_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 174
+   }
+  },
+  {
+   "id": "TR2",
+   "properties": {
+    "label": "BC184C",
+    "model": "Custom",
+    "tol": "-29%/+41% unif"
+   },
+   "type": "bjt",
+   "values": {
+    "bf": 520,
+    "br": 2.209,
+    "is": 7.049e-15,
+    "nf": 1.0,
+    "nr": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_TR2_0",
+   "properties": {
+    "name": "COL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 37,
+    "y": 161
+   }
+  },
+  {
+   "id": "N_TR2_1",
+   "properties": {
+    "name": "C1A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 29,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_TR2_2",
+   "properties": {
+    "name": "E2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 37,
+    "y": 175
+   }
+  },
+  {
+   "id": "TR3",
+   "properties": {
+    "label": "2N3055",
+    "model": "Custom",
+    "tol": "-46%/+89% gauss3"
+   },
+   "type": "bjt",
+   "values": {
+    "bf": 73,
+    "br": 2.66,
+    "is": 2.37e-08,
+    "nf": 1.0,
+    "nr": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_TR3_0",
+   "properties": {
+    "name": "COL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 67,
+    "y": 161
+   }
+  },
+  {
+   "id": "N_TR3_1",
+   "properties": {
+    "name": "E2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 59,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_TR3_2",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 67,
+    "y": 175
+   }
+  },
+  {
+   "id": "AM_C4",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 8e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_AM_C4_0",
+   "properties": {
+    "name": "COL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 162
+   }
+  },
+  {
+   "id": "N_AM_C4_1",
+   "properties": {
+    "name": "FB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 174
+   }
+  },
+  {
+   "id": "AM_R5",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 3300
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_AM_R5_0",
+   "properties": {
+    "name": "FB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 162
+   }
+  },
+  {
+   "id": "N_AM_R5_1",
+   "properties": {
+    "name": "K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 174
+   }
+  },
+  {
+   "id": "AM_C5",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 3.3e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_AM_C5_0",
+   "properties": {
+    "name": "FB"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 162
+   }
+  },
+  {
+   "id": "N_AM_C5_1",
+   "properties": {
+    "name": "K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 156,
+    "y": 174
+   }
+  },
+  {
+   "id": "AM_R6",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 18000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_AM_R6_0",
+   "properties": {
+    "name": "E2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 162
+   }
+  },
+  {
+   "id": "G_AM_R6_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 174
+   }
+  },
+  {
+   "id": "RV1",
+   "properties": {
+    "internal": "true",
+    "label": "Output stage bias",
+    "taper": "Linear",
+    "taperNote": "internal output-stage bias trim 4.7K, set for ~70 mA as on the 1073 line device"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.3,
+    "totalR": 4700
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 168
+   }
+  },
+  {
+   "id": "N_RV1_0",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 162
+   }
+  },
+  {
+   "id": "N_RV1_1",
+   "properties": {
+    "name": "RVW"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 223,
+    "y": 168
+   }
+  },
+  {
+   "id": "G_RV1_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 174
+   }
+  },
+  {
+   "id": "AM_R7",
+   "properties": {
+    "label": "R7 47R (J-A linked)"
+   },
+   "type": "res",
+   "values": {
+    "value": 47
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_AM_R7_0",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 180
+   }
+  },
+  {
+   "id": "G_AM_R7_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 192
+   }
+  },
+  {
+   "id": "AM_C6",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 8e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_AM_C6_0",
+   "properties": {
+    "name": "AMS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 180
+   }
+  },
+  {
+   "id": "N_AM_C6_1",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 192
+   }
+  },
+  {
+   "id": "AM_C7",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 8e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_AM_C7_0",
+   "properties": {
+    "name": "COL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 66,
+    "y": 180
+   }
+  },
+  {
+   "id": "N_AM_C7_1",
+   "properties": {
+    "name": "F"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 66,
+    "y": 192
+   }
+  },
+  {
+   "id": "AM_R8",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 33000
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_AM_R8_0",
+   "properties": {
+    "name": "F"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 180
+   }
+  },
+  {
+   "id": "G_AM_R8_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 192
+   }
+  },
+  {
+   "id": "T3",
+   "properties": {
+    "label": "LO1166",
+    "model": "Real \u2014 Manual"
+   },
+   "type": "transformer",
+   "values": {
+    "Lm": 0.5,
+    "dcrPrimary": 16,
+    "dcrSecondary": 27,
+    "leakage": 0.00015,
+    "turnsPrimary": 1,
+    "turnsSecondary": 1.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_T3_0",
+   "properties": {
+    "name": "COL"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 119,
+    "y": 183
+   }
+  },
+  {
+   "id": "N_T3_1",
+   "properties": {
+    "name": "AMS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 119,
+    "y": 189
+   }
+  },
+  {
+   "id": "N_T3_2",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 133,
+    "y": 183
+   }
+  },
+  {
+   "id": "G_T3_3",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 131,
+    "y": 191
+   }
+  },
+  {
+   "id": "R64",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1500
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_R64_0",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 180
+   }
+  },
+  {
+   "id": "N_R64_1",
+   "properties": {
+    "name": "R64C"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 156,
+    "y": 192
+   }
+  },
+  {
+   "id": "C9",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1e-08
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_C9_0",
+   "properties": {
+    "name": "R64C"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 180
+   }
+  },
+  {
+   "id": "G_C9_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 192
+   }
+  },
+  {
+   "id": "Rload",
+   "properties": {
+    "tol": "0"
+   },
+   "type": "res",
+   "values": {
+    "value": 600
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 186
+   }
+  },
+  {
+   "id": "N_Rload_0",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 180
+   }
+  },
+  {
+   "id": "G_Rload_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 192
+   }
+  },
+  {
+   "id": "R56",
+   "properties": {
+    "label": "R56 12R output-stage supply feed",
+    "valueNote": "assumed: 1073 chassis decoupling (EH10023) for the output stage"
+   },
+   "type": "res",
+   "values": {
+    "value": 12
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 204
+   }
+  },
+  {
+   "id": "V_R56_0",
+   "properties": {
+    "label": "+24 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 24.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 200
+   }
+  },
+  {
+   "id": "N_R56_1",
+   "properties": {
+    "name": "AMS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 210
+   }
+  },
+  {
+   "id": "C7",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.00047
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 204
+   }
+  },
+  {
+   "id": "N_C7_0",
+   "properties": {
+    "name": "AMS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 198
+   }
+  },
+  {
+   "id": "G_C7_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 210
+   }
+  },
+  {
+   "id": "C8",
+   "properties": {
+    "tol": "20% gauss3"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.00047
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 204
+   }
+  },
+  {
+   "id": "N_C8_0",
+   "properties": {
+    "name": "AMS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 66,
+    "y": 198
+   }
+  },
+  {
+   "id": "G_C8_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 210
+   }
+  },
+  {
+   "id": "OUT1",
+   "properties": {
+    "externalResistor": "Rload"
+   },
+   "type": "out",
+   "values": {
+    "externalMaxOhms": 100000,
+    "externalMinOhms": 600,
+    "fullScaleVolts": 8.0735604
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 204
+   }
+  },
+  {
+   "id": "N_OUT1_0",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 90,
+    "y": 204
+   }
+  }
+ ],
+ "description": "1272-type Neve mix (bus) amplifier: the BA283 card (EX/10283) between a 31267 input transformer and the LO1166 output transformer, fed from a passive resistive bus the way an 80-series console sums. Each channel feeds the bus line through its bus resistor, the bus line drives the 31267 primary, the 2K2-terminated secondary feeds the BA283NV pre-amp (TR4-TR6, 18 dB, no RX on T-V), its output P goes straight to the BA283AM output stage (TR1, TR2, 2N3055 TR3) and the LO1166 into 600 ohm. Gain is the BA283AM K-J link (15 to 35 dB table, R + 80 uF); the 20 dB link (1K2) makes up the mix loss at 16 inputs: 24.3 dB bus + 12.2 dB 31267 against 17.9 dB pre-amp + 18.6 dB output stage, unity at 1 kHz. Inputs (2, 8, 16, 24) sets how many idle channels (0 V) load the bus: 7.4, 18.4, 24.3, 27.7 dB loss per input. With few inputs the high bus impedance against the 31267 primary rolls the bottom off (2 inputs: -6 dB at 20 Hz). The bus is linear, so by superposition the amp sees the sum of all channels through the same transfer as one live input with the others idle: feed the pre-summed bus into input 1; Bus In 2 and 3 are extra live channels. No 1272 or 80-series bus drawing exists here. assumed: 10K bus resistor per channel, 50 ohm channel output. assumed: bus resistors straight onto the 31267 primary (no bus termination, no virtual earth); each leg is the bus resistor plus the channel output source in one part. assumed: 31267 rather than 10468 (line-level bus source; the 31267 is the line input transformer modelled on the Neve 1073 line device). assumed: 31267 secondary terminated 2K2 straight into pin U, S-U feedback 18K, P straight to L, +24 V with the 1073 chassis decoupling. Parts, BC184C/2N3055 cards and the linear 31267/LO1166 winding models are the Neve 1073 line device's; R20 is 51K as drawn and listed. No core saturation: the low-frequency limit at level is the class-A output stage running out of current into the LO1166 magnetising inductance.",
+ "groundNode": "0",
+ "inputNode": "in",
+ "layout": {
+  "pots": [],
+  "switches": [
+   "Inputs",
+   "Gain"
+  ]
+ },
+ "name": "Neve BA283 Mix Amplifier",
+ "outputNode": "out",
+ "oversampling": 4,
+ "profileSections": [
+  {
+   "id": "drive",
+   "model": {
+    "file": "neve-ba283-mix-amplifier.json"
+   },
+   "type": "drive"
+  }
+ ],
+ "tolerances": {
+  "cap": "10% gauss3",
+  "pot": "20% unif",
+  "res": "5% gauss3"
+ },
+ "version": 3,
+ "wires": [
+  {
+   "points": [
+    {
+     "x": 8,
+     "y": 6
+    },
+    {
+     "x": 10,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 4
+    },
+    {
+     "x": 36,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 8
+    },
+    {
+     "x": 36,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 4
+    },
+    {
+     "x": 66,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 8
+    },
+    {
+     "x": 66,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 4
+    },
+    {
+     "x": 96,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 8
+    },
+    {
+     "x": 96,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 4
+    },
+    {
+     "x": 126,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 8
+    },
+    {
+     "x": 126,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 4
+    },
+    {
+     "x": 156,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 8
+    },
+    {
+     "x": 156,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 4
+    },
+    {
+     "x": 186,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 8
+    },
+    {
+     "x": 186,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 4
+    },
+    {
+     "x": 216,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 8
+    },
+    {
+     "x": 216,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 22
+    },
+    {
+     "x": 6,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 26
+    },
+    {
+     "x": 6,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 22
+    },
+    {
+     "x": 36,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 26
+    },
+    {
+     "x": 36,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 22
+    },
+    {
+     "x": 66,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 26
+    },
+    {
+     "x": 66,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 22
+    },
+    {
+     "x": 96,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 26
+    },
+    {
+     "x": 96,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 22
+    },
+    {
+     "x": 126,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 26
+    },
+    {
+     "x": 126,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 22
+    },
+    {
+     "x": 156,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 26
+    },
+    {
+     "x": 156,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 22
+    },
+    {
+     "x": 186,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 26
+    },
+    {
+     "x": 186,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 22
+    },
+    {
+     "x": 216,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 26
+    },
+    {
+     "x": 216,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 40
+    },
+    {
+     "x": 6,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 44
+    },
+    {
+     "x": 6,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 40
+    },
+    {
+     "x": 36,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 44
+    },
+    {
+     "x": 36,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 40
+    },
+    {
+     "x": 66,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 44
+    },
+    {
+     "x": 66,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 40
+    },
+    {
+     "x": 96,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 44
+    },
+    {
+     "x": 96,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 40
+    },
+    {
+     "x": 126,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 44
+    },
+    {
+     "x": 126,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 40
+    },
+    {
+     "x": 156,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 44
+    },
+    {
+     "x": 156,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 40
+    },
+    {
+     "x": 186,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 44
+    },
+    {
+     "x": 186,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 40
+    },
+    {
+     "x": 216,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 44
+    },
+    {
+     "x": 216,
+     "y": 46
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 58
+    },
+    {
+     "x": 6,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 62
+    },
+    {
+     "x": 6,
+     "y": 64
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 58
+    },
+    {
+     "x": 36,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 62
+    },
+    {
+     "x": 36,
+     "y": 64
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 58
+    },
+    {
+     "x": 66,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 62
+    },
+    {
+     "x": 66,
+     "y": 64
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 123,
+     "y": 57
+    },
+    {
+     "x": 121,
+     "y": 57
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 123,
+     "y": 63
+    },
+    {
+     "x": 121,
+     "y": 63
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 129,
+     "y": 57
+    },
+    {
+     "x": 131,
+     "y": 57
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 129,
+     "y": 63
+    },
+    {
+     "x": 131,
+     "y": 63
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 58
+    },
+    {
+     "x": 156,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 62
+    },
+    {
+     "x": 156,
+     "y": 64
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 58
+    },
+    {
+     "x": 186,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 62
+    },
+    {
+     "x": 186,
+     "y": 64
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 58
+    },
+    {
+     "x": 216,
+     "y": 56
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 62
+    },
+    {
+     "x": 216,
+     "y": 64
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 76
+    },
+    {
+     "x": 6,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 80
+    },
+    {
+     "x": 6,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 76
+    },
+    {
+     "x": 36,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 80
+    },
+    {
+     "x": 36,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 67,
+     "y": 75
+    },
+    {
+     "x": 67,
+     "y": 73
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 78
+    },
+    {
+     "x": 61,
+     "y": 78
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 67,
+     "y": 81
+    },
+    {
+     "x": 67,
+     "y": 83
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 76
+    },
+    {
+     "x": 96,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 80
+    },
+    {
+     "x": 96,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 76
+    },
+    {
+     "x": 126,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 80
+    },
+    {
+     "x": 126,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 76
+    },
+    {
+     "x": 156,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 80
+    },
+    {
+     "x": 156,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 76
+    },
+    {
+     "x": 186,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 80
+    },
+    {
+     "x": 186,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 76
+    },
+    {
+     "x": 216,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 80
+    },
+    {
+     "x": 216,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 94
+    },
+    {
+     "x": 6,
+     "y": 92
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 98
+    },
+    {
+     "x": 6,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 94
+    },
+    {
+     "x": 36,
+     "y": 92
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 98
+    },
+    {
+     "x": 36,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 67,
+     "y": 93
+    },
+    {
+     "x": 67,
+     "y": 91
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 96
+    },
+    {
+     "x": 61,
+     "y": 96
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 67,
+     "y": 99
+    },
+    {
+     "x": 67,
+     "y": 101
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 94
+    },
+    {
+     "x": 96,
+     "y": 92
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 98
+    },
+    {
+     "x": 96,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 94
+    },
+    {
+     "x": 126,
+     "y": 92
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 98
+    },
+    {
+     "x": 126,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 94
+    },
+    {
+     "x": 156,
+     "y": 92
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 98
+    },
+    {
+     "x": 156,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 94
+    },
+    {
+     "x": 186,
+     "y": 92
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 98
+    },
+    {
+     "x": 186,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 94
+    },
+    {
+     "x": 216,
+     "y": 92
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 98
+    },
+    {
+     "x": 216,
+     "y": 100
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 112
+    },
+    {
+     "x": 6,
+     "y": 110
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 116
+    },
+    {
+     "x": 6,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 37,
+     "y": 111
+    },
+    {
+     "x": 37,
+     "y": 109
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 33,
+     "y": 114
+    },
+    {
+     "x": 31,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 37,
+     "y": 117
+    },
+    {
+     "x": 37,
+     "y": 119
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 112
+    },
+    {
+     "x": 66,
+     "y": 110
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 116
+    },
+    {
+     "x": 66,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 112
+    },
+    {
+     "x": 96,
+     "y": 110
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 116
+    },
+    {
+     "x": 96,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 112
+    },
+    {
+     "x": 126,
+     "y": 110
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 116
+    },
+    {
+     "x": 126,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 112
+    },
+    {
+     "x": 156,
+     "y": 110
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 116
+    },
+    {
+     "x": 156,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 112
+    },
+    {
+     "x": 186,
+     "y": 110
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 116
+    },
+    {
+     "x": 186,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 112
+    },
+    {
+     "x": 216,
+     "y": 110
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 116
+    },
+    {
+     "x": 216,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 130
+    },
+    {
+     "x": 6,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 134
+    },
+    {
+     "x": 6,
+     "y": 136
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 130
+    },
+    {
+     "x": 36,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 134
+    },
+    {
+     "x": 36,
+     "y": 136
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 130
+    },
+    {
+     "x": 66,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 134
+    },
+    {
+     "x": 66,
+     "y": 136
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 130
+    },
+    {
+     "x": 96,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 134
+    },
+    {
+     "x": 96,
+     "y": 136
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 130
+    },
+    {
+     "x": 126,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 134
+    },
+    {
+     "x": 126,
+     "y": 136
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 157,
+     "y": 129
+    },
+    {
+     "x": 157,
+     "y": 127
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 153,
+     "y": 132
+    },
+    {
+     "x": 151,
+     "y": 132
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 157,
+     "y": 135
+    },
+    {
+     "x": 157,
+     "y": 137
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 130
+    },
+    {
+     "x": 186,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 134
+    },
+    {
+     "x": 186,
+     "y": 136
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 130
+    },
+    {
+     "x": 216,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 134
+    },
+    {
+     "x": 216,
+     "y": 136
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 148
+    },
+    {
+     "x": 6,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 152
+    },
+    {
+     "x": 6,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 148
+    },
+    {
+     "x": 36,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 152
+    },
+    {
+     "x": 36,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 148
+    },
+    {
+     "x": 66,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 152
+    },
+    {
+     "x": 66,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 148
+    },
+    {
+     "x": 96,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 152
+    },
+    {
+     "x": 96,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 152
+    },
+    {
+     "x": 126,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 122,
+     "y": 148
+    },
+    {
+     "x": 122,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 124,
+     "y": 148
+    },
+    {
+     "x": 124,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 148
+    },
+    {
+     "x": 126,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 128,
+     "y": 148
+    },
+    {
+     "x": 128,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 130,
+     "y": 148
+    },
+    {
+     "x": 130,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 148
+    },
+    {
+     "x": 156,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 152
+    },
+    {
+     "x": 156,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 148
+    },
+    {
+     "x": 186,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 152
+    },
+    {
+     "x": 186,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 148
+    },
+    {
+     "x": 216,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 152
+    },
+    {
+     "x": 216,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 166
+    },
+    {
+     "x": 6,
+     "y": 164
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 170
+    },
+    {
+     "x": 6,
+     "y": 172
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 37,
+     "y": 165
+    },
+    {
+     "x": 37,
+     "y": 163
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 33,
+     "y": 168
+    },
+    {
+     "x": 31,
+     "y": 168
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 37,
+     "y": 171
+    },
+    {
+     "x": 37,
+     "y": 173
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 67,
+     "y": 165
+    },
+    {
+     "x": 67,
+     "y": 163
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 168
+    },
+    {
+     "x": 61,
+     "y": 168
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 67,
+     "y": 171
+    },
+    {
+     "x": 67,
+     "y": 173
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 166
+    },
+    {
+     "x": 96,
+     "y": 164
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 170
+    },
+    {
+     "x": 96,
+     "y": 172
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 166
+    },
+    {
+     "x": 126,
+     "y": 164
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 170
+    },
+    {
+     "x": 126,
+     "y": 172
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 166
+    },
+    {
+     "x": 156,
+     "y": 164
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 170
+    },
+    {
+     "x": 156,
+     "y": 172
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 166
+    },
+    {
+     "x": 186,
+     "y": 164
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 170
+    },
+    {
+     "x": 186,
+     "y": 172
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 166
+    },
+    {
+     "x": 216,
+     "y": 164
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 219,
+     "y": 168
+    },
+    {
+     "x": 221,
+     "y": 168
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 170
+    },
+    {
+     "x": 216,
+     "y": 172
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 184
+    },
+    {
+     "x": 6,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 188
+    },
+    {
+     "x": 6,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 184
+    },
+    {
+     "x": 36,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 188
+    },
+    {
+     "x": 36,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 184
+    },
+    {
+     "x": 66,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 188
+    },
+    {
+     "x": 66,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 184
+    },
+    {
+     "x": 96,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 188
+    },
+    {
+     "x": 96,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 123,
+     "y": 183
+    },
+    {
+     "x": 121,
+     "y": 183
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 123,
+     "y": 189
+    },
+    {
+     "x": 121,
+     "y": 189
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 129,
+     "y": 183
+    },
+    {
+     "x": 131,
+     "y": 183
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 129,
+     "y": 189
+    },
+    {
+     "x": 131,
+     "y": 189
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 184
+    },
+    {
+     "x": 156,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 188
+    },
+    {
+     "x": 156,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 184
+    },
+    {
+     "x": 186,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 188
+    },
+    {
+     "x": 186,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 184
+    },
+    {
+     "x": 216,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 188
+    },
+    {
+     "x": 216,
+     "y": 190
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 202
+    },
+    {
+     "x": 6,
+     "y": 200
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 206
+    },
+    {
+     "x": 6,
+     "y": 208
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 202
+    },
+    {
+     "x": 36,
+     "y": 200
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 206
+    },
+    {
+     "x": 36,
+     "y": 208
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 202
+    },
+    {
+     "x": 66,
+     "y": 200
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 206
+    },
+    {
+     "x": 66,
+     "y": 208
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 94,
+     "y": 204
+    },
+    {
+     "x": 92,
+     "y": 204
+    }
+   ]
+  }
+ ]
+}
