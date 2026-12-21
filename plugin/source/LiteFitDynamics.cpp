@@ -261,8 +261,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto law = gainLaw([&](double v) { return cutAt(doc, v); }, from, width, grid, threads, callTimers, cancel);
     if (law.empty())
         return fail("the gain law did not render");
-    const auto open = std::ranges::max_element(law) - law.begin(), deep = std::ranges::min_element(law) - law.begin();
-    const double openVolts = from + width * static_cast<double>(open) / (grid - 1), lawSpan = law[static_cast<size_t>(open)] - law[static_cast<size_t>(deep)];
+    // the open reference is the cell at rest, as it plays a soft signal; a gate rests closed, so its reference is the law's peak
+    const auto peak = std::ranges::max_element(law) - law.begin(), deep = std::ranges::min_element(law) - law.begin();
+    const double restAt = std::clamp((rest - from) / width * (grid - 1), 0., grid - 1.), lawSpan = law[static_cast<size_t>(peak)] - law[static_cast<size_t>(deep)],
+                 restDepth = law[static_cast<size_t>(peak)] - std::lerp(law[static_cast<size_t>(restAt)], law[std::min<size_t>(static_cast<size_t>(restAt) + 1, grid - 1)], restAt - std::floor(restAt));
+    const bool restsOpen = restDepth < lawSpan / 2;
+    const auto open = restsOpen ? static_cast<std::ptrdiff_t>(std::lround(restAt)) : peak;
+    const double openVolts = restsOpen ? rest : from + width * static_cast<double>(peak) / (grid - 1);
     // the volts the cell plays `db` under its open level at, between the open and the deepest grid points
     const auto voltsAt = [&](double db) {
         const int step = deep > open ? 1 : -1;
@@ -273,8 +278,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
         return from + width * static_cast<double>(deep) / (grid - 1);
     };
-    const double restAt = std::clamp((rest - from) / width * (grid - 1), 0., grid - 1.), restDepth = law[static_cast<size_t>(open)] -
-        std::lerp(law[static_cast<size_t>(restAt)], law[std::min<size_t>(static_cast<size_t>(restAt) + 1, grid - 1)], restAt - std::floor(restAt));
     const Doc openCut = cutAt(doc, openVolts);
     // feedback: the sense follows the cell; the cut at the open volts and the deepest, the sense on the soft tone
     std::array<Doc, 2> senseDocs{probeAt(openCut, sense), probeAt(cutAt(doc, voltsAt(std::min(lawSpan, 20.))), sense)};
@@ -293,8 +296,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     const bool feedback = std::abs(acDb(sensed.data()) - acDb(sensed.data() + soft.size())) > .5;
     log("dynamics: removed " + std::to_string(gone.size()) + " parts, control " + controlPin.first + "." + std::to_string(controlPin.second) + " rest " +
-        std::to_string(rest) + " V (" + std::to_string(restDepth) + " dB under open), open " + std::to_string(openVolts) + " V, law " + std::to_string(lawSpan) + " dB deep, sense " + sense.first + "." +
-        std::to_string(sense.second) + (feedback ? " follows the cell: feedback" : " does not follow the cell: feed-forward"));
+        std::to_string(rest) + " V (" + std::to_string(restDepth) + " dB under the law's peak), open " + std::to_string(openVolts) + " V, law " + std::to_string(lawSpan) + " dB deep, sense " + sense.first + "." +
+        std::to_string(sense.second) + (feedback ? " follows the cell: feedback" : " does not follow the cell: feed-forward") + "; law dB from " +
+        std::to_string(from) + " V by " + std::to_string(width / (grid - 1)) + " V:" + std::accumulate(law.begin(), law.end(), std::string(), [](std::string t, double v) {
+            return t + " " + std::to_string(std::lround(v * 10) / 10.).substr(0, 5);
+        }));
 
     // the open cut on the pool, and Full and the open cut on six pieces at each other switch throw; the open cut 20 dB down and
     // scaled back, so a cell that saturates when held open on loud pieces (the Dyna Comp's OTA) still gives its linear level
@@ -606,8 +612,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         double bestLoss = 1e300;
         for (double drive = -42; drive <= 24; drive += 6)
             for (const double bias : {0., .3})
-                if (const double f = colour({drive, 0, bias, 0}, true, nullptr); f < bestLoss)
-                    bestLoss = f, best = {drive, 0, bias, 0};
+                for (const double driveDepth : {0., 1.})  // 1: the ceiling falls with the gain, as an OTA's input saturates
+                    if (const double f = colour({drive, driveDepth, bias, 0}, true, nullptr); f < bestLoss)
+                        bestLoss = f, best = {drive, driveDepth, bias, 0};
         best = lbfgs(forwardDifferences([&](const std::vector<Vec>& points) {
             Vec losses;
             for (const auto& p : points)
@@ -773,7 +780,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     layout.base.fill(-1);
     Vec theta;
     for (const auto [p, start] : {std::pair{gb::threshold, -30.}, {gb::slope, .8}, {gb::knee, 6.}, {gb::attack, std::log(.005)}, {gb::release, std::log(.2)},
-                                  {gb::sidechainHz, std::log(20.)}, {gb::rest, restDepth}})
+                                  {gb::sidechainHz, std::log(20.)}, {gb::rest, 0.}})
         curved(layout, theta, p, start);
     const auto set = [&](Vec& t, const Layout& l, gb::Param p, double v) { t[static_cast<size_t>(l.base[p])] = v / scale[p]; };
     {
