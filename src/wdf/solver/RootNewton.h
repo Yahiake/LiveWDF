@@ -589,9 +589,8 @@ public:
     static constexpr int kPairOuterRows = 8;
 
     /// The pair `coupledPentodes` found, where solvePairPass can eliminate it: both laws quadric (Ip = E P(vp),
-    /// Is = E S(vp)); inside the pair plates couple only to plates, grids only to grids (they solve first, in turns that
-    /// contract) and screens only to screens with a mutual >= 0 (a tube cut off stays off); every other device a triode
-    /// with its grid row.
+    /// Is = E S(vp)); inside the pair plates couple only to plates, grids to nothing (they solve first) and screens only
+    /// to screens with a mutual >= 0 (a tube cut off stays off); every other device a triode with its grid row.
     static const RootDevice* eliminablePair(const NewtonContext& ctx) noexcept {
         const RootDevice* pair = gPairSolve.load(std::memory_order_relaxed) && !ctx.frozen ? coupledPentodes(ctx) : nullptr;
         if (!pair || 2 * (ctx.rootDevices.size() - 2) > kPairOuterRows)
@@ -609,9 +608,9 @@ public:
         };
         for (int a = 0; a < 6; ++a)
             for (int b = 0; b < 6; ++b)
-                if (a % 3 != b % 3 && z(a, b) != 0.)
+                if ((a % 3 != b % 3 || (a % 3 == 1 && a != b)) && z(a, b) != 0.)
                     return nullptr;
-        return z(2, 5) >= 0. && z(1, 1) > 0. && z(4, 4) > 0. && std::abs(z(1, 4) * z(4, 1)) < z(1, 1) * z(4, 4) ? pair : nullptr;
+        return z(2, 5) >= 0. && z(1, 1) > 0. && z(4, 4) > 0. ? pair : nullptr;
     }
 
     /// A pass with the pentode pair eliminated exactly at every iterate (PentodePairSolve): Newton on the triodes' rows
