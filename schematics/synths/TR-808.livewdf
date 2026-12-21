@@ -3722,7 +3722,7 @@
       "type": "pot",
       "values": {
         "totalR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -8210,7 +8210,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -11968,7 +11968,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -15317,7 +15317,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -18851,7 +18851,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -22284,7 +22284,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -25717,7 +25717,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -29251,7 +29251,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -32684,7 +32684,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -36931,7 +36931,7 @@
       "type": "varres",
       "values": {
         "maxR": 100000.0,
-        "pos": 0.5,
+        "pos": 0.7,
         "taperMid": 0.15
       },
       "properties": {
@@ -38883,7 +38883,7 @@
       "id": "OUT1",
       "type": "out",
       "values": {
-        "fullScaleVolts": 5.0
+        "fullScaleVolts": 3.0
       },
       "properties": {},
       "visual": {
