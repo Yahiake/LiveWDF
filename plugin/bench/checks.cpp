@@ -1288,6 +1288,8 @@ int runInstances(int argc, char** argv) {
         for (int k = 6; k < argc; ++k)
             if (auto& unit = p.slot(slots[k - 6]); !unit.loadCircuitFromFile(juce::File(argv[k])) || !waitForBenchmarkPlan(unit, buffer, midi, true, false))
                 return 1;
+        if (std::getenv("DIAG_BYPASS") != nullptr)
+            p.getAPVTS().getParameter("circuit_bypass")->setValueNotifyingHost(1.f);
         std::printf("instance %d loaded in %.0f ms, rss %.0f MB\n", i + 1, us(began, clock::now()) / 1e3, rssMb());
     }
     std::vector<double> each, whole;
