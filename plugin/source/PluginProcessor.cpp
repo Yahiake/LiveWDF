@@ -4147,6 +4147,12 @@ bool LiveWDFPluginProcessor::fullReady() const {
     const auto ready = [](const LiveWDFPluginProcessor& unit) {
         if (unit.dsp_.load(std::memory_order_relaxed) != Dsp::none)
             return true;
+        if (std::getenv("LIVEWDF_DIAG_READY") && unit.leftEngine_)
+            std::fprintf(stderr, "ready? %s switched %d side %d eqjob %d lite %d job %d pending %d prev %d plan %d/%d moving %d adj %d/%d cap %d in %d out %d preview %d\n",
+                unit.currentDoc_.name.c_str(), unit.liteSwitched(), unit.sideState_.load(), unit.eqJob_.valid(), unit.litePlaying(), unit.settledTransferJob_.valid(),
+                unit.pendingSettledTransfer_.load() != nullptr, unit.previewPrepared_, unit.leftEngine_->circuitPlanPrepared(), unit.rightEngine_->circuitPlanPrepared(),
+                unit.potsMoving_, unit.leftEngine_->hasAdjustedLiveTransfer(), unit.rightEngine_->hasAdjustedLiveTransfer(), static_cast<int>(unit.captureState_.load()),
+                unit.inSourceIndex_, unit.outNodeIndex_, unit.compiledPreviewRequested());
         if (unit.liteSwitched() || unit.sideState_.load(std::memory_order_relaxed) != 0 || unit.eqJob_.valid())
             return false;
         return unit.litePlaying() || (unit.leftEngine_ && !unit.settledTransferJob_.valid() && !unit.pendingSettledTransfer_.load(std::memory_order_relaxed)
