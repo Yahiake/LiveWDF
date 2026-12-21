@@ -933,9 +933,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return result.message = "no run played in the circuit", result;
     std::tie(std::ignore, fitted, map, weight, knots) = kept;
     // stage two: the map and the defaults held, each moving control's gain, peak gain and scale at its other anchors on the settings that
-    // move only it
+    // move only it, teacher-forced: fitted in the closed loop every anchor measured played worse (r29-r32 against r28: LA-2A Peak
+    // Reduction 9-13 dB against 1.0, Lindell Attack=2 7.2 against 4.4, 1176 Input=.5 2.3 against 0.7)
     holdMap = true;
-    closedLoop = feedback;
+    closedLoop = false;
     std::ranges::fill(loose, 0);
     active[0] = 0;
     for (size_t m = 0; m < moving.size(); ++m)
