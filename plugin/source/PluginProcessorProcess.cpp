@@ -2132,14 +2132,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
             wdf::Engine::kDefaultMaxIterations, solveTolerance,
             !compiledPreview ? wdf::route::Mode::accurate : isNonRealtime() ? wdf::route::Mode::preview : wdf::route::Mode::previewLive);
-        // In lite mode the shared engine does not run, so the voice pool's sum goes into voiceVolts_ for the output path.
-        if (voices_->lite()) {
-            std::fill_n(voiceVolts_.data(), numSamples, 0.);
-            for (const auto& port : midiCv_.ports())
-                if (port.kind == wdf::MidiCv::Kind::voices)
-                    for (int s = 0; s < numSamples; ++s)
-                        voiceVolts_[static_cast<size_t>(s)] += port.buffer[static_cast<size_t>(s)];
-        }
+        // The voices' Lites are the device's Lite: all it plays in lite mode, and what a late Full block hands over to.
+        if (voiceLoaded_)
+            std::copy_n(voices_->liteSum(), numSamples, voiceVolts_.begin());
     }
     emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;

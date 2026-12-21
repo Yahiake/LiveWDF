@@ -82,6 +82,8 @@ public:
         ++revision_;
     }
 
+    /// The voices' Lites summed over the last block: the device's Lite in lite mode, and what covers a late Full block.
+    const double* liteSum() const noexcept { return liteSum_.data(); }
     long long aborted() const noexcept { return aborted_; }
     int sounding() const noexcept { return sounding_; }
 
@@ -141,6 +143,7 @@ private:
     std::vector<Controls> controls_;
     long long revision_ = 0, now_ = 0, aborted_ = 0;
     int sounding_ = 0;
+    std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
     bool lite_ = false;
     float quietVolts_ = 1e-5f;
     std::vector<std::unique_ptr<BlockWorker>> workers_;
