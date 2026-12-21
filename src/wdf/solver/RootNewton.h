@@ -622,8 +622,10 @@ public:
 
     /// A pass with the pentode pair eliminated exactly at every iterate (PentodePairSolve): Newton on the triodes' rows
     /// only, whose Jacobian takes the pair's sensitivity, I + (Z_TT - Z_TP Y Z_PT) J_T with Y = J_P (I + Z_PP J_P)^-1.
-    /// Grid limiter, step limits, four halvings, landing and stop as solveRootsNewtonPass; the pair's warm start from the
-    /// root at `root` and the currents in ii. A pair miss or `maxIter` steps without the stop leave vv, ii and J as they were.
+    /// Grid limiter, four halvings, landing and stop as solveRootsNewtonPass, but no per-row step limits: they cut the
+    /// output stage's big swings, which the exact pair takes in one step, and cost the hard samples extra steps. The pair's
+    /// warm start comes from the root at `root` and the currents in ii. A pair miss or `maxIter` steps without the stop
+    /// leave vv, ii and J as they were.
     static bool solvePairPass(NewtonContext& ctx, const RootDevice* pair, int maxIter, double tol, const double* root) noexcept {
         constexpr int nMax = kPairOuterRows;
         constexpr double innerStop = 1e-4;  // the inner solves stop on a step that moves a port less, its square is left
@@ -740,15 +742,6 @@ public:
             }
             if (!detail::solveData(M, dv, n))
                 break;
-            double scale = 1.;
-            for (int t = 0; t < n; ++t)
-                if (const double lim = dv[t] >= 0. ? ctx.stepUp[pT[t]] : ctx.stepDown[pT[t]]; std::abs(dv[t]) * scale > lim)
-                    scale = lim / std::abs(dv[t]);
-            if (scale < 1.) {
-                ++ctx.limitHits;
-                for (int t = 0; t < n; ++t)
-                    dv[t] *= scale;
-            }
             if (landing && std::all_of(dv, dv + n, [](double d) { return std::abs(d) <= 1e-2; })) {
                 double dvP[6];
                 for (int c = 0; c < 6; ++c) {
