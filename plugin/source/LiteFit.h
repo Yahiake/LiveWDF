@@ -63,7 +63,7 @@ struct Pool {
 // picks the fixed shape, table included. The category also says which extra rows the pool renders on the list's pieces: every
 // min/max corner of the section's knobs, `edges` pieces per knob at its maximum alone, on which the fit ends by refitting the
 // last knot of that knob's curve, and `edges` pieces with all of them at their maximum (one piece pins that corner's level, not its
-// compression).
+// compression), then the same at their minimum (POOL-SPEC rule 8).
 struct Setting {
     int pieces = 0, iterations = 0, adam = 0, pool = 1600, length = 32768, batch = 16;
     std::vector<std::string> layers;
