@@ -827,6 +827,28 @@ public:
                 for (int c = 0; c < 6; ++c)
                     ctx.vv[r] -= ctx.Z[at(r, pP[c])] * cur->iP[c];
             }
+        static const bool check = std::getenv("LWDF_PAIR_CHECK") != nullptr;  // diag: the engine's residual at the answer
+        static long long calls = 0;
+        ++calls;
+        if (check) {
+            for (const auto& d : ctx.rootDevices)
+                RootResidual::currentsForDevice(d, ctx.comp, ctx.ctrlResValues.data(), ctx.pentodes.data(), ctx.bjts.data(),
+                    ctx.opAmps.data(), ctx.opAmpVp.data(), ctx.opAmpAlpha.data(), ctx.opAmpMaxDv.data(), ctx.staticMode,
+                    ctx.triodeDomainPin.data(), ctx.Z.data(), K, ctx.vv.data(), ctx.iv.data(), nullptr, ctx.deviceEvals);
+            double worst = 0.;
+            int row = -1;
+            for (int r = 0; r < K; ++r) {
+                double f = ctx.vv[r] - ctx.vOc[r];
+                for (int c = 0; c < K; ++c)
+                    f += ctx.Z[at(r, c)] * (std::find(pT, pT + n, c) != pT + n || std::find(pP, pP + 6, c) != pP + 6 ? ctx.iv[c] : 0.);
+                if (std::abs(f) > worst)
+                    worst = std::abs(f), row = r;
+            }
+            if (worst > 2e-5)
+                std::fprintf(stderr, "pair check: call %lld case %d steps %d norm %.3g full %.3g row %d vP %.4g %.4g %.4g %.4g %.4g %.4g iP %.4g %.4g %.4g %.4g %.4g %.4g\n",
+                    calls, cur->warm.pairCase, steps, cur->norm, worst, row, cur->vP[0], cur->vP[1], cur->vP[2], cur->vP[3], cur->vP[4],
+                    cur->vP[5], cur->iP[0], cur->iP[1], cur->iP[2], cur->iP[3], cur->iP[4], cur->iP[5]);
+        }
         ctx.keptBest = false;
         ctx.lastResidual = cur->norm;
         ctx.lastConverged = true;
