@@ -141,6 +141,8 @@ public:
     /// with more groups than this still loads and plays -- the extra groups
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
+    /// The most switches of a factory device (Manley Massive Passive); each has a host parameter.
+    static constexpr int kMaxSwitches = 19;
 
     explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
@@ -518,6 +520,8 @@ private:
     KeepAwake keepAwake_;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
+    std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
+    std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
@@ -725,6 +729,16 @@ private:
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::string litePick_;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
+    // A device fitted per throw keeps every throw's Lite text, so a move swaps in its Lite without a reload or a file read:
+    // the timer builds it into the spare pair (state 0), the audio thread takes it (1) and fades out of what it swapped out (2).
+    std::map<std::string, std::string> throwLites_;
+    std::string throwLitePending_;
+    std::unique_ptr<SuperSimplePowerAmp> throwLeft_, throwRight_;
+    std::vector<std::pair<int, const std::atomic<float>*>> throwKnobs_;
+    std::atomic<int> throwState_{0};
+    int throwFade_ = 0;
+    std::array<std::array<float, 64>, 2> throwOld_{};
+    static constexpr double kThrowFade = .005;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackCheck = 16;
@@ -1201,6 +1215,8 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    void followSwitchParameters();
+    void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);

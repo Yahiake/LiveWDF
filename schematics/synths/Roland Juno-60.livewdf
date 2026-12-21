@@ -6091,7 +6091,7 @@
     "volts": 1.0
    },
    "properties": {
-    "cv": "noise",
+    "cv": "white",
     "label": "Noise junction"
    },
    "visual": {

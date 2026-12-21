@@ -2,6 +2,7 @@
 
 // MIDI as control voltages: a synth's keyboard, wheels and bender are `src` parts with a `cv` property, and each block
 // this turns the host's MIDI into one buffer of volts per such source, changing at each event's sample offset.
+// A `noise` source is a drum machine's digital noise generator, which plays on its own.
 
 #include "Document.h"
 
@@ -21,13 +22,34 @@ public:
     // Computed like a CPU's or a chip's outputs: dco, a ramp from 0 to `volts` restarted at the note's every period at its
     // exact time between samples (a timer resetting an integrator), bent by up to `bendCents` at the knob labelled by its
     // `bend` property (a log slider); sub, a flip-flop the same restart toggles; adsr, an
-    // envelope chip's output from the gate and four knobs named by label; noise, white noise of `volts` rms from a fixed
+    // envelope chip's output from the gate and four knobs named by label; white, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
     // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
     // the summed voices of an instrument's voice set; shared, a net a voice takes from the shared part.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, dco, sub, adsr, noise, lfo, voices, shared };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, noise, dco, sub, adsr, white, lfo, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
+
+    /// A shift register clocked `period` samples apart, its input the XOR of two stages, its last stage the output:
+    /// each sample is the share of the sample its output spent high, so the clock's edges fall inside the sample.
+    struct ShiftRegister {
+        std::uint64_t bits = 1;
+        int stages = 36, tapA = 13, tapB = 31;
+        double period = 1., edge = 1.; // samples per clock, samples to the next falling edge
+
+        bool high() const noexcept { return bits >> (stages - 1) & 1; }
+        void clock() noexcept { bits = (bits << 1 | ((bits >> (tapA - 1) ^ bits >> (tapB - 1)) & 1)) & ((std::uint64_t{1} << stages) - 1); }
+        double sample() noexcept {
+            double share = 0., at = 0.;
+            for (; edge < 1.; edge += period) {
+                share += high() * (edge - at);
+                at = edge;
+                clock();
+            }
+            edge -= 1.;
+            return share + high() * (1. - at);
+        }
+    };
 
     struct Port {
         Kind kind;
@@ -43,6 +65,7 @@ public:
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
         std::vector<double> steps{};             // lfo: Hz per switch throw
+        ShiftRegister shift;
     };
 
     MidiCv() = default;
@@ -62,7 +85,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "dco", "sub", "adsr", "noise", "lfo", "voices", "shared"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "noise", "dco", "sub", "adsr", "white", "lfo", "voices", "shared"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -80,6 +103,16 @@ public:
             } else if (port.kind == Kind::sub) {
                 port.volts = value("highVolts", 15.);
                 port.low = value("lowVolts", 0.);
+            } else if (port.kind == Kind::noise) {
+                port.volts = value("highVolts", 15.);
+                port.low = value("lowVolts", 0.);
+                auto& shift = port.shift;
+                shift.stages = static_cast<int>(value("stages", 36.));
+                shift.tapA = static_cast<int>(value("tapA", 13.));
+                shift.tapB = static_cast<int>(value("tapB", 31.));
+                shift.period = shift.edge = sampleRate / value("clockHz", 455e3);
+                for (int n = 0; n < 1 << 17; ++n) // it has run since power-on, past the register's all-low start
+                    shift.clock();
             } else {
                 port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : port.kind == Kind::dco ? -12. : 5.);
             }
@@ -175,7 +208,8 @@ private:
             for (int s = at_; s < to && port.kind < Kind::voices; ++s) {
                 const bool pulsing = port.pulse > 0 && port.pulse--;
                 port.buffer[static_cast<size_t>(s)] = static_cast<float>(
-                    port.kind >= Kind::dco ? advance(port)
+                    port.kind == Kind::noise ? port.low + (port.volts - port.low) * port.shift.sample()
+                    : port.kind >= Kind::dco ? advance(port)
                     : port.kind == Kind::trigger ? (pulsing ? port.volts : port.low)
                     : port.kind == Kind::gate && pulsing ? port.low : port.value);
             }
@@ -183,7 +217,7 @@ private:
     }
 
     double advance(Port& port) noexcept {
-        if (port.kind == Kind::noise) {
+        if (port.kind == Kind::white) {
             noise_ ^= noise_ << 13, noise_ ^= noise_ >> 7, noise_ ^= noise_ << 17;
             return port.volts * std::sqrt(3.) * (static_cast<double>(noise_ >> 11) * 0x1p-52 - 1.);
         }
