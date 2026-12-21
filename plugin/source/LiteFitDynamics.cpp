@@ -761,6 +761,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                            [&](int it, double, int) { report("fitting the sidechain", .75 + .125 * (!base + (pass + double(it) / plan.iterations) / passes)); });
             if (cancel)
                 return false;
+            // an anchor's map scale stays within a factor 2 of the defaults': a steeper map raised a feedback compressor's loop gain until it
+            // rang in the circuit (the Lindell's Attack=2 at 4.5 fitted 5 dB in training and played 11)
+            for (size_t m = 0; m < moving.size() && !base; ++m)
+                for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+                    fitted[tableAt[m][lawCount] + a] = std::clamp(fitted[tableAt[m][lawCount] + a], -std::numbers::ln2, std::numbers::ln2);
         }
         retime(fitted, base);
         return true;
