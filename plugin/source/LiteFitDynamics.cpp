@@ -665,6 +665,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
     std::ranges::sort(starts, {}, &std::pair<double, Vec>::first);
     const double startLoss = starts[0].first;
+    // stage one runs from three gains: where the loudest sense drives the clip (the start the Lindell and the 1176 fit best from, which the
+    // first-order loss never ranked first) and the grid's two best other gains, each with its best diode
+    std::vector<Vec> runs;
+    const auto sameGain = [&](const Vec& a, const Vec& b) { return std::abs(a[first[2]] - b[first[2]]) < 1e-9; };
+    for (const auto& candidate : starts | std::views::values)
+        if (runs.empty() ? sameGain(candidate, start) : runs.size() < 3 && std::ranges::none_of(runs, [&](const Vec& r) { return sameGain(r, candidate); }))
+            runs.push_back(candidate);
     // iteratively reweighted: each later pass weighs a sample by the law's secant between Full's control and the fitted one, so its loss is
     // the dB of gain the fit misses, also where the fitted control falls off a knee that Full's stays above; per setting the rms of that dB
     std::vector<double> missDb(count);
@@ -737,12 +744,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         retime(fitted, base);
         return true;
     };
-    // stage one from the grid's three best starts, the one with the defaults' least true dB miss kept: the grid's first-order loss alone
-    // picked gains the reweighted fit left at 2 dB on the 1176 (0.2 from the old start) and 6.5 on the Lindell (1.8)
+    // the run with the defaults' least true dB miss is kept: the grid's first-order loss alone picked gains the reweighted fit left at 2 dB on
+    // the 1176 (0.2 from the old start) and 6.5 on the Lindell (1.8)
     const auto initial = weight;
     auto kept = std::tuple{HUGE_VAL, fitted, map, initial};
-    for (size_t k = 0; k < std::min<size_t>(3, starts.size()); ++k) {
-        fitted = starts[k].second;
+    for (const auto& run : runs) {
+        fitted = run;
         std::copy_n(initial.begin(), length, weight.begin());
         if (!stage(true))
             return result.outcome = Result::Outcome::cancelled, result;
