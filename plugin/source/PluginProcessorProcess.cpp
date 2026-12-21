@@ -1748,8 +1748,10 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     };
     // On Full a new throw's Lite takes over unheard: it only plays while the exact amp is late.
-    if (int ready = 1; !preampLight_ && throwState_.compare_exchange_strong(ready, 0, std::memory_order_acquire))
+    if (int ready = 1; !preampLight_ && throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
         preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_);
+        throwState_.store(0, std::memory_order_release);
+    }
     // A standby still finishing an earlier step keeps its engine, knobs and buffers; this block the preamp Lite stands in.
     const bool standbyBusy = standbyBusy_ && !standbyWorker_.finished();
     if (!standbyBusy)

@@ -1459,7 +1459,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             side_.swap(side);
             copy_.swap(copy);
             switchCopy_ = switchHandOver_;
-            if (switchHandOver_ && preampLight_ && copy_ && copy_->preampLight_) {
+            if (switchHandOver_ && preampLight_ && copy_ && copy_->preampLight_ && throwState_.load(std::memory_order_acquire) == 0) {
                 throwLeft_ = std::make_unique<SuperSimplePowerAmp>(*copy_->preampLeft_);
                 throwRight_ = std::make_unique<SuperSimplePowerAmp>(*copy_->preampRight_);
                 throwKnobs_ = preampKnobs_;
