@@ -1759,19 +1759,21 @@ bool checkSlotQuality(const juce::File& eq) {
     return names.size() == 10 && restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
 }
 
-// A host moves a slot's switch with `<slot>_switch_i`: the device's throw follows and the sound with it, the text names the
-// throw, a switch the device lacks stays 0, the editor's move shows in the parameter, and a saved state brings the throw back.
-bool checkSwitchParameters(const juce::File& eq) {
+// A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
+// the sound follows, the text names the throw, a switch the device lacks stays 0, the editor's move shows in the parameter,
+// and a saved state brings the throw back.
+bool checkSwitchParameters(const juce::File& drive) {
     LiveWDFPluginProcessor p(false), restored(false);
     p.prepareToPlay(kSampleRate, 128);
     restored.prepareToPlay(kSampleRate, 128);
-    if (!p.slot(6).loadCircuitFromFile(eq))
+    auto& unit = p.slot(1);
+    if (!unit.loadCircuitFromFile(drive))
         return false;
-    p.slot(6).setBlockLite(false, 0);
-    const auto groups = p.slot(6).getSwitchGroups();
-    const int at = static_cast<int>(std::ranges::find(groups, "Low Gain", &wdf::LiveControlGroup::name) - groups.begin());
-    auto* gain = p.getAPVTS().getParameter("eq_switch_" + juce::String(at));
-    auto* unused = p.getAPVTS().getParameter("eq_switch_" + juce::String(LiveWDFPluginProcessor::kMaxSwitches - 1));
+    unit.setBlockLite(false, 2), unit.setBlockLite(true, 2);
+    const auto groups = unit.getSwitchGroups();
+    const int at = static_cast<int>(std::ranges::find(groups, "Line sensitivity", &wdf::LiveControlGroup::name) - groups.begin());
+    auto* sensitivity = p.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
+    auto* unused = p.getAPVTS().getParameter("overdrive_switch_" + juce::String(LiveWDFPluginProcessor::kMaxSwitches - 1));
     const auto level = [&] {
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -1786,22 +1788,24 @@ bool checkSwitchParameters(const juce::File& eq) {
         }
         return sum;
     };
-    const double flat = level();
-    gain->setValueNotifyingHost(gain->convertTo0to1(5.f));
+    const double drawn = level();
+    const auto generation = LikeApp::generation(unit);
+    sensitivity->setValueNotifyingHost(sensitivity->convertTo0to1(6.f));
     unused->setValueNotifyingHost(unused->convertTo0to1(3.f));
-    if (at >= static_cast<int>(groups.size()) || level() < 2. * flat || p.slot(6).getSwitchGroupPosition(at) != 5 || unused->getValue() != 0.f
-        || gain->getCurrentValueAsText() != "12 dB")
+    if (at >= static_cast<int>(groups.size()) || !unit.litePlaying() || std::abs(std::log(level() / drawn)) < .3 || unit.getSwitchGroupPosition(at) != 6
+        || LikeApp::generation(unit) != generation || !unit.litePlaying() || unused->getValue() != 0.f || sensitivity->getCurrentValueAsText() != "-20")
         return false;
-    p.slot(6).setSwitchGroupPosition(at, 1);
+    unit.setSwitchGroupPosition(at, 1);
     LikeApp::tick(p);
-    if (gain->getValue() != gain->convertTo0to1(1.f))
+    if (sensitivity->getValue() != sensitivity->convertTo0to1(1.f))
         return false;
     juce::MemoryBlock saved;
     p.getStateInformation(saved);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    for (int k = 0; k < 500 && restored.getAPVTS().getParameter("eq_switch_" + juce::String(at))->getValue() != gain->getValue(); ++k)
+    auto* restoredSensitivity = restored.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
+    for (int k = 0; k < 500 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
         LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    return restored.slot(6).getSwitchGroupPosition(at) == 1 && restored.getAPVTS().getParameter("eq_switch_" + juce::String(at))->getValue() == gain->getValue();
+    return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
 }
 
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
