@@ -9,7 +9,7 @@ class SplitReverb final {
 public:
     // Prepare and retire instances outside the audio callback. The IR is at
     // the host rate, and channels match the prepared mono or stereo layout.
-    SplitReverb(juce::AudioBuffer<float> responseAtHostRate, const juce::dsp::ProcessSpec&);
+    SplitReverb(juce::AudioBuffer<float> responseAtHostRate, const juce::dsp::ProcessSpec&, bool lateThread = true);
     ~SplitReverb();
 
     // Replaces wet with convolution only, starting at the IR's first sample.
