@@ -287,6 +287,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::vector<size_t> byLevel(n);
     std::iota(byLevel.begin(), byLevel.end(), size_t{0});
     std::ranges::sort(byLevel, {}, [&](size_t i) { return meanSquare(pool.input.data() + i * piece, static_cast<int>(piece)); });
+    const size_t musicAt = probe.size();
     for (const size_t i : {byLevel.back(), byLevel[n / 2]})
         probe.insert(probe.end(), pool.input.begin() + static_cast<std::ptrdiff_t>(i * piece), pool.input.begin() + static_cast<std::ptrdiff_t>((i + 1) * piece));
     const size_t length = probe.size(), count = settings.size();
@@ -367,9 +368,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     for (size_t s = 0; s < count; ++s)
         std::tie(measured[s].rise, measured[s].fall) = timesOf(controlAt(s));
+    // the pool's pieces weigh three times a tone's sample, so music (a third of the probe) counts as much as the tones: what the Lite plays is
+    // music, and the NS-2's defaults fit the tones to 1.5 dB and closed early on the clips' decays
+    const auto music = [&](size_t i) { return i % length >= musicAt ? 3. : 1.; };
+    const double shares = static_cast<double>(musicAt - rate / 8) + 3. * static_cast<double>(length - musicAt);
     std::vector<float> weight(count * length);
     for (size_t i = 0; i < count * length; ++i)
-        weight[i] = static_cast<float>(std::pow(slopeAt(volts[i]), 2) + .1 * std::pow(10 / span, 2));
+        weight[i] = static_cast<float>(music(i) * (std::pow(slopeAt(volts[i]), 2) + .1 * std::pow(10 / span, 2)));
 
     // the controls that move Full's control: each gets a table in every law, and one of offset volts measured from the rest
     double swing = 1e-9;
@@ -693,10 +698,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 const auto phi = hinges(level, law[lawCount]);
                 const double c = controlAt(s)[i], fit = std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]);
                 const double secant = std::abs(fit - c) > 1e-3 * span ? (lawAt(fit) - lawAt(c)) / (fit - c) : slopeAt(c);
-                weight[s * length + i] = static_cast<float>(secant * secant + .1 * std::pow(10 / span, 2));
-                squares += i < from ? 0 : std::pow(lawAt(fit) - lawAt(c), 2);
+                weight[s * length + i] = static_cast<float>(music(i) * (secant * secant + .1 * std::pow(10 / span, 2)));
+                squares += i < from ? 0 : music(i) * std::pow(lawAt(fit) - lawAt(c), 2);
             });
-            missDb[s] = std::sqrt(squares / static_cast<double>(length - from));
+            missDb[s] = std::sqrt(squares / shares);
             return true;
         });
     };
