@@ -1716,12 +1716,12 @@
   {
    "id": "C43",
    "properties": {
-    "label": "C43 68n",
-    "valueNote": "reads 68n on both scans of T82242-70 (Q about 2.3); 6n8 would give Q 0.7 and a 3.1 kHz lowest corner"
+    "label": "C43 6n8",
+    "valueNote": "drawn 68n on T82242-70; taken as a misread of 6n8: SSL's own E-series specs (XLogic E Signature manual 82S6XL090A, Revival 4000 guide p.22) give the low-pass as 3 kHz to 16 kHz at -3 dB, 12 dB/oct, with no peak. Alternative: 68n starts at 1 kHz with a 7 dB peak"
    },
    "type": "cap",
    "values": {
-    "value": 6.8e-08
+    "value": 6.8e-09
    },
    "visual": {
     "flipped": false,
@@ -2196,7 +2196,7 @@
    }
   }
  ],
- "description": "End-cut filters of the SSL 4000 E channel, card 82E242 drawing T82242-70 (filter strip, pins 42 to the LPF switch). 18 dB/oct high-pass: a buffered first-order section and a gain-2 Sallen-Key stage on one 47K A/log triple rheostat, about 15 to 400 Hz. 12 dB/oct low-pass: a unity Sallen-Key stage on a 10K LIN dual rheostat. Each filter has its own in/out click switch. NE5532 cards stand in for NE5534N, so the 10 pF and 22 pF compensation caps are left out. Presets: RV5 unity gain set 298R, RV6 corner 1K9. C43 is drawn 68n, which makes the low-pass peak; see the C43 note.",
+ "description": "End-cut filters of the SSL 4000 E channel, card 82E242 drawing T82242-70 (filter strip, pins 42 to the LPF switch). 18 dB/oct high-pass: a buffered first-order section and a gain-2 Sallen-Key stage on one 47K A/log triple rheostat, about 15 to 400 Hz. 12 dB/oct low-pass: a unity Sallen-Key stage on a 10K LIN dual rheostat. Each filter has its own in/out click switch. NE5532 cards stand in for NE5534N, so the 10 pF and 22 pF compensation caps are left out. Presets: RV5 unity gain set 298R, RV6 corner 1K9. C43 is drawn 68n but built as 6n8 to match SSL's 3 to 16 kHz low-pass spec; see the C43 note.",
  "groundNode": "0",
  "inputNode": "in",
  "layout": {
