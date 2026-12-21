@@ -1295,8 +1295,13 @@ int runInstances(int argc, char** argv) {
     const juce::File stateFile(juce::SystemStats::getEnvironmentVariable("DIAG_STATE", {}));
     juce::MemoryBlock state;
     const bool fromState = stateFile != juce::File() && stateFile.loadFileAsData(state);
-    const bool noDefault = std::getenv("DIAG_NODEFAULT") != nullptr;
+    const bool noDefault = std::getenv("DIAG_NODEFAULT") != nullptr, asIs = std::getenv("DIAG_ASIS") != nullptr;
+    const bool hashOut = std::getenv("DIAG_MD5") != nullptr, knobs = std::getenv("DIAG_KNOBS") != nullptr;
+    // DIAG_ONLY=<k>: one instance, set as instance k of a DIAG_KNOBS run.
+    const int only = std::getenv("DIAG_ONLY") != nullptr ? std::atoi(std::getenv("DIAG_ONLY")) : -1;
+    const auto sets = juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("DIAG_SETS", {}), ";", "");
     for (int i = 0; i < n; ++i) {
+        const int knob = only >= 0 ? only : i;
         const auto phase = [&](const char* name, clock::time_point from) {
             if (i < 2)
                 std::printf("  instance %d %-10s %7.1f ms  rss %.1f MB  heap %.1f MB  threads %d\n", i + 1, name, us(from, clock::now()) / 1e3, rssMb(), heapMb(), threads());
@@ -1304,8 +1309,15 @@ int runInstances(int argc, char** argv) {
         const auto began = clock::now();
         auto& p = *units.emplace_back(std::make_unique<LiveWDFPluginProcessor>(!noDefault));
         phase("construct", began);
+        if (hashOut) {
+            p.timedFallback_ = false;
+            p.fixedPlanScreen_ = true;
+        }
         if (fromState) {
             p.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            if (knobs)
+                for (int k = 0; k < 2; ++k)
+                    p.getAPVTS().getParameter(k == 0 ? "pot_0" : "eq_pot_1")->setValueNotifyingHost(static_cast<float>((knob * (k + 3)) % 11) / 10.f);
             phase("setState", began);
             p.prepareToPlay(reader->sampleRate, block);
             phase("prepare", began);
@@ -1313,10 +1325,16 @@ int runInstances(int argc, char** argv) {
                 if (auto& unit = p.slot(slots[k]); unit.hasCircuit() && !waitForBenchmarkPlan(unit, buffer, midi, true, false))
                     return 1;
         } else {
-            selectMode(p, BenchMode::CompiledPreview);
-            for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-                p.getAPVTS().getParameter(id)->setValueNotifyingHost(p.getAPVTS().getParameter(id)->convertTo0to1(2.f));
+            if (!asIs) {
+                selectMode(p, BenchMode::CompiledPreview);
+                for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+                    p.getAPVTS().getParameter(id)->setValueNotifyingHost(p.getAPVTS().getParameter(id)->convertTo0to1(2.f));
+            }
+            for (const auto& set : sets)
+                setParameter(p, set.upToFirstOccurrenceOf("=", false, false).toRawUTF8(), set.fromFirstOccurrenceOf("=", false, false).getFloatValue());
             p.prepareToPlay(reader->sampleRate, block);
+            if (asIs && !waitForBenchmarkPlan(p, buffer, midi, true, false))
+                return 1;
             phase("prepare", began);
             for (int k = 6; k < argc; ++k)
                 if (auto& unit = p.slot(slots[k - 6]); !unit.loadCircuitFromFile(juce::File(argv[k])) || !waitForBenchmarkPlan(unit, buffer, midi, true, false))
@@ -1333,17 +1351,21 @@ int runInstances(int argc, char** argv) {
         std::printf("instance %d loaded in %.0f ms, rss %.0f MB, heap %.1f MB, threads %d\n", i + 1, us(began, clock::now()) / 1e3, rssMb(), heapMb(), threads());
     }
     std::vector<double> each, whole;
+    std::vector<juce::MemoryOutputStream> outs(units.size());
     const auto began = clock::now();
     for (int start = 0; start + block <= frames; start += block) {
         if (paced)
             std::this_thread::sleep_until(began + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(start / reader->sampleRate)));
         const auto from = clock::now();
-        for (auto& p : units) {
+        for (size_t u = 0; u < units.size(); ++u) {
             for (int ch = 0; ch < 2; ++ch)
                 buffer.copyFrom(ch, 0, input, 0, start, block);
             const auto at = clock::now();
-            p->processBlock(buffer, midi);
+            units[u]->processBlock(buffer, midi);
             each.push_back(us(at, clock::now()));
+            if (hashOut)
+                for (int ch = 0; ch < 2; ++ch)
+                    outs[u].write(buffer.getReadPointer(ch), static_cast<size_t>(block) * sizeof(float));
         }
         whole.push_back(us(from, clock::now()));
     }
@@ -1355,6 +1377,13 @@ int runInstances(int argc, char** argv) {
     const size_t skip = static_cast<size_t>(reader->sampleRate / block);
     const auto [eachP50, eachP99] = spread({each.begin() + static_cast<long>(skip * units.size()), each.end()});
     const auto [wholeP50, wholeP99] = spread({whole.begin() + static_cast<long>(skip), whole.end()});
+    for (size_t u = 0; hashOut && u < outs.size(); ++u)
+    {
+        std::uint64_t h = 1469598103934665603ull;
+        for (size_t b = 0; b < outs[u].getDataSize(); ++b)
+            h = (h ^ static_cast<const unsigned char*>(outs[u].getData())[b]) * 1099511628211ull;
+        std::printf("hash instance %d: %016llx\n", only >= 0 ? only : static_cast<int>(u), static_cast<unsigned long long>(h));
+    }
     std::printf("instances %d block %d: per instance p50 %.1f p99 %.1f us, all per block p50 %.1f p99 %.1f us, rss %.0f MB, heap %.1f MB, threads %d\n", n, block,
                 eachP50, eachP99, wholeP50, wholeP99, rssMb(), heapMb(), threads());
     return 0;
