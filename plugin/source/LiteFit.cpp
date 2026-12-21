@@ -54,7 +54,10 @@ const int lossRound = std::getenv("LIVEWDF_LITE_KEEP_GROWN") ? std::atoi(std::ge
 const bool shareAmount = lossRound == 14;
 // =44..49: the knob-curve round below with one more change: =44 the smooth amount term (=20's), =45 + C (=24's), =46 + D (=25's),
 // =47 + C and D, =48 the rectifier offer (=34's), =49 reciprocal shelf pairs (=19's)
-const int knobBase = 41, curveRound = lossRound >= 44 && lossRound <= 49 ? knobBase : lossRound;
+const int knobBase = 41, curveRound = lossRound >= 44 && lossRound <= 50 ? knobBase : lossRound;
+// =50: 41 with the clip drive bounded at 256 (48 dB) instead of 64 and a grown clip's start scan up to 48 dB: grown hard clips ended at
+// drive 51-62, against the bound
+const double driveMax = lossRound == 50 ? 256 : 64;
 // =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
 const bool lopsided = lossRound == 15;
 // =16: the share of each band's output power between the input's harmonic comb (hash, intermodulation), Work::teeth
@@ -374,7 +377,7 @@ Shared derive(const Model& m, const Recipe& r) {
         double *p = s.p[l], *d = s.dp[l];
         if (m.pattern[static_cast<size_t>(l)] != clip)
             continue;
-        p[0] = std::exp(softClamp(th(at.in), std::log(.1), std::log(64.0), d[0])); d[0] *= p[0];
+        p[0] = std::exp(softClamp(th(at.in), std::log(.1), std::log(driveMax), d[0])); d[0] *= p[0];
         p[1] = 1.5 * sigmoid(th(at.over));
         p[2] = bounded(th(at.threshold), .1, 1.5);
         p[3] = bounded(th(at.sharpness), 1, 12);
@@ -2154,7 +2157,7 @@ Model grow(const Model& small, Model big) {
     }
     for (size_t b = 0; b < big.pattern.size(); b++)
         if (big.pattern[b] == clip && std::ranges::find(to, b) == to.end()) {
-            big.theta[static_cast<size_t>(big.layer[b].in)] = unclamped(0, std::log(.1), std::log(64.0));
+            big.theta[static_cast<size_t>(big.layer[b].in)] = unclamped(0, std::log(.1), std::log(driveMax));
             for (int j = 0; j <= big.tableN; j++)
                 big.theta[static_cast<size_t>(big.layer[b].table + j)] = tableRange * (2.0 * j / big.tableN - 1);
         }
@@ -2679,8 +2682,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                         Model m;
                     };
                     std::vector<Candidate> scored;
-                    for (const int db : {0, 12, 24, 36})
+                    for (const int db : {0, 12, 24, 36, 48})
                         for (const double bias : {0.0, .1, -.1, .3, -.3, .9, -.9}) {
+                            if (db > 36 && driveMax == 64)
+                                break;
                             Model m = model;
                             m.theta[static_cast<size_t>(at.in)] += db * std::numbers::ln10 / 20;
                             m.theta[static_cast<size_t>(at.out)] -= db * std::numbers::ln10 / 20;
@@ -3140,7 +3145,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                                 p.name += "+" + next[b];
                             else if (p.block.empty()) {
                                 const auto& c = p.m.layer[b];
-                                p.m.theta[static_cast<size_t>(c.in)] = unclamped(std::log(drive ? drive : 4), std::log(.1), std::log(64.0));
+                                p.m.theta[static_cast<size_t>(c.in)] = unclamped(std::log(drive ? drive : 4), std::log(.1), std::log(driveMax));
                                 p.m.theta[static_cast<size_t>(c.out)] = unclamped(-std::log(drive ? drive : 4), std::log(1e-3), std::log(1e3));
                                 for (int j = 0; j <= model.tableN; j++) {
                                     p.block.push_back(c.table + j);
