@@ -2941,9 +2941,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         contactGlides_.clear();
         if (!dynamicsCircuit_.load(std::memory_order_relaxed)) {
             for (const auto& target : switchTargets_) {
-                if (target.group >= switchGroupsInCircuit_.size()
-                    || std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[target.group].name) != liteSectionSwitches_.end())
-                    continue;
                 const auto selected = static_cast<size_t>(switchGroupStates_[target.group]);
                 for (const int resistor : target.resistors) {
                     if (resistor < 0)
