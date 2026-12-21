@@ -30,6 +30,7 @@ public:
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
         int note = -1; // a trigger or gate that answers only this note, as a drum machine's instruments do
+        int minVelocity = 0; // a trigger that fires only on notes this loud, as a drum machine's accent does
     };
 
     MidiCv() = default;
@@ -63,6 +64,7 @@ public:
                 port.low = value("lowVolts", 0.);
                 port.widthSamples = std::max(1., value("widthMs", 1.) * 1e-3 * sampleRate);
                 port.note = static_cast<int>(value("note", -1.));
+                port.minVelocity = static_cast<int>(value("minVelocity", 0.));
             } else {
                 port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : 5.);
             }
@@ -141,7 +143,7 @@ private:
             if (port.kind == Kind::velocity)
                 port.value = port.volts * note.velocity / 127.;
             // A retriggered gate drops for the pulse width, so an envelope fed by the gate alone starts again.
-            if (port.kind == Kind::trigger || (port.kind == Kind::gate && held_.size() > 1))
+            if ((port.kind == Kind::trigger && note.velocity >= port.minVelocity) || (port.kind == Kind::gate && held_.size() > 1))
                 port.pulse = static_cast<int>(port.widthSamples);
         }
     }
