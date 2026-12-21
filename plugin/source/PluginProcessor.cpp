@@ -303,10 +303,10 @@ void LiveWDFPluginProcessor::loadDefault() {
                                                .getChildFile("Marshall JCM800 2203.livewdf"));
 }
 
-// The rig's cab and reverb, built with an amp so a click on them plays at once, or when on; an echo device's echo.
+// The cab and reverb when on, and beside an amp so a click on them plays at once; an echo device's echo.
 bool LiveWDFPluginProcessor::usesOutputEffects() const noexcept {
     const auto settings = outputEffectSettings();
-    return !chain::rig || echoDevice() || (!host_ && (settings.cabinet || settings.reverbLevel > 0.f || (hasCircuit() && kind() == chain::ampSlot)));
+    return echoDevice() || (!host_ && (settings.cabinet || settings.reverbLevel > 0.f || (hasCircuit() && ampSection_)));
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
