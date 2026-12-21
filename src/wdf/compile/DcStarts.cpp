@@ -38,10 +38,10 @@ void keepDcStartsIn(const std::string& utf8Folder) {
     folder = std::u8string(utf8Folder.begin(), utf8Folder.end());
 }
 
-bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start) {
+bool findDcStart(std::uint64_t key, std::uint64_t valued, std::size_t roots, DcStart& start) {
     const std::lock_guard lock(mutex);
     if (isolated > 0) {
-        const auto found = isolatedStarts.find(key);
+        const auto found = isolatedStarts.find(valued);
         return found != isolatedStarts.end() && (start = found->second).rootV.size() == roots;
     }
     if (const auto found = starts.find(key); found != starts.end()) {
@@ -56,10 +56,10 @@ bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start) {
     return start.rootV.size() == roots;
 }
 
-void keepDcStart(std::uint64_t key, const DcStart& start) {
+void keepDcStart(std::uint64_t key, std::uint64_t valued, const DcStart& start) {
     const std::lock_guard lock(mutex);
     if (isolated > 0) {
-        isolatedStarts[key] = start;
+        isolatedStarts[valued] = start;
         return;
     }
     starts[key] = start;
