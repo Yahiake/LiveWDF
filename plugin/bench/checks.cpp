@@ -1074,7 +1074,7 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::
         }
         processor.timerCallback();
         processor.timerCallback();
-        return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !(processor.*adapt)->started();
+        return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !((processor.*adapt) && (processor.*adapt)->started());
     };
     return adaptsOnFullOnly(amp, &LiveWDFPluginProcessor::liteAdapt_) && adaptsOnFullOnly(pedal, &LiveWDFPluginProcessor::preampAdapt_);
 }
@@ -1289,8 +1289,8 @@ int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::F
             processor.processBlock(block, midi);
         }
         for (auto* unit : {&processor, &pedal})
-            started = started || unit->rightWorker_.started() || unit->standbyWorker_.started() || unit->liteAdapt_->started()
-                || unit->preampAdapt_->started() || std::ranges::any_of(unit->chainWorkers_, &BlockWorker::started);
+            started = started || unit->rightWorker_.started() || unit->standbyWorker_.started() || (unit->liteAdapt_ && unit->liteAdapt_->started())
+                || (unit->preampAdapt_ && unit->preampAdapt_->started()) || std::ranges::any_of(unit->chainWorkers_, &BlockWorker::started);
     }
     std::printf("stages played elsewhere %d, a worker started %d\n", elsewhere.load(), int(started));
     return elsewhere == 0 && !started ? 0 : 1;
@@ -2324,6 +2324,32 @@ static bool checkFactoryOutputIrState(const juce::File& amp) {
     return upgraded.outputImpulseId(false) == "air-champ-g8c-or57";
 }
 
+// An echo loaded into a prepared rig, or restored into one, plays its repeats.
+static bool checkEchoAfterPrepare(const juce::File& echo) {
+    const auto repeats = [](livewdf::LiveWDFPluginProcessor& rig) {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        float tail = 0.f;
+        for (int b = 0; b < 400; ++b) {
+            block.clear();
+            if (b == 0)
+                block.setSample(0, 0, .5f), block.setSample(1, 0, .5f);
+            rig.processBlock(block, midi);
+            tail = std::max(tail, b > 4 ? block.getMagnitude(0, 128) : 0.f);
+        }
+        return tail > 1e-3f;
+    };
+    livewdf::LiveWDFPluginProcessor running(false), restored(false);
+    running.prepareToPlay(kSampleRate, 128);
+    restored.prepareToPlay(kSampleRate, 128);
+    juce::MemoryBlock saved;
+    if (!running.slot(livewdf::chain::delaySlot).loadCircuitFromFile(echo))
+        return false;
+    running.getStateInformation(saved);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    return repeats(running) && repeats(restored);
+}
+
 static bool checkEmptyStart(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor fresh(false);
     fresh.setNonRealtime(true);
@@ -2536,6 +2562,7 @@ const BenchCommand commands[] = {
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
+    {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},

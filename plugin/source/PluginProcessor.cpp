@@ -301,6 +301,12 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
                                                .getChildFile("Marshall JCM800 2203.livewdf"));
 }
 
+// The cab and reverb when on, and beside an amp so a click on them plays at once; an echo device's echo.
+bool LiveWDFPluginProcessor::usesOutputEffects() const noexcept {
+    const auto settings = outputEffectSettings();
+    return echoDevice() || (!host_ && (settings.cabinet || settings.reverbLevel > 0.f || (hasCircuit() && ampSection_)));
+}
+
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
     stopTimer();
     {
@@ -380,12 +386,15 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     oversampler8x_->reset();
     halfBandOversamplerL_.reset();
     halfBandOversamplerR_.reset();
-    lightLeft_->reset();
-    lightRight_->reset();
-    liteAdapt_->load(lightLeft_->layers(), adaptLayers_);
-    preampAdapt_->load(preampStandIn_ ? preampLeft_.get() : nullptr, adaptLayers_);
-    preampLeft_->reset();
-    preampRight_->reset();
+    if (liteAdapt_) {
+        lightLeft_->reset();
+        lightRight_->reset();
+        liteAdapt_->load(lightLeft_->layers(), adaptLayers_);
+        if (preampAdapt_)
+            preampAdapt_->load(preampStandIn_ ? preampLeft_.get() : nullptr, adaptLayers_);
+        preampLeft_->reset();
+        preampRight_->reset();
+    }
     const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(samplesPerBlock), 2};
     halfBandPadding_.prepare(spec);
     standInDelay_.prepare(spec);
@@ -410,6 +419,8 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.reverbThread = !noHelpers();
+    if (usesOutputEffects())
+        outputEffects_.use();
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -444,10 +455,12 @@ void LiveWDFPluginProcessor::releaseResources() {
     oversampler8x_->reset();
     halfBandOversamplerL_.reset();
     halfBandOversamplerR_.reset();
-    lightLeft_->reset();
-    lightRight_->reset();
-    preampLeft_->reset();
-    preampRight_->reset();
+    if (liteAdapt_) {
+        lightLeft_->reset();
+        lightRight_->reset();
+        preampLeft_->reset();
+        preampRight_->reset();
+    }
     halfBandPadding_.reset();
     dryDelay_.reset();
 }
@@ -1240,16 +1253,13 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
+    if (std::unique_lock lock(loadMutex_, std::try_to_lock); lock.owns_lock() && usesOutputEffects())
+        outputEffects_.use();
     const bool helpers = !noHelpers();
     if (helpers && *apvts_.getRawParameterValue("stereo") > 0.5f)
         rightWorker_.start();
     if (helpers && standbyEngine_)
         standbyWorker_.start();
-    // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
-    if (helpers && profileLoaded_ && !powerAmpProfileActive_)
-        liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
-    if (helpers && preampStandIn_)
-        preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     for (int i = 0; helpers && i < static_cast<int>(chainWorkers_.size()); ++i)
         if (slotPlaying(i < static_cast<int>(slots_.size()) ? i : chain::ampSlot))
             chainWorkers_[static_cast<size_t>(i)].start();
@@ -1258,6 +1268,11 @@ void LiveWDFPluginProcessor::timerCallback() {
         applyCabinetShape();
     }
     const std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
+    // Only an amp playing Full with helpers adapts its fallback Lite; otherwise it plays the shipped profile as it is.
+    if (helpers && profileLoaded_ && !powerAmpProfileActive_)
+        liteAdapt_->start((host_ ? host_ : this)->adaptWorker_);
+    if (helpers && preampStandIn_)
+        preampAdapt_->start((host_ ? host_ : this)->adaptWorker_);
     if (unitTunes_->finished.exchange(false)) {
         const auto lock = lockEngines();
         const std::lock_guard tailLock(tailMutex_);
@@ -2095,6 +2110,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                          : doc.name == chain::namCapture ? Dsp::nam : doc.name == chain::digitalEcho ? Dsp::digitalEcho : doc.name == chain::tapeEcho ? Dsp::tapeEcho
                          : Dsp::none; dsp != Dsp::none) {
         auto groups = wdf::potControlGroups(doc);
+        if (dsp >= Dsp::digitalEcho)
+            outputEffects_.use();
         {
             const auto engineLock = lockEngines();
             const std::lock_guard controlLock(controlMutex_);
@@ -2405,6 +2422,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     currentFile_ = juce::File();
 
     ampSection_ = hasPowerAmp ? std::optional(section) : std::nullopt;
+    if (hasPowerAmp && !host_)
+        outputEffects_.use();
     previewPentodePairs_ = newPreviewPentodePairs;
     mainsSupply_ = playbackDoc.hasAcPowerSupply() || modeTerms_ ? std::optional(mainsSupplyRequested()) : std::nullopt;
     rejectedPortRequest_.reset();
@@ -2464,8 +2483,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto adapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
     auto playedDoc = doc;
-    auto preampAdapt = std::make_unique<LiteAdapt>();
-    preampAdapt->load(standIn && !preampLight ? preamp.get() : nullptr, adaptLayers_);
+    auto preampAdapt = standIn && !preampLight ? std::make_unique<LiteAdapt>() : nullptr;
+    if (preampAdapt)
+        preampAdapt->load(preamp.get(), adaptLayers_);
     auto modulationRight = newModulation;
     auto bbdRight = newBbd;
     // A switch to Lite plays on the Lites that ran beside; one to Full keeps the Lites heard beside it while Full warms up.
