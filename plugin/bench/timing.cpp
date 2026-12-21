@@ -181,8 +181,7 @@ int runWav(const juce::File& file, const WavOptions& options) {
         if (!id.containsChar(':'))
             continue;
         auto& slot = processor.slot(id.getIntValue());
-        auto* parameter = slot.getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false));
-        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+        setParameter(slot, id.fromFirstOccurrenceOf(":", false, false).toRawUTF8(), value);
         if (options.mode != BenchMode::Accurate && !waitForBenchmarkPlan(slot, buffer, midi, true))
             return 1;
     }
