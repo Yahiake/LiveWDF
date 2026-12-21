@@ -2300,6 +2300,10 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
         // autolite.view: a device pool leads with its first level knob (the low-volume rows read column 0); every pool drops the
         // switches it holds still; amp pools come in the generator's order
         const int P = pool.pieces() - pool.fold;
+        // experiment (keep-grown 12-21): each antialiased clip plays half a sample late, the shapes' two one sample, so the target goes one
+        // sample later too and the waveform terms compare like with like
+        for (int i = 0; adaa && i < pool.pieces(); i++)
+            std::shift_right(pool.target.begin() + static_cast<long>(i) * pool.length, pool.target.begin() + static_cast<long>(i + 1) * pool.length, 1);
         const auto column = [&](size_t j, int i) { return pool.positions[static_cast<size_t>(i) * pool.knobs.size() + j]; };
         std::vector<size_t> order;
         for (size_t j = 0; j < pool.knobs.size() && kind != Kind::preamp && kind != Kind::power; j++)
