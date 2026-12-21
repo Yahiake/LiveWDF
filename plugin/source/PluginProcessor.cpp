@@ -1363,7 +1363,7 @@ void LiveWDFPluginProcessor::timerCallback() {
         });
     // The copy's timer prepares it while unheard. Once heard, servicing it would run its static-gain probe through the
     // same stateful Lite the audio thread is playing.
-    if (copy_ && sideState_.load(std::memory_order_relaxed) < 5)
+    if (copy_ && sideState_.load(std::memory_order_relaxed) == 4)
         copy_->timerCallback();
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
