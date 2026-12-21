@@ -25,6 +25,7 @@ public:
     ~OutputEffects();
 
     void prepare(const juce::dsp::ProcessSpec&, float reverbSize);
+    bool reverbThread = true; // off, the reverb's tail renders on the calling thread
     void release();
     void reclaim();
     void applyReverbSize(float ratio, bool immediate);

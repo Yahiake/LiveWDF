@@ -292,6 +292,7 @@ bool LiteAdapt::apply(Model& model, const std::vector<double>& values) {
                 layer.kfirTaps[corner][tap] = static_cast<float>(values[k++]);
         if (layer.biquad || layer.kfirKnobCount > 0)
             layer.follow(model.control_.knobs, model.knobPositions_);
+        layer.tabulateClip();
     }
     return true;
 }
@@ -550,9 +551,12 @@ void LiteAdapt::step() noexcept {
         raw_[k] -= pull * (raw_[k] - baseRaw_[k]);
         params_[k].set(valueAndSlope(params_[k], raw_[k]).first);
     }
-    for (int index = first_; index <= last_; ++index)
-        if (lite_.layers_[static_cast<size_t>(index)].biquad)
-            lite_.layers_[static_cast<size_t>(index)].follow(control.knobs, lite_.knobPositions_);
+    for (int index = first_; index <= last_; ++index) {
+        auto& layer = lite_.layers_[static_cast<size_t>(index)];
+        if (layer.biquad)
+            layer.follow(control.knobs, lite_.knobPositions_);
+        layer.tabulateClip();
+    }
 }
 
 // Third-octave log powers of 512-sample frames, mean squared dB error. A band power's gradient is the inverse transform
@@ -615,7 +619,7 @@ void LiteAdapt::forward(int index) noexcept {
         return;
     }
     if (layer.clipTableSize > 0) {
-        lite::clip(lite::clipTable(layer.clipTable.data(), layer.clipTableSize, layer.clipRange), static_cast<double>(layer.inputGain * layer.clipDrive),
+        lite::clip(layer.clipKnots(), static_cast<double>(layer.inputGain * layer.clipDrive),
                    static_cast<double>(layer.clipBias + layer.clipShift), static_cast<double>(layer.outputGain * layer.clipLevel), in, out, window);
         return;
     }
@@ -731,7 +735,7 @@ void LiteAdapt::backward(int index, bool input) noexcept {
         std::copy_n(in, window, scratch_.begin());
         std::array<float, knots> knotGrad{};
         double driveGrad = 0., biasGrad = 0., levelGrad = 0.;
-        lite::clipBackward(lite::clipTable(layer.clipTable.data(), layer.clipTableSize, layer.clipRange), static_cast<double>(layer.inputGain * layer.clipDrive),
+        lite::clipBackward(layer.clipKnots(), static_cast<double>(layer.inputGain * layer.clipDrive),
                            static_cast<double>(layer.clipBias + layer.clipShift), static_cast<double>(layer.outputGain * layer.clipLevel), scratch_.data(),
                            gradOut_.data(), 0, window, knotGrad.data(), driveGrad, biasGrad, levelGrad);
         const int size = layer.clipTableSize;
