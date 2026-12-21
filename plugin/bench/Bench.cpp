@@ -50,7 +50,7 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
             block.clear();
             processor.processBlock(block, midi);
         }
-        const bool installed = preview ? processor.previewPrepared_ :
+        const bool installed = preview ? processor.previewPrepared_ || processor.liteChosen() :
             processor.leftEngine_->circuitPlanPrepared() && processor.rightEngine_->circuitPlanPrepared();
         if (installed) {
             if (report)
