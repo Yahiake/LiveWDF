@@ -735,7 +735,10 @@ public:
             return false;
         if (!evaluate(*cur))
             return false;
-        const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
+        static const double otol = std::getenv("LWDF_PAIR_OTOL") ? std::atof(std::getenv("LWDF_PAIR_OTOL")) : 0.;  // diag
+        if (otol > 0.)
+            tol = otol;
+        const bool poweredPreview = ctx.powerTubes && !ctx.staticMode && otol == 0.;
         bool reached = false;
         int steps = 0;
         for (;; ++steps) {
