@@ -1656,6 +1656,44 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
     return pedal.litePlaying() && !liteWhileMoved("Effect / Bypass") && liteWhileMoved("Color") && pedal.litePlaying();
 }
 
+// The host's full_ready: 1 on an empty instance, 0 from a load on Full until its plan is in, 1 at once on the device's
+// Lite, and 0 while a load runs.
+bool checkFullReady(const juce::File& device) {
+    LiveWDFPluginProcessor p(false);
+    p.prepareToPlay(kSampleRate, 128);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto ready = [&] {
+        p.timerCallback();
+        return p.getAPVTS().getParameter("full_ready")->getValue() > .5f;
+    };
+    const auto settles = [&] {
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30); std::chrono::steady_clock::now() < until;
+             std::this_thread::sleep_for(std::chrono::milliseconds(2))) {
+            if (ready())
+                return true;
+            block.clear();
+            p.processBlock(block, midi);
+        }
+        return false;
+    };
+    const auto lite = [&](float choice) {
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(p, id, choice);
+        return p.loadCircuitFromFile(device);
+    };
+    if (!ready() || !lite(0.f) || ready() || !settles() || !lite(2.f) || !ready())
+        return false;
+    std::promise<void> gate;
+    p.loadAsync([opened = gate.get_future().share()] {
+        opened.wait();
+        return true;
+    });
+    const bool midLoad = ready();
+    gate.set_value();
+    return !midLoad && settles();
+}
+
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
 // Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
 // offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
@@ -2522,6 +2560,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-failed-move", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteFailedMove(f)); }},
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
+    {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},

@@ -473,6 +473,7 @@ private:
     friend int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal);
     friend bool checkModulationLite(const juce::File& pedalFile);
+    friend bool checkFullReady(const juce::File& device);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
@@ -657,6 +658,9 @@ private:
     bool finishLoad();
     void runTimers(bool run);
     bool settling() const;
+    // A Lite switch the loaded engines do not play yet.
+    bool liteSwitched() const;
+    bool fullReady() const;
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;

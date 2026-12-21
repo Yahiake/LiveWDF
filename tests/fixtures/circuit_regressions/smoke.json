@@ -13737,6 +13737,74 @@
       "wave": "8139198019a22313504b670936f188a58bd41204f87b0682f6b185a4981c4d24.f32.gz",
       "wave_sha256": "8139198019a22313504b670936f188a58bd41204f87b0682f6b185a4981c4d24",
       "reference_stride": 7
+    },
+    "SSL 4000 E 82E242 Channel Filters/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 6144,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1082555175571366,
+        "mean": 0.00035472445291199746,
+        "peak": 0.3365729326128315,
+        "max_step": 0.08084300768734712,
+        "band_375": 0.09986109388421865,
+        "band_1500": 0.05992809135971505,
+        "band_6000": 0.039938454323308406
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1082555175571366,
+        "mean": 0.00035472445291199746,
+        "peak": 0.3365729326128315,
+        "max_step": 0.08084300768734712
+      },
+      "circuit_sha256": "1c91df029518aa123c46eb4245c8ddae4f902a5ec89eab1ea3509e0665d046da",
+      "case": "SSL 4000 E 82E242 Channel Filters",
+      "wave": "a3a7c251ee107cfac539d7fa529b6a1ee96585ccbd6a7d18078d279e0842ea14.f32.gz",
+      "wave_sha256": "a3a7c251ee107cfac539d7fa529b6a1ee96585ccbd6a7d18078d279e0842ea14",
+      "reference_stride": 7
+    },
+    "SSL 4000 E 82E242 Channel Filters/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 2048,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.10825551755691554,
+        "mean": 0.0003547244512440332,
+        "peak": 0.33657293261400345,
+        "max_step": 0.08084300768660012,
+        "band_375": 0.09986109388403673,
+        "band_1500": 0.05992809135960492,
+        "band_6000": 0.03993845432323503
+      },
+      "wave_bounds": {
+        "ac_rms": 0.10825551755691554,
+        "mean": 0.0003547244512440332,
+        "peak": 0.33657293261400345,
+        "max_step": 0.08084300768660012
+      },
+      "circuit_sha256": "1c91df029518aa123c46eb4245c8ddae4f902a5ec89eab1ea3509e0665d046da",
+      "case": "SSL 4000 E 82E242 Channel Filters",
+      "wave": "3019b400f9bf37991de43bdc26745a89112f60430bf0974514248621db9582da.f32.gz",
+      "wave_sha256": "3019b400f9bf37991de43bdc26745a89112f60430bf0974514248621db9582da",
+      "reference_stride": 7
     }
   },
   "provenance": {
