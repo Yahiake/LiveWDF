@@ -57,8 +57,9 @@ public:
         const auto drive = [&](int o, const One& k, int kk) {
             return One{q[3 * o] - Zp[3 * o][3 * kk] * k.E * k.s.P, q[3 * o + 2] - Zp[3 * o + 2][3 * kk + 2] * k.E * k.s.S, 0., {}, 0., 0.};
         };
+        bool unsettled = false;
         const auto alone = [&](int k, double E0, double vp0, double vs0) {
-            return tube(*t[k], E0, vp0, vg[k], vs0, Zp[3 * k][3 * k], Zp[3 * k + 2][3 * k + 2], itol, evals);
+            return tube(*t[k], E0, vp0, vg[k], vs0, Zp[3 * k][3 * k], Zp[3 * k + 2][3 * k + 2], itol, evals, unsettled);
         };
         Case c = Off;
         if (on0 != on1) {
@@ -84,12 +85,15 @@ public:
                 } else {
                     r[o] = alone(o, st.E[o], d.vp, d.vs);
                     if (r[o].vp <= 0.) {
+                        double shift = 0.;
                         for (int pass = 0; pass < 3; ++pass) {
-                            const double shift = Zp[3 * k + 2][3 * o + 2] * r[o].E * r[o].s.S;
+                            shift = Zp[3 * k + 2][3 * o + 2] * r[o].E * r[o].s.S;
                             r[k] = alone(k, r[k].E, q[3 * k], q[3 * k + 2] - shift);
                             d = drive(o, r[k], k);
                             r[o] = alone(o, r[o].E, d.vp, d.vs);
                         }
+                        // Three passes over the screen mutual that have not settled it are no answer.
+                        unsettled |= r[o].vp <= 0. && std::abs(Zp[3 * k + 2][3 * o + 2] * r[o].E * r[o].s.S - shift) >= itol;
                         if (r[o].vp <= 0.) {
                             s[0] = r[0], s[1] = r[1];
                             c = PlateOff;
@@ -100,9 +104,9 @@ public:
                 }
             }
         }
-        if (c == Miss) {
+        if (c == Miss || unsettled) {
             st.pairCase = Miss;
-            return c;
+            return Miss;
         }
         for (int k = 0; k < 2; ++k) {
             const int p = 3 * k, g = p + 1, sc = p + 2;
@@ -235,7 +239,7 @@ private:
     }
 
     static One tube(const ReefmanPentode& t, double E0, double vp0, double vg, double vs0, double zpp, double zss,
-                    double itol, long long& evals) noexcept {
+                    double itol, long long& evals, bool& unsettled) noexcept {
         const auto& q = *t.quadric;
         const auto plate = [&](double E) { return DerkDPlate{1. / q.beta, E * q.lambda, E * q.plate, E}.isolatedVoltage(vp0, zpp); };
         double lo = 0., hi = std::numeric_limits<double>::infinity(), eg = 0., es = 0.;
@@ -245,7 +249,8 @@ private:
         if (hi <= 0.)
             return {vp0, vs0, 0., split(t, vp0), 0., 0.};
         double E = E0 < 0. ? .5 * hi : std::clamp(E0, lo, hi);
-        for (int it = 0; it < 80; ++it) {
+        int it = 0;
+        for (; it < 80; ++it) {
             const double vp = plate(E);
             const Split s = split(t, vp);
             const double dvp = vp <= 0. ? 0. : -(zpp * s.P) / (1. + E * zpp * s.dP);
@@ -263,6 +268,7 @@ private:
                 bracket();
             E = lo < next && next < hi ? next : .5 * (lo + hi);
         }
+        unsettled |= it == 80;
         const double vp = plate(E);
         const Split s = split(t, vp);
         return {vp, vs0 - E * zss * s.S, E, s, eg, es};
