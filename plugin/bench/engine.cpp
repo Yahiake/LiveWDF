@@ -1015,8 +1015,19 @@ int runProbe(const juce::File& file, const std::string& outCsv, double fs, doubl
     if (!requestedNodes.empty()) {
         plan.nets = requestedNodes;
         plan.engineIndex.clear();
-        for (const auto& node : plan.nets)
-            plan.engineIndex.push_back(engine->nodeIndex(node));
+        for (const auto& node : plan.nets) {
+            int index = engine->nodeIndex(node);
+            for (const auto& part : doc.components)
+                if (index < 0 && part.type == "net_label" && part.properties.contains("name") && part.properties.at("name") == node)
+                    for (const auto& pin : part.pins)
+                        if ((index = engine->nodeIndex(pin.second)) >= 0)
+                            break;
+            if (index < 0) {
+                std::printf("probe: node not found: %s\n", node.c_str());
+                return 1;
+            }
+            plan.engineIndex.push_back(index);
+        }
     }
     if (preview)
         engine->prepareRoutes(static_cast<size_t>(plan.inputSrc), engine->nodeIndex(doc.outputNet()),
