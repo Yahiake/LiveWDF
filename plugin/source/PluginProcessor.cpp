@@ -3406,7 +3406,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
         if (!contactGlides_.empty())
             glideContacts();
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
-    } else if (lfoEngine_ || contactGlides_.empty())
+    } else if (lfoEngine_ || contactGlides_.empty() || dsp_.load(std::memory_order_relaxed) == Dsp::none)
         applyLiveControlsToEngines(false, true);
     else
         glideContacts();
