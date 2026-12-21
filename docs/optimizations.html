@@ -356,6 +356,16 @@
         <tr><th scope="row">Waveform difference</th><td>Small Stone against the previous Preview: −86 dB loud, −103 dB at −30 dB input, −142 dB at −60 dB, −225 dB in silence. Dyna Comp −78 dB.</td></tr>
       </table></div>
 
+      <h3>Start the power section from the last answer's slope</h3>
+      <p>A power section played on its own, behind a Lite preamp or split at an effects loop, starts each sample from one Newton step with the previous sample's Jacobian, which costs a factorisation and no tube law. If that start has not converged after twelve steps, the sample is solved as before. A whole amp keeps the old start: with the preamp in the same root the step throws the output tubes through cutoff several times as often and every miss pays the whole root.</p>
+      <div class="facts-wrap"><table class="facts">
+        <thead><tr><th scope="col">Measured, tube laws per sample / worst 128-sample buffer</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tr><td>Mark IIC+ power section, input +12 dB</td><td class="num">18.8 / 6670</td><td class="num">14.0 / 3680</td></tr>
+        <tr><td>Dual Rectifier power section, input +12 dB</td><td class="num">15.3 / 5888</td><td class="num">11.6 / 2900</td></tr>
+        <tr><td>Hiwatt DR103 power section, all knobs up, +12 dB</td><td class="num">40.3 / 28648</td><td class="num">33.1 / 31882</td></tr>
+      </table></div>
+      <p>Played Preview only. Against the previous Preview the power sections null at −145 to −154 dB, and their distance from Accurate does not change.</p>
+
       <h3>The 6L6GC table</h3>
       <p>Accurate uses a 6L6GC power tube law fitted to the datasheet. Preview keeps an older, cheaper table for now, because the datasheet one costs the 6L6GC amps their headroom.</p>
       <div class="facts-wrap"><table class="facts">

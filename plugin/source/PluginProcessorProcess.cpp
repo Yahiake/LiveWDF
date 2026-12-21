@@ -576,7 +576,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 const auto tap = feeds >> (8 * j) & 255u;
                 fits = tap != 3 + static_cast<size_t>(unitAt(k)) && tap != 3 + chain::circuitSlots.size() + static_cast<size_t>(unitAt(k));
             }
-        if (fits && (standInLock = std::unique_lock(unit.tailMutex_, std::try_to_lock)).owns_lock()) {
+        if (fits && (standInLock = std::unique_lock(unit.tailMutex_, std::try_to_lock)).owns_lock() && unit.preampStandIn_) {
             standIn = k;
             unit.standInFlags_ = block.standIn[1];
             std::fill_n(block.standIn[1], numSamples, 0.f);

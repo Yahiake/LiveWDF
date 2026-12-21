@@ -469,10 +469,13 @@ private:
     friend bool checkLiteChainCut(const juce::File& amp, const juce::File& gate, const juce::File& comp, const juce::File& modulation);
     friend bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, bool accurate, bool stereo, bool powerLite, bool preampLite);
     friend int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav);
+    friend int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav);
     friend bool checkAutoTryInTime(const juce::File& amp, const juce::File& wav);
     friend int checkSplitAmpToLite(const juce::File& amp, const juce::File& drive);
     friend bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::File& pedal);
     friend bool checkModulationLite(const juce::File& pedalFile);
+    friend bool checkFullReady(const juce::File& device);
+    friend bool checkSlotQuality(const juce::File& eq);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
@@ -568,6 +571,7 @@ private:
     std::atomic<bool> chainChanged_{true};
     bool calibrating_ = false;
     static int helperThreads() noexcept;
+    static bool noHelpers() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;
@@ -658,6 +662,9 @@ private:
     bool finishLoad();
     void runTimers(bool run);
     bool settling() const;
+    // A Lite switch the loaded engines do not play yet.
+    bool liteSwitched() const;
+    bool fullReady() const;
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;
@@ -696,7 +703,9 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
-    std::unique_ptr<SectionModel> lightLeft_ = std::make_unique<SectionModel>(), lightRight_ = std::make_unique<SectionModel>();
+    // Each Lite and its fallback's adapting copy come with a device's load, so a place never loaded has none; the preamp's
+    // copy only with a preamp stand-in to adapt.
+    std::unique_ptr<SectionModel> lightLeft_, lightRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
     bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
@@ -704,8 +713,7 @@ private:
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
     // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
-    std::unique_ptr<SuperSimplePowerAmp> preampLeft_ = std::make_unique<SuperSimplePowerAmp>(),
-                                         preampRight_ = std::make_unique<SuperSimplePowerAmp>();
+    std::unique_ptr<SuperSimplePowerAmp> preampLeft_, preampRight_;
     bool preampLight_ = false, preampStandIn_ = false, wholeLite_ = false;
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::string litePick_;
@@ -740,7 +748,7 @@ private:
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
-    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>(), preampAdapt_ = std::make_unique<LiteAdapt>();
+    std::unique_ptr<LiteAdapt> liteAdapt_, preampAdapt_;
     float fallbackPhase_ = 0.f;
     // A Lite/Full switch while playing keeps a Lite-only path beside the main one for a window, then fades over (playSide):
     // the old Lite heard while Full warms up and proves it fits, or the new Lite warming up unheard before it takes over.
@@ -791,6 +799,7 @@ private:
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
+    bool usesOutputEffects() const noexcept;
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
     bool reopenDevice_ = false;

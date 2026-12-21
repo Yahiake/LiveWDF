@@ -45,7 +45,7 @@ constexpr double lowVolumeWeight = .05, wMse = .2, wEdge = .04, wMel = .05, satW
                  wDc = 1, wLateTap = .005, wAmount = .01, melKnee = .1;
 constexpr int chunk = 8192, kernelSize = 32, sections = 5, signals = 3, bandCount = 5, levelFrame = 1024, levelFrames = chunk / levelFrame;
 constexpr int maxKnobs = 12, maxCorners = 8, maxCurve = 17, maxTable = 32, clipValues = 12 + maxTable, maxLayers = 7;
-constexpr double tableRange = 4;  // the table clip's knots span [-range, range], linear between them and past the ends
+constexpr double tableRange = 4;  // the table clip's knots span [-range, range], their monotone cubic between them, linear past them
 constexpr int kneeAt = clipValues - 1;  // the clip's knee exponent n: x (1 + |x|^n)^(-1/n), 1 the rational curve
 #if defined(LITEFIT_LANES)
 constexpr int lanes = 8;  // a ymm register, two NEON registers
@@ -195,6 +195,7 @@ struct Shared {
     int L, nk, nkf;
     double lg, la, fa, sa;
     double og[maxLayers], dog[maxLayers], bg[maxLayers], p[maxLayers][clipValues], dp[maxLayers][11];
+    wdf::Hermite<double> cubic[maxLayers][maxTable + 1];
 };
 
 Shared derive(const Model& m, const Recipe& r) {
@@ -230,6 +231,8 @@ Shared derive(const Model& m, const Recipe& r) {
         p[9] = s.og[l];
         const double tb = std::tanh(th(at.bias));
         p[10] = 1.5 * tb; d[10] = 1.5 * (1 - tb * tb);
+        if (at.table >= 0)
+            lite::clipTable(m.theta.data() + at.table, m.tableN + 1, tableRange).monotone(s.cubic[l]);
     }
     return s;
 }
@@ -720,7 +723,7 @@ struct Pack {
     LITEFIT_HOT V drive(int l) const { return gather([&](int i) { return s.p[l][0] * std::exp(ln[i].kc[l][0]); }); }
     LITEFIT_HOT V bias(int l) const { return gather([&](int i) { return s.p[l][10] + ln[i].kc[l][1]; }); }
     LITEFIT_HOT V level(int l) const { return gather([&](int i) { return s.p[l][9] * std::exp(ln[i].kc[l][2]); }); }
-    lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange); }
+    lite::Knots<double> table(int l) const { return lite::clipTable(s.m->theta.data() + s.m->layer[static_cast<size_t>(l)].table, s.m->tableN + 1, tableRange, s.cubic[l]); }
     LITEFIT_HOT void tableForward(int l, std::vector<float>& out) {
         if (l != s.m->sagLayer)
             return lite::clip(table(l), drive(l), bias(l), level(l), steps(w.s[l][0]), steps(out), N);
@@ -1588,7 +1591,7 @@ std::string Model::profileJson(double fullScaleVolts) const {
             ", \"input_gain\": " + number(isClip ? s.p[l][0] : 4.25) + ", \"overshoot_beta\": " + number(isClip ? s.p[l][1] : 1.5 * sigmoid(-1.2)) +
             ", \"output_gain\": " + number(s.og[l]) + ", \"clip_bias\": " + number(isClip ? s.p[l][10] : 0.0);
         if (at.table >= 0)
-            json += ", \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
+            json += ", \"clip_smooth\": true, \"clip_range\": " + number(tableRange) + ", \"clip_table\": " + list(tableN + 1, [&](int j) { return number(th(at.table + j)); });
         if (l == sagLayer)
             json += ", \"sag_depth\": " + number(s.p[l][7]);
         if (at.kclip >= 0)

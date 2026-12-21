@@ -379,6 +379,15 @@ TEST_CASE("Preview Newton recovers through repeated compressor overloads", "[new
     CHECK(preview.stateRejectCount() == 0);
 }
 
+TEST_CASE("Only a power section alone starts Preview Newton from the last root's Jacobian", "[newton][preview][pentode]") {
+    wdf::LiveWDFDocument amp, power;
+    std::string error;
+    REQUIRE(amp.loadFromFile("schematics/amps/Fender Twin Reverb AB763.livewdf", error));
+    REQUIRE(amp.makePowerAmpDocument(power, error));
+    CHECK_FALSE(amp.toCircuit().powerSectionAlone);
+    CHECK(power.toCircuit().powerSectionAlone);
+}
+
 TEST_CASE("Deluxe Reverb tremolo Preview accepts a driven ramp and refreshes Speed", "[newton][preview][pentode]") {
     struct Engine : wdf::Engine {
         using wdf::Engine::Engine;
