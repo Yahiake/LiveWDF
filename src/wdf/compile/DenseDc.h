@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <limits>
 #include <vector>
+#include <unistd.h>
 
 #include "circuit/Network.h"
 #include "circuit/RootLayout.h"
@@ -611,10 +612,14 @@ public:
             }
             t += h;
             warm = rootTry;
-            if (scale == 1.0 && (moved < 1e-9 || h > 1e6))
-                return solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-10, &warm, currentOverrides);
+            if (scale == 1.0 && (moved < 1e-9 || h > 1e6)) {
+                const bool ok = solveDcAt(eng, node, rootV, 1.0, 0.0, 1e-10, &warm, currentOverrides);
+                if (const char* f = std::getenv("LIVEWDF_PT_LOG")) if (FILE* o = std::fopen(f, "a")) std::fprintf(o, "PT %d %d %d\n", step, int(ok), int(::getpid())), std::fclose(o);
+                return ok;
+            }
             h *= 2.0;
         }
+        if (const char* f = std::getenv("LIVEWDF_PT_LOG")) if (FILE* o = std::fopen(f, "a")) std::fprintf(o, "PT fail -1 %d\n", int(::getpid())), std::fclose(o);
         return false;
     }
 
