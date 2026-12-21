@@ -1361,7 +1361,9 @@ void LiveWDFPluginProcessor::timerCallback() {
             again ? installNam(nullptr, namName_, namHash_, NamStatus::broken) : void(loadNamCapture(namName_, namHash_));
             return namRebuilt_ = true;
         });
-    if (copy_)
+    // The copy's timer prepares it while unheard. Once heard, servicing it would run its static-gain probe through the
+    // same stateful Lite the audio thread is playing.
+    if (copy_ && sideState_.load(std::memory_order_relaxed) < 5)
         copy_->timerCallback();
     // Modulation switches and an EQ's derivation change what plays without a reload.
     storeLitePlaying();
