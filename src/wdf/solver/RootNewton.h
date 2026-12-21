@@ -747,7 +747,8 @@ public:
                 dv[r] = -cur->F[r];
             if (!linearise(*cur) || !detail::solveData(M, dv, n))
                 break;
-            if (landing && std::all_of(dv, dv + n, [](double d) { return std::abs(d) <= 1e-2; })) {
+            const auto small = [](double d) { return std::abs(d) <= 1e-2; };
+            if (landing && std::all_of(dv, dv + n, small)) {
                 double dvP[6], jdv[nMax];
                 for (int u = 0; u < n; ++u) {
                     jdv[u] = 0.;
@@ -758,16 +759,20 @@ public:
                     dvP[c] = 0.;
                     for (int u = 0; u < n; ++u)
                         dvP[c] -= W[c * n + u] * jdv[u];
-                    cur->vP[c] += dvP[c];
                 }
-                for (int c = 0; c < 6; ++c)
-                    for (int e = 0; e < 6; ++e)
-                        cur->iP[c] += cur->JP[c][e] * dvP[e];
-                for (int t = 0; t < n; ++t)
-                    cur->i[t] += jdv[t], cur->v[t] += dv[t];
-                reached = true;
-                ++steps;
-                break;
+                // The pair moves by its sensitivity: over 10 mV on its ports too the landing crosses a knee.
+                if (std::all_of(dvP, dvP + 6, small)) {
+                    for (int c = 0; c < 6; ++c) {
+                        cur->vP[c] += dvP[c];
+                        for (int e = 0; e < 6; ++e)
+                            cur->iP[c] += cur->JP[c][e] * dvP[e];
+                    }
+                    for (int t = 0; t < n; ++t)
+                        cur->i[t] += jdv[t], cur->v[t] += dv[t];
+                    reached = true;
+                    ++steps;
+                    break;
+                }
             }
             double s = 1.;
             for (int h = 0; h < 4; ++h, s *= .5) {
