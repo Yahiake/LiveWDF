@@ -425,6 +425,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
+    add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
     add_test(NAME livewdf_voice_lite_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-lite-switch)
     add_test(NAME livewdf_polyphony COMMAND LiveWDF_PluginBench

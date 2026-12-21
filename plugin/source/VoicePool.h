@@ -84,6 +84,11 @@ public:
         ++revision_;
     }
 
+    void setKnob(const std::string& label, double position) noexcept {
+        for (auto& voice : voices_)
+            voice->cv.setKnob(label, position);
+    }
+
     /// The voices' Lites summed over the last block: the device's Lite in lite mode, and what covers a late Full block.
     const double* liteSum() const noexcept { return liteSum_.data(); }
     long long aborted() const noexcept { return aborted_; }

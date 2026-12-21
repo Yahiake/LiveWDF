@@ -3478,9 +3478,20 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 
 void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches) {
     if (!leftEngine_) return;
-    if (voices_)
+    if (voices_) {
         voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },
                              [&](int group) { return switchGroupStates_[static_cast<size_t>(group)]; }, switches);
+    }
+    // A sheet's computed parts (an envelope chip, an LFO) follow their knobs and switches by label.
+    for (int g = 0; g < potControlCount_; ++g) {
+        const auto& name = potGroupsInCircuit_[static_cast<size_t>(g)].name;
+        const double position = potControls_[static_cast<size_t>(g)].position.getCurrentValue();
+        midiCv_.setKnob(name, position);
+        if (voices_)
+            voices_->setKnob(name, position);
+    }
+    for (size_t g = 0; switches && g < switchGroupsInCircuit_.size(); ++g)
+        midiCv_.setKnob(switchGroupsInCircuit_[g].name, switchGroupStates_[g]);
 
     // Every pot and switch member goes to the engine in one batch, so a moved
     // ganged group re-derives the linear transfer once, not once per member.
