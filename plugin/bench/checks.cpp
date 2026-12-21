@@ -1759,6 +1759,50 @@ bool checkSlotQuality(const juce::File& eq) {
     return names.size() == 10 && restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
 }
 
+// A host moves a slot's switch with `<slot>_switch_i`: the device's throw follows and the sound with it, the text names the
+// throw, a switch the device lacks stays 0, the editor's move shows in the parameter, and a saved state brings the throw back.
+bool checkSwitchParameters(const juce::File& eq) {
+    LiveWDFPluginProcessor p(false), restored(false);
+    p.prepareToPlay(kSampleRate, 128);
+    restored.prepareToPlay(kSampleRate, 128);
+    if (!p.slot(6).loadCircuitFromFile(eq))
+        return false;
+    const auto groups = p.slot(6).getSwitchGroups();
+    const int at = static_cast<int>(std::ranges::find(groups, "Low Gain", &wdf::LiveControlGroup::name) - groups.begin());
+    auto* gain = p.getAPVTS().getParameter("eq_switch_" + juce::String(at));
+    auto* unused = p.getAPVTS().getParameter("eq_switch_" + juce::String(LiveWDFPluginProcessor::kMaxSwitches - 1));
+    const auto level = [&] {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        double sum = 0.;
+        for (int b = 0; b < 400; ++b) {
+            if (b % 10 == 0)
+                LikeApp::tick(p);
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, .1f * std::sin(.00654498f * static_cast<float>((b * 128 + i) % 960))), block.setSample(1, i, block.getSample(0, i));
+            p.processBlock(block, midi);
+            sum += b >= 300 ? block.getRMSLevel(0, 0, 128) : 0.f;
+        }
+        return sum;
+    };
+    const double flat = level();
+    gain->setValueNotifyingHost(gain->convertTo0to1(5.f));
+    unused->setValueNotifyingHost(unused->convertTo0to1(3.f));
+    if (at >= static_cast<int>(groups.size()) || level() < 2. * flat || p.slot(6).getSwitchGroupPosition(at) != 5 || unused->getValue() != 0.f
+        || gain->getCurrentValueAsText() != "12 dB")
+        return false;
+    p.slot(6).setSwitchGroupPosition(at, 1);
+    LikeApp::tick(p);
+    if (gain->getValue() != gain->convertTo0to1(1.f))
+        return false;
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    for (int k = 0; k < 500 && restored.getAPVTS().getParameter("eq_switch_" + juce::String(at))->getValue() != gain->getValue(); ++k)
+        LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return restored.slot(6).getSwitchGroupPosition(at) == 1 && restored.getAPVTS().getParameter("eq_switch_" + juce::String(at))->getValue() == gain->getValue();
+}
+
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
 // Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
 // offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
@@ -2737,6 +2781,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
+    {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},

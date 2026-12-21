@@ -133,6 +133,8 @@ public:
     /// with more groups than this still loads and plays -- the extra groups
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
+    /// The most switches of a factory device (Manley Massive Passive); each has a host parameter.
+    static constexpr int kMaxSwitches = 19;
 
     explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
@@ -509,6 +511,8 @@ private:
     KeepAwake keepAwake_;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
+    std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
+    std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
@@ -1191,6 +1195,7 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    void followSwitchParameters();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
