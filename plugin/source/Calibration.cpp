@@ -7,6 +7,7 @@
 #include "wdf/Engine.h"
 
 #include <algorithm>
+#include <bitset>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -104,6 +105,19 @@ int performance(int cpu) {
 std::array<std::atomic<int>, 64> performances{};
 
 } // namespace
+
+// The cores this thread may use, such as a taskset leaves them; all when that cannot be read.
+std::bitset<64> Calibration::allowedCpus() noexcept {
+    std::bitset<64> cpus;
+#if JUCE_LINUX || JUCE_ANDROID
+    if (cpu_set_t allowed; sched_getaffinity(0, sizeof(allowed), &allowed) == 0) {
+        for (int cpu = 0; cpu < 64; ++cpu)
+            cpus[static_cast<size_t>(cpu)] = CPU_ISSET(cpu, &allowed);
+        return cpus;
+    }
+#endif
+    return cpus.set();
+}
 
 // Speeds within 5% of the fastest are noise, so among those the OS's performance cores come first, then the lowest
 // number; slower cores by speed.
@@ -208,8 +222,9 @@ void Calibration::start(bool again) {
         performances[static_cast<size_t>(cpu)].store(performance(cpu), std::memory_order_relaxed);
     if (const auto saved = speeds(store());
         !again && !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
+        const auto allowed = allowedCpus();
         for (int i = 0; i < saved.size(); ++i)
-            factors_[static_cast<size_t>(i)].store(saved[i].getDoubleValue());
+            factors_[static_cast<size_t>(i)].store(allowed[static_cast<size_t>(i)] ? saved[i].getDoubleValue() : 0.);
         return;
     }
     // Set only while measuring: the audio thread goes silent for it.
@@ -236,17 +251,9 @@ void Calibration::measure() {
     std::array<double, std::tuple_size_v<decltype(factors_)>> measured{};
     const int cpus = std::min(static_cast<int>(std::thread::hardware_concurrency()), static_cast<int>(measured.size()));
     bool pinned = false;
-#if JUCE_LINUX || JUCE_ANDROID
-    // Only the cores this process may use, such as a taskset leaves it.
-    cpu_set_t allowed;
-    const auto mayUse = [&](int cpu) { return CPU_ISSET(cpu, &allowed); };
-    if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0)
-        return;
-#else
-    const auto mayUse = [](int) { return true; };
-#endif
+    const auto allowed = allowedCpus();
     for (int cpu = 0; cpu < cpus; ++cpu)
-        if (core(cpu) == cpu && mayUse(cpu) && pin(selfHandle(), cpu)) {
+        if (core(cpu) == cpu && allowed[static_cast<size_t>(cpu)] && pin(selfHandle(), cpu)) {
             pinned = true;
             measured[static_cast<size_t>(cpu)] = speed();
         }
@@ -280,7 +287,7 @@ void Calibration::measure() {
     for (size_t cpu = 0; cpu < measured.size(); ++cpu) {
         const double old = stored[cpu];
         const double best = loaded || (old > 0. && (measured[cpu] <= 0. || old < measured[cpu])) ? old : measured[cpu];
-        factors_[cpu].store(best, std::memory_order_relaxed);
+        factors_[cpu].store(allowed[cpu] ? best : 0., std::memory_order_relaxed);
         saved.add(juce::String(best));
     }
     store().create();

@@ -383,7 +383,7 @@ Buffer retimeTail(Buffer room, double rate, float size) {
 } // namespace
 
 struct OutputEffects::PreparedRoom {
-    PreparedRoom(const juce::dsp::ProcessSpec& spec, const Impulse& room, float size, std::uint64_t revision)
+    PreparedRoom(const juce::dsp::ProcessSpec& spec, const Impulse& room, float size, std::uint64_t revision, bool thread)
         : impulseRevision(revision) {
         auto response = room.samples.getNumSamples() > 0
             ? OutputEffects::atRate(room, spec.sampleRate) : hallImpulse(spec.sampleRate);
@@ -391,7 +391,7 @@ struct OutputEffects::PreparedRoom {
         response = retimeTail(std::move(response), spec.sampleRate, size);
         frames = response.getNumSamples();
         history = static_cast<size_t>(frames) + spec.maximumBlockSize;
-        reverb = std::make_unique<SplitReverb>(std::move(response), spec);
+        reverb = std::make_unique<SplitReverb>(std::move(response), spec, thread);
     }
     const std::uint64_t impulseRevision;
     std::unique_ptr<SplitReverb> reverb;
@@ -401,11 +401,11 @@ struct OutputEffects::PreparedRoom {
 
 struct OutputEffects::Prepared {
     Prepared(const juce::dsp::ProcessSpec& spec, const Impulse& cab, CabinetShape shape, const Impulse& room,
-             float size, std::uint64_t revision)
+             float size, std::uint64_t revision, bool thread)
         : sampleRate(spec.sampleRate), echo(spec, maxEchoDelayMs + Chorus::echoSweepMs + 1.0f), chorus(spec), preDelay(spec, maxPreDelayMs),
           scratch(3 * static_cast<int>(spec.numChannels), static_cast<int>(std::min(spec.maximumBlockSize, 256u))),
           fadeScratch(static_cast<int>(spec.numChannels), scratch.getNumSamples()),
-          reverb(std::make_unique<PreparedRoom>(spec, room, size, revision)) {
+          reverb(std::make_unique<PreparedRoom>(spec, room, size, revision, thread)) {
         const auto stereo = Convolution::Stereo::yes;
         cabinetResponseRate = cab.samples.getNumSamples() > 0 ? spec.sampleRate : cabinetRate;
         cabinet.loadImpulseResponse(cabinetResponse(cab, shape, spec.sampleRate), cabinetResponseRate,
@@ -543,16 +543,28 @@ OutputEffects::~OutputEffects() { releasePrepared(); }
 void OutputEffects::prepare(const juce::dsp::ProcessSpec& spec, float reverbSize) {
     std::lock_guard lock(setupMutex_);
     releasePrepared();
-    spec_ = spec;
+    prepared_ = spec;
+    spec_ = used_ ? spec : juce::dsp::ProcessSpec{};
     reverbSize_ = requestedReverbSize_ = validRoomSize(reverbSize);
     reverbSizeFailed_ = false;
-    active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_);
-    updateTailLengths(active_->reverb->frames);
+    if (used_)
+        active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread);
+    updateTailLengths(active_ ? active_->reverb->frames : 0);
+}
+
+void OutputEffects::use() {
+    std::lock_guard lock(setupMutex_);
+    if (std::exchange(used_, true) || prepared_.sampleRate <= 0.0)
+        return;
+    spec_ = prepared_;
+    auto next = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread);
+    updateTailLengths(next->reverb->frames);
+    publish(std::move(next));
 }
 
 void OutputEffects::release() {
     std::lock_guard lock(setupMutex_);
-    spec_ = {};
+    spec_ = prepared_ = {};
     releasePrepared();
 }
 
@@ -702,7 +714,7 @@ void OutputEffects::setImpulse(bool room, Impulse impulse) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, cabinetShape_, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1);
+        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, cabinetShape_, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1, reverbThread);
     (room ? reverb_ : cabinet_) = std::move(impulse);
     if (room) reverbSizeFailed_ = false;
     updateTailLengths(next ? next->reverb->frames : 0);
@@ -776,7 +788,7 @@ void OutputEffects::restore(juce::ValueTree& state) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, cabinet, cabinetShape_, reverb, size, impulseRevision_ + 1);
+        next = std::make_unique<Prepared>(spec_, cabinet, cabinetShape_, reverb, size, impulseRevision_ + 1, reverbThread);
     cabinet_ = std::move(cabinet);
     reverb_ = std::move(reverb);
     reverbSize_ = requestedReverbSize_ = size;
@@ -813,7 +825,7 @@ void OutputEffects::applyReverbSize(float ratio, bool immediate) {
     std::unique_ptr<PreparedRoom> room;
     if (spec_.sampleRate > 0.0) {
         try {
-            room = std::make_unique<PreparedRoom>(spec_, reverb_, ratio, impulseRevision_);
+            room = std::make_unique<PreparedRoom>(spec_, reverb_, ratio, impulseRevision_, reverbThread);
         } catch (const std::exception&) {
             reverbSizeFailed_ = true;
             return;
@@ -859,7 +871,8 @@ void OutputEffects::clear(int parts) noexcept {
 }
 
 void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {
-    if (parts == allParts)
+    // A slot plays only its echo, so it takes its first build here.
+    if (parts == allParts || (parts == echoPart && !active_))
         takePending();
     if (!active_) return;
     // Wait for a pending impulse swap, whose cabinet is already shaped.
