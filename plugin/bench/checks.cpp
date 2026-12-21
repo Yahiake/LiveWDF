@@ -1,3 +1,4 @@
+#include <shared_mutex>
 #include "Bench.h"
 
 
@@ -2324,6 +2325,107 @@ static bool checkFactoryOutputIrState(const juce::File& amp) {
     return upgraded.outputImpulseId(false) == "air-champ-g8c-or57";
 }
 
+// Diag: ThreadSanitizer storm. Four instances; an audio thread plays them all, a control thread restores the given states,
+// loads and clears an EQ and an echo and moves knobs, and the message thread prepares, saves states, opens editors and ticks.
+static int diagStorm(int argc, char** argv) {
+    if (argc < 6)
+        return 2;
+    const juce::File eq(argv[2]), echo(argv[3]);
+    const int seconds = std::atoi(argv[4]);
+    std::vector<juce::MemoryBlock> states;
+    for (int i = 5; i < argc; ++i)
+        juce::File(argv[i]).loadFileAsData(states.emplace_back());
+    std::vector<std::unique_ptr<livewdf::LiveWDFPluginProcessor>> rigs;
+    for (int i = 0; i < 4; ++i) {
+        rigs.push_back(std::make_unique<livewdf::LiveWDFPluginProcessor>(i == 0));
+        rigs.back()->prepareToPlay(kSampleRate, 128);
+    }
+    std::shared_mutex preparing;  // a host never plays an instance while it prepares it
+    std::atomic<bool> run{true};
+    std::atomic<long> blocks{0}, controls{0};
+    std::thread audio([&] {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        juce::Random random(7);
+        while (run) {
+            std::shared_lock lock(preparing);
+            for (auto& rig : rigs) {
+                for (int i = 0; i < 128; ++i)
+                    block.setSample(0, i, random.nextFloat() * .2f - .1f), block.setSample(1, i, block.getSample(0, i));
+                rig->processBlock(block, midi);
+            }
+            ++blocks;
+        }
+    });
+    std::thread control([&] {
+        juce::Random random(1);
+        for (int k = 0; run; ++k, ++controls) {
+            auto& rig = *rigs[static_cast<size_t>(k % 4)];
+            if (k % 4 == 0) {
+                const auto& state = states[static_cast<size_t>(k / 4) % states.size()];
+                rig.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+            } else if (k % 4 == 1) {
+                rig.slot(6).loadCircuitFromFile(eq);
+                rig.slot(livewdf::chain::delaySlot).loadCircuitFromFile(echo);
+            } else if (k % 4 == 2) {
+                rig.slot(6).clearCircuit();
+                rig.slot(livewdf::chain::delaySlot).clearCircuit();
+            } else {
+                setParameter(rig, "pot_0", random.nextFloat());
+                setParameter(rig, "cab_enabled", static_cast<float>(k & 1));
+                setParameter(rig, "reverb_mix", random.nextFloat() * 30.f);
+            }
+        }
+    });
+    long editors = 0;
+    for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(seconds); std::chrono::steady_clock::now() < until;) {
+        for (size_t i = 0; i < rigs.size(); ++i) {
+            auto& rig = *rigs[i];
+            if (editors % 7 == static_cast<long>(i)) {
+                std::unique_lock lock(preparing);
+                rig.prepareToPlay(editors % 2 ? 44100.0 : kSampleRate, 128);
+            }
+            juce::MemoryBlock saved;
+            rig.getStateInformation(saved);
+            delete rig.createEditor();
+            LikeApp::tick(rig);
+        }
+        ++editors;
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
+    }
+    run = false;
+    audio.join();
+    control.join();
+    std::printf("storm: %ld blocks, %ld control steps, %ld message rounds\n", blocks.load(), controls.load(), editors);
+    return 0;
+}
+
+// An echo loaded into a prepared rig, or restored into one, plays its repeats.
+static bool checkEchoAfterPrepare(const juce::File& echo) {
+    const auto repeats = [](livewdf::LiveWDFPluginProcessor& rig) {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        float tail = 0.f;
+        for (int b = 0; b < 400; ++b) {
+            block.clear();
+            if (b == 0)
+                block.setSample(0, 0, .5f), block.setSample(1, 0, .5f);
+            rig.processBlock(block, midi);
+            tail = std::max(tail, b > 4 ? block.getMagnitude(0, 128) : 0.f);
+        }
+        return tail > 1e-3f;
+    };
+    livewdf::LiveWDFPluginProcessor running(false), restored(false);
+    running.prepareToPlay(kSampleRate, 128);
+    restored.prepareToPlay(kSampleRate, 128);
+    juce::MemoryBlock saved;
+    if (!running.slot(livewdf::chain::delaySlot).loadCircuitFromFile(echo))
+        return false;
+    running.getStateInformation(saved);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    return repeats(running) && repeats(restored);
+}
+
 static bool checkEmptyStart(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor fresh(false);
     fresh.setNonRealtime(true);
@@ -2536,6 +2638,8 @@ const BenchCommand commands[] = {
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
+    {"--diag-storm", false, 6, std::numeric_limits<int>::max(), [](const juce::File&, int n, char** a) { return diagStorm(n, a); }},
+    {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},
