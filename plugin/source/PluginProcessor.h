@@ -699,7 +699,9 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
-    std::unique_ptr<SectionModel> lightLeft_ = std::make_unique<SectionModel>(), lightRight_ = std::make_unique<SectionModel>();
+    // Each Lite and its fallback's adapting copy come with a device's load, so a place never loaded has none; the preamp's
+    // copy only with a preamp stand-in to adapt.
+    std::unique_ptr<SectionModel> lightLeft_, lightRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
     bool dynamicsWhole_ = false;
     bool powerAmpProfileActive_ = false, attemptedProfileActive_ = false;
@@ -707,8 +709,7 @@ private:
     std::vector<std::pair<int, float>> powerAmpProfileControlDefaults_;
     std::vector<std::pair<int, const std::atomic<float>*>> lightKnobs_;
     // A whole amp on Lite: the preamp's fitted layers stand in for the engine up to the cut.
-    std::unique_ptr<SuperSimplePowerAmp> preampLeft_ = std::make_unique<SuperSimplePowerAmp>(),
-                                         preampRight_ = std::make_unique<SuperSimplePowerAmp>();
+    std::unique_ptr<SuperSimplePowerAmp> preampLeft_, preampRight_;
     bool preampLight_ = false, preampStandIn_ = false, wholeLite_ = false;
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::string litePick_;
@@ -743,7 +744,7 @@ private:
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
-    std::unique_ptr<LiteAdapt> liteAdapt_ = std::make_unique<LiteAdapt>(), preampAdapt_ = std::make_unique<LiteAdapt>();
+    std::unique_ptr<LiteAdapt> liteAdapt_, preampAdapt_;
     float fallbackPhase_ = 0.f;
     // A Lite/Full switch while playing keeps a Lite-only path beside the main one for a window, then fades over (playSide):
     // the old Lite heard while Full warms up and proves it fits, or the new Lite warming up unheard before it takes over.
@@ -794,6 +795,7 @@ private:
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
+    bool usesOutputEffects() const noexcept;
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
     bool reopenDevice_ = false;

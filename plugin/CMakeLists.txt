@@ -291,6 +291,8 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_two_drives COMMAND LiveWDF_PluginBench --check-two-drives "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx")
     add_test(NAME livewdf_empty_start COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" --check-empty-start)
+    add_test(NAME livewdf_echo_after_prepare COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Tape Echo (DSP).livewdf" --check-echo-after-prepare)
     add_test(NAME livewdf_move_across_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Roland JC-120.livewdf" --check-move-across-amp)
     add_test(NAME livewdf_power_amp COMMAND LiveWDF_PluginBench
@@ -455,6 +457,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_bench_preview_wav COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf"
         --live-preview --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    add_test(NAME livewdf_bench_wav_switch_set COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/multi_throw_switch.livewdf" --accurate --set switch_0 2
+        --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     # An unpaced all-Lite render with the bound and its deadlines on cuts nothing and matches the bound-off render.
     foreach(bound off on)
         set(expect)
