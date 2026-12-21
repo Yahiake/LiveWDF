@@ -3408,7 +3408,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     // A fitted Lite move takes the existing warm replacement path.
     if (reload) {
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
-    } else if (lfoEngine_ || contactGlides_.empty() || dsp_.load(std::memory_order_relaxed) == Dsp::none)
+    } else if (lfoEngine_ || contactGlides_.empty() || !playedSincePrepare_.load(std::memory_order_relaxed))
         applyLiveControlsToEngines(false, true);
     else
         glideContacts();
