@@ -2105,6 +2105,9 @@ void LiveWDFPluginProcessor::copyHandoffNetwork(const wdf::LiveWDFDocument& full
             }
     }
     if (parts.empty() || parts.size() > 60 || !findPart(power, handoffId)) {
+        for (const auto& part : full.components)
+            if (!skipped(part) && !passive.contains(part.type) && std::ranges::any_of(part.pins, [&](const auto& p) { return p.second == start; }))
+                std::fprintf(stderr, "cutfb P: %s (%s) sits on the hand-off net\n", part.id.c_str(), part.type.c_str());
         std::fprintf(stderr, "cutfb P: %zu parts from %s, not copied: plays as D\n", parts.size(), start.c_str());
         return;
     }
