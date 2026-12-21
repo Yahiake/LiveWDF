@@ -101,7 +101,7 @@ struct BjtModel {
     /// The card's Early, roll-off and recombination terms as ratios at (vbe, vbc), NPN frame:
     /// the transport current's scale and the extra base current per unit of Is*(e^(vbe/nfVt)-1).
     struct PlainRatios { double transport, leak; };
-    PlainRatios ratiosAt(double vbe, double vbc) const noexcept {
+    PlainRatios plainRatios(double vbe, double vbc) const noexcept {
         const double neVt = Ne * Vt;
         const double iBe = Is * std::expm1(std::min(kBJtMaxExpArg, vbe / nfVt));
         double transport = 1.0 - (Vaf > 0.0 ? vbc / Vaf : 0.0) - (Var > 0.0 ? vbe / Var : 0.0);
@@ -111,22 +111,13 @@ struct BjtModel {
                                        : Ise * nfVt / (Is * neVt);
         return {transport, leak};
     }
-    /// The ratios Preview plays: at the bias, but a transistor off at rest, such as a rectifier or a
-    /// switch (under a nanoampere), only matters while it conducts, so it takes them where the card's gain peaks.
-    PlainRatios plainRatios(double vbe, double vbc) const noexcept {
-        PlainRatios best = ratiosAt(vbe, vbc);
-        if (Is * std::expm1(vbe / nfVt) >= 1e-9) return best;
-        const auto gain = [&](PlainRatios r) { return r.transport / (1.0 / Bf + r.leak); };
-        for (double i = 1e-6; i <= 1.0; i *= 1.2) {
-            const double on = nfVt * std::log1p(i / Is);
-            if (const auto r = ratiosAt(on, vbc + on - vbe); gain(r) > gain(best)) best = r;
-        }
-        return best;
-    }
+    /// A transistor off at rest (under a nanoampere), such as a rectifier or a switch, swings from cutoff, where
+    /// the recombination term holds its gain near one, to full conduction, so no ratio taken at one point fits it.
+    bool keepsFullCard(double vbe) const noexcept { return Ise > 0.0 && Is * std::expm1(vbe / nfVt) < 1e-9; }
     /// The plain Ebers-Moll card carrying those ratios: the card's currents at (vbe, vbc).
     BjtModel plainAt(double vbe, double vbc) const noexcept {
         const auto [transport, leak] = plainRatios(vbe, vbc);
-        if (!(transport > 0.0)) return *this;
+        if (!(transport > 0.0) || keepsFullCard(vbe)) return *this;
         BjtModel plain = *this;
         plain.Vaf = plain.Var = plain.Ise = plain.Ikf = 0.0;
         plain.Is = transport * Is;
