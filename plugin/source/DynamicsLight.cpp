@@ -50,7 +50,7 @@ double DynamicsLight::axis(const Control& control, double position) noexcept {
     if (control.throws > 0)
         return position;
     const double fraction = wdf::taperFraction(position, wdf::potTaperNamed(control.taper), control.taperMid);
-    return control.level ? std::clamp(1. + std::log10(std::max(fraction, 1e-9)) / 3., 0., 1.) : fraction;
+    return control.level ? std::clamp(1. + std::log10(std::max(fraction, 1e-9)) / 5., 0., 1.) : fraction;
 }
 
 double DynamicsLight::curveAt(const std::vector<double>& values, int throws, double axis) noexcept {

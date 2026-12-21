@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <complex>
 #include <numbers>
 #include <numeric>
@@ -558,6 +559,18 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         };
         makeupTheta = lbfgs([&](const Vec& t, Vec& g) { g.assign(t.size(), 0); return miss(t, &g); }, makeupTheta, 100, [](int, double, int) {});
         log("dynamics: make-up rms " + std::to_string(std::sqrt(miss(makeupTheta, nullptr))) + " dB over the pieces' open levels");
+        if (std::getenv("DYNGREY_DEBUG")) {
+            std::vector<size_t> worst(rows.size());
+            std::iota(worst.begin(), worst.end(), size_t{0});
+            std::ranges::sort(worst, [&](size_t a, size_t b) { return std::abs(valuesAt(makeup, makeupTheta, a)[gb::makeup] - offset[a]) > std::abs(valuesAt(makeup, makeupTheta, b)[gb::makeup] - offset[b]); });
+            for (size_t j = 0; j < 12; ++j) {
+                std::string at;
+                for (const double v : rows[worst[j]].position)
+                    at += " " + std::to_string(v);
+                log("  piece " + std::to_string(worst[j]) + " offset " + std::to_string(offset[worst[j]]) + " fit " + std::to_string(valuesAt(makeup, makeupTheta, worst[j])[gb::makeup]) + " at" + at +
+                    " open dBFS " + std::to_string(10 * std::log10(meanSquare(rows[worst[j]].open + leadIn, pool.length - leadIn) + 1e-20)));
+            }
+        }
     }
     report("fitting the cell", .5);
 
@@ -684,10 +697,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         double o1 = 0, oh = 0, po = 0;
         for (size_t s = 0; s < piece; ++s) {
             const T depth = det.depth(!feedback ? T(row.u[s]) : closed ? last : T(row.source[s]));
-            if (feedback && closed)
-                last = gb::cell<T>(T(row.u[s]), depth, T(shaper[0]), T(shaper[1]), T(shaper[2]), T(shaper[3]), shaped);
+            last = gb::cell<T>(T(row.u[s]), depth, T(shaper[0]), T(shaper[1]), T(shaper[2]), T(shaper[3]), shaped);
             oh = row.open[s] - o1 + dcPole * oh, o1 = row.open[s];
-            sum += exp(depth * (-ln10 / 10)) * (oh * oh), po += oh * oh;
+            // the cell's gain on this sample, its shaper's squash included, applied to the open path
+            const T cellGain = shaped && std::abs(row.u[s]) > 1e-9f ? last * (1. / row.u[s]) : exp(depth * (-ln10 / 20));
+            sum += cellGain * cellGain * (oh * oh), po += oh * oh;
             if ((s + 1) % frame)
                 continue;
             const size_t f = s / frame;

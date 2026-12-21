@@ -119,7 +119,7 @@ public:
         float position = 0.f;
         std::string taper = "Linear";
         double taperMid = 0.;
-        bool level = false;  // a level pot: its axis is the dB of its track fraction over the last 60 dB
+        bool level = false;  // a level pot: its axis is the dB of its track fraction over the last 100 dB
     };
     std::vector<Control> controls;
     std::array<double, greybox::count> parameters{};
