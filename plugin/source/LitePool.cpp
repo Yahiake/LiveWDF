@@ -83,19 +83,21 @@ struct PoolWorker {
     juce::MidiBuffer midi;
     bool callTimers = true;
     const wdf::LiveWDFDocument* loaded = nullptr;
+    bool lite = false;
 
     void set(const char* id, float value) {
         auto* p = processor.getAPVTS().getParameter(id);
         p->setValueNotifyingHost(p->convertTo0to1(value));
     }
     // Preview, every device on Full, the section's part of an amp alone (power_amp 0 preamp, 1 power amp, 2 both), unit levels
-    bool load(const wdf::LiveWDFDocument& circuit, float section) {
+    bool load(const wdf::LiveWDFDocument& circuit, float section, bool dynamicsLite = false) {
         processor.ownAffineWorker_ = processor.fixedPlanScreen_ = true;
         processor.setNonRealtime(false);
         processor.timedFallback_ = false;
         set("power_amp", section);
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             set(id, 0);
+        set("lite_dynamics", (lite = dynamicsLite) ? 2 : 0);
         set("export_4x", 0);
         set("accurate_export", 1);
         set("oversampling", 0);
@@ -163,9 +165,9 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
     std::vector<std::unique_ptr<PoolWorker>> workers(static_cast<size_t>(threads));
     return parallel(threads, jobs.size(), &cancel, [&](size_t t, size_t i) {
         auto& worker = workers[t];
-        if (!worker || worker->loaded != jobs[i].document) {
+        if (!worker || worker->loaded != jobs[i].document || worker->lite != jobs[i].dynamicsLite) {
             (worker = std::make_unique<PoolWorker>())->callTimers = callTimers;
-            if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
+            if (!worker->load(*(worker->loaded = jobs[i].document), 2.f, jobs[i].dynamicsLite))
                 return false;
         }
         return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi);

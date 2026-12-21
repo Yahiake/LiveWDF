@@ -293,6 +293,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const size_t musicAt = probe.size();
     for (const size_t i : {byLevel.back(), byLevel[n / 2]})
         probe.insert(probe.end(), pool.input.begin() + static_cast<std::ptrdiff_t>(i * piece), pool.input.begin() + static_cast<std::ptrdiff_t>((i + 1) * piece));
+    // a pool piece the fit never trains on, played after the probe when a run is checked in the circuit
+    const auto heldOut = pool.input.begin() + static_cast<std::ptrdiff_t>(byLevel[n * 3 / 4] * piece);
     const size_t length = probe.size(), count = settings.size();
     std::vector<float> volts(2 * count * length);
     jobs.clear();
@@ -835,10 +837,77 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         retime(fitted, base);
         return true;
     };
-    // the run with the defaults' least true dB miss is kept: the grid's first-order loss alone picked gains the reweighted fit left at 2 dB on
-    // the 1176 (0.2 from the old start) and 6.5 on the Lindell (1.8)
+    // the Lite's JSON for parameters p, with the map and knots as they stand
+    const auto profileOf = [&](const Vec& p) {
+        std::ostringstream text;
+        text.precision(10);
+        text << R"({"format": "livewdf-dynamics-light", "version": 1, "device": ")" << document.name << R"(", "sample_rate": 48000, "removed": [)";
+        for (size_t i = 0; i < gone.size(); ++i)
+            text << (i ? ", " : "") << '"' << gone[i] << '"';
+        text << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
+             << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(p[1])
+             << R"(, "q": 0.7}, "clip_volts": )" << std::exp(p[0]) << R"(, "diode_volts": )" << std::abs(p[2])
+             << R"(, "diode_sharpness": )" << std::exp(p[sharpAt]) << (p[squareAt] > 1.5 ? R"(, "detector": "rms", "rms_seconds": )" + std::to_string(std::exp(p[rmsAt])) : p[squareAt] > .5 ? R"(, "detector": "square")" : "") << R"(, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
+        for (int j = 0; j < features - 1; ++j)
+            text << (j ? ", " : "") << knots[j] + (p[squareAt] > 1.5 ? 0 : std::log1p(std::exp(-std::exp(p[sharpAt]) * std::abs(p[2]))) / std::exp(p[sharpAt]));
+        text << R"(], "slopes": [)";
+        for (int j = 1; j < features; ++j)
+            text << (j > 1 ? ", " : "") << map[static_cast<size_t>(j)];
+        text << "]";
+        const auto tables = [&](const char* name, const auto& value, double base) {
+            text << R"(, ")" << name << R"(": {"knob": "", "values": [)" << base << R"(], "by": [)";
+            for (size_t m = 0; m < moving.size(); ++m) {
+                text << (m ? ", " : "") << R"({"knob": ")" << controls[moving[m]].name << R"(", "values": [)";
+                for (const auto& row : controls[moving[m]].rows)
+                    text << (&row == controls[moving[m]].rows.data() ? "" : ", ") << value(m, row);
+                text << "]}";
+            }
+            text << "]}";
+        };
+        for (size_t l = 0; l < lawsFitted; ++l)
+            tables(l < lawCount ? laws[l] : "scale", [&](size_t m, const std::vector<double>& row) {
+                return std::exp(std::inner_product(row.begin(), row.end(), p.begin() + static_cast<std::ptrdiff_t>(tableAt[m][l]), 0.));
+            }, std::exp(p[first[l]]));
+        tables("offset", [&](size_t m, const std::vector<double>& row) { return std::inner_product(row.begin(), row.end(), offsets[m].begin(), 0.); }, 0.);
+        return text.str() + "}";
+    };
+    // each run is checked as it plays: its Lite loaded inline on the cut and played in the circuit at the defaults over the probe and a held-out
+    // pool piece, against Full's output there (10 ms levels within 40 dB of the loudest, rms dB). The training miss ranked runs only loosely
+    // (the LA-2A trained 3.6 and played 1.2; the NS-2 moved 0.7-2.2 dB between rounds on the run picked), and a surrogate loop misses what
+    // the circuit does between the control and the sense (the LA-2A's cell lags its control)
+    std::vector<float> checkIn(probe);
+    checkIn.insert(checkIn.end(), heldOut, heldOut + static_cast<std::ptrdiff_t>(piece));
+    const int checkLength = static_cast<int>(checkIn.size());
+    std::vector<float> checkFull(checkIn.size()), checkLite(checkIn.size());
+    if (!renderJobs({{&doc, row(0), checkIn.data(), checkFull.data()}}, ids, checkLength, 1, callTimers, cancel))
+        return result.message = "the circuit did not render", result;
+    const auto levels = [&](const std::vector<float>& y) {
+        std::vector<double> db(y.size() / 480);
+        for (size_t f = 0; f < db.size(); ++f)
+            db[f] = 10 * std::log10(meanSquare(y.data() + f * 480, 480) + 1e-20);
+        return db;
+    };
+    const auto fullLevels = levels(checkFull);
+    const auto inCircuit = [&](const Vec& p) {
+        Doc playing = doc;
+        auto lite = section;
+        lite.modelInline = profileOf(p), lite.fingerprint.clear();
+        playing.profileSections = {lite};
+        RenderJob job{&playing, row(0), checkIn.data(), checkLite.data()};
+        job.dynamicsLite = true;
+        if (!renderJobs({job}, ids, checkLength, 1, callTimers, cancel))
+            return HUGE_VAL;
+        const auto played = levels(checkLite);
+        const double loudest = std::ranges::max(fullLevels);
+        double squares = 0, frames = 0;
+        for (size_t f = static_cast<size_t>(rate / 8 / 480); f < played.size(); ++f)
+            if (fullLevels[f] > loudest - 40)
+                squares += std::pow(played[f] - fullLevels[f], 2), ++frames;
+        return std::sqrt(squares / std::max(frames, 1.));
+    };
     const auto initial = weight;
     auto kept = std::tuple{HUGE_VAL, fitted, map, initial, knots};
+    std::string checked;
     for (const auto& run : runs) {
         fitted = run;
         std::copy_n(initial.begin(), length, weight.begin());
@@ -850,18 +919,30 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             knots[j] = ladder[j] * top / 4;
         if (!stage(true))
             return result.outcome = Result::Outcome::cancelled, result;
+        reweight(fitted);
+        const auto check = [&] {
+            const double played = inCircuit(fitted);
+            checked += " " + std::to_string(missDb[0]).substr(0, 5) + "/" + std::to_string(played).substr(0, 5);
+            if (played < std::get<0>(kept))
+                kept = {played, fitted, map, weight, knots};
+        };
+        check();
         // a feedback sense: again in the closed loop, the map held and the gain and the map's scale loose too, so the loop's gain and
         // timing are fitted as the Lite plays them (teacher-forced, the Dyna Comp's burst replayed a 277 ms attack and played 132)
-        closedLoop = holdMap = feedback;
-        loose[first[2]] = loose[first[lawCount]] = feedback;
-        if (feedback && !stage(true))
-            return result.outcome = Result::Outcome::cancelled, result;
-        reweight(fitted);
-        closedLoop = holdMap = false;
-        loose[first[2]] = loose[first[lawCount]] = 0;
-        if (missDb[0] < std::get<0>(kept))
-            kept = {missDb[0], fitted, map, weight, knots};
+        if (feedback) {
+            closedLoop = holdMap = true;
+            loose[first[2]] = loose[first[lawCount]] = 1;
+            if (!stage(true))
+                return result.outcome = Result::Outcome::cancelled, result;
+            reweight(fitted);
+            check();
+            closedLoop = holdMap = false;
+            loose[first[2]] = loose[first[lawCount]] = 0;
+        }
     }
+    log("dynamics runs, training / in-circuit dB at the defaults:" + checked);
+    if (!std::isfinite(std::get<0>(kept)))
+        return result.message = "no run played in the circuit", result;
     std::tie(std::ignore, fitted, map, weight, knots) = kept;
     // stage two: the map and the defaults held, each moving control's gain, peak gain and scale at its other anchors on the settings that
     // move only it
@@ -948,37 +1029,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     log("dynamics fit at " + seconds() + " s: rms dB of gain " + std::to_string(std::sqrt(startLoss)) + " at the start (to first order), per setting:" +
         perRow);
 
-    std::ostringstream text;
-    text.precision(10);
-    text << R"({"format": "livewdf-dynamics-light", "version": 1, "device": ")" << document.name << R"(", "sample_rate": 48000, "removed": [)";
-    for (size_t i = 0; i < gone.size(); ++i)
-        text << (i ? ", " : "") << '"' << gone[i] << '"';
-    text << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
-         << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(fitted[1])
-         << R"(, "q": 0.7}, "clip_volts": )" << std::exp(fitted[0]) << R"(, "diode_volts": )" << std::abs(fitted[2])
-         << R"(, "diode_sharpness": )" << std::exp(fitted[sharpAt]) << (fitted[squareAt] > 1.5 ? R"(, "detector": "rms", "rms_seconds": )" + std::to_string(std::exp(fitted[rmsAt])) : fitted[squareAt] > .5 ? R"(, "detector": "square")" : "") << R"(, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
-    for (int j = 0; j < features - 1; ++j)
-        text << (j ? ", " : "") << knots[j] + (fitted[squareAt] > 1.5 ? 0 : std::log1p(std::exp(-std::exp(fitted[sharpAt]) * std::abs(fitted[2]))) / std::exp(fitted[sharpAt]));
-    text << R"(], "slopes": [)";
-    for (int j = 1; j < features; ++j)
-        text << (j > 1 ? ", " : "") << map[static_cast<size_t>(j)];
-    text << "]";
-    const auto tables = [&](const char* name, const auto& value, double base) {
-        text << R"(, ")" << name << R"(": {"knob": "", "values": [)" << base << R"(], "by": [)";
-        for (size_t m = 0; m < moving.size(); ++m) {
-            text << (m ? ", " : "") << R"({"knob": ")" << controls[moving[m]].name << R"(", "values": [)";
-            for (const auto& row : controls[moving[m]].rows)
-                text << (&row == controls[moving[m]].rows.data() ? "" : ", ") << value(m, row);
-            text << "]}";
-        }
-        text << "]}";
-    };
-    for (size_t l = 0; l < lawsFitted; ++l)
-        tables(l < lawCount ? laws[l] : "scale", [&](size_t m, const std::vector<double>& row) {
-            return std::exp(std::inner_product(row.begin(), row.end(), fitted.begin() + static_cast<std::ptrdiff_t>(tableAt[m][l]), 0.));
-        }, std::exp(fitted[first[l]]));
-    tables("offset", [&](size_t m, const std::vector<double>& row) { return std::inner_product(row.begin(), row.end(), offsets[m].begin(), 0.); }, 0.);
-    result.profileJson = text.str() + "}";
+    result.profileJson = profileOf(fitted);
     // the player on the same sense plays what the fit predicts, a sample later
     double worst = 0;
     DynamicsLight player;

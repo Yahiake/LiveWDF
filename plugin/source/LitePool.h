@@ -49,6 +49,7 @@ struct RenderJob {
     float* out;
     const juce::MidiBuffer* midi = nullptr;
     int samples = 0;  // renderJobs' samples if 0
+    bool dynamicsLite = false;  // the document's dynamics Lite plays
 };
 bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
                 const std::atomic<bool>& cancel);
