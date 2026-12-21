@@ -176,6 +176,7 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
         } else if (d.kind == RootKind::Bjt) {
             const auto& b = bjts_[ci];
             const double sign = b.pnp ? -1.0 : 1.0;
+            if (b.keepsFullCard(sign * vv_[r + 1])) return decline("transistor off at rest plays its full card");
             if (bufferTransistors[ci]) {
                 const auto a = b.plainAt(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r])).evaluateTerminals(vv_[r], vv_[r + 1]);
                 p.buffers.push_back({ci, r, sign * vv_[r + 1]});
@@ -189,7 +190,6 @@ bool EngineStep::buildLoadedJunctionPlan(const std::vector<bool>& linearAmps,
                 }
                 continue;
             }
-            if (b.keepsFullCard(sign * vv_[r + 1])) return decline("transistor off at rest plays its full card");
             // Preview plays the plain Ebers-Moll law, its transport and base currents scaled by the
             // card's ratios at the operating point: the bias is the card's, only signal can differ.
             const auto [transport, leak] = b.plainRatios(sign * vv_[r + 1], sign * (vv_[r + 1] - vv_[r]));
