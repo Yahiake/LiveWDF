@@ -74,6 +74,8 @@ std::vector<Control> controls(const wdf::LiveWDFDocument& doc) {
     }
     return groups;
 }
+// experiment (keep-grown): LIVEWDF_LITE_POOL_FROM's kept pool, extended by the rows this generator adds past it
+const Pool* olderPool = nullptr;
 }  // namespace
 
 // One processor rendering pieces of one section, each from its settled state at the piece's knobs.
@@ -396,6 +398,20 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
             }
         // last, so an older pool is a prefix; a level knob alone at rule 9's floor, at rest when all go low
         ends([&](size_t j, bool alone) { return !all[j].level ? 0. : alone ? levelLow[0] : rest[j]; });
+        if (olderPool) {  // experiment (keep-grown): render only the rows past a kept pool, which must hold this list's first rows
+            const size_t n0 = static_cast<size_t>(olderPool->pieces()), width = olderPool->knobs.size();
+            for (size_t i = 0, c = 0; i < n0; ++i, c = 0)
+                for (size_t j = 0; j < k; ++j)
+                    if (learns(all[j]) && (i >= listed.size() || static_cast<float>(listed[i][j]) != olderPool->positions[i * width + c++] ||
+                                           !std::equal(x.begin() + static_cast<std::ptrdiff_t>(i) * length, x.begin() + static_cast<std::ptrdiff_t>(i + 1) * length,
+                                                       olderPool->input.begin() + static_cast<std::ptrdiff_t>(i) * length))) {
+                        error = "the kept pool is not this list's first rows";
+                        return false;
+                    }
+            listed.erase(listed.begin(), listed.begin() + static_cast<std::ptrdiff_t>(n0));
+            x.erase(x.begin(), x.begin() + static_cast<std::ptrdiff_t>(n0) * length);
+            result.starts.erase(result.starts.begin(), result.starts.begin() + static_cast<std::ptrdiff_t>(n0));
+        }
         jobs = static_cast<size_t>(renders) * (listed.size() + 1 + 2 * all.size());
         positions = std::move(listed);
     }
@@ -604,7 +620,26 @@ Result prepareLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSecti
         }
         return stream.good();
     };
+    const char* older = std::getenv("LIVEWDF_LITE_POOL_FROM");
     if (std::ifstream in(cached ? cached : "", std::ios::binary); cached && in && io(in, [&](void* p, size_t n) { in.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); })) {
+    } else if (std::ifstream from(older ? older : "", std::ios::binary); cached && older && from && part != Section::power) {  // the kept pool plus only the new rows
+        io(from, [&](void* p, size_t n) { from.read(static_cast<char*>(p), static_cast<std::streamsize>(n)); });
+        Pool kept = std::move(pool);
+        PoolRender more;
+        olderPool = &kept;
+        const bool ok = renderPool(doc, part, signal, poolPieces, threads, callTimers, cancel, {}, more, result.message, list, take, plan);
+        olderPool = nullptr;
+        if (!ok || more.pool.knobs.size() != kept.knobs.size()) {
+            result.message = "extending the kept pool: " + result.message;
+            return result;
+        }
+        for (const auto v : {&Pool::input, &Pool::target, &Pool::positions})
+            (kept.*v).insert((kept.*v).end(), (more.pool.*v).begin(), (more.pool.*v).end());
+        pool = std::move(kept);
+        std::ofstream out(cached, std::ios::binary);
+        io(out, [&](void* p, size_t n) { out.write(static_cast<const char*>(p), static_cast<std::streamsize>(n)); });
+        if (log)
+            log("pool extended: " + std::to_string(more.pool.pieces()) + " new rows after " + older);
     } else if (!renderPool(doc, part, signal, kind->second == Kind::dynamics || kind->second == Kind::modulation ? dynamicsPieces : poolPieces, threads, callTimers, cancel, [&](double f) { report("rendering the pool", poolShare * f); }, rendered,
                            result.message, list, take, plan, kind->second != Kind::dynamics)) {
         result.outcome = cancel ? Result::Outcome::cancelled : Result::Outcome::failed;
