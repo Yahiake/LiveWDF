@@ -2492,7 +2492,7 @@ static int diagSwitchMove(int, char** argv) {
             return out.clear(), out;
         unit.setBlockLite(false, choice), unit.setBlockLite(true, choice);
         const auto groups = unit.getSwitchGroups();
-        const int at = static_cast<int>(std::ranges::find(groups, std::string(argv[6]), &livewdf::wdf::LiveControlGroup::name) - groups.begin());
+        const int at = static_cast<int>(std::ranges::find(groups, std::string(argv[6]), &::wdf::LiveControlGroup::name) - groups.begin());
         auto* parameter = p.getAPVTS().getParameter((index == livewdf::chain::ampSlot ? juce::String() : juce::String(slot->id) + "_") + "switch_" + juce::String(at));
         parameter->setValueNotifyingHost(parameter->convertTo0to1(static_cast<float>(from)));
         juce::MidiBuffer midi;
@@ -2542,8 +2542,9 @@ static int diagSwitchMove(int, char** argv) {
     for (const auto& [name, audio] : {std::pair("move", &moved), std::pair("still", &still)}) {
         const juce::File file(cwd.getChildFile(argv[2]).getFullPathName() + "-" + name + ".wav");
         file.deleteFile();
-        std::unique_ptr<juce::AudioFormatWriter> writer(juce::WavAudioFormat().createWriterFor(new juce::FileOutputStream(file), kSampleRate, 1, 16, {}, 0));
-        writer->writeFromAudioSampleBuffer(*audio, 0, length);
+        std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+        juce::WavAudioFormat().createWriterFor(stream, juce::AudioFormatWriterOptions{}.withSampleRate(kSampleRate).withNumChannels(1).withBitsPerSample(16))
+            ->writeFromAudioSampleBuffer(*audio, 0, length);
     }
     return 0;
 }
