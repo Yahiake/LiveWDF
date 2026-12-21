@@ -622,8 +622,9 @@ public:
 
     /// A pass with the pentode pair eliminated exactly at every iterate (PentodePairSolve): Newton on the triodes' rows
     /// only, whose Jacobian takes the pair's sensitivity, I + (Z_TT - Z_TP Y Z_PT) J_T with Y = J_P (I + Z_PP J_P)^-1.
-    /// Grid limiter, four halvings, landing and stop as solveRootsNewtonPass, but no per-row step limits: they cut the
-    /// output stage's big swings, which the exact pair takes in one step, and cost the hard samples extra steps. The pair's
+    /// Grid limiter and four halvings as solveRootsNewtonPass; no landing (callers stop at the mode's stop, as the kept
+    /// pass) and no per-row step limits: they cut the output stage's big swings, which the exact pair takes in one step,
+    /// and cost the hard samples extra steps. The pair's
     /// warm start comes from the root at `root` and the currents in ii. A pair miss or `maxIter` steps without the stop
     /// leave vv, ii and J as they were.
     static bool solvePairPass(NewtonContext& ctx, const RootDevice* pair, int maxIter, double tol, const double* root) noexcept {
@@ -731,40 +732,16 @@ public:
             return false;
         if (!evaluate(*cur))
             return false;
-        const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
         bool reached = false;
         int steps = 0;
         for (;; ++steps) {
-            const bool landing = poweredPreview && cur->norm < tol && cur->norm >= ctx.modeTol;
-            if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
+            if ((reached = cur->norm < tol) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
             double dv[nMax];
             for (int r = 0; r < n; ++r)
                 dv[r] = -cur->F[r];
             if (!linearise(*cur) || !detail::solveData(M, dv, n))
                 break;
-            if (landing && std::all_of(dv, dv + n, [](double d) { return std::abs(d) <= 1e-2; })) {
-                double dvP[6], jdv[nMax];
-                for (int u = 0; u < n; ++u) {
-                    jdv[u] = 0.;
-                    for (int t = 0; t < n; ++t)
-                        jdv[u] += cur->J[u][t] * dv[t];
-                }
-                for (int c = 0; c < 6; ++c) {
-                    dvP[c] = 0.;
-                    for (int u = 0; u < n; ++u)
-                        dvP[c] -= W[c * n + u] * jdv[u];
-                    cur->vP[c] += dvP[c];
-                }
-                for (int c = 0; c < 6; ++c)
-                    for (int e = 0; e < 6; ++e)
-                        cur->iP[c] += cur->JP[c][e] * dvP[e];
-                for (int t = 0; t < n; ++t)
-                    cur->i[t] += jdv[t], cur->v[t] += dv[t];
-                reached = true;
-                ++steps;
-                break;
-            }
             double s = 1.;
             for (int h = 0; h < 4; ++h, s *= .5) {
                 ++ctx.lineTrials;
@@ -824,7 +801,7 @@ public:
         for (int pass = 0; pass < view.count && !ctx.spent() &&
                            pinDomains(ctx, view);
              ++pass)
-            if (!(pair && solvePairPass(ctx, pair, maxIter, tol, ctx.vv.data())))
+            if (!(pair && solvePairPass(ctx, pair, maxIter, std::min(tol, ctx.modeTol), ctx.vv.data())))
                 solveRootsNewtonPass(ctx, maxIter, tol, false, true);
     }
 
@@ -837,10 +814,10 @@ public:
         // unchanged (they reseed vv and re-read the laws), so this start can cost a sample some work but never its
         // convergence. The pass's first step is the sample's second, so it is not kept on a hundredfold cut. It runs
         // to the mode's own stop: landing linearly from just inside the powered stop leaves a knee in the answer.
-        // An eliminable pentode pair takes solvePairPass instead, which lands with the pair's own sensitivity.
+        // An eliminable pentode pair takes solvePairPass instead, to the same stop.
         const bool started = keptSteps > 0 && linearisedStart(ctx);
         const RootDevice* pair = started ? eliminablePair(ctx) : nullptr;
-        pair = pair && solvePairPass(ctx, pair, keptSteps, tol, vvPrev.data()) ? pair : nullptr;
+        pair = pair && solvePairPass(ctx, pair, keptSteps, std::min(tol, ctx.modeTol), vvPrev.data()) ? pair : nullptr;
         if (started && !pair) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
