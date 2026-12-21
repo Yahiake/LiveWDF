@@ -825,7 +825,7 @@ protected:
         vOcTarget_.assign(K_, 0.0);
         vOcStart_.assign(K_, 0.0);
         vvStep_.assign(K_, 0.0);
-        vvStalled_.assign(K_, 0.0);
+        vvHeld_.assign(K_, 0.0);
         roff_.assign(K_, 0.0);
         for (size_t r = 0; r < net_.roffAff.size(); ++r)
             roff_[r] = net_.roffAff[r].c0;
@@ -1114,7 +1114,7 @@ protected:
     std::vector<double> xeVals_;
     std::vector<int> xrRowOffsets_, xrCols_;
     std::vector<double> xrVals_;
-    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, vvStep_, vvStalled_, roff_;
+    std::vector<double> eoff_, u_, vOc_, vOcTarget_, vOcStart_, vvStep_, vvHeld_, roff_;
     std::vector<double> vv_, ii_, J_, vvPrev_, vvPrev2_;
     // Last state accepted by `step()`. A non-converged or non-physical iterate
     // is rejected and these are restored before the next sample, so a bad

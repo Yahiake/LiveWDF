@@ -1,10 +1,32 @@
 # Paths are relative to Factory and remain available through Open File.
+studio/dynamics/SSL 4000 E 82E10 Channel Dynamics.livewdf
 synths/Test VCO.livewdf
 synths/SEM Filter.livewdf
+# Sequential Prophet-5: the CEM3310 and CEM3320 macros do not reach a DC point yet (schematics/synths/Sequential Prophet-5.md)
+synths/Sequential Prophet-5.livewdf
 synths/OTA Cascade Filter.livewdf
 synths/Sallen-Key Filter.livewdf
+# Oberheim SEM: the engine cannot start its discrete saw-reset latch yet (schematics/synths/Oberheim SEM.md)
+synths/Oberheim SEM.livewdf
 synths/Diode Ladder Filter.livewdf
 synths/Minimoog Model D.livewdf
 synths/Minimoog Noise.livewdf
 synths/Generic LFO.livewdf
 synths/Generic Ring Modulator.livewdf
+synths/Roland Juno-60.livewdf
+synths/TR-808.livewdf
+synths/TR-808 Bass Drum.livewdf
+synths/TR-808 Claves.livewdf
+synths/TR-808 Closed Hi-Hat.livewdf
+synths/TR-808 Cowbell.livewdf
+synths/TR-808 Cymbal.livewdf
+synths/TR-808 Hi Tom.livewdf
+synths/TR-808 Low Tom.livewdf
+synths/TR-808 Mid Tom.livewdf
+synths/TR-808 Open Hi-Hat.livewdf
+synths/TR-808 Rim Shot.livewdf
+synths/TR-808 Snare Drum.livewdf
+synths/TR-808 Hand Clap.livewdf
+synths/TR-808 Maracas.livewdf
+synths/TR-909 Bass Drum.livewdf
+synths/TR-909 Rim Shot.livewdf
