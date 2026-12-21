@@ -2366,6 +2366,49 @@ static bool checkFactoryOutputIrState(const juce::File& amp) {
     return upgraded.outputImpulseId(false) == "air-champ-g8c-or57";
 }
 
+extern std::atomic<long> diagStandIns, diagFits;
+// Diag: a Full drive pedal in a slot, its Lite standing in, reloads as Lite and back while an audio thread plays the rig.
+static int diagStandInStorm(int, char** argv) {
+    const juce::File drive(argv[2]), eq(argv[3]);
+    const int seconds = std::atoi(argv[4]);
+    livewdf::LiveWDFPluginProcessor rig(false);
+    rig.prepareToPlay(kSampleRate, 128);
+    auto& pedal = rig.slot(1);
+    rig.slot(6).setBlockLite(false, 2);
+    pedal.setBlockLite(false, 0);
+    if (!rig.slot(6).loadCircuitFromFile(eq) || !pedal.loadCircuitFromFile(drive))
+        return 2;
+    std::atomic<bool> run{true};
+    std::atomic<long> blocks{0}, loads{0};
+    std::thread audio([&] {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        juce::Random random(7);
+        while (run) {
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, random.nextFloat() * .2f - .1f), block.setSample(1, i, block.getSample(0, i));
+            rig.processBlock(block, midi);
+            ++blocks;
+        }
+    });
+    std::thread control([&] {
+        for (int k = 0; run; ++k, ++loads) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(k % 2 ? 20 : 200));
+            pedal.setBlockLite(false, k % 2 ? 0 : 2);
+            pedal.loadCircuitFromFile(drive);
+        }
+    });
+    for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(seconds); std::chrono::steady_clock::now() < until;) {
+        livewdf::LikeApp::tick(rig);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    run = false;
+    audio.join();
+    control.join();
+    std::printf("stand-in storm: %ld blocks, %ld loads, %ld fits, %ld stand-ins\n", blocks.load(), loads.load(), diagFits.load(), diagStandIns.load());
+    return 0;
+}
+
 // An echo loaded into a prepared rig, or restored into one, plays its repeats.
 static bool checkEchoAfterPrepare(const juce::File& echo) {
     const auto repeats = [](livewdf::LiveWDFPluginProcessor& rig) {
@@ -2604,6 +2647,7 @@ const BenchCommand commands[] = {
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
+    {"--diag-standin-storm", false, 5, 5, [](const juce::File&, int n, char** a) { return diagStandInStorm(n, a); }},
     {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
