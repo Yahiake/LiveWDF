@@ -3399,12 +3399,13 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     const bool picked = changed && storeLiteFitted(currentDoc_);
     const auto sections = currentDoc_.sections();
     const auto next = sections.empty() ? throwLites_.end() : throwLites_.find(sections.front().modelFile);
+    const bool playing = playedSincePrepare_.load(std::memory_order_relaxed);
     if (picked && !reload && preampLeft_ && !tremolo_ && tuneKeys_[2].empty() && next != throwLites_.end()
         && currentDoc_.sectionSwitchedAsFitted(sections.front())
         && (sections.front().fingerprint.empty() || sections.front().fingerprint == currentDoc_.sectionFingerprint(sections.front())))
         throwLitePending_ = next->second;
     else
-        reload = reload || fittedThrow || picked;
+        reload = reload || (fittedThrow && playing) || picked;
 
     // A fitted Lite move takes the existing warm replacement path.
     if (reload) {
