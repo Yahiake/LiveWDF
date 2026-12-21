@@ -1726,7 +1726,14 @@ bool checkSlotQuality(const juce::File& eq) {
     p.getStateInformation(saved);
     LiveWDFPluginProcessor restored(false);
     restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    return restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
+    // Hosts find parameters by their names: the ten block choices are told apart by name alone.
+    std::set<juce::String> names;
+    for (const auto* id : {"lite_block", "lite_block_preamp"})
+        names.insert(p.getAPVTS().getParameter(id)->getName(64));
+    for (const auto& slot : chain::circuitSlots)
+        if (auto* quality = p.getAPVTS().getParameter(juce::String(slot.id) + "_quality"))
+            names.insert(quality->getName(64));
+    return names.size() == 10 && restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
 }
 
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
