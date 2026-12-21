@@ -728,18 +728,52 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 p[j] = timeParameter[j] ? std::clamp(p[j], start[j] - std::log(8.), start[j] + std::log(8.)) : p[j];
         }
     };
-    const Setting plan = setting(Kind::dynamics);
     Vec fitted = start;
     constexpr int passes = 4;
+    // a coordinate search on each setting's true dB miss: every loose parameter tries a step down and up, the step halving each sweep, and a
+    // setting keeps a step only where its own miss falls; in stage two the anchors' parameters of one law step together, since with the map
+    // held each setting reads only its own (L-BFGS on the first-order loss stalled at its start on the NS-2 and ran into knees on the Lindell)
     const auto stage = [&](bool base) {
-        for (int pass = 0; pass < passes; ++pass) {
-            if (pass)
-                reweight(fitted);
+        std::vector<std::vector<size_t>> groups;
+        if (base)
+            for (size_t j = 0; j < loose.size(); ++j)
+                if (loose[j])
+                    groups.push_back({j});
+        for (size_t l = 2; l < lawsFitted && !base; ++l) {
+            auto& group = groups.emplace_back();
+            for (size_t m = 0; m < moving.size(); ++m)
+                for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+                    if (loose[tableAt[m][l] + a])
+                        group.push_back(tableAt[m][l] + a);
+        }
+        // the setting a parameter's miss is read on
+        const auto settingOf = [&](size_t j) -> size_t {
+            for (size_t m = 0; m < moving.size(); ++m)
+                for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+                    for (size_t l = 0; l < lawsFitted; ++l)
+                        if (tableAt[m][l] + a == j)
+                            return rowOf(moving[m], controls[moving[m]].anchors[a]).value_or(0);
+            return 0;
+        };
+        for (int sweep = 0; sweep < passes; ++sweep) {
             retime(fitted, base);
-            fitted = lbfgs([&](const Vec& p, Vec& g) { return evaluate(p, &g); }, fitted, pass ? plan.iterations / 2 : plan.iterations,
-                           [&](int it, double, int) { report("fitting the sidechain", .75 + .125 * (!base + (pass + double(it) / plan.iterations) / passes)); });
-            if (cancel)
-                return false;
+            reweight(fitted);
+            auto best = missDb;
+            const auto held = weight;
+            for (const auto& group : groups)
+                for (const double sign : {-1., 1.}) {
+                    auto p = fitted;
+                    for (const size_t j : group)
+                        p[j] += sign * std::ldexp(j == 2 ? .15 : .5, -sweep);
+                    reweight(p);
+                    weight = held;
+                    for (const size_t j : group)
+                        if (const size_t s = settingOf(j); missDb[s] < best[s])
+                            fitted[j] = p[j], best[s] = missDb[s];
+                    if (cancel)
+                        return false;
+                }
+            report("fitting the sidechain", .75 + .125 * (!base + (sweep + 1.) / passes));
         }
         retime(fitted, base);
         return true;
