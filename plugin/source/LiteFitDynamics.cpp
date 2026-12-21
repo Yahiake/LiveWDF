@@ -791,6 +791,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
     // each anchor's sidechain gain (where it starts to compress) on a grid first, all at once: with the map held the settings' losses are
     // apart; L-BFGS from the defaults' gain traded a threshold the Dyna Comp's Sensitivity moves 12 dB for ratio
+    // every anchor ends at the best of the defaults' laws, the grid's gain and the fit by its true dB miss: the reweighted fit alone left the
+    // NS-2's Decay=0 13.6 dB short of Full's open level
+    std::vector<std::pair<Vec, std::vector<double>>> tried;
+    reweight(fitted);
+    tried.emplace_back(fitted, missDb);
     std::vector<std::pair<double, double>> bestGain(count, {HUGE_VAL, 0.});
     for (const double step : {-3., -2., -1., 0., 1., 2., 3.}) {
         auto p = fitted;
@@ -807,8 +812,19 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
             if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s)
                 fitted[tableAt[m][2] + a] += bestGain[*s].second;
+    reweight(fitted);
+    tried.emplace_back(fitted, missDb);
     if (std::ranges::count(active, 1) && !stage(false))
         return result.outcome = Result::Outcome::cancelled, result;
+    reweight(fitted);
+    for (const auto& [p, miss] : tried)
+        for (size_t m = 0; m < moving.size(); ++m)
+            for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
+                if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s && miss[*s] < missDb[*s]) {
+                    missDb[*s] = miss[*s];
+                    for (size_t l = 0; l < lawsFitted; ++l)
+                        fitted[tableAt[m][l] + a] = p[tableAt[m][l] + a];
+                }
     std::ranges::fill(active, 1);
     reweight(fitted);
     auto replay = fitted;
