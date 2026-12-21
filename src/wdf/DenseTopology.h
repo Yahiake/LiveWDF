@@ -190,6 +190,7 @@ struct SolvePolicy {
     bool plainBjts = false;         ///< plain Ebers-Moll cards scaled at the bias point
     bool storedRecovery = false;    ///< a stalled solve restarts from the stored DC point instead of a reset
     bool retryClosedTriodes = false;  ///< a closed-form triode partition that missed is tried again next sample
+    bool linearisedStart = false;   ///< a power section alone starts from a Newton step with the last root's Jacobian
 };
 
 /// High-resolution diagnostic timestamps for the nonlinear solve.
