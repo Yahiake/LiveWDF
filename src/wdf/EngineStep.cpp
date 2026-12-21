@@ -99,17 +99,15 @@ bool EngineStep::seedOtherRails() noexcept {
         if (toward == 0 || toward == rail || (Z_[(o + 1) * k + o] - Z_[(o + 2) * k + o]) * Z_[o * k + o] <= 0.0)
             continue;
         seeded = true;
-        // The output current that holds the far source against the network seen from the output port.
+        // From where the failed solve stopped, the output current that holds the far source against the network at the output.
         const double g = 1.0 / oa.outputImpedance, zo = Z_[o * k + o];
         const double gv = g * oa.outputVoltageWeight() - (oa.hasClassABOutput() && oa.outputResistanceEmbedded ? g : 0.0);
         const double far = OpAmpEngineLaw::sourceVoltage(oa, toward * (oa.railHigh() - oa.railLow()), vp, opAmpAlpha_[ci],
                                                          opAmpMaxDv_[ci], staticMode_, nullptr);
-        const double current = (gv * (vvHeld_[o] + zo * iiSafe_[o]) - g * far) / (1.0 + gv * zo);
+        const double current = (gv * (vv_[o] + zo * ii_[o]) - g * far) / (1.0 + gv * zo);
         for (size_t r = 0; r < k; ++r)
-            vvHeld_[r] -= Z_[r * k + o] * (current - iiSafe_[o]);
+            vv_[r] -= Z_[r * k + o] * (current - ii_[o]);
     }
-    if (seeded)
-        vv_ = vvHeld_;
     return seeded;
 }
 
