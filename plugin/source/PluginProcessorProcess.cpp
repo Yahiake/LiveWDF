@@ -1853,9 +1853,9 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         (route.lightOnly ? standInDelay_ : halfBandPadding_).process(context);
     }
     // Fitted on the device's calibrated input to the cut in volts, so the engine output's scale carries it on.
-    const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo, auto& left) {
+    const auto playPreampLite = [&](juce::AudioBuffer<float>& lite, bool stereo, auto& left, auto& right, const auto& knobs) {
         lite.applyGain(static_cast<float>(inputScale / presetInput));
-        playLayers(left, *preampRight_, preampKnobs_, lite, stereo);
+        playLayers(left, right, knobs, lite, stereo);
         if (tremolo_ && !tremolo_->power)
             tremolo_->process(lite.getArrayOfWritePointers(), lite.getNumChannels(), lite.getNumSamples());
         lite.applyGain(static_cast<float>(engineOutputFullScaleVolts_) * outputScale);
@@ -1868,7 +1868,32 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         }
     };
     if (preampLight_) {
-        playInTime([&](auto& part) { playPreampLite(part, wantStereo, *preampLeft_); });
+        if (int ready = 1; throwState_.compare_exchange_strong(ready, 2, std::memory_order_acquire)) {
+            preampLeft_.swap(throwLeft_), preampRight_.swap(throwRight_), preampKnobs_.swap(throwKnobs_);
+            throwFade_ = static_cast<int>(kThrowFade * sampleRate_);
+        }
+        // A new throw's Lite fades in over the outgoing one, both played from the same input.
+        playInTime([&](auto& part) {
+            for (int at = 0, count; at < part.getNumSamples(); at += count) {
+                count = throwFade_ > 0 ? std::min(part.getNumSamples() - at, static_cast<int>(throwOld_[0].size())) : part.getNumSamples() - at;
+                juce::AudioBuffer<float> now(part.getArrayOfWritePointers(), part.getNumChannels(), at, count);
+                float* lanes[] = {throwOld_[0].data(), throwOld_[1].data()};
+                juce::AudioBuffer<float> old(lanes, std::min(now.getNumChannels(), 2), throwFade_ > 0 ? count : 0);
+                for (int ch = 0; ch < old.getNumChannels(); ++ch)
+                    old.copyFrom(ch, 0, now, ch, 0, old.getNumSamples());
+                playPreampLite(now, wantStereo, *preampLeft_, *preampRight_, preampKnobs_);
+                if (old.getNumSamples() == 0)
+                    continue;
+                playPreampLite(old, wantStereo, *throwLeft_, *throwRight_, throwKnobs_);
+                const float fade = static_cast<float>(kThrowFade * sampleRate_);
+                for (int ch = 0; ch < old.getNumChannels(); ++ch)
+                    for (int i = 0; i < count; ++i)
+                        now.getWritePointer(ch)[i] = old.getSample(ch, i)
+                            + (now.getSample(ch, i) - old.getSample(ch, i)) * (1.f - static_cast<float>(std::max(throwFade_ - i, 0)) / fade);
+                if ((throwFade_ -= count) <= 0)
+                    throwState_.store(0, std::memory_order_release);
+            }
+        });
     } else if (fallback && preampStandIn_ && !standInFlags_) {
         // Its copy learns from the exact output while that plays alone, as the power section's does; a preamp tremolo
         // after the layers would teach it the tremolo.
@@ -1879,7 +1904,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
             preampAdapt_->restore();
         float* lanes[] = {fallbackTap, rightTap};
         juce::AudioBuffer<float> lite(lanes, rightTap ? 2 : 1, numSamples);
-        playPreampLite(lite, rightTap != nullptr, *preampAdapt_);
+        playPreampLite(lite, rightTap != nullptr, *preampAdapt_, *preampRight_, preampKnobs_);
         preampAdapt_->learn(buffer.getReadPointer(0), numSamples, alone, static_cast<float>(1. / (engineOutputFullScaleVolts_ * outputScale)));
     }
     // Before a power Lite or a split amp's power section the preamp's stand-in takes over at the cut, so the loop and the
@@ -2074,7 +2099,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     if (voicePlays && !voices_) {
         std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
         for (const auto& port : cvPorts)
-            cv[static_cast<size_t>(port.kind)] = port.buffer.data();
+            if (port.kind < wdf::MidiCv::Kind::noise)
+                cv[static_cast<size_t>(port.kind)] = port.buffer.data();
         const auto velocity = std::ranges::find(cvPorts, wdf::MidiCv::Kind::velocity, &wdf::MidiCv::Port::kind);
         for (int i = 0; i < numSamples; ++i) // the Lite takes velocity as 0..1
             voiceVelocity_[static_cast<size_t>(i)] = velocity == cvPorts.end() ? 1.f : velocity->buffer[static_cast<size_t>(i)] / static_cast<float>(velocity->volts);
