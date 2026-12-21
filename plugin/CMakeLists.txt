@@ -378,6 +378,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-modulation-lite)
     add_test(NAME livewdf_lite_switch_moves COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-lite-switch-moves)
+    add_test(NAME livewdf_full_ready COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-full-ready)
     add_test(NAME livewdf_lite_fitted_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Triple Rectifier.livewdf" --check-lite-fitted-switch)
     add_test(NAME livewdf_modulation_lite_no_switch COMMAND LiveWDF_PluginBench
