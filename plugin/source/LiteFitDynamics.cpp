@@ -321,8 +321,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const auto spread = [&](size_t j) { return (2 * j + 1) * n / (2 * perThrow); };
     std::vector<float> thrownOut(2 * throwRows.size() * perThrow * piece);
     for (size_t r = 0; r < throwRows.size(); ++r)
-        for (size_t j = 0; j < perThrow; ++j)
-            for (size_t c = 0; c < 2; ++c)
+        for (size_t c = 0; c < 2; ++c)
+            for (size_t j = 0; j < perThrow; ++j)
                 jobs.push_back({&throwDocs[2 * r + c], knobRow(spread(j)), (c ? quiet : pool.input).data() + spread(j) * piece,
                                 thrownOut.data() + ((2 * r + c) * perThrow + j) * piece});
     // the detector's rows: six pool pieces back to back at the first one's knobs, Full and the open cut, so a slow attack or
@@ -334,8 +334,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t j = 0; j < longRows; ++j)
         for (size_t i = 0; i < longLength; ++i)
             longIn[j * longLength + i] = pool.input[(spreadLong(j) * piece + i) % pool.input.size()], longQuiet[j * longLength + i] = .1f * longIn[j * longLength + i];
-    for (size_t j = 0; j < longRows; ++j)
-        for (size_t c = 0; c < 2; ++c)
+    for (size_t c = 0; c < 2; ++c)
+        for (size_t j = 0; j < longRows; ++j)
             jobs.push_back({c ? &openCut : &doc, knobRow(spreadLong(j)), (c ? longQuiet : longIn).data() + j * longLength, longOut.data() + (2 * j + c) * longLength, nullptr,
                             static_cast<int>(longLength)});
     // the measurement rows (level steps, then bursts at -30, -18 and -6 dBFS), Full and the open cut, at the default, each knob at 0
@@ -373,8 +373,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t q = 0; q < controls.size(); ++q)
             if (controls[q].throws == 0)
                 values.insert(values.end(), members[q].size(), measured[m].position[q]);
-        for (size_t signal = 0; signal < 4; ++signal)
-            for (size_t c = 0; c < 2; ++c)
+        for (size_t c = 0; c < 2; ++c)
+            for (size_t signal = 0; signal < 4; ++signal)
                 jobs.push_back({c ? measured[m].cut : measured[m].full, values, (c ? measureQuiet : measureIn).data() + signalAt[signal],
                                 measureOut.data() + (2 * m + c) * measureIn.size() + signalAt[signal], nullptr, static_cast<int>(signalAt[signal + 1] - signalAt[signal])});
     }
