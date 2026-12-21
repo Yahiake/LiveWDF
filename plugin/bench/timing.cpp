@@ -153,20 +153,22 @@ int runWav(const juce::File& file, const WavOptions& options) {
         std::printf("load failed: %s\n", processor.lastError().c_str());
         return 1;
     }
-    // <slot>:<id> sets a parameter of that slot's own, such as its lite_block.
     for (const auto& [id, value] : options.settings) {
-        if (!id.containsChar(':')) {
+        if (!id.containsChar(':'))
             setParameter(processor, id.toRawUTF8(), value);
-            continue;
-        }
-        auto* parameter = processor.slot(id.getIntValue()).getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false));
-        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
     }
     for (const auto& [index, slotFile] : options.slots)
         if (!processor.slot(index).loadCircuitFromFile(slotFile)) {
             std::printf("slot load failed: %s\n", processor.slot(index).lastError().c_str());
             return 1;
         }
+    // A slot's document brings its saved controls, so its explicit overrides follow the load.
+    for (const auto& [id, value] : options.settings) {
+        if (!id.containsChar(':'))
+            continue;
+        auto* parameter = processor.slot(id.getIntValue()).getAPVTS().getParameter(id.fromFirstOccurrenceOf(":", false, false));
+        parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
+    }
     juce::AudioBuffer<float> buffer(2, options.blockSize);
     juce::MidiBuffer midi;
     // Before the first block: a worker settles once whether it may take jobs, by the priority of the first caller.
