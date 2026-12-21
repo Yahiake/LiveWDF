@@ -527,7 +527,7 @@ inline bool featured(const CircuitSlot& slot, std::string_view name) {
 }
 
 /// Devices whose model is unfinished or unverified; offered only with Experimental devices on, whatever the hardware.
-inline constexpr std::array<std::string_view, 0> experimentalDevices{};
+inline constexpr std::array<std::string_view, 1> experimentalDevices{"SSL 4000 E 82E10 Channel Dynamics"};
 
 inline bool experimental(std::string_view name) {
     return std::ranges::find(experimentalDevices, name) != experimentalDevices.end();
