@@ -50,6 +50,11 @@ struct PairReplayTap {
         e.deadline_ = clk::time_point::max();
         std::vector<int> cols[3];
         std::vector<double> J, scratch(K);
+        // Diag variants: LWDF_PAIR_KEPT=<steps> for the start's pass (12 in the engine), LWDF_PAIR_NOSTEPLIMIT=1 drops the
+        // per-row step limits in the pair arm (the study had none).
+        const int kept = std::getenv("LWDF_PAIR_KEPT") ? std::atoi(std::getenv("LWDF_PAIR_KEPT")) : 12;
+        const bool noStepLimit = std::getenv("LWDF_PAIR_NOSTEPLIMIT") != nullptr;
+        const auto up = e.stepUp_, down = e.stepDown_;
         for (long long n = 2; n < N; ++n) {
             const auto at = [&](const std::vector<double>& x, long long m) { return x.begin() + m * K; };
             std::copy(at(vv, n - 1), at(vv, n), e.vv_.begin());
@@ -70,9 +75,17 @@ struct PairReplayTap {
                 e.keptV_[0] = arm ? e.keptV_[0] : NAN;
                 solver::gPairSolve = arm == 2;
                 e.newtonIters_ = 0, e.deviceEvals_ = 0, e.evalCap_ = std::numeric_limits<long long>::max();
+                if (noStepLimit && arm == 2)
+                    std::fill(e.stepUp_.begin(), e.stepUp_.end(), HUGE_VAL), std::fill(e.stepDown_.begin(), e.stepDown_.end(), HUGE_VAL);
                 const auto t0 = clk::now();
-                e.solveRootsNewton(maxIter, tol);
+                if (arm && kept != 12) {
+                    auto c = e.makeNewtonContext();
+                    solver::RootNewton::solveRootsNewton(c, maxIter, tol, e.staticBlockView(), e.vvPrev_, e.vvPrev2_, kept);
+                } else
+                    e.solveRootsNewton(maxIter, tol);
                 const long long ns = std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
+                if (noStepLimit && arm == 2)
+                    e.stepUp_ = up, e.stepDown_ = down;
                 double err = 0.;
                 for (size_t r = 0; r < K; ++r)
                     err = std::max(err, std::abs(e.vv_[r] - vv[n * K + r]));
