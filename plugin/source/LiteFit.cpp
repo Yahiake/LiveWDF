@@ -57,7 +57,8 @@ const bool shareAmount = lossRound == 14;
 const int knobBase = 41, curveRound = lossRound >= 44 && lossRound <= 50 ? knobBase : lossRound;
 // =50: 41 with the clip drive bounded at 256 (48 dB) instead of 64 and a grown clip's start scan up to 48 dB: grown hard clips ended at
 // drive 51-62, against the bound
-const double driveMax = lossRound == 50 ? 256 : 64;
+// LIVEWDF_LITE_DRIVE_MAX=<bound> (12-21): a softer bound alone, the baseline next to the antialiased clip
+const double driveMax = std::getenv("LIVEWDF_LITE_DRIVE_MAX") ? std::atof(std::getenv("LIVEWDF_LITE_DRIVE_MAX")) : lossRound == 50 ? 256 : 64;
 // experiment keep-grown 12-21: LIVEWDF_LITE_ADAA fits and writes the antialiased table clip (clip_adaa)
 const bool adaa = std::getenv("LIVEWDF_LITE_ADAA") != nullptr;
 // =15: each kurtosis frame also compares its skewness, which flatness cannot see (asymmetric clipping)
@@ -2697,7 +2698,7 @@ Result fit(Kind kind, Pool pool, int threads, const std::atomic<bool>& cancel,
                     std::vector<Candidate> scored;
                     for (const int db : {0, 12, 24, 36, 48})
                         for (const double bias : {0.0, .1, -.1, .3, -.3, .9, -.9}) {
-                            if (db > 36 && driveMax == 64)
+                            if (db > 20 * std::log10(driveMax))
                                 break;
                             Model m = model;
                             m.theta[static_cast<size_t>(at.in)] += db * std::numbers::ln10 / 20;
