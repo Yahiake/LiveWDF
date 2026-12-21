@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <thread>
 
 namespace livewdf {
@@ -33,6 +34,8 @@ public:
     /// The core chain helper `index` is pinned to: the index-th best beside the audio thread's, or -1.
     static int helperCpu(int index) noexcept;
     static bool pin(std::thread::native_handle_type thread, int cpu) noexcept;
+    /// The cores this thread may use, such as a taskset leaves them; all when that cannot be read.
+    static std::bitset<64> allowedCpus() noexcept;
 
 private:
     static bool before(int a, int b) noexcept;

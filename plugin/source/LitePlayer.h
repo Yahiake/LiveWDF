@@ -128,9 +128,19 @@ struct LitePlayer {
         std::array<int, 3> clipPoints{};
         std::array<std::array<float, maxCurvePoints>, 3> clipCurves{};
         float clipDrive = 1.f, clipShift = 0.f, clipLevel = 1.f;
-        // clip_table: the clip is these knots over [-clipRange, clipRange], linear between them and past the ends
+        // clip_table: the clip is these knots over [-clipRange, clipRange], linear between them (clip_smooth: their monotone
+        // cubic, made at load and when the knots move) and past the ends
         std::array<float, 33> clipTable{};
+        std::array<wdf::Hermite<float>, 33> clipCubic{};
         int clipTableSize = 0;
+        bool clipSmooth = false;
+        void tabulateClip() noexcept {
+            if (clipSmooth)
+                lite::clipTable(clipTable.data(), clipTableSize, clipRange).monotone(clipCubic.data());
+        }
+        lite::Knots<float> clipKnots() const noexcept {
+            return lite::clipTable(clipTable.data(), clipTableSize, clipRange, clipSmooth ? clipCubic.data() : nullptr);
+        }
         float clipRange = 4.f, sagDepth = 0.f, sagLevel = 0.f;  // lite::Sag on the table clip
         // rect: two diodes after a phase splitter, gp k(x - tp) + gn k(-x - tn) + leak x;
         // control rows 0-4 move leak, gp, gn, tp, tn.
@@ -298,7 +308,7 @@ void LitePlayer<Real, limits>::Layer::process(
 
     if (clipTableSize) {
         const lite::Sag sag(static_cast<double>(rate));
-        lite::clip(lite::clipTable(clipTable.data(), clipTableSize, clipRange), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
+        lite::clip(clipKnots(), inputGain * clipDrive, clipBias + clipShift, outputGain * clipLevel,
                    samples, samples, frames, sagDepth != 0.f ? &sag : nullptr, sagDepth, &sagLevel);
         return;
     }
