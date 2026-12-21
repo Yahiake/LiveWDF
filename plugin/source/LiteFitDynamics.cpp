@@ -536,6 +536,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     if (second != 0)
                         (*g)[t.first + j - 1] += 2e-3 * second, (*g)[t.first + j] -= 4e-3 * second, (*g)[t.first + j + 1] += 2e-3 * second;
                 }
+                // a knob's curve goes one way: a turn between two steps costs the square of their product
+                if (second == 0)
+                    continue;
+                const double a = theta[t.first + j] - theta[t.first + j - 1], b = theta[t.first + j + 1] - theta[t.first + j], turn = std::min(a * b, 0.);
+                sum += turn * turn;
+                if (g)
+                    (*g)[t.first + j - 1] -= 2 * turn * b, (*g)[t.first + j] += 2 * turn * (b - a), (*g)[t.first + j + 1] += 2 * turn * a;
             }
         return sum;
     };

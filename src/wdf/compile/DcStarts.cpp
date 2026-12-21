@@ -10,7 +10,7 @@ namespace wdf::engine {
 namespace {
 
 std::mutex mutex;
-std::unordered_map<std::uint64_t, DcStart> starts;
+std::unordered_map<std::uint64_t, DcStart> starts, isolatedStarts;
 std::filesystem::path folder;
 int isolated = 0;
 
@@ -24,7 +24,8 @@ std::filesystem::path fileFor(std::uint64_t key) {
 
 IsolatedDcStarts::IsolatedDcStarts() {
     const std::lock_guard lock(mutex);
-    ++isolated;
+    if (isolated++ == 0)
+        isolatedStarts.clear();
 }
 
 IsolatedDcStarts::~IsolatedDcStarts() {
@@ -39,8 +40,10 @@ void keepDcStartsIn(const std::string& utf8Folder) {
 
 bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start) {
     const std::lock_guard lock(mutex);
-    if (isolated > 0)
-        return false;
+    if (isolated > 0) {
+        const auto found = isolatedStarts.find(key);
+        return found != isolatedStarts.end() && (start = found->second).rootV.size() == roots;
+    }
     if (const auto found = starts.find(key); found != starts.end()) {
         start = found->second;
     } else {
@@ -55,8 +58,10 @@ bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start) {
 
 void keepDcStart(std::uint64_t key, const DcStart& start) {
     const std::lock_guard lock(mutex);
-    if (isolated > 0)
+    if (isolated > 0) {
+        isolatedStarts.emplace(key, start);  // the first answer stays, so which worker solves again cannot change it
         return;
+    }
     starts[key] = start;
     if (folder.empty())
         return;
