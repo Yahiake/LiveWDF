@@ -341,6 +341,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     report("rendering the open cell", .1);
     if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
         return fail("the open cell did not render");
+    if (!std::ranges::all_of(opened, [](float v) { return std::isfinite(v); }) || !std::ranges::all_of(thrownOut, [](float v) { return std::isfinite(v); }) ||
+        !std::ranges::all_of(longOut, [](float v) { return std::isfinite(v); }))
+        return fail("the open cell is not finite");
     quiet = {};
     for (auto& v : opened)
         v *= 10;
@@ -397,6 +400,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         jobs.push_back({&depthDocs[d], defaults, probe.data(), probed.data() + d * probe.size(), nullptr, probeLength});
     if (!renderJobs(jobs, ids, probeLength, threads, callTimers, cancel))
         return fail("the cell's probe did not render");
+    for (size_t d = 0; d < depths.size(); ++d)
+        if (!std::ranges::all_of(std::span(probed).subspan(d * probe.size(), probe.size()), [](float v) { return std::isfinite(v); }))
+            return fail("the cell's probe at " + std::to_string(depths[d]) + " dB is not finite");
     // band levels, third octaves 25 Hz to 16 kHz, of a response by Welch's method
     std::vector<double> bands;
     for (double hz = 25; hz < 17000; hz *= std::pow(2., 1. / 3))
