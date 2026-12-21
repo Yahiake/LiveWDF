@@ -92,6 +92,7 @@ struct Row {
     const float *x, *y, *open;
     std::vector<double> position;
     bool heldOut = false;
+    size_t length = 0;
     std::vector<float> u, source;  // the open path's output, and a feedback detector's teacher-forced input
     std::vector<float> target, floor, weight;  // per frame: Full's gain in dB, the floor's, the frame's weight (0: unscored)
 };
@@ -323,6 +324,19 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t c = 0; c < 2; ++c)
                 jobs.push_back({&throwDocs[2 * r + c], knobRow(spread(j)), (c ? quiet : pool.input).data() + spread(j) * piece,
                                 thrownOut.data() + ((2 * r + c) * perThrow + j) * piece});
+    // long rows: four pool pieces back to back at the first one's knobs, Full and the open cut, so a slow attack or release
+    // (the Dyna Comp's, the LA-2A's) settles as it does in playing; a pool piece starts from rest and ends before
+    constexpr size_t longRows = 16, perLong = 4;
+    const size_t longLength = perLong * piece;
+    const auto spreadLong = [&](size_t j) { return (2 * j + 1) * n / (2 * longRows); };
+    std::vector<float> longIn(longRows * longLength), longQuiet(longIn.size()), longOut(2 * longIn.size());
+    for (size_t j = 0; j < longRows; ++j)
+        for (size_t i = 0; i < longLength; ++i)
+            longIn[j * longLength + i] = pool.input[(spreadLong(j) * piece + i) % pool.input.size()], longQuiet[j * longLength + i] = .1f * longIn[j * longLength + i];
+    for (size_t j = 0; j < longRows; ++j)
+        for (size_t c = 0; c < 2; ++c)
+            jobs.push_back({c ? &openCut : &doc, knobRow(spreadLong(j)), (c ? longQuiet : longIn).data() + j * longLength, longOut.data() + (2 * j + c) * longLength, nullptr,
+                            static_cast<int>(longLength)});
     report("rendering the open cell", .1);
     if (!renderJobs(jobs, ids, pool.length, threads, callTimers, cancel))
         return fail("the open cell did not render");
@@ -332,9 +346,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t r = 0; r < throwRows.size(); ++r)
         for (size_t i = (2 * r + 1) * perThrow * piece; i < (2 * r + 2) * perThrow * piece; ++i)
             thrownOut[i] *= 10;
+    longQuiet = {};
+    for (size_t j = 0; j < longRows; ++j)
+        for (size_t i = (2 * j + 1) * longLength; i < (2 * j + 2) * longLength; ++i)
+            longOut[i] *= 10;
     std::vector<Row> rows;
     for (size_t i = 0; i < n; ++i) {
-        Row row{pool.input.data() + i * piece, pool.target.data() + i * piece, opened.data() + i * piece, {}, false, {}, {}, {}, {}, {}};
+        Row row{pool.input.data() + i * piece, pool.target.data() + i * piece, opened.data() + i * piece, {}, false, piece, {}, {}, {}, {}, {}};
         for (size_t q = 0; q < controls.size(); ++q)
             row.position.push_back(column[q] < k ? pool.positions[i * k + column[q]] : controls[q].defaultPosition);
         row.heldOut = i % 8 == 7;
@@ -348,6 +366,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             row.heldOut = false;
             rows.push_back(std::move(row));
         }
+    for (size_t j = 0; j < longRows; ++j) {
+        auto row = rows[spreadLong(j)];
+        row.x = longIn.data() + j * longLength, row.y = longOut.data() + 2 * j * longLength, row.open = longOut.data() + (2 * j + 1) * longLength;
+        row.length = longLength, row.heldOut = j % 4 == 3;
+        rows.push_back(std::move(row));
+    }
 
     // the open path's response (noise) and the cell's colour (1 kHz at -30, -18 and -6 dBFS) at 0, 6, 12 and 20 dB of depth
     const int noiseLength = rate / 2, toneLength = rate / 5, probeLength = noiseLength + 3 * toneLength;
@@ -468,8 +492,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     };
     const auto preC = gb::analog(pre, rate), postC = gb::analog(post, rate);
     for (auto& row : rows) {
-        row.u.resize(piece);
-        filter(preC, row.x, row.u.data(), piece);
+        row.u.resize(row.length);
+        filter(preC, row.x, row.u.data(), row.length);
     }
 
     // the parameters: a base and per control a curve (pinned to 0 at the default), all in units of their scale
@@ -555,11 +579,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     {
         std::vector<double> offset(rows.size());
         std::vector<size_t> heard;  // pieces the open cut plays above -90 dBFS
-        std::vector<float> path(piece);
+        std::vector<float> path;
         for (size_t r = 0; r < rows.size(); ++r) {
-            filter(postC, rows[r].u.data(), path.data(), piece);
-            const double openPower = meanSquare(rows[r].open + leadIn, pool.length - leadIn);
-            offset[r] = 10 * std::log10((openPower + 1e-20) / (meanSquare(path.data() + leadIn, pool.length - leadIn) + 1e-20));
+            const int scored = static_cast<int>(rows[r].length) - leadIn;
+            path.resize(rows[r].length);
+            filter(postC, rows[r].u.data(), path.data(), rows[r].length);
+            const double openPower = meanSquare(rows[r].open + leadIn, scored);
+            offset[r] = 10 * std::log10((openPower + 1e-20) / (meanSquare(path.data() + leadIn, scored) + 1e-20));
             if (openPower > 1e-9)
                 heard.push_back(r);
         }
@@ -658,13 +684,14 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // only how far the Lite stays above it, so a closed gate counts its leakage and silence nothing else. Each piece weighs the same, and
     // within it the attack, sustain and release frames each a third.
     constexpr double floorPower = frame * 1e-7, dcPole = 1 - 2 * std::numbers::pi * 10 / rate;
-    const size_t frames = piece / frame, firstFrame = leadIn / frame;
+    const size_t firstFrame = leadIn / frame;
     for (auto& row : rows) {
+        const size_t frames = row.length / frame;
         row.target.assign(frames, 0), row.floor.assign(frames, INFINITY), row.weight.assign(frames, 0);
         double y1 = 0, yh = 0, o1 = 0, oh = 0, py = 0, po = 0;
         std::vector<int> phase(frames, -1);
         std::array<double, 3> count{};
-        for (size_t s = 0; s < piece; ++s) {
+        for (size_t s = 0; s < row.length; ++s) {
             yh = row.y[s] - y1 + dcPole * yh, y1 = row.y[s], oh = row.open[s] - o1 + dcPole * oh, o1 = row.open[s];
             py += yh * yh, po += oh * oh;
             if ((s + 1) % frame)
@@ -685,8 +712,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (phase[f] >= 0)
                 row.weight[f] = static_cast<float>(1 / (present * count[static_cast<size_t>(phase[f])]));
         if (feedback) {  // the detector's input teacher-forced: the open path at Full's gain (its squash included), frame centre to frame centre
-            row.source.resize(piece);
-            for (size_t s = 0; s < piece; ++s) {
+            row.source.resize(row.length);
+            for (size_t s = 0; s < row.length; ++s) {
                 const double at = std::clamp((static_cast<double>(s) + .5) / frame - .5, 0., static_cast<double>(frames - 1));
                 const size_t f = std::min(static_cast<size_t>(at), frames - 2);
                 row.source[s] = static_cast<float>(row.u[s] * std::pow(10., std::min<double>(std::lerp(row.target[f], row.target[f + 1], at - static_cast<double>(f)), 20.) / 20));
@@ -708,7 +735,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         det.square = square;
         T loss{}, sum{}, last{};
         double o1 = 0, oh = 0, po = 0;
-        for (size_t s = 0; s < piece; ++s) {
+        for (size_t s = 0; s < row.length; ++s) {
             const T depth = det.depth(!feedback ? T(row.u[s]) : closed ? last : T(row.source[s]));
             last = gb::cell<T>(T(row.u[s]), depth, T(shaper[0]), T(shaper[1]), T(shaper[2]), T(shaper[3]), shaped);
             oh = row.open[s] - o1 + dcPole * oh, o1 = row.open[s];
@@ -738,7 +765,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         if (!rows[r].heldOut && seen++ % every == 0)
             fast.push_back(r);
     for (size_t r = n; r < rows.size(); ++r)
-        fast.push_back(r);
+        (rows[r].heldOut ? held : fast).push_back(r);
     const auto error = [&](const Layout& layout, const Vec& theta, const std::vector<size_t>& use, bool closed) {
         std::vector<double> losses(use.size());
         parallel(threads, use.size(), &cancel, [&](size_t, size_t u) {
@@ -913,15 +940,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     lite.prepare(rate);
     double miss = 0;
     size_t counted = 0;
-    std::vector<float> played(piece);
+    std::vector<float> played;
     for (const size_t r : held) {
         for (size_t q = 0; q < controls.size(); ++q)
             lite.setKnob(controls[q].throws ? lite.switchKnobIndex(controls[q].name, controls[q].throws) : lite.knobIndex(controls[q].name),
                          static_cast<float>(rows[r].position[q]));
         lite.reset();
-        std::copy_n(rows[r].x, piece, played.begin());
-        lite.processWhole(played.data(), pool.length);
-        for (size_t at = leadIn; at + 480 <= piece; at += 480)
+        played.assign(rows[r].x, rows[r].x + rows[r].length);
+        lite.processWhole(played.data(), static_cast<int>(rows[r].length));
+        for (size_t at = leadIn; at + 480 <= rows[r].length; at += 480)
             if (const double full = meanSquare(rows[r].y + at, 480); full > 1e-7) {
                 miss += std::pow(10 * std::log10((meanSquare(played.data() + at, 480) + 1e-20) / full), 2);
                 ++counted;
