@@ -650,11 +650,11 @@ public:
         const ReefmanPentode* tubes[2] = {&ctx.pentodes[pair[0].compIndex].reefman, &ctx.pentodes[pair[1].compIndex].reefman};
 
         struct Iterate {
-            double v[nMax], i[nMax], J[nMax][nMax], F[nMax], M[nMax][nMax], S[6][nMax], vP[6], iP[6], JP[6][6]{}, norm;
+            double v[nMax], i[nMax], J[nMax][nMax], F[nMax], vP[6], iP[6], JP[6][6]{}, norm;
             PentodePairSolve::Warm warm;
         } first, second;
         Iterate *cur = &first, *trial = &second;
-        // The triodes' laws at x.v and the pair eliminated at their drive: x's residual, Jacobian and pair sensitivity.
+        // The triodes' laws at x.v and the pair eliminated at their drive: x's residual.
         const auto evaluate = [&](Iterate& x) {
             for (int t = 0; t < n; ++t)
                 ctx.vt[pT[t]] = x.v[t];
@@ -669,48 +669,48 @@ public:
                 for (int c = 0; c < n; ++c)
                     x.J[r][c] = r / 2 == c / 2 ? ctx.Jt[at(pT[r], pT[c])] : 0.;
             }
-            double q[6], W[6 * nMax];
+            double q[6];
             for (int c = 0; c < 6; ++c) {
                 q[c] = ctx.vOc[pP[c]];
                 for (int t = 0; t < n; ++t)
-                    q[c] -= Zpt[c][t] * x.i[t], W[c * n + t] = Zpt[c][t];
+                    q[c] -= Zpt[c][t] * x.i[t];
             }
             if (PentodePairSolve::eliminate(tubes, q, Zpp, x.warm, innerStop, x.vP, x.iP, x.JP, ctx.deviceEvals) ==
-                    PentodePairSolve::Miss || !PentodePairSolve::sensitivity(Zpp, x.JP, W, n))
+                    PentodePairSolve::Miss)
                 return false;
-            double JW[6][nMax];
-            for (int c = 0; c < 6; ++c)
-                for (int t = 0; t < n; ++t) {
-                    JW[c][t] = 0.;
-                    for (int e = 0; e < 6; ++e)
-                        JW[c][t] += x.JP[c][e] * W[e * n + t];
-                }
             x.norm = 0.;
             for (int r = 0; r < n; ++r) {
-                double f = x.v[r] - ctx.vOc[pT[r]], g[nMax];
+                double f = x.v[r] - ctx.vOc[pT[r]];
                 for (int t = 0; t < n; ++t)
                     f += Ztt[r][t] * x.i[t];
                 for (int c = 0; c < 6; ++c)
                     f += Ztp[r][c] * x.iP[c];
                 x.F[r] = f, x.norm = std::max(x.norm, std::abs(f));
+            }
+            return std::isfinite(x.norm);
+        };
+        // The pass's Jacobian at x, I + (Z_TT - Z_TP J_P W) J_T with W = (I + Z_PP J_P)^-1 Z_PT, the pair's response.
+        double W[6 * nMax], M[nMax * nMax];
+        const auto linearise = [&](const Iterate& x) {
+            for (int c = 0; c < 6; ++c)
+                std::copy(Zpt[c], Zpt[c] + n, W + c * n);
+            if (!PentodePairSolve::sensitivity(Zpp, x.JP, W, n))
+                return false;
+            for (int r = 0; r < n; ++r) {
+                double g[nMax];
                 for (int t = 0; t < n; ++t) {
                     g[t] = Ztt[r][t];
                     for (int c = 0; c < 6; ++c)
-                        g[t] -= Ztp[r][c] * JW[c][t];
+                        for (int e = c / 3 * 3; e < c / 3 * 3 + 3; ++e)
+                            g[t] -= Ztp[r][c] * x.JP[c][e] * W[e * n + t];
                 }
                 for (int t = 0; t < n; ++t) {
-                    x.M[r][t] = r == t;
+                    M[r * n + t] = r == t;
                     for (int u = 0; u < n; ++u)
-                        x.M[r][t] += g[u] * x.J[u][t];
+                        M[r * n + t] += g[u] * x.J[u][t];
                 }
             }
-            for (int c = 0; c < 6; ++c)
-                for (int t = 0; t < n; ++t) {
-                    x.S[c][t] = 0.;
-                    for (int u = 0; u < n; ++u)
-                        x.S[c][t] -= W[c * n + u] * x.J[u][t];
-                }
-            return std::isfinite(x.norm);
+            return true;
         };
         const auto limitGrids = [&](double* v, const auto& from) {
             for (const auto& gl : ctx.gridJunctionLimiters)
@@ -735,29 +735,29 @@ public:
             const bool landing = poweredPreview && cur->norm < tol && cur->norm >= ctx.modeTol;
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
-            double M[nMax * nMax], dv[nMax];
-            for (int r = 0; r < n; ++r) {
+            double dv[nMax];
+            for (int r = 0; r < n; ++r)
                 dv[r] = -cur->F[r];
-                std::copy(cur->M[r], cur->M[r] + n, M + r * n);
-            }
-            if (!detail::solveData(M, dv, n))
+            if (!linearise(*cur) || !detail::solveData(M, dv, n))
                 break;
             if (landing && std::all_of(dv, dv + n, [](double d) { return std::abs(d) <= 1e-2; })) {
-                double dvP[6];
+                double dvP[6], jdv[nMax];
+                for (int u = 0; u < n; ++u) {
+                    jdv[u] = 0.;
+                    for (int t = 0; t < n; ++t)
+                        jdv[u] += cur->J[u][t] * dv[t];
+                }
                 for (int c = 0; c < 6; ++c) {
                     dvP[c] = 0.;
-                    for (int t = 0; t < n; ++t)
-                        dvP[c] += cur->S[c][t] * dv[t];
+                    for (int u = 0; u < n; ++u)
+                        dvP[c] -= W[c * n + u] * jdv[u];
                     cur->vP[c] += dvP[c];
                 }
                 for (int c = 0; c < 6; ++c)
                     for (int e = 0; e < 6; ++e)
                         cur->iP[c] += cur->JP[c][e] * dvP[e];
-                for (int r = 0; r < n; ++r)
-                    for (int t = 0; t < n; ++t)
-                        cur->i[r] += cur->J[r][t] * dv[t];
                 for (int t = 0; t < n; ++t)
-                    cur->v[t] += dv[t];
+                    cur->i[t] += jdv[t], cur->v[t] += dv[t];
                 reached = true;
                 ++steps;
                 break;
@@ -791,12 +791,16 @@ public:
                 ctx.J[at(pP[c], pP[e])] = cur->JP[c][e];
         }
         // The ports no law reads carry no current: their rows are linear and land on their own solution.
-        residualInto(ctx, ctx.vv, ctx.vOc, ctx.Z, ctx.ii, ctx.F);
         for (int r = 0; r < K; ++r)
-            if (std::find(pT, pT + n, r) == pT + n && std::find(pP, pP + 6, r) == pP + 6)
-                ctx.vv[r] -= ctx.F[r], ctx.F[r] = 0.;
+            if (std::find(pT, pT + n, r) == pT + n && std::find(pP, pP + 6, r) == pP + 6) {
+                ctx.vv[r] = ctx.vOc[r];
+                for (int t = 0; t < n; ++t)
+                    ctx.vv[r] -= ctx.Z[at(r, pT[t])] * cur->i[t];
+                for (int c = 0; c < 6; ++c)
+                    ctx.vv[r] -= ctx.Z[at(r, pP[c])] * cur->iP[c];
+            }
         ctx.keptBest = false;
-        ctx.lastResidual = maxAbs(ctx.F, K);
+        ctx.lastResidual = cur->norm;
         ctx.lastConverged = true;
         return true;
     }

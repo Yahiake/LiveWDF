@@ -38,11 +38,8 @@ public:
     static Case eliminate(Tubes t, const double* q, const double (&Zp)[6][6], Warm& st, double itol, double* v,
                           double* i, double (&J)[6][6], long long& evals) noexcept {
         double vg[2], ig[2], dig[2];
-        for (int k = 0; k < 2; ++k) {
-            vg[k] = grid(*t[k], q[3 * k + 1], Zp[3 * k + 1][3 * k + 1]);
-            t[k]->evalGrid(vg[k], ig[k], dig[k]);
-            ig[k] *= t[k]->count, dig[k] *= t[k]->count;
-        }
+        for (int k = 0; k < 2; ++k)
+            vg[k] = grid(*t[k], q[3 * k + 1], Zp[3 * k + 1][3 * k + 1], ig[k], dig[k]);
         const bool on0 = on(*t[0], vg[0], q[2], evals), on1 = on(*t[1], vg[1], q[5], evals);
         One s[2];
         for (int k = 0; k < 2; ++k)
@@ -114,16 +111,15 @@ public:
         return c;
     }
 
-    /// B (6 x n, row-major) := (I + Zp J)^-1 B: how the pair's ports follow its drive.
+    /// B (6 x n, row-major) := (I + Zp J)^-1 B: how the pair's ports follow its drive. J is eliminate's, one block per tube.
     static bool sensitivity(const double (&Zp)[6][6], const double (&J)[6][6], double* B, int n) noexcept {
-        double A[6][6];
-        for (int r = 0; r < 6; ++r)
-            for (int c = 0; c < 6; ++c) {
-                double x = r == c;
-                for (int k = 0; k < 6; ++k)
-                    x += Zp[r][k] * J[k][c];
-                A[r][c] = x;
-            }
+        double A[6][6]{};
+        for (int r = 0; r < 6; ++r) {
+            A[r][r] = 1.;
+            for (int k = 0; k < 6; ++k)
+                for (int c = k / 3 * 3; c < k / 3 * 3 + 3 && Zp[r][k] != 0.; ++c)
+                    A[r][c] += Zp[r][k] * J[k][c];
+        }
         for (int c = 0; c < 6; ++c) {
             int p = c;
             for (int r = c + 1; r < 6; ++r)
@@ -189,9 +185,14 @@ private:
         return false;
     }
 
-    static double grid(const ReefmanPentode& t, double qg, double zgg) noexcept {
-        // vg + zgg ig(vg) = qg: vg = c - Vt w with w e^w = (a / Vt) e^(c / Vt), Fritsch's iteration for w.
-        const double a = zgg * t.grid_is * t.count, vt = t.grid_vt, c = qg + a, z = c / vt + std::log(a / vt);
+    static double grid(const ReefmanPentode& t, double qg, double zgg, double& ig, double& dig) noexcept {
+        // vg + zgg ig(vg) = qg. Below the law's cutoff ig is constant; above it vg = c - Vt w with
+        // w e^w = (a / Vt) e^(c / Vt), Fritsch's iteration for w.
+        const double is = t.grid_is * t.count, a = zgg * is, vt = t.grid_vt, c = qg + a;
+        ig = -is, dig = 0.;
+        if (c < -37. * vt)
+            return c;
+        const double z = c / vt + std::log(a / vt);
         double w = z > 1. ? z - std::log(z) + std::log(z) / z : std::exp(z) / (1. + std::exp(z));
         for (int it = 0; it < 8 && w > 0.; ++it) {
             const double r = z - w - std::log(w), w1 = w + 1., u = w1 * (w1 + 2. * r / 3.);
@@ -199,6 +200,7 @@ private:
             if (std::abs(r) < 1e-14)
                 break;
         }
+        ig = vt * w / zgg - is, dig = (ig + is) / vt;
         return c - vt * w;
     }
 
