@@ -1189,7 +1189,7 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     if (reader == nullptr || !reader->read(&clip, 0, clip.getNumSamples(), 0, true, false))
         return 1;
     static std::atomic<bool> hold{false};
-    static std::atomic<int> stalls{0};
+    static std::atomic<int> stalls{0}, playing{0}, lockedAt{blocks};
     const auto render = [&](bool holding, double& slowestMs) {
         std::vector<float> out;
         bool realtime = true;
@@ -1235,9 +1235,11 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
                     control = std::thread([&] {
                         { const std::lock_guard swap(processor.slot(1).tailMutex_); std::this_thread::sleep_for(std::chrono::milliseconds(3)); }
                         const auto lock = processor.lockEngines();
+                        lockedAt = playing.load();
                     });
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 }
+                playing = b;
                 const auto start = std::chrono::steady_clock::now();
                 processor.processBlock(block, midi);
                 if (b >= held && b < held + heldBlocks)
@@ -1261,13 +1263,16 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     const auto rms = [](const std::vector<float>& x, int b) {
         return std::sqrt(std::transform_reduce(x.begin() + b * 128, x.begin() + (b + 1) * 128, 0.f, std::plus<>(), [](float v) { return v * v; }) / 128.f);
     };
+    // The blocks the control side holds the engine lock in miss it, as on any lock; it must not take it before the hold ends.
     float worst = 1.f;
+    int quietest = -1;
     for (int b = held; b < held + 2 * heldBlocks; ++b)
-        if (rms(free, b) > 1e-4f)
-            worst = std::min(worst, std::min(rms(heldOut, b) / rms(free, b), rms(free, b) / std::max(rms(heldOut, b), 1e-9f)));
-    std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), quietest held block vs unheld %.2f\n",
-                stalls.load(), heldMs, freeMs, worst);
-    return heldMs < 20. && worst > (full ? .1f : .5f) && (!full || stalls > 0) ? 0 : 1;
+        if (const float level = std::min(rms(heldOut, b) / std::max(rms(free, b), 1e-9f), rms(free, b) / std::max(rms(heldOut, b), 1e-9f));
+            rms(free, b) > 1e-4f && (b < lockedAt - 1 || b > lockedAt) && level < worst)
+            worst = level, quietest = b;
+    std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), quietest held block vs unheld %.2f at %d, engine locked in %d\n",
+                stalls.load(), heldMs, freeMs, worst, quietest, lockedAt.load());
+    return heldMs < 20. && worst > (full ? .1f : .5f) && (!full || (stalls > 0 && lockedAt >= held + heldBlocks)) ? 0 : 1;
 }
 
 // With LIVEWDF_NO_HELPERS=1, Full and Lite alike, the chain plays every stage on the calling thread and starts no worker.
