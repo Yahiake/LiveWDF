@@ -689,9 +689,10 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                         block.standIn[static_cast<size_t>(3 + ch)][i] = i < fullTo ? block.plane[static_cast<size_t>(2 * standIn + 2 + ch)][i] : 0.f;
                 }
                 juce::AudioBuffer<float> heard(block.standIn.data() + 3, numChannels, from, to - from);
-                if (standInLock.owns_lock())
+                if (standInLock.owns_lock() && slot(unitAt(standIn)).preampStandIn_)
                     slot(unitAt(standIn)).playStandIn(heard, block.standIn[0] + from, block.standIn[2] + from, timedFallback_);
-                // Its Lite is being swapped while its helper is held: the stage plays its input, as a cut pedal does.
+                // Its Lite is being swapped, or was swapped away, while its helper is held: the stage plays its input, as a
+                // cut pedal does.
                 else
                     for (int ch = 0; ch < numChannels; ++ch)
                         juce::FloatVectorOperations::copy(heard.getWritePointer(ch), block.standIn[0] + from, to - from);
