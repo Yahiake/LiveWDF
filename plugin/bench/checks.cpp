@@ -2384,7 +2384,12 @@ static int diagStandInStorm(int, char** argv) {
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
         juce::Random random(7);
-        while (run) {
+        // A host's audio thread: real-time, one block per period; helpers only take work from a real-time caller.
+        sched_param rt{};
+        rt.sched_priority = 80;
+        pthread_setschedparam(pthread_self(), SCHED_FIFO, &rt);
+        for (auto next = std::chrono::steady_clock::now(); run; next += std::chrono::microseconds(2667)) {
+            std::this_thread::sleep_until(next);
             for (int i = 0; i < 128; ++i)
                 block.setSample(0, i, random.nextFloat() * .2f - .1f), block.setSample(1, i, block.getSample(0, i));
             rig.processBlock(block, midi);
