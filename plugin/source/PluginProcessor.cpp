@@ -134,6 +134,19 @@ const wdf::ProfileSection* playingSection(const wdf::LiveWDFDocument& doc, const
             && doc.sectionSwitchedAsFitted(*eq) ? &*eq : &sections.front();
 }
 
+// A slot's block choice as the host sees it: that slot's own lite_block, read and written through.
+struct SlotQuality final : juce::AudioParameterChoice {
+    SlotQuality(const juce::String& id, const juce::String& name)
+        : AudioParameterChoice({id, 7}, name, {"Kind", "Full", "Auto", "Lite"}, 0,
+                               juce::AudioParameterChoiceAttributes().withAutomatable(false)) {}
+    float getValue() const override { return block ? block->getValue() : 0.f; }
+    void setValue(float value) override {
+        if (block)
+            block->setValueNotifyingHost(value);
+    }
+    juce::RangedAudioParameter* block = nullptr;
+};
+
 }  // namespace
 
 namespace liteFallback {
@@ -234,6 +247,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
+        params.push_back(std::make_unique<SlotQuality>(id + "_quality", name + "Quality"));
         for (int i = 0; i < kMaxPotKnobs; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     }
@@ -269,8 +283,12 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
         slotMakeup_ = host->apvts_.getRawParameterValue(slotPrefix_ + "makeup");
         apvts_.getParameter("output_master")->setValueNotifyingHost(apvts_.getParameter("output_master")->convertTo0to1(0.f));
     } else if (chain::rig) {
-        for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
+        for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
             slots_[static_cast<size_t>(i)].reset(new LiveWDFPluginProcessor(this, i, false));
+            auto& slot = *slots_[static_cast<size_t>(i)];
+            if (auto* quality = dynamic_cast<SlotQuality*>(apvts_.getParameter(slot.slotPrefix_ + "quality")))
+                quality->block = slot.apvts_.getParameter("lite_block");
+        }
         auto& power = *slots_[chain::ampSlot];
         power.firstInChain_ = false;
         auto* section = power.apvts_.getParameter("power_amp");
@@ -743,6 +761,8 @@ bool LiveWDFPluginProcessor::storeLiteFitted(const wdf::LiveWDFDocument& doc) {
 void LiveWDFPluginProcessor::setBlockLite(bool preamp, int choice) {
     auto& parameter = *apvts_.getParameter(preamp ? "lite_block_preamp" : "lite_block");
     parameter.setValueNotifyingHost(parameter.convertTo0to1(static_cast<float>(choice + 1)));
+    if (auto* quality = host_ && !preamp ? host_->apvts_.getParameter(slotPrefix_ + "quality") : nullptr)
+        quality->sendValueChangedMessageToListeners(quality->getValue());
 }
 
 // 2 when the player chose the preamp Lite: it then plays before an exact power amp too, where Auto keeps it Full.
@@ -3565,6 +3585,9 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto state = apvts_.copyState();
+    // A slot's quality is its lite_block, saved in the slot's own state.
+    for (const auto& slot : chain::circuitSlots)
+        state.removeChild(state.getChildWithProperty("id", juce::String(slot.id) + "_quality"), nullptr);
     state.setProperty("power_amp_selector", true, nullptr);
     state.setProperty("chain_order", static_cast<juce::int64>(chainOrder_.load(std::memory_order_relaxed)), nullptr);
     outputEffects_.save(state);
