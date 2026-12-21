@@ -560,7 +560,7 @@ TEST_CASE("A comparator with hysteresis leaves its rail in ngspice's sample and 
 
 TEST_CASE("A comparator whose feedback a zener clamps solves every sample of its snap", "[newton][robustness]") {
     wdf::Circuit c;
-    c.addSrc("inA", "0", 4.0);
+    c.addSrc("inA", "0", 0.0);
     c.addSrc("vcc", "0", 15.0);
     c.addSrc("vee", "0", -15.0);
     c.addSrc("n5", "0", -5.0);
@@ -572,14 +572,15 @@ TEST_CASE("A comparator whose feedback a zener clamps solves every sample of its
     auto drive = engine.dcValues();
     double last = engine.step(drive)[a];
     int flips = 0;
-    for (int n = 1; n < 1000; ++n) {
-        drive[0] = 4.0 * std::cos(2.0 * M_PI * 50.0 * n / kFs);
+    // Slow enough that the output creeps off its rail before the zener lets go and the snap starts between the rails.
+    for (int n = 1; n < 48000; ++n) {
+        drive[0] = 4.0 * std::sin(2.0 * M_PI * 5.0 * n / kFs);
         const auto& v = engine.step(drive);
         REQUIRE(engine.lastConverged());
         flips += (v[a] > 0.0) != (last > 0.0);
         last = v[a];
     }
-    CHECK(flips == 2);
+    CHECK(flips == 10);
 }
 
 TEST_CASE("A circuit with no start state fails to load instead of searching again every sample", "[newton][robustness]") {
