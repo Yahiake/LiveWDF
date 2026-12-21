@@ -2711,8 +2711,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 for (const auto& standIn : cutStandIns(doc))
                     if (auto at = std::ranges::find(sectionDoc.components, standIn, &wdf::SchematicComponent::id); at != sectionDoc.components.end())
                         at->values["value"] = 1e9;
-                // A preamp pot taken at its wiper (a master) is already inside the probed source resistance.
-                if (handoff.type == "pot" && !handoff.properties.contains("powerAmp"))
+                // A preamp part the cut is taken at (a master's wiper, a load resistor) is already inside the probed source resistance.
+                if (handoff.type != "cap" && !handoff.properties.contains("powerAmp"))
                     std::erase_if(sectionDoc.components, [&](const auto& part) { return part.id == id; });
             }
         if (CutFeedback::has('A') || cutThevenin())
