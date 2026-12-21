@@ -1,8 +1,13 @@
 # Paths are relative to Factory and remain available through Open File.
+studio/dynamics/SSL 4000 E 82E10 Channel Dynamics.livewdf
 synths/Test VCO.livewdf
 synths/SEM Filter.livewdf
+# Sequential Prophet-5: the CEM3310 and CEM3320 macros do not reach a DC point yet (schematics/synths/Sequential Prophet-5.md)
+synths/Sequential Prophet-5.livewdf
 synths/OTA Cascade Filter.livewdf
 synths/Sallen-Key Filter.livewdf
+# Oberheim SEM: the engine cannot start its discrete saw-reset latch yet (schematics/synths/Oberheim SEM.md)
+synths/Oberheim SEM.livewdf
 synths/Diode Ladder Filter.livewdf
 synths/Minimoog Model D.livewdf
 synths/Minimoog Noise.livewdf
