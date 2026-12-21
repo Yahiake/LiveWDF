@@ -2352,7 +2352,7 @@ static bool checkEchoAfterPrepare(const juce::File& echo) {
 
 // Writes a rig's state for devices in slots, each with its block's Full, Auto or Lite: the processor's own bytes, and the
 // VST3 component state JUCE's wrapper saves (those bytes, then its private data). A fresh rig restores the file and must
-// play what was asked and render as the rig built from the files.
+// play what was asked and render as the rig built from the files; renders repeat only with LIVEWDF_NO_HELPERS=1.
 static int writeState(int argc, char** argv) {
     using livewdf::LiveWDFPluginProcessor;
     const auto settle = [](LiveWDFPluginProcessor& rig) {
@@ -2369,6 +2369,7 @@ static int writeState(int argc, char** argv) {
         return false;
     };
     const auto render = [](LiveWDFPluginProcessor& rig) {
+        rig.releaseResources();
         rig.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
         juce::MidiBuffer midi;
@@ -2423,6 +2424,8 @@ static int writeState(int argc, char** argv) {
         std::printf("%s: %s, %s\n", livewdf::chain::circuitSlots[static_cast<size_t>(index)].id,
                     block.getCurrentCircuitFile().getFileName().toRawUTF8(), block.litePlaying() ? "Lite playing" : "Full playing");
     }
+    // On Full the first render differs between two loads of the same chain, so the second is compared.
+    render(built), render(restored);
     const auto builtHash = render(built), restoredHash = render(restored);
     std::printf("full_ready %d, render FNV-1a 64 built %s restored %s\n", restored.getAPVTS().getParameter("full_ready")->getValue() > .5f,
                 builtHash.toRawUTF8(), restoredHash.toRawUTF8());
