@@ -4889,6 +4889,247 @@
     "file": "ssl-4000-e-82e291-mic-line-amplifier.json"
    },
    "type": "drive"
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-2.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 2
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-3.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 3
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-4.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 4
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-5.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 5
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-6.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 6
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-7.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 7
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-8.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 8
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-9.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 9
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-10.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 10
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-gain-11.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 11
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 1,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 2,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 3,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 4,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 5,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 6,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 7,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 8,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 9,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 10,
+    "Mic/Line": 1
+   }
+  },
+  {
+   "id": "drive",
+   "model": {
+    "file": "ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json"
+   },
+   "type": "drive",
+   "when": {
+    "Mic Gain": 11,
+    "Mic/Line": 1
+   }
   }
  ],
  "tolerances": {
