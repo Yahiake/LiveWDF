@@ -161,8 +161,7 @@ struct SwitchThrow final : juce::AudioParameterInt {
         const juce::SpinLock::ScopedLockType hold(lock);
         positions = std::move(throws);
     }
-    std::atomic<bool> moved{false};
-    bool following = false;
+    std::atomic<bool> moved{false}, following{false};
     juce::StringArray positions;
     mutable juce::SpinLock lock;
 };
@@ -3680,8 +3679,8 @@ void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts_.copyState();
     // A slot's quality is its lite_block, saved in the slot's own state; a switch's throw is in its device's document.
     for (auto* parameter : getParameters())
-        if (auto* id = dynamic_cast<juce::RangedAudioParameter*>(parameter); dynamic_cast<SlotQuality*>(id) || dynamic_cast<SwitchThrow*>(id))
-            state.removeChild(state.getChildWithProperty("id", id->paramID), nullptr);
+        if (auto* own = dynamic_cast<juce::RangedAudioParameter*>(parameter); dynamic_cast<SlotQuality*>(own) || dynamic_cast<SwitchThrow*>(own))
+            state.removeChild(state.getChildWithProperty("id", own->paramID), nullptr);
     state.setProperty("power_amp_selector", true, nullptr);
     state.setProperty("chain_order", static_cast<juce::int64>(chainOrder_.load(std::memory_order_relaxed)), nullptr);
     outputEffects_.save(state);
