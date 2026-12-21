@@ -583,7 +583,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
         std::vector<float> path(static_cast<size_t>(toneLength));
         const auto colour = [&](const std::array<double, 4>& sh, bool on, std::vector<std::array<double, 3>>* out) {
-            double sum = 0, soft = 0;
+            double sum = 0, softest = 0;
             for (size_t d = 0; d < depths.size(); ++d)
                 for (int s = 0; s < 3; ++s) {
                     filter(preC, probe.data() + noiseLength + s * toneLength, path.data(), static_cast<size_t>(toneLength));
@@ -592,8 +592,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     filter(postC, path.data(), path.data(), static_cast<size_t>(toneLength));
                     const float* y = path.data() + toneLength - window;
                     const double h1 = harmonicDb(y, window, 1);
-                    soft = s ? soft : h1;
-                    const std::array<double, 3> h{std::max(harmonicDb(y, window, 2) - h1, -90.), std::max(harmonicDb(y, window, 3) - h1, -90.), h1 - soft - 12 * s};
+                    softest = s ? softest : h1;
+                    const std::array<double, 3> h{std::max(harmonicDb(y, window, 2) - h1, -90.), std::max(harmonicDb(y, window, 3) - h1, -90.), h1 - softest - 12 * s};
                     const auto& f = fullColour[d * 3 + static_cast<size_t>(s)];
                     sum += (std::pow(h[0] - f[0], 2) + std::pow(h[1] - f[1], 2) + std::pow(h[2] - f[2], 2)) / static_cast<double>(3 * fullColour.size());
                     if (out)
