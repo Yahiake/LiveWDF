@@ -2939,8 +2939,20 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         rightEngine_->prepareLiveControls();
         std::vector<int> contacts;
         contactGlides_.clear();
-        for (const auto& [resistor, ohms] : resistorMoves_)
-            contacts.push_back(resistor), contactGlides_.push_back({resistor, std::log(ohms), std::log(ohms), ohms});
+        for (const auto& target : switchTargets_) {
+            if (target.group >= switchGroupsInCircuit_.size()
+                || std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[target.group].name) != liteSectionSwitches_.end())
+                continue;
+            const auto selected = static_cast<size_t>(switchGroupStates_[target.group]);
+            for (const int resistor : target.resistors) {
+                if (resistor < 0)
+                    continue;
+                const double ohms = resistor == (selected < target.resistors.size() ? target.resistors[selected] : -1)
+                    ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
+                contacts.push_back(resistor);
+                contactGlides_.push_back({resistor, std::log(ohms), std::log(ohms), ohms});
+            }
+        }
         leftEngine_->addLiveResistors(contacts);
         rightEngine_->addLiveResistors(contacts);
         rightResistorMoves_.reserve(contacts.size());
@@ -3410,10 +3422,12 @@ void LiveWDFPluginProcessor::glideContacts() {
     resistorMoves_.clear();
     appendSwitchMoves(resistorMoves_, switchTargets_);
     const double at = glideAt();
-    for (size_t i = 0; i < contactGlides_.size() && i < resistorMoves_.size(); ++i) {
-        auto& contact = contactGlides_[i];
+    for (auto& contact : contactGlides_) {
+        const auto move = std::ranges::find(resistorMoves_, contact.resistor, &std::pair<int, double>::first);
+        if (move == resistorMoves_.end())
+            continue;
         contact.from = std::log(contactOhms(contact, at));
-        contact.to = std::log(contact.ohms = resistorMoves_[i].second);
+        contact.to = std::log(contact.ohms = move->second);
     }
     glideLength_ = glideLeft_ = std::max(1, static_cast<int>(kSwitchGlide * sampleRate_));
     potsMoving_ = true;
