@@ -2633,6 +2633,15 @@
  "name": "SSL 4000 E 82E13 VCA Fader",
  "outputNode": "out",
  "oversampling": 2,
+ "profileSections": [
+  {
+   "id": "eq",
+   "model": {
+    "file": "ssl-4000-e-82e13-vca-fader.json"
+   },
+   "type": "eq"
+  }
+ ],
  "tolerances": {
   "cap": "5% gauss3",
   "pot": "20% unif",
