@@ -2202,13 +2202,17 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const int capSteps = isNonRealtime() ? 0 : numSamples * (useHalfBand_ ? 2 : activeOversampler ? currentOversamplingFactor_ : 1) * (compiledPreview ? 1 : 4);
     // The voices play first, the shared parts after from their sums; an export waits for every voice, and so does one
     // with no Lite to take the rest of a late block, as a Full device without its fallback does: inside the work cap.
+    int sharedCapSteps = capSteps;
     if (voices_ && playsCv) {
         const bool forced = voices_->covered() && forcedFallback_ && forcedFallback_(0);
         const bool cut = voices_->covered() && liteFallback::on.load(std::memory_order_relaxed) && !isNonRealtime() && timedFallback_;
+        const int voiceCapSteps = isNonRealtime() ? -1 : !voices_->lite() ? capSteps / 2 : 0;
+        if (voiceCapSteps > 0)
+            sharedCapSteps -= voiceCapSteps;
         voices_->finish(numSamples, midiCv_, forced ? std::chrono::steady_clock::time_point::min() : !cut ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
-            capSteps, wdf::Engine::kDefaultMaxIterations, solveTolerance,
+            isNonRealtime() || cut || forced, voiceCapSteps, wdf::Engine::kDefaultMaxIterations, solveTolerance,
             !compiledPreview ? wdf::route::Mode::accurate : isNonRealtime() ? wdf::route::Mode::preview : wdf::route::Mode::previewLive);
         // The voices' Lites are the device's Lite: all it plays in lite mode, and what a late Full block hands over to.
         if (voiceLoaded_)
@@ -2259,7 +2263,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     // Every engine the block may step plays its mode, the idle ones too, so none starts a block on stale routes.
     for (auto* engine : {leftEngine_.get(), rightEngine_.get(), standbyBusy_ ? nullptr : standbyEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
         if (engine) {
-            engine->capBlockWork(capSteps);
+            engine->capBlockWork(sharedCapSteps);
             engine->useRoutes(mode, wdf::route::forMode(mode) & (bipolarFits ? ~0u : ~unsigned{wdf::route::bipolar}));
         }
     std::copy(baseSourceValues_.begin(), baseSourceValues_.end(), svLeft_.begin());

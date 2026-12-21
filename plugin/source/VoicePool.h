@@ -16,6 +16,8 @@
 #include <memory>
 #include <vector>
 
+namespace juce { class File; }
+
 namespace livewdf {
 
 class VoicePool {
@@ -44,8 +46,8 @@ public:
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;
     /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports. The voices' engines
-    /// share one work cap of `capSteps` steps (0: none, offline).
-    void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept;
+    /// share one work cap of `capSteps` steps (-1: none, offline). Helpers are used only when their late work can detach.
+    void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, bool helpers, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept;
     /// The shared engine's solved nodes at sample `at`, which the voices read next block.
     void record(int at, const std::vector<double>& nodes) noexcept {
         for (size_t k = 0; k < sharedNodes_.size(); ++k)
@@ -55,26 +57,28 @@ public:
     /// The knob and switch members the voices play, by panel group; the moves reach each voice at its next block.
     void unmap() noexcept {
         for (auto& set : controls_)
-            set.knobs.clear(), set.switches.clear(), set.liteKnobs.clear();
+            set.knobs.clear(), set.switches.clear(), set.liteKnobs.clear(), set.pots.clear(), set.varRes.clear(),
+                set.resistors.clear(), set.liteMoves.clear();
+        for (auto& voice : voices_)
+            voice->pots.clear(), voice->varRes.clear(), voice->resistors.clear(), voice->liteMoves.clear();
     }
     void mapControl(int group, const std::string& id, bool varRes);
     void mapLiteControl(int group, const std::string& label);
     void mapSwitch(int group, const std::vector<std::string>& resistors);
     void setControls(const auto& position, const auto& throwOf, bool switches) noexcept {
         for (auto& set : controls_) {
-            set.liteMoves.clear();
-            for (const auto& [group, label] : set.liteKnobs)
-                set.liteMoves.emplace_back(label, position(group));
-            set.pots.clear(), set.varRes.clear();
+            for (size_t i = 0; i < set.liteKnobs.size(); ++i)
+                set.liteMoves[i].second = position(set.liteKnobs[i].first);
+            size_t pot = 0, variable = 0;
             for (const auto& [group, index, varRes] : set.knobs)
-                (varRes ? set.varRes : set.pots).emplace_back(index, position(group));
+                (varRes ? set.varRes[variable++] : set.pots[pot++]).second = position(group);
             if (!switches)
                 continue;
-            set.resistors.clear();
+            size_t resistor = 0;
             for (const auto& [group, resistors] : set.switches)
                 for (size_t r = 0; r < resistors.size(); ++r)
                     if (resistors[r] >= 0)
-                        set.resistors.emplace_back(resistors[r], r == static_cast<size_t>(throwOf(group)) ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+                        set.resistors[resistor++].second = r == static_cast<size_t>(throwOf(group)) ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
             set.switched = revision_ + 1;
         }
         ++revision_;
@@ -112,7 +116,7 @@ private:
         std::atomic<int> done{0};
         std::atomic<bool> stop{false};
         bool covered = false; // its Lite played this block
-        long long aborted = 0;
+        std::atomic<long long> aborted{0};
         Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs, bool lite);
         void cover(int samples) noexcept;
         void run() noexcept;
@@ -152,6 +156,7 @@ private:
     // Per block, sized once by startHelpers so the audio thread allocates nothing.
     std::vector<Job*> lanes_;
     std::vector<char> busy_, posted_;
+    friend bool checkPolyphony(const juce::File& voice);
 };
 
 }  // namespace livewdf

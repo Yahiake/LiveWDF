@@ -680,6 +680,8 @@ bool checkPolyphony(const juce::File& voice) {
     bool finite = true;
     int maxSounding = 0;
     double maxLevel = 0.;
+    long long allocations = 0;
+    std::vector<int> assigned;
     for (int b = 0; b < 500; ++b) {
         midi.clear();
         if (b == 10)
@@ -702,10 +704,24 @@ bool checkPolyphony(const juce::File& voice) {
             for (int n : {60, 64, 67, 72, 76, 79, 84, 88})
                 midi.addEvent(juce::MidiMessage::noteOff(1, n), 0);
         }
+        if (b == 100)
+            processor.getAPVTS().getParameter("pot_0")->setValueNotifyingHost(.2f);
         block.clear();
+#if defined(__GLIBC__)
+        const auto before = threadUsage().allocs;
+#endif
         processor.processBlock(block, midi);
+#if defined(__GLIBC__)
+        allocations += b >= 10 ? threadUsage().allocs - before : 0;
+#endif
         if (processor.voices_)
             maxSounding = std::max(maxSounding, processor.voices_->sounding());
+        if (b == 80) {
+            for (const auto& voice : processor.voices_->voices_)
+                if (voice->note >= 0)
+                    assigned.push_back(voice->note);
+            std::ranges::sort(assigned);
+        }
         const double level = block.getRMSLevel(0, 0, 128);
         maxLevel = std::max(maxLevel, level);
         for (int ch = 0; ch < 2; ++ch)
@@ -746,9 +762,12 @@ bool checkPolyphony(const juce::File& voice) {
     for (size_t i = 0; i < full.size() && full.size() == lite.size(); ++i)
         difference += (full[i] - lite[i]) * (full[i] - lite[i]), power += lite[i] * lite[i];
     const double late = !full.empty() && full.size() == lite.size() && power > 0. ? 10. * std::log10(difference / power + 1e-30) : 0.;
-    std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, late Full blocks vs the Lite pool %.1f dB\n", maxSounding,
-                maxLevel, finite ? "yes" : "no", late);
-    return finite && maxSounding >= 2 && maxLevel > 1e-6 && late < -60.;
+    std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, allocations %lld, notes %d %d %d %d, "
+                "late Full blocks vs the Lite pool %.1f dB\n", maxSounding, maxLevel, finite ? "yes" : "no", allocations,
+                assigned.size() > 0 ? assigned[0] : -1, assigned.size() > 1 ? assigned[1] : -1,
+                assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late);
+    return finite && maxSounding >= 2 && maxLevel > 1e-6 && allocations == 0
+        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60.;
 }
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
