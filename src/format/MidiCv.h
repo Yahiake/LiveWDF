@@ -2,6 +2,7 @@
 
 // MIDI as control voltages: a synth's keyboard, wheels and bender are `src` parts with a `cv` property, and each block
 // this turns the host's MIDI into one buffer of volts per such source, changing at each event's sample offset.
+// A `noise` source is a drum machine's digital noise generator, which plays on its own.
 
 #include "Document.h"
 
@@ -18,9 +19,30 @@ class MidiCv {
 public:
     // voices: the summed voices of an instrument's voice set; shared: a net a voice takes from the shared part. Both are
     // filled by the voice pool, not by MIDI.
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, voices, shared };
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, noise, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
+
+    /// A shift register clocked `period` samples apart, its input the XOR of two stages, its last stage the output:
+    /// each sample is the share of the sample its output spent high, so the clock's edges fall inside the sample.
+    struct ShiftRegister {
+        std::uint64_t bits = 1;
+        int stages = 36, tapA = 13, tapB = 31;
+        double period = 1., edge = 1.; // samples per clock, samples to the next falling edge
+
+        bool high() const noexcept { return bits >> (stages - 1) & 1; }
+        void clock() noexcept { bits = (bits << 1 | ((bits >> (tapA - 1) ^ bits >> (tapB - 1)) & 1)) & ((std::uint64_t{1} << stages) - 1); }
+        double sample() noexcept {
+            double share = 0., at = 0.;
+            for (; edge < 1.; edge += period) {
+                share += high() * (edge - at);
+                at = edge;
+                clock();
+            }
+            edge -= 1.;
+            return share + high() * (1. - at);
+        }
+    };
 
     struct Port {
         Kind kind;
@@ -30,6 +52,7 @@ public:
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
         int note = -1; // a trigger or gate that answers only this note, as a drum machine's instruments do
+        ShiftRegister shift;
     };
 
     MidiCv() = default;
@@ -48,7 +71,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "voices", "shared"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "noise", "voices", "shared"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -63,6 +86,16 @@ public:
                 port.low = value("lowVolts", 0.);
                 port.widthSamples = std::max(1., value("widthMs", 1.) * 1e-3 * sampleRate);
                 port.note = static_cast<int>(value("note", -1.));
+            } else if (port.kind == Kind::noise) {
+                port.volts = value("highVolts", 15.);
+                port.low = value("lowVolts", 0.);
+                auto& shift = port.shift;
+                shift.stages = static_cast<int>(value("stages", 36.));
+                shift.tapA = static_cast<int>(value("tapA", 13.));
+                shift.tapB = static_cast<int>(value("tapB", 31.));
+                shift.period = shift.edge = sampleRate / value("clockHz", 455e3);
+                for (int n = 0; n < 1 << 17; ++n) // it has run since power-on, past the register's all-low start
+                    shift.clock();
             } else {
                 port.volts = value("volts", port.kind == Kind::bend ? 1. / 6. : 5.);
             }
@@ -107,7 +140,8 @@ private:
             for (int s = at_; s < to && port.kind < Kind::voices; ++s) {
                 const bool pulsing = port.pulse > 0 && port.pulse--;
                 port.buffer[static_cast<size_t>(s)] = static_cast<float>(
-                    port.kind == Kind::trigger ? (pulsing ? port.volts : port.low)
+                    port.kind == Kind::noise ? port.low + (port.volts - port.low) * port.shift.sample()
+                    : port.kind == Kind::trigger ? (pulsing ? port.volts : port.low)
                     : port.kind == Kind::gate && pulsing ? port.low : port.value);
             }
         at_ = to;
