@@ -1788,7 +1788,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     pastCutoff_.handoffs += standbyPosted;
     const auto solveFrom = clk::now();
     const long long handoffBefore = pastCutoff_.handoff;
-    if (standIn || standbyTap || wdf::blockBound())
+    if (leftEngine_ && (standIn || standbyTap || wdf::blockBound()))
         leftEngine_->setDeadline(cutoff);
     if (lfoEngine_)
         lfoEngine_->setDeadline(cutoff);
@@ -2117,7 +2117,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
         outputOnlyPreviewAllowed_ && !previewPrepared_ && (previewLoadOverruns_ >= 4 || sideState_.load(std::memory_order_relaxed) == 1) && !liteOnly();
     const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f || !hasCircuit();
-    const bool canProcess = !circuitBypassed && lock.owns_lock() && leftEngine_ && outNodeIndex_ >= 0
+    const bool canProcess = !circuitBypassed && lock.owns_lock() && (leftEngine_ || liteAlone_) && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
     // Keep untrimmed separate channels in the history, including at Mix 100%.
     // Host bypass can then return the delayed original input immediately.
@@ -2212,8 +2212,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const int rampSamples = compiledPreview && !isNonRealtime() ? std::min(hostSamples, normalRamp) : normalRamp;
     readLivePotTargets(rampSamples);
     applySettledLiveTransfer(route.processStereo);
-    audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
-        ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
+    if (leftEngine_)
+        audioTransferRevision_.store(potsMoving_ || leftEngine_->hasAdjustedLiveTransfer()
+            ? adjustedAudioTransfer : leftEngine_->linearRebuilds(), std::memory_order_relaxed);
     captureSettledTransferIfRequested();
     if ((eqLight_ || warpCorrected_) && isNonRealtime())
         deriveEqLight(true);

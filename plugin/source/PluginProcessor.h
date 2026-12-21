@@ -178,8 +178,6 @@ public:
     /// Bit 0: the device, or an amp's power amp, plays its Lite now; bit 1: an amp's preamp does.
     int playingLite() const noexcept { return playingLite_.load(std::memory_order_relaxed); }
     bool litePlaying() const;
-    /// Plays its Lite by its block's or its kind's choice, so it plays no Full to plan for.
-    bool liteChosen() const;
     /// Message thread: whether a playing Lite still tunes to its unit, and whether every one that steps is tuned.
     std::pair<bool, bool> unitLites() const;
     int preampLiteChoice() const;
@@ -713,6 +711,9 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
+    // Lites that play the whole device, chosen by hand: no Full engine is built until another choice reloads with one.
+    bool liteWhole_ = false, attemptedLiteAlone_ = false, liteAlone_ = false;
+    bool liteByChoice() const { return compiledPreviewRequested() && blockLite(false) == 2 && (!(liteFitted() & 2) || blockLite(true) == 2); }
     // Each Lite and its fallback's adapting copy come with a device's load, so a place never loaded has none; the preamp's
     // copy only with a preamp stand-in to adapt.
     std::unique_ptr<SectionModel> lightLeft_, lightRight_;
@@ -1294,7 +1295,7 @@ private:
                             std::vector<AcSource>& acSourcesOut,
                             wdf::Circuit& settledControlCircuit,
                             std::optional<bool>& previewPentodePairs,
-                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr);
+                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };
