@@ -93,13 +93,18 @@ bool EngineStep::seedOtherRails() noexcept {
         };
         const size_t o = static_cast<size_t>(dev.portBase), k = static_cast<size_t>(K_);
         const int rail = railOf(oa, opAmpVp_[ci]);
-        if (rail == 0 || railOf(oa, source(vvStalled_[o + 1] - vvStalled_[o + 2])) != rail)
+        const double stalled = source(vvStalled_[o + 1] - vvStalled_[o + 2]);
+        // Between its rails a regenerative amp runs away the way it started, to the end of this sample's swing.
+        const bool regenerative = (Z_[(o + 1) * k + o] - Z_[(o + 2) * k + o]) * Z_[o * k + o] > 0.0;
+        const int toward = rail != 0 ? (railOf(oa, stalled) == rail ? -rail : 0)
+                           : regenerative && stalled != opAmpVp_[ci] ? (stalled > opAmpVp_[ci] ? 1 : -1) : 0;
+        if (toward == 0)
             continue;
         seeded = true;
-        // The output current that holds the other rail's source against the network seen from the output port.
+        // The output current that holds the far source against the network seen from the output port.
         const double g = 1.0 / oa.outputImpedance, zo = Z_[o * k + o];
         const double gv = g * oa.outputVoltageWeight() - (oa.hasClassABOutput() && oa.outputResistanceEmbedded ? g : 0.0);
-        const double current = (gv * (vv_[o] + zo * ii_[o]) - g * source(-rail * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
+        const double current = (gv * (vv_[o] + zo * ii_[o]) - g * source(toward * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
         for (size_t r = 0; r < k; ++r)
             vv_[r] -= Z_[r * k + o] * (current - ii_[o]);
     }
