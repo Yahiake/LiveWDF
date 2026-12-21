@@ -451,6 +451,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_bench_preview_wav COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Micro Amp.livewdf"
         --live-preview --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    add_test(NAME livewdf_bench_wav_switch_set COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/multi_throw_switch.livewdf" --accurate --set switch_0 2
+        --wav "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
     # An unpaced all-Lite render with the bound and its deadlines on cuts nothing and matches the bound-off render.
     foreach(bound off on)
         set(expect)
