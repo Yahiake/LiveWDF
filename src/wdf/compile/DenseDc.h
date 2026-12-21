@@ -509,9 +509,11 @@ public:
             }
         }
 
+        // Not in a recovery from rejected samples: that one runs on the audio thread.
         const auto lastResort = [&] {
             return solvePseudoTransient(eng, node, rootV, currentOverrides) ||
-                   solveGminStepping(eng, node, rootV, currentOverrides, direct, usedGmin, usedTol);
+                   (!eng.ownDcStartOnly_ &&
+                    solveGminStepping(eng, node, rootV, currentOverrides, direct, usedGmin, usedTol));
         };
         const double gmin = 1e-10;
         if (!solveDcAt(eng, nodeTry, rootTry, 0.0, gmin, tol, nullptr, currentOverrides, 0.0, nullptr, &direct))
