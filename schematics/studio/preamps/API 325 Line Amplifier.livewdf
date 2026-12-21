@@ -1,0 +1,999 @@
+{
+ "author": "LiveWDF",
+ "category": "Preamp",
+ "components": [
+  {
+   "id": "IN1",
+   "properties": {},
+   "type": "in",
+   "values": {
+    "referenceMillivoltsRms": 4.429
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_IN1_0",
+   "properties": {
+    "name": "SRC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 12,
+    "y": 6
+   }
+  },
+  {
+   "id": "R_SRC",
+   "properties": {
+    "label": "Source 600R (Fig 2)"
+   },
+   "type": "res",
+   "values": {
+    "value": 600.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R_SRC_0",
+   "properties": {
+    "name": "SRC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R_SRC_1",
+   "properties": {
+    "name": "INP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 12
+   }
+  },
+  {
+   "id": "R_IN",
+   "properties": {
+    "label": "Input 12K",
+    "valueNote": "assumed: the 325 sheet gives 12,000 ohm input impedance; Fig 2 draws no resistor (over 2 Mohm)"
+   },
+   "type": "res",
+   "values": {
+    "value": 12000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R_IN_0",
+   "properties": {
+    "name": "INP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 66,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_R_IN_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 12
+   }
+  },
+  {
+   "id": "A1",
+   "properties": {
+    "label": "AP2520",
+    "model": "API2520",
+    "valueNote": "swing as the API 312 2520 on +-16 V (325 sheet: +-16 V operation)"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 12.1,
+    "vRailMin": -12.1
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_A1_0",
+   "properties": {
+    "name": "O1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 103,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_A1_1",
+   "properties": {
+    "name": "NEG"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 5
+   }
+  },
+  {
+   "id": "N_A1_2",
+   "properties": {
+    "name": "INP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 7
+   }
+  },
+  {
+   "id": "V_A1_3",
+   "properties": {
+    "label": "+16 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 16.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 1
+   }
+  },
+  {
+   "id": "V_A1_4",
+   "properties": {
+    "label": "-16 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -16.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 11
+   }
+  },
+  {
+   "id": "RF",
+   "properties": {
+    "label": "Rf 47K"
+   },
+   "type": "res",
+   "values": {
+    "value": 47000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_RF_0",
+   "properties": {
+    "name": "NEG"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 126,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_RF_1",
+   "properties": {
+    "name": "O1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 126,
+    "y": 12
+   }
+  },
+  {
+   "id": "CF",
+   "properties": {
+    "label": "Rf bypass 47pF",
+    "valueNote": "1972 sheet; the later sheet (api-16) draws it 22pF optional"
+   },
+   "type": "cap",
+   "values": {
+    "value": 4.7e-11
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 156,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_CF_0",
+   "properties": {
+    "name": "NEG"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 156,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_CF_1",
+   "properties": {
+    "name": "O1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 156,
+    "y": 12
+   }
+  },
+  {
+   "id": "RS",
+   "properties": {
+    "label": "Rs 470 (325 gain resistor, pins 7-8)",
+    "valueNote": "assumed: the 325 sets gain with a resistor on its connector (pins 7-8) and lists no values; Fig 2 Rs 470 gives the sheet gain 49 dB, the 325 maximum"
+   },
+   "type": "res",
+   "values": {
+    "value": 470.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 186,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_RS_0",
+   "properties": {
+    "name": "NEG"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 186,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_RS_1",
+   "properties": {
+    "name": "XS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 186,
+    "y": 12
+   }
+  },
+  {
+   "id": "CS",
+   "properties": {
+    "label": "60/10",
+    "valueNote": "1972 sheet; the later sheet draws 150/6, hand-corrected to 60uF 10V"
+   },
+   "type": "cap",
+   "values": {
+    "value": 6e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_CS_0",
+   "properties": {
+    "name": "XS"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 216,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_CS_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 216,
+    "y": 12
+   }
+  },
+  {
+   "id": "C_OUT",
+   "properties": {
+    "label": "400/6"
+   },
+   "type": "cap",
+   "values": {
+    "value": 0.0004
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 24
+   }
+  },
+  {
+   "id": "N_C_OUT_0",
+   "properties": {
+    "name": "O1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 18
+   }
+  },
+  {
+   "id": "N_C_OUT_1",
+   "properties": {
+    "name": "PRI"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 30
+   }
+  },
+  {
+   "id": "R_OUT",
+   "properties": {
+    "label": "47 across 400/6",
+    "valueNote": "drawn from the 2520 output node to the AP2503 primary, in parallel with the 400/6 (1972 sheet; hand-drawn the same way on api-16)"
+   },
+   "type": "res",
+   "values": {
+    "value": 47.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 36,
+    "y": 24
+   }
+  },
+  {
+   "id": "N_R_OUT_0",
+   "properties": {
+    "name": "O1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 36,
+    "y": 18
+   }
+  },
+  {
+   "id": "N_R_OUT_1",
+   "properties": {
+    "name": "PRI"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 36,
+    "y": 30
+   }
+  },
+  {
+   "id": "T1",
+   "properties": {
+    "label": "AP2503 1:3",
+    "model": "Real \u2014 Manual",
+    "valueNote": "catalogue: 75R primary, three 1:1 secondaries, 600R at 1:3 (api-10, api-17); Fig 2 and the 325 strap all three in series. Lm, leakage and dcr from the API 312 EA2503 (two windings 5.3R, so 7.95R for three)"
+   },
+   "type": "transformer",
+   "values": {
+    "Lm": 1.2,
+    "dcrPrimary": 1.8,
+    "dcrSecondary": 7.95,
+    "leakage": 0.00015,
+    "turnsPrimary": 1,
+    "turnsSecondary": 3
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 66,
+    "y": 24
+   }
+  },
+  {
+   "id": "N_T1_0",
+   "properties": {
+    "name": "PRI"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 59,
+    "y": 21
+   }
+  },
+  {
+   "id": "G_T1_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 61,
+    "y": 29
+   }
+  },
+  {
+   "id": "N_T1_2",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 73,
+    "y": 21
+   }
+  },
+  {
+   "id": "G_T1_3",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 71,
+    "y": 29
+   }
+  },
+  {
+   "id": "RL",
+   "properties": {
+    "label": "Load 600R"
+   },
+   "type": "res",
+   "values": {
+    "value": 600.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 24
+   }
+  },
+  {
+   "id": "N_RL_0",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 18
+   }
+  },
+  {
+   "id": "G_RL_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 30
+   }
+  },
+  {
+   "id": "OUT1",
+   "properties": {},
+   "type": "out",
+   "values": {
+    "fullScaleVolts": 13.798
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 126,
+    "y": 24
+   }
+  },
+  {
+   "id": "N_OUT1_0",
+   "properties": {
+    "name": "OUTP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 120,
+    "y": 24
+   }
+  }
+ ],
+ "description": "Model 325 line/booster amplifier (1972 Automated Processes catalogue) built as the 2520 data sheet line amplifier, Figure 2: non-inverting 2520 with Rf 47K and 47pF, Rs 470 to 0V through 60/10, output through 400/6 with 47R across it into the AP2503 with its three 1:1 secondaries in series (1:3) into 600R. The 325 sheet only gives a block diagram: gain is set by a resistor on its connector (unity to 49 dB, no values listed). Assumed: Rs 470 from Figure 2 (sheet gain 49 dB), the 325 12K input impedance as a 12K resistor to 0V, a 600R source (Figure 2), +-16 V rails (325 sheet). Sheet: +28 dBm at +-15 V, under 0.01% THD at +4 dBm.",
+ "groundNode": "0",
+ "inputNode": "in",
+ "layout": {
+  "pots": [],
+  "switches": []
+ },
+ "name": "API 325 Line Amplifier",
+ "outputNode": "out",
+ "oversampling": 4,
+ "profileSections": [
+  {
+   "id": "drive",
+   "model": {
+    "file": "api-325-line-amplifier.json"
+   },
+   "type": "drive"
+  }
+ ],
+ "tolerances": {
+  "cap": "10% gauss3",
+  "res": "5% gauss3"
+ },
+ "version": 3,
+ "wires": [
+  {
+   "points": [
+    {
+     "x": 8,
+     "y": 6
+    },
+    {
+     "x": 10,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 4
+    },
+    {
+     "x": 36,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 8
+    },
+    {
+     "x": 36,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 4
+    },
+    {
+     "x": 66,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 66,
+     "y": 8
+    },
+    {
+     "x": 66,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 99,
+     "y": 6
+    },
+    {
+     "x": 101,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 5
+    },
+    {
+     "x": 91,
+     "y": 5
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 7
+    },
+    {
+     "x": 91,
+     "y": 7
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 3
+    },
+    {
+     "x": 96,
+     "y": 1
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 9
+    },
+    {
+     "x": 96,
+     "y": 11
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 4
+    },
+    {
+     "x": 126,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 126,
+     "y": 8
+    },
+    {
+     "x": 126,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 4
+    },
+    {
+     "x": 156,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 156,
+     "y": 8
+    },
+    {
+     "x": 156,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 4
+    },
+    {
+     "x": 186,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 186,
+     "y": 8
+    },
+    {
+     "x": 186,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 4
+    },
+    {
+     "x": 216,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 216,
+     "y": 8
+    },
+    {
+     "x": 216,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 22
+    },
+    {
+     "x": 6,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 26
+    },
+    {
+     "x": 6,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 22
+    },
+    {
+     "x": 36,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 36,
+     "y": 26
+    },
+    {
+     "x": 36,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 21
+    },
+    {
+     "x": 61,
+     "y": 21
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 27
+    },
+    {
+     "x": 61,
+     "y": 27
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 69,
+     "y": 21
+    },
+    {
+     "x": 71,
+     "y": 21
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 69,
+     "y": 27
+    },
+    {
+     "x": 71,
+     "y": 27
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 22
+    },
+    {
+     "x": 96,
+     "y": 20
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 26
+    },
+    {
+     "x": 96,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 124,
+     "y": 24
+    },
+    {
+     "x": 122,
+     "y": 24
+    }
+   ]
+  }
+ ]
+}
