@@ -65,6 +65,7 @@ public:
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
         double sustain = 0.;
         std::vector<double> steps{};             // lfo: Hz per switch throw
+        int minVelocity = 0; // a trigger that fires only on notes this loud, as a drum machine's accent does
         ShiftRegister shift;
     };
 
@@ -100,6 +101,7 @@ public:
                 port.low = value("lowVolts", 0.);
                 port.widthSamples = std::max(1., value("widthMs", 1.) * 1e-3 * sampleRate);
                 port.note = static_cast<int>(value("note", -1.));
+                port.minVelocity = static_cast<int>(value("minVelocity", 0.));
             } else if (port.kind == Kind::sub) {
                 port.volts = value("highVolts", 15.);
                 port.low = value("lowVolts", 0.);
@@ -271,7 +273,7 @@ private:
                 port.value = port.volts * note.velocity / 127.;
             port.attacking = true;
             // A retriggered gate drops for the pulse width, so an envelope fed by the gate alone starts again.
-            if (port.kind == Kind::trigger || (port.kind == Kind::gate && held_.size() > 1))
+            if ((port.kind == Kind::trigger && note.velocity >= port.minVelocity) || (port.kind == Kind::gate && held_.size() > 1))
                 port.pulse = static_cast<int>(port.widthSamples);
         }
     }
