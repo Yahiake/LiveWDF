@@ -13670,6 +13670,74 @@
       "wave_sha256": "6c31b2fce87301c56d8fade46172101501a693fde2cd75092dc9b4f33c7d1983",
       "reference_stride": 7
     },
+    "SSL 4000 E 82E10 Channel Dynamics/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 568651,
+      "line_trials": 11152,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 11990,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.15002063537947305,
+        "mean": -0.0008698587405946634,
+        "peak": 0.44405417040250755,
+        "max_step": 0.10996460027642786,
+        "band_375": 0.13845065754918656,
+        "band_1500": 0.08306057507857978,
+        "band_6000": 0.05517522959200727
+      },
+      "wave_bounds": {
+        "ac_rms": 0.15002063537947305,
+        "mean": -0.0008698587405946634,
+        "peak": 0.44405417040250755,
+        "max_step": 0.10996460027642786
+      },
+      "circuit_sha256": "cf8f40b19eae47f21f78ae45ae843473e029303e209e74653882c274df6d76b7",
+      "case": "SSL 4000 E 82E10 Channel Dynamics",
+      "wave": "c96d81e19bbb974166f4d2e048f451163fac4c92320e8bc8c7bc68b7b7ef37e8.f32.gz",
+      "wave_sha256": "c96d81e19bbb974166f4d2e048f451163fac4c92320e8bc8c7bc68b7b7ef37e8",
+      "reference_stride": 7
+    },
+    "SSL 4000 E 82E10 Channel Dynamics/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 2412399,
+      "line_trials": 50027,
+      "loaded_hits": 0,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 39883,
+      "plan_hits": 0,
+      "rejected": 8,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.1496876739565098,
+        "mean": -0.001181481964092157,
+        "peak": 0.44407600995605484,
+        "max_step": 0.18722368109922705,
+        "band_375": 0.13827006173861975,
+        "band_1500": 0.08254396755822445,
+        "band_6000": 0.05494134729541315
+      },
+      "wave_bounds": {
+        "ac_rms": 0.1496876739565098,
+        "mean": -0.001181481964092157,
+        "peak": 0.44407600995605484,
+        "max_step": 0.18722368109922705
+      },
+      "circuit_sha256": "cf8f40b19eae47f21f78ae45ae843473e029303e209e74653882c274df6d76b7",
+      "case": "SSL 4000 E 82E10 Channel Dynamics",
+      "wave": "8139198019a22313504b670936f188a58bd41204f87b0682f6b185a4981c4d24.f32.gz",
+      "wave_sha256": "8139198019a22313504b670936f188a58bd41204f87b0682f6b185a4981c4d24",
+      "reference_stride": 7
+    },
     "SSL 4000 E 82E13 VCA Fader/accurate": {
       "affine_hits": 0,
       "affine_node_hits": 0,

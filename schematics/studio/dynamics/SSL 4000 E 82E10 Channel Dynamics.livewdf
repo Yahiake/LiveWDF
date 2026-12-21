@@ -1,0 +1,10622 @@
+{
+ "author": "LiveWDF",
+ "category": "Dynamics",
+ "components": [
+  {
+   "id": "IN1",
+   "properties": {},
+   "type": "in",
+   "values": {
+    "referenceMillivoltsRms": 775.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_IN1_0",
+   "properties": {
+    "name": "A60"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 12,
+    "y": 6
+   }
+  },
+  {
+   "id": "R78",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R78_0",
+   "properties": {
+    "name": "A60"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_R78_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 12
+   }
+  },
+  {
+   "id": "C10",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 2.2e-06
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_C10_0",
+   "properties": {
+    "name": "A60"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_C10_1",
+   "properties": {
+    "name": "C10B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 12
+   }
+  },
+  {
+   "id": "R79",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R79_0",
+   "properties": {
+    "name": "C10B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R79_1",
+   "properties": {
+    "name": "VIN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 12
+   }
+  },
+  {
+   "id": "R80",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R80_0",
+   "properties": {
+    "name": "VIN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R80_1",
+   "properties": {
+    "name": "C11A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 12
+   }
+  },
+  {
+   "id": "C11",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1e-09
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_C11_0",
+   "properties": {
+    "name": "C11A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_C11_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 12
+   }
+  },
+  {
+   "id": "T10",
+   "properties": {
+    "label": "T10 DBX 2151 (THAT2180 Blackmer equivalent)",
+    "valueNote": "T82010-71: pin 2 Ec+ and pin 6 to 0V, pin 3 Ec- from T8; the 2151 V- pin 5 network (R75 10K to Ec-, R76 4K3 to -15V) and the 50K ADJUST SYM trim (R25 51R, R74 330K) have no terminal on this part and are left out"
+   },
+   "type": "that2180",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_T10_0",
+   "properties": {
+    "name": "VIN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 107,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_T10_1",
+   "properties": {
+    "name": "VOUT"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 121,
+    "y": 6
+   }
+  },
+  {
+   "id": "G_T10_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 113,
+    "y": 3
+   }
+  },
+  {
+   "id": "N_T10_3",
+   "properties": {
+    "name": "EC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 115,
+    "y": -1
+   }
+  },
+  {
+   "id": "G_T10_4",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 13
+   }
+  },
+  {
+   "id": "T9",
+   "properties": {
+    "label": "T9 5534N",
+    "model": "NE5532"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 16.5,
+    "vRailMin": -16.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_T9_0",
+   "properties": {
+    "name": "T9O"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 139,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_T9_1",
+   "properties": {
+    "name": "VOUT"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 125,
+    "y": 5
+   }
+  },
+  {
+   "id": "N_T9_2",
+   "properties": {
+    "name": "T9P"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 125,
+    "y": 7
+   }
+  },
+  {
+   "id": "V_T9_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 1
+   }
+  },
+  {
+   "id": "V_T9_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 11
+   }
+  },
+  {
+   "id": "R77",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R77_0",
+   "properties": {
+    "name": "T9P"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 0
+   }
+  },
+  {
+   "id": "G_R77_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 12
+   }
+  },
+  {
+   "id": "R81",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 20000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 6
+   }
+  },
+  {
+   "id": "N_R81_0",
+   "properties": {
+    "name": "T9O"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 0
+   }
+  },
+  {
+   "id": "N_R81_1",
+   "properties": {
+    "name": "VOUT"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 12
+   }
+  },
+  {
+   "id": "C12",
+   "properties": {},
+   "type": "cap",
+   "values": {
+    "value": 1e-10
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C12_0",
+   "properties": {
+    "name": "T9O"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C12_1",
+   "properties": {
+    "name": "VOUT"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 28
+   }
+  },
+  {
+   "id": "C13",
+   "properties": {
+    "label": "C13 220uF 25V"
+   },
+   "type": "cap",
+   "values": {
+    "initialVolts": -1.3636364,
+    "value": 0.00022
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C13_0",
+   "properties": {
+    "name": "T9O"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C13_1",
+   "properties": {
+    "name": "M1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 28
+   }
+  },
+  {
+   "id": "R82",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R82_0",
+   "properties": {
+    "name": "T9O"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_R82_1",
+   "properties": {
+    "name": "M1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 28
+   }
+  },
+  {
+   "id": "R83",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 22
+   }
+  },
+  {
+   "id": "V_R83_0",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 18
+   }
+  },
+  {
+   "id": "N_R83_1",
+   "properties": {
+    "name": "M1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 28
+   }
+  },
+  {
+   "id": "C14",
+   "properties": {
+    "label": "C14 220uF 25V"
+   },
+   "type": "cap",
+   "values": {
+    "initialVolts": 1.3636364,
+    "value": 0.00022
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C14_0",
+   "properties": {
+    "name": "M1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C14_1",
+   "properties": {
+    "name": "TP3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 28
+   }
+  },
+  {
+   "id": "R85",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R85_0",
+   "properties": {
+    "name": "TP3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 16
+   }
+  },
+  {
+   "id": "G_R85_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 28
+   }
+  },
+  {
+   "id": "R84",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R84_0",
+   "properties": {
+    "name": "TP3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_R84_1",
+   "properties": {
+    "name": "A61"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 28
+   }
+  },
+  {
+   "id": "OUT1",
+   "properties": {},
+   "type": "out",
+   "values": {
+    "fullScaleVolts": 8.6215201
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_OUT1_0",
+   "properties": {
+    "name": "A61"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 126,
+    "y": 22
+   }
+  },
+  {
+   "id": "R1",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_R1_0",
+   "properties": {
+    "name": "A60"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 16
+   }
+  },
+  {
+   "id": "G_R1_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 28
+   }
+  },
+  {
+   "id": "C1",
+   "properties": {
+    "label": "C1 10uF 35V"
+   },
+   "type": "cap",
+   "values": {
+    "value": 1e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 22
+   }
+  },
+  {
+   "id": "N_C1_0",
+   "properties": {
+    "name": "A60"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 16
+   }
+  },
+  {
+   "id": "N_C1_1",
+   "properties": {
+    "name": "C1B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 28
+   }
+  },
+  {
+   "id": "R2",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 6200.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R2_0",
+   "properties": {
+    "name": "C1B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_R2_1",
+   "properties": {
+    "name": "AD1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 44
+   }
+  },
+  {
+   "id": "R3",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R3_0",
+   "properties": {
+    "name": "AD1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 32
+   }
+  },
+  {
+   "id": "G_R3_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 44
+   }
+  },
+  {
+   "id": "T1",
+   "properties": {
+    "label": "T1 AD536J dB output (log RMS detector)",
+    "valueNote": "C2 3n3 averaging cap at 25 ms/uF; 0 dB at I_REF x 25K with I_REF = 1V4/R4 75K; 3 mV/dB; 16K7 input. AD536J figures from its datasheet, not on disk"
+   },
+   "type": "rmsdet",
+   "values": {
+    "inputOhms": 16700.0,
+    "referenceVolts": 0.467,
+    "timeConstantSeconds": 8.25e-05,
+    "voltsPerDb": 0.003
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_T1_0",
+   "properties": {
+    "name": "AD1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 35,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_T1_1",
+   "properties": {
+    "name": "RMSO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 49,
+    "y": 38
+   }
+  },
+  {
+   "id": "G_T1_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 45
+   }
+  },
+  {
+   "id": "ET1",
+   "properties": {
+    "label": "T1 AD536J pin 5/7 buffer",
+    "valueNote": "dB output falls 3 mV/dB with level; the log detector part rises, so this unity inverter stands for that sign and the pin 6 buffer"
+   },
+   "type": "vcvs",
+   "values": {
+    "gain": -1.0,
+    "ro": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_ET1_0",
+   "properties": {
+    "name": "RMSO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 53,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_ET1_1",
+   "properties": {
+    "name": "AD5"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 67,
+    "y": 38
+   }
+  },
+  {
+   "id": "R4",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 75000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R4_0",
+   "properties": {
+    "name": "AD5"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_R4_1",
+   "properties": {
+    "name": "REF"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 44
+   }
+  },
+  {
+   "id": "R5",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 2200.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 38
+   }
+  },
+  {
+   "id": "V_R5_0",
+   "properties": {
+    "label": "+5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 34
+   }
+  },
+  {
+   "id": "N_R5_1",
+   "properties": {
+    "name": "REF"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 44
+   }
+  },
+  {
+   "id": "D1",
+   "properties": {
+    "label": "D1 1V4 5%",
+    "model": "1N751",
+    "valueNote": "1N751 card with BV 1.4 V at its 1.5 mA working current (R5 2K2 from +5V); issue 13: was 1V5, now 1V4"
+   },
+   "type": "diode",
+   "values": {
+    "bv": 1.4,
+    "ibv": 0.0015
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 38
+   }
+  },
+  {
+   "id": "G_D1_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 36
+   }
+  },
+  {
+   "id": "N_D1_1",
+   "properties": {
+    "name": "REF"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 44
+   }
+  },
+  {
+   "id": "VR1",
+   "properties": {
+    "label": "VR1 200R SET GAIN preset",
+    "valueNote": "set for LAW = 10 dB = 1 V at TP1: R6 + VR1 = R7 x 3 mV/dB / 100 mV/dB = 1K095"
+   },
+   "type": "res",
+   "values": {
+    "value": 185.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_VR1_0",
+   "properties": {
+    "name": "AD5"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_VR1_1",
+   "properties": {
+    "name": "VR1B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 44
+   }
+  },
+  {
+   "id": "R6",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 910.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_R6_0",
+   "properties": {
+    "name": "VR1B"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 32
+   }
+  },
+  {
+   "id": "N_R6_1",
+   "properties": {
+    "name": "T2AN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 44
+   }
+  },
+  {
+   "id": "T2A",
+   "properties": {
+    "label": "T2A TL074",
+    "model": "TL072"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 16.5,
+    "vRailMin": -16.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_T2A_0",
+   "properties": {
+    "name": "TP1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 175,
+    "y": 38
+   }
+  },
+  {
+   "id": "N_T2A_1",
+   "properties": {
+    "name": "T2AN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 37
+   }
+  },
+  {
+   "id": "G_T2A_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 163,
+    "y": 41
+   }
+  },
+  {
+   "id": "V_T2A_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 33
+   }
+  },
+  {
+   "id": "V_T2A_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 43
+   }
+  },
+  {
+   "id": "R7",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 36500.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R7_0",
+   "properties": {
+    "name": "TP1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R7_1",
+   "properties": {
+    "name": "T2AN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 60
+   }
+  },
+  {
+   "id": "R8",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 36500.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R8_0",
+   "properties": {
+    "name": "TP1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R8_1",
+   "properties": {
+    "name": "T2BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 60
+   }
+  },
+  {
+   "id": "R11",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 36500.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R11_0",
+   "properties": {
+    "name": "TP2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R11_1",
+   "properties": {
+    "name": "T2BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 60
+   }
+  },
+  {
+   "id": "R9",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 8200.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R9_0",
+   "properties": {
+    "name": "REF"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R9_1",
+   "properties": {
+    "name": "VR2A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 60
+   }
+  },
+  {
+   "id": "VR2",
+   "properties": {
+    "label": "VR2 5K0 SET 0dBm preset",
+    "valueNote": "end of travel: TP2 = -0.1 V/dB re 0 dBu - 3.71 V. The threshold networks put TP2 near -3.25 V at 0 dBu (+10..-20 dB legend); VR2 cannot reach it, the 5K end is nearest"
+   },
+   "type": "res",
+   "values": {
+    "value": 5000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_VR2_0",
+   "properties": {
+    "name": "VR2A"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_VR2_1",
+   "properties": {
+    "name": "T2BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 60
+   }
+  },
+  {
+   "id": "T2B",
+   "properties": {
+    "label": "T2B TL074",
+    "model": "TL072"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 16.5,
+    "vRailMin": -16.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_T2B_0",
+   "properties": {
+    "name": "TP2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 103,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_T2B_1",
+   "properties": {
+    "name": "T2BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 53
+   }
+  },
+  {
+   "id": "N_T2B_2",
+   "properties": {
+    "name": "T2BP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 55
+   }
+  },
+  {
+   "id": "V_T2B_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 49
+   }
+  },
+  {
+   "id": "V_T2B_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 59
+   }
+  },
+  {
+   "id": "R10",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 7500.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R10_0",
+   "properties": {
+    "name": "T2BP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 48
+   }
+  },
+  {
+   "id": "G_R10_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 60
+   }
+  },
+  {
+   "id": "R12",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R12_0",
+   "properties": {
+    "name": "TP2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_R12_1",
+   "properties": {
+    "name": "S2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 60
+   }
+  },
+  {
+   "id": "THR_A",
+   "properties": {
+    "label": "Compress Threshold",
+    "taper": "Linear",
+    "taperNote": "T82010-71: COMPRESS THRESHOLD 10K LIN DUAL gang a, +5V to pin 16 (CW, R16 4K7 to 0V), wiper pin 15; threshold falls CW"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_THR_A_0",
+   "properties": {
+    "name": "A16"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 48
+   }
+  },
+  {
+   "id": "N_THR_A_1",
+   "properties": {
+    "name": "A15"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 157,
+    "y": 54
+   }
+  },
+  {
+   "id": "V_THR_A_2",
+   "properties": {
+    "label": "+5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 58
+   }
+  },
+  {
+   "id": "R16",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 4700.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 54
+   }
+  },
+  {
+   "id": "N_R16_0",
+   "properties": {
+    "name": "A16"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 48
+   }
+  },
+  {
+   "id": "G_R16_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 60
+   }
+  },
+  {
+   "id": "R15",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1200000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_R15_0",
+   "properties": {
+    "name": "A15"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_R15_1",
+   "properties": {
+    "name": "S2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 76
+   }
+  },
+  {
+   "id": "T2C",
+   "properties": {
+    "label": "T2C TL074",
+    "model": "TL072"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 16.5,
+    "vRailMin": -16.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_T2C_0",
+   "properties": {
+    "name": "T2CO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 31,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_T2C_1",
+   "properties": {
+    "name": "S2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 17,
+    "y": 69
+   }
+  },
+  {
+   "id": "N_T2C_2",
+   "properties": {
+    "name": "T2CP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 17,
+    "y": 71
+   }
+  },
+  {
+   "id": "V_T2C_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 65
+   }
+  },
+  {
+   "id": "V_T2C_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 75
+   }
+  },
+  {
+   "id": "R57",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_R57_0",
+   "properties": {
+    "name": "T2CP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 64
+   }
+  },
+  {
+   "id": "G_R57_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 76
+   }
+  },
+  {
+   "id": "D2",
+   "properties": {
+    "label": "D2 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_D2_0",
+   "properties": {
+    "name": "S2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_D2_1",
+   "properties": {
+    "name": "T2CO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 76
+   }
+  },
+  {
+   "id": "D3",
+   "properties": {
+    "label": "D3 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_D3_0",
+   "properties": {
+    "name": "T2CO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_D3_1",
+   "properties": {
+    "name": "XC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 76
+   }
+  },
+  {
+   "id": "R13",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_R13_0",
+   "properties": {
+    "name": "XC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_R13_1",
+   "properties": {
+    "name": "S2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 76
+   }
+  },
+  {
+   "id": "R21",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_R21_0",
+   "properties": {
+    "name": "XC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_R21_1",
+   "properties": {
+    "name": "TC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 76
+   }
+  },
+  {
+   "id": "R19",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 300.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_R19_0",
+   "properties": {
+    "name": "XC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_R19_1",
+   "properties": {
+    "name": "A19"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 76
+   }
+  },
+  {
+   "id": "SW_CATT",
+   "properties": {
+    "label": "Compress Fast Attack",
+    "select": "0",
+    "steps": "Auto|Fast",
+    "stepsNote": "T82010-71 pins 19/21: push-pull on the release pot (issue 12b); Fast puts R19 300R across the R21 10K auto path"
+   },
+   "type": "switch_res",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_SW_CATT_0",
+   "properties": {
+    "name": "A19"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 76
+   }
+  },
+  {
+   "id": "N_SW_CATT_1",
+   "properties": {
+    "name": "XC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 149,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_SW_CATT_2",
+   "properties": {
+    "name": "TC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 151,
+    "y": 64
+   }
+  },
+  {
+   "id": "C5",
+   "properties": {
+    "label": "C5 3u3 50V"
+   },
+   "type": "cap",
+   "values": {
+    "value": 3.3e-06
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 70
+   }
+  },
+  {
+   "id": "N_C5_0",
+   "properties": {
+    "name": "TC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 64
+   }
+  },
+  {
+   "id": "N_C5_1",
+   "properties": {
+    "name": "YC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 76
+   }
+  },
+  {
+   "id": "C6",
+   "properties": {
+    "label": "C6 22uF 25V"
+   },
+   "type": "cap",
+   "values": {
+    "value": 2.2e-05
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_C6_0",
+   "properties": {
+    "name": "YC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 80
+   }
+  },
+  {
+   "id": "G_C6_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 92
+   }
+  },
+  {
+   "id": "R22",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_R22_0",
+   "properties": {
+    "name": "YC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 80
+   }
+  },
+  {
+   "id": "N_R22_1",
+   "properties": {
+    "name": "A20"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 92
+   }
+  },
+  {
+   "id": "R23",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_R23_0",
+   "properties": {
+    "name": "A20"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 80
+   }
+  },
+  {
+   "id": "N_R23_1",
+   "properties": {
+    "name": "XC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 92
+   }
+  },
+  {
+   "id": "CREL",
+   "properties": {
+    "label": "Compress Release",
+    "taper": "Log",
+    "taperNote": "T82010-71: 250K LOG rheostat, pin 20 ACW to wiper pin 23 (-5V per the edge list); release lengthens CW"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 250000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 86
+   }
+  },
+  {
+   "id": "V_CREL_0",
+   "properties": {
+    "label": "-5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 82
+   }
+  },
+  {
+   "id": "V_CREL_1",
+   "properties": {
+    "label": "-5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 65,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_CREL_2",
+   "properties": {
+    "name": "A20"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 92
+   }
+  },
+  {
+   "id": "D7",
+   "properties": {
+    "label": "D7 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 86
+   }
+  },
+  {
+   "id": "G_D7_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 84
+   }
+  },
+  {
+   "id": "N_D7_1",
+   "properties": {
+    "name": "TC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 92
+   }
+  },
+  {
+   "id": "T2D",
+   "properties": {
+    "label": "T2D TL074",
+    "model": "TL072"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 16.5,
+    "vRailMin": -16.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_T2D_0",
+   "properties": {
+    "name": "T2DO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 103,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_T2D_1",
+   "properties": {
+    "name": "T2DO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 85
+   }
+  },
+  {
+   "id": "N_T2D_2",
+   "properties": {
+    "name": "TC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 87
+   }
+  },
+  {
+   "id": "V_T2D_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 81
+   }
+  },
+  {
+   "id": "V_T2D_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 91
+   }
+  },
+  {
+   "id": "R26",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_R26_0",
+   "properties": {
+    "name": "T2DO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 80
+   }
+  },
+  {
+   "id": "N_R26_1",
+   "properties": {
+    "name": "A11"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 92
+   }
+  },
+  {
+   "id": "RAT_A",
+   "properties": {
+    "label": "Compress Ratio",
+    "taper": "Linear",
+    "taperNote": "T82010-71: COMPRESS RATIO 10K LIN DUAL gang a, pin 11 CW, wiper pin 10, R27 2K7 top to wiper; ratio rises CW"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_RAT_A_0",
+   "properties": {
+    "name": "A11"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 80
+   }
+  },
+  {
+   "id": "N_RAT_A_1",
+   "properties": {
+    "name": "A10"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 139,
+    "y": 86
+   }
+  },
+  {
+   "id": "G_RAT_A_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 92
+   }
+  },
+  {
+   "id": "R27",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 2700.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_R27_0",
+   "properties": {
+    "name": "A11"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 80
+   }
+  },
+  {
+   "id": "N_R27_1",
+   "properties": {
+    "name": "A10"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 92
+   }
+  },
+  {
+   "id": "T4B",
+   "properties": {
+    "label": "T4B CA324E",
+    "model": "LM324"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 13.5,
+    "vRailMin": -14.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_T4B_0",
+   "properties": {
+    "name": "T4BO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 175,
+    "y": 86
+   }
+  },
+  {
+   "id": "N_T4B_1",
+   "properties": {
+    "name": "T4BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 85
+   }
+  },
+  {
+   "id": "N_T4B_2",
+   "properties": {
+    "name": "A10"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 87
+   }
+  },
+  {
+   "id": "V_T4B_3",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 81
+   }
+  },
+  {
+   "id": "V_T4B_4",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 91
+   }
+  },
+  {
+   "id": "TR1",
+   "properties": {
+    "label": "TR1 BC184",
+    "model": "BC182B"
+   },
+   "type": "bjt",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_TR1_0",
+   "properties": {
+    "name": "TR1C"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 7,
+    "y": 95
+   }
+  },
+  {
+   "id": "N_TR1_1",
+   "properties": {
+    "name": "T4BO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": -1,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_TR1_2",
+   "properties": {
+    "name": "E1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 7,
+    "y": 109
+   }
+  },
+  {
+   "id": "R53",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 102
+   }
+  },
+  {
+   "id": "V_R53_0",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 98
+   }
+  },
+  {
+   "id": "N_R53_1",
+   "properties": {
+    "name": "TR1C"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 108
+   }
+  },
+  {
+   "id": "R54",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_R54_0",
+   "properties": {
+    "name": "E1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 96
+   }
+  },
+  {
+   "id": "V_R54_1",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 106
+   }
+  },
+  {
+   "id": "R20",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 8200.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_R20_0",
+   "properties": {
+    "name": "E1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_R20_1",
+   "properties": {
+    "name": "T4BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 108
+   }
+  },
+  {
+   "id": "R56",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 5100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_R56_0",
+   "properties": {
+    "name": "T4BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_R56_1",
+   "properties": {
+    "name": "KC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 108
+   }
+  },
+  {
+   "id": "D19",
+   "properties": {
+    "label": "D19 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_D19_0",
+   "properties": {
+    "name": "KC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_D19_1",
+   "properties": {
+    "name": "D19K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 108
+   }
+  },
+  {
+   "id": "D14",
+   "properties": {
+    "label": "D14 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_D14_0",
+   "properties": {
+    "name": "D19K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 96
+   }
+  },
+  {
+   "id": "G_D14_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 108
+   }
+  },
+  {
+   "id": "R88",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 56000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_R88_0",
+   "properties": {
+    "name": "KC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 96
+   }
+  },
+  {
+   "id": "G_R88_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 108
+   }
+  },
+  {
+   "id": "D20",
+   "properties": {
+    "label": "D20 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_D20_0",
+   "properties": {
+    "name": "E1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_D20_1",
+   "properties": {
+    "name": "JC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 108
+   }
+  },
+  {
+   "id": "R55",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 102
+   }
+  },
+  {
+   "id": "N_R55_0",
+   "properties": {
+    "name": "T4BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 96
+   }
+  },
+  {
+   "id": "N_R55_1",
+   "properties": {
+    "name": "JC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 108
+   }
+  },
+  {
+   "id": "D18",
+   "properties": {
+    "label": "D18 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_D18_0",
+   "properties": {
+    "name": "E1"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 112
+   }
+  },
+  {
+   "id": "N_D18_1",
+   "properties": {
+    "name": "BUS8"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 124
+   }
+  },
+  {
+   "id": "R107",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 470000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_R107_0",
+   "properties": {
+    "name": "BUS8"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 112
+   }
+  },
+  {
+   "id": "V_R107_1",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 122
+   }
+  },
+  {
+   "id": "THR_B",
+   "properties": {
+    "label": "Compress Threshold",
+    "taper": "Linear",
+    "taperNote": "T82010-71: gang b, 0V to -5V (CW), wiper pin 17: make-up rises as threshold falls"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 118
+   }
+  },
+  {
+   "id": "V_THR_B_0",
+   "properties": {
+    "label": "-5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 114
+   }
+  },
+  {
+   "id": "N_THR_B_1",
+   "properties": {
+    "name": "A17"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 49,
+    "y": 118
+   }
+  },
+  {
+   "id": "G_THR_B_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 124
+   }
+  },
+  {
+   "id": "R17",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 2700.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_R17_0",
+   "properties": {
+    "name": "A17"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 112
+   }
+  },
+  {
+   "id": "N_R17_1",
+   "properties": {
+    "name": "A9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 124
+   }
+  },
+  {
+   "id": "RAT_B",
+   "properties": {
+    "label": "Compress Ratio",
+    "taper": "Linear",
+    "taperNote": "T82010-71: gang b, pin 17 end CW, wiper pin 9: make-up rises with ratio"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_RAT_B_0",
+   "properties": {
+    "name": "A17"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 112
+   }
+  },
+  {
+   "id": "N_RAT_B_1",
+   "properties": {
+    "name": "A9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 85,
+    "y": 118
+   }
+  },
+  {
+   "id": "G_RAT_B_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 124
+   }
+  },
+  {
+   "id": "R93",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 68000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_R93_0",
+   "properties": {
+    "name": "A9"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 112
+   }
+  },
+  {
+   "id": "N_R93_1",
+   "properties": {
+    "name": "SUM"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 124
+   }
+  },
+  {
+   "id": "D27",
+   "properties": {
+    "label": "D27 AAZ17 germanium",
+    "model": "1N34A"
+   },
+   "type": "diode",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_D27_0",
+   "properties": {
+    "name": "BUS8"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 112
+   }
+  },
+  {
+   "id": "N_D27_1",
+   "properties": {
+    "name": "D27K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 124
+   }
+  },
+  {
+   "id": "R94",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 30100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_R94_0",
+   "properties": {
+    "name": "D27K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 112
+   }
+  },
+  {
+   "id": "N_R94_1",
+   "properties": {
+    "name": "SUM"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 124
+   }
+  },
+  {
+   "id": "T4A",
+   "properties": {
+    "label": "T4A CA324E",
+    "model": "LM324"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 13.5,
+    "vRailMin": -14.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_T4A_0",
+   "properties": {
+    "name": "T4AO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 157,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_T4A_1",
+   "properties": {
+    "name": "SUM"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 143,
+    "y": 117
+   }
+  },
+  {
+   "id": "G_T4A_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 145,
+    "y": 121
+   }
+  },
+  {
+   "id": "V_T4A_3",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 113
+   }
+  },
+  {
+   "id": "V_T4A_4",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 123
+   }
+  },
+  {
+   "id": "R24",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 30100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 118
+   }
+  },
+  {
+   "id": "N_R24_0",
+   "properties": {
+    "name": "T4AO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 112
+   }
+  },
+  {
+   "id": "N_R24_1",
+   "properties": {
+    "name": "SUM"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 124
+   }
+  },
+  {
+   "id": "R87",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 39200.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_R87_0",
+   "properties": {
+    "name": "T4AO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 128
+   }
+  },
+  {
+   "id": "N_R87_1",
+   "properties": {
+    "name": "T8N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 140
+   }
+  },
+  {
+   "id": "T8",
+   "properties": {
+    "label": "T8 5534N",
+    "model": "NE5532"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 16.5,
+    "vRailMin": -16.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_T8_0",
+   "properties": {
+    "name": "EC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 31,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_T8_1",
+   "properties": {
+    "name": "T8N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 17,
+    "y": 133
+   }
+  },
+  {
+   "id": "G_T8_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 19,
+    "y": 137
+   }
+  },
+  {
+   "id": "V_T8_3",
+   "properties": {
+    "label": "+18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 129
+   }
+  },
+  {
+   "id": "V_T8_4",
+   "properties": {
+    "label": "-18 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -18.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 139
+   }
+  },
+  {
+   "id": "R86",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_R86_0",
+   "properties": {
+    "name": "EC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 128
+   }
+  },
+  {
+   "id": "N_R86_1",
+   "properties": {
+    "name": "T8N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 140
+   }
+  },
+  {
+   "id": "C1N",
+   "properties": {
+    "label": "C 1N across R86"
+   },
+   "type": "cap",
+   "values": {
+    "value": 1e-09
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_C1N_0",
+   "properties": {
+    "name": "EC"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 128
+   }
+  },
+  {
+   "id": "N_C1N_1",
+   "properties": {
+    "name": "T8N"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 140
+   }
+  },
+  {
+   "id": "R34",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 36000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_R34_0",
+   "properties": {
+    "name": "TP2"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 128
+   }
+  },
+  {
+   "id": "N_R34_1",
+   "properties": {
+    "name": "S3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 140
+   }
+  },
+  {
+   "id": "VR3U",
+   "properties": {
+    "label": "VR3 100K SET GATE preset, +15V side",
+    "valueNote": "set for 0 V at the wiper (75K/25K of 100K between +15V and -5V), so R31 adds no offset to the threshold summer"
+   },
+   "type": "res",
+   "values": {
+    "value": 75000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 134
+   }
+  },
+  {
+   "id": "V_VR3U_0",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 130
+   }
+  },
+  {
+   "id": "N_VR3U_1",
+   "properties": {
+    "name": "VR3W"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 140
+   }
+  },
+  {
+   "id": "VR3L",
+   "properties": {
+    "label": "VR3 100K SET GATE preset, -5V side",
+    "valueNote": "see VR3U"
+   },
+   "type": "res",
+   "values": {
+    "value": 25000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_VR3L_0",
+   "properties": {
+    "name": "VR3W"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 128
+   }
+  },
+  {
+   "id": "V_VR3L_1",
+   "properties": {
+    "label": "-5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 138
+   }
+  },
+  {
+   "id": "R31",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 510000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_R31_0",
+   "properties": {
+    "name": "VR3W"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 128
+   }
+  },
+  {
+   "id": "N_R31_1",
+   "properties": {
+    "name": "S3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 140
+   }
+  },
+  {
+   "id": "ETHR",
+   "properties": {
+    "label": "Expand Threshold",
+    "taper": "Linear",
+    "taperNote": "T82010-71: EXPAND THRESHOLD 25K LIN, +5V (CW) to pin 27 (ACW, R28 6K8 to 0V), wiper pin 28; threshold rises CW"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 25000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 134
+   }
+  },
+  {
+   "id": "V_ETHR_0",
+   "properties": {
+    "label": "+5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 130
+   }
+  },
+  {
+   "id": "N_ETHR_1",
+   "properties": {
+    "name": "A28"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 157,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_ETHR_2",
+   "properties": {
+    "name": "A27"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 140
+   }
+  },
+  {
+   "id": "R28",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 6800.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 134
+   }
+  },
+  {
+   "id": "N_R28_0",
+   "properties": {
+    "name": "A27"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 128
+   }
+  },
+  {
+   "id": "G_R28_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 140
+   }
+  },
+  {
+   "id": "R29",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 36000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_R29_0",
+   "properties": {
+    "name": "A28"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_R29_1",
+   "properties": {
+    "name": "S3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 156
+   }
+  },
+  {
+   "id": "T3A",
+   "properties": {
+    "label": "T3A CA324E",
+    "model": "LM324"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 13.5,
+    "vRailMin": -14.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_T3A_0",
+   "properties": {
+    "name": "T3AO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 31,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_T3A_1",
+   "properties": {
+    "name": "S3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 17,
+    "y": 149
+   }
+  },
+  {
+   "id": "G_T3A_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 19,
+    "y": 153
+   }
+  },
+  {
+   "id": "V_T3A_3",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 145
+   }
+  },
+  {
+   "id": "V_T3A_4",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 155
+   }
+  },
+  {
+   "id": "D8",
+   "properties": {
+    "label": "D8 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_D8_0",
+   "properties": {
+    "name": "T3AO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_D8_1",
+   "properties": {
+    "name": "S3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 156
+   }
+  },
+  {
+   "id": "D9",
+   "properties": {
+    "label": "D9 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_D9_0",
+   "properties": {
+    "name": "PX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_D9_1",
+   "properties": {
+    "name": "T3AO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 156
+   }
+  },
+  {
+   "id": "R30",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 36000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_R30_0",
+   "properties": {
+    "name": "S3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_R30_1",
+   "properties": {
+    "name": "PX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 156
+   }
+  },
+  {
+   "id": "R32",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_R32_0",
+   "properties": {
+    "name": "PX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_R32_1",
+   "properties": {
+    "name": "T3BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 156
+   }
+  },
+  {
+   "id": "T3B",
+   "properties": {
+    "label": "T3B CA324E",
+    "model": "LM324"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 13.5,
+    "vRailMin": -14.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_T3B_0",
+   "properties": {
+    "name": "T3BO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 121,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_T3B_1",
+   "properties": {
+    "name": "T3BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 107,
+    "y": 149
+   }
+  },
+  {
+   "id": "G_T3B_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 109,
+    "y": 153
+   }
+  },
+  {
+   "id": "V_T3B_3",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 145
+   }
+  },
+  {
+   "id": "V_T3B_4",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 155
+   }
+  },
+  {
+   "id": "R33",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_R33_0",
+   "properties": {
+    "name": "T3BO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_R33_1",
+   "properties": {
+    "name": "T3BN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 156
+   }
+  },
+  {
+   "id": "R36",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_R36_0",
+   "properties": {
+    "name": "T3BO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 144
+   }
+  },
+  {
+   "id": "N_R36_1",
+   "properties": {
+    "name": "A33"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 156
+   }
+  },
+  {
+   "id": "T3C",
+   "properties": {
+    "label": "T3C CA324E",
+    "model": "LM324"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 13.5,
+    "vRailMin": -14.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_T3C_0",
+   "properties": {
+    "name": "T3CO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 175,
+    "y": 150
+   }
+  },
+  {
+   "id": "N_T3C_1",
+   "properties": {
+    "name": "PX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 149
+   }
+  },
+  {
+   "id": "N_T3C_2",
+   "properties": {
+    "name": "T3CP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 151
+   }
+  },
+  {
+   "id": "V_T3C_3",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 145
+   }
+  },
+  {
+   "id": "V_T3C_4",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 155
+   }
+  },
+  {
+   "id": "R40",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 3300.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_R40_0",
+   "properties": {
+    "name": "HX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 160
+   }
+  },
+  {
+   "id": "G_R40_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 172
+   }
+  },
+  {
+   "id": "R41",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_R41_0",
+   "properties": {
+    "name": "HX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 160
+   }
+  },
+  {
+   "id": "V_R41_1",
+   "properties": {
+    "label": "-5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 170
+   }
+  },
+  {
+   "id": "R39",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 15000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_R39_0",
+   "properties": {
+    "name": "HX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 160
+   }
+  },
+  {
+   "id": "N_R39_1",
+   "properties": {
+    "name": "T3CP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 172
+   }
+  },
+  {
+   "id": "R38",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 120000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_R38_0",
+   "properties": {
+    "name": "QX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 160
+   }
+  },
+  {
+   "id": "N_R38_1",
+   "properties": {
+    "name": "T3CP"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 172
+   }
+  },
+  {
+   "id": "R35",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 4700.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_R35_0",
+   "properties": {
+    "name": "T3CO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 160
+   }
+  },
+  {
+   "id": "N_R35_1",
+   "properties": {
+    "name": "QX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 172
+   }
+  },
+  {
+   "id": "D11",
+   "properties": {
+    "label": "D11 6V8",
+    "model": "1N754"
+   },
+   "type": "diode",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 166
+   }
+  },
+  {
+   "id": "G_D11_0",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 164
+   }
+  },
+  {
+   "id": "N_D11_1",
+   "properties": {
+    "name": "QX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 96,
+    "y": 172
+   }
+  },
+  {
+   "id": "D10",
+   "properties": {
+    "label": "D10 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_D10_0",
+   "properties": {
+    "name": "QX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 160
+   }
+  },
+  {
+   "id": "N_D10_1",
+   "properties": {
+    "name": "A35"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 172
+   }
+  },
+  {
+   "id": "SW_EG",
+   "properties": {
+    "label": "Expand/Gate",
+    "select": "0",
+    "steps": "Expand|Gate",
+    "stepsNote": "T82010-71 pins 33/34/35: Expand takes T3b (proportional), Gate takes the T3c comparator through D10"
+   },
+   "type": "switch_res",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_SW_EG_0",
+   "properties": {
+    "name": "A34"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 172
+   }
+  },
+  {
+   "id": "N_SW_EG_1",
+   "properties": {
+    "name": "A33"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 131,
+    "y": 160
+   }
+  },
+  {
+   "id": "N_SW_EG_2",
+   "properties": {
+    "name": "A35"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 133,
+    "y": 160
+   }
+  },
+  {
+   "id": "R37",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_R37_0",
+   "properties": {
+    "name": "A34"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 160
+   }
+  },
+  {
+   "id": "G_R37_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 172
+   }
+  },
+  {
+   "id": "T3D",
+   "properties": {
+    "label": "T3D CA324E",
+    "model": "LM324"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 13.5,
+    "vRailMin": -14.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_T3D_0",
+   "properties": {
+    "name": "T3DO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 175,
+    "y": 166
+   }
+  },
+  {
+   "id": "N_T3D_1",
+   "properties": {
+    "name": "T3DN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 165
+   }
+  },
+  {
+   "id": "N_T3D_2",
+   "properties": {
+    "name": "A34"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 161,
+    "y": 167
+   }
+  },
+  {
+   "id": "V_T3D_3",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 161
+   }
+  },
+  {
+   "id": "V_T3D_4",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 171
+   }
+  },
+  {
+   "id": "R42",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_R42_0",
+   "properties": {
+    "name": "T3DN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 176
+   }
+  },
+  {
+   "id": "G_R42_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 188
+   }
+  },
+  {
+   "id": "R43",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_R43_0",
+   "properties": {
+    "name": "T3DN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 176
+   }
+  },
+  {
+   "id": "N_R43_1",
+   "properties": {
+    "name": "FX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 188
+   }
+  },
+  {
+   "id": "R105",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 182
+   }
+  },
+  {
+   "id": "V_R105_0",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 178
+   }
+  },
+  {
+   "id": "N_R105_1",
+   "properties": {
+    "name": "FX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 188
+   }
+  },
+  {
+   "id": "D6",
+   "properties": {
+    "label": "D6 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_D6_0",
+   "properties": {
+    "name": "FX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 176
+   }
+  },
+  {
+   "id": "N_D6_1",
+   "properties": {
+    "name": "D6K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 188
+   }
+  },
+  {
+   "id": "D12",
+   "properties": {
+    "label": "D12 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_D12_0",
+   "properties": {
+    "name": "D6K"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 176
+   }
+  },
+  {
+   "id": "N_D12_1",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 188
+   }
+  },
+  {
+   "id": "TR4",
+   "properties": {
+    "label": "TR4 BC212",
+    "model": "BC212A"
+   },
+   "type": "bjt",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 182
+   }
+  },
+  {
+   "id": "V_TR4_0",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 97,
+    "y": 177
+   }
+  },
+  {
+   "id": "N_TR4_1",
+   "properties": {
+    "name": "T3DO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 89,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_TR4_2",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 97,
+    "y": 189
+   }
+  },
+  {
+   "id": "D13",
+   "properties": {
+    "label": "D13 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_D13_0",
+   "properties": {
+    "name": "GX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 114,
+    "y": 176
+   }
+  },
+  {
+   "id": "N_D13_1",
+   "properties": {
+    "name": "E4"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 114,
+    "y": 188
+   }
+  },
+  {
+   "id": "R44",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 1.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_R44_0",
+   "properties": {
+    "name": "GX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 132,
+    "y": 176
+   }
+  },
+  {
+   "id": "N_R44_1",
+   "properties": {
+    "name": "A44"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 132,
+    "y": 188
+   }
+  },
+  {
+   "id": "R45",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_R45_0",
+   "properties": {
+    "name": "GX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 150,
+    "y": 176
+   }
+  },
+  {
+   "id": "N_R45_1",
+   "properties": {
+    "name": "A45"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 188
+   }
+  },
+  {
+   "id": "SW_EATT",
+   "properties": {
+    "label": "Expand Fast Attack",
+    "select": "1",
+    "steps": "Fast|Slow",
+    "stepsNote": "T82010-71 pins 44/45/48 (on 82E08): Fast R44 1R0, Slow R45 100R into C9; the edge list links 44 to 45 on the motherboard"
+   },
+   "type": "switch_res",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 182
+   }
+  },
+  {
+   "id": "N_SW_EATT_0",
+   "properties": {
+    "name": "A48"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 168,
+    "y": 188
+   }
+  },
+  {
+   "id": "N_SW_EATT_1",
+   "properties": {
+    "name": "A44"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 167,
+    "y": 176
+   }
+  },
+  {
+   "id": "N_SW_EATT_2",
+   "properties": {
+    "name": "A45"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 169,
+    "y": 176
+   }
+  },
+  {
+   "id": "C9",
+   "properties": {
+    "label": "C9 6u8 35V"
+   },
+   "type": "cap",
+   "values": {
+    "value": 6.8e-06
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_C9_0",
+   "properties": {
+    "name": "A48"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 192
+   }
+  },
+  {
+   "id": "G_C9_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 204
+   }
+  },
+  {
+   "id": "R47",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_R47_0",
+   "properties": {
+    "name": "A48"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 192
+   }
+  },
+  {
+   "id": "N_R47_1",
+   "properties": {
+    "name": "A47"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 24,
+    "y": 204
+   }
+  },
+  {
+   "id": "EREL",
+   "properties": {
+    "label": "Expand Release",
+    "taper": "Log",
+    "taperNote": "T82010-71: 250K LOG rheostat, pin 47 ACW to wiper (on the range wiper); release lengthens CW"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.5,
+    "totalR": 250000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_EREL_0",
+   "properties": {
+    "name": "RNGW"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 192
+   }
+  },
+  {
+   "id": "N_EREL_1",
+   "properties": {
+    "name": "RNGW"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 49,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_EREL_2",
+   "properties": {
+    "name": "A47"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 204
+   }
+  },
+  {
+   "id": "RANGE",
+   "properties": {
+    "label": "Range",
+    "taper": "Linear",
+    "taperNote": "T82010-71: 25K LIN RANGE, pin 31 CW (R108 27K from +15V, D28 to +5V), CCW to 0V; range rises CW"
+   },
+   "type": "pot",
+   "values": {
+    "pos": 0.0,
+    "totalR": 25000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_RANGE_0",
+   "properties": {
+    "name": "A31"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 192
+   }
+  },
+  {
+   "id": "N_RANGE_1",
+   "properties": {
+    "name": "RNGW"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 67,
+    "y": 198
+   }
+  },
+  {
+   "id": "G_RANGE_2",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 204
+   }
+  },
+  {
+   "id": "R108",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 27000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 198
+   }
+  },
+  {
+   "id": "V_R108_0",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 194
+   }
+  },
+  {
+   "id": "N_R108_1",
+   "properties": {
+    "name": "A31"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 204
+   }
+  },
+  {
+   "id": "D28",
+   "properties": {
+    "label": "D28 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_D28_0",
+   "properties": {
+    "name": "A31"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 96,
+    "y": 192
+   }
+  },
+  {
+   "id": "V_D28_1",
+   "properties": {
+    "label": "+5 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 5.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 96,
+    "y": 202
+   }
+  },
+  {
+   "id": "T4C",
+   "properties": {
+    "label": "T4C CA324E",
+    "model": "LM324"
+   },
+   "type": "opamp",
+   "values": {
+    "vRailMax": 13.5,
+    "vRailMin": -14.5
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_T4C_0",
+   "properties": {
+    "name": "T4CO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 121,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_T4C_1",
+   "properties": {
+    "name": "T4CN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 107,
+    "y": 197
+   }
+  },
+  {
+   "id": "N_T4C_2",
+   "properties": {
+    "name": "A48"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 107,
+    "y": 199
+   }
+  },
+  {
+   "id": "V_T4C_3",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 193
+   }
+  },
+  {
+   "id": "V_T4C_4",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 114,
+    "y": 203
+   }
+  },
+  {
+   "id": "TR3",
+   "properties": {
+    "label": "TR3 BC184",
+    "model": "BC182B"
+   },
+   "type": "bjt",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 132,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_TR3_0",
+   "properties": {
+    "name": "TR3C"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 133,
+    "y": 191
+   }
+  },
+  {
+   "id": "N_TR3_1",
+   "properties": {
+    "name": "T4CO"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 180,
+    "x": 125,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_TR3_2",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 133,
+    "y": 205
+   }
+  },
+  {
+   "id": "R48",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 198
+   }
+  },
+  {
+   "id": "V_R48_0",
+   "properties": {
+    "label": "+15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": 15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 150,
+    "y": 194
+   }
+  },
+  {
+   "id": "N_R48_1",
+   "properties": {
+    "name": "TR3C"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 150,
+    "y": 204
+   }
+  },
+  {
+   "id": "R49",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 10000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 198
+   }
+  },
+  {
+   "id": "N_R49_0",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 168,
+    "y": 192
+   }
+  },
+  {
+   "id": "V_R49_1",
+   "properties": {
+    "label": "-15 V"
+   },
+   "type": "rail",
+   "values": {
+    "dc": -15.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 168,
+    "y": 202
+   }
+  },
+  {
+   "id": "R46",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 8200.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 6,
+    "y": 214
+   }
+  },
+  {
+   "id": "N_R46_0",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 6,
+    "y": 208
+   }
+  },
+  {
+   "id": "N_R46_1",
+   "properties": {
+    "name": "T4CN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 6,
+    "y": 220
+   }
+  },
+  {
+   "id": "R50",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 5100.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 214
+   }
+  },
+  {
+   "id": "N_R50_0",
+   "properties": {
+    "name": "T4CN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 24,
+    "y": 208
+   }
+  },
+  {
+   "id": "G_R50_1",
+   "properties": {},
+   "type": "gnd",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 24,
+    "y": 220
+   }
+  },
+  {
+   "id": "R52",
+   "properties": {},
+   "type": "res",
+   "values": {
+    "value": 100000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 42,
+    "y": 214
+   }
+  },
+  {
+   "id": "N_R52_0",
+   "properties": {
+    "name": "T4CN"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 42,
+    "y": 208
+   }
+  },
+  {
+   "id": "N_R52_1",
+   "properties": {
+    "name": "MX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 42,
+    "y": 220
+   }
+  },
+  {
+   "id": "D15",
+   "properties": {
+    "label": "D15 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 60,
+    "y": 214
+   }
+  },
+  {
+   "id": "N_D15_0",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 60,
+    "y": 208
+   }
+  },
+  {
+   "id": "N_D15_1",
+   "properties": {
+    "name": "MX"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 60,
+    "y": 220
+   }
+  },
+  {
+   "id": "D16",
+   "properties": {
+    "label": "D16 IS44",
+    "model": "1N4148",
+    "valueNote": "Rp 1G: the 1M core default would sit across 1M/470K networks the drawing does not have"
+   },
+   "type": "diode",
+   "values": {
+    "rp": 1000000000.0
+   },
+   "visual": {
+    "flipped": false,
+    "rotation": 0,
+    "x": 78,
+    "y": 214
+   }
+  },
+  {
+   "id": "N_D16_0",
+   "properties": {
+    "name": "E3"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 270,
+    "x": 78,
+    "y": 208
+   }
+  },
+  {
+   "id": "N_D16_1",
+   "properties": {
+    "name": "BUS8"
+   },
+   "type": "net_label",
+   "values": {},
+   "visual": {
+    "flipped": false,
+    "rotation": 90,
+    "x": 78,
+    "y": 220
+   }
+  }
+ ],
+ "description": "Channel dynamics of the SSL 4000 E, card 82E10 drawing T82010-71 issue 15 (611E/V dynamics section). Compressor: ratio, threshold, release and fast attack; expander/gate: threshold, range, release, fast attack and expand/gate. The side chain is fed from the audio input, as the motherboard does without a key. An AD536J in dB mode measures RMS level at 100 mV/dB after T2; precision rectifiers make dB over/under threshold, log-domain RC timing, and both sections diode-OR onto the pin 8 control bus at 10 dB = 2V5, which T4a and T8 scale onto the DBX 2151 audio VCA. The threshold and ratio second gangs add make-up gain. Stand-ins: THAT2180 for the DBX 2151, a log RMS detector and inverter for the AD536J, LM324 for the CA324E, TL072 for the TL074, NE5532 for the 5534N (compensation caps left out), BC182B for BC184, BC212A for BC212, 1N4148 for IS44, 1N34A for AAZ17. Left out: LED meter drivers (T5-T7, 82E16), the stereo link switch, the VCA symmetry trim and the regulators.",
+ "groundNode": "0",
+ "inputNode": "in",
+ "layout": {
+  "pots": [
+   "Compress Ratio",
+   "Compress Threshold",
+   "Compress Release",
+   "Expand Threshold",
+   "Range",
+   "Expand Release"
+  ],
+  "switches": [
+   "Compress Fast Attack",
+   "Expand/Gate",
+   "Expand Fast Attack"
+  ]
+ },
+ "name": "SSL 4000 E 82E10 Channel Dynamics",
+ "outputNode": "out",
+ "oversampling": 2,
+ "profileSections": [
+  {
+   "id": "dynamics",
+   "model": {
+    "file": "ssl-4000-e-82e10-dynamics.json"
+   },
+   "type": "dynamics"
+  }
+ ],
+ "tolerances": {
+  "cap": "5% gauss3",
+  "pot": "20% unif",
+  "res": "1% gauss3"
+ },
+ "version": 3,
+ "wires": [
+  {
+   "points": [
+    {
+     "x": 8,
+     "y": 6
+    },
+    {
+     "x": 10,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 4
+    },
+    {
+     "x": 24,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 8
+    },
+    {
+     "x": 24,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 4
+    },
+    {
+     "x": 42,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 8
+    },
+    {
+     "x": 42,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 4
+    },
+    {
+     "x": 60,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 8
+    },
+    {
+     "x": 60,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 4
+    },
+    {
+     "x": 78,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 8
+    },
+    {
+     "x": 78,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 4
+    },
+    {
+     "x": 96,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 8
+    },
+    {
+     "x": 96,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 111,
+     "y": 6
+    },
+    {
+     "x": 109,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 117,
+     "y": 6
+    },
+    {
+     "x": 119,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 113,
+     "y": 3
+    },
+    {
+     "x": 113,
+     "y": 1
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 115,
+     "y": 3
+    },
+    {
+     "x": 115,
+     "y": 1
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 9
+    },
+    {
+     "x": 114,
+     "y": 11
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 135,
+     "y": 6
+    },
+    {
+     "x": 137,
+     "y": 6
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 129,
+     "y": 5
+    },
+    {
+     "x": 127,
+     "y": 5
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 129,
+     "y": 7
+    },
+    {
+     "x": 127,
+     "y": 7
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 3
+    },
+    {
+     "x": 132,
+     "y": 1
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 9
+    },
+    {
+     "x": 132,
+     "y": 11
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 4
+    },
+    {
+     "x": 150,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 8
+    },
+    {
+     "x": 150,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 4
+    },
+    {
+     "x": 168,
+     "y": 2
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 8
+    },
+    {
+     "x": 168,
+     "y": 10
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 20
+    },
+    {
+     "x": 6,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 24
+    },
+    {
+     "x": 6,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 20
+    },
+    {
+     "x": 24,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 24
+    },
+    {
+     "x": 24,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 20
+    },
+    {
+     "x": 42,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 24
+    },
+    {
+     "x": 42,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 20
+    },
+    {
+     "x": 60,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 24
+    },
+    {
+     "x": 60,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 20
+    },
+    {
+     "x": 78,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 24
+    },
+    {
+     "x": 78,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 20
+    },
+    {
+     "x": 96,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 24
+    },
+    {
+     "x": 96,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 20
+    },
+    {
+     "x": 114,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 24
+    },
+    {
+     "x": 114,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 130,
+     "y": 22
+    },
+    {
+     "x": 128,
+     "y": 22
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 20
+    },
+    {
+     "x": 150,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 24
+    },
+    {
+     "x": 150,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 20
+    },
+    {
+     "x": 168,
+     "y": 18
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 24
+    },
+    {
+     "x": 168,
+     "y": 26
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 36
+    },
+    {
+     "x": 6,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 40
+    },
+    {
+     "x": 6,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 36
+    },
+    {
+     "x": 24,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 40
+    },
+    {
+     "x": 24,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 39,
+     "y": 38
+    },
+    {
+     "x": 37,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 45,
+     "y": 38
+    },
+    {
+     "x": 47,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 41
+    },
+    {
+     "x": 42,
+     "y": 43
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 57,
+     "y": 38
+    },
+    {
+     "x": 55,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 38
+    },
+    {
+     "x": 65,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 36
+    },
+    {
+     "x": 78,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 40
+    },
+    {
+     "x": 78,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 36
+    },
+    {
+     "x": 96,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 40
+    },
+    {
+     "x": 96,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 36
+    },
+    {
+     "x": 114,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 40
+    },
+    {
+     "x": 114,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 36
+    },
+    {
+     "x": 132,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 40
+    },
+    {
+     "x": 132,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 36
+    },
+    {
+     "x": 150,
+     "y": 34
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 40
+    },
+    {
+     "x": 150,
+     "y": 42
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 171,
+     "y": 38
+    },
+    {
+     "x": 173,
+     "y": 38
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 37
+    },
+    {
+     "x": 163,
+     "y": 37
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 39
+    },
+    {
+     "x": 163,
+     "y": 39
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 35
+    },
+    {
+     "x": 168,
+     "y": 33
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 41
+    },
+    {
+     "x": 168,
+     "y": 43
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 52
+    },
+    {
+     "x": 6,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 56
+    },
+    {
+     "x": 6,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 52
+    },
+    {
+     "x": 24,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 56
+    },
+    {
+     "x": 24,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 52
+    },
+    {
+     "x": 42,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 56
+    },
+    {
+     "x": 42,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 52
+    },
+    {
+     "x": 60,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 56
+    },
+    {
+     "x": 60,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 52
+    },
+    {
+     "x": 78,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 56
+    },
+    {
+     "x": 78,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 99,
+     "y": 54
+    },
+    {
+     "x": 101,
+     "y": 54
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 53
+    },
+    {
+     "x": 91,
+     "y": 53
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 55
+    },
+    {
+     "x": 91,
+     "y": 55
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 51
+    },
+    {
+     "x": 96,
+     "y": 49
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 57
+    },
+    {
+     "x": 96,
+     "y": 59
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 52
+    },
+    {
+     "x": 114,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 56
+    },
+    {
+     "x": 114,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 52
+    },
+    {
+     "x": 132,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 56
+    },
+    {
+     "x": 132,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 52
+    },
+    {
+     "x": 150,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 153,
+     "y": 54
+    },
+    {
+     "x": 155,
+     "y": 54
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 56
+    },
+    {
+     "x": 150,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 52
+    },
+    {
+     "x": 168,
+     "y": 50
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 56
+    },
+    {
+     "x": 168,
+     "y": 58
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 68
+    },
+    {
+     "x": 6,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 72
+    },
+    {
+     "x": 6,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 27,
+     "y": 70
+    },
+    {
+     "x": 29,
+     "y": 70
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 21,
+     "y": 69
+    },
+    {
+     "x": 19,
+     "y": 69
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 21,
+     "y": 71
+    },
+    {
+     "x": 19,
+     "y": 71
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 67
+    },
+    {
+     "x": 24,
+     "y": 65
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 73
+    },
+    {
+     "x": 24,
+     "y": 75
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 68
+    },
+    {
+     "x": 42,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 72
+    },
+    {
+     "x": 42,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 68
+    },
+    {
+     "x": 60,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 72
+    },
+    {
+     "x": 60,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 68
+    },
+    {
+     "x": 78,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 72
+    },
+    {
+     "x": 78,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 68
+    },
+    {
+     "x": 96,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 72
+    },
+    {
+     "x": 96,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 68
+    },
+    {
+     "x": 114,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 72
+    },
+    {
+     "x": 114,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 68
+    },
+    {
+     "x": 132,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 72
+    },
+    {
+     "x": 132,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 72
+    },
+    {
+     "x": 150,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 149,
+     "y": 68
+    },
+    {
+     "x": 149,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 151,
+     "y": 68
+    },
+    {
+     "x": 151,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 68
+    },
+    {
+     "x": 168,
+     "y": 66
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 72
+    },
+    {
+     "x": 168,
+     "y": 74
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 84
+    },
+    {
+     "x": 6,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 88
+    },
+    {
+     "x": 6,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 84
+    },
+    {
+     "x": 24,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 88
+    },
+    {
+     "x": 24,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 84
+    },
+    {
+     "x": 42,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 88
+    },
+    {
+     "x": 42,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 84
+    },
+    {
+     "x": 60,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 86
+    },
+    {
+     "x": 65,
+     "y": 86
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 88
+    },
+    {
+     "x": 60,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 84
+    },
+    {
+     "x": 78,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 88
+    },
+    {
+     "x": 78,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 99,
+     "y": 86
+    },
+    {
+     "x": 101,
+     "y": 86
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 85
+    },
+    {
+     "x": 91,
+     "y": 85
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 87
+    },
+    {
+     "x": 91,
+     "y": 87
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 83
+    },
+    {
+     "x": 96,
+     "y": 81
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 89
+    },
+    {
+     "x": 96,
+     "y": 91
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 84
+    },
+    {
+     "x": 114,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 88
+    },
+    {
+     "x": 114,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 84
+    },
+    {
+     "x": 132,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 135,
+     "y": 86
+    },
+    {
+     "x": 137,
+     "y": 86
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 88
+    },
+    {
+     "x": 132,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 84
+    },
+    {
+     "x": 150,
+     "y": 82
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 88
+    },
+    {
+     "x": 150,
+     "y": 90
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 171,
+     "y": 86
+    },
+    {
+     "x": 173,
+     "y": 86
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 85
+    },
+    {
+     "x": 163,
+     "y": 85
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 87
+    },
+    {
+     "x": 163,
+     "y": 87
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 83
+    },
+    {
+     "x": 168,
+     "y": 81
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 89
+    },
+    {
+     "x": 168,
+     "y": 91
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 7,
+     "y": 99
+    },
+    {
+     "x": 7,
+     "y": 97
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 3,
+     "y": 102
+    },
+    {
+     "x": 1,
+     "y": 102
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 7,
+     "y": 105
+    },
+    {
+     "x": 7,
+     "y": 107
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 100
+    },
+    {
+     "x": 24,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 104
+    },
+    {
+     "x": 24,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 100
+    },
+    {
+     "x": 42,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 104
+    },
+    {
+     "x": 42,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 100
+    },
+    {
+     "x": 60,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 104
+    },
+    {
+     "x": 60,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 100
+    },
+    {
+     "x": 78,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 104
+    },
+    {
+     "x": 78,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 100
+    },
+    {
+     "x": 96,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 104
+    },
+    {
+     "x": 96,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 100
+    },
+    {
+     "x": 114,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 104
+    },
+    {
+     "x": 114,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 100
+    },
+    {
+     "x": 132,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 104
+    },
+    {
+     "x": 132,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 100
+    },
+    {
+     "x": 150,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 104
+    },
+    {
+     "x": 150,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 100
+    },
+    {
+     "x": 168,
+     "y": 98
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 104
+    },
+    {
+     "x": 168,
+     "y": 106
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 116
+    },
+    {
+     "x": 6,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 120
+    },
+    {
+     "x": 6,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 116
+    },
+    {
+     "x": 24,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 120
+    },
+    {
+     "x": 24,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 116
+    },
+    {
+     "x": 42,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 45,
+     "y": 118
+    },
+    {
+     "x": 47,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 120
+    },
+    {
+     "x": 42,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 116
+    },
+    {
+     "x": 60,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 120
+    },
+    {
+     "x": 60,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 116
+    },
+    {
+     "x": 78,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 81,
+     "y": 118
+    },
+    {
+     "x": 83,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 120
+    },
+    {
+     "x": 78,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 116
+    },
+    {
+     "x": 96,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 120
+    },
+    {
+     "x": 96,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 116
+    },
+    {
+     "x": 114,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 120
+    },
+    {
+     "x": 114,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 116
+    },
+    {
+     "x": 132,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 120
+    },
+    {
+     "x": 132,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 153,
+     "y": 118
+    },
+    {
+     "x": 155,
+     "y": 118
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 147,
+     "y": 117
+    },
+    {
+     "x": 145,
+     "y": 117
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 147,
+     "y": 119
+    },
+    {
+     "x": 145,
+     "y": 119
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 115
+    },
+    {
+     "x": 150,
+     "y": 113
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 121
+    },
+    {
+     "x": 150,
+     "y": 123
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 116
+    },
+    {
+     "x": 168,
+     "y": 114
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 120
+    },
+    {
+     "x": 168,
+     "y": 122
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 132
+    },
+    {
+     "x": 6,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 136
+    },
+    {
+     "x": 6,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 27,
+     "y": 134
+    },
+    {
+     "x": 29,
+     "y": 134
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 21,
+     "y": 133
+    },
+    {
+     "x": 19,
+     "y": 133
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 21,
+     "y": 135
+    },
+    {
+     "x": 19,
+     "y": 135
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 131
+    },
+    {
+     "x": 24,
+     "y": 129
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 137
+    },
+    {
+     "x": 24,
+     "y": 139
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 132
+    },
+    {
+     "x": 42,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 136
+    },
+    {
+     "x": 42,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 132
+    },
+    {
+     "x": 60,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 136
+    },
+    {
+     "x": 60,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 132
+    },
+    {
+     "x": 78,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 136
+    },
+    {
+     "x": 78,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 132
+    },
+    {
+     "x": 96,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 136
+    },
+    {
+     "x": 96,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 132
+    },
+    {
+     "x": 114,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 136
+    },
+    {
+     "x": 114,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 132
+    },
+    {
+     "x": 132,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 136
+    },
+    {
+     "x": 132,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 132
+    },
+    {
+     "x": 150,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 153,
+     "y": 134
+    },
+    {
+     "x": 155,
+     "y": 134
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 136
+    },
+    {
+     "x": 150,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 132
+    },
+    {
+     "x": 168,
+     "y": 130
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 136
+    },
+    {
+     "x": 168,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 148
+    },
+    {
+     "x": 6,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 152
+    },
+    {
+     "x": 6,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 27,
+     "y": 150
+    },
+    {
+     "x": 29,
+     "y": 150
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 21,
+     "y": 149
+    },
+    {
+     "x": 19,
+     "y": 149
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 21,
+     "y": 151
+    },
+    {
+     "x": 19,
+     "y": 151
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 147
+    },
+    {
+     "x": 24,
+     "y": 145
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 153
+    },
+    {
+     "x": 24,
+     "y": 155
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 148
+    },
+    {
+     "x": 42,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 152
+    },
+    {
+     "x": 42,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 148
+    },
+    {
+     "x": 60,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 152
+    },
+    {
+     "x": 60,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 148
+    },
+    {
+     "x": 78,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 152
+    },
+    {
+     "x": 78,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 148
+    },
+    {
+     "x": 96,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 152
+    },
+    {
+     "x": 96,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 117,
+     "y": 150
+    },
+    {
+     "x": 119,
+     "y": 150
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 111,
+     "y": 149
+    },
+    {
+     "x": 109,
+     "y": 149
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 111,
+     "y": 151
+    },
+    {
+     "x": 109,
+     "y": 151
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 147
+    },
+    {
+     "x": 114,
+     "y": 145
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 153
+    },
+    {
+     "x": 114,
+     "y": 155
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 148
+    },
+    {
+     "x": 132,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 152
+    },
+    {
+     "x": 132,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 148
+    },
+    {
+     "x": 150,
+     "y": 146
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 152
+    },
+    {
+     "x": 150,
+     "y": 154
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 171,
+     "y": 150
+    },
+    {
+     "x": 173,
+     "y": 150
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 149
+    },
+    {
+     "x": 163,
+     "y": 149
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 151
+    },
+    {
+     "x": 163,
+     "y": 151
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 147
+    },
+    {
+     "x": 168,
+     "y": 145
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 153
+    },
+    {
+     "x": 168,
+     "y": 155
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 164
+    },
+    {
+     "x": 6,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 168
+    },
+    {
+     "x": 6,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 164
+    },
+    {
+     "x": 24,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 168
+    },
+    {
+     "x": 24,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 164
+    },
+    {
+     "x": 42,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 168
+    },
+    {
+     "x": 42,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 164
+    },
+    {
+     "x": 60,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 168
+    },
+    {
+     "x": 60,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 164
+    },
+    {
+     "x": 78,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 168
+    },
+    {
+     "x": 78,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 164
+    },
+    {
+     "x": 96,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 168
+    },
+    {
+     "x": 96,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 164
+    },
+    {
+     "x": 114,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 168
+    },
+    {
+     "x": 114,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 168
+    },
+    {
+     "x": 132,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 131,
+     "y": 164
+    },
+    {
+     "x": 131,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 133,
+     "y": 164
+    },
+    {
+     "x": 133,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 164
+    },
+    {
+     "x": 150,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 168
+    },
+    {
+     "x": 150,
+     "y": 170
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 171,
+     "y": 166
+    },
+    {
+     "x": 173,
+     "y": 166
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 165
+    },
+    {
+     "x": 163,
+     "y": 165
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 165,
+     "y": 167
+    },
+    {
+     "x": 163,
+     "y": 167
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 163
+    },
+    {
+     "x": 168,
+     "y": 161
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 169
+    },
+    {
+     "x": 168,
+     "y": 171
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 180
+    },
+    {
+     "x": 6,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 184
+    },
+    {
+     "x": 6,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 180
+    },
+    {
+     "x": 24,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 184
+    },
+    {
+     "x": 24,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 180
+    },
+    {
+     "x": 42,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 184
+    },
+    {
+     "x": 42,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 180
+    },
+    {
+     "x": 60,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 184
+    },
+    {
+     "x": 60,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 180
+    },
+    {
+     "x": 78,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 184
+    },
+    {
+     "x": 78,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 97,
+     "y": 179
+    },
+    {
+     "x": 97,
+     "y": 177
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 93,
+     "y": 182
+    },
+    {
+     "x": 91,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 97,
+     "y": 185
+    },
+    {
+     "x": 97,
+     "y": 187
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 180
+    },
+    {
+     "x": 114,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 184
+    },
+    {
+     "x": 114,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 180
+    },
+    {
+     "x": 132,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 132,
+     "y": 184
+    },
+    {
+     "x": 132,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 180
+    },
+    {
+     "x": 150,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 184
+    },
+    {
+     "x": 150,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 184
+    },
+    {
+     "x": 168,
+     "y": 186
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 167,
+     "y": 180
+    },
+    {
+     "x": 167,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 169,
+     "y": 180
+    },
+    {
+     "x": 169,
+     "y": 178
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 196
+    },
+    {
+     "x": 6,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 200
+    },
+    {
+     "x": 6,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 196
+    },
+    {
+     "x": 24,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 200
+    },
+    {
+     "x": 24,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 196
+    },
+    {
+     "x": 42,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 45,
+     "y": 198
+    },
+    {
+     "x": 47,
+     "y": 198
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 200
+    },
+    {
+     "x": 42,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 196
+    },
+    {
+     "x": 60,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 63,
+     "y": 198
+    },
+    {
+     "x": 65,
+     "y": 198
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 200
+    },
+    {
+     "x": 60,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 196
+    },
+    {
+     "x": 78,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 200
+    },
+    {
+     "x": 78,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 196
+    },
+    {
+     "x": 96,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 96,
+     "y": 200
+    },
+    {
+     "x": 96,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 117,
+     "y": 198
+    },
+    {
+     "x": 119,
+     "y": 198
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 111,
+     "y": 197
+    },
+    {
+     "x": 109,
+     "y": 197
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 111,
+     "y": 199
+    },
+    {
+     "x": 109,
+     "y": 199
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 195
+    },
+    {
+     "x": 114,
+     "y": 193
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 114,
+     "y": 201
+    },
+    {
+     "x": 114,
+     "y": 203
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 133,
+     "y": 195
+    },
+    {
+     "x": 133,
+     "y": 193
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 129,
+     "y": 198
+    },
+    {
+     "x": 127,
+     "y": 198
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 133,
+     "y": 201
+    },
+    {
+     "x": 133,
+     "y": 203
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 196
+    },
+    {
+     "x": 150,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 150,
+     "y": 200
+    },
+    {
+     "x": 150,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 196
+    },
+    {
+     "x": 168,
+     "y": 194
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 168,
+     "y": 200
+    },
+    {
+     "x": 168,
+     "y": 202
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 212
+    },
+    {
+     "x": 6,
+     "y": 210
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 6,
+     "y": 216
+    },
+    {
+     "x": 6,
+     "y": 218
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 212
+    },
+    {
+     "x": 24,
+     "y": 210
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 24,
+     "y": 216
+    },
+    {
+     "x": 24,
+     "y": 218
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 212
+    },
+    {
+     "x": 42,
+     "y": 210
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 42,
+     "y": 216
+    },
+    {
+     "x": 42,
+     "y": 218
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 212
+    },
+    {
+     "x": 60,
+     "y": 210
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 60,
+     "y": 216
+    },
+    {
+     "x": 60,
+     "y": 218
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 212
+    },
+    {
+     "x": 78,
+     "y": 210
+    }
+   ]
+  },
+  {
+   "points": [
+    {
+     "x": 78,
+     "y": 216
+    },
+    {
+     "x": 78,
+     "y": 218
+    }
+   ]
+  }
+ ]
+}
