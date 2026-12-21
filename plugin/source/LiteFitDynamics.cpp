@@ -19,7 +19,6 @@
 #include <chrono>
 #include <cmath>
 #include <complex>
-#include <cstdlib>
 #include <numbers>
 #include <numeric>
 #include <optional>
@@ -582,9 +581,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     makeup.base.fill(-1);
     Vec makeupTheta;
     curved(makeup, makeupTheta, gb::makeup, 0);
-    std::vector<double> offsets(rows.size());
     {
-        auto& offset = offsets;
+        std::vector<double> offset(rows.size());
         std::vector<size_t> heard;  // pieces the open cut plays above -90 dBFS
         std::vector<float> path;
         for (size_t r = 0; r < rows.size(); ++r) {
@@ -949,22 +947,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         lite.reset();
         played.assign(rows[r].x, rows[r].x + rows[r].length);
         lite.processWhole(played.data(), static_cast<int>(rows[r].length));
-        double rowMiss = 0, rowMean = 0, rowCount = 0;
         for (size_t at = leadIn; at + 480 <= rows[r].length; at += 480)
             if (const double full = meanSquare(rows[r].y + at, 480); full > 1e-7) {
-                const double e = 10 * std::log10((meanSquare(played.data() + at, 480) + 1e-20) / full);
-                miss += e * e, rowMiss += e * e, rowMean += e, ++rowCount;
+                miss += std::pow(10 * std::log10((meanSquare(played.data() + at, 480) + 1e-20) / full), 2);
                 ++counted;
             }
-        if (std::getenv("DYNGREY_DEBUG")) {
-            std::string at;
-            for (const double v : rows[r].position)
-                at += " " + std::to_string(v).substr(0, 5);
-            log("  held " + std::to_string(r) + " (" + std::to_string(rows[r].length) + ") at" + at + ": replay " +
-                std::to_string(std::sqrt(replay(rows[r], valuesAt(layout, theta, r), layout.square, feedback))) + " dB, played " +
-                std::to_string(std::sqrt(rowMiss / std::max(rowCount, 1.))) + " mean " + std::to_string(rowMean / std::max(rowCount, 1.)) + ", make-up miss " +
-                std::to_string(valuesAt(makeup, makeupTheta, r)[gb::makeup] - offsets[r]));
-        }
     }
     log("dynamics: grown " + (grown.empty() ? std::string("nothing") : grown) + "; held-out " + std::to_string(heldError) + " dB rms of gain, played " +
         std::to_string(std::sqrt(miss / static_cast<double>(std::max<size_t>(counted, 1)))) + " dB rms of output level in 10 ms frames");
