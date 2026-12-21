@@ -572,11 +572,16 @@ public:
             }
         }
         usedTol = 0.0;
+        int rungs = 0;
+        { double g2 = 1e-3; (void)g2; }
         for (double g : {0.0, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8})
             if (!warm.empty() && solveDcAt(eng, node, rootV, 1.0, g, 0.0, &warm, currentOverrides, 0.0, nullptr, &direct)) {
                 usedGmin = g;
+                if (const char* f = std::getenv("LIVEWDF_PT_LOG")) if (FILE* o = std::fopen(f, "a")) std::fprintf(o, "GS ok %d\n", int(::getpid())), std::fclose(o);
                 return true;
             }
+        (void)rungs;
+        if (const char* f = std::getenv("LIVEWDF_PT_LOG")) if (FILE* o = std::fopen(f, "a")) std::fprintf(o, "GS fail %d\n", int(::getpid())), std::fclose(o);
         return false;
     }
 
