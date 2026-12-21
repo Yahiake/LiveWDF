@@ -47,9 +47,20 @@ public:
     /// Ports v, currents i and the laws' Jacobian J at the pair's root. `evals` counts emission evaluations and on-tests.
     static Case eliminate(Tubes t, const double* q, const double (&Zp)[6][6], Warm& st, double itol, double* v,
                           double* i, double (&J)[6][6], long long& evals) noexcept {
-        double vg[2], ig[2], dig[2];
-        for (int k = 0; k < 2; ++k)
-            vg[k] = grid(*t[k], q[3 * k + 1], Zp[3 * k + 1][3 * k + 1], ig[k], dig[k]);
+        bool unsettled = false;
+        double vg[2]{}, ig[2]{}, dig[2];
+        // Grids on a shared bias feed couple through z14: the closed form in turns, each at the other's current. The
+        // turns contract by at most z14 z41 / (z11 z44) < 1.
+        for (int turn = 0;; ++turn) {
+            double moved = 0.;
+            for (int k = 0; k < 2; ++k) {
+                const double was = vg[k];
+                vg[k] = grid(*t[k], q[3 * k + 1] - Zp[3 * k + 1][4 - 3 * k] * ig[1 - k], Zp[3 * k + 1][3 * k + 1], ig[k], dig[k]);
+                moved = std::max(moved, std::abs(vg[k] - was));
+            }
+            if (Zp[1][4] == 0. || (turn > 0 && moved < itol) || (unsettled = turn == 8))
+                break;
+        }
         const bool on0 = on(*t[0], vg[0], q[2], evals), on1 = on(*t[1], vg[1], q[5], evals);
         One s[2];
         for (int k = 0; k < 2; ++k)
@@ -57,7 +68,6 @@ public:
         const auto drive = [&](int o, const One& k, int kk) {
             return One{q[3 * o] - Zp[3 * o][3 * kk] * k.E * k.s.P, q[3 * o + 2] - Zp[3 * o + 2][3 * kk + 2] * k.E * k.s.S, 0., {}, 0., 0.};
         };
-        bool unsettled = false;
         const auto alone = [&](int k, double E0, double vp0, double vs0) {
             return tube(*t[k], E0, vp0, vg[k], vs0, Zp[3 * k][3 * k], Zp[3 * k + 2][3 * k + 2], itol, evals, unsettled);
         };
@@ -129,12 +139,14 @@ public:
     /// A grid's row of I + Zp J is its diagonal alone, so the grids solve first and leave plates and screens a 4 x 4.
     static bool sensitivity(const double (&Zp)[6][6], const double (&J)[6][6], double* B, int n) noexcept {
         constexpr int ps[4] = {0, 2, 3, 5};
-        for (const int g : {1, 4}) {
-            const double d = 1. + Zp[g][g] * J[g][g];
-            if (!(std::abs(d) > 0.))
-                return false;
-            for (int j = 0; j < n; ++j)
-                B[g * n + j] /= d;
+        // The grids' 2 x 2 by elimination; apart (z14 = 0) it is a division per grid.
+        const double g11 = 1. + Zp[1][1] * J[1][1], g14 = Zp[1][4] * J[4][4], l41 = Zp[4][1] * J[1][1] / g11;
+        const double g44 = 1. + Zp[4][4] * J[4][4] - l41 * g14;
+        if (!(std::abs(g11) > 0.) || !(std::abs(g44) > 0.))
+            return false;
+        for (int j = 0; j < n; ++j) {
+            B[4 * n + j] = (B[4 * n + j] - l41 * B[n + j]) / g44;
+            B[n + j] = (B[n + j] - g14 * B[4 * n + j]) / g11;
         }
         double A[4][6]{};
         int perm[4] = {0, 1, 2, 3};
