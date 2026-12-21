@@ -1759,6 +1759,62 @@ bool checkSlotQuality(const juce::File& eq) {
     return names.size() == 10 && restored.slot(6).blockLite(false) == 0 && restored.getAPVTS().getParameter("eq_quality")->getValue() == p.getAPVTS().getParameter("eq_quality")->getValue();
 }
 
+// A host moves a slot's switch with `<slot>_switch_i`: on Lite a throw fitted on its own swaps its Lite in without a reload and
+// the sound follows, the text names the throw, a switch the device lacks stays 0, the editor's move shows in the parameter,
+// and a saved state brings the throw back, also into the running instance.
+bool checkSwitchParameters(const juce::File& drive) {
+    LiveWDFPluginProcessor p(false), restored(false);
+    p.prepareToPlay(kSampleRate, 128);
+    restored.prepareToPlay(kSampleRate, 128);
+    auto& unit = p.slot(1);
+    if (!unit.loadCircuitFromFile(drive))
+        return false;
+    unit.setBlockLite(false, 2), unit.setBlockLite(true, 2);
+    const auto groups = unit.getSwitchGroups();
+    const int at = static_cast<int>(std::ranges::find(groups, "Line sensitivity", &wdf::LiveControlGroup::name) - groups.begin());
+    auto* sensitivity = p.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
+    auto* unused = p.getAPVTS().getParameter("overdrive_switch_" + juce::String(LiveWDFPluginProcessor::kMaxSwitches - 1));
+    const auto level = [&] {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        double sum = 0.;
+        for (int b = 0; b < 400; ++b) {
+            if (b % 10 == 0)
+                LikeApp::tick(p);
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, .1f * std::sin(.00654498f * static_cast<float>((b * 128 + i) % 960))), block.setSample(1, i, block.getSample(0, i));
+            p.processBlock(block, midi);
+            sum += b >= 300 ? block.getRMSLevel(0, 0, 128) : 0.f;
+        }
+        return sum;
+    };
+    const double drawn = level();
+    const auto generation = LikeApp::generation(unit);
+    sensitivity->setValueNotifyingHost(sensitivity->convertTo0to1(6.f));
+    unused->setValueNotifyingHost(unused->convertTo0to1(3.f));
+    if (at >= static_cast<int>(groups.size()) || !unit.litePlaying() || std::abs(std::log(level() / drawn)) < .3 || unit.getSwitchGroupPosition(at) != 6
+        || LikeApp::generation(unit) != generation || !unit.litePlaying() || unused->getValue() != 0.f || sensitivity->getCurrentValueAsText() != "-20")
+        return false;
+    unit.setSwitchGroupPosition(at, 1);
+    LikeApp::tick(p);
+    if (sensitivity->getValue() != sensitivity->convertTo0to1(1.f))
+        return false;
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    // A move the timer has not played yet belongs to the state a recall replaces.
+    sensitivity->setValueNotifyingHost(sensitivity->convertTo0to1(6.f));
+    p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    for (int k = 0; k < 50; ++k)
+        LikeApp::tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    if (p.slot(1).getSwitchGroupPosition(at) != 1 || sensitivity->getValue() != sensitivity->convertTo0to1(1.f))
+        return false;
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    auto* restoredSensitivity = restored.getAPVTS().getParameter("overdrive_switch_" + juce::String(at));
+    for (int k = 0; k < 500 && restoredSensitivity->getValue() != sensitivity->getValue(); ++k)
+        LikeApp::tick(restored), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
+}
+
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
 // Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
 // offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
@@ -2737,6 +2793,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
+    {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
