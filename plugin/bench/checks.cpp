@@ -1177,8 +1177,9 @@ bool checkDeviceFallback(const juce::File& pedalFile, const juce::File& wav, boo
 
 // A helper never holds a stage that plays its Lite in a rig with a Full stage, nor a Full drive, whose stand-in plays
 // while its helper finishes on its own: with the chain's workers held inside a chunk across callbacks, every callback
-// still returns and plays as loud as without the hold, also while the drive's Lite is swapped, a control-side engine
-// lock waits and a gate's sidechain gets a cable from the held drive. 77 without realtime priority.
+// still returns and plays as loud as without the hold; also while the drive's Lite is swapped (the drive plays its input,
+// so no block 20 dB down), a control-side engine lock waits and a gate's sidechain gets a cable from the held drive.
+// 77 without realtime priority.
 int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juce::File& wav, bool full) {
     juce::AudioFormatManager formats;
     formats.registerBasicFormats();
@@ -1266,7 +1267,7 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
             worst = std::min(worst, std::min(rms(heldOut, b) / rms(free, b), rms(free, b) / std::max(rms(heldOut, b), 1e-9f)));
     std::printf("workers held %d times, slowest held callback %.2f ms (unheld %.2f), quietest held block vs unheld %.2f\n",
                 stalls.load(), heldMs, freeMs, worst);
-    return heldMs < 20. && worst > .5f && (!full || stalls > 0) ? 0 : 1;
+    return heldMs < 20. && worst > (full ? .1f : .5f) && (!full || stalls > 0) ? 0 : 1;
 }
 
 // A Lite fit's pool plays its processors on a thread of its own while the chain plays: the audio thread's core, which no
