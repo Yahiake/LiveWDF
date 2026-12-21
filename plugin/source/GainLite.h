@@ -177,13 +177,13 @@ template <class C> void clipBelow(const Knots<C>& table, double* below) {
 // F(x): `below` up to x's segment, x's own part in closed form
 template <class C> double clipIntegral(const Knots<C>& table, const double* below, double x) {
     const double q = (x - table.lo) * table.scale;
-    const int k = static_cast<int>(std::min(std::max(0., q), static_cast<double>(table.value.size() - 2)));
-    const double t = q - k;
+    const auto k = static_cast<size_t>(std::min(std::max(0., q), static_cast<double>(table.value.size() - 2)));
+    const double t = q - static_cast<double>(k);
     if (table.hermite.empty())
         return below[k] + t * (table.value[k] + t * (table.value[k + 1] - table.value[k]) / 2) / table.scale;
     if (t < 0 || t >= 1) {
-        const int end = t >= 1 ? k + 1 : k;
-        const double s = q - end;
+        const size_t end = t >= 1 ? k + 1 : k;
+        const double s = q - static_cast<double>(end);
         return below[end] + s * (table.hermite[end].p + s * table.hermite[end].m / 2) / table.scale;
     }
     const auto& h = table.hermite[k];
@@ -254,7 +254,7 @@ template <class T, class S, class C, class D> LITE_LANE_TARGET void clipAntialia
         for (int i = 0; i < laneCount(u); ++i) {
             const double ui = laneOf(u, i), fi = clipIntegral(table, below, ui);
             double up = laneOf(uPrev, i), fp = laneOf(fPrev, i);
-            if (!(up == up))
+            if (std::isnan(up))
                 up = ui, fp = fi;
             const double d = ui - up;
             setLane(v, i, std::abs(d) < adaaStep ? static_cast<double>(table.at(static_cast<C>((ui + up) / 2))) : (fi - fp) / d);
