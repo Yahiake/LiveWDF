@@ -88,7 +88,7 @@ public:
         return is_ > 0. && nvt_ > 0. && rise_ > 0.;
     }
 
-    void reset(const double*, const double*, double* out) noexcept override { hold_ = saturated, stored_ = 0., out[0] = rest, out[1] = 0.; }
+    void reset(const double*, const double*, double* out) noexcept override { hold_ = saturated, stored_ = out[0] = rest, out[1] = 0.; }
 
     void step(const double* in, const double*, double* out) noexcept override {
         if (in[0] > on_)
@@ -112,7 +112,7 @@ public:
 private:
     static constexpr double vbe = .62, saturated = .65, rest = .044, clamp = .5;
     double on_ = 0., supply_ = 0., charge_ = 0., baseCharge_ = 0., is_ = 0., nvt_ = 0., source_ = 0., open_ = 0., rise_ = 0., kick_ = 0., leak_ = 0.;
-    double hold_ = saturated, stored_ = 0.;
+    double hold_ = saturated, stored_ = rest;
 };
 
 class BridgedT final : public Module {
@@ -136,6 +136,8 @@ public:
         for (double drop = 20.; drop > 1e-10; drop *= .94) {
             const double base = .044 - drop, forward = is * std::expm1(base / (nf * drum::vt)), reverse = br * (drop / rb - forward / bf);
             const double collector = base - nr * drum::vt * std::log1p(reverse / is), i = collector / rg + forward - reverse * (1. + 1. / br);
+            if (collector + rShunt_ * i >= 0.)
+                break;
             volts.push_back(collector + rShunt_ * i), current.push_back(i);
         }
         volts.push_back(0.), current.push_back(0.);
