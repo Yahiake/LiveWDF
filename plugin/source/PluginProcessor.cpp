@@ -2939,18 +2939,20 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         rightEngine_->prepareLiveControls();
         std::vector<int> contacts;
         contactGlides_.clear();
-        for (const auto& target : switchTargets_) {
-            if (target.group >= switchGroupsInCircuit_.size()
-                || std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[target.group].name) != liteSectionSwitches_.end())
-                continue;
-            const auto selected = static_cast<size_t>(switchGroupStates_[target.group]);
-            for (const int resistor : target.resistors) {
-                if (resistor < 0)
+        if (!dynamicsCircuit_.load(std::memory_order_relaxed)) {
+            for (const auto& target : switchTargets_) {
+                if (target.group >= switchGroupsInCircuit_.size()
+                    || std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[target.group].name) != liteSectionSwitches_.end())
                     continue;
-                const double ohms = resistor == (selected < target.resistors.size() ? target.resistors[selected] : -1)
-                    ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
-                contacts.push_back(resistor);
-                contactGlides_.push_back({resistor, std::log(ohms), std::log(ohms), ohms});
+                const auto selected = static_cast<size_t>(switchGroupStates_[target.group]);
+                for (const int resistor : target.resistors) {
+                    if (resistor < 0)
+                        continue;
+                    const double ohms = resistor == (selected < target.resistors.size() ? target.resistors[selected] : -1)
+                        ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
+                    contacts.push_back(resistor);
+                    contactGlides_.push_back({resistor, std::log(ohms), std::log(ohms), ohms});
+                }
             }
         }
         leftEngine_->addLiveResistors(contacts);
@@ -3389,7 +3391,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     }
     const bool fittedThrow = changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name)
         != liteSectionSwitches_.end();
-    bool reload = false;
+    bool reload = changed && dynamicsCircuit_.load(std::memory_order_relaxed);
     for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members)
         reload = reload || (changed && std::ranges::any_of(currentDoc_.components, [&](const auto& comp) {
                 const auto gate = comp.properties.find("enabledBy");
