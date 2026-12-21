@@ -811,7 +811,7 @@ private:
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
     // Not yet playing as it was loaded to: its EQ Lite still being derived, or Preview still loading.
-    bool settling() const {
+    bool warming() const {
         return eqLight_ && !eqDerived_ ? eqDerivedKey_.empty() || eqJob_.valid()
                                        : !litePlaying() && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_;
     }

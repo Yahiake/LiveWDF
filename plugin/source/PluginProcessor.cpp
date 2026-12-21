@@ -1436,7 +1436,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     if (const int state = sideState_.load(std::memory_order_relaxed); (state == 1 || state == 4) && !onAuto && !switchHandOver_)
         sideLeft_.store(0, std::memory_order_relaxed);
     if (const int state = sideState_.load(std::memory_order_relaxed);
-        ((state == 1 || state == 7) && settling()) || (state == 4 && copy_ && copy_->settling()))
+        ((state == 1 || state == 7) && warming()) || (state == 4 && copy_ && copy_->warming()))
         sideLeft_.store(std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)), std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
@@ -1462,7 +1462,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             sideFull_ = copy_ && profileChanged && litePlaying();
             sideMix_ = 0.f;
             sideDelayed_ = false;
-            sideLeft_.store(static_cast<int>((copy_ && copy_->settling() ? kOverloadWindow : switchHandOver_ ? kSwitchWarm : sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_),
+            sideLeft_.store(static_cast<int>((copy_ && copy_->warming() ? kOverloadWindow : switchHandOver_ ? kSwitchWarm : sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_),
                             std::memory_order_relaxed);
             sideState_.store(4, std::memory_order_release);
         }

@@ -2044,7 +2044,7 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
         for (int b = 0; b < 37; ++b) {
             for (int i = 0; i < 128; ++i, ++sample)
                 for (int ch = 0; ch < 2; ++ch)
-                    block.setSample(ch, i, .3f * static_cast<float>(std::sin(2. * kPi * 220. * static_cast<double>(sample) / kSampleRate)));
+                    block.setSample(ch, i, .3f * static_cast<float>(std::sin(2. * kPi * 100. * static_cast<double>(sample) / kSampleRate)));
             p.processBlock(block, midi);
             power += block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
         }
@@ -2053,7 +2053,7 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
     const auto level = [&](LiveWDFPluginProcessor& p) {
         auto& unit = p.slot(0);
         const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-        for (int t = 0; t < 3 || ((unit.sideState_ != 0 || unit.gatedSwitchChanged_ || unit.settling())
+        for (int t = 0; t < 3 || ((unit.sideState_ != 0 || unit.gatedSwitchChanged_ || unit.warming())
                                   && std::chrono::steady_clock::now() < until); ++t)
             tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(2));
         double power = 0.;
@@ -2063,6 +2063,7 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
     };
     const auto load = [&](LiveWDFPluginProcessor& p, int at) {
         p.timedFallback_ = false;
+        setParameter(p, "match_output", 0.f);
         p.prepareToPlay(kSampleRate, 128);
         auto& unit = p.slot(0);
         if (!unit.loadCircuitFromFile(device))
@@ -2100,6 +2101,7 @@ bool checkThrowCover(const juce::File& drive) {
     p.timedFallback_ = false;
     bool late = false;
     p.forcedFallback_ = [&](int) { return late; };
+    setParameter(p, "match_output", 0.f);
     p.prepareToPlay(kSampleRate, 128);
     if (!p.loadCircuitFromFile(drive))
         return false;
@@ -2127,8 +2129,8 @@ bool checkThrowCover(const juce::File& drive) {
     const double full = level();
     late = true;
     const double cover = level();
-    std::printf("Full %.2f dB, moved %.2f, its cover %.2f\n", before, full, cover);
-    return !p.litePlaying() && std::abs(full - before) > 3. && std::abs(cover - full) < 1.;
+    std::printf("Full %.2f dB, moved %.2f, its cover %.2f (%lld samples)\n", before, full, cover, p.profileFallbacks());
+    return !p.litePlaying() && p.profileFallbacks() > 0 && std::abs(full - before) > 3. && std::abs(cover - full) < 1.;
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the note as
@@ -2145,6 +2147,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
             for (const auto& [name, to] : {std::pair("Sawtooth", 0), std::pair("Chorus", 2)})
                 p.setSwitchGroupPosition(static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin()), to);
         };
+        const auto pots = p.getPotGroups();
+        for (const auto* name : {"Sub", "Noise"})
+            setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 0.f);
         if (move && before)
             set();
         juce::AudioBuffer<float> block(2, 128);
