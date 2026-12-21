@@ -3411,9 +3411,12 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     // A fitted Lite move takes the existing warm replacement path.
     if (reload) {
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
-    } else if (lfoEngine_ || contactGlides_.empty() || !playedSincePrepare_.load(std::memory_order_relaxed))
+    } else if (lfoEngine_ || contactGlides_.empty() || !playedSincePrepare_.load(std::memory_order_relaxed)) {
         applyLiveControlsToEngines(false, true);
-    else
+        for (auto& contact : contactGlides_)
+            if (const auto move = std::ranges::find(resistorMoves_, contact.resistor, &std::pair<int, double>::first); move != resistorMoves_.end())
+                contact.from = contact.to = std::log(contact.ohms = move->second);
+    } else
         glideContacts();
     // A slot's quality hand-over copy plays the same device, so it moves with it.
     if (copy_)
