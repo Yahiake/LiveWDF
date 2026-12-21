@@ -1460,7 +1460,8 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
             sideFull_ = copy_ && litePlaying();
             sideMix_ = 0.f;
             sideDelayed_ = false;
-            sideLeft_.store(static_cast<int>((sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_), std::memory_order_relaxed);
+            sideLeft_.store(static_cast<int>((switchHandOver_ ? kSwitchWarm : sideFull_ && onAuto ? kSwitchWindow : window) * sampleRate_),
+                            std::memory_order_relaxed);
             sideState_.store(4, std::memory_order_release);
         }
     }
