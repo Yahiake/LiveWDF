@@ -27,7 +27,7 @@
 namespace livewdf::litefit {
 namespace {
 constexpr int rate = 48000, features = 11, lawCount = 4;
-constexpr double knots[] = {0., .02, .05, .1, .2, .4, .8, 1.6, 3.2, 6.4};
+constexpr std::array ladder{0., .02, .05, .1, .2, .4, .8, 1.6, 3.2, 6.4};
 constexpr const char* laws[] = {"attack", "release", "gain", "peak_gain"};
 
 using Doc = wdf::LiveWDFDocument;
@@ -551,6 +551,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             level += mix * (rect - level);
         }
     };
+    auto knots = ladder;
     using Sums = std::array<double, features * features + features + 2>;
     // the map's features at a level: its rest, then the hinges at the setting's scale
     const auto hinges = [&](double level, double scale) {
@@ -568,7 +569,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         sum[features * features + features] += w * c * c;
         sum[features * features + features + 1] += w;
     };
-    const auto hingeAt = [](double level) { return static_cast<size_t>(std::upper_bound(std::begin(knots), std::end(knots), level) - std::begin(knots)); };
+    const auto hingeAt = [&](double level) { return static_cast<size_t>(std::ranges::upper_bound(knots, level) - knots.begin()); };
     const auto error = [&](const auto& sum, const std::array<double, features>& map) {
         double loss = sum[features * features + features];
         for (size_t a = 0; a < features; ++a) {
@@ -759,17 +760,23 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // the run with the defaults' least true dB miss is kept: the grid's first-order loss alone picked gains the reweighted fit left at 2 dB on
     // the 1176 (0.2 from the old start) and 6.5 on the Lindell (1.8)
     const auto initial = weight;
-    auto kept = std::tuple{HUGE_VAL, fitted, map, initial};
+    auto kept = std::tuple{HUGE_VAL, fitted, map, initial, knots};
     for (const auto& run : runs) {
         fitted = run;
         std::copy_n(initial.begin(), length, weight.begin());
+        // the map's knots span the level the run's detector plays at the defaults, the ladder's top hinge just under its loudest, so a
+        // compressor's curve has every hinge to bend on (with the ladder fixed the RNLA's level stayed under its fourth knot)
+        double top = 1e-9;
+        tangents(run, lawsAt(run, 0), senseAt(0), length, [&](size_t i, double level, const Tangent&) { top = i < from ? top : std::max(top, level); });
+        for (size_t j = 0; j < knots.size(); ++j)
+            knots[j] = ladder[j] * top / 4;
         if (!stage(true))
             return result.outcome = Result::Outcome::cancelled, result;
         reweight(fitted);
         if (missDb[0] < std::get<0>(kept))
-            kept = {missDb[0], fitted, map, weight};
+            kept = {missDb[0], fitted, map, weight, knots};
     }
-    std::tie(std::ignore, fitted, map, weight) = kept;
+    std::tie(std::ignore, fitted, map, weight, knots) = kept;
     // stage two: the map and the defaults held, each moving control's gain, peak gain and scale at its other anchors on the settings that
     // move only it
     holdMap = true;
