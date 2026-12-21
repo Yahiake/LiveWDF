@@ -615,7 +615,7 @@ private:
     std::vector<CutBoundary> cutBoundaries_;
     std::string cutMeterIn_;  // P: the copy's side of its meter into the hand-off
     bool cutCopied_ = false;  // P found a passive network to copy; without one P plays as D
-    bool cutThevenin() const noexcept { return CutFeedback::has('D') || (CutFeedback::has('P') && !cutCopied_); }
+    bool cutThevenin() const noexcept { return cutRstar_ > 0. && (CutFeedback::has('D') || (CutFeedback::has('P') && !cutCopied_)); }
     void probeCut(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power);
     void copyHandoffNetwork(const wdf::LiveWDFDocument& full, wdf::LiveWDFDocument& power, const std::string& handoffId, const std::string& handoffPin,
                             const std::function<double(const std::string&, const std::string&)>& restOf);

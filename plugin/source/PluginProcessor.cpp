@@ -2192,7 +2192,7 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
     wdf::SchematicComponent probe;
     probe.id = "FBP", probe.type = "isrc", probe.pins = {{"pos", net}, {"neg", ground}}, probe.values = {{"dc", 0.}};
     pre.components.push_back(probe);
-    const auto rails = meterRails(pre, full);
+    const auto rails = CutFeedback::has('S') ? meterRails(pre, full) : std::vector<MeteredRail>{};
     try {
         const auto circuit = wdf::circuitWithPortImpedances(pre);
         wdf::Engine engine(circuit, sampleRate_, attemptedGridCurrent_);
@@ -2702,7 +2702,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         cutCopied_ = false;
         if (CutFeedback::has('D') || CutFeedback::has('S') || CutFeedback::has('P'))
             probeCut(doc, sectionDoc);
-        if (CutFeedback::has('D') || CutFeedback::has('P'))
+        if ((CutFeedback::has('D') || CutFeedback::has('P')) && (cutThevenin() || cutCopied_))
             if (const auto [id, pin] = cutHandoff(doc); !id.empty()) {
                 // The real coupling cap, not the transparent DC block, and no stand-in load on the power half's input.
                 auto& handoff = *std::ranges::find(sectionDoc.components, id, &wdf::SchematicComponent::id);
