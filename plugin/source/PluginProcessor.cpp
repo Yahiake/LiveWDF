@@ -2611,7 +2611,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         liteSectionSwitches_ = attemptedPowerAmpProfile_ ? std::move(coveredSwitches) : std::vector<std::string>{};
         if (lightSection != nullptr && (lightSection->type == "power-amp" || lightSection->type == "amp") && attemptedPowerAmpProfile_)
             liteSectionSwitches_ = lightSection->switches;
-        if (preampSection != sections.end() && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
+        if (preampSection != sections.end() && preampLoaded && (standIn || (device ? attemptedPowerAmpProfile_ : attemptedPreampLite_)))
             liteSectionSwitches_.insert(liteSectionSwitches_.end(), preampSection->switches.begin(), preampSection->switches.end());
         lightKnobs_.swap(lightKnobs);
         preampLeft_.swap(preamp);
@@ -2918,6 +2918,14 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         applyLiveControlsToEngines(true, true);
         leftEngine_->prepareLiveControls();
         rightEngine_->prepareLiveControls();
+        std::vector<int> contacts;
+        contactGlides_.clear();
+        for (const auto& [resistor, ohms] : resistorMoves_)
+            contacts.push_back(resistor), contactGlides_.push_back({resistor, std::log(ohms), std::log(ohms), ohms});
+        leftEngine_->addLiveResistors(contacts);
+        rightEngine_->addLiveResistors(contacts);
+        rightResistorMoves_.reserve(contacts.size());
+        glideLeft_ = 0;
         for (auto* lfo : {lfoEngine_.get(), lfoRight_.get()})
             if (lfo)
                 lfo->prepareLiveControls();
@@ -3372,8 +3380,30 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     // A move the reload brings keeps the playing circuit as it is until the reload swaps in the new one.
     if (reload)
         gatedSwitchChanged_.store(true, std::memory_order_relaxed);
-    else
+    else if (lfoEngine_ || contactGlides_.empty())
         applyLiveControlsToEngines(false, true);
+    else
+        glideContacts();
+}
+
+// The contacts glide from where they are to the new throws; the audio thread plays the glide with the pots.
+void LiveWDFPluginProcessor::glideContacts() {
+    resistorMoves_.clear();
+    appendSwitchMoves(resistorMoves_, switchTargets_);
+    const double at = glideAt();
+    for (size_t i = 0; i < contactGlides_.size() && i < resistorMoves_.size(); ++i) {
+        auto& contact = contactGlides_[i];
+        contact.from += (contact.to - contact.from) * at;
+        contact.to = std::log(contact.ohms = resistorMoves_[i].second);
+    }
+    glideLength_ = glideLeft_ = std::max(1, static_cast<int>(kSwitchGlide * sampleRate_));
+    potsMoving_ = true;
+}
+
+void LiveWDFPluginProcessor::appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const {
+    for (const auto& contact : contactGlides_)
+        moves.emplace_back(contact.resistor, at >= 1. || contact.from == contact.to ? contact.ohms
+                                                                                      : std::exp(contact.from + (contact.to - contact.from) * at));
 }
 
 double LiveWDFPluginProcessor::PotControl::targetPosition() const {
@@ -3417,6 +3447,9 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
         position.getNextValue();
         potsMoving_ |= position.isSmoothing();
     }
+    if (glideLeft_ > 0)
+        --glideLeft_;
+    potsMoving_ |= glideLeft_ > 0;
     if (potsMoving_ && samplesUntilPotUpdate_ > 0) {
         --samplesUntilPotUpdate_;
         return false;
@@ -3444,12 +3477,14 @@ void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches
     }
     if (switches)
         appendSwitchMoves(resistorMoves_, switchTargets_);
+    else if (pots)
+        appendContactMoves(resistorMoves_, glideAt());
 
     const auto apply = [&](wdf::Engine& engine, const auto& potMoves, const auto& varResMoves, const auto& resistorMoves) {
         if (switches) {
             engine.releaseBipolarPreview();
             engine.setParametersByIndex(potMoves, varResMoves, resistorMoves);
-        } else if (!engine.setLiveControls(potMoves, varResMoves)) {
+        } else if (!engine.setLiveControls(potMoves, varResMoves, resistorMoves)) {
             liveControlUpdateFailed_.store(true, std::memory_order_relaxed);
         }
     };

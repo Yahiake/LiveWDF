@@ -135,8 +135,9 @@ public:
     /// Apply the same taper and resistor values as setParametersByIndex.
     /// A failed update leaves both the old settings and the old transfer live.
     bool setLiveControls(const std::vector<std::pair<int, double>>& pots,
-                         const std::vector<std::pair<int, double>>& rheostats) {
-        if (pots.empty() && rheostats.empty())
+                         const std::vector<std::pair<int, double>>& rheostats,
+                         const std::vector<std::pair<int, double>>& resistors = {}) {
+        if (pots.empty() && rheostats.empty() && resistors.empty())
             return true;
         if (!adjustableTransfer_.ready() || pots.size() > circuit_.pots.size() ||
             rheostats.size() > circuit_.varRes.size())
@@ -159,7 +160,6 @@ public:
             previousRheostats_.emplace_back(index, circuit_.varRes[index].position);
         }
         auto ctx = makeParametersContext();
-        static const std::vector<std::pair<int, double>> noFixedResistors;
         bool transferFailed = false;
         const auto update = [this, &transferFailed] {
             transferFailed = !adjustableTransfer_.update(net_.eG, Z_);
@@ -170,12 +170,25 @@ public:
             ++liveControlRevision_;
             return true;
         };
-        if (engine::DenseParameters::setParametersByIndex(ctx, pots, rheostats, noFixedResistors, update))
+        if (engine::DenseParameters::setParametersByIndex(ctx, pots, rheostats, resistors, update))
             return true;
         if (transferFailed)
             engine::DenseParameters::setParametersByIndex(
                 ctx, previousPots_, previousRheostats_, previousResistors_, update);
         return false;
+    }
+
+    /// Let these resistors (a switch's contacts) change through setLiveControls too, from the values they have now.
+    void addLiveResistors(const std::vector<int>& indices) {
+        const auto before = adjustableResistors_.size();
+        for (const int index : indices)
+            if (index >= 0 && std::ranges::find(adjustableResistors_, index) == adjustableResistors_.end())
+                adjustableResistors_.push_back(index);
+        if (adjustableResistors_.size() == before)
+            return;
+        std::sort(adjustableResistors_.begin(), adjustableResistors_.end());
+        previousResistors_.reserve(adjustableResistors_.size());
+        prepareAdjustableTransfer();
     }
 
     /// The netlist's rheostats / variable resistors.

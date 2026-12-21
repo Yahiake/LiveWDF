@@ -1003,6 +1003,14 @@ private:
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
+    // A moved switch's contacts glide in log-ohms on the pots' live path, as a make-before-break switch does: no rebuild.
+    struct ContactGlide { int resistor; double from, to, ohms; };
+    std::vector<ContactGlide> contactGlides_;
+    int glideLeft_ = 0, glideLength_ = 1;
+    static constexpr double kSwitchGlide = .005;
+    double glideAt() const noexcept { return 1. - static_cast<double>(glideLeft_) / glideLength_; }
+    void appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const;
+    void glideContacts();
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_, modulationRight_;
@@ -1035,8 +1043,8 @@ private:
     struct ControlStep { double scale, makeup; bool retry; int potRow; };
     static constexpr int kControlChunk = 1024;
     std::array<ControlStep, kControlChunk> controlLog_;
-    std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
-    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
+    std::array<std::array<double, kMaxPotKnobs + numPorts + 1>, kControlChunk / 8 + 2> potLog_;
+    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_, rightResistorMoves_;
     BlockWorker rightWorker_;
     long long rightSeenNs_ = 0; // the right worker's job time at the last block
     struct OutputSample {
@@ -1046,7 +1054,7 @@ private:
     struct StepSettings { int in, out; double tolerance; };
     OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
     void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
-                    const ControlStep& step, const decltype(potLog_)& log) noexcept;
+                    std::vector<std::pair<int, double>>& resistors, const ControlStep& step, const decltype(potLog_)& log) noexcept;
     // Which engines and Lites play a block, decided once at its start.
     struct BlockRoute {
         bool profileOnly, lightOnly, modulationLite, modulationPlays, linked, lanesShared, processStereo;

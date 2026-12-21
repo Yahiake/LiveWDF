@@ -1397,7 +1397,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
                 return;
             }
             const auto& step = p.controlLog_[static_cast<size_t>(at - chunkFrom)];
-            p.replayStep(engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_, step, p.potLog_);
+            p.replayStep(engine, right ? p.rightPotMoves_ : p.potMoves_, right ? p.rightVarResMoves_ : p.varResMoves_,
+                         right ? p.rightResistorMoves_ : p.resistorMoves_, step, p.potLog_);
             scale = step.scale;
             gainMakeup = step.makeup;
         };
@@ -1482,6 +1483,8 @@ struct LiveWDFPluginProcessor::ChunkRun {
             const int row = advanceControls(false) ? potRows++ : -1;
             for (int g = 0; row >= 0 && g < p.potControlCount_; ++g)
                 p.potLog_[static_cast<size_t>(row)][static_cast<size_t>(g)] = p.potControls_[static_cast<size_t>(g)].position.getCurrentValue();
+            if (row >= 0)
+                p.potLog_[static_cast<size_t>(row)].back() = p.glideAt();
             p.controlLog_[static_cast<size_t>(s - from)] = {paddedInputScale, makeup, padSettled, row};
         }
         chunkFrom = from;
@@ -2203,7 +2206,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     rightIdle_ = !(route.processStereo || (lfoEngine_ && wantStereo));
     if (rightStale_ && rightEngine_ && (!rightIdle_ || !potsMoving_)) {
         rightStale_ = false;
-        rightEngine_->setLiveControls(potMoves_, varResMoves_);
+        rightEngine_->setLiveControls(potMoves_, varResMoves_, resistorMoves_);
     }
     // In Preview, finish a gesture in the callback that first receives it.
     // Measure the ramp in host frames for every oversampling setting.
@@ -2308,14 +2311,16 @@ LiveWDFPluginProcessor::OutputSample LiveWDFPluginProcessor::exactStep(wdf::Engi
 }
 
 void LiveWDFPluginProcessor::replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots,
-                                        std::vector<std::pair<int, double>>& varRes, const ControlStep& step,
-                                        const decltype(potLog_)& log) noexcept {
+                                        std::vector<std::pair<int, double>>& varRes, std::vector<std::pair<int, double>>& resistors,
+                                        const ControlStep& step, const decltype(potLog_)& log) noexcept {
     if (step.potRow >= 0) {
         pots.clear();
         varRes.clear();
+        resistors.clear();
         for (const auto& t : potTargets_)
             (t.varRes ? varRes : pots).emplace_back(t.index, log[static_cast<size_t>(step.potRow)][static_cast<size_t>(t.group)]);
-        if (!engine.setLiveControls(pots, varRes))
+        appendContactMoves(resistors, log[static_cast<size_t>(step.potRow)].back());
+        if (!engine.setLiveControls(pots, varRes, resistors))
             liveControlUpdateFailed_.store(true, std::memory_order_relaxed);
         if (lfoEngine_ && &engine == leftEngine_.get()) {
             lfoPotMoves_.clear();
