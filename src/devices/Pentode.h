@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <optional>
 #include <string>
 
@@ -34,11 +35,17 @@ enum class PentodeKneeType {
 /// plate and screen by the knee K = 1/(1 + beta*Vpk):
 ///   Ip = E*(plate*(1 - K) + lambda*Vpk),  Is = E*(rho + sigma*K).
 /// The fits conduct a little at zero screen voltage, so E fades out below
-/// about screenFade volts instead of stepping to zero at Vsk = 0.
+/// about screenFade volts instead of stepping to zero at Vsk = 0. A closed-form
+/// law (one screen weight, no fade) solves one tube by a quartic.
 struct QuadricEmission {
     static constexpr double screenFade = 4.0;
     double av[5], knot[5], coef[5];
     double beta, plate, lambda, rho, sigma;
+    bool screenFades = true;
+
+    bool closedForm() const noexcept {
+        return !screenFades && av[1] == av[0] && av[2] == av[0] && av[3] == av[0] && av[4] == av[0];
+    }
 
     double screenShare(double vpk) const noexcept { return rho + sigma / (1.0 + beta * vpk); }
 
@@ -51,6 +58,11 @@ struct QuadricEmission {
                 eg += 2.0 * coef[j] * h;
                 es += 2.0 * coef[j] * av[j] * h;
             }
+        }
+        if (!screenFades) {
+            if (vsk <= 0.0)
+                e = eg = es = 0.0;
+            return;
         }
         const double d = vsk * vsk + screenFade * screenFade, fade = vsk * vsk / d;
         es = es * fade + e * 2.0 * vsk * screenFade * screenFade / (d * d);
@@ -103,6 +115,19 @@ inline constexpr QuadricEmission kQuadricEL84{
     {-5.05629683209, -2.7291021716, -2.72875014889, -6.40017065866, 12.0776429208},
     {3.93132957874e-05, 0.000106445691762, 0.000723584846296, 4.70266097957e-07, 0.0141649647812},
     0.0251735084996, 1.0, 1.0275852483e-08, 0.0832737856482, 0.113807551263};
+
+/// LIVEWDF_CLOSED_PENTODE=1: the 6L6GC plays kQuadric6L6GCClosed, a refit with one screen weight and no screen fade
+/// (the Mark IIC+ screens stay above 360 V), and the pentode pair pass solves a tube alone by a quartic.
+inline const bool gClosedPentode = [] {
+    const char* on = std::getenv("LIVEWDF_CLOSED_PENTODE");
+    return on && *on == '1';
+}();
+// Knots ascending: the quartic walks the hinge regions in order.
+inline constexpr QuadricEmission kQuadric6L6GCClosed{
+    {0.10598602891579165, 0.10598602891579165, 0.10598602891579165, 0.10598602891579165, 0.10598602891579165},
+    {-149.99728472182363, -15.05367162428992, 5.355225158616276, 35.79465532108653, 74.99580220240821},
+    {1.2738570073509688e-07, 8.228106230321053e-05, 8.935425384503222e-05, 0.0008928114284346478, 1.6957359946782662e-12},
+    0.05359989883557116, 1.0, 0.00037311744369379434, 0.04402487509540243, 0.38936532641025356, false};
 
 /// Clean, self-contained constitutive evaluator for the Reefman pentode model
 /// (incorporating Derk D and Derk E knees and optional secondary emission).
@@ -188,7 +213,7 @@ struct ReefmanPentode {
         r.wv = -5.0;
         r.knee = PentodeKneeType::DerkD;
         r.secondaryEmission = false;
-        r.quadric = &kQuadric6L6GC;
+        r.quadric = gClosedPentode ? &kQuadric6L6GCClosed : &kQuadric6L6GC;
         r.count = count;
         return r;
     }

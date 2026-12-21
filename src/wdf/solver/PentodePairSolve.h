@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <utility>
 
@@ -15,6 +17,20 @@ namespace wdf::solver {
 // [0, E(vg, Vs0)]. The grids couple to nothing in the pair and solve first, in closed form (Wright omega). One tube cut
 // off: one scalar; both on: 2-D Newton on the plates; a plate driven below its cathode: the two scalars in turn. Double
 // precision throughout: in float a plate's ulp at power-tube voltages is above Preview's stop.
+/// Diag, LWDF_CLOSED_COUNT=1: how the pair pass and its closed-form tubes went, on stderr at exit.
+struct ClosedCount {
+    static inline const bool on = std::getenv("LWDF_CLOSED_COUNT") != nullptr;
+    static inline long long cases[5], gridOn, tubes, firstRegion, moved, plateOff, noRoot, polishMiss, passes, passMiss;
+    ~ClosedCount() {
+        if (on)
+            std::fprintf(stderr, "closed-count eliminate off %lld oneoff %lld bothon %lld plateoff %lld miss %lld gridon %lld | "
+                         "tubes %lld first-region %lld moved %lld plate-below-cathode %lld no-root %lld polish-miss %lld | "
+                         "passes %lld pass-miss %lld\n", cases[0], cases[1], cases[2], cases[3], cases[4], gridOn, tubes,
+                         firstRegion, moved, plateOff, noRoot, polishMiss, passes, passMiss);
+    }
+};
+inline ClosedCount gClosedCountReport;
+
 class PentodePairSolve {
 public:
     /// Warm start across iterates and samples: each tube's emission and plate, and the last case.
@@ -48,6 +64,8 @@ public:
             return One{q[3 * o] - Zp[3 * o][3 * kk] * k.E * k.s.P, q[3 * o + 2] - Zp[3 * o + 2][3 * kk + 2] * k.E * k.s.S, 0., {}, 0., 0.};
         };
         const auto alone = [&](int k, double E0, double vp0, double vs0) {
+            if (t[k]->quadric->closedForm())
+                return closedTube(*t[k], E0, vp0, vg[k], vs0, Zp[3 * k][3 * k], Zp[3 * k + 2][3 * k + 2], itol, evals);
             return tube(*t[k], E0, vp0, vg[k], vs0, Zp[3 * k][3 * k], Zp[3 * k + 2][3 * k + 2], itol, evals);
         };
         Case c = Off;
@@ -89,6 +107,10 @@ public:
                         c = BothOn;
                 }
             }
+        }
+        if (ClosedCount::on) {
+            ++ClosedCount::cases[c];
+            ClosedCount::gridOn += ig[0] > -t[0]->grid_is * t[0]->count || ig[1] > -t[1]->grid_is * t[1]->count;
         }
         if (c == Miss) {
             st.pairCase = Miss;
@@ -174,6 +196,7 @@ private:
         double vp = 0., vs = 0., E = 0.;
         Split s;
         double eg = 0., es = 0.;
+        int steps = 0;
     };
 
     static Split split(const ReefmanPentode& t, double vp) noexcept {
@@ -233,9 +256,10 @@ private:
         if (E0 < 0.)
             bracket();
         if (hi <= 0.)
-            return {vp0, vs0, 0., split(t, vp0), 0., 0.};
+            return {vp0, vs0, 0., split(t, vp0), 0., 0., 0};
         double E = E0 < 0. ? .5 * hi : std::clamp(E0, lo, hi);
-        for (int it = 0; it < 80; ++it) {
+        int it = 0;
+        for (; it < 80; ++it) {
             const double vp = plate(E);
             const Split s = split(t, vp);
             const double dvp = vp <= 0. ? 0. : -(zpp * s.P) / (1. + E * zpp * s.dP);
@@ -255,7 +279,106 @@ private:
         }
         const double vp = plate(E);
         const Split s = split(t, vp);
-        return {vp, vs0 - E * zss * s.S, E, s, eg, es};
+        return {vp, vs0 - E * zss * s.S, E, s, eg, es, it + 1};
+    }
+
+    /// A closed-form tube alone: the quartic's emission, then one step of `tube` as polish and residual check. A miss
+    /// (no consistent root, or a residual the step does not clear) leaves the tube to `tube`'s own iteration.
+    static One closedTube(const ReefmanPentode& t, double E0, double vp0, double vg, double vs0, double zpp, double zss,
+                          double itol, long long& evals) noexcept {
+        const double Eq = closedEmission(t, E0, vp0, vg, vs0, zpp, zss);
+        One o = tube(t, Eq >= 0. ? Eq : E0, vp0, vg, vs0, zpp, zss, itol, evals);
+        if (ClosedCount::on)
+            ++ClosedCount::tubes, ClosedCount::noRoot += Eq < 0., ClosedCount::polishMiss += Eq >= 0. && o.steps > 1;
+        return o;
+    }
+
+    /// The emission of a closed-form tube alone (one screen weight a, knots ascending, no fade), or -1 if no hinge region
+    /// holds a root. In region j, E = f_j(u) = A2 u^2 - 2 B1 u + C0 with u = vg + a vs; the plate row gives
+    /// E = (vp0 - vp) / (zpp P(vp)), the screen row vs = vs0 - zss E S(vp), so u is a ratio of quadratics in vp and
+    /// E = f_j(u) is a quartic in vp (a plate below its cathode has P = 0: a quadratic in E). Along the load line u rises
+    /// with vp, so a root whose u lies in region j is the tube's only root. The walk starts in the warm emission's region
+    /// and, on a miss, the side of the region's upper knot the load line crosses on tells which way the root lies.
+    static double closedEmission(const ReefmanPentode& t, double E0, double vp0, double vg, double vs0, double zpp,
+                                 double zss) noexcept {
+        const auto& q = *t.quadric;
+        const double a = q.av[0], U0 = vg + a * vs0, n = t.count, b = q.beta;
+        int top = 0;
+        while (top < 5 && q.knot[top] < U0)
+            ++top;
+        if (top == 0 || vs0 <= 0.)
+            return 0.;
+        double A2[5], B1[5], C0[5], Ek[5];
+        for (int j = 0; j < top; ++j) {
+            const double c = n * q.coef[j], k = q.knot[j];
+            A2[j] = (j ? A2[j - 1] : 0.) + c, B1[j] = (j ? B1[j - 1] : 0.) + c * k, C0[j] = (j ? C0[j - 1] : 0.) + c * k * k;
+            Ek[j] = (A2[j] * k - 2. * B1[j]) * k + C0[j];
+        }
+        int j = top - 1;
+        if (E0 >= 0.)
+            while (j > 0 && Ek[j] > E0)
+                --j;
+        const double tolU = 1e-9 * (1. + std::abs(U0));
+        // The law has no fade: a screen at or below its cathode is outside the form (u = vg + a vs > vg).
+        const auto inRegion = [&](int r, double u) {
+            return u > vg && u >= q.knot[r] - tolU && u <= (r + 1 < top ? q.knot[r + 1] : U0) + tolU;
+        };
+        const bool plateOn = vp0 > 0.;
+        if (ClosedCount::on && !plateOn)
+            ++ClosedCount::plateOff;
+        const double sOff = q.rho + q.sigma, gam = a * zss * sOff;
+        const double r = zss / zpp, q1 = q.plate * b + q.lambda, q2 = q.lambda * b;  // vp P(vp) (1 + b vp) / vp = q1 vp + q2 vp^2
+        const double N[3] = {-a * r * sOff * vp0, U0 * q1 - a * r * (q.rho * b * vp0 - sOff), U0 * q2 + a * r * q.rho * b};
+        const double V[3] = {0., q1, q2}, L[3] = {vp0, b * vp0 - 1., -b};
+        const auto mul = [](const double* x, const double* y, double* z) {
+            z[0] = x[0] * y[0], z[1] = x[0] * y[1] + x[1] * y[0], z[2] = x[0] * y[2] + x[1] * y[1] + x[2] * y[0];
+            z[3] = x[1] * y[2] + x[2] * y[1], z[4] = x[2] * y[2];
+        };
+        double LV[5], NN[5], NV[5], VV[5];
+        mul(L, V, LV), mul(N, N, NN), mul(N, V, NV), mul(V, V, VV);
+        const auto rootIn = [&](int rg) {
+            if (!plateOn) {
+                double e[3];
+                const int m = poly::realQuadraticRoots(A2[rg] * gam * gam, 2. * gam * (B1[rg] - A2[rg] * U0) - 1.,
+                                                       (A2[rg] * U0 - 2. * B1[rg]) * U0 + C0[rg], e);
+                for (int i = 0; i < m; ++i)
+                    if (e[i] >= 0. && inRegion(rg, U0 - gam * e[i]))
+                        return e[i];
+                return -1.;
+            }
+            double p[5], x[4], sc = 1.;
+            for (int k = 0; k < 5; ++k, sc *= vp0)
+                p[k] = (LV[k] - zpp * (A2[rg] * NN[k] - 2. * B1[rg] * NV[k] + C0[rg] * VV[k])) * sc;
+            const int m = p[4] != 0. ? poly::realQuarticRoots(p[3] / p[4], p[2] / p[4], p[1] / p[4], p[0] / p[4], x)
+                                     : poly::realCubicRoots(p[3], p[2], p[1], p[0], x);
+            for (int i = 0; i < m; ++i) {
+                const double vp = x[i] * vp0, vpl = vp * (q1 + q2 * vp);
+                if (vp > 0. && vp <= vp0 && inRegion(rg, (N[0] + vp * (N[1] + vp * N[2])) / vpl))
+                    return (vp0 - vp) * (1. + b * vp) / (zpp * vpl);
+            }
+            return -1.;
+        };
+        double E = rootIn(j);
+        if (E >= 0.) {
+            ClosedCount::firstRegion += ClosedCount::on;
+            return E;
+        }
+        // Past the upper knot's emission the load line sits below that knot: the root lies lower, else higher.
+        int dir = -1;
+        if (j + 1 < top) {
+            const double Eu = Ek[j + 1];
+            double u = U0 - gam * Eu;
+            if (plateOn) {
+                const double vp = DerkDPlate{1. / b, Eu * q.lambda, Eu * q.plate, Eu}.isolatedVoltage(vp0, zpp);
+                u = vg + a * (vs0 - Eu * zss * (q.rho + q.sigma / (1. + b * vp)));
+            }
+            dir = u >= q.knot[j + 1] ? 1 : -1;
+        }
+        ClosedCount::moved += ClosedCount::on;
+        for (j += dir; j >= 0 && j < top; j += dir)
+            if ((E = rootIn(j)) >= 0.)
+                return E;
+        return -1.;
     }
 
     /// Both tubes on: Newton on the two plates (given the plates, the plate rows give E = Ip / P and the screens follow).

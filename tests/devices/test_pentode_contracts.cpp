@@ -183,7 +183,10 @@ TEST_CASE("coupled DerkD plates recover both voltages across cutoff", "[pentodec
 
 TEST_CASE("an eliminated pentode pair lands on the joint Newton root", "[pentodecontracts][newton]") {
     using Pair = wdf::solver::PentodePairSolve;
-    const auto& tube = wdf::k6L6GCPair;
+    // The closed-form law takes a tube alone by its quartic.
+    const auto* law = GENERATE(&wdf::kQuadric6L6GC, &wdf::kQuadric6L6GCClosed);
+    auto tube = wdf::k6L6GCPair;
+    tube.reefman.quadric = law;
     const wdf::ReefmanPentode* tubes[2] = {&tube.reefman, &tube.reefman};
     // The Mark IIC+ power half at all-max knobs; drives from its replay, then the corners.
     double Zp[6][6]{};
@@ -206,7 +209,8 @@ TEST_CASE("an eliminated pentode pair lands on the joint Newton root", "[pentode
         Pair::Warm warm;
         double v[6], i[6], J[6][6]{};
         long long evals = 0;
-        REQUIRE(Pair::eliminate(tubes, d.q, Zp, warm, 1e-12, v, i, J, evals) == d.c);
+        const auto got = Pair::eliminate(tubes, d.q, Zp, warm, 1e-12, v, i, J, evals);
+        REQUIRE((law == &wdf::kQuadric6L6GC ? got == d.c : got != Pair::Miss));
         double x[6], f[6];
         std::copy(d.q, d.q + 6, x);
         x[1] = std::min(x[1], 0.), x[4] = std::min(x[4], 0.);

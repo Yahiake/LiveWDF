@@ -28,9 +28,10 @@
 namespace wdf::solver {
 
 /// LIVEWDF_PAIR_SOLVE=1: Preview's linearised start solves an eligible pentode pair by elimination (solvePairPass).
+/// LIVEWDF_CLOSED_PENTODE=1 turns it on too: its closed-form tubes live in that pass.
 inline bool gPairSolve = [] {
     const char* on = std::getenv("LIVEWDF_PAIR_SOLVE");
-    return on && *on == '1';
+    return (on && *on == '1') || gClosedPentode;
 }();
 
 struct NewtonContext {
@@ -849,6 +850,8 @@ public:
         const bool started = keptSteps > 0 && linearisedStart(ctx);
         const RootDevice* pair = started ? eliminablePair(ctx) : nullptr;
         pair = pair && solvePairPass(ctx, pair, keptSteps, std::min(tol, ctx.modeTol), vvPrev.data()) ? pair : nullptr;
+        if (ClosedCount::on && started && eliminablePair(ctx))
+            ++ClosedCount::passes, ClosedCount::passMiss += !pair;
         if (started && !pair) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
