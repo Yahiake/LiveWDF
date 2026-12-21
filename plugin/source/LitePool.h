@@ -64,9 +64,10 @@ wdf::LiveWDFDocument probeAt(const wdf::LiveWDFDocument& doc, const std::string&
 Result prepareDynamicsLite(const wdf::LiveWDFDocument& document, const wdf::ProfileSection& section, const Pool& pool, int threads,
                            bool callTimers, const std::atomic<bool>& cancel, const std::function<void(const std::string&, double)>& report,
                            const std::function<void(const std::string&)>& log);
-// and its gain element's law: a soft 1 kHz tone through the document heldAt each of `grid` volts from `from` across `width`, dB
+// and its gain element's law: a soft 1 kHz tone through the document heldAt each of `grid` volts from `from` across `width`, dB (`ac`: the
+// output's mean taken out first, for a net that sits at an operating point)
 std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
-                            const std::atomic<bool>& cancel);
+                            const std::atomic<bool>& cancel, bool ac = false);
 
 // Shared modulation topology discovery and all-pass fitting (LiteFitModulation.cpp).
 std::string deriveBbdLite(const wdf::LiveWDFDocument& document);

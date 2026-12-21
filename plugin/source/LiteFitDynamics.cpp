@@ -56,7 +56,7 @@ std::vector<float> tones(std::initializer_list<std::pair<double, double>> amplit
 }  // namespace
 
 std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& heldAt, double from, double width, int grid, int threads, bool callTimers,
-                            const std::atomic<bool>& cancel) {
+                            const std::atomic<bool>& cancel, bool ac) {
     constexpr int lawSamples = rate / 2;
     const auto tone = tones({{.02, 1000.}}, lawSamples);
     std::vector<Doc> held;
@@ -69,8 +69,11 @@ std::vector<double> gainLaw(const std::function<wdf::LiveWDFDocument(double)>& h
     if (!renderJobs(jobs, {}, lawSamples, threads, callTimers, cancel))
         return {};
     std::vector<double> lawDb(static_cast<size_t>(grid));
-    for (int g = 0; g < grid; ++g)
-        lawDb[static_cast<size_t>(g)] = 10 * std::log10(meanSquare(lawOut.data() + g * lawSamples + lawSamples * 3 / 4, lawSamples / 4) + 1e-20);
+    for (int g = 0; g < grid; ++g) {
+        const float* y = lawOut.data() + g * lawSamples + lawSamples * 3 / 4;
+        const double mean = ac ? std::accumulate(y, y + lawSamples / 4, 0.) / (lawSamples / 4) : 0;
+        lawDb[static_cast<size_t>(g)] = 10 * std::log10(std::max(meanSquare(y, lawSamples / 4) - mean * mean, 0.) + 1e-20);
+    }
     return lawDb;
 }
 
@@ -329,17 +332,31 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         lawText += " " + std::to_string(v).substr(0, 6);
     log("dynamics gain law from " + std::to_string(low - .05 * span) + " V to " + std::to_string(low + 1.05 * span) + " V, rest " +
         std::to_string(measured[0].rest) + " V, dB:" + lawText);
+    // the sense pin's level on the same tone at the same volts: flat where the sidechain reads the input (feed-forward), following the gain
+    // where it reads the gain element's output (feedback: Dyna Comp, 1176, LA-2A), so the fit can run the loop the Lite plays in
+    auto senseDb = gainLaw([&](double v) { return probeAt(cutAt(v), sense); }, low - .05 * span, 1.1 * span, grid, threads, callTimers, cancel, true);
+    if (senseDb.empty())
+        return result.message = "the sense law did not render", result;
+    for (const double top = std::ranges::max(senseDb); auto& v : senseDb)
+        v = std::max(v, top - 60);
     // the loss in dB of gain to first order: each sample weighs the law's slope squared, plus 10 dB per swing at a tenth
     const double step = 1.1 * span / (grid - 1);
-    const auto slopeAt = [&](double v) {
+    const auto slopeOf = [&](const std::vector<double>& law, double v) {
         const int g = std::clamp(static_cast<int>((v - low + .05 * span) / step), 0, grid - 2);
-        return (lawDb[static_cast<size_t>(g) + 1] - lawDb[static_cast<size_t>(g)]) / step;
+        return (law[static_cast<size_t>(g) + 1] - law[static_cast<size_t>(g)]) / step;
     };
-    const auto lawAt = [&](double v) {
+    const auto lawOf = [&](const std::vector<double>& law, double v) {
         const double place = std::clamp((v - low + .05 * span) / step, 0., grid - 1.);
         const int g = std::min(static_cast<int>(place), grid - 2);
-        return lawDb[static_cast<size_t>(g)] + (place - g) * (lawDb[static_cast<size_t>(g) + 1] - lawDb[static_cast<size_t>(g)]);
+        return law[static_cast<size_t>(g)] + (place - g) * (law[static_cast<size_t>(g) + 1] - law[static_cast<size_t>(g)]);
     };
+    const auto slopeAt = [&](double v) { return slopeOf(lawDb, v); };
+    const auto lawAt = [&](double v) { return lawOf(lawDb, v); };
+    const bool feedback = std::ranges::max(senseDb) - std::ranges::min(senseDb) > .5;
+    std::string senseText;
+    for (const double v : senseDb)
+        senseText += " " + std::to_string(v).substr(0, 6);
+    log(std::string("dynamics sense law (") + (feedback ? "feedback" : "feed-forward") + "), dB:" + senseText);
     // a control trace's attack and release on the burst in dB of the gain law, 1 ms means as the score reads the output: the 63 % rise from the
     // step up, the 63 % fall from the step down, as the score reads them (the Lite has no hold, so a release from where Full leaves its level
     // played the Lindell's 431 ms as 255); a fall the window cuts off goes on as an exponential
@@ -496,10 +513,30 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return value;
     };
 
+    auto knots = ladder;
+    using Sums = std::array<double, features * features + features + 2>;
+    // the map's features at a level: its rest, then the hinges at the setting's scale
+    const auto hinges = [&](double level, double scale) {
+        std::array<double, features> phi{1};
+        for (int j = 0; j < features - 1; ++j)
+            phi[static_cast<size_t>(j) + 1] = scale * std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
+        return phi;
+    };
+    const auto hingeAt = [&](double level) { return static_cast<size_t>(std::ranges::upper_bound(knots, level) - knots.begin()); };
+    std::array<double, features> map{};
     // the detector, carrying the level's derivatives in the log of each law (attack, release, gain, peak gain), the log clip, the log
-    // peak frequency and the diode drop forward through the recursion: every parameter's derivative in one replay
-    using Tangent = std::array<double, lawCount + 3>;
-    const auto tangents = [&](const Vec& p, const std::array<double, lawsFitted>& current, const float* input, size_t samples, const auto& visit) {
+    // peak frequency, the diode drop and the log map scale forward through the recursion: every parameter's derivative in one replay.
+    // In the closed loop (a feedback sense, map held) the sense the detector reads is Full's moved by the sense law's dB between the
+    // fitted control and Full's, one sample late as the player reads the circuit, so the fit plays the loop the Lite plays in (feedback
+    // compressor models run their detector on the output: Giannoulis, Massberg and Reiss 2012; Kroening, Dempwolf and Zoelzer 2011)
+    using Tangent = std::array<double, lawCount + 4>;
+    bool closedLoop = false;
+    std::vector<double> senseRest(count);
+    for (size_t s = 0; s < count; ++s)
+        senseRest[s] = median({senseAt(s) + rate / 8, senseAt(s) + rate / 4});
+    const auto tangents = [&](const Vec& p, const std::array<double, lawsFitted>& current, size_t setting, const auto& visit) {
+        const float *input = senseAt(setting), *full = controlAt(setting);
+        const bool loop = closedLoop && feedback;
         const double clip = std::exp(p[0]), hz = std::exp(p[1]), diode = std::abs(p[2]);
         const double attack = -std::expm1(-1. / (rate * current[0])), release = -std::expm1(-1. / (rate * current[1]));
         const std::array<double, 2> dMix{-(1 - attack) / (rate * current[0]), -(1 - release) / (rate * current[1])};
@@ -518,16 +555,29 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 dPeak[j][c] = (peakAt(j ? 0 : 1e-5, j ? 1e-5 : 0)[c] - peakAt(j ? 0 : -1e-5, j ? -1e-5 : 0)[c]) / 2e-5;
         double h1 = 0, h2 = 0, z1 = 0, z2 = 0, level = 0;
         std::array<double, 2> d1{}, d2{};
-        Tangent dLevel{};
+        // the sense's derivatives through the loop and the filters' states'
+        Tangent dLevel{}, dVolt{}, dh1{}, dh2{}, dz1{}, dz2{}, dHp{}, dU{};
         bool settled = false;
         // the map reads the level above the rectifier's output in silence, so the control rests where Full's does
         const bool square = p[squareAt] > .5;
         const double sharp = std::exp(p[sharpAt]), floor = std::log1p(std::exp(-sharp * diode)) / sharp, dFloor = -1 / (1 + std::exp(sharp * diode));
-        for (size_t s = 0; s < samples; ++s) {
+        const double rest = senseRest[setting];
+        for (size_t s = 0; s < length; ++s) {
             Tangent above = dLevel;
             above[6] -= dFloor;
             visit(s, level - floor, above);
-            const double volt = input[s];
+            double volt = input[s];
+            if (loop) {
+                const auto phi = hinges(level - floor, current[lawCount]);
+                const double mapped = std::inner_product(phi.begin() + 1, phi.end(), map.begin() + 1, 0.), c = map[0] + offsetOf[setting] + mapped;
+                const double db = lawOf(senseDb, c) - lawOf(senseDb, full[s]), held = std::clamp(db, -60., 60.);
+                volt = rest + (volt - rest) * std::pow(10., held / 20);
+                const double k = held == db ? (volt - rest) * std::numbers::ln10 / 20 * slopeOf(senseDb, c) : 0;
+                const size_t j = hingeAt(level - floor);
+                for (size_t m = 0; m < dVolt.size(); ++m)
+                    dVolt[m] = j > 0 && j < features ? k * current[lawCount] * map[j] * above[m] : 0;
+                dVolt[7] = k * mapped;
+            }
             if (!settled && volt != 0) {
                 settled = true;
                 const double steady = (highPass[0] + highPass[1] + highPass[2]) / (1 + highPass[3] + highPass[4]) * volt;
@@ -543,12 +593,22 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 d2[j] = dPeak[j][2] * hp - dPeak[j][4] * u - peak[4] * du[j];
             }
             z1 = peak[1] * hp - peak[3] * u + z2, z2 = peak[2] * hp - peak[4] * u;
+            if (loop)
+                for (size_t m = 0; m < dVolt.size(); ++m) {
+                    dHp[m] = highPass[0] * dVolt[m] + dh1[m];
+                    dh1[m] = highPass[1] * dVolt[m] - highPass[3] * dHp[m] + dh2[m], dh2[m] = highPass[2] * dVolt[m] - highPass[4] * dHp[m];
+                    dU[m] = peak[0] * dHp[m] + dz1[m];
+                    dz1[m] = peak[1] * dHp[m] - peak[3] * dU[m] + dz2[m], dz2[m] = peak[2] * dHp[m] - peak[4] * dU[m];
+                }
             const double driven = current[2] * u, t = std::tanh(driven / clip), clipped = clip * t;
             const double magnitude = square ? clipped * clipped : std::sqrt(clipped * clipped + 1e-8), slope = square ? 2 * clipped : clipped / magnitude;
             const double over = (magnitude - diode) * sharp, rect = (over > 30 ? over : std::log1p(std::exp(over))) / sharp;
             const double open = over > 30 ? 1 : 1 / (1 + std::exp(-over)), dDriven = open * slope * (1 - t * t);
-            const Tangent dRect{0, 0, dDriven * driven, dDriven * current[2] * du[1], open * slope * (clipped - driven * (1 - t * t)),
-                                dDriven * current[2] * du[0], -open};
+            Tangent dRect{0, 0, dDriven * driven, dDriven * current[2] * du[1], open * slope * (clipped - driven * (1 - t * t)),
+                          dDriven * current[2] * du[0], -open, 0};
+            if (loop)
+                for (size_t m = 0; m < dRect.size(); ++m)
+                    dRect[m] += dDriven * current[2] * dU[m];
             const bool rising = rect > level;
             const double mix = rising ? attack : release;
             for (size_t j = 0; j < dLevel.size(); ++j)
@@ -556,15 +616,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             dLevel[rising ? 0 : 1] += dMix[rising ? 0 : 1] * (rect - level);
             level += mix * (rect - level);
         }
-    };
-    auto knots = ladder;
-    using Sums = std::array<double, features * features + features + 2>;
-    // the map's features at a level: its rest, then the hinges at the setting's scale
-    const auto hinges = [&](double level, double scale) {
-        std::array<double, features> phi{1};
-        for (int j = 0; j < features - 1; ++j)
-            phi[static_cast<size_t>(j) + 1] = scale * std::clamp(level - knots[j], 0., j + 2 < features ? knots[j + 1] - knots[j] : 1e300);
-        return phi;
     };
     const auto add = [&](Sums& sum, const std::array<double, features>& phi, double w, double c) {
         for (size_t a = 0; a < features && phi[a] != 0; ++a) {
@@ -575,7 +626,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         sum[features * features + features] += w * c * c;
         sum[features * features + features + 1] += w;
     };
-    const auto hingeAt = [&](double level) { return static_cast<size_t>(std::ranges::upper_bound(knots, level) - knots.begin()); };
     const auto error = [&](const auto& sum, const std::array<double, features>& map) {
         double loss = sum[features * features + features];
         for (size_t a = 0; a < features; ++a) {
@@ -607,7 +657,6 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // tables away from zero cost a little, so a control the probes leave undetermined keeps the defaults' law; the loss is the mean over
     // samples of the weighted squares, dB squared once the weights are the law's secant, so a factor of ten costs a thousandth of a dB squared
     constexpr double ridge = 2e-4;
-    std::array<double, features> map{};
     std::vector<Sums> perSetting(count);
     const auto from = static_cast<size_t>(rate / 8);
     const auto samples = [&] { return static_cast<double>(std::ranges::count(active, 1) * (length - from)); };
@@ -620,7 +669,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 return true;
             const auto law = lawsAt(p, s);
             const float *c = controlAt(s), *w = weight.data() + s * length;
-            tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+            tangents(p, law, s, [&](size_t i, double level, const Tangent&) {
                 if (i >= from)
                     add(perSetting[s], hinges(level, law[lawCount]), w[i], c[i] - offsetOf[s]);
             });
@@ -643,7 +692,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             const float *c = controlAt(s), *w = weight.data() + s * length;
             Tangent d{};
             double dScale = 0;
-            tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent& dLevel) {
+            tangents(p, law, s, [&](size_t i, double level, const Tangent& dLevel) {
                 if (i < from)
                     return;
                 const auto phi = hinges(level, law[lawCount]);
@@ -657,7 +706,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             auto& share = shares[s];
             for (size_t l = 0; l < lawsFitted; ++l)
                 for (const auto& [j, wt] : reads[s][l])
-                    share[j] += wt * (l < lawCount ? d[l] : dScale);
+                    share[j] += wt * (l < lawCount ? d[l] : dScale + d[lawCount + 3]);
             share[0] += d[4], share[1] += d[5], share[2] += (p[2] < 0 ? -1 : 1) * d[6];
             return true;
         });
@@ -703,7 +752,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 return true;
             const auto law = lawsAt(p, s);
             double squares = 0;
-            tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+            tangents(p, law, s, [&](size_t i, double level, const Tangent&) {
                 const auto phi = hinges(level, law[lawCount]);
                 const double c = controlAt(s)[i], fit = std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]);
                 const double secant = std::abs(fit - c) > 1e-3 * span ? (lawAt(fit) - lawAt(c)) / (fit - c) : slopeAt(c);
@@ -727,7 +776,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     return true;
                 const auto law = lawsAt(p, s);
                 float* out = played.data() + s * length;
-                tangents(p, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+                tangents(p, law, s, [&](size_t i, double level, const Tangent&) {
                     const auto phi = hinges(level, law[lawCount]);
                     out[i] = static_cast<float>(std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]));
                 });
@@ -780,12 +829,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         // the map's knots span the level the run's detector plays at the defaults, the ladder's top hinge just under its loudest, so a
         // compressor's curve has every hinge to bend on (with the ladder fixed the RNLA's level stayed under its fourth knot)
         double top = 1e-9;
-        tangents(run, lawsAt(run, 0), senseAt(0), length, [&](size_t i, double level, const Tangent&) { top = i < from ? top : std::max(top, level); });
+        tangents(run, lawsAt(run, 0), 0, [&](size_t i, double level, const Tangent&) { top = i < from ? top : std::max(top, level); });
         for (size_t j = 0; j < knots.size(); ++j)
             knots[j] = ladder[j] * top / 4;
         if (!stage(true))
             return result.outcome = Result::Outcome::cancelled, result;
+        // a feedback sense: again in the closed loop, the map held and the gain and the map's scale loose too, so the loop's gain and
+        // timing are fitted as the Lite plays them (teacher-forced, the Dyna Comp's burst replayed a 277 ms attack and played 132)
+        closedLoop = holdMap = feedback;
+        loose[first[2]] = loose[first[lawCount]] = feedback;
+        if (feedback && !stage(true))
+            return result.outcome = Result::Outcome::cancelled, result;
         reweight(fitted);
+        closedLoop = holdMap = false;
+        loose[first[2]] = loose[first[lawCount]] = 0;
         if (missDb[0] < std::get<0>(kept))
             kept = {missDb[0], fitted, map, weight, knots};
     }
@@ -793,6 +850,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // stage two: the map and the defaults held, each moving control's gain, peak gain and scale at its other anchors on the settings that
     // move only it
     holdMap = true;
+    closedLoop = feedback;
     std::ranges::fill(loose, 0);
     active[0] = 0;
     for (size_t m = 0; m < moving.size(); ++m)
@@ -856,6 +914,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         if (FILE* f = std::fopen(path, "wb"))
             std::fwrite(trace.data(), sizeof(float), trace.size(), f), std::fclose(f);
     }
+    closedLoop = false;
     const double fittedLoss = evaluate(fitted, nullptr);
     if (!std::isfinite(fittedLoss))
         return result.message = "the fit overflowed", result;
@@ -915,7 +974,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         player.reset();
         const auto law = lawsAt(fitted, s);
         double played = 0;
-        tangents(fitted, law, senseAt(s), length, [&](size_t i, double level, const Tangent&) {
+        tangents(fitted, law, s, [&](size_t i, double level, const Tangent&) {
             const auto phi = hinges(level, law[lawCount]);
             if (i > 0)
                 worst = std::max(worst, std::abs(std::inner_product(phi.begin(), phi.end(), map.begin(), offsetOf[s]) - played));
