@@ -2182,7 +2182,7 @@
   {
    "id": "N_R52_1",
    "properties": {
-    "name": "N8"
+    "name": "NI8"
    },
    "type": "net_label",
    "values": {},
@@ -2268,7 +2268,7 @@
   {
    "id": "N_T8_1",
    "properties": {
-    "name": "N8"
+    "name": "NI8"
    },
    "type": "net_label",
    "values": {},
@@ -2342,7 +2342,7 @@
   {
    "id": "N_R53_0",
    "properties": {
-    "name": "N8"
+    "name": "NI8"
    },
    "type": "net_label",
    "values": {},
@@ -2386,7 +2386,7 @@
   {
    "id": "N_C30P_0",
    "properties": {
-    "name": "N8"
+    "name": "NI8"
    },
    "type": "net_label",
    "values": {},
