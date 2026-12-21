@@ -110,7 +110,8 @@ private:
         long long since = 0;
         bool idle = true;
         int quiet = 0;
-        float held = 0.f;
+        float held = 0.f, ease = 0.f; // the last sample, and what is left of the step where its Lite and its engine meet
+        bool late;                    // its Lite plays, not its engine
         // Copied from the pool when posted, so a job still running past the cutoff reads nothing the audio thread writes.
         Moves pots, varRes, resistors;
         long long revision = -1, wanted = 0, switched = 0, switchedWanted = 0;
@@ -154,7 +155,7 @@ private:
     int sounding_ = 0;
     std::vector<double> liteSum_ = std::vector<double>(wdf::MidiCv::kMaxBlock);
     bool lite_ = false;
-    float quietVolts_ = 1e-5f;
+    float quietVolts_ = 1e-5f, easeDecay_;
     std::vector<std::unique_ptr<BlockWorker>> workers_;
     std::vector<Job> jobs_;
     Job own_;
