@@ -19,7 +19,8 @@ namespace wdf {
 class MidiCv {
 public:
     // Computed like a CPU's or a chip's outputs: dco, a ramp from 0 to `volts` restarted at the note's every period at its
-    // exact time between samples (a timer resetting an integrator); sub, a flip-flop the same restart toggles; adsr, an
+    // exact time between samples (a timer resetting an integrator), bent by up to `bendCents` at the knob labelled by its
+    // `bend` property (a log slider); sub, a flip-flop the same restart toggles; adsr, an
     // envelope chip's output from the gate and four knobs named by label; noise, white noise of `volts` rms from a fixed
     // seed, standing in for a noise junction and its amplifier; lfo, a triangle of +-`volts` whose rate a knob sets between
     // `minHz` and `maxHz` exponentially, or a switch picks from `rates`. Filled by the voice pool, not by MIDI: voices,
@@ -36,7 +37,7 @@ public:
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
         int note = -1; // a trigger or gate that answers only this note, as a drum machine's instruments do
-        double hz = 0., phase = 0.;
+        double hz = 0., phase = 0., bendCents = 0., bendRatio = 1.;
         bool high = false, gated = false, attacking = false;
         std::array<std::string, 4> knobs{};      // adsr: the labels of its attack, decay, sustain and release knobs
         std::array<double, 4> times{}, rates{};  // adsr: shortest and longest of each time in seconds, then the rates
@@ -91,6 +92,10 @@ public:
                         port.steps.push_back(port.times[2]);
                 port.hz = port.times[0];
             }
+            if (port.kind == Kind::dco || port.kind == Kind::sub) {
+                port.knobs[0] = part.properties.contains("bend") ? part.properties.at("bend") : "";
+                port.times[0] = value("bendCents", 0.);
+            }
             if (port.kind == Kind::adsr) {
                 static constexpr const char* stages[] = {"attack", "decay", "sustain", "release"};
                 for (size_t k = 0; k < 4; ++k)
@@ -107,6 +112,11 @@ public:
 
     /// An adsr port's knob, 0..1: its times run exponentially from shortest to longest, the sustain linearly.
     void setKnob(const std::string& label, double position) noexcept {
+        for (auto& port : ports_)
+            if ((port.kind == Kind::dco || port.kind == Kind::sub) && port.knobs[0] == label) {
+                port.bendCents = port.times[0] * (std::pow(10., position) - 1.) / 9.;
+                port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
+            }
         for (auto& port : ports_)
             if (port.kind == Kind::lfo && port.knobs[0] == label)
                 port.hz = port.steps.empty() ? port.times[0] * std::pow(port.times[1] / port.times[0], position)
@@ -142,8 +152,12 @@ public:
             allOff();
         else if (status == 0xb0 && data1 == 1)
             set(Kind::modwheel, data2 / 127.);
-        else if (status == 0xe0)
-            set(Kind::bend, ((data2 << 7 | data1) - 8192) / 8192.);
+        else if (status == 0xe0) {
+            bend_ = ((data2 << 7 | data1) - 8192) / 8192.;
+            set(Kind::bend, bend_);
+            for (auto& port : ports_)
+                port.bendRatio = std::exp2(bend_ * port.bendCents / 1200.);
+        }
     }
 
     /// Fills the rest of the block; the buffers then hold `samples` values each.
@@ -184,7 +198,7 @@ private:
             port.phase -= std::floor(port.phase += port.hz / fs_);
             return port.volts * (4. * std::abs(port.phase - .5) - 1.);
         }
-        if ((port.phase += port.hz / fs_) >= 1.) {
+        if ((port.phase += port.hz * port.bendRatio / fs_) >= 1.) {
             port.phase -= std::floor(port.phase);
             port.high = !port.high;
         }
@@ -260,7 +274,7 @@ private:
     }
 
     std::vector<Port> ports_;
-    double fs_ = 48000.;
+    double fs_ = 48000., bend_ = 0.;
     std::uint64_t noise_ = 0x9e3779b97f4a7c15ull;
     std::vector<Held> held_ = [] { std::vector<Held> held; held.reserve(128); return held; }();
     Priority priority_ = Priority::last;
