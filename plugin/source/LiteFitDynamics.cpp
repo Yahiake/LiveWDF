@@ -274,17 +274,43 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return values;
     };
 
-    // the probe each setting plays: silence for the rest volts, a -40/-10/-40 dBFS burst for attack and release (first, so no loud step before
-    // it is still releasing), a staircase from -66 to +6 dBFS peak in 3 dB steps on 1 kHz, 150 Hz and 4 kHz in turn (the detector's filter
-    // sets the threshold per frequency), then the pool's loudest and median pieces
-    std::vector<float> probe(static_cast<size_t>(rate / 4));
+    // how hard the defaults must be driven: Full's output on a 1 kHz staircase from -60 dBFS, then -30 to +42 in 3 dB steps; the staircase
+    // goes on until they compress 20 dB (a control past the gain element, the 1176's Input, plays the map up there, and the defaults alone
+    // fit it), and where the -10 dBFS burst leaves them under 6 dB a second burst is driven to the first step that reaches 6
+    std::vector<float> probe;
     const auto tone = [&](double db, double hz, int length) {
         for (int i = 0; i < length; ++i)
             probe.push_back(static_cast<float>(std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * hz * i / rate) * std::min({1., i / 96., (length - i) / 96.})));
     };
-    const size_t loudAt = probe.size() + rate * 3 / 10, quietAt = loudAt + rate / 2, tail = quietAt + rate * 6 / 5;
-    tone(-40, 1000., rate * 3 / 10), tone(-10, 1000., rate / 2), tone(-40, 1000., rate * 6 / 5);
+    tone(-60, 1000., rate / 12);
     for (int step = 0; step < 25; ++step)
+        tone(-30 + 3 * step, 1000., rate / 12);
+    std::vector<float> driven(probe.size());
+    if (!renderJobs({{&doc, {}, probe.data(), driven.data()}}, {}, static_cast<int>(probe.size()), 1, callTimers, cancel))
+        return result.message = "the circuit did not render", result;
+    const auto reduction = [&](int step) {
+        const auto at = [&](int k) { return static_cast<size_t>(k * rate / 12 + rate / 24); };
+        return 10 * std::log10(meanSquare(driven.data() + at(0), rate / 24) / meanSquare(probe.data() + at(0), rate / 24) /
+                               (meanSquare(driven.data() + at(step + 1), rate / 24) / meanSquare(probe.data() + at(step + 1), rate / 24)));
+    };
+    int top = 6, drive = 0;
+    for (int step = 25; step-- > 12;)
+        top = reduction(step) >= 20 ? -30 + 3 * step : top;
+    for (int step = 25; step-- > 0;)
+        drive = reduction(step) >= 6 ? -30 + 3 * step : drive;
+    drive = reduction(7) < 6 && drive > -10 ? drive : 0;
+    log("dynamics: driven to " + std::to_string(top) + " dBFS" + (drive ? ", a second burst at " + std::to_string(drive) + " dBFS" : ""));
+    // the probe each setting plays: silence for the rest volts, a -40/-10/-40 dBFS burst for attack and release (first, so no loud step before
+    // it is still releasing), a staircase from -66 dBFS peak to the top in 3 dB steps on 1 kHz, 150 Hz and 4 kHz in turn (the detector's
+    // filter sets the threshold per frequency), the pool's loudest and median pieces, then the driven burst
+    probe.assign(static_cast<size_t>(rate / 4), 0.f);
+    const auto burst = [&](double db) {
+        const size_t at = probe.size();
+        tone(-40, 1000., rate * 3 / 10), tone(db, 1000., rate / 2), tone(-40, 1000., rate * 6 / 5);
+        return at;
+    };
+    const size_t normal = burst(-10);
+    for (int step = 0; step <= (top + 66) / 3; ++step)
         tone(-66 + 3 * step, std::array{1000., 150., 4000.}[static_cast<size_t>(step % 3)], rate / 12);
     const size_t piece = static_cast<size_t>(pool.length), n = static_cast<size_t>(pool.pieces());
     std::vector<size_t> byLevel(n);
@@ -293,6 +319,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     const size_t musicAt = probe.size();
     for (const size_t i : {byLevel.back(), byLevel[n / 2]})
         probe.insert(probe.end(), pool.input.begin() + static_cast<std::ptrdiff_t>(i * piece), pool.input.begin() + static_cast<std::ptrdiff_t>((i + 1) * piece));
+    const size_t second = drive ? burst(drive) : normal;
     const size_t length = probe.size(), count = settings.size();
     std::vector<float> volts(2 * count * length);
     jobs.clear();
@@ -362,9 +389,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // a control trace's attack and release on the burst in dB of the gain law, 1 ms means as the score reads the output: the 63 % rise from the
     // step up, the 63 % fall from the step down, as the score reads them (the Lite has no hold, so a release from where Full leaves its level
     // played the Lindell's 431 ms as 255); a fall the window cuts off goes on as an exponential
-    const auto timesOf = [&](const float* c) {
+    const auto timesOn = [&](const float* c, size_t start) {
         constexpr size_t ms = rate / 1000;
-        const size_t begin = loudAt - rate / 10;
+        const size_t loudAt = start + rate * 3 / 10, quietAt = loudAt + rate / 2, tail = quietAt + rate * 6 / 5, begin = loudAt - rate / 10;
         std::vector<double> g(tail - begin);
         double sum = 0;
         for (size_t i = begin - ms; i < tail; ++i) {
@@ -385,12 +412,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             fall = static_cast<double>(tail - quietAt) / rate / std::log(1 / std::clamp((at(tail - 1) - soft) / span, .38, .99));
         return std::pair{std::max(rise, 1. / rate), fall};
     };
+    const auto timesOf = [&](const float* c) {
+        const auto times = timesOn(c, normal);
+        return times.first > 0 ? times : timesOn(c, second);
+    };
     for (size_t s = 0; s < count; ++s)
         std::tie(measured[s].rise, measured[s].fall) = timesOf(controlAt(s));
     // the pool's pieces weigh three times a tone's sample, so music (a third of the probe) counts as much as the tones: what the Lite plays is
     // music, and the NS-2's defaults fit the tones to 1.5 dB and closed early on the clips' decays
-    const auto music = [&](size_t i) { return i % length >= musicAt ? 3. : 1.; };
-    const double shares = static_cast<double>(musicAt - rate / 8) + 3. * static_cast<double>(length - musicAt);
+    const size_t musicEnd = drive ? second : length;
+    const auto music = [&](size_t i) { return i % length >= musicAt && i % length < musicEnd ? 3. : 1.; };
+    const double shares = static_cast<double>(musicAt - rate / 8) + 3. * static_cast<double>(musicEnd - musicAt) + static_cast<double>(length - musicEnd);
     std::vector<float> weight(count * length);
     for (size_t i = 0; i < count * length; ++i)
         weight[i] = static_cast<float>(music(i) * (std::pow(slopeAt(volts[i]), 2) + .1 * std::pow(10 / span, 2)));
