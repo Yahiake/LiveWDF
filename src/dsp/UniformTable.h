@@ -8,21 +8,21 @@
 
 namespace wdf {
 
-/// A function sampled at lo + k / scale: straight lines between the knots, a cubic Hermite (`fill`'s cubic) continued
-/// on the end tangents, or (`monotone`) the knots' own monotone cubic Hermite: Fritsch-Butland harmonic-mean slopes
-/// as PCHIP's on even spacing, the end secants at the ends, so past the ends it is the straight lines'. `Values` owns the knots (std::vector) or reads them where they live (std::span: a
-/// player's fixed array, a fitter's parameters).
-template <class T = double, class Values = std::vector<T>>
+/// One cubic segment in a cache line: the value and change per knot spacing at its start, and the Hermite terms.
+template <class T> struct alignas(4 * sizeof(T)) Hermite { T p, m, c, d; };
+
+/// A function sampled at lo + k / scale: straight lines between the knots, or a cubic Hermite (`fill`'s cubic, or
+/// `monotone`'s through the knots) continued on the end tangents. `Values` owns the knots (std::vector) or reads them
+/// where they live (std::span: a player's fixed array, a fitter's parameters); `Segments` likewise the cubic.
+template <class T = double, class Values = std::vector<T>, class Segments = std::vector<Hermite<T>>>
 struct UniformTable {
-    /// One cubic segment in a cache line: the value and change per knot spacing at its start, and the Hermite terms.
-    struct alignas(4 * sizeof(T)) Cubic { T p, m, c, d; };
+    using Cubic = Hermite<T>;
     T lo = 0, scale = 1;
     Values value;
-    std::vector<Cubic> hermite;
-    bool monotone = false;
+    Segments hermite;
 
     /// Straight lines through `value` spread evenly over [from, to].
-    static UniformTable over(Values value, T from, T to) { return {from, static_cast<T>(value.size() - 1) / (to - from), std::move(value), {}, false}; }
+    static UniformTable over(Values value, T from, T to) { return {from, static_cast<T>(value.size() - 1) / (to - from), std::move(value), {}}; }
 
     T hi() const noexcept { return lo + static_cast<T>(value.size() - 1) / scale; }
 
@@ -55,6 +55,18 @@ struct UniformTable {
         }
     }
 
+    /// The knots' monotone cubic into `into` (one per knot): PCHIP's slopes on even spacing (Fritsch-Butland harmonic
+    /// means, 0 where the secants change sign), so a monotone table stays monotone, and the end secants at the ends, so
+    /// past them it continues as the straight lines do.
+    void monotone(Cubic* into) const noexcept {
+        const int last = static_cast<int>(value.size()) - 1;
+        T da, db;
+        for (int k = 0; k <= last; ++k) {
+            const T p0 = value[k], m0 = slope(k, da, db), p1 = k < last ? value[k + 1] : p0, m1 = k < last ? slope(k + 1, da, db) : m0;
+            into[k] = {p0, m0, 3 * (p1 - p0) - 2 * m0 - m1, m0 + m1 - 2 * (p1 - p0)};
+        }
+    }
+
     T at(T x) const noexcept {
         T derivative;
         return at(x, derivative);
@@ -63,17 +75,10 @@ struct UniformTable {
         const T q = (x - lo) * scale;
         const int k = segment(q);
         const T t = q - static_cast<T>(k);
-        if (hermite.empty() && (!monotone || !(t >= 0) || t >= 1)) {
+        if (hermite.empty()) {
             const T p0 = value[k], p1 = value[k + 1];
             derivative = (p1 - p0) * scale;
             return p0 + t * (p1 - p0);
-        }
-        if (hermite.empty()) {
-            T da, db;
-            const T p0 = value[k], p1 = value[k + 1], m0 = slope(k, da, db), m1 = slope(k + 1, da, db);
-            const T c = 3 * (p1 - p0) - 2 * m0 - m1, d = m0 + m1 - 2 * (p1 - p0);
-            derivative = (m0 + t * (2 * c + 3 * t * d)) * scale;
-            return p0 + t * (m0 + t * (c + t * d));
         }
         if (!(t > 0) || t >= 1) {
             const int end = t >= 1 ? k + 1 : k;
@@ -85,12 +90,12 @@ struct UniformTable {
         return s.p + t * (s.m + t * (s.c + t * s.d));
     }
 
-    /// Straight lines or monotone: adds w times at(x)'s derivatives by the knots into g.
+    /// Straight lines or `monotone`'s cubic: adds w times at(x)'s derivatives by the knots into g.
     template <class G> void spread(T x, T w, G* g) const noexcept {
         const T q = (x - lo) * scale;
         const int k = segment(q);
         const T t = q - static_cast<T>(k);
-        if (!monotone || !(t >= 0) || t >= 1) {
+        if (hermite.empty() || !(t >= 0) || t >= 1) {
             g[k] += w * (1 - t), g[k + 1] += w * t;
             return;
         }
@@ -106,7 +111,7 @@ struct UniformTable {
             secant(k + 1, h11 * db1);
     }
 
-    /// The monotone slope at knot j per knot spacing, and its derivatives by the secants before (da) and after (db) it.
+    /// `monotone`'s slope at knot j per knot spacing, and its derivatives by the secants before (da) and after (db) it.
     T slope(int j, T& da, T& db) const noexcept {
         const int last = static_cast<int>(value.size()) - 1;
         const T a = j > 0 ? value[j] - value[j - 1] : 0, b = j < last ? value[j + 1] - value[j] : 0;
@@ -126,6 +131,6 @@ struct UniformTable {
     int segment(T q) const noexcept { return static_cast<int>(std::min(std::max(T(0), q), static_cast<T>(value.size() - 2))); }
 };
 
-template <class T> using UniformTableView = UniformTable<T, std::span<const T>>;
+template <class T> using UniformTableView = UniformTable<T, std::span<const T>, std::span<const Hermite<T>>>;
 
 } // namespace wdf

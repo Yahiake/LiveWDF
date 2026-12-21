@@ -2,8 +2,8 @@
 
 // The gain kinds' Lite (amp, drive, preamp, power, EQ), defined once: layers of input EQ (biquad sections, RBJ designs the
 // knobs move in dB and octaves), table clip ((table(x drive + bias) - table(bias)) level, knots evenly over [-range, range],
-// linear or monotone cubic between them, linear past them), output EQ, and FIRs whose taps (kfir) mix one set per corner of up to three knobs; every
-// knob reaches its values through a fitted curve. Each block function is generic over the sample: float or double for the
+// linear or their monotone cubic between them, linear past them), output EQ, and FIRs whose taps (kfir) mix one set per
+// corner of up to three knobs; every knob reaches its values through a fitted curve. Each block function is generic over the sample: float or double for the
 // player, the fitter's vector of pieces, one per lane. Its adjoint sits beside it, as ModulationLite's backward does, and
 // reads what the forward kept (each stage's input; sections and FIRs need zeros before it, FIRs also after the gradient).
 // The player (LitePlayer.h) and the fit (LiteFit.cpp) call these; the fit keeps its parametrisation, loss and optimiser. The
@@ -148,10 +148,11 @@ template <class T, class S> LITE_LANE_TARGET void firBackward(const T* taps, int
     }
 }
 
-/// The clip's table: `size` knots evenly over [-range, range], linear between them (or `smooth`: their monotone cubic) and past the ends.
-template <class C> Knots<C> clipTable(const C* knots, int size, C range, bool smooth = false) {
+/// The clip's table: `size` knots evenly over [-range, range], linear between them, or the cubic `smooth` holds (`size` of
+/// them, from Knots::monotone), and past the ends.
+template <class C> Knots<C> clipTable(const C* knots, int size, C range, const wdf::Hermite<C>* smooth = nullptr) {
     auto table = Knots<C>::over({knots, static_cast<size_t>(size)}, -range, range);
-    table.monotone = smooth;
+    table.hermite = {smooth, smooth ? static_cast<size_t>(size) : 0};
     return table;
 }
 template <class T, class C> LITE_LANE_TARGET T lookup(const Knots<C>& table, T u) {
