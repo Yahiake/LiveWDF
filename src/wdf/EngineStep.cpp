@@ -77,29 +77,34 @@ bool EngineStep::tryTriodePreview() noexcept {
 }
 
 bool EngineStep::seedOtherRails() noexcept {
-    const auto railOf = [](const OpAmpModel& oa, double source) {
-        const double margin = 1e-3 * (oa.railHigh() - oa.railLow());
-        return source >= oa.railHigh() - margin ? 1 : source <= oa.railLow() + margin ? -1 : 0;
-    };
-    std::copy(vv_.begin(), vv_.end(), vvStalled_.begin());
+    const size_t k = static_cast<size_t>(K_);
+    // This sample's drive against the last accepted currents: what a port sees before anything moves.
+    for (size_t r = 0; r < k; ++r) {
+        vvHeld_[r] = vOc_[r];
+        for (size_t c = 0; c < k; ++c)
+            vvHeld_[r] -= Z_[r * k + c] * iiSafe_[c];
+    }
     bool seeded = false;
     for (const auto& dev : rootDevices_) {
         if (dev.kind != DeviceKind::OpAmp)
             continue;
-        const size_t ci = dev.compIndex;
+        const size_t ci = dev.compIndex, o = static_cast<size_t>(dev.portBase);
         const OpAmpModel& oa = opAmps_[ci];
-        const auto source = [&](double vDiff) {
-            return OpAmpEngineLaw::sourceVoltage(oa, vDiff, opAmpVp_[ci], opAmpAlpha_[ci], opAmpMaxDv_[ci], staticMode_, nullptr);
-        };
-        const size_t o = static_cast<size_t>(dev.portBase), k = static_cast<size_t>(K_);
-        const int rail = railOf(oa, opAmpVp_[ci]);
-        if (rail == 0 || railOf(oa, source(vvStalled_[o + 1] - vvStalled_[o + 2])) != rail)
+        const double margin = 1e-3 * (oa.railHigh() - oa.railLow()), vp = opAmpVp_[ci];
+        const int rail = vp >= oa.railHigh() - margin ? 1 : vp <= oa.railLow() + margin ? -1 : 0;
+        // Past its fold a regenerative amp's input demands the far rail: on a rail once this sample's drive crosses
+        // its threshold, between rails already at the last accepted sample (its input there is history, not a guess).
+        const double demand = oa.openLoopGain * (rail != 0 ? vvHeld_[o + 1] - vvHeld_[o + 2] : vvSafe_[o + 1] - vvSafe_[o + 2]);
+        const int toward = demand > oa.railHigh() ? 1 : demand < oa.railLow() ? -1 : 0;
+        if (toward == 0 || toward == rail || (Z_[(o + 1) * k + o] - Z_[(o + 2) * k + o]) * Z_[o * k + o] <= 0.0)
             continue;
         seeded = true;
-        // The output current that holds the other rail's source against the network seen from the output port.
+        // From where the failed solve stopped, the output current that holds the far source against the network at the output.
         const double g = 1.0 / oa.outputImpedance, zo = Z_[o * k + o];
         const double gv = g * oa.outputVoltageWeight() - (oa.hasClassABOutput() && oa.outputResistanceEmbedded ? g : 0.0);
-        const double current = (gv * (vv_[o] + zo * ii_[o]) - g * source(-rail * (oa.railHigh() - oa.railLow()))) / (1.0 + gv * zo);
+        const double far = OpAmpEngineLaw::sourceVoltage(oa, toward * (oa.railHigh() - oa.railLow()), vp, opAmpAlpha_[ci],
+                                                         opAmpMaxDv_[ci], staticMode_, nullptr);
+        const double current = (gv * (vv_[o] + zo * ii_[o]) - g * far) / (1.0 + gv * zo);
         for (size_t r = 0; r < k; ++r)
             vv_[r] -= Z_[r * k + o] * (current - ii_[o]);
     }
@@ -634,7 +639,7 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     }
     // A comparator past its fold: the root on the rail it held is gone, and Newton started there cannot leave the
     // clamp. As switched-circuit simulators iterate a switch's state, start once more with it on its other rail.
-    if (K_ > 0 && !lastConverged_ && !folded && !latches_.empty() && seedOtherRails()) {
+    if (K_ > 0 && !lastConverged_ && !folded && deviceEvals_ < evalCap_ && seedOtherRails()) {
         solveRootsNewtonPass(maxIter, tol, false, true);
         if (lastConverged_)
             vvPrev_ = vv_;
