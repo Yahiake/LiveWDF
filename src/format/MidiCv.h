@@ -17,7 +17,9 @@ namespace wdf {
 
 class MidiCv {
 public:
-    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, noise };
+    // voices: the summed voices of an instrument's voice set; shared: a net a voice takes from the shared part. Both are
+    // filled by the voice pool, not by MIDI.
+    enum class Kind { pitch, gate, trigger, velocity, modwheel, bend, noise, voices, shared };
     enum class Priority { last, low, high };
     static constexpr int kMaxBlock = 8192;
 
@@ -49,6 +51,7 @@ public:
         std::vector<float> buffer = std::vector<float>(kMaxBlock);
         double value = 0.;
         int pulse = 0; // samples left of a trigger pulse or a retrigger's gate gap
+        int note = -1; // a trigger or gate that answers only this note, as a drum machine's instruments do
         ShiftRegister shift;
     };
 
@@ -68,7 +71,7 @@ public:
                 const auto it = part.values.find(key);
                 return it == part.values.end() ? fallback : it->second;
             };
-            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "noise"};
+            static constexpr const char* names[] = {"pitch", "gate", "trigger", "velocity", "modwheel", "bend", "noise", "voices", "shared"};
             const auto kind = std::ranges::find(names, cv->second);
             if (kind == std::end(names))
                 continue;
@@ -82,6 +85,7 @@ public:
                 port.volts = value("highVolts", 5.);
                 port.low = value("lowVolts", 0.);
                 port.widthSamples = std::max(1., value("widthMs", 1.) * 1e-3 * sampleRate);
+                port.note = static_cast<int>(value("note", -1.));
             } else if (port.kind == Kind::noise) {
                 port.volts = value("highVolts", 15.);
                 port.low = value("lowVolts", 0.);
@@ -101,6 +105,7 @@ public:
     }
 
     const std::vector<Port>& ports() const noexcept { return ports_; }
+    std::vector<Port>& ports() noexcept { return ports_; }
 
     /// One raw MIDI message at `offset` samples into the block; messages come in time order.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept {
@@ -132,7 +137,7 @@ private:
     void fill(int to) noexcept {
         to = std::clamp(to, at_, kMaxBlock);
         for (auto& port : ports_)
-            for (int s = at_; s < to; ++s) {
+            for (int s = at_; s < to && port.kind < Kind::voices; ++s) {
                 const bool pulsing = port.pulse > 0 && port.pulse--;
                 port.buffer[static_cast<size_t>(s)] = static_cast<float>(
                     port.kind == Kind::noise ? port.low + (port.volts - port.low) * port.shift.sample()
@@ -158,12 +163,14 @@ private:
 
     void sound(const Held& note, bool strike) noexcept {
         for (auto& port : ports_) {
+            if (port.note >= 0 && port.note != note.note && port.kind == Kind::gate)
+                continue;
             if (port.kind == Kind::pitch)
                 port.value = port.hzPerVolt > 0. ? 440. * std::exp2((note.note - 69) / 12.) / port.hzPerVolt
                                                  : port.low + (note.note - port.refNote) / 12. * port.perOctave;
             else if (port.kind == Kind::gate)
                 port.value = port.volts;
-            if (!strike)
+            if (!strike || (port.note >= 0 && port.note != note.note))
                 continue;
             if (port.kind == Kind::velocity)
                 port.value = port.volts * note.velocity / 127.;

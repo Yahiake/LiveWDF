@@ -2300,7 +2300,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     const bool dynamicsLight = newDynamics != nullptr && !dynamicsWhole
         && doc.makeDynamicsLightDocument(newDynamics->removed, newDynamics->controlPart, newDynamics->controlPin,
                                          newDynamics->quiescentVolts(), dynamicsRail, sectionDoc, lastError_);
-    const auto& drawnPlayback = section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
+    // An instrument with voice sets plays its shared parts in the engine and each set in the voice pool.
+    wdf::LiveWDFDocument sharedDoc;
+    std::vector<wdf::LiveWDFDocument> voiceDocs;
+    if (doc.instrument && !doc.instrument->voices.empty() && !doc.makeVoiceDocuments(sharedDoc, voiceDocs, lastError_))
+        return false;
+    const auto& drawnPlayback = !voiceDocs.empty() ? sharedDoc
+        : section == AmpSection::both && !profileActive && !loopSplit && !dynamicsLight ? doc : sectionDoc;
     const auto linkedPlayback = attemptedStereoLink_ ? drawnPlayback.linkedStereo() : wdf::LiveWDFDocument{};
     const auto& playbackDoc = attemptedStereoLink_ ? linkedPlayback : drawnPlayback;
 
@@ -2334,6 +2340,34 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 
     if (!newLeft || !newRight) {
         return false;
+    }
+    std::unique_ptr<VoicePool> newVoices;
+    if (!voiceDocs.empty()) {
+        // When the VoiceLite is fitted and the user selected lite/auto, each voice is a cheap analytic copy.
+        // Full mode still builds full WDF engine copies, as the user chose, each with its Lite for a late block's rest.
+        const bool voiceFitted = fitted && lightSection->type == "voice" && factor == 1 && !lightJson.empty();
+        const bool voiceLite = voiceFitted && attemptedPowerAmpProfile_;
+        std::vector<VoicePool::Set> sets;
+        for (size_t k = 0; k < voiceDocs.size(); ++k) {
+            std::unique_ptr<wdf::Engine> voiceEngine, unused;
+            std::array<std::string, numPorts> voiceFixtures;
+            int voiceIn = -1, voiceOut = -1;
+            double voiceBias = 0.;
+            std::vector<double> voiceSources;
+            std::vector<AcSource> voiceAc;
+            wdf::Circuit voiceControl;
+            std::optional<bool> voicePairs;
+            if (!voiceLite) {
+                buildEngineFromDoc(voiceDocs[k], effectiveFs, portPositions, voiceFixtures, voiceEngine, unused, voiceIn, voiceOut, voiceBias,
+                                   voiceSources, voiceAc, voiceControl, voicePairs);
+                if (!voiceEngine || voiceOut < 0)
+                    return false;
+            }
+            sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), voiceFitted ? lightJson : std::string{},
+                            voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, doc.instrument->voices[k]});
+        }
+        newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs, voiceLite);
+        newVoices->startHelpers(voiceLite ? 0 : helperThreads());
     }
     int dynamicsControl = -1, dynamicsSense = -1, dynamicsSenseRight = -1;
     if (dynamicsLight) {
@@ -2708,6 +2742,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         inSourceIndex_ = inSrcIdx;
         jackSources_ = jackSources;
         std::swap(midiCv_, midiCv);
+        std::swap(voices_, newVoices);
         smokeNote_ = std::getenv("LIVEWDF_SMOKE_NOTE") != nullptr;
         outNodeIndex_ = outIdx;
         linkIn_ = linkIn;
@@ -2820,6 +2855,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         }
 
         potTargets_.clear();
+        if (voices_)
+            voices_->unmap();
         standbyPots_.clear();
         lfoPots_.clear();
         lfoSwitches_.clear();
@@ -2836,6 +2873,11 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                                          : leftEngine_->potIndexByName(member.id);
                 if (index >= 0)
                     potTargets_.push_back({i, index, varRes});
+                if (voices_) {
+                    voices_->mapLiteControl(i, potGroupsInCircuit_[static_cast<size_t>(i)].name);
+                    if (!voices_->lite())
+                        voices_->mapControl(i, member.id, varRes);
+                }
                 if (const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
                     part != doc.components.end() && potControls_[static_cast<size_t>(i)].stops.empty())
                     potControls_[static_cast<size_t>(i)].stops = wdf::potStops(*part);
@@ -2885,6 +2927,12 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     const auto name = member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position));
                     resistors.push_back(leftEngine_->resIndexByName(name));
                     lfo.push_back(lfoEngine_ ? lfoEngine_->resIndexByName(name) : -1);
+                }
+                if (voices_) {
+                    std::vector<std::string> names;
+                    for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position)
+                        names.push_back(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position)));
+                    voices_->mapSwitch(static_cast<int>(i), names);
                 }
                 switchTargets_.push_back({i, std::move(resistors)});
                 if (std::ranges::any_of(lfo, [](int index) { return index >= 0; }))
@@ -3430,6 +3478,9 @@ bool LiveWDFPluginProcessor::advanceLivePots() {
 
 void LiveWDFPluginProcessor::applyLiveControlsToEngines(bool pots, bool switches) {
     if (!leftEngine_) return;
+    if (voices_)
+        voices_->setControls([&](int group) { return potControls_[static_cast<size_t>(group)].position.getCurrentValue(); },
+                             [&](int group) { return switchGroupStates_[static_cast<size_t>(group)]; }, switches);
 
     // Every pot and switch member goes to the engine in one batch, so a moved
     // ganged group re-derives the linear transfer once, not once per member.
@@ -4125,7 +4176,9 @@ bool LiveWDFPluginProcessor::settling() const {
 }
 
 bool LiveWDFPluginProcessor::liteSwitched() const {
-    return (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_ && !voiceLoaded_) || attemptedPreampLite_ != preampLiteChoice();
+    return (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_
+            && (!voiceLoaded_ || (currentDoc_.instrument && !currentDoc_.instrument->voices.empty())))
+        || attemptedPreampLite_ != preampLiteChoice();
 }
 
 bool LiveWDFPluginProcessor::fullReady() const {

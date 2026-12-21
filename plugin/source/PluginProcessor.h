@@ -19,6 +19,7 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "VoiceLite.h"
+#include "VoicePool.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
@@ -490,6 +491,7 @@ private:
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
+    friend bool checkPolyphony(const juce::File& voice);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -541,6 +543,7 @@ private:
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
+    std::unique_ptr<VoicePool> voices_; // an instrument's voice sets; the engine plays their shared parts
     // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
     struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
     std::array<HeldMidi, 512> heldMidi_{};

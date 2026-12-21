@@ -110,6 +110,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/TremoloLite.cpp
         source/TremoloLite.h
         source/VoiceLite.cpp
+        source/VoicePool.cpp
         source/LiteAdapt.cpp
         source/LiteAdapt.h
         source/LiteFit.cpp
@@ -426,6 +427,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
     add_test(NAME livewdf_voice_lite_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-lite-switch)
+    add_test(NAME livewdf_polyphony COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-polyphony)
     add_test(NAME livewdf_keyed_gate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
         --check-keyed-gate)
