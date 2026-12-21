@@ -14349,6 +14349,74 @@
       "wave": "c20afca7d7555a318675cf7913d61b7d74e85cdda8fa3be684bfc92f97073a0f.f32.gz",
       "wave_sha256": "c20afca7d7555a318675cf7913d61b7d74e85cdda8fa3be684bfc92f97073a0f",
       "reference_stride": 7
+    },
+    "Neve 1073 Mic Preamp EH10023/accurate": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 54144,
+      "line_trials": 3968,
+      "loaded_hits": 0,
+      "mode": "accurate",
+      "moves": 0,
+      "newton": 3968,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.07041985482000017,
+        "mean": -0.0003003105492702992,
+        "peak": 0.21196130498321963,
+        "max_step": 0.052671659747961286,
+        "band_375": 0.0649548760956335,
+        "band_1500": 0.03896720079015603,
+        "band_6000": 0.025901706171027692
+      },
+      "wave_bounds": {
+        "ac_rms": 0.07041985482000017,
+        "mean": -0.0003003105492702992,
+        "peak": 0.21196130498321963,
+        "max_step": 0.052671659747961286
+      },
+      "circuit_sha256": "4b4c828a54d0c6d5bd49f08d3c7b77e71a9b0a529e856694ae030de2e686bbdd",
+      "case": "Neve 1073 Mic Preamp EH10023",
+      "wave": "bb14b790b81dec56fb389ff9b99fdfb7150b4f87c8657c24b0ed8369848b4e8a.f32.gz",
+      "wave_sha256": "bb14b790b81dec56fb389ff9b99fdfb7150b4f87c8657c24b0ed8369848b4e8a",
+      "reference_stride": 7
+    },
+    "Neve 1073 Mic Preamp EH10023/preview": {
+      "affine_hits": 0,
+      "affine_node_hits": 0,
+      "bipolar_hits": 0,
+      "evaluations": 0,
+      "line_trials": 0,
+      "loaded_hits": 2048,
+      "mode": "preview",
+      "moves": 0,
+      "newton": 0,
+      "plan_hits": 0,
+      "rejected": 0,
+      "samples": 2048,
+      "features": {
+        "ac_rms": 0.07041977861204714,
+        "mean": -0.00030027552331778236,
+        "peak": 0.2119623225185414,
+        "max_step": 0.05267177071516471,
+        "band_375": 0.0649548142379145,
+        "band_1500": 0.03896714509927502,
+        "band_6000": 0.025901685087371153
+      },
+      "wave_bounds": {
+        "ac_rms": 0.07041977861204714,
+        "mean": -0.00030027552331778236,
+        "peak": 0.2119623225185414,
+        "max_step": 0.05267177071516471
+      },
+      "circuit_sha256": "4b4c828a54d0c6d5bd49f08d3c7b77e71a9b0a529e856694ae030de2e686bbdd",
+      "case": "Neve 1073 Mic Preamp EH10023",
+      "wave": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f.f32.gz",
+      "wave_sha256": "83d7b48dae35eccca000d0f9e19711bda702b11e9d5017bf0236105a96d6854f",
+      "reference_stride": 7
     }
   },
   "provenance": {
