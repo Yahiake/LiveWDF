@@ -1010,7 +1010,7 @@ private:
     struct ContactGlide { int resistor; double from, to, ohms; };
     std::vector<ContactGlide> contactGlides_;
     int glideLeft_ = 0, glideLength_ = 1;
-    static constexpr double kSwitchGlide = .015;
+    static constexpr double kSwitchGlide = .020;
     double glideAt() const noexcept { return 1. - static_cast<double>(glideLeft_) / glideLength_; }
     static double contactOhms(const ContactGlide& contact, double at) noexcept;
     void appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const;
