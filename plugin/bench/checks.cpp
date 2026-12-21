@@ -43,14 +43,14 @@ bool checkAmpCuts(const juce::File& amps, const juce::File& wav) {
 
 bool checkPowerAmp(const juce::File& file) {
     LiveWDFPluginProcessor processor;
+    if (processor.getCurrentDocument().name != "Marshall JCM800 2203")
+        return false;
     // The Lite switches act in Preview only.
     processor.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_preamp")->setValueNotifyingHost(1.f);
     processor.getAPVTS().getParameter("lite_power_amp")->setValueNotifyingHost(1.f);
     processor.setPlayConfigDetails(2, 2, kSampleRate, 128);
     processor.prepareToPlay(kSampleRate, 128);
-    if (processor.getCurrentDocument().name != "Marshall JCM800 2203")
-        return false;
     if (!processor.loadCircuitFromFile(file)) {
         std::fprintf(stderr, "%s\n", processor.lastError().c_str());
         return false;
@@ -2286,6 +2286,32 @@ static bool checkFactoryOutputIrState(const juce::File& amp) {
     return upgraded.outputImpulseId(false) == "air-champ-g8c-or57";
 }
 
+// An echo loaded into a prepared rig, or restored into one, plays its repeats.
+static bool checkEchoAfterPrepare(const juce::File& echo) {
+    const auto repeats = [](livewdf::LiveWDFPluginProcessor& rig) {
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        float tail = 0.f;
+        for (int b = 0; b < 400; ++b) {
+            block.clear();
+            if (b == 0)
+                block.setSample(0, 0, .5f), block.setSample(1, 0, .5f);
+            rig.processBlock(block, midi);
+            tail = std::max(tail, b > 4 ? block.getMagnitude(0, 128) : 0.f);
+        }
+        return tail > 1e-3f;
+    };
+    livewdf::LiveWDFPluginProcessor running(false), restored(false);
+    running.prepareToPlay(kSampleRate, 128);
+    restored.prepareToPlay(kSampleRate, 128);
+    juce::MemoryBlock saved;
+    if (!running.slot(livewdf::chain::delaySlot).loadCircuitFromFile(echo))
+        return false;
+    running.getStateInformation(saved);
+    restored.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    return repeats(running) && repeats(restored);
+}
+
 static bool checkEmptyStart(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor fresh(false);
     fresh.setNonRealtime(true);
@@ -2305,17 +2331,13 @@ static bool checkEmptyStart(const juce::File& amp) {
     }
     juce::MemoryBlock empty, withAmp;
     fresh.getStateInformation(empty);
-    // The default amp waits for its first need: a host that restores a state before it prepares never gets it.
     livewdf::LiveWDFPluginProcessor loaded;
     loaded.setStateInformation(empty.getData(), static_cast<int>(empty.getSize()));
-    loaded.prepareToPlay(48000.0, 256);
     livewdf::LiveWDFPluginProcessor older;
-    const bool deferred = !older.hasCircuit();
-    older.prepareToPlay(48000.0, 256);
     older.getStateInformation(withAmp);
     livewdf::LiveWDFPluginProcessor restored(false);
     restored.setStateInformation(withAmp.getData(), static_cast<int>(withAmp.getSize()));
-    return deferred && !fresh.hasCircuit() && fresh.getLatencySamples() == 0 && !loaded.hasCircuit()
+    return !fresh.hasCircuit() && fresh.getLatencySamples() == 0 && !loaded.hasCircuit()
         && restored.hasCircuit() && restored.getCurrentCircuitFile().getFileName() == amp.getFileName();
 }
 
@@ -2502,6 +2524,7 @@ const BenchCommand commands[] = {
     {"--check-quick-rig-knobs", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkQuickRigKnobs(f)); }},
     {"--check-nam-rig", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkNamRig(f)); }},
     {"--check-empty-start", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEmptyStart(f)); }},
+    {"--check-echo-after-prepare", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEchoAfterPrepare(f)); }},
     {"--check-move-across-amp", true, 3, 5, [](const juce::File& f, int n, char** a) { return ok(checkMoveAcrossAmp(f, n == 5 ? std::atoi(a[3]) : -1, n == 5 ? juce::File(a[4]) : juce::File())); }},
     {"--check-lite-chain-cut", true, 6, 6, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteChainCut(f, juce::File(a[3]), juce::File(a[4]), juce::File(a[5]))); }},
     {"--check-lite-replan", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteReplan(f, juce::File(a[3]))); }},

@@ -292,12 +292,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
     FactorySchematics::listSynths = chain::synth;
     if (const auto installed = FactorySchematics::ensureInstalled(); installed.failed())
         juce::Logger::writeToLog("Factory schematics: " + installed.getErrorMessage());
-    else
-        defaultPending_ = loadDefaultAmp;
-}
-
-void LiveWDFPluginProcessor::loadDefault() {
-    if (defaultPending_.exchange(false))
+    else if (loadDefaultAmp)
         loadCircuitFromFile(chain::synth ? FactorySchematics::folder().getChildFile("synths").getChildFile("Mono Voice.livewdf")
                                          : FactorySchematics::folder().getChildFile("amps")
                                                .getChildFile("Marshall JCM800 2203.livewdf"));
@@ -355,7 +350,6 @@ void LiveWDFPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
 }
 
 void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
-    loadDefault();
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto engineLock = lockEngines();
     sampleRate_ = sampleRate;
@@ -1140,7 +1134,6 @@ bool LiveWDFPluginProcessor::loadNamCapture(const juce::String& name, const juce
 
 void LiveWDFPluginProcessor::clearCircuit() {
     const std::lock_guard loadLock(loadMutex_);
-    defaultPending_ = false;
     const auto engineLock = lockEngines();
     const std::lock_guard controlLock(controlMutex_);
     hasCircuit_.store(false, std::memory_order_release);
@@ -1255,7 +1248,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
-    if (usesOutputEffects())
+    if (std::unique_lock lock(loadMutex_, std::try_to_lock); lock.owns_lock() && usesOutputEffects())
         outputEffects_.use();
     const bool helpers = !noHelpers();
     if (helpers && *apvts_.getRawParameterValue("stereo") > 0.5f)
@@ -2093,7 +2086,6 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
 bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc,
                                                  bool initializePotParameters, bool readyBeforeSwap) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
-    defaultPending_ = false;
     {
         const std::lock_guard lock(unitsMutex_);
         playingUnits_ = units_;
@@ -3567,7 +3559,6 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
 // State Persistence
 // ==============================================================================
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
-    loadDefault();
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto state = apvts_.copyState();
     state.setProperty("power_amp_selector", true, nullptr);
@@ -4102,7 +4093,6 @@ void LiveWDFPluginProcessor::startQuickRig() {
 }
 
 juce::AudioProcessorEditor* LiveWDFPluginProcessor::createEditor() {
-    loadDefault();
     return new LiveWDFPluginEditor(*this);
 }
 

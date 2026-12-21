@@ -791,9 +791,6 @@ private:
     std::atomic<bool> fallbackDelayed_{false};
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
-    // The default device loads at its first need, so a host that restores its state before it prepares never builds it.
-    std::atomic<bool> defaultPending_{false};
-    void loadDefault();
     bool usesOutputEffects() const noexcept;
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
