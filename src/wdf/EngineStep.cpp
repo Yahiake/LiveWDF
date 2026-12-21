@@ -153,6 +153,38 @@ bool EngineStep::atRail(const SwitchLatch& latch, double vp) const noexcept {
     return std::abs(vp - (latch.dir > 0 ? oa.railHigh() : oa.railLow())) <= 1e-9 * (oa.railHigh() - oa.railLow());
 }
 
+// ngspice's optran start, and the hardware's: every capacitor empty, the sources raised on a half cosine over a
+// millisecond, then run until each node's range over 20 ms repeats the window before (settled or periodic), a second
+// at most. Counted in samples, so every load on every machine lands on the same state.
+void EngineStep::powerOn() {
+    const long ramp = std::lround(1e-3 / T_), window = std::lround(0.02 / T_), most = std::lround(1.0 / T_);
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    std::vector<double> sources(dcValues_.size()), lo(static_cast<size_t>(N_), inf), hi(static_cast<size_t>(N_), -inf);
+    std::vector<double> lastLo, lastHi;
+    settling_ = true;
+    for (long n = 1; n <= most && consecutiveStateRejects_ < 8; ++n) {
+        const double scale = n < ramp ? 0.5 * (1.0 - std::cos(std::numbers::pi * double(n) / double(ramp))) : 1.0;
+        for (size_t s = 0; s < sources.size(); ++s)
+            sources[s] = scale * dcValues_[s];
+        step(sources);
+        for (size_t i = 0; i < lo.size(); ++i)
+            lo[i] = std::min(lo[i], node_[i]), hi[i] = std::max(hi[i], node_[i]);
+        if (n % window)
+            continue;
+        bool repeats = !lastLo.empty();
+        for (size_t i = 0; repeats && i < lo.size(); ++i) {
+            const double slack = 1e-3 + 1e-2 * (hi[i] - lo[i]);
+            repeats = std::abs(lo[i] - lastLo[i]) <= slack && std::abs(hi[i] - lastHi[i]) <= slack;
+        }
+        if (repeats)
+            break;
+        lastLo = lo, lastHi = hi;
+        std::ranges::fill(lo, inf), std::ranges::fill(hi, -inf);
+    }
+    settling_ = false;
+    saveRecoveryState(K_ > 0);
+}
+
 // Latched circuits always take the joint Newton, which needs only the transfer and its reduced impedance, so a
 // sub-step skips the root-group refresh that dominates a full rebuild.
 void EngineStep::setStepLength(double tau) {

@@ -54,7 +54,14 @@ public:
                 resetControlledDevices();
             }
         }
-        if (!haveDc) {
+        if (!haveDc && poweredOn_) {
+            node.assign(static_cast<size_t>(N_), 0.0);
+            rootV.assign(static_cast<size_t>(K_), 0.0);
+            std::ranges::fill(vv_, 0.0);
+            vvPrev_ = vvPrev2_ = vv_;
+            std::ranges::fill(ii_, 0.0);
+            std::ranges::fill(opAmpVp_, 0.0);
+        } else if (!haveDc) {
             std::vector<double> biasNode;
             if (solveNetworkBias(biasNode)) {
                 node = std::move(biasNode);
@@ -129,8 +136,8 @@ public:
                 continue;
             const auto k = static_cast<size_t>(net_.capOf[j]);
             capState_[k] = circuit_.cap[k].initialVolts.value_or(
-                acrossPort(static_cast<size_t>(j), node) +
-                net_.eoffAff[static_cast<size_t>(j)].eval(dcValues_));
+                !haveDc && poweredOn_ ? 0.0 :
+                acrossPort(static_cast<size_t>(j), node) + net_.eoffAff[static_cast<size_t>(j)].eval(dcValues_));
         }
         // Inductor state is the incident wave `a = i * 2L/T` (the port resistance
         // is 2L/T), or `a = R_L * i` for coupled groups. Seeding it is what makes
@@ -160,7 +167,7 @@ public:
         resetSwitchLatches();
         saveRecoveryState(haveDc && K_ > 0);
         resetSolverHistory();
-        if (!haveDc) {
+        if (!haveDc && !poweredOn_) {
             // An oscillator has no stable DC point. Run it silently for two
             // seconds so its coupling capacitors start where the running circuit has them.
             // Stop before a stalled settle re-anchors: without a DC point that re-anchor is this reset again.
@@ -169,6 +176,13 @@ public:
             for (long n = static_cast<long>(2.0 / T_); n > 0 && consecutiveStateRejects_ < 8; --n)
                 step(sources);
             settling_ = false;
+            if (consecutiveStateRejects_ >= 8) {
+                poweredOn_ = true;
+                consecutiveStateRejects_ = 0;
+                reset();
+            }
+        } else if (!haveDc) {
+            powerOn();
         }
     }
 
@@ -354,7 +368,7 @@ protected:
     }
 
     void recoverOperatingPoint() {
-        if (!policy_.storedRecovery || !hasRecoveryState()) {
+        if ((!policy_.storedRecovery && !poweredOn_) || !hasRecoveryState()) {
             ownDcStartOnly_ = true;
             reset();
             ownDcStartOnly_ = false;
@@ -442,6 +456,9 @@ protected:
         return latch.dir * (vv_[latch.port + 1] - vv_[latch.port + 2]);
     }
     void setStepLength(double tau);
+    // No DC point and no start from the network bias: switched on from empty instead (powerOn), and again on every reset.
+    bool poweredOn_ = false;
+    void powerOn();
     bool solveSpan(double tau, bool adjustedTransfer, int maxIter, double tol);
     void commitSpan();
     void splitAtSwitchEvents(bool adjustedTransfer, int maxIter, double tol);

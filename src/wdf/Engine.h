@@ -47,7 +47,7 @@ public:
         allocateBuffers();
         reset();
         if (consecutiveStateRejects_ >= 8)
-            throw std::runtime_error("no DC operating point, and the circuit does not start from its network bias: the solve fails at node " +
+            throw std::runtime_error("no DC operating point, and the circuit starts neither from its network bias nor switched on from empty: the solve fails at node " +
                                      nodeNames().at(static_cast<size_t>(lastRejectNodeIndex_)));
         preparePlainBjts();
     }
