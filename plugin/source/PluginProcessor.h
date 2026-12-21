@@ -1004,7 +1004,7 @@ private:
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
-    // A moved switch's contacts glide in log-ohms on the pots' live path, as a make-before-break switch does: no rebuild.
+    // A moved switch's contacts glide in log-ohms on the pots' live path: no rebuild.
     struct ContactGlide { int resistor; double from, to, ohms; };
     std::vector<ContactGlide> contactGlides_;
     int glideLeft_ = 0, glideLength_ = 1;

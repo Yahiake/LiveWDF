@@ -3412,12 +3412,10 @@ void LiveWDFPluginProcessor::glideContacts() {
     potsMoving_ = true;
 }
 
-// Make before break: the new throw closes over the first half, the old one opens over the second, each between 1 ohm and
-// 100 megohms, where a contact meets the circuit around it.
+// Move every contact together between 1 ohm and 100 megohms, where it meets the circuit around it.
 double LiveWDFPluginProcessor::contactOhms(const ContactGlide& contact, double at) noexcept {
     const auto heard = [](double log) { return std::clamp(log, 0., std::log(1e8)); };
-    const double half = contact.to < contact.from ? std::min(1., 2. * at) : std::max(0., 2. * at - 1.);
-    return at >= 1. || contact.from == contact.to ? contact.ohms : std::exp(heard(contact.from) + (heard(contact.to) - heard(contact.from)) * half);
+    return at >= 1. || contact.from == contact.to ? contact.ohms : std::exp(heard(contact.from) + (heard(contact.to) - heard(contact.from)) * at);
 }
 
 void LiveWDFPluginProcessor::appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const {
