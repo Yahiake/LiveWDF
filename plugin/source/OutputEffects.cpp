@@ -872,7 +872,7 @@ void OutputEffects::clear(int parts) noexcept {
 
 void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {
     // A slot plays only its echo, so it takes its first build here.
-    if (parts == allParts || !active_)
+    if (parts == allParts || (parts == echoPart && !active_))
         takePending();
     if (!active_) return;
     // Wait for a pending impulse swap, whose cabinet is already shaped.
