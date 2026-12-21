@@ -346,6 +346,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return (law[static_cast<size_t>(g) + 1] - law[static_cast<size_t>(g)]) / step;
     };
     const auto lawOf = [&](const std::vector<double>& law, double v) {
+        if (std::isnan(v))  // a closed loop that ran off: its loss is not finite and the step is refused
+            return v;
         const double place = std::clamp((v - low + .05 * span) / step, 0., grid - 1.);
         const int g = std::min(static_cast<int>(place), grid - 2);
         return law[static_cast<size_t>(g)] + (place - g) * (law[static_cast<size_t>(g) + 1] - law[static_cast<size_t>(g)]);
