@@ -2097,7 +2097,8 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     if (voicePlays) {
         std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
         for (const auto& port : cvPorts)
-            cv[static_cast<size_t>(port.kind)] = port.buffer.data();
+            if (port.kind < wdf::MidiCv::Kind::noise)
+                cv[static_cast<size_t>(port.kind)] = port.buffer.data();
         const auto velocity = std::ranges::find(cvPorts, wdf::MidiCv::Kind::velocity, &wdf::MidiCv::Port::kind);
         for (int i = 0; i < numSamples; ++i) // the Lite takes velocity as 0..1
             voiceVelocity_[static_cast<size_t>(i)] = velocity == cvPorts.end() ? 1.f : velocity->buffer[static_cast<size_t>(i)] / static_cast<float>(velocity->volts);
