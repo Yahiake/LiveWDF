@@ -2277,13 +2277,13 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         const auto part = group.members.empty() ? doc.components.end() : std::ranges::find(doc.components, group.members.front().id, &wdf::SchematicComponent::id);
         return part == doc.components.end() ? -1 : laws.switchKnobIndex(group.name, wdf::switchResThrowCount(*part));
     };
-    // A switch a dynamics law follows plays at every throw, and its move reloads the Lite at the new throw.
+    // A switch a dynamics law follows plays at every throw: its move sets the law where it plays.
     const auto switchedAsFitted = [&](std::vector<std::string> parts, const DynamicsLight* laws = nullptr) {
         auto covered = *lightSection;
         covered.parts = parts;
         for (const auto& group : switchGroups) {
             const bool followed = laws != nullptr && switchLaw(*laws, group) >= 0;
-            if (followed || std::ranges::any_of(group.members, [&](const auto& member) {
+            if (!followed && std::ranges::any_of(group.members, [&](const auto& member) {
                     const auto part = std::ranges::find(doc.components, member.id, &wdf::SchematicComponent::id);
                     return part != doc.components.end() && doc.inSection(*part, covered);
                 }))
@@ -3356,6 +3356,11 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
             }
         }
     }
+    const int throws = getSwitchGroupThrowCount(index);
+    for (auto* light : {lightLeft_.get(), lightRight_.get()})
+        if (auto* laws = light != nullptr ? light->sidechain() : nullptr)
+            if (const int knob = laws->switchKnobIndex(switchGroupsInCircuit_[static_cast<size_t>(index)].name, throws); knob >= 0)
+                laws->setKnob(knob, static_cast<float>(position) / static_cast<float>(std::max(1, throws - 1)));
     const bool fittedThrow = changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name)
         != liteSectionSwitches_.end();
     bool reload = false;
