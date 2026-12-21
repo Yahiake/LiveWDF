@@ -11,6 +11,7 @@
 #include "format/AcSource.h"
 #include "format/MainsSupply.h"
 #include "wdf/compile/DcStarts.h"
+#include "wdf/solver/PentodePairSolve.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 
@@ -168,6 +169,27 @@ void save(bool enabled) {
 }
 }  // namespace liteFallback
 
+namespace pairSolve {
+static juce::File file() {
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LiveWDF").getChildFile("pair-solve-off");
+}
+
+bool on() { return wdf::solver::gPairSolve.load(std::memory_order_relaxed); }
+
+void load() {
+    static std::once_flag once;
+    std::call_once(once, [] { wdf::solver::setPairSolve(!file().existsAsFile()); });
+}
+
+void save(bool enabled) {
+    wdf::solver::setPairSolve(enabled);
+    if (enabled)
+        file().deleteFile();
+    else
+        file().create();
+}
+}  // namespace pairSolve
+
 // ==============================================================================
 // Parameter Layout
 // ==============================================================================
@@ -276,6 +298,7 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
       slotPrefix_(host && slotIndex != chain::ampSlot ? juce::String(chain::circuitSlots[static_cast<size_t>(slotIndex)].id) + "_" : juce::String()),
       slotIndex_(slotIndex), kind_(slotIndex) {
     liteFallback::load();
+    pairSolve::load();
     if (auto* standalone = juce::StandalonePluginHolder::getInstance(); standalone && !host && !chain::synth)
         livewdf::StandaloneInput::follow(*standalone);
     if (host) {

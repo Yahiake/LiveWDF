@@ -74,6 +74,13 @@ void load();
 void save(bool enabled);
 }
 
+/// Experimental: Preview solves a push-pull output pair exactly (wdf::solver::gPairSolve). An app setting, on by default.
+namespace pairSolve {
+bool on();
+void load();
+void save(bool enabled);
+}
+
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
     enum class AmpSection { preamp, powerAmp, both };
