@@ -215,7 +215,7 @@ void LiveWDFPluginProcessor::loopJacks(juce::AudioBuffer<float>& buffer, bool se
     if (at + samples <= static_cast<int>(taps_.front().size())) {
         if (send) {
             std::copy_n(buffer.getReadPointer(0), samples, taps_[2 + chain::circuitSlots.size() + chain::ampSlot].data() + at);
-        } else if (tap > 0) {
+        } else if (tap > 0 && !tapHeld(tap)) {
             const bool device = tap >= 3 && !slot(static_cast<int>(tap - 3) % chain::cabUnit).afterAmp_;
             const auto gain = static_cast<float>(device ? wdf::LiveWDFDocument::kChainVoltsPerFullScale / pedalVoltsPerFullScale : 1.);
             for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
@@ -564,15 +564,13 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     for (int w = 0; w < workers; ++w)
         for (int k = jobs[static_cast<size_t>(w)].lo; k <= jobs[static_cast<size_t>(w)].hi; ++k)
             jobs[static_cast<size_t>(w)].us += stageCost(k);
-    // A Full drive or preamp alone on the last helper has its stand-in played here on its input, chunk by chunk, so at
+    // A Full drive or preamp alone on the only helper has its stand-in played here on its input, chunk by chunk, so at
     // the cutoff the block goes on with it instead of waiting for the helper's chunk. Only this thread hears the unit.
     int standIn = outStage;
-    bool detachable = false;
     std::unique_lock<std::mutex> standInLock;
     if (outStage >= 0 && !(standInLock = std::unique_lock(slot(outUnit_).tailMutex_, std::try_to_lock)).owns_lock())
         lockMissed();
-    if (const int k = workers > 0 ? jobs[static_cast<size_t>(workers - 1)].lo : -1; outStage < 0 && k >= 0
-        && k == jobs[static_cast<size_t>(workers - 1)].hi && k + 1 < count && stages[static_cast<size_t>(k)] != tailPlace
+    if (const int k = jobs[0].lo; outStage < 0 && workers == 1 && k == jobs[0].hi && k + 1 < count && stages[static_cast<size_t>(k)] != tailPlace
         && unitAt(k) != chain::ampSlot && liteFallback::on.load(std::memory_order_relaxed)) {
         auto& unit = slot(unitAt(k));
         const int before = k == 0 ? 0 : after(k - 1), at = stages[static_cast<size_t>(k)];
@@ -583,15 +581,11 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             const int between = order_[static_cast<size_t>(i)];
             fits = between < chain::cabUnit && between != chain::ampSlot && !slot(between).echoDevice();
         }
-        // Left running past the block, the helper still plays these units and writes their taps, so no cable reads them.
-        const unsigned played = unitsOf(k);
-        detachable = unit.feeds_.load(std::memory_order_relaxed) == 0;
         for (size_t u = 0; fits && u <= slots_.size(); ++u)
             for (size_t j = 0, feeds = u < slots_.size() ? (slots_[u] ? slots_[u]->feeds_.load(std::memory_order_relaxed) : 0u) : feeds_.load(std::memory_order_relaxed);
                  fits && j < kJacks; ++j) {
-                const auto tap = (feeds >> (8 * j) & 255u) - 3;
-                fits = tap != static_cast<size_t>(unitAt(k)) && tap != chain::circuitSlots.size() + static_cast<size_t>(unitAt(k));
-                detachable = detachable && !(tap < 2 * chain::circuitSlots.size() && played >> tap % chain::circuitSlots.size() & 1u);
+                const auto tap = feeds >> (8 * j) & 255u;
+                fits = tap != 3 + static_cast<size_t>(unitAt(k)) && tap != 3 + chain::circuitSlots.size() + static_cast<size_t>(unitAt(k));
             }
         if (fits && (standInLock = std::unique_lock(unit.tailMutex_, std::try_to_lock)).owns_lock()) {
             standIn = k;
@@ -697,22 +691,26 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 juce::AudioBuffer<float> heard(block.standIn.data() + 3, numChannels, from, to - from);
                 if (standInLock.owns_lock())
                     slot(unitAt(standIn)).playStandIn(heard, block.standIn[0] + from, block.standIn[2] + from, timedFallback_);
+                // Its Lite is being swapped while its helper is held: the stage plays its input, as a cut pedal does.
                 else
-                    heard.clear();
+                    for (int ch = 0; ch < numChannels; ++ch)
+                        juce::FloatVectorOperations::copy(heard.getWritePointer(ch), block.standIn[0] + from, to - from);
             } else if (const int done = block.ready[static_cast<size_t>(k)].load(std::memory_order_relaxed); done < to) {
                 run(k, done, to);
                 block.ready[static_cast<size_t>(k)].store(to, std::memory_order_relaxed);
             }
     }
     output(numSamples);
-    // Not joined: the stand-in's helper still inside its held chunk. It finishes it into this context, unheard.
-    const bool detach = standIn >= 0 && outStage < 0 && heldAt < numSamples && detachable && jobs[static_cast<size_t>(workers - 1)].worker->busy();
+    // Not joined: the stand-in's helper still inside its held chunk. It finishes it into this context, unheard; a unit
+    // that reads a cable would read taps this thread rewrites meanwhile.
+    const bool detach = standIn >= 0 && outStage < 0 && heldAt < numSamples
+        && slot(unitAt(standIn)).feeds_.load(std::memory_order_relaxed) == 0 && jobs[0].worker->busy();
     if (detach) {
         chainOut_ = unitsOf(standIn), outUnit_ = unitAt(standIn);
         chainBlock_ = &chainBlocks_[chainBlock_ == chainBlocks_.data() ? 1 : 0];
     }
     for (int w = 0; w < workers; ++w) {
-        if (detach && w == workers - 1) {
+        if (detach && w == 0) {
             cpu_.publish(1 + w, numSamples * 1.0e9 / sampleRate_, numSamples * 1.0e9 / sampleRate_, 1u << outUnit_);
             continue;
         }

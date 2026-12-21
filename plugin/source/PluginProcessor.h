@@ -1056,12 +1056,15 @@ private:
     }
     // Every other holder of engineMutex_ waits for a helper the audio thread left finishing past the cutoff.
     std::unique_lock<std::mutex> lockEngines() noexcept {
-        std::unique_lock lock(engineMutex_);
-        waitStandby();
-        for (auto& worker : chainWorkers_)
-            while (worker.busy())
-                std::this_thread::sleep_for(std::chrono::microseconds(100));
-        return lock;
+        // Not held while a chain helper still runs, or the audio thread could not lock the engine for the whole hold.
+        for (;;) {
+            std::unique_lock lock(engineMutex_);
+            waitStandby();
+            if (std::ranges::none_of(chainWorkers_, &BlockWorker::busy))
+                return lock;
+            lock.unlock();
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
     }
     // The standby preamp's block, owned here so a step still running past the cutoff finishes on its own: it reads
     // standbyTap_ channel 2, writes channel 3 and counts the samples it has published.
@@ -1124,8 +1127,13 @@ private:
     // other context with that stage on its stand-in and leaves those units alone: no reset, no meters, no arrangement.
     std::array<ChainBlock, 2> chainBlocks_;
     ChainBlock* chainBlock_ = chainBlocks_.data();
-    unsigned chainOut_ = 0;
+    std::atomic<unsigned> chainOut_ = 0;
     int outUnit_ = -1;
+    // Until the held helper is back, a cable from a unit it plays reads as unplugged: it still writes that unit's taps.
+    bool tapHeld(unsigned tap) const noexcept {
+        const auto unit = tap - 3;
+        return unit < 2 * chain::circuitSlots.size() && chainOut_.load(std::memory_order_relaxed) >> unit % chain::circuitSlots.size() & 1u;
+    }
     void chainBack() noexcept;
     void playChainStage(ChainBlock& block, int k, int from, int to, long long* busyNs = nullptr) noexcept;
     void playChainJob(ChainJob& job) noexcept;

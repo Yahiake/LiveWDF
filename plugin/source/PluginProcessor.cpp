@@ -431,11 +431,11 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
 }
 
 void LiveWDFPluginProcessor::releaseResources() {
+    const auto lock = lockEngines();
     for (auto& slot : slots_)
         if (slot)
             slot->releaseResources();
     outputEffects_.release();
-    const auto lock = lockEngines();
     oversampler2x_->reset();
     oversampler4x_->reset();
     oversampler8x_->reset();
@@ -989,7 +989,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         if (circuit) {
             for (size_t j = 0; j < kJacks; ++j) {
                 const auto tap = circuit->feeds_.load(std::memory_order_relaxed) >> (8 * j) & 255u;
-                circuit->feed_[j] = fits && tap > 0 ? taps_[tap - 1].data() + circuit->blockAt_ : nullptr;
+                circuit->feed_[j] = fits && tap > 0 && !tapHeld(tap) ? taps_[tap - 1].data() + circuit->blockAt_ : nullptr;
             }
             // A send passes its input through until the circuit writes it, as a bypassed or idle device does.
             circuit->send_ = fits ? taps_[2 + chain::circuitSlots.size() + static_cast<size_t>(unit)].data() + circuit->blockAt_ : nullptr;
