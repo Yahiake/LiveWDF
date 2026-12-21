@@ -258,7 +258,7 @@ private:
 
 class LateReverb {
 public:
-    LateReverb(const juce::AudioBuffer<float>& ir, const juce::dsp::ProcessSpec& spec, int chunk, int split)
+    LateReverb(const juce::AudioBuffer<float>& ir, const juce::dsp::ProcessSpec& spec, int chunk, int split, bool thread)
         : channels_(static_cast<int>(spec.numChannels)), chunk_(chunk), split_(split),
           input_(channels_, chunk, queueSlots(split, chunk)), output_(channels_, chunk, queueSlots(split, chunk)),
           discard_(channels_, chunk),
@@ -276,17 +276,20 @@ public:
         workerSpec.maximumBlockSize = static_cast<juce::uint32>(chunk);
         convolver_.prepare(workerSpec);
         jassert(convolver_.getLatency() == 0);
-        worker_ = std::thread([this] { workerLoop(); });
+        if (thread)
+            worker_ = std::thread([this] { workerLoop(); });
     }
 
     ~LateReverb()
     {
         stopping_.store(true, std::memory_order_release);
-        worker_.join();
+        if (worker_.joinable())
+            worker_.join();
     }
 
     void setOffline(bool offline) noexcept
     {
+        offline = offline || !worker_.joinable();
         if (offline == offline_) return;
         offline_ = offline;
         if (offline) {
@@ -443,13 +446,13 @@ struct SplitReverb::Impl {
                                          static_cast<uint64_t>(ir.getNumSamples())));
     }
 
-    Impl(const juce::AudioBuffer<float>& ir, const juce::dsp::ProcessSpec& spec)
+    Impl(const juce::AudioBuffer<float>& ir, const juce::dsp::ProcessSpec& spec, bool lateThread)
         : channels(spec.numChannels), chunk(spec.sampleRate > 48000.0 ? 512 : 256),
           split(ir.getNumChannels() == 0 ? 0 : earlyLength(ir, spec.maximumBlockSize, chunk)),
           early(ir, static_cast<int>(channels), split > directLimit ? chunk : split),
           partitions(split > directLimit ? std::make_unique<EarlyPartitions>(ir, static_cast<int>(channels), chunk, split) : nullptr),
           late(ir.getNumChannels() > 0 && ir.getNumSamples() > split
-                   ? std::make_unique<LateReverb>(ir, spec, chunk, split)
+                   ? std::make_unique<LateReverb>(ir, spec, chunk, split, lateThread)
                    : nullptr)
     {
         jassert(channels == 1 || channels == 2);
@@ -462,8 +465,8 @@ struct SplitReverb::Impl {
     std::unique_ptr<LateReverb> late;
 };
 
-SplitReverb::SplitReverb(juce::AudioBuffer<float> responseAtHostRate, const juce::dsp::ProcessSpec& spec)
-    : impl_(std::make_unique<Impl>(responseAtHostRate, spec)) {}
+SplitReverb::SplitReverb(juce::AudioBuffer<float> responseAtHostRate, const juce::dsp::ProcessSpec& spec, bool lateThread)
+    : impl_(std::make_unique<Impl>(responseAtHostRate, spec, lateThread)) {}
 
 SplitReverb::~SplitReverb() = default;
 

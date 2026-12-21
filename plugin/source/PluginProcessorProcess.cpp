@@ -576,7 +576,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 const auto tap = feeds >> (8 * j) & 255u;
                 fits = tap != 3 + static_cast<size_t>(unitAt(k)) && tap != 3 + chain::circuitSlots.size() + static_cast<size_t>(unitAt(k));
             }
-        if (fits && (standInLock = std::unique_lock(unit.tailMutex_, std::try_to_lock)).owns_lock()) {
+        if (fits && (standInLock = std::unique_lock(unit.tailMutex_, std::try_to_lock)).owns_lock() && unit.preampStandIn_) {
             standIn = k;
             unit.standInFlags_ = block.standIn[1];
             std::fill_n(block.standIn[1], numSamples, 0.f);
@@ -597,6 +597,12 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
     }
     const auto lateLimit = std::chrono::nanoseconds(static_cast<long long>(PIPELINE_CHUNK * 1.0e9 / sampleRate_));
     bool tookUnclaimed = false, tookLate = false;
+    // A helper's misses count blocks: the audio thread can take its stage back every chunk.
+    unsigned missed = 0;
+    const auto miss = [&](int late) {
+        if (!(std::exchange(missed, missed | 1u << late) >> late & 1u))
+            cpu_.miss(1 + late);
+    };
     constexpr int outputPiece = 32;
     int outputDone = 0;
     const auto output = [&](int to) {
@@ -633,7 +639,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
             if (!claimed && !job.worker->claimed()) {
                 if (!job.worker->takeBack())
                     continue;
-                cpu_.miss(1 + late);
+                miss(late);
                 tookUnclaimed = true;
                 lo = job.lo;
                 if (standIn >= 0)
@@ -641,7 +647,7 @@ bool LiveWDFPluginProcessor::playChainPipelined(juce::AudioBuffer<float>& buffer
                 deadline = std::chrono::steady_clock::now() + lateLimit;
                 continue;
             }
-            cpu_.miss(1 + late);
+            miss(late);
             (claimed ? tookLate : tookUnclaimed) = true;
             const int taken = chainNext_[static_cast<size_t>(lo - 1)].exchange(numSamples, std::memory_order_relaxed);
             // The stand-in plays the rest of the block from the last sample the helper published; it finishes its chunk unheard.
@@ -1554,7 +1560,8 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
     } publishLoads{!host_ && !pipelineChunk_ ? this : nullptr, chain::rig && ampPart == AmpPart::whole};
     // Two cores replays the chain in short chunks; ramps still follow the host's block.
     if (!host_ && !pipelineChunk_) {
-        if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime())
+        // A Lite fit's pool plays its processors on threads of its own, never the audio one.
+        if (!Calibration::notedHere() && Calibration::threads() > 0 && !isNonRealtime() && !ownAffineWorker_)
            #if JUCE_ANDROID
             Calibration::noteAudioCpu(true); // the app drives the processor itself, so no wrapper marks it standalone
            #else
@@ -1984,7 +1991,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     wantStereo = stereoRequested && numChannels > 1 && !standInFlags_;
     lock = tryLockEngine();
     // A rig chunk would replay the host block's MIDI; slicing it per chunk comes with the Rig Synth.
-    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty());
+    const bool takesMidi = !pipelineChunk_ && (!lock.owns_lock() || !midiCv_.ports().empty() || voices_);
     playsCv = takesMidi && lock.owns_lock() && numSamples <= wdf::MidiCv::kMaxBlock;
     if (playsCv) {
         const auto play = [&](int offset, const std::uint8_t* bytes, int size) {
@@ -2013,8 +2020,9 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
         heldMidiCount_ = 0;
     cvPorts = playsCv ? std::span(midiCv_.ports()) : std::span<const wdf::MidiCv::Port>{};
     // The voice Lite plays every block from the CV Full reads, so a switch or a late block finds the same note.
+    // A voice pool plays its own copies; in lite mode their sum goes into voiceVolts_ after finish().
     voicePlays = voiceLoaded_ && playsCv;
-    if (voicePlays) {
+    if (voicePlays && !voices_) {
         std::array<const float*, livewdf::voicelite::Voice::midiNames.size()> cv{};
         for (const auto& port : cvPorts)
             cv[static_cast<size_t>(port.kind)] = port.buffer.data();
@@ -2037,9 +2045,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     activeOversampler = lock.owns_lock() ? activePolyphaseOversampler() : nullptr;
     block = juce::dsp::AudioBlock<float>(buffer);
     // A heavy circuit's full solver can run several times slower than real time,
-    // so once it misses the deadline Preview treats the wait for its first plan like a rebuild.
+    // so once it misses the deadline Preview treats the wait for its first plan like a rebuild; at once while the old
+    // Lites beside a switch are heard, as nothing of it would be.
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
-        outputOnlyPreviewAllowed_ && !previewPrepared_ && previewLoadOverruns_ >= 4 && !liteOnly();
+        outputOnlyPreviewAllowed_ && !previewPrepared_ && (previewLoadOverruns_ >= 4 || sideState_.load(std::memory_order_relaxed) == 1) && !liteOnly();
     const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f || !hasCircuit();
     const bool canProcess = !circuitBypassed && lock.owns_lock() && leftEngine_ && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
@@ -2102,6 +2111,10 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
             playSide(buffer, wantStereo, inputScale / presetInput, outputScale, matchOutput);
             applyAmpMakeUp(buffer);
             buffer.applyGain(outputGain);
+            // What plays once the circuit can goes on from these Lites, not from the last block before the reload.
+            heardGeneration_ = engineGeneration_;
+            for (int ch = 0; ch < std::min(buffer.getNumChannels(), 2) && numSamples > 0; ++ch)
+                lastHeard_[static_cast<size_t>(ch)] = buffer.getSample(ch, numSamples - 1);
         } else
             buffer.applyGain(fallbackGain);
         playUnits(buffer, ampAt_ + 1, loopEndAt_);
@@ -2111,11 +2124,21 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     solveStart = std::chrono::steady_clock::now();
     solveTolerance = compiledPreview ? previewTolerance_.load(std::memory_order_relaxed) : wdf::Engine::kDefaultTolerance;
     // The voices play first, the shared parts after from their sums; an export waits for every voice.
-    if (voices_ && playsCv)
+    if (voices_ && playsCv) {
         voices_->finish(numSamples, midiCv_, isNonRealtime() ? std::chrono::steady_clock::time_point::max()
             : std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(blockStartNs_.load(std::memory_order_relaxed)))
                 + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(cutoffShare(numSamples))),
-            wdf::Engine::kDefaultMaxIterations, solveTolerance);
+            wdf::Engine::kDefaultMaxIterations, solveTolerance,
+            !compiledPreview ? wdf::route::Mode::accurate : isNonRealtime() ? wdf::route::Mode::preview : wdf::route::Mode::previewLive);
+        // In lite mode the shared engine does not run, so the voice pool's sum goes into voiceVolts_ for the output path.
+        if (voices_->lite()) {
+            std::fill_n(voiceVolts_.data(), numSamples, 0.);
+            for (const auto& port : midiCv_.ports())
+                if (port.kind == wdf::MidiCv::Kind::voices)
+                    for (int s = 0; s < numSamples; ++s)
+                        voiceVolts_[static_cast<size_t>(s)] += port.buffer[static_cast<size_t>(s)];
+        }
+    }
     emittedVolts_.store(afterAmp_ ? afterAmpVolts_ : matchOutput ? engineOutputFullScaleVolts_ * modeTrim : chainVolts, std::memory_order_relaxed);
     dryMix = (1.0f - wetMix) * dryScale;
     route = chooseRoute(buffer, wantStereo);
