@@ -543,16 +543,28 @@ OutputEffects::~OutputEffects() { releasePrepared(); }
 void OutputEffects::prepare(const juce::dsp::ProcessSpec& spec, float reverbSize) {
     std::lock_guard lock(setupMutex_);
     releasePrepared();
-    spec_ = spec;
+    prepared_ = spec;
+    spec_ = used_ ? spec : juce::dsp::ProcessSpec{};
     reverbSize_ = requestedReverbSize_ = validRoomSize(reverbSize);
     reverbSizeFailed_ = false;
-    active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread);
-    updateTailLengths(active_->reverb->frames);
+    if (used_)
+        active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread);
+    updateTailLengths(active_ ? active_->reverb->frames : 0);
+}
+
+void OutputEffects::use() {
+    std::lock_guard lock(setupMutex_);
+    if (std::exchange(used_, true) || prepared_.sampleRate <= 0.0)
+        return;
+    spec_ = prepared_;
+    auto next = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread);
+    updateTailLengths(next->reverb->frames);
+    publish(std::move(next));
 }
 
 void OutputEffects::release() {
     std::lock_guard lock(setupMutex_);
-    spec_ = {};
+    spec_ = prepared_ = {};
     releasePrepared();
 }
 
