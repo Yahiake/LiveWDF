@@ -1792,6 +1792,8 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
         cv.finish(block);
         const float* midi[6]{};
         for (const auto& port : cv.ports()) {
+            if (port.kind == wdf::MidiCv::Kind::noise)
+                continue;
             midi[static_cast<size_t>(port.kind)] = port.buffer.data();
             if (port.kind == wdf::MidiCv::Kind::velocity) // the voice Lite takes velocity as 0..1, each drawn port has its own volts
                 for (size_t n = 0; n < velocity.size(); ++n)

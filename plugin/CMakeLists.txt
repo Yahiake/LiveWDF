@@ -110,6 +110,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/TremoloLite.cpp
         source/TremoloLite.h
         source/VoiceLite.cpp
+        source/VoicePool.cpp
         source/LiteAdapt.cpp
         source/LiteAdapt.h
         source/LiteFit.cpp
@@ -386,6 +387,8 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-lite-switch-moves)
     add_test(NAME livewdf_full_ready COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-full-ready)
+    add_test(NAME livewdf_switch_parameters COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-switch-parameters)
     add_test(NAME livewdf_slot_quality COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/SSL 4000 E 82E242 Black EQ.livewdf" --check-slot-quality)
     add_test(NAME livewdf_lite_fitted_switch COMMAND LiveWDF_PluginBench
@@ -422,8 +425,12 @@ if(LIVEWDF_BUILD_TESTS)
         --check-stereo-link)
     add_test(NAME livewdf_held_midi COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-held-midi)
+    add_test(NAME livewdf_voice_steal COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Roland Juno-60.livewdf" --check-voice-steal)
     add_test(NAME livewdf_voice_lite_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-voice-lite-switch)
+    add_test(NAME livewdf_polyphony COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/synths/Mono Voice.livewdf" --check-polyphony)
     add_test(NAME livewdf_keyed_gate COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/ISP Decimator II G String (Noise Terminator Reference).livewdf"
         --check-keyed-gate)

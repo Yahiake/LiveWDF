@@ -33,3 +33,27 @@ TEST_CASE("A note moves pitch and gate at its sample offset") {
     CHECK(high[36] == 0.f);
     CHECK(high[37] == 5.f);
 }
+
+TEST_CASE("A noise source holds the share of each sample its shift register's output spent high") {
+    wdf::LiveWDFDocument doc;
+    doc.instrument = decltype(doc.instrument)::value_type{};
+    wdf::SchematicComponent noise;
+    noise.id = "NOISE";
+    noise.type = "src";
+    noise.properties["cv"] = "noise";
+    noise.values = {{"clockHz", 96000.}};
+    doc.components = {noise};
+    std::vector<wdf::Src> sources(1);
+    sources[0].name = "NOISE";
+    wdf::MidiCv cv(doc, sources, 48000.);
+    cv.finish(256);
+    wdf::MidiCv::ShiftRegister reference;
+    for (int n = 0; n < 1 << 17; ++n)
+        reference.clock();
+    for (int s = 0; s < 256; ++s) {
+        const double first = reference.high();
+        reference.clock();
+        CHECK(cv.ports()[0].buffer[static_cast<size_t>(s)] == static_cast<float>(15. * (first + reference.high()) / 2.));
+        reference.clock();
+    }
+}

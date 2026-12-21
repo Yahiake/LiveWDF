@@ -19,6 +19,7 @@
 #include "SectionModel.h"
 #include "TremoloLite.h"
 #include "VoiceLite.h"
+#include "VoicePool.h"
 #include "format/LiveWDFFile.h"
 #include "format/MidiCv.h"
 #include "format/ControlGroups.h"
@@ -140,6 +141,8 @@ public:
     /// with more groups than this still loads and plays -- the extra groups
     /// keep their saved positions, they just have no parameter to drive them.
     static constexpr int kMaxPotKnobs = wdf::kLivePotSlots;
+    /// The most switches of a factory device (Manley Massive Passive); each has a host parameter.
+    static constexpr int kMaxSwitches = 19;
 
     explicit LiveWDFPluginProcessor(bool loadDefaultAmp = true) : LiveWDFPluginProcessor(nullptr, chain::ampSlot, loadDefaultAmp) {}
     ~LiveWDFPluginProcessor() override;
@@ -488,6 +491,7 @@ private:
     friend bool checkHeldMidi(const juce::File& voice);
     friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
+    friend bool checkPolyphony(const juce::File& voice);
     juce::AudioProcessorValueTreeState apvts_;
     OutputEffects outputEffects_;
     bool cabinetFollowsSuggestion_ = false;
@@ -516,6 +520,8 @@ private:
     KeepAwake keepAwake_;
     juce::String slotPrefix_;
     const std::atomic<float>* slotBypass_ = nullptr;
+    std::array<juce::AudioParameterInt*, kMaxSwitches> switchParams_{};
+    std::vector<std::string> switchesNamed_;
     const std::atomic<float>* slotMakeup_ = nullptr;
     // The amp's entry is its power section, played on its own while the effects loop holds a block.
     std::array<std::unique_ptr<LiveWDFPluginProcessor>, chain::circuitSlots.size()> slots_;
@@ -537,6 +543,7 @@ private:
     static constexpr std::uint32_t powerAmpInFeed = 1u << 9;
     std::array<int, kJacks> jackSources_{-1, -1, -1};
     wdf::MidiCv midiCv_;
+    std::unique_ptr<VoicePool> voices_; // an instrument's voice sets; the engine plays their shared parts
     // MIDI of blocks that could not play it, the engine busy or the block too long, played at the next block's start.
     struct HeldMidi { std::array<std::uint8_t, 3> bytes; int size; };
     std::array<HeldMidi, 512> heldMidi_{};
@@ -722,6 +729,16 @@ private:
     std::vector<std::string> liteSectionSwitches_;  // a move reloads, so the section plays exact off its fitted throw
     std::string litePick_;
     std::vector<std::pair<int, const std::atomic<float>*>> preampKnobs_;
+    // A device fitted per throw keeps every throw's Lite text, so a move swaps in its Lite without a reload or a file read:
+    // the timer builds it into the spare pair (state 0), the audio thread takes it (1) and fades out of what it swapped out (2).
+    std::map<std::string, std::string> throwLites_;
+    std::string throwLitePending_;
+    std::unique_ptr<SuperSimplePowerAmp> throwLeft_, throwRight_;
+    std::vector<std::pair<int, const std::atomic<float>*>> throwKnobs_;
+    std::atomic<int> throwState_{0};
+    int throwFade_ = 0;
+    std::array<std::array<float, 64>, 2> throwOld_{};
+    static constexpr double kThrowFade = .005;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackCheck = 16;
@@ -769,13 +786,16 @@ private:
     // 1 old Lite heard while Full is tried, 2 fading back to the main path, 3 done, 4 the other one running unheard,
     // 5 fading to it, 6 heard, 7 the reloaded slot warming up under its copy, 9 a dropped copy the audio thread lets go of.
     std::atomic<int> sideState_{0}, sideLeft_{0};
+    bool switchHandOver_ = false;
+    bool switchCopy_ = false;
+    bool handoverCopy_ = false;
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     bool sideDelayed_ = false;
     int sideTailAt_ = 0;
     std::array<std::array<float, kFallbackCheck>, 2> sideTail_{};
     juce::AudioBuffer<float> sideIn_;
-    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kCopyWarm = .5;
+    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
     bool liteOnly() const noexcept {
         return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both))
             || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
@@ -989,6 +1009,15 @@ private:
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
+    // A moved switch's contacts glide in log-ohms on the pots' live path: no rebuild.
+    struct ContactGlide { int resistor; double from, to, ohms; };
+    std::vector<ContactGlide> contactGlides_;
+    int glideLeft_ = 0, glideLength_ = 1;
+    static constexpr double kSwitchGlide = .020;
+    double glideAt() const noexcept { return 1. - static_cast<double>(glideLeft_) / glideLength_; }
+    static double contactOhms(const ContactGlide& contact, double at) noexcept;
+    void appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const;
+    void glideContacts();
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_, modulationRight_;
@@ -1021,8 +1050,8 @@ private:
     struct ControlStep { double scale, makeup; bool retry; int potRow; };
     static constexpr int kControlChunk = 1024;
     std::array<ControlStep, kControlChunk> controlLog_;
-    std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
-    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
+    std::array<std::array<double, kMaxPotKnobs + numPorts + 1>, kControlChunk / 8 + 2> potLog_;
+    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_, rightResistorMoves_;
     BlockWorker rightWorker_;
     long long rightSeenNs_ = 0; // the right worker's job time at the last block
     struct OutputSample {
@@ -1032,7 +1061,7 @@ private:
     struct StepSettings { int in, out; double tolerance; };
     OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
     void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
-                    const ControlStep& step, const decltype(potLog_)& log) noexcept;
+                    std::vector<std::pair<int, double>>& resistors, const ControlStep& step, const decltype(potLog_)& log) noexcept;
     // Which engines and Lites play a block, decided once at its start.
     struct BlockRoute {
         bool profileOnly, lightOnly, modulationLite, modulationPlays, linked, lanesShared, processStereo;
@@ -1198,6 +1227,8 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    void followSwitchParameters();
+    void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);

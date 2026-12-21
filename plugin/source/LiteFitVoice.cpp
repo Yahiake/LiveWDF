@@ -64,6 +64,8 @@ void play(voicelite::Voice& voice, wdf::MidiCv cv, const Note& note, const std::
         cv.finish(block);
         const float* midi[6]{};
         for (const auto& port : cv.ports()) {
+            if (port.kind == wdf::MidiCv::Kind::noise)
+                continue;
             midi[static_cast<size_t>(port.kind)] = port.buffer.data();
             if (port.kind == wdf::MidiCv::Kind::velocity)
                 for (size_t n = 0; n < velocity.size(); ++n)

@@ -1,0 +1,69 @@
+# Sequential Circuits Prophet-5 Rev 3 (3.0-3.2): acceptance spec for the LiveWDF device
+
+Sources: T = Prophet-5 Technical Manual TM1000D.2, 2nd ed., Rev 3.0-3.2, S/N 1301+ (sequential-prophet-5/service__…pdf; page = pdf page):
+theory 2-4..2-8 (pp 21-22), SD430 CV demux / env CV networks (p 48), SD334 W-mod + master summers (p 47), SD431 voice 1 (p 50),
+service 4-16..4-22 (VCO scale, filter tuning, VCA balance), appendix datasheets CEM3340, CEM3320, CEM3310, CA3280.
+O = owner's manual (sequential-prophet-5/owners__…pdf, scanned, pages to be cited as read). Datasheets also in _chips/.
+Kinds: manual / derived (from T parts) / measured (ngspice on the drawn sub-circuit) / unknown.
+
+## How a knob reaches a voice (T 2-3, 2-12)
+Every panel knob is read by the computer and sent as a DAC voltage into a sample/hold: OSC FREQ CVs with 14-bit resolution
+(651 uV steps, 0..10.67 V), all others 7-bit (83.3 mV steps, 128 steps). The device draws each knob as the voltage its S/H holds:
+a pot across the S/H's range, so the analog voice sees what the Prophet's voice sees. Quantisation to 128 steps is not modelled
+(the knob is continuous); listed as a known difference.
+
+## Voice (SD431), per voice
+| Item | Value | Kind |
+|---|---|---|
+| OSC A, OSC B | CEM3340, 1 V/oct at the SUM pin through matched 100K 1 % (R4321/4322), offset R4324 357K from +15, CF 1000 pF poly, scale trim R4294 5K + R4292 26.7K + R4293 5.62K at TCO | T 2-4, SD431 |
+| Pitch range | 9 octaves: keyboard 0..5 V + OSC FREQ knob 0..4 V | manual T 2-4 |
+| OSC FREQ knob | 0..4 V = 4 octaves, semitone steps on the panel (the 14-bit DAC holds exact semitones in normal mode) | manual T 2-4 |
+| OSC B LO FREQ | adds -7.5 V through B SUM CV; INIT FREQ range doubles to 9 V | manual T 2-4 |
+| OSC B KBD | off: keyboard CV removed from OSC B | T 2-4, SD334 |
+| Waveforms | A: saw, pulse; B: saw, triangle, pulse (switched by 4016 into the mixer OTAs); levels: saw 0..10 V, tri 0..5 V, pulse 0..+10 V (CEM3340 datasheet) | datasheet |
+| Pulse width | PW SUM (LM348) of OSC PW CV + W-MOD PW + P-MOD PW into pin 5: 0 V = 0 %, 5 V = 100 % (datasheet) | T, datasheet |
+| Sync | OSC A hard-synced to OSC B (pin 6/9 via 4016, C4120 .1 uF) | T 2-4, SD431 |
+| Mixer | CA3280 (Id off) OSC A amount / OSC B amount, noise through R4367 100K into the 3320 input | T 2-5, SD431 |
+| Filter | CEM3320, 4-pole LP, 150 pF poly per pole, 1 V/oct, resonance CV into Q CNTL through R4414 200K; FREQ SUM U433 = FILT S/H + FILT SUM CV + P-MOD | T 2-6, SD431 |
+| Filter env amount | CA3280 (Id active) between FILT ENV GEN and the FREQ SUM | T 2-6 |
+| Envelopes | two CEM3310; ATK/DEC/REL CVs 0..-5 V, SUS 0..+5 V (computer 0..+10 V inverted, halved by the R415/R407/R402 networks) | manual T 2-7, SD430 |
+| Final VCA | CA3280 (Id active) driven by AMP ENV; voice out through VOICE SUMMER | T 2-5, SD431 |
+| Poly-mod | sources FILT ENV (CA3280 amount) + OSC B (CA3280 amount) mixed (PMOD buffer LM348) to FREQ A, PW A, FILTER (4016 switches) | T 2-4, SD431 |
+| Wheel-mod | LFO / noise mix (SOURCE MIX) through W-MOD VCA (CA3280) by the mod wheel to FREQ A, FREQ B, PW A, PW B, FILTER | SD334 |
+| LFO | CEM3340 on PCB 3; saw, triangle, square (50 %) selectable; rate range measured | T 2-4, SD334 |
+
+Panel ranges in real units (Hz, s, cents) for cutoff, resonance, envelope times, LFO rate, glide: measured on the drawn
+sub-circuits and filled in here as each passes ngspice.
+
+## MIDI front-end (one voice now; five with the poly plumbing)
+- KEY: keyboard CV 0..5 V (5 octaves) into OSC A and OSC B MSUMs (OSC B only with KBD on) and the filter keyboard amount
+  (off / half / full); 1 V/oct.
+- GATE: both CEM3310 gate inputs; retrigger per note.
+- Velocity: none on a Rev 3 (nothing invented). Bend: pitch wheel into the oscillator summers (+-? from P-WH trim, measured).
+  Mod wheel: the W-MOD amount.
+- Poly plumbing needed when #633 lands: 5 voices, assign = rotate (the Rev 3 computer assigns to the next free voice); unison =
+  all five on one note with GLIDE; shared: LFO, noise, W-MOD and the master summers (one per CV type feeding all voices);
+  per voice: its own OSC/FILT S/H CVs (the tune table), so per-voice tuning spread = per-voice offsets on A SUM/B SUM/FILT.
+
+## Doubts
+- 7-bit knob quantisation not modelled (continuous knobs).
+
+## Checked in ngspice (CEM3340 macro as OSC A, SD431 values, SCALE at mid)
+| Keyboard CV (V) | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| ngspice Hz | 9.609 | 19.21 | 38.42 | 76.81 | 153.5 | 306.6 | 611.5 | 1216.8 | 2410.5 |
+| cents vs 1 V/oct from 0 V | 0 | -0.5 | -0.9 | -1.4 | -2.5 | -4.9 | -9.7 | -18.5 | -35.1 |
+| engine Hz (main, Accurate) | 10.63 | 20.31 | 39.60 | 78.13 | 154.8 | 307.7 | 614.8 | 1223.1 | 2424.0 |
+
+Saw 0..10 V, triangle -0.07..5.07 V, pulse 0..12.8 V, 50 % at PWM 2.5 V. The droop above 4 kHz is the macro's comparator
+speed; the Prophet's autotune corrects the offset per voice, not the droop. The engine runs about 1.2 Hz sharp at every pitch.
+
+## Engine
+Not yet: the CEM3310 macro is rejected at load (no DC operating point, two attempts) and the CEM3320 macro does not finish its
+DC search, so the voice does not load. One CEM3340 alone plays: 4.4 ms per 128-sample block p50 on Accurate (1.7x the block).
+
+## Assumed
+Chip internals are textbook circuits built to the datasheet block diagrams (CEM3340/3345 Curtis sheet, CoolAudio V3320 for the
+CEM3320, Curtis CEM3310, Intersil CA3280 FN1174). Not printed on the voice sheet: the V-to-I emitter resistors of Figure 2-4
+Detail B (33K mixer, 100K amounts), the TRI REF level (2.5 V), the 2N4250 drawn with the 2N3906 card. Not drawn: shared LFO,
+noise, wheel-mod, glide, OSC sync, OSC B FINE and INIT FREQ doubling.
