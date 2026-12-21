@@ -202,17 +202,18 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const auto& group : wdf::potControlGroups(doc)) {
         const auto& first = *std::ranges::find(parts, group.members.front().id, &wdf::SchematicComponent::id);
         const double position = first.values.contains("pos") ? first.values.at("pos") : .5;
-        controls.push_back({group.name, 0, position, static_cast<float>(position)});
+        column.push_back(static_cast<size_t>(std::ranges::find(pool.knobs, group.name, &Knob::name) - pool.knobs.begin()));
+        controls.push_back({group.name, 0, position, static_cast<float>(position), first.properties.contains("taper") ? first.properties.at("taper") : "Linear",
+                            first.values.contains("taperMid") ? first.values.at("taperMid") : 0., column.back() < pool.knobs.size() && pool.knobs[column.back()].level});
         members.emplace_back();
         for (const auto& m : group.members)
             members.back().push_back(m.id), ids.push_back(m.id);
-        column.push_back(static_cast<size_t>(std::ranges::find(pool.knobs, group.name, &Knob::name) - pool.knobs.begin()));
     }
     for (const auto& group : wdf::switchControlGroups(doc)) {
         const auto& first = *std::ranges::find(parts, group.members.front().id, &wdf::SchematicComponent::id);
         const int throws = wdf::switchResThrowCount(first);
         const double position = static_cast<double>(wdf::switchResPosition(first)) / (throws - 1);
-        controls.push_back({group.name, throws, position, static_cast<float>(position)});
+        controls.push_back({group.name, throws, position, static_cast<float>(position), "Linear", 0., false});
         members.emplace_back();
         for (const auto& m : group.members)
             members.back().push_back(m.id);
@@ -470,7 +471,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const size_t points = c.throws > 0 ? static_cast<size_t>(c.throws) : 5;
         std::vector<double> w(points);
         for (const auto [position, sign] : {std::pair{row.position[q], 1.}, {c.defaultPosition, -1.}}) {
-            const double scaled = std::clamp(position, 0., 1.) * static_cast<double>(points - 1);
+            const double scaled = DynamicsLight::axis(c, position) * static_cast<double>(points - 1);
             if (c.throws > 0) {
                 w[static_cast<size_t>(std::lround(scaled))] += sign;
                 continue;
@@ -586,8 +587,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const double plain = colour(shaper, false, nullptr);
         Vec best{0, 0, 0, 0};
         double bestLoss = 1e300;
-        for (const double drive : {-24., -12., 0., 12.})
-            for (const double bias : {0., .2})
+        for (double drive = -42; drive <= 24; drive += 6)
+            for (const double bias : {0., .3})
                 if (const double f = colour({drive, 0, bias, 0}, true, nullptr); f < bestLoss)
                     bestLoss = f, best = {drive, 0, bias, 0};
         best = lbfgs(forwardDifferences([&](const std::vector<Vec>& points) {
@@ -760,7 +761,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         Vec best = theta;
         double bestError = 1e300;
         for (double threshold = -66; threshold <= 0; threshold += 6)
-            for (const double slope : {.5, .8, 1.}) {
+            for (const double slope : {.5, .8, 1., 3., 10.}) {  // a feedback detector reaches a high ratio only past a slope of 1
                 Vec t = theta;
                 set(t, layout, gb::threshold, threshold), set(t, layout, gb::slope, slope);
                 if (const double e = error(layout, t, fast, feedback); e < bestError)
@@ -830,7 +831,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
       << (feedback ? "true" : "false") << R"(, "square": )" << (layout.square ? "true" : "false") << R"(, "shaped": )" << (shaped ? "true" : "false")
       << R"(, "controls": [)";
     for (size_t q = 0; q < controls.size(); ++q)
-        s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition << "}";
+        s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition
+          << R"(, "taper": ")" << controls[q].taper << R"(", "taper_mid": )" << controls[q].taperMid << R"(, "level": )" << (controls[q].level ? "true" : "false") << "}";
     for (const auto [name, shape] : {std::pair{"pre", &pre}, {"post", &post}}) {
         s << R"(], ")" << name << R"(": [)";
         for (size_t i = 0; i < 5; ++i)
@@ -854,7 +856,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             std::vector<double> values;
             for (size_t j = 0; j < term.points; ++j)
                 values.push_back(t[term.first + j] * scale[static_cast<size_t>(p)]);
-            const double atDefault = DynamicsLight::curveAt(values, controls[term.control].throws, controls[term.control].defaultPosition);
+            const auto& c = controls[term.control];
+            const double atDefault = DynamicsLight::curveAt(values, c.throws, DynamicsLight::axis(c, c.defaultPosition));
             if (std::ranges::all_of(values, [&](double v) { return std::abs(v - atDefault) < 1e-6; }))
                 continue;
             s << (firstCurve ? "" : ", ") << '"' << controls[term.control].name << R"(": [)";

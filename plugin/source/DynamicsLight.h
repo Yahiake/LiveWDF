@@ -117,11 +117,16 @@ public:
         int throws = 0;
         double defaultPosition = 0.;
         float position = 0.f;
+        std::string taper = "Linear";
+        double taperMid = 0.;
+        bool level = false;  // a level pot: its axis is the dB of its track fraction over the last 60 dB
     };
     std::vector<Control> controls;
     std::array<double, greybox::count> parameters{};
-    /// A curve's value at a control's position: evenly spaced points for a knob, one per throw for a switch.
-    static double curveAt(const std::vector<double>& values, int throws, double position) noexcept;
+    /// A control's curve axis at a position, [0, 1]: a knob's taper (its track fraction, or its dB for a level pot), a switch's throw.
+    static double axis(const Control& control, double position) noexcept;
+    /// A curve's value on that axis: evenly spaced points for a knob, one per throw for a switch.
+    static double curveAt(const std::vector<double>& values, int throws, double axis) noexcept;
 
 private:
     static constexpr int tablePoints = 17;

@@ -1,6 +1,7 @@
 #include "DynamicsLight.h"
 
 #include "format/Json.h"
+#include "spice/Circuit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -45,8 +46,15 @@ double DynamicsLight::Law::at() const noexcept {
         * std::pow(values[static_cast<size_t>(i + 1)] / values[static_cast<size_t>(i)], scaled - i);
 }
 
-double DynamicsLight::curveAt(const std::vector<double>& values, int throws, double position) noexcept {
-    const double scaled = std::clamp(position, 0., 1.) * static_cast<double>(values.size() - 1);
+double DynamicsLight::axis(const Control& control, double position) noexcept {
+    if (control.throws > 0)
+        return position;
+    const double fraction = wdf::taperFraction(position, wdf::potTaperNamed(control.taper), control.taperMid);
+    return control.level ? std::clamp(1. + std::log10(std::max(fraction, 1e-9)) / 3., 0., 1.) : fraction;
+}
+
+double DynamicsLight::curveAt(const std::vector<double>& values, int throws, double axis) noexcept {
+    const double scaled = std::clamp(axis, 0., 1.) * static_cast<double>(values.size() - 1);
     if (throws > 0)
         return values[static_cast<size_t>(std::lround(scaled))];
     const size_t i = std::min(static_cast<size_t>(scaled), values.size() - 2);
@@ -73,7 +81,8 @@ bool DynamicsLight::load(const std::string& json, double) {
         next.shaped_ = whole["shaped"].asBool(false);
         for (const auto& control : whole["controls"].arrVal)
             next.controls.push_back({control["name"].asString(""), control["throws"].asInt(0), number(control["default"], 0.),
-                                     static_cast<float>(number(control["default"], 0.))});
+                                     static_cast<float>(number(control["default"], 0.)), control["taper"].asString("Linear"),
+                                     number(control["taper_mid"], 0.), control["level"].asBool(false)});
         for (int p = 0; p < greybox::count; ++p) {
             const auto& entry = whole["parameters"][greybox::names[p]];
             next.base_[static_cast<size_t>(p)] = number(entry["base"], greybox::identity[static_cast<size_t>(p)]);
@@ -152,7 +161,7 @@ void DynamicsLight::update() noexcept {
         parameters = base_;
         for (const auto& curve : curves_) {
             const auto& control = controls[static_cast<size_t>(curve.control)];
-            parameters[static_cast<size_t>(curve.parameter)] += curveAt(curve.values, control.throws, control.position);
+            parameters[static_cast<size_t>(curve.parameter)] += curveAt(curve.values, control.throws, axis(control, control.position));
         }
         const auto at = [&](Param p) { return parameters[static_cast<size_t>(p)]; };
         auto& d = detector_;
