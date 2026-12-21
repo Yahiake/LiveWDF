@@ -681,7 +681,7 @@ bool checkPolyphony(const juce::File& voice) {
     int maxSounding = 0;
     double maxLevel = 0.;
     long long allocations = 0;
-    std::vector<int> assigned;
+    std::vector<int> reused, assigned;
     for (int b = 0; b < 500; ++b) {
         midi.clear();
         if (b == 10)
@@ -692,6 +692,8 @@ bool checkPolyphony(const juce::File& voice) {
             midi.addEvent(juce::MidiMessage::noteOn(1, 67, static_cast<juce::uint8>(100)), 0);
         if (b == 40)
             midi.addEvent(juce::MidiMessage::noteOn(1, 72, static_cast<juce::uint8>(100)), 0);
+        if (b == 45)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 64), 0);
         if (b == 50)
             midi.addEvent(juce::MidiMessage::noteOn(1, 76, static_cast<juce::uint8>(100)), 0);
         if (b == 60)
@@ -716,11 +718,12 @@ bool checkPolyphony(const juce::File& voice) {
 #endif
         if (processor.voices_)
             maxSounding = std::max(maxSounding, processor.voices_->sounding());
-        if (b == 80) {
+        if (b == 50 || b == 80) {
+            auto& notes = b == 50 ? reused : assigned;
             for (const auto& voice : processor.voices_->voices_)
                 if (voice->note >= 0)
-                    assigned.push_back(voice->note);
-            std::ranges::sort(assigned);
+                    notes.push_back(voice->note);
+            std::ranges::sort(notes);
         }
         const double level = block.getRMSLevel(0, 0, 128);
         maxLevel = std::max(maxLevel, level);
@@ -762,11 +765,14 @@ bool checkPolyphony(const juce::File& voice) {
     for (size_t i = 0; i < full.size() && full.size() == lite.size(); ++i)
         difference += (full[i] - lite[i]) * (full[i] - lite[i]), power += lite[i] * lite[i];
     const double late = !full.empty() && full.size() == lite.size() && power > 0. ? 10. * std::log10(difference / power + 1e-30) : 0.;
-    std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, allocations %lld, notes %d %d %d %d, "
+    std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, allocations %lld, reused %d %d %d %d, notes %d %d %d %d, "
                 "late Full blocks vs the Lite pool %.1f dB\n", maxSounding, maxLevel, finite ? "yes" : "no", allocations,
+                reused.size() > 0 ? reused[0] : -1, reused.size() > 1 ? reused[1] : -1,
+                reused.size() > 2 ? reused[2] : -1, reused.size() > 3 ? reused[3] : -1,
                 assigned.size() > 0 ? assigned[0] : -1, assigned.size() > 1 ? assigned[1] : -1,
                 assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late);
     return finite && maxSounding >= 2 && maxLevel > 1e-6 && allocations == 0
+        && reused == std::vector<int>({60, 67, 72, 76})
         && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60.;
 }
 
