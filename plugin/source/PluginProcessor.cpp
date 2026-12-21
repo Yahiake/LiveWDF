@@ -2194,7 +2194,7 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
     pre.components.push_back(probe);
     const auto rails = meterRails(pre, full);
     try {
-        const auto circuit = pre.toCircuit();
+        const auto circuit = wdf::circuitWithPortImpedances(pre);
         wdf::Engine engine(circuit, sampleRate_, attemptedGridCurrent_);
         std::vector<double> sources;
         for (const auto& s : circuit.src)
@@ -2234,7 +2234,7 @@ void LiveWDFPluginProcessor::probeCut(const wdf::LiveWDFDocument& full, wdf::Liv
             wdf::SchematicComponent at = probe;
             at.id = "FBB", at.pins = {{"pos", own}, {"neg", ground}};
             probed.components.push_back(at);
-            const auto c = probed.toCircuit();
+            const auto c = wdf::circuitWithPortImpedances(probed);
             wdf::Engine e(c, sampleRate_, attemptedGridCurrent_);
             std::vector<double> v;
             for (const auto& x : c.src)
