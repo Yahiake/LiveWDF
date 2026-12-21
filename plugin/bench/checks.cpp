@@ -2032,6 +2032,144 @@ bool checkSwitchParameters(const juce::File& drive) {
     return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
 }
 
+// A switch moved in a playing rig slot is heard on Full and on Lite alike: the slot plays as one loaded at the new throw does,
+// takes the move back, and still follows a later Lite or Full choice.
+bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite) {
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto tick = [&](LiveWDFPluginProcessor& p) {
+        LikeApp::tick(p);
+        double power = 0.;
+        for (int b = 0; b < 37; ++b) {
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .3f * static_cast<float>(std::sin(2. * kPi * 220. * static_cast<double>(sample) / kSampleRate)));
+            p.processBlock(block, midi);
+            power += block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
+        }
+        return power / 37.;
+    };
+    const auto level = [&](LiveWDFPluginProcessor& p) {
+        auto& unit = p.slot(0);
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        for (int t = 0; t < 3 || ((unit.sideState_ != 0 || unit.gatedSwitchChanged_ || unit.settling(lite == 2))
+                                  && std::chrono::steady_clock::now() < until); ++t)
+            tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        double power = 0.;
+        for (int t = 0; t < 40; ++t)
+            power = t == 30 ? tick(p) : power + tick(p);
+        return 10. * std::log10(power / 10. + 1e-30);
+    };
+    const auto load = [&](LiveWDFPluginProcessor& p, int at) {
+        p.timedFallback_ = false;
+        p.prepareToPlay(kSampleRate, 128);
+        auto& unit = p.slot(0);
+        if (!unit.loadCircuitFromFile(device))
+            return -1;
+        unit.setBlockLite(false, lite);
+        const auto groups = unit.getSwitchGroups();
+        const auto found = std::ranges::find(groups, name.toStdString(), &wdf::LiveControlGroup::name);
+        const int index = found == groups.end() ? -1 : static_cast<int>(found - groups.begin());
+        if (at >= 0)
+            unit.setSwitchGroupPosition(index, at);
+        return index;
+    };
+    LiveWDFPluginProcessor p(false), fresh(false);
+    const int index = load(p, -1);
+    if (index < 0 || load(fresh, to) != index)
+        return false;
+    auto& unit = p.slot(0);
+    const int from = unit.getSwitchGroupPosition(index);
+    const double before = level(p), wanted = level(fresh);
+    unit.setSwitchGroupPosition(index, to);
+    const double moved = level(p);
+    unit.setSwitchGroupPosition(index, from);
+    const double back = level(p);
+    unit.setBlockLite(false, 2 - lite);
+    for (int t = 0; t < 60; ++t)
+        tick(p), std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::printf("%s %d to %d on %s: %.2f dB, moved %.2f (loaded there %.2f), back %.2f, then plays %s\n", name.toRawUTF8(), from, to,
+                lite == 2 ? "Lite" : "Full", before, moved, wanted, back, unit.litePlaying() ? "Lite" : "Full");
+    return std::abs(wanted - before) > .5 && std::abs(moved - wanted) < .2 && std::abs(back - before) < .2 && unit.litePlaying() == (lite == 0);
+}
+
+// After a throw fitted on its own moves on Full, a late block's cover plays that throw's Lite, at Full's own level.
+bool checkThrowCover(const juce::File& drive) {
+    LiveWDFPluginProcessor p(false);
+    p.timedFallback_ = false;
+    bool late = false;
+    p.forcedFallback_ = [&](int) { return late; };
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(drive))
+        return false;
+    p.setBlockLite(false, 0);
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    long long sample = 0;
+    const auto level = [&] {
+        double power = 0.;
+        for (int b = 0; b < 148; ++b) {
+            if (b % 37 == 0)
+                p.timerCallback();
+            for (int i = 0; i < 128; ++i, ++sample)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .05f * static_cast<float>(std::sin(2. * kPi * 220. * static_cast<double>(sample) / kSampleRate)));
+            p.processBlock(block, midi);
+            power += b >= 111 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
+        }
+        return 10. * std::log10(power / 37. + 1e-30);
+    };
+    const auto groups = p.getSwitchGroups();
+    const int at = static_cast<int>(std::ranges::find(groups, "Line sensitivity", &wdf::LiveControlGroup::name) - groups.begin());
+    const double before = level();
+    p.setSwitchGroupPosition(at, 6);
+    const double full = level();
+    late = true;
+    const double cover = level();
+    std::printf("Full %.2f dB, moved %.2f, its cover %.2f\n", before, full, cover);
+    return !p.litePlaying() && std::abs(full - before) > 3. && std::abs(cover - full) < 1.;
+}
+
+// A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the note as
+// one played with it off, and the chorus switch sets the rate a load at that throw has.
+bool checkVoiceSwitches(const juce::File& synth) {
+    const auto play = [&](bool move, bool before) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.prepareToPlay(kSampleRate, 128);
+        if (!p.loadCircuitFromFile(synth))
+            return std::pair(0., 0.);
+        const auto set = [&] {
+            const auto groups = p.getSwitchGroups();
+            for (const auto& [name, to] : {std::pair("Sawtooth", 0), std::pair("Chorus", 2)})
+                p.setSwitchGroupPosition(static_cast<int>(std::ranges::find(groups, name, &wdf::LiveControlGroup::name) - groups.begin()), to);
+        };
+        if (move && before)
+            set();
+        juce::AudioBuffer<float> block(2, 128);
+        double power = 0., hz = 0.;
+        for (int b = 0; b < 600; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 10)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            if (b == 200 && move && !before)
+                set();
+            block.clear();
+            p.processBlock(block, midi);
+            power += b >= 400 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
+        }
+        for (const auto& port : p.midiCv_.ports())
+            hz += port.kind == wdf::MidiCv::Kind::lfo && port.knobs[0] == "Chorus" ? port.hz : 0.;
+        return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
+    };
+    const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
+    std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; loaded there %.2f dB, %.3f Hz\n", still.first, still.second,
+                moved.first, moved.second, wanted.first, wanted.second);
+    return std::abs(wanted.first - still.first) > 3. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
+        && moved.second == wanted.second;
+}
+
 // A throw on Full re-arms the fallback with the Lite fitted at the new throws: the Triple Rectifier's Red Lites on Red, its
 // Orange ones back on Orange, the Red ones from a preset on Red, none with the Red power Lite taken out, where the block
 // offers only the preamp's, and with only the Red Lites in the document those on Red and none on Orange.
@@ -3011,6 +3149,10 @@ const BenchCommand commands[] = {
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
+    {"--check-slot-switch-move", true, 6, 6, [](const juce::File& f, int, char** a) {
+        return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]))); }},
+    {"--check-throw-cover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkThrowCover(f)); }},
+    {"--check-voice-switches", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSwitches(f)); }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
