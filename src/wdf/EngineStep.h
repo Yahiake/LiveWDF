@@ -13,6 +13,7 @@
 namespace wdf {
 
 struct ExactSection;
+struct PairReplayTap;
 
 class EngineStep : public EngineCompile {
 public:
@@ -423,6 +424,7 @@ protected:
     void resetSwitchLatches() noexcept;
     // A section whose devices are all piecewise linear is stepped exactly within each mode (EngineExact.cpp).
     friend struct ExactSection;
+    friend struct PairReplayTap;  // diag/pair-solve-replay
     // Owns the section and copies it with the engine.
     struct ExactSectionPtr {
         ExactSection* section = nullptr;
@@ -576,5 +578,8 @@ protected:
     /// Forwards construction down the chain (see `EngineSolve`).
     using EngineCompile::EngineCompile;
 };
+
+// Diag (pair-solve replay): called after every sample's root solve.
+inline void (*gStepSolvedHook)(EngineStep&, int maxIter, double tol) = nullptr;
 
 }  // namespace wdf

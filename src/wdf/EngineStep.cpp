@@ -698,6 +698,8 @@ const std::vector<double>& EngineStep::step(const double* sourceValues, std::siz
     if (lamp_.length)
         stepLampReplay();
     tock(prof_.solve);
+    if (gStepSolvedHook && K_ > 0)
+        gStepSolvedHook(*this, maxIter, tol);
 
     // A block that had to fall back is not paying for itself. Spend a few
     // samples on the joint Newton reference before trying the partition
