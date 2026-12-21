@@ -797,24 +797,25 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 for (size_t l = 2; l < lawsFitted; ++l)
                     loose[tableAt[m][l] + a] = 1;
             }
-    // each anchor's sidechain gain (where it starts to compress) on a grid first, all at once: with the map held the settings' losses are
-    // apart; L-BFGS from the defaults' gain traded a threshold the Dyna Comp's Sensitivity moves 12 dB for ratio
+    // each anchor's sidechain gain (where it starts to compress) on a grid of octaves first, all at once: with the map held the settings'
+    // losses are apart; L-BFGS from the defaults' gain traded a threshold the Dyna Comp's Sensitivity moves 12 dB for ratio, and fourfold
+    // steps left the NS-2's Threshold=1 edge 6 dB late
     // every anchor ends at the best of the defaults' laws, the grid's gain and the fit by its true dB miss: the reweighted fit alone left the
     // NS-2's Decay=0 13.6 dB short of Full's open level
     std::vector<std::pair<Vec, std::vector<double>>> tried;
     reweight(fitted);
     tried.emplace_back(fitted, missDb);
     std::vector<std::pair<double, double>> bestGain(count, {HUGE_VAL, 0.});
-    for (const double step : {-3., -2., -1., 0., 1., 2., 3.}) {
+    for (double step = -6; step <= 6; ++step) {
         auto p = fitted;
         for (size_t m = 0; m < moving.size(); ++m)
             for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
                 if (const auto s = rowOf(moving[m], controls[moving[m]].anchors[a]); s && *s)
-                    p[tableAt[m][2] + a] += step * std::log(4.);
+                    p[tableAt[m][2] + a] += step * std::numbers::ln2;
         evaluate(p, nullptr);
         for (size_t s = 1; s < count; ++s)
             if (const double loss = error(perSetting[s], map); active[s] && loss < bestGain[s].first)
-                bestGain[s] = {loss, step * std::log(4.)};
+                bestGain[s] = {loss, step * std::numbers::ln2};
     }
     for (size_t m = 0; m < moving.size(); ++m)
         for (size_t a = 0; a < controls[moving[m]].anchors.size(); ++a)
