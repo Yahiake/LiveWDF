@@ -750,8 +750,43 @@ bool checkPolyphony(const juce::File& voice) {
             for (int i = 0; i < 128; ++i)
                 finite = finite && std::isfinite(static_cast<double>(block.getSample(ch, i)));
     }
-    std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s\n", maxSounding, maxLevel, finite ? "yes" : "no");
-    return finite && maxSounding >= 2 && maxLevel > 1e-6;
+    // Forced late with the first knob turned down, a Full pool plays every voice's Lite at that knob: its sums are the
+    // Lite pool's, sample for sample.
+    const auto lateSums = [&](int lite) {
+        LiveWDFPluginProcessor unit(false);
+        unit.timedFallback_ = false;
+        unit.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
+        unit.prepareToPlay(kSampleRate, 128);
+        unit.setBlockLite(false, lite);
+        std::vector<float> sums;
+        if (!unit.loadCircuitDocument(doc) || !unit.voices_ || unit.voices_->lite() != (lite == 2))
+            return sums;
+        unit.getAPVTS().getParameter("pot_0")->setValueNotifyingHost(.2f);
+        bool late = false;
+        unit.forcedFallback_ = [&](int) { return late; };
+        juce::AudioBuffer<float> block(2, 128);
+        for (int b = 0; b < 120; ++b) {
+            juce::MidiBuffer midi;
+            for (int n : {60, 64, 67, 72})
+                if (b == 10)
+                    midi.addEvent(juce::MidiMessage::noteOn(1, n, static_cast<juce::uint8>(100)), 0);
+            late = b >= 100;
+            block.clear();
+            unit.processBlock(block, midi);
+            const auto& port = *std::ranges::find(unit.midiCv_.ports(), wdf::MidiCv::Kind::voices, &wdf::MidiCv::Port::kind);
+            if (late)
+                sums.insert(sums.end(), port.buffer.begin(), port.buffer.begin() + 128);
+        }
+        return sums;
+    };
+    const auto full = lateSums(0), lite = lateSums(2);
+    double difference = 0., power = 0.;
+    for (size_t i = 0; i < full.size() && full.size() == lite.size(); ++i)
+        difference += (full[i] - lite[i]) * (full[i] - lite[i]), power += lite[i] * lite[i];
+    const double late = !full.empty() && full.size() == lite.size() && power > 0. ? 10. * std::log10(difference / power + 1e-30) : 0.;
+    std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, late Full blocks vs the Lite pool %.1f dB\n", maxSounding,
+                maxLevel, finite ? "yes" : "no", late);
+    return finite && maxSounding >= 2 && maxLevel > 1e-6 && late < -60.;
 }
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input

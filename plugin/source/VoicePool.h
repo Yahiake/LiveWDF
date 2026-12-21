@@ -25,7 +25,7 @@ public:
     struct Set {
         wdf::LiveWDFDocument doc;
         std::unique_ptr<wdf::Engine> engine; // the compiled voice; each voice is a copy (full mode)
-        std::string liteJson;               // the fitted Lite JSON: each voice in lite mode, the rest of a late block in full mode
+        std::string liteJson;               // the fitted Lite JSON: each voice in lite mode, and what covers a full voice's late samples
         int in = -1, out = -1;
         wdf::LiveWDFDocument::Instrument::Voices spec;
     };
@@ -43,8 +43,9 @@ public:
     void startHelpers(int helpers);
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;
-    /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports.
-    void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int maxIter, double tol, wdf::route::Mode mode) noexcept;
+    /// Steps the sounding voices over `samples` and writes each set's sum into `sums`' `voices` ports. The voices' engines
+    /// share one work cap of `capSteps` steps (0: none, offline).
+    void finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock::time_point cutoff, int capSteps, int maxIter, double tol, wdf::route::Mode mode) noexcept;
     /// The shared engine's solved nodes at sample `at`, which the voices read next block.
     void record(int at, const std::vector<double>& nodes) noexcept {
         for (size_t k = 0; k < sharedNodes_.size(); ++k)
@@ -61,15 +62,12 @@ public:
     void mapSwitch(int group, const std::vector<std::string>& resistors);
     void setControls(const auto& position, const auto& throwOf, bool switches) noexcept {
         for (auto& set : controls_) {
-            if (lite_) {
-                set.liteMoves.clear();
-                for (const auto& [group, label] : set.liteKnobs)
-                    set.liteMoves.emplace_back(label, position(group));
-            } else {
-                set.pots.clear(), set.varRes.clear();
-                for (const auto& [group, index, varRes] : set.knobs)
-                    (varRes ? set.varRes : set.pots).emplace_back(index, position(group));
-            }
+            set.liteMoves.clear();
+            for (const auto& [group, label] : set.liteKnobs)
+                set.liteMoves.emplace_back(label, position(group));
+            set.pots.clear(), set.varRes.clear();
+            for (const auto& [group, index, varRes] : set.knobs)
+                (varRes ? set.varRes : set.pots).emplace_back(index, position(group));
             if (!switches)
                 continue;
             set.resistors.clear();
@@ -95,15 +93,15 @@ public:
 private:
     struct Voice {
         std::unique_ptr<wdf::Engine> engine;         // full mode
-        std::unique_ptr<voicelite::Voice> liteVoice; // lite mode, or a full voice's cover
+        std::unique_ptr<voicelite::Voice> liteVoice; // lite mode, or a full voice's cover; only the audio thread plays it
         wdf::MidiCv cv;
         int set, out;
         std::vector<double> sources;
         std::vector<std::pair<size_t, int>> feeds; // source, column of `block`: CV ports first, then shared nets
         std::vector<float> block, output;          // this block's inputs by column, and its output
-        LiteMoves liteMoves;                       // knob label and position, copied per block (lite mode)
-        std::vector<float> velocityScaled;         // velocity / volts, per block (lite mode)
-        std::vector<double> liteOutput;           // process() output, per block (lite mode)
+        LiteMoves liteMoves;                       // knob label and position, copied per block
+        std::vector<float> velocityScaled;         // velocity / volts, per block
+        std::vector<double> liteOutput;            // the Lite's block
         int note = -1;
         long long since = 0;
         bool idle = true;
@@ -112,14 +110,16 @@ private:
         // Copied from the pool when posted, so a job still running past the cutoff reads nothing the audio thread writes.
         Moves pots, varRes, resistors;
         long long revision = -1, wanted = 0, switched = 0, switchedWanted = 0;
-        int samples = 0, maxIter = 0;
+        int samples = 0, maxIter = 0, capSteps = 0;
         double tol = 0.;
         wdf::route::Mode mode = wdf::route::Mode::accurate;
         std::chrono::steady_clock::time_point cutoff;
         std::atomic<int> done{0};
-        std::atomic<bool> stop{false}, covered{false};
+        std::atomic<bool> stop{false};
+        bool covered = false; // its Lite played this block
         long long aborted = 0;
         Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs, bool lite);
+        void cover(int samples) noexcept;
         void run() noexcept;
     };
     struct Job {
