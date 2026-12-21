@@ -7,6 +7,7 @@
 #include <limits>
 #include <cstddef>
 #include <cstring>
+#include <cstdlib>
 #include <utility>
 
 #include "wdf/DenseTopology.h"
@@ -647,7 +648,8 @@ public:
         gNetCount.started = started;
         if (started) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
-            const double stop = std::min(tol, ctx.modeTol);
+            static const bool replayStop = std::getenv("LIVEWDF_NETCOUNT_REPLAYSTOP") != nullptr;  // diag: the replay's stop (powered, landing)
+            const double stop = replayStop ? tol : std::min(tol, ctx.modeTol);
             const long long trials = ctx.lineTrials;
             solveRootsNewtonPass(ctx, net ? SolveNet::passSteps : keptSteps, stop, false, true);
             gNetCount.startOnly = ctx.lastConverged && ctx.lineTrials == trials;
