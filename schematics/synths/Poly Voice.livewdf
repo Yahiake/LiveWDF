@@ -3,7 +3,7 @@
   "name": "Poly Voice",
   "category": "Synth",
   "author": "LiveWDF",
-  "description": "Polyphonic synthesizer voice (4-voice rotate) based on the Mono Voice circuit",
+  "description": "Polyphonic synthesizer voice (8-voice rotate) based on the Mono Voice circuit",
   "instrument": {
     "priority": "last",
     "retrigger": true,

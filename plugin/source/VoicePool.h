@@ -25,7 +25,7 @@ public:
     struct Set {
         wdf::LiveWDFDocument doc;
         std::unique_ptr<wdf::Engine> engine; // the compiled voice; each voice is a copy (full mode)
-        std::string liteJson;               // the fitted Lite JSON (lite mode)
+        std::string liteJson;               // the fitted Lite JSON: each voice in lite mode, the rest of a late block in full mode
         int in = -1, out = -1;
         wdf::LiveWDFDocument::Instrument::Voices spec;
     };
@@ -36,6 +36,8 @@ public:
     ~VoicePool();
 
     bool lite() const noexcept { return lite_; }
+    /// Full voices that a late block hands to their Lites, as a Full device hands its rest to its Lite.
+    bool covered() const noexcept { return !lite_ && !voices_.empty() && voices_.front()->liteVoice; }
 
     /// Message thread, before the pool plays.
     void startHelpers(int helpers);
@@ -91,7 +93,7 @@ public:
 private:
     struct Voice {
         std::unique_ptr<wdf::Engine> engine;         // full mode
-        std::unique_ptr<voicelite::Voice> liteVoice; // lite mode
+        std::unique_ptr<voicelite::Voice> liteVoice; // lite mode, or a full voice's cover
         wdf::MidiCv cv;
         int set, out;
         std::vector<double> sources;
@@ -113,7 +115,7 @@ private:
         wdf::route::Mode mode = wdf::route::Mode::accurate;
         std::chrono::steady_clock::time_point cutoff;
         std::atomic<int> done{0};
-        std::atomic<bool> stop{false};
+        std::atomic<bool> stop{false}, covered{false};
         long long aborted = 0;
         Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs, bool lite);
         void run() noexcept;

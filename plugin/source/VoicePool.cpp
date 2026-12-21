@@ -12,12 +12,13 @@ constexpr int kQuietSamples = 4096; // released voices quieter than this long st
 
 VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& src, double fs, bool lite)
     : cv(s.doc, src, fs), set(index), out(s.out) {
-    if (lite) {
+    if (!s.liteJson.empty()) {
         liteVoice = std::make_unique<voicelite::Voice>();
         liteVoice->load(s.liteJson, fs);
         liteOutput.resize(wdf::MidiCv::kMaxBlock);
         velocityScaled.resize(wdf::MidiCv::kMaxBlock);
-    } else {
+    }
+    if (!lite) {
         engine = std::make_unique<wdf::Engine>(*s.engine);
         if (s.in >= 0 && s.out >= 0) {
             engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
@@ -34,6 +35,7 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
 }
 
 void VoicePool::Voice::run() noexcept {
+    // A full voice's Lite plays first, so the audio thread can take the rest of a block cut at the cutoff from it.
     if (liteVoice) {
         // Lite mode: analytic DSP, ~100x cheaper than the full WDF solve.
         for (const auto& [label, position] : liteMoves)
@@ -58,13 +60,16 @@ void VoicePool::Voice::run() noexcept {
         }
         // Run as many samples as we can before the deadline, but the Lite is cheap: it won't hit it.
         liteVoice->process(midi.data(), liteOutput.data(), samples);
-        for (int s = 0; s < samples; ++s) {
+        if (engine)
+            covered.store(true, std::memory_order_release);
+        for (int s = 0; engine == nullptr && s < samples; ++s) {
             output[static_cast<size_t>(s)] = static_cast<float>(liteOutput[static_cast<size_t>(s)]);
             done.store(s + 1, std::memory_order_release);
             if (stop.load(std::memory_order_relaxed))
                 break;
         }
-        return;
+        if (!engine)
+            return;
     }
     if (revision != wanted) {
         revision = wanted;
@@ -260,9 +265,8 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             std::copy_n(from, n, voice.block.begin() + static_cast<std::ptrdiff_t>(j * n));
         }
         if (const auto& controls = controls_[static_cast<size_t>(voice.set)]; voice.wanted != revision_) {
-            if (lite_) {
-                voice.liteMoves = controls.liteMoves;
-            } else {
+            voice.liteMoves = controls.liteMoves;
+            if (!lite_) {
                 voice.pots = controls.pots, voice.varRes = controls.varRes;
                 if (voice.switchedWanted != controls.switched)
                     voice.resistors = controls.resistors, voice.switchedWanted = controls.switched;
@@ -272,6 +276,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
         voice.samples = samples, voice.maxIter = maxIter, voice.tol = tol, voice.cutoff = cutoff, voice.mode = mode;
         voice.done.store(0, std::memory_order_relaxed);
         voice.stop.store(false, std::memory_order_relaxed);
+        voice.covered.store(false, std::memory_order_relaxed);
         // The helpers first, so this thread, which plays the shared part after, takes the smallest share.
         lanes[static_cast<size_t>(sounding_++) % lanes.size()]->share.push_back(&voice);
     }
@@ -311,9 +316,10 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 continue;
             const bool ran = !voice.idle && !frozen(voice);
             const int done = ran ? voice.done.load(std::memory_order_acquire) : 0;
+            const bool covered = ran && voice.covered.load(std::memory_order_acquire);
             float lo = voice.held, hi = voice.held;
             for (size_t s = 0; s < n; ++s) {
-                const float x = static_cast<int>(s) < done ? voice.output[s] : voice.held;
+                const float x = static_cast<int>(s) < done ? voice.output[s] : covered ? static_cast<float>(voice.liteOutput[s]) : voice.held;
                 voice.held = x;
                 lo = std::min(lo, x), hi = std::max(hi, x);
                 sum[s] += x;
