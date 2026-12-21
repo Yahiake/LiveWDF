@@ -393,7 +393,8 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
         lightLeft_->reset();
         lightRight_->reset();
         liteAdapt_->load(lightLeft_->layers(), adaptLayers_);
-        preampAdapt_->load(preampStandIn_ ? preampLeft_.get() : nullptr, adaptLayers_);
+        if (preampAdapt_)
+            preampAdapt_->load(preampStandIn_ ? preampLeft_.get() : nullptr, adaptLayers_);
         preampLeft_->reset();
         preampRight_->reset();
     }
@@ -2484,8 +2485,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     auto adapt = std::make_unique<LiteAdapt>();
     adapt->load(newLight.layers(), adaptLayers_);
     auto playedDoc = doc;
-    auto preampAdapt = std::make_unique<LiteAdapt>();
-    preampAdapt->load(standIn && !preampLight ? preamp.get() : nullptr, adaptLayers_);
+    auto preampAdapt = standIn && !preampLight ? std::make_unique<LiteAdapt>() : nullptr;
+    if (preampAdapt)
+        preampAdapt->load(preamp.get(), adaptLayers_);
     auto modulationRight = newModulation;
     auto bbdRight = newBbd;
     // A switch to Lite plays on the Lites that ran beside; one to Full keeps the Lites heard beside it while Full warms up.

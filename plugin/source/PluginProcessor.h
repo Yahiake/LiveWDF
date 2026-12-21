@@ -695,7 +695,8 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
-    // Each Lite, its fallback's adapting copy and the preamp's come with a device's load: a place never loaded has none.
+    // Each Lite and its fallback's adapting copy come with a device's load, so a place never loaded has none; the preamp's
+    // copy only with a preamp stand-in to adapt.
     std::unique_ptr<SectionModel> lightLeft_, lightRight_;
     int dynamicsControl_ = -1, dynamicsSense_ = -1, dynamicsSenseRight_ = -1;
     bool dynamicsWhole_ = false;

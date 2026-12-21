@@ -1074,7 +1074,7 @@ bool checkLiteNoAdapt(const juce::File& amp, const juce::File& wav, const juce::
         }
         processor.timerCallback();
         processor.timerCallback();
-        return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !(processor.*adapt)->started();
+        return adaptsOnFull && (processor.powerAmpProfileActive_ || processor.preampLight_) && !((processor.*adapt) && (processor.*adapt)->started());
     };
     return adaptsOnFullOnly(amp, &LiveWDFPluginProcessor::liteAdapt_) && adaptsOnFullOnly(pedal, &LiveWDFPluginProcessor::preampAdapt_);
 }
