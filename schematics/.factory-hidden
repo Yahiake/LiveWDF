@@ -1,10 +1,10 @@
 # Paths are relative to Factory and remain available through Open File.
-# Oberheim SEM: the engine cannot start its discrete saw-reset latch yet (schematics/synths/Oberheim SEM.md)
-synths/Oberheim SEM.livewdf
 synths/Test VCO.livewdf
 synths/SEM Filter.livewdf
 synths/OTA Cascade Filter.livewdf
 synths/Sallen-Key Filter.livewdf
+# Oberheim SEM: the engine cannot start its discrete saw-reset latch yet (schematics/synths/Oberheim SEM.md)
+synths/Oberheim SEM.livewdf
 synths/Diode Ladder Filter.livewdf
 synths/Minimoog Model D.livewdf
 synths/Minimoog Noise.livewdf
