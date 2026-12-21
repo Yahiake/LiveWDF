@@ -769,10 +769,14 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         });
     };
     // the times, as the old staircase calibration set them from bursts: the defaults' (stage one) or per anchor (stage two) its replayed attack
-    // and release against Full's, by the log of their ratio, three times; a setting the burst does not move keeps its start
+    // and release against Full's, by the log of their ratio, three times; a setting the burst does not move keeps its start. A feedback
+    // sense's anchors are timed in the closed loop though fitted teacher-forced: as the Lite plays them (teacher-forced, the LA-2A's Peak
+    // Reduction released in 90 ms against Full's 180)
     std::vector<float> played(count * length);
     std::vector<std::pair<double, double>> replayed(count);
     const auto retime = [&](Vec& p, bool base, int rounds = 3) {
+        const bool fitting = closedLoop;
+        closedLoop = closedLoop || (feedback && !base);
         for (int round = 0; round < rounds; ++round) {
             evaluate(p, nullptr);
             std::vector<std::array<std::optional<double>, 2>> ratio(count);
@@ -803,6 +807,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (size_t j = 0; j < p.size(); ++j)
                 p[j] = timeParameter[j] ? std::clamp(p[j], start[j] - std::log(8.), start[j] + std::log(8.)) : p[j];
         }
+        closedLoop = fitting;
     };
     const Setting plan = setting(Kind::dynamics);
     Vec fitted = start;
