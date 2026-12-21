@@ -1252,6 +1252,72 @@ int checkHeldLiteStage(const juce::File& amp, const juce::File& drive, const juc
     return heldMs < 20. && worst > .5f ? 0 : 1;
 }
 
+// Diag: N instances of one all-Lite rig (none, a device, or the strip: main, slot 6, slot 0) played one after another on
+// the calling thread, as one DAW process thread plays its strips; load time and resident memory per instance.
+int runInstances(int argc, char** argv) {
+    const int n = std::atoi(argv[2]);
+    const bool paced = std::atoi(argv[4]) != 0;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(juce::File(argv[3])));
+    if (reader == nullptr)
+        return 1;
+    const int frames = static_cast<int>(reader->lengthInSamples), block = std::atoi(argv[5]);
+    juce::AudioBuffer<float> input(1, frames);
+    reader->read(&input, 0, frames, 0, true, false);
+    const auto rssMb = [] {
+        long pages = 0, rss = 0;
+        if (FILE* f = std::fopen("/proc/self/statm", "r"); f != nullptr && std::fscanf(f, "%ld %ld", &pages, &rss) == 2)
+            std::fclose(f);
+        return static_cast<double>(rss) * 4096. / 1048576.;
+    };
+    using clock = std::chrono::steady_clock;
+    const auto us = [](clock::time_point a, clock::time_point b) { return std::chrono::duration<double, std::micro>(b - a).count(); };
+    std::printf("rss before any instance %.0f MB\n", rssMb());
+    std::vector<std::unique_ptr<LiveWDFPluginProcessor>> units;
+    juce::AudioBuffer<float> buffer(2, block);
+    juce::MidiBuffer midi;
+    constexpr int slots[] = {chain::ampSlot, 6, 0};
+    for (int i = 0; i < n; ++i) {
+        const auto began = clock::now();
+        auto& p = *units.emplace_back(std::make_unique<LiveWDFPluginProcessor>());
+        selectMode(p, BenchMode::CompiledPreview);
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            p.getAPVTS().getParameter(id)->setValueNotifyingHost(p.getAPVTS().getParameter(id)->convertTo0to1(2.f));
+        p.prepareToPlay(reader->sampleRate, block);
+        for (int k = 6; k < argc; ++k)
+            if (auto& unit = p.slot(slots[k - 6]); !unit.loadCircuitFromFile(juce::File(argv[k])) || !waitForBenchmarkPlan(unit, buffer, midi, true, false))
+                return 1;
+        std::printf("instance %d loaded in %.0f ms, rss %.0f MB\n", i + 1, us(began, clock::now()) / 1e3, rssMb());
+    }
+    std::vector<double> each, whole;
+    const auto began = clock::now();
+    for (int start = 0; start + block <= frames; start += block) {
+        if (paced)
+            std::this_thread::sleep_until(began + std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(start / reader->sampleRate)));
+        const auto from = clock::now();
+        for (auto& p : units) {
+            for (int ch = 0; ch < 2; ++ch)
+                buffer.copyFrom(ch, 0, input, 0, start, block);
+            const auto at = clock::now();
+            p->processBlock(buffer, midi);
+            each.push_back(us(at, clock::now()));
+        }
+        whole.push_back(us(from, clock::now()));
+    }
+    const auto spread = [](std::vector<double> v) {
+        std::ranges::sort(v);
+        return std::pair{v[v.size() / 2], v[std::min(v.size() - 1, v.size() * 99 / 100)]};
+    };
+    // The first second warms up: plans settle, caches fill.
+    const size_t skip = static_cast<size_t>(reader->sampleRate / block);
+    const auto [eachP50, eachP99] = spread({each.begin() + static_cast<long>(skip * units.size()), each.end()});
+    const auto [wholeP50, wholeP99] = spread({whole.begin() + static_cast<long>(skip), whole.end()});
+    std::printf("instances %d block %d: per instance p50 %.1f p99 %.1f us, all per block p50 %.1f p99 %.1f us, rss %.0f MB\n", n, block,
+                eachP50, eachP99, wholeP50, wholeP99, rssMb());
+    return 0;
+}
+
 // With LIVEWDF_NO_HELPERS=1, Full and Lite alike, the chain plays every stage on the calling thread and starts no worker.
 int checkNoHelpers(const juce::File& amp, const juce::File& drive, const juce::File& wav) {
     juce::AudioFormatManager formats;
@@ -2508,6 +2574,7 @@ const BenchCommand commands[] = {
     {"--check-lite-rate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkLiteRate(f)); }},
     {"--check-lite-no-adapt", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLiteNoAdapt(f, juce::File(a[3]), juce::File(a[4]))); }},
     {"--check-held-lite-stage", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkHeldLiteStage(f, juce::File(a[3]), juce::File(a[4])); }},
+    {"--instances", false, 6, 9, [](const juce::File&, int argc, char** a) { return livewdf::runInstances(argc, a); }},
     {"--check-no-helpers", true, 5, 5, [](const juce::File& f, int, char** a) { return livewdf::checkNoHelpers(f, juce::File(a[3]), juce::File(a[4])); }},
     {"--check-pool-keeps-audio-cpu", true, 3, 3, [](const juce::File& f, int, char**) { return livewdf::checkPoolKeepsAudioCpu(f); }},
     {"--check-split-amp-to-lite", true, 4, 4, [](const juce::File& f, int, char** a) { return livewdf::checkSplitAmpToLite(f, juce::File(a[3])); }},
