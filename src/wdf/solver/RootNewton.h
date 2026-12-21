@@ -726,6 +726,9 @@ public:
             cur->v[t] = ctx.vv[pT[t]];
         limitGrids(cur->v, [&](int t) { return ctx.vvPrev[pT[t]]; });
         cur->warm = PentodePairSolve::warmAt(tubes, vRoot, iRoot);
+        static const bool oneOffOnly = std::getenv("LWDF_PAIR_ONEOFF") != nullptr;  // diag variant
+        if (oneOffOnly && cur->warm.pairCase == PentodePairSolve::BothOn)
+            return false;
         if (!evaluate(*cur))
             return false;
         const bool poweredPreview = ctx.powerTubes && !ctx.staticMode;
