@@ -735,7 +735,7 @@ private:
     std::atomic<int> throwState_{0};
     int throwFade_ = 0;
     std::array<std::array<float, 64>, 2> throwOld_{};
-    static constexpr double kThrowFade = .005;
+    static constexpr double kThrowFade = .015;
     // With the exact power amp on, the profile plays the full circuit's cut voltage beside it
     // and takes over spans the exact solve rejects or is about to miss the deadline in.
     static constexpr int kFallbackCheck = 16;
