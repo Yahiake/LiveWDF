@@ -1433,7 +1433,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     // A choice by hand, or another mode, wins at once: only Auto waits out the window. What is to play next waits until it
     // plays as asked, as an EQ Lite does until it is derived.
     const bool onAuto = switchWaits();
-    if (const int state = sideState_.load(std::memory_order_relaxed); (state == 1 || state == 4) && !onAuto)
+    if (const int state = sideState_.load(std::memory_order_relaxed); (state == 1 || state == 4) && !onAuto && !switchHandOver_)
         sideLeft_.store(0, std::memory_order_relaxed);
     if (const int state = sideState_.load(std::memory_order_relaxed);
         (state == 1 && settling(false)) || (state == 4 && copy_ && copy_->settling(!sideFull_)) || (state == 7 && settling(!sideFull_)))
