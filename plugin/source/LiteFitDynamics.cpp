@@ -894,7 +894,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return std::sqrt(squares / std::max(frames, 1.));
     };
     const auto initial = weight;
-    auto kept = std::tuple{HUGE_VAL, fitted, map, initial, knots};
+    auto kept = std::tuple{HUGE_VAL, fitted, map, initial, knots, false};
     std::string checked;
     for (const auto& run : runs) {
         fitted = run;
@@ -912,7 +912,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             const double played = inCircuit(fitted);
             checked += " " + std::to_string(missDb[0]).substr(0, 5) + "/" + std::to_string(played).substr(0, 5);
             if (played < std::get<0>(kept))
-                kept = {played, fitted, map, weight, knots};
+                kept = {played, fitted, map, weight, knots, closedLoop};
         };
         check();
         // a feedback sense: again in the closed loop, the map held and the gain and the map's scale loose too, so the loop's gain and
@@ -931,11 +931,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     log("dynamics runs, training / in-circuit dB at the defaults:" + checked);
     if (!std::isfinite(std::get<0>(kept)))
         return result.message = "no run played in the circuit", result;
-    std::tie(std::ignore, fitted, map, weight, knots) = kept;
+    bool keptClosed;
+    std::tie(std::ignore, fitted, map, weight, knots, keptClosed) = kept;
     // stage two: the map and the defaults held, each moving control's gain, peak gain and scale at its other anchors on the settings that
-    // move only it
+    // move only it, in the loop the kept run was fitted in (fitted in the closed loop the LA-2A's Peak Reduction played 9-13 dB short,
+    // teacher-forced 1.0)
     holdMap = true;
-    closedLoop = feedback;
+    closedLoop = keptClosed;
     std::ranges::fill(loose, 0);
     active[0] = 0;
     for (size_t m = 0; m < moving.size(); ++m)
