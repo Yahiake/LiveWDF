@@ -371,7 +371,7 @@ bool renderPool(const wdf::LiveWDFDocument& document, Section section, const std
                 row[turned[b]] = static_cast<double>(c >> b & 1);
             add(list[c % list.size()], row);
         }
-        const auto ends = [&](auto at) {  // each knob alone at an end, then all of them there
+        const auto ends = [&](auto at) {
             for (const size_t j : turned)
                 for (int w = 0; w < extra.edges; ++w) {
                     auto row = rest;
