@@ -1424,7 +1424,10 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
-    const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false);
+    // A switch move a rig slot must reload for crosses over to a copy at the new throw, as a Lite choice does.
+    const bool gatedSwitchChanged = gatedSwitchChanged_.exchange(false) || switchHandOver_;
+    switchHandOver_ = gatedSwitchChanged && host_ && chain::rig && slotIndex_ != chain::ampSlot && !isNonRealtime();
+    const bool handOver = profileChanged || switchHandOver_;
     // A switch while playing runs the Lites beside the main path first (playSide), or in a rig's slot a copy of the slot
     // (playWithCopy), and the reload waits for them.
     // A choice by hand, or another mode, wins at once: only Auto waits out the window. What is to play next waits until it
@@ -1437,16 +1440,16 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         sideLeft_.store(std::max(sideLeft_.load(std::memory_order_relaxed), static_cast<int>(kOverloadWindow * sampleRate_)), std::memory_order_relaxed);
     const bool approve = sideLeft_.load(std::memory_order_relaxed) == 0 && autoFull_.load(std::memory_order_relaxed) == 0;
     // The audio thread leaves the side alone in states 0, 3 and 9, so only those swap it.
-    if (int state = sideState_.load(std::memory_order_acquire); state == 4 && !profileChanged) {
+    if (int state = sideState_.load(std::memory_order_acquire); state == 4 && !handOver) {
         sideState_.compare_exchange_strong(state, 9, std::memory_order_relaxed);
     } else if (state == 3) {
         const auto retired = std::pair(std::move(side_), std::move(copy_));
         sideState_.store(0, std::memory_order_relaxed);
-    } else if (((state == 5 || state == 6) && !profileChanged) || (state == 1 && !profileChanged && approve)) {
+    } else if (((state == 5 || state == 6) && !handOver) || (state == 1 && !profileChanged && approve)) {
         sideState_.store(2, std::memory_order_relaxed);
     } else if (state == 4 && sideFull_ && approve) {
         sideState_.compare_exchange_strong(state, 5, std::memory_order_relaxed);
-    } else if (state == 0 && profileChanged && !isNonRealtime() && (host_ ? chain::rig && slotIndex_ != chain::ampSlot : !liteOnly() && !tremolo_)) {
+    } else if (state == 0 && handOver && !isNonRealtime() && (host_ ? chain::rig && slotIndex_ != chain::ampSlot : !liteOnly() && !tremolo_)) {
         // Without the Lite fallback nothing covers Full's late blocks, so an overloaded one does not play on for the window.
         const double window = !onAuto ? 0. : liteFallback::on.load(std::memory_order_relaxed) ? kSwitchWindow : kOverloadWindow;
         auto side = host_ ? nullptr : buildSide();
@@ -1462,7 +1465,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         }
     }
     const int side = sideState_.load(std::memory_order_relaxed);
-    const bool sideWaits = profileChanged && side != 0 && side != 1 && side != 6;
+    const bool sideWaits = handOver && side != 0 && side != 1 && side != 6;
     const bool reloadUnderCopy = side == 6 && copy_;
     if (!sideWaits && ((portTopologyChanged && rejectedPortRequest_ != requestedPorts) ||
         effectiveOversamplingChoice(currentDoc_) != attemptedOversamplingChoice_ ||
@@ -1474,6 +1477,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         || unitsChanged_.exchange(false)
         || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_))) {
         const juce::File circuitFile = currentFile_;
+        switchHandOver_ = false;
         if (!loadCircuitDocument(currentDoc_, false, gatedSwitchChanged)) {
             if (gatedSwitchChanged) {
                 const auto lock = lockEngines();

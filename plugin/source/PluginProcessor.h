@@ -783,6 +783,7 @@ private:
     // 1 old Lite heard while Full is tried, 2 fading back to the main path, 3 done, 4 the other one running unheard,
     // 5 fading to it, 6 heard, 7 the reloaded slot warming up under its copy, 9 a dropped copy the audio thread lets go of.
     std::atomic<int> sideState_{0}, sideLeft_{0};
+    bool switchHandOver_ = false;
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     bool sideDelayed_ = false;
