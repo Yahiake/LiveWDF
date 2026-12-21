@@ -11,8 +11,7 @@ namespace livewdf {
 /// A dynamics device's fitted sidechain. Light keeps the audio path and the gain element exact and drops the
 /// heavy sidechain circuit; this drives the rail left on the gain element's control pin from the sense pin's
 /// voltage one sample earlier: high-pass and peak biquads, gain into a tanh clip, a full-wave or square-law rectifier
-/// or a true-RMS one read in the log domain, with a soft diode drop, an attack/release peak detector and a monotone
-/// piecewise-linear map to control volts.
+/// with a soft diode drop, an attack/release peak detector and a monotone piecewise-linear map to control volts.
 ///
 /// A profile with a "whole" section replaces the audio path as well: an input stage, the gain cell as a
 /// fitted gain law of the control volts, fitted SuperSimple layers after it with the output pot's law, and a
@@ -69,8 +68,7 @@ private:
     Biquad highPass_, peak_;
     double highPassHz_ = 30., highPassQ_ = .707, peakHz_ = 1000., peakQ_ = .7;
     double clip_ = 1., diode_ = .6, sharpness_ = 20., quiescent_ = 0.;
-    bool square_ = false, rms_ = false;
-    double rmsSeconds_ = .008, rmsMix_ = 1., meanSquare_ = 0.;
+    bool square_ = false;
     std::vector<double> knots_, slopes_;
     std::array<Law, 10> laws_{};
     std::vector<std::string> slots_;

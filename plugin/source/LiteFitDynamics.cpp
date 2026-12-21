@@ -481,12 +481,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             }
         }
     }
-    // last the log of the diode's sharpness, the detector's law and its averaging time, set by the grid only: a gate's edge and a hard knee
-    // want it sharper than 20 per volt, and a peak detector calibrated on tones over-compressed the RNLA's music by 2.3 dB. The law is
-    // 0 a peak, 1 a square-law and 2 a true-RMS one: the mean square over the averaging time read in the log domain, as a log-domain RMS
-    // converter does (THAT 4301), so the follower and the map run in log level and the map is the textbook threshold and ratio
-    const size_t sharpAt = start.size(), squareAt = sharpAt + 1, rmsAt = squareAt + 1;
-    start.insert(start.end(), {std::log(20.), 0., std::log(.008)});
+    // last the log of the diode's sharpness and the detector's law (1: square, an RMS sensing's), set by the grid only: a gate's edge and a
+    // hard knee want it sharper than 20 per volt, and a peak detector calibrated on tones over-compressed the RNLA's music by 2.3 dB
+    const size_t sharpAt = start.size(), squareAt = sharpAt + 1;
+    start.insert(start.end(), {std::log(20.), 0.});
     // the fit runs in two stages (ballistics and static curve apart, as compressor models are characterised): the defaults alone, the
     // detector's shape, the map and the base laws; then each control's table on the settings that move only it, the rest held. `free`
     // marks what L-BFGS moves, `active` the settings in the loss; attack and release are never loose, retime sets them from the burst
@@ -565,11 +563,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         Tangent dLevel{}, dVolt{}, dh1{}, dh2{}, dz1{}, dz2{}, dHp{}, dU{};
         bool settled = false;
         // the map reads the level above the rectifier's output in silence, so the control rests where Full's does
-        const bool square = p[squareAt] > .5 && p[squareAt] < 1.5, rms = p[squareAt] > 1.5;
-        const double sharp = std::exp(p[sharpAt]), floor = rms ? 0 : std::log1p(std::exp(-sharp * diode)) / sharp, dFloor = rms ? 0 : -1 / (1 + std::exp(sharp * diode));
-        const double rmsMix = -std::expm1(-1. / (rate * std::exp(p[rmsAt])));
-        double meanSquare = 0;
-        Tangent dMeanSquare{};
+        const bool square = p[squareAt] > .5;
+        const double sharp = std::exp(p[sharpAt]), floor = std::log1p(std::exp(-sharp * diode)) / sharp, dFloor = -1 / (1 + std::exp(sharp * diode));
         const double rest = senseRest[setting];
         for (size_t s = 0; s < length; ++s) {
             Tangent above = dLevel;
@@ -609,21 +604,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     dU[m] = peak[0] * dHp[m] + dz1[m];
                     dz1[m] = peak[1] * dHp[m] - peak[3] * dU[m] + dz2[m], dz2[m] = peak[2] * dHp[m] - peak[4] * dU[m];
                 }
-            const double driven = current[2] * u, t = std::tanh(driven / clip), clipped = clip * t, bend = 1 - t * t;
-            Tangent dClipped{0, 0, bend * driven, bend * current[2] * du[1], clipped - driven * bend, bend * current[2] * du[0], 0, 0};
-            if (loop)
-                for (size_t m = 0; m < dClipped.size(); ++m)
-                    dClipped[m] += bend * current[2] * dU[m];
-            meanSquare += rms ? rmsMix * (clipped * clipped - meanSquare) : 0;
-            const double magnitude = rms ? .5 * std::log(meanSquare + 1e-30) : square ? clipped * clipped : std::sqrt(clipped * clipped + 1e-8);
+            const double driven = current[2] * u, t = std::tanh(driven / clip), clipped = clip * t;
+            const double magnitude = square ? clipped * clipped : std::sqrt(clipped * clipped + 1e-8), slope = square ? 2 * clipped : clipped / magnitude;
             const double over = (magnitude - diode) * sharp, rect = (over > 30 ? over : std::log1p(std::exp(over))) / sharp;
-            const double open = over > 30 ? 1 : 1 / (1 + std::exp(-over)), slope = square ? 2 * clipped : clipped / magnitude;
-            Tangent dRect;
-            for (size_t m = 0; m < dRect.size(); ++m) {
-                dMeanSquare[m] += rms ? rmsMix * (2 * clipped * dClipped[m] - dMeanSquare[m]) : 0;
-                dRect[m] = open * (rms ? .5 * dMeanSquare[m] / (meanSquare + 1e-30) : slope * dClipped[m]);
-            }
-            dRect[6] -= open;
+            const double open = over > 30 ? 1 : 1 / (1 + std::exp(-over)), dDriven = open * slope * (1 - t * t);
+            Tangent dRect{0, 0, dDriven * driven, dDriven * current[2] * du[1], open * slope * (clipped - driven * (1 - t * t)),
+                          dDriven * current[2] * du[0], -open, 0};
+            if (loop)
+                for (size_t m = 0; m < dRect.size(); ++m)
+                    dRect[m] += dDriven * current[2] * dU[m];
             const bool rising = rect > level;
             const double mix = rising ? attack : release;
             for (size_t j = 0; j < dLevel.size(); ++j)
@@ -744,10 +733,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (const double gain : {-1., 0., 1., 2., 3., 4., 5.})
         for (const double diode : {0., .1, .3, .6})
             for (const double sharp : {20., 80.})
-                for (const double form : {0., 1., 2., 3., 4.}) {
+                for (const double square : {0., 1.}) {
                     auto p = start;
-                    p[first[2]] += gain * std::log(4.), p[2] = diode, p[sharpAt] = std::log(sharp), p[squareAt] = std::min(form, 2.);
-                    p[rmsAt] = std::log(.002 * std::pow(4., std::max(form - 2, 0.)));
+                    p[first[2]] += gain * std::log(4.), p[2] = diode, p[sharpAt] = std::log(sharp), p[squareAt] = square;
                     starts.emplace_back(evaluate(p, nullptr), p);
                 }
     std::ranges::sort(starts, {}, &std::pair<double, Vec>::first);
@@ -847,9 +835,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         text << R"(], "sense": {"part": ")" << sense.first << R"(", "pin": )" << sense.second << R"(}, "control": {"part": ")" << controlPin.first
              << R"(", "pin": )" << controlPin.second << R"(}, "highpass": {"hz": 30, "q": 0.707}, "peak": {"hz": )" << std::exp(p[1])
              << R"(, "q": 0.7}, "clip_volts": )" << std::exp(p[0]) << R"(, "diode_volts": )" << std::abs(p[2])
-             << R"(, "diode_sharpness": )" << std::exp(p[sharpAt]) << (p[squareAt] > 1.5 ? R"(, "detector": "rms", "rms_seconds": )" + std::to_string(std::exp(p[rmsAt])) : p[squareAt] > .5 ? R"(, "detector": "square")" : "") << R"(, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
+             << R"(, "diode_sharpness": )" << std::exp(p[sharpAt]) << (p[squareAt] > .5 ? R"(, "detector": "square")" : "") << R"(, "quiescent_volts": )" << map[0] << R"(, "knots": [)";
         for (int j = 0; j < features - 1; ++j)
-            text << (j ? ", " : "") << knots[j] + (p[squareAt] > 1.5 ? 0 : std::log1p(std::exp(-std::exp(p[sharpAt]) * std::abs(p[2]))) / std::exp(p[sharpAt]));
+            text << (j ? ", " : "") << knots[j] + std::log1p(std::exp(-std::exp(p[sharpAt]) * std::abs(p[2]))) / std::exp(p[sharpAt]);
         text << R"(], "slopes": [)";
         for (int j = 1; j < features; ++j)
             text << (j > 1 ? ", " : "") << map[static_cast<size_t>(j)];
