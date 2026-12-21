@@ -622,9 +622,9 @@ public:
 
     /// A pass with the pentode pair eliminated exactly at every iterate (PentodePairSolve): Newton on the triodes' rows
     /// only, whose Jacobian takes the pair's sensitivity, I + (Z_TT - Z_TP Y Z_PT) J_T with Y = J_P (I + Z_PP J_P)^-1.
-    /// Grid limiter, four halvings, landing and stop as solveRootsNewtonPass, but no per-row step limits: they cut the
-    /// output stage's big swings, which the exact pair takes in one step, and cost the hard samples extra steps. The pair's
-    /// warm start comes from the root at `root` and the currents in ii. A pair miss or `maxIter` steps without the stop
+    /// Grid limiter, four halvings and stop as solveRootsNewtonPass, but every powered stop lands and no per-row step limits:
+    /// they cut the output stage's big swings, which the exact pair takes in one step, and cost the hard samples extra steps.
+    /// The pair's warm start comes from the root at `root` and the currents in ii. A pair miss or `maxIter` steps without the stop
     /// leave vv, ii and J as they were.
     static bool solvePairPass(NewtonContext& ctx, const RootDevice* pair, int maxIter, double tol, const double* root) noexcept {
         constexpr int nMax = kPairOuterRows;
@@ -736,7 +736,9 @@ public:
         bool reached = false;
         int steps = 0;
         for (;; ++steps) {
-            const bool landing = poweredPreview && cur->norm < tol && cur->norm >= ctx.modeTol;
+            // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
+            // output stage multiplies it; one linear step takes it out where stopping at the mode's residual would not.
+            const bool landing = poweredPreview && cur->norm < tol;
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
             double dv[nMax];
