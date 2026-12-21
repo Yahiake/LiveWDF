@@ -165,8 +165,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return best ? Pin{std::get<1>(*best), std::get<2>(*best)} : Pin{};
     };
     const Pin controlPin = pinOn(controlNet, true);
-    // the sense: from the section's sense ports through its kept parts, never across the control or a supply
-    std::set<std::string> supply{doc.groundNode};
+    // the sense: from the section's sense ports through its kept parts, never across the control, a supply or the input
+    std::set<std::string> supply{doc.groundNode, doc.inputNet()};  // the input jack is a source, not a solved node
     for (const auto& p : parts)
         if (p.type == "rail")
             for (const auto& [_, net] : p.pins)
@@ -674,13 +674,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (size_t f = 0; f < frames; ++f)
             if (phase[f] >= 0)
                 row.weight[f] = static_cast<float>(1 / (present * count[static_cast<size_t>(phase[f])]));
-        if (feedback) {  // the detector's input teacher-forced: the open path at Full's depth, from frame centre to frame centre
+        if (feedback) {  // the detector's input teacher-forced: the open path at Full's gain (its squash included), frame centre to frame centre
             row.source.resize(piece);
             for (size_t s = 0; s < piece; ++s) {
                 const double at = std::clamp((static_cast<double>(s) + .5) / frame - .5, 0., static_cast<double>(frames - 1));
                 const size_t f = std::min(static_cast<size_t>(at), frames - 2);
-                const double depth = -std::lerp(row.target[f], row.target[f + 1], at - static_cast<double>(f));
-                row.source[s] = static_cast<float>(gb::cell<double>(row.u[s], std::clamp(depth, 0., 100.), shaper[0], shaper[1], shaper[2], shaper[3], shaped));
+                row.source[s] = static_cast<float>(row.u[s] * std::pow(10., std::min(std::lerp(row.target[f], row.target[f + 1], at - static_cast<double>(f)), 20.f) / 20));
             }
         }
     }
