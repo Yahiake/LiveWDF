@@ -737,7 +737,7 @@ public:
         int steps = 0;
         for (;; ++steps) {
             // Every powered stop lands: the pair's rows are exact, so the triode rows' residual is all that is left and the
-            // output stage multiplies it; one linear step takes it out where stopping at the mode's residual would not.
+            // output stage multiplies it; one linear step from inside the mode's stop takes it out.
             const bool landing = poweredPreview && cur->norm < tol;
             if ((reached = cur->norm < tol && !landing) || steps == maxIter || (steps > 0 && ctx.spent()))
                 break;
@@ -832,7 +832,7 @@ public:
         for (int pass = 0; pass < view.count && !ctx.spent() &&
                            pinDomains(ctx, view);
              ++pass)
-            if (!(pair && solvePairPass(ctx, pair, maxIter, tol, ctx.vv.data())))
+            if (!(pair && solvePairPass(ctx, pair, maxIter, std::min(tol, ctx.modeTol), ctx.vv.data())))
                 solveRootsNewtonPass(ctx, maxIter, tol, false, true);
     }
 
@@ -848,7 +848,7 @@ public:
         // An eliminable pentode pair takes solvePairPass instead, which lands with the pair's own sensitivity.
         const bool started = keptSteps > 0 && linearisedStart(ctx);
         const RootDevice* pair = started ? eliminablePair(ctx) : nullptr;
-        pair = pair && solvePairPass(ctx, pair, keptSteps, tol, vvPrev.data()) ? pair : nullptr;
+        pair = pair && solvePairPass(ctx, pair, keptSteps, std::min(tol, ctx.modeTol), vvPrev.data()) ? pair : nullptr;
         if (started && !pair) {
             const bool firstStep = std::exchange(ctx.acceptFirstStep, false);
             solveRootsNewtonPass(ctx, keptSteps, std::min(tol, ctx.modeTol), false, true);
