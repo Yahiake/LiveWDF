@@ -101,7 +101,7 @@ struct BjtModel {
     /// The card's Early, roll-off and recombination terms as ratios at (vbe, vbc), NPN frame:
     /// the transport current's scale and the extra base current per unit of Is*(e^(vbe/nfVt)-1).
     struct PlainRatios { double transport, leak; };
-    PlainRatios plainRatios(double vbe, double vbc) const noexcept {
+    PlainRatios ratiosAt(double vbe, double vbc) const noexcept {
         const double neVt = Ne * Vt;
         const double iBe = Is * std::expm1(std::min(kBJtMaxExpArg, vbe / nfVt));
         double transport = 1.0 - (Vaf > 0.0 ? vbc / Vaf : 0.0) - (Var > 0.0 ? vbe / Var : 0.0);
@@ -110,6 +110,18 @@ struct BjtModel {
                           : iBe != 0.0 ? Ise * std::expm1(std::min(kBJtMaxExpArg, vbe / neVt)) / iBe
                                        : Ise * nfVt / (Is * neVt);
         return {transport, leak};
+    }
+    /// The ratios Preview plays: at the bias, but a transistor off at rest, such as a rectifier or a
+    /// switch (under a nanoampere), only matters while it conducts, so it takes them where the card's gain peaks.
+    PlainRatios plainRatios(double vbe, double vbc) const noexcept {
+        PlainRatios best = ratiosAt(vbe, vbc);
+        if (Is * std::expm1(vbe / nfVt) >= 1e-9) return best;
+        const auto gain = [&](PlainRatios r) { return r.transport / (1.0 / Bf + r.leak); };
+        for (double i = 1e-6; i <= 1.0; i *= 1.2) {
+            const double on = nfVt * std::log1p(i / Is);
+            if (const auto r = ratiosAt(on, vbc + on - vbe); gain(r) > gain(best)) best = r;
+        }
+        return best;
     }
     /// The plain Ebers-Moll card carrying those ratios: the card's currents at (vbe, vbc).
     BjtModel plainAt(double vbe, double vbc) const noexcept {

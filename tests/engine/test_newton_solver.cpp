@@ -379,6 +379,37 @@ TEST_CASE("Preview Newton recovers through repeated compressor overloads", "[new
     CHECK(preview.stateRejectCount() == 0);
 }
 
+TEST_CASE("Preview's envelope detector attacks and compresses like Accurate", "[newton][preview]") {
+    wdf::LiveWDFDocument document;
+    std::string error;
+    REQUIRE(document.loadFromFile("schematics/pedals_fx/MXR Dyna Comp CA3080.livewdf", error));
+    const auto circuit = document.toCircuit();
+    const auto port = static_cast<size_t>(std::ranges::find(circuit.src, document.inputId(), &wdf::Src::name) - circuit.src.begin());
+    wdf::Engine accurate(circuit, kFs), preview(circuit, kFs);
+    const int out = accurate.nodeIndex(document.outputNet());
+    preview.prepareRoutes(port, out, wdf::route::forMode(wdf::route::Mode::previewLive), false, document.inputVoltsPerFullScale(), false);
+    preview.useRoutes(wdf::route::Mode::previewLive);
+    const auto gains = [&](wdf::Engine& engine, double tol) {
+        auto sources = engine.dcValues();
+        std::vector<double> gain;
+        for (int ms = 0; ms < 300; ++ms) {
+            double peak = 0.0;
+            for (int n = 0; n < 48; ++n) {
+                sources[port] = .5 * document.inputVoltsPerFullScale() * std::sin(2.0 * kPi * (ms * 48 + n) / 48.0);
+                peak = std::max(peak, std::abs(engine.step(sources, engine.kDefaultMaxIterations, tol)[size_t(out)]));
+            }
+            gain.push_back(20.0 * std::log10(peak));
+        }
+        size_t attack = gain.size();
+        while (attack > 0 && std::abs(gain[attack - 1] - gain.back()) <= 1.0) --attack;
+        return std::pair{gain.back(), attack};
+    };
+    const auto [accurateGain, accurateAttack] = gains(accurate, accurate.kDefaultTolerance);
+    const auto [previewGain, previewAttack] = gains(preview, preview.kPreviewTolerance);
+    CHECK(std::abs(previewGain - accurateGain) < 1.0);
+    CHECK(previewAttack <= 2 * accurateAttack);
+}
+
 TEST_CASE("Only a power section alone starts Preview Newton from the last root's Jacobian", "[newton][preview][pentode]") {
     wdf::LiveWDFDocument amp, power;
     std::string error;
