@@ -1,12 +1,11 @@
 #include "DynamicsLight.h"
 
-#include "GainLite.h"
 #include "format/Json.h"
 
 #include <algorithm>
 #include <cmath>
-#include <memory>
 #include <numbers>
+#include <tuple>
 
 namespace livewdf {
 namespace {
@@ -46,14 +45,55 @@ double DynamicsLight::Law::at() const noexcept {
         * std::pow(values[static_cast<size_t>(i + 1)] / values[static_cast<size_t>(i)], scaled - i);
 }
 
-bool DynamicsLight::load(const std::string& json, double rate) {
+double DynamicsLight::curveAt(const std::vector<double>& values, int throws, double position) noexcept {
+    const double scaled = std::clamp(position, 0., 1.) * static_cast<double>(values.size() - 1);
+    if (throws > 0)
+        return values[static_cast<size_t>(std::lround(scaled))];
+    const size_t i = std::min(static_cast<size_t>(scaled), values.size() - 2);
+    return values[i] + (scaled - static_cast<double>(i)) * (values[i + 1] - values[i]);
+}
+
+lite::Coefficients<double> greybox::analog(const std::array<double, 5>& w, double rate) {
+    const double k = std::tan(std::numbers::pi * std::min(w[3], .45 * rate) / rate), q = w[4], norm = 1. / (1. + k / q + k * k);
+    return {(w[0] * k * k + w[1] * k / q + w[2]) * norm, 2. * (w[0] * k * k - w[2]) * norm, (w[0] * k * k - w[1] * k / q + w[2]) * norm,
+            2. * (k * k - 1.) * norm, (1. - k / q + k * k) * norm};
+}
+
+bool DynamicsLight::load(const std::string& json, double) {
     wdf::json::Value root;
     std::string error;
     if (!wdf::json::Value::parse(json, root, error) || root["format"].asString("") != "livewdf-dynamics-light")
         return false;
-    // On the heap: it holds a power-amp model of hundreds of KB and macOS gives worker threads 512 KB of stack.
-    const auto owned = std::make_unique<DynamicsLight>();
-    auto& next = *owned;
+    DynamicsLight next;
+    const auto& whole = root["whole"];
+    if (whole.isObject()) {
+        next.whole_ = true;
+        next.feedback_ = whole["feedback"].asBool(false);
+        next.detector_.square = whole["square"].asBool(false);
+        next.shaped_ = whole["shaped"].asBool(false);
+        for (const auto& control : whole["controls"].arrVal)
+            next.controls.push_back({control["name"].asString(""), control["throws"].asInt(0), number(control["default"], 0.),
+                                     static_cast<float>(number(control["default"], 0.))});
+        for (int p = 0; p < greybox::count; ++p) {
+            const auto& entry = whole["parameters"][greybox::names[p]];
+            next.base_[static_cast<size_t>(p)] = number(entry["base"], greybox::identity[static_cast<size_t>(p)]);
+            for (size_t c = 0; c < next.controls.size(); ++c) {
+                std::vector<double> values;
+                for (const auto& v : entry["curves"][next.controls[c].name].arrVal)
+                    values.push_back(number(v, 0.));
+                if (values.empty())
+                    continue;
+                if (values.size() < 2 || (next.controls[c].throws > 0 && values.size() != static_cast<size_t>(next.controls[c].throws)))
+                    return false;
+                next.curves_.push_back({p, static_cast<int>(c), std::move(values)});
+            }
+        }
+        for (const auto& [shape, name] : {std::pair{&next.preShape_, "pre"}, {&next.postShape_, "post"}})
+            for (size_t i = 0; i < 5; ++i)
+                (*shape)[i] = number(whole[name].arrVal.size() == 5 ? whole[name].arrVal[i] : wdf::json::Value{}, (*shape)[i]);
+        *this = std::move(next);
+        return true;
+    }
     for (const auto& id : root["removed"].arrVal)
         next.removed.push_back(id.asString(""));
     next.controlPart = root["control"]["part"].asString("");
@@ -72,20 +112,12 @@ bool DynamicsLight::load(const std::string& json, double rate) {
         next.knots_.push_back(number(knot, 0.));
     for (const auto& slope : root["slopes"].arrVal)
         next.slopes_.push_back(number(slope, 0.));
-    const auto& whole = root["whole"];
-    next.whole_ = whole.isObject();
     for (size_t law = 0; law < next.laws_.size(); ++law) {
-        const auto& entry = law == 7 ? root["quiescent"]
-            : law < 4 ? root[std::array{"attack", "release", "gain", "peak_gain"}[law]]
-                      : whole[std::array{"input_gain", "sense_gain", "output_gain"}[law - 4]];
+        const auto& entry = root[std::array{"attack", "release", "gain", "peak_gain", "quiescent"}[law]];
         const auto& values = entry["values"].arrVal;
         // A knob that moves the control's resting volts (the CS-3 Sustain) is optional; without it they stay put.
-        if (law == 7 && values.empty()) {
+        if (law == 4 && values.empty()) {
             next.laws_[law].values[0] = next.quiescent_;
-            continue;
-        }
-        if (law >= 4 && law < 7 && !next.whole_) {
-            next.laws_[law].values[0] = 1.;
             continue;
         }
         if (values.empty() || values.size() > static_cast<size_t>(tablePoints))
@@ -96,38 +128,8 @@ bool DynamicsLight::load(const std::string& json, double rate) {
         for (int i = 0; i < target.points; ++i)
             target.values[static_cast<size_t>(i)] = std::max(number(values[static_cast<size_t>(i)], 1.), 1.e-7);
     }
-    if (next.whole_) {
-        next.inputHz_ = number(whole["input_highpass"]["hz"], 20.);
-        next.inputQ_ = number(whole["input_highpass"]["q"], .707);
-        next.senseHz_ = number(whole["sense_highpass"]["hz"], 30.);
-        next.senseQ_ = number(whole["sense_highpass"]["q"], .707);
-        next.sensePeakHz_ = number(whole["sense_peak"]["hz"], 1000.);
-        next.sensePeakQ_ = number(whole["sense_peak"]["q"], .7);
-        next.sensePeakDb_ = number(whole["sense_peak"]["gain_db"], 0.);
-        // A photoresistor cell keys its gain on the log of the cells' total conductance, which follows the
-        // control volts through each cell's own attack and release; any other cell keys on the volts.
-        for (const auto& photo : whole["cell"]["photo"].arrVal) {
-            PhotoCell cell;
-            cell.dark = 1. / number(photo["dark_ohms"], 1.e7);
-            cell.span = 1. / number(photo["bright_ohms"], 1000.) - cell.dark;
-            cell.reference = number(photo["reference_volts"], 1.);
-            cell.gamma = number(photo["gamma"], 1.);
-            cell.attackSeconds = number(photo["attack_seconds"], .01);
-            cell.releaseSeconds = number(photo["release_seconds"], .1);
-            cell.conductance = cell.dark;
-            next.photo_.push_back(cell);
-        }
-        for (const auto& volts : whole["cell"][next.photo_.empty() ? "control_volts" : "log_conductance"].arrVal)
-            next.cellVolts_.push_back(number(volts, 0.));
-        for (const auto& gain : whole["cell"]["gain"].arrVal)
-            next.cellGain_.push_back(number(gain, 1.));
-        if (next.cellVolts_.size() < 2 || next.cellVolts_.size() != next.cellGain_.size()
-            || !next.layers_.load(whole["layers"].serialize(), rate))
-            return false;
-    } else if (next.removed.empty() || next.controlPart.empty() || next.sensePart.empty()) {
-        return false;
-    }
-    if (next.knots_.size() != next.slopes_.size() || next.clip_ <= 0.)
+    if (next.removed.empty() || next.controlPart.empty() || next.sensePart.empty() || next.knots_.size() != next.slopes_.size()
+        || next.clip_ <= 0.)
         return false;
     *this = std::move(next);
     return true;
@@ -135,61 +137,72 @@ bool DynamicsLight::load(const std::string& json, double rate) {
 
 void DynamicsLight::prepare(double sampleRate) noexcept {
     rate_ = sampleRate;
-    design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0.,
-           rate_);
-    for (auto& cell : photo_) {
-        cell.attack = -std::expm1(-1. / (rate_ * cell.attackSeconds));
-        cell.release = -std::expm1(-1. / (rate_ * cell.releaseSeconds));
+    design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0., rate_);
+    for (auto [shape, biquad] : {std::pair{&preShape_, &pre_}, {&postShape_, &post_}}) {
+        const auto c = greybox::analog(*shape, rate_);
+        std::tie(biquad->b0, biquad->b1, biquad->b2, biquad->a1, biquad->a2) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
     }
-    design(inputHighPass_.b0, inputHighPass_.b1, inputHighPass_.b2, inputHighPass_.a1, inputHighPass_.a2, true,
-           inputHz_, inputQ_, 0., rate_);
-    design(senseHighPass_.b0, senseHighPass_.b1, senseHighPass_.b2, senseHighPass_.a1, senseHighPass_.a2, true,
-           senseHz_, senseQ_, 0., rate_);
-    design(sensePeak_.b0, sensePeak_.b1, sensePeak_.b2, sensePeak_.a1, sensePeak_.a2, false, sensePeakHz_,
-           sensePeakQ_, sensePeakDb_, rate_);
+    dirty_ = true;
     update();
 }
 
 void DynamicsLight::update() noexcept {
+    if (whole_) {
+        using namespace greybox;
+        parameters = base_;
+        for (const auto& curve : curves_) {
+            const auto& control = controls[static_cast<size_t>(curve.control)];
+            parameters[static_cast<size_t>(curve.parameter)] += curveAt(curve.values, control.throws, control.position);
+        }
+        const auto at = [&](Param p) { return parameters[static_cast<size_t>(p)]; };
+        auto& d = detector_;
+        d.sidechain = lite::rbj(lite::Shape::lowCut, std::exp(at(sidechainHz)), 0., .707, rate_);
+        std::tie(d.threshold, d.slope, d.expansion, d.knee, d.range) = std::tuple{at(threshold), at(slope), at(expansion), std::max(at(knee), .01), at(range)};
+        const auto timed = [&](Param p) { return mix(at(p), rate_); };
+        std::tie(d.attack, d.release, d.average) = std::tuple{timed(attack), timed(release), timed(average)};
+        std::tie(d.slowShare, d.slowAttack, d.slowRelease, d.lagAttack, d.lagRelease) = std::tuple{at(slowShare), timed(slowAttack), timed(slowRelease), timed(lagAttack), timed(lagRelease)};
+        makeup_ = std::pow(10., at(makeup) / 20.);
+        dirty_ = false;
+        return;
+    }
     attackMix_ = -std::expm1(-1. / (rate_ * laws_[0].at()));
     releaseMix_ = -std::expm1(-1. / (rate_ * laws_[1].at()));
     gain_ = laws_[2].at();
-    inputGain_ = laws_[4].at();
-    senseGain_ = laws_[5].at();
-    outputGain_ = laws_[6].at();
-    quiescent_ = laws_[7].at();
-    design(peak_.b0, peak_.b1, peak_.b2, peak_.a1, peak_.a2, false, peakHz_, peakQ_, 20. * std::log10(laws_[3].at()),
-           rate_);
+    quiescent_ = laws_[4].at();
+    design(peak_.b0, peak_.b1, peak_.b2, peak_.a1, peak_.a2, false, peakHz_, peakQ_, 20. * std::log10(laws_[3].at()), rate_);
 }
 
 void DynamicsLight::reset() noexcept {
     highPass_.z1 = highPass_.z2 = peak_.z1 = peak_.z2 = level_ = sense = 0.;
     settled_ = false;
-    for (auto* section : {&inputHighPass_, &senseHighPass_, &sensePeak_})
-        section->z1 = section->z2 = 0.;
-    control_ = quiescent_;
-    for (auto& cell : photo_)
-        cell.conductance = cell.dark;
-    layers_.reset();
+    pre_.z1 = pre_.z2 = post_.z1 = post_.z2 = cellOut_ = 0.;
+    auto& d = detector_;
+    d.z1 = d.z2 = d.mean = d.level = d.slow = d.lag = 0.;
 }
 
-// Knobs past the laws are the layers' own, offset by the law count.
 int DynamicsLight::knobIndex(const std::string& name) const noexcept {
+    if (whole_) {
+        const auto control = std::ranges::find(controls, name, &Control::name);
+        return control != controls.end() && control->throws == 0 ? static_cast<int>(control - controls.begin()) : -1;
+    }
     const auto law = std::ranges::find(laws_, name, &Law::knob);
-    if (!name.empty() && law != laws_.end())
-        return static_cast<int>(law - laws_.begin());
-    const int layer = whole_ ? layers_.knobIndex(name) : -1;
-    return layer < 0 ? -1 : static_cast<int>(laws_.size()) + layer;
+    return !name.empty() && law != laws_.end() ? static_cast<int>(law - laws_.begin()) : -1;
 }
 
 int DynamicsLight::switchKnobIndex(const std::string& name, int throws) const noexcept {
+    if (whole_) {
+        const auto control = std::ranges::find(controls, name, &Control::name);
+        return control != controls.end() && control->throws == throws ? static_cast<int>(control - controls.begin()) : -1;
+    }
     const int law = knobIndex(name);
-    return law >= 0 && law < static_cast<int>(laws_.size()) && laws_[static_cast<size_t>(law)].points == throws ? law : -1;
+    return law >= 0 && laws_[static_cast<size_t>(law)].points == throws ? law : -1;
 }
 
 void DynamicsLight::setKnob(int index, float position) noexcept {
-    if (index >= static_cast<int>(laws_.size())) {
-        layers_.setKnob(index - static_cast<int>(laws_.size()), position);
+    if (whole_) {
+        auto& control = controls[static_cast<size_t>(index)];
+        dirty_ = dirty_ || control.position != position;
+        control.position = position;
         return;
     }
     laws_[static_cast<size_t>(index)].position = position;
@@ -197,30 +210,16 @@ void DynamicsLight::setKnob(int index, float position) noexcept {
 }
 
 void DynamicsLight::processWhole(float* samples, int frames) noexcept {
+    if (dirty_)
+        update();
+    using namespace greybox;
+    const auto at = [&](Param p) { return parameters[static_cast<size_t>(p)]; };
     for (int n = 0; n < frames; ++n) {
-        double key = control_;
-        if (!photo_.empty()) {
-            double total = 0.;
-            for (auto& cell : photo_) {
-                const double target = cell.dark
-                    + cell.span * std::pow(std::clamp(control_ / cell.reference, 0., 1.), cell.gamma);
-                cell.conductance += (target > cell.conductance ? cell.attack : cell.release) * (target - cell.conductance);
-                total += cell.conductance;
-            }
-            key = std::log(total);
-        }
-        const auto upper = std::ranges::upper_bound(cellVolts_, key);
-        const size_t i = static_cast<size_t>(std::clamp<std::ptrdiff_t>(upper - cellVolts_.begin(), 1,
-                                                                          static_cast<std::ptrdiff_t>(cellVolts_.size()) - 1));
-        const double t = std::clamp((key - cellVolts_[i - 1]) / (cellVolts_[i] - cellVolts_[i - 1]), 0., 1.);
-        const double cell = cellGain_[i - 1] + t * (cellGain_[i] - cellGain_[i - 1]);
-        const double after = cell * inputGain_ * inputHighPass_.process(samples[n]);
-        control_ = process(senseGain_ * sensePeak_.process(senseHighPass_.process(after)));
-        samples[n] = static_cast<float>(after);
+        const double u = pre_.process(samples[n]);
+        const double depth = detector_.depth(feedback_ ? cellOut_ : u);
+        cellOut_ = cell(u, depth, at(drive), at(driveDepth), at(bias), at(biasDepth), shaped_);
+        samples[n] = static_cast<float>(makeup_ * post_.process(cellOut_));
     }
-    layers_.process(samples, frames);
-    for (int n = 0; n < frames; ++n)
-        samples[n] = static_cast<float>(samples[n] * outputGain_);
 }
 
 // The state a biquad holds after a constant input forever.

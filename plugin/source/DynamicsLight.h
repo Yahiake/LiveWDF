@@ -1,21 +1,90 @@
 #pragma once
 
-#include "SuperSimplePowerAmp.h"
+#include "FittedRate.h"
+#include "GainLite.h"
 
 #include <array>
+#include <cmath>
+#include <numbers>
 #include <string>
 #include <vector>
 
 namespace livewdf {
 
-/// A dynamics device's fitted sidechain. Light keeps the audio path and the gain element exact and drops the
-/// heavy sidechain circuit; this drives the rail left on the gain element's control pin from the sense pin's
-/// voltage one sample earlier: high-pass and peak biquads, gain into a tanh clip, a full-wave rectifier with a
-/// soft diode drop, an attack/release peak detector and a monotone piecewise-linear map to control volts.
+/// The grey-box form of a dynamics device's whole Lite: the classic compressor of Giannoulis, Massberg and Reiss (JAES
+/// 2012) with every parameter set by the controls, as Wright and Valimaki's grey-box LA-2A (DAFx 2022). Each parameter is
+/// a base in its natural domain (dB, log seconds) plus one curve per control that moves it.
+namespace greybox {
+enum Param { threshold, slope, expansion, knee, range, attack, release, average, slowShare, slowAttack, slowRelease, lagAttack,
+             lagRelease, sidechainHz, makeup, drive, driveDepth, bias, biasDepth, count };
+inline constexpr const char* names[count] = {"threshold_db", "slope", "expansion", "knee_db", "range_db", "log_attack_s", "log_release_s",
+                                             "log_average_s", "slow_share", "log_slow_attack_s", "log_slow_release_s", "log_lag_attack_s",
+                                             "log_lag_release_s", "log_sidechain_hz", "makeup_db", "drive_db", "drive_per_db", "bias",
+                                             "bias_per_db"};
+
+/// Each parameter where its stage does nothing: times of 1e-13 s (a share of 1), no range, no slow share, no shaper.
+inline constexpr std::array<double, count> identity{0., 0., 0., .01, 0., -30., -30., -30., 0., -30., -30., -30., -30., 2.3, 0., 0., 0., 0., 0.};
+
+/// A one-pole's share per sample for a time in log seconds.
+template <class T> T mix(T logSeconds, double rate) {
+    using std::exp;
+    return 1. - exp(-1. / (rate * exp(logSeconds)));
+}
+
+/// The sidechain, one sample: high-pass, rectifier (peak or square law), an optional averager, the attack/release peak
+/// follower, the gain computer in dB (threshold, compression slope above it, expansion slope below it, a quadratic knee, the
+/// range as a soft floor), then a slow follower of the depth whose share slows the release after long compression (program
+/// dependence) and the cell's own lag. A stage whose mix is 1 or share 0 is the identity. T is double for the player, a
+/// dual number for the fit.
+template <class T> struct Detector {
+    lite::Coefficients<T> sidechain{T(1.), T(0.), T(0.), T(0.), T(0.)};
+    T threshold{}, slope{}, expansion{}, knee{}, range{};
+    T attack{1.}, release{1.}, average{1.}, slowShare{}, slowAttack{1.}, slowRelease{1.}, lagAttack{1.}, lagRelease{1.};
+    bool square = false;
+    T z1{}, z2{}, mean{}, level{}, slow{}, lag{};
+
+    T depth(T source) {
+        using std::abs, std::log, std::tanh;
+        const T s = sidechain[0] * source + z1;
+        z1 = sidechain[1] * source - sidechain[3] * s + z2;
+        z2 = sidechain[2] * source - sidechain[4] * s;
+        mean += average * ((square ? s * s : abs(s)) - mean);
+        level = lite::follow(level, mean, attack, release);
+        const T x = (square ? 10. / std::numbers::ln10 : 20. / std::numbers::ln10) * log(level + 1e-12) - threshold, half = .5 * knee;
+        T d = x > half ? slope * x : x < -1. * half ? -1. * expansion * x
+            : (slope * (x + half) * (x + half) + expansion * (x - half) * (x - half)) / (2. * knee);
+        if (range > 0.)
+            d = range * tanh(d / range);
+        slow = lite::follow(slow, d, slowAttack, slowRelease);
+        d = d + slowShare * (slow - d);
+        lag = lite::follow(lag, d, lagAttack, lagRelease);
+        return lag;
+    }
+};
+
+/// The gain cell at a depth: gain times the sample through a saturating shaper whose ceiling and bias follow the depth.
+template <class T> T cell(T u, T depth, T drive, T driveDepth, T bias, T biasDepth, bool shaped) {
+    using std::exp, std::tanh;
+    const T v = exp(depth * (-std::numbers::ln10 / 20.)) * u;
+    if (!shaped)
+        return v;
+    const T ceiling = exp((drive - driveDepth * depth) * (std::numbers::ln10 / 20.)), b = bias + biasDepth * depth, t = tanh(b);
+    return ceiling * (tanh(v / ceiling + b) - t) / (1. - t * t);
+}
+
+/// A biquad from an analog section's low-, band- and high-pass weights around one pole pair (all ones: flat).
+lite::Coefficients<double> analog(const std::array<double, 5>& lowBandHighHzQ, double rate);
+}  // namespace greybox
+
+/// A dynamics device's Lite, one of two forms.
 ///
-/// A profile with a "whole" section replaces the audio path as well: an input stage, the gain cell as a
-/// fitted gain law of the control volts, fitted SuperSimple layers after it with the output pot's law, and a
-/// sense filter from the cell's output that feeds the sidechain, so no circuit runs at all.
+/// Sidechain (the shipped Lites): Light keeps the audio path and the gain element exact and drops the heavy sidechain
+/// circuit; this drives the rail left on the gain element's control pin from the sense pin's voltage one sample earlier:
+/// high-pass and peak biquads, gain into a tanh clip, a full-wave rectifier with a soft diode drop, an attack/release peak
+/// detector and a monotone piecewise-linear map to control volts.
+///
+/// Whole (a "whole" section, the grey-box form above): no circuit runs. Pre biquad, the cell, post biquad and make-up; the
+/// detector reads the pre biquad's output (feed-forward) or the cell's output one sample late (feedback).
 class DynamicsLight {
 public:
     bool load(const std::string& json, double rate = fittedRate);
@@ -42,6 +111,18 @@ public:
     std::string controlPart, sensePart;
     int controlPin = 0, sensePin = 0;
 
+    /// The whole form's controls (a switch has throws) and its parameters at their positions.
+    struct Control {
+        std::string name;
+        int throws = 0;
+        double defaultPosition = 0.;
+        float position = 0.f;
+    };
+    std::vector<Control> controls;
+    std::array<double, greybox::count> parameters{};
+    /// A curve's value at a control's position: evenly spaced points for a knob, one per throw for a switch.
+    static double curveAt(const std::vector<double>& values, int throws, double position) noexcept;
+
 private:
     static constexpr int tablePoints = 17;
     struct Biquad {
@@ -49,8 +130,8 @@ private:
         double process(double x) noexcept;
         double settle(double x) noexcept;
     };
-    /// Attack and release seconds, sidechain gain, peak gain, for a whole device the input, sense and output
-    /// gains, and the control's resting volts, sampled at evenly spaced positions of the knob that sets it.
+    /// Attack and release seconds, sidechain gain, peak gain and the control's resting volts, sampled at evenly spaced
+    /// positions of the knob that sets it.
     struct Law {
         std::string knob;
         std::array<double, tablePoints> values{};
@@ -63,22 +144,21 @@ private:
     double highPassHz_ = 30., highPassQ_ = .707, peakHz_ = 1000., peakQ_ = .7;
     double clip_ = 1., diode_ = .6, sharpness_ = 20., quiescent_ = 0.;
     std::vector<double> knots_, slopes_;
-    std::array<Law, 8> laws_{};
+    std::array<Law, 5> laws_{};
     double rate_ = 48000., attackMix_ = 1., releaseMix_ = 1., gain_ = 1., level_ = 0.;
     bool settled_ = false;
 
-    bool whole_ = false;
-    Biquad inputHighPass_, senseHighPass_, sensePeak_;
-    double inputHz_ = 20., inputQ_ = .707, senseHz_ = 30., senseQ_ = .707;
-    double sensePeakHz_ = 1000., sensePeakQ_ = .7, sensePeakDb_ = 0., control_ = 0., inputGain_ = 1., senseGain_ = 1.,
-           outputGain_ = 1.;
-    struct PhotoCell {
-        double dark = 1.e-7, span = 1.e-3, reference = 1., gamma = 1., attackSeconds = .01, releaseSeconds = .1;
-        double attack = 1., release = 1., conductance = 1.e-7;
+    struct Curve {
+        int parameter, control;
+        std::vector<double> values;
     };
-    std::vector<PhotoCell> photo_;
-    std::vector<double> cellVolts_, cellGain_;
-    SuperSimplePowerAmp layers_;
+    std::array<double, greybox::count> base_{};
+    std::vector<Curve> curves_;
+    std::array<double, 5> preShape_{1., 1., 1., 1000., .5}, postShape_{1., 1., 1., 1000., .5};
+    Biquad pre_, post_;
+    greybox::Detector<double> detector_;
+    bool whole_ = false, feedback_ = false, shaped_ = false, dirty_ = true;
+    double cellOut_ = 0., makeup_ = 1.;
     void update() noexcept;
 };
 

@@ -15,6 +15,12 @@ struct DcStart {
 };
 
 void keepDcStartsIn(const std::string& utf8Folder);
+// While one lives, every compile solves its own cold start and keeps none, so a render repeats bit for bit
+// whatever this process or an earlier one compiled before (Prepare Lite's fits).
+struct IsolatedDcStarts {
+    IsolatedDcStarts();
+    ~IsolatedDcStarts();
+};
 bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start);
 void keepDcStart(std::uint64_t key, const DcStart& start);
 

@@ -12,6 +12,7 @@ namespace {
 std::mutex mutex;
 std::unordered_map<std::uint64_t, DcStart> starts;
 std::filesystem::path folder;
+int isolated = 0;
 
 std::filesystem::path fileFor(std::uint64_t key) {
     char name[24];
@@ -21,6 +22,16 @@ std::filesystem::path fileFor(std::uint64_t key) {
 
 } // namespace
 
+IsolatedDcStarts::IsolatedDcStarts() {
+    const std::lock_guard lock(mutex);
+    ++isolated;
+}
+
+IsolatedDcStarts::~IsolatedDcStarts() {
+    const std::lock_guard lock(mutex);
+    --isolated;
+}
+
 void keepDcStartsIn(const std::string& utf8Folder) {
     const std::lock_guard lock(mutex);
     folder = std::u8string(utf8Folder.begin(), utf8Folder.end());
@@ -28,6 +39,8 @@ void keepDcStartsIn(const std::string& utf8Folder) {
 
 bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start) {
     const std::lock_guard lock(mutex);
+    if (isolated > 0)
+        return false;
     if (const auto found = starts.find(key); found != starts.end()) {
         start = found->second;
     } else {
@@ -42,6 +55,8 @@ bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start) {
 
 void keepDcStart(std::uint64_t key, const DcStart& start) {
     const std::lock_guard lock(mutex);
+    if (isolated > 0)
+        return;
     starts[key] = start;
     if (folder.empty())
         return;
