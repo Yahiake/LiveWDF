@@ -2517,7 +2517,7 @@ static int diagSwitchMove(int, char** argv) {
                 block.copyFrom(ch, 0, input, 0, i, 128);
             p.processBlock(block, midi);
             for (int ch = 0; ch < 2; ++ch)
-                out.copyFrom(ch, 0, block, ch, 0, 128);
+                out.copyFrom(ch, i, block, ch, 0, 128);
             std::this_thread::sleep_until(next += std::chrono::microseconds(2667));
         }
         std::printf("after: %s\n", unit.litePlaying() ? "Lite" : "Full");
