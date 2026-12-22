@@ -123,29 +123,30 @@ public:
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        dt_ = 1. / sampleRate, c1_ = p["c1"].asDouble(), c2_ = p["c2"].asDouble(), gBridge_ = 1. / p["r_bridge"].asDouble();
-        rShunt_ = p["r_shunt"].asDouble(), gKick_ = 1. / p["r_kick"].asDouble(), gBack_ = 1. / p["r_back"].asDouble(), limit_ = p["limit"].asDouble();
-        gIn_ = 1. / p["r_in"].asDouble(), gFeedback_ = 1. / p["r_feedback"].asDouble(), cFeedback_ = p["c_feedback"].asDouble();
+        dt_ = 1. / sampleRate, perC1_ = 1. / p["c1"].asDouble(), perC2_ = 1. / p["c2"].asDouble(), gBridge_ = 1. / p["r_bridge"].asDouble();
+        gShunt_ = 1. / p["r_shunt"].asDouble(), gKick_ = 1. / p["r_kick"].asDouble(), gBack_ = 1. / p["r_back"].asDouble(), limit_ = p["limit"].asDouble();
+        gIn_ = 1. / p["r_in"].asDouble(), gFeedback_ = 1. / p["r_feedback"].asDouble(), perCFeedback_ = 1. / p["c_feedback"].asDouble();
         decay_.load(p["decay"]);
         const double rg = p["r_ground"].asDouble(), rb = p["r_base"].asDouble();
         const double is = p["is"].asDouble(), bf = p["bf"].asDouble(), br = p["br"].asDouble(), nf = p["nf"].asDouble(), nr = p["nr"].asDouble();
-        drive_ = bf / rb, parallel_ = 1. / (1. / rShunt_ + 1. / rg);
+        drive_ = bf / rb, parallel_ = 1. / (gShunt_ + 1. / rg);
         // Below ground the switch's transistor conducts backwards out of its resting base and shortens the resistance to
         // ground: the pitch's fall as the ringing dies (its Ebers-Moll law stepped over the base voltage).
         std::vector<double> volts, current;
         for (double drop = 20.; drop > 1e-10; drop *= .94) {
             const double base = .044 - drop, forward = is * std::expm1(base / (nf * drum::vt)), reverse = br * (drop / rb - forward / bf);
             const double collector = base - nr * drum::vt * std::log1p(reverse / is), i = collector / rg + forward - reverse * (1. + 1. / br);
-            if (collector + rShunt_ * i >= 0.)
+            const double at = collector + i / gShunt_;
+            if (at >= 0.)
                 break;
-            volts.push_back(collector + rShunt_ * i), current.push_back(i);
+            volts.push_back(at), current.push_back(i);
         }
         volts.push_back(0.), current.push_back(0.);
         if (!std::ranges::is_sorted(volts))
             return false;
         for (size_t k = 0; k < law_.size(); ++k)
             law_[k] = table(volts, current, (static_cast<double>(k) - cells) / perVolt);
-        return c1_ > 0. && c2_ > 0. && cFeedback_ > 0. && limit_ > 0.;
+        return perC1_ > 0. && perC2_ > 0. && perCFeedback_ > 0. && limit_ > 0.;
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
@@ -171,30 +172,30 @@ private:
 
     void turn(double position) noexcept {
         if (decay_.moved(position))
-            gDecay_ = 1. / decay_.lower();
+            gDecay_ = 1. / decay_.lower(), backOhms_ = 1. / (gFeedback_ + gDecay_);
     }
     State moved(const State& by, double share) const noexcept { return {x_[0] + share * dt_ * by[0], x_[1] + share * dt_ * by[1], x_[2] + share * dt_ * by[2]}; }
     double shunt(double volts, double env) const noexcept {
         const double collector = drive_ * std::max(env - .62, 0.);
         if (volts >= 0.)
-            return (volts - std::max((volts / rShunt_ - collector) * parallel_, 0.)) / rShunt_;
+            return (volts - std::max((volts * gShunt_ - collector) * parallel_, 0.)) * gShunt_;
         if (collector > 0.)
-            return volts / rShunt_;
+            return volts * gShunt_;
         const double at = std::max((volts * perVolt) + cells, 0.);
         const auto k = std::min(static_cast<size_t>(at), law_.size() - 2);
         return law_[k] + (at - static_cast<double>(k)) * (law_[k + 1] - law_[k]);
     }
     State slope(const State& x, double plus, double env, double kick) const noexcept {
         const double out = std::clamp(plus - x[0] - x[1], -limit_, limit_), comm = out + x[1];
-        const double back = -(out * gIn_ + x[2] * gDecay_) / (gFeedback_ + gDecay_), bridge = -(x[0] + x[1]) * gBridge_;
-        return {bridge / c1_, (bridge - shunt(comm, env) - (comm - kick) * gKick_ - (comm - back) * gBack_) / c2_, -(back + x[2]) * gDecay_ / cFeedback_};
+        const double back = -(out * gIn_ + x[2] * gDecay_) * backOhms_, bridge = -(x[0] + x[1]) * gBridge_;
+        return {bridge * perC1_, (bridge - shunt(comm, env) - (comm - kick) * gKick_ - (comm - back) * gBack_) * perC2_, -(back + x[2]) * gDecay_ * perCFeedback_};
     }
 
     drum::Pot decay_;
     std::array<double, cells + 1> law_{};
     State x_{};
-    double dt_ = 0., c1_ = 0., c2_ = 0., gBridge_ = 0., rShunt_ = 0., parallel_ = 0., drive_ = 0., gKick_ = 0., gBack_ = 0., gIn_ = 0., gFeedback_ = 0.;
-    double gDecay_ = 0., cFeedback_ = 0., limit_ = 0., plus_ = 0., env_ = 0.;
+    double dt_ = 0., perC1_ = 0., perC2_ = 0., gBridge_ = 0., gShunt_ = 0., parallel_ = 0., drive_ = 0., gKick_ = 0., gBack_ = 0., gIn_ = 0., gFeedback_ = 0.;
+    double gDecay_ = 0., backOhms_ = 0., perCFeedback_ = 0., limit_ = 0., plus_ = 0., env_ = 0.;
 };
 
 class ToneLevel final : public Module {
