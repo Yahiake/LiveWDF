@@ -57,7 +57,7 @@ bool drumRings(const char* path) {
         std::vector<float> trigger(48000), loud(48000);
         for (size_t n = 480; n < 576; ++n)
             trigger[n] = 5.f, loud[n] = 5.f * static_cast<float>(accent);
-        const float* midi[7] = {nullptr, nullptr, trigger.data(), nullptr, nullptr, nullptr, loud.data()};
+        const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {nullptr, nullptr, trigger.data(), nullptr, nullptr, nullptr, loud.data()};
         std::vector<double> out(48000);
         voice.process(midi, out.data(), 48000);
         const auto top = [&](size_t from, size_t to) {
@@ -71,10 +71,50 @@ bool drumRings(const char* path) {
     return peaks[1] > 1.5 * peaks[0];
 }
 
+// The TB-303 plays in tune, and a note slid to from an octave below lags by what the pitch loses on its 22 ms way up
+// (100K into 0.22 uF): the integral of 2 - 2^(1 - exp(-t / 22 ms)) at 110 Hz, 2.85 cycles.
+bool bassSlides(const char* path) {
+    std::ifstream file(path);
+    wdf::json::Value profile;
+    std::string error;
+    if (!wdf::json::Value::parse({std::istreambuf_iterator<char>(file), {}}, profile, error))
+        return false;
+    profile["out"] = wdf::json::Value("vco.wave");
+    livewdf::voicelite::Voice voice;
+    if (!voice.load(profile, 48000.))
+        return false;
+    constexpr size_t slideAt = 48000, total = 96000;
+    std::vector<float> pitch(total, 2.75f), slide(total);
+    for (size_t n = slideAt; n < total; ++n)
+        pitch[n] = 3.75f, slide[n] = 6.f;
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {pitch.data(), nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, slide.data()};
+    std::vector<double> out(total);
+    voice.process(midi, out.data(), static_cast<int>(total));
+    const auto cycles = [&](size_t from, size_t to) {
+        double first = 0., last = 0.;
+        int count = -1;
+        for (size_t n = from; n < to; ++n)
+            if (out[n - 1] < 8. && out[n] >= 8.) {
+                last = static_cast<double>(n) - (out[n] - 8.) / (out[n] - out[n - 1]);
+                first = ++count == 0 ? last : first;
+            }
+        return std::pair{count / (last - first) * 48000., last};
+    };
+    const auto [low, before] = cycles(24000, slideAt);
+    const auto [high, after] = cycles(72000, total);
+    double played = 0.;
+    for (size_t n = static_cast<size_t>(before) + 2; n <= static_cast<size_t>(after) + 1; ++n)
+        played += out[n - 1] < 8. && out[n] >= 8.;
+    const double lost = (static_cast<double>(slideAt) - before) / 48000. * low + (after - static_cast<double>(slideAt)) / 48000. * high - played;
+    const double cents[] = {1200. * std::log2(low / 110.), 1200. * std::log2(high / 220.)};
+    std::printf("TB-303: %.1f and %.1f cents, slide loses %.2f cycles\n", cents[0], cents[1], lost);
+    return std::abs(cents[0]) < 5. && std::abs(cents[1]) < 5. && std::abs(lost - 2.85) < .1;
+}
+
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]))
+    if (!ladderBounded() || !drumRings(argv[1]) || !bassSlides(argv[2]))
         return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
@@ -90,7 +130,7 @@ int main(int, char** argv) {
     std::array<float, 16> gate{};
     for (size_t i = 4; i < gate.size(); ++i)
         gate[i] = 5.f;
-    const float* midi[6] = {nullptr, gate.data(), nullptr, nullptr, nullptr, nullptr};
+    const float* midi[livewdf::voicelite::Voice::midiNames.size()] = {nullptr, gate.data(), nullptr, nullptr, nullptr, nullptr};
     std::array<double, 16> out{};
     voice.process(midi, out.data(), 16);
     for (size_t n = 0; n < out.size(); ++n) {
