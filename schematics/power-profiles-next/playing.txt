@@ -7,7 +7,6 @@ api-2520-lossless-combining-amplifier.json
 api-325-line-amplifier.json
 bbe-482i-sonic-maximizer-channel-b.json
 boss-ge-7-equalizer.json
-boss-pq-4-parametric-eq.json
 drawmer-mq-2.json
 drawmer-oc1.json
 engl-e530-lead-hi-gain-whole.json
@@ -18,7 +17,6 @@ fender-princeton-reverb-aa1164-whole.json
 fender-twin-reverb-ab763-whole.json
 fuzz-face-silicon.json
 gates-sta-level-m5167.json
-harrison-32-series-3232-channel-eq.json
 helios-type-69-musicland-eq.json
 manley-massive-passive-standard-circuit-model.json
 marshall-jtm45-whole.json
@@ -53,7 +51,6 @@ pultec-meq-5-mid-range-equalizer.json
 roland-jc-120-whole.json
 spl-transient-designer-9842-det-model.json
 ssl-4000-82e26-mix-amplifier.json
-ssl-4000-e-82e242-black-eq.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-1.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-10.json
 ssl-4000-e-82e291-mic-line-amplifier-mic-gain-11.json
@@ -69,6 +66,5 @@ ssl-4000-e-82e291-mic-line-amplifier-mic-line-1.json
 ssl-4000-e-82e291-mic-line-amplifier.json
 trident-a-range-1038-four-band-eq-ed3001.json
 trident-series-80b-four-band-eq-s800.json
-urei-545-parametric-equalizer.json
 vox-ac15-no-3-ef86-normal-whole.json
 vox-ac30-top-boost-whole.json
