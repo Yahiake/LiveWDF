@@ -887,9 +887,6 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             cell.sense[i] = cell.attenuation[i] > 100 ? cell.sense[i - 1] : cell.sense[i];
         for (size_t i = open; i-- > 0;)
             cell.sense[i] = cell.attenuation[i] > 100 ? cell.sense[i + 1] : cell.sense[i];
-        for (size_t i = 0; valve && i < points; ++i)  // both grids that far past rest shut the pair; the audio takes one up as it takes the other down
-            if (direction < 0 ? i > open : i < open)
-                cell.attenuation[i] = cell.attenuation[open], cell.sense[i] = cell.sense[open];
         cell.integrate();
         cells.push_back(std::move(cell));
         rows[r].cell = cells.size() - 1;
@@ -1665,7 +1662,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     double energy = 1e-20;
                     for (const double v : fronts[t])
                         energy += v * v / stride;
-                    // each 10 ms at its own best gain: the level is the detector's to get right, the clip only answers for the distortion
+                    // each 10 ms at its own best gain: the clip only answers for the distortion. A valve's bend is its level too
                     for (size_t from = 0; from < x.size(); from += rate / 100) {
                         const size_t to = std::min<size_t>(from + rate / 100, x.size());
                         const size_t begin = residual.size();
@@ -1676,7 +1673,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                             cc += c * c, cf += c * fronts[t][i], residual.push_back(c);
                         }
                         for (size_t i = from, at = begin; i < to; i += stride, ++at)
-                            residual[at] = (cf / cc * residual[at] - fronts[t][i]) / std::sqrt(energy);
+                            residual[at] = ((valve ? 1 : cf / cc) * residual[at] - fronts[t][i]) / std::sqrt(energy);
                     }
                 }
             };
