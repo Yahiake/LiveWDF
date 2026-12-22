@@ -87,13 +87,18 @@ private:
 /// amplifier's clip and its output coupling; then a full-wave rectifier charging a capacitor through a diode and the attack
 /// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
 /// A logarithmic one (an RMS cell, a log amplifier) has `slope` volts per neper of the level its power averages to for the rectifier.
+/// A pump (transistors behind small coupling capacitors, as in the Dyna Comp) adds `slope` volts per volt those capacitors follow the
+/// audio, which leaves them alone within `drop` either way; how full the capacitor is does not matter to it.
+enum class Kind { rectifier, logarithmic, pump };
+inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump"};
 class Detector {
 public:
-    void set(const Values& p, double direction, bool logarithmic, double rate) noexcept;
+    void set(const Values& p, double direction, Kind kind, double rate) noexcept;
     double operator()(double sense) noexcept;
 
 private:
-    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0.;
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0.;
+    Kind kind_ = Kind::rectifier;
     double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;
     double x1_ = 0., cut_ = 0., z1_ = 0., z2_ = 0., lag_ = 0., y1_ = 0., out_ = 0., volts_ = 0., memory_ = 0.;
     Clip clip_;
@@ -214,7 +219,8 @@ private:
     int clipOrder_ = 0, grid_ = 0;
     greybox::OutputClip inputClip_;
     int inputOrder_ = 0;
-    bool whole_ = false, clipFirst_ = false, logarithmic_ = false, dirty_ = true;
+    greybox::Kind kind_ = greybox::Kind::rectifier;
+    bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
     double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;

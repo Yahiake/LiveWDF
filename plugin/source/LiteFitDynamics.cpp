@@ -690,12 +690,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         measured(row, signal.size(), [&](size_t i) { return slow += mix * (row.control[i] - slow), row.control[i] + base[gb::share] * (slow - row.control[i]); }, &seen, &gain);
         row.seen.assign(seen.begin(), seen.end()), row.gain.assign(gain.begin(), gain.end());
     }
-    bool logarithmic = false;
+    auto kind = gb::Kind::rectifier;
     const auto miss = [&](const gb::Values& p, const Row& row, bool inGain, Vec& out, size_t samples) {
         gb::Detector detector;
         auto v = p;
         v[gb::rest] = row.rest;
-        detector.set(v, direction, logarithmic, rate);
+        detector.set(v, direction, kind, rate);
         Vec played;
         played.reserve(row.seen.size());
         measured(row, samples, [&](size_t i) { return detector(row.sense[i]); }, inGain ? nullptr : &played, inGain ? &played : nullptr);
@@ -819,7 +819,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (inDb)
                 perDb = slope, thresholdDb = -offset / slope;
         }
-        logarithmic = kindMiss[1] < .5 * kindMiss[0] && kindMiss[1] < .05;
+        const bool logarithmic = kindMiss[1] < .5 * kindMiss[0] && kindMiss[1] < .05;
         std::string curve;
         for (size_t k = pitches.size(); k < read.size(); ++k)
             curve += " " + std::to_string(read[k].second) + "@" + std::to_string(read[k].first).substr(0, 5);
@@ -827,7 +827,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         log("dynamics: a " + std::string(logarithmic ? "logarithmic detector" : "rectifier") + ", the control " + std::to_string(kindMiss[0]) + " of its top off a line on the sense's volts and " +
             std::to_string(kindMiss[1]) + " on its dB, " + std::to_string(perDb) + " V per dB over " + std::to_string(thresholdDb) + " dB");
         if (logarithmic) {
-            timing = {gb::driveDb, gb::slope, gb::attack, gb::release};
+            kind = gb::Kind::logarithmic, timing = {gb::driveDb, gb::slope, gb::attack, gb::release};
             shape = {gb::driveDb, gb::lowCutHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::blockHz, gb::highCutHz, gb::average, gb::slope, gb::softness, gb::attack, gb::release};
             base[gb::ceiling] = highest[gb::ceiling], base[gb::softness] = std::log(.02 * swing), base[gb::slope] = std::log(perDb * 20 / std::numbers::ln10);
             bound(gb::softness, std::log(1e-4 * swing), std::log(swing));
@@ -878,6 +878,27 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             p = fitted(fitted(p, timing, {0}, false, 5), shape, {0}, false, 10);
         base = bestOf(starts, 0, 1)[0];
         base = fitted(base, shape, {0}, true, 20);
+        if (!logarithmic && rms(base, rows[0]) > .7) {  // no rectifier: transistors pumping the capacitor may be
+            const auto rectifier = std::exchange(base, shaped);
+            const double off = rms(rectifier, rows[0]);
+            kind = gb::Kind::pump;
+            base[gb::ceiling] = highest[gb::ceiling], base[gb::bias] = 0, base[gb::driveDb] = 0;
+            starts.clear();
+            for (double drop = loud; drop > .01 * loud; drop /= 1.3)
+                for (double slope = .01; slope < 3; slope *= 2)
+                    for (const double release : {.1, .5, 2.})
+                        starts.push_back(base), starts.back()[gb::drop] = drop, starts.back()[gb::slope] = std::log(slope * reach / loud), starts.back()[gb::release] = std::log(release);
+            const std::vector<gb::Param> pumped{gb::drop, gb::slope, gb::release, gb::lowCutHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::highCutHz};
+            starts = bestOf(starts, 0, 3);
+            for (auto& p : starts)
+                p = fitted(p, pumped, {0}, false, 15);
+            base = fitted(bestOf(starts, 0, 1)[0], pumped, {0}, true, 20);
+            log("dynamics: transistors pumping the capacitor " + std::to_string(rms(base, rows[0])) + " dB rms of gain, a rectifier charging it " + std::to_string(off));
+            if (rms(base, rows[0]) < off)
+                timing = {gb::drop, gb::slope, gb::release}, shape = pumped;
+            else
+                kind = gb::Kind::rectifier, base = rectifier;
+        }
     }
     log("dynamics: detector at the defaults " + std::to_string(rms(base, rows[0])) + " dB rms of gain; drive " + std::to_string(base[gb::driveDb]) + " dB, drop " +
         std::to_string(base[gb::drop]) + " V, slope " + std::to_string(std::exp(base[gb::slope])) + " V, averaging " + std::to_string(std::exp(base[gb::average])) + " s, attack " + std::to_string(std::exp(base[gb::attack])) + " s, release " + std::to_string(std::exp(base[gb::release])) + " s, coupling " +
@@ -947,8 +968,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     // each switch throw: its own four values
     auto extended = timing;
-    extended.insert(extended.end(), {gb::softness, logarithmic ? gb::average : gb::ceiling, gb::lowCutHz});
-    if (!logarithmic)
+    extended.insert(extended.end(), {gb::softness, kind == gb::Kind::logarithmic ? gb::average : gb::ceiling, gb::lowCutHz});
+    if (kind == gb::Kind::rectifier)
         extended.push_back(gb::bias);
     if (trails)
         extended.push_back(gb::coupling);
@@ -1323,8 +1344,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         s << "]";
     };
     s << R"({"format": "livewdf-dynamics-light", "version": 2, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
-      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "logarithmic": )"
-      << (logarithmic ? "true" : "false") << R"(, "dry": )" << dry << R"(, "controls": [)";
+      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "detector": ")"
+      << gb::kinds[static_cast<size_t>(kind)] << '"' << R"(, "dry": )" << dry << R"(, "controls": [)";
     for (size_t q = 0; q < controls.size(); ++q)
         s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition
           << R"(, "taper": ")" << controls[q].taper << R"(", "taper_mid": )" << controls[q].taperMid << "}";
@@ -1355,7 +1376,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     bool comma = false;
     for (size_t p = 0; p < gb::count; ++p) {
         if (((p == gb::clipUp || p == gb::clipDown) && !clipOrder) || (p >= gb::gridVolts && !clipGrid) || ((p == gb::inputUp || p == gb::inputDown) && !inputOrder) ||
-            ((p == gb::average || p == gb::slope) && !logarithmic) || (p == gb::dryDb && !blend))
+            (p == gb::average && kind != gb::Kind::logarithmic) || (p == gb::slope && kind == gb::Kind::rectifier) || (p == gb::dryDb && !blend))
             continue;
         s << (std::exchange(comma, true) ? ", " : "") << '"' << gb::names[p] << R"(": {"base": )" << base[p];
         for (const bool law : {true, false}) {
