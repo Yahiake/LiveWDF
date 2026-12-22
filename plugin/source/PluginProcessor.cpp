@@ -2373,22 +2373,15 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
     const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && !attemptedStereoLink_;
     const bool liteAlone = liteWhole && liteByChoice();
-    buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
-                       acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
-
-    if (!liteAlone && (!newLeft || !newRight)) {
-        return false;
-    }
-    std::unique_ptr<VoicePool> newVoices;
     // A set with its own Lite feeds the shared parts, which then play Full; one Lite for every set is the whole device's.
     const bool setLites = doc.instrument && lightSection != nullptr && std::ranges::find(doc.instrument->voices, lightSection->id,
         &wdf::LiveWDFDocument::Instrument::Voices::out) != doc.instrument->voices.end();
+    std::vector<VoicePool::Set> sets;
     if (!voiceDocs.empty()) {
         // When the VoiceLite is fitted and the user selected lite/auto, each voice is a cheap analytic copy.
         // Full mode still builds full WDF engine copies, as the user chose, each with its Lite for a late block's rest.
         // A set's own Lite is the voice section with its net's name; a section named otherwise serves every set.
         const bool voiceFitted = fitted && lightSection->type == "voice" && factor == 1;
-        std::vector<VoicePool::Set> sets;
         for (size_t k = 0; k < voiceDocs.size(); ++k) {
             std::unique_ptr<wdf::Engine> voiceEngine, unused;
             std::array<std::string, numPorts> voiceFixtures;
@@ -2400,7 +2393,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             std::optional<bool> voicePairs;
             const auto& set = doc.instrument->voices[k];
             auto voiceJson = !voiceFitted ? std::string{} : setLites ? voiceLites_[set.out] : lightJson;
-            if (!livewdf::voicelite::Voice{}.load(voiceJson, effectiveFs))
+            livewdf::voicelite::Voice voice;
+            if (!voice.load(voiceJson, effectiveFs))
                 voiceJson.clear();
             const bool voiceLite = !voiceJson.empty() && attemptedPowerAmpProfile_;
             if (!voiceLite) {
@@ -2409,9 +2403,21 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                 if (!voiceEngine || voiceOut < 0)
                     return false;
             }
+            const double rest = voiceLite ? voice.output() : voiceBias;
+            // The shared parts settle on the voices' rest, so a coupling capacitor behind them starts charged.
+            std::ranges::find(sharedDoc.components, "VOICES_" + std::to_string(k), &wdf::SchematicComponent::id)->values["dc"] = rest * set.count;
             sets.push_back({std::move(voiceDocs[k]), std::move(voiceEngine), std::move(voiceJson),
-                            voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, set});
+                            voiceLite ? -1 : voiceIn, voiceLite ? 0 : voiceOut, set, static_cast<float>(rest)});
         }
+    }
+    buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
+                       acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
+
+    if (!liteAlone && (!newLeft || !newRight)) {
+        return false;
+    }
+    std::unique_ptr<VoicePool> newVoices;
+    if (!sets.empty()) {
         newVoices = std::make_unique<VoicePool>(std::move(sets), playbackDoc.toCircuit().src, *newLeft, effectiveFs);
         newVoices->startHelpers(newVoices->lite() ? 0 : helperThreads());
     }
@@ -3013,6 +3019,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             control.position.setCurrentAndTargetValue(std::isfinite(value) ? value : 0.5);
         }
         applyLiveControlsToEngines(true, true);
+        if (voices_)
+            voices_->settle();
         for (auto* engine : {leftEngine_.get(), rightEngine_.get(), lfoEngine_.get(), lfoRight_.get()})
             if (engine)
                 engine->prepareLiveControls();

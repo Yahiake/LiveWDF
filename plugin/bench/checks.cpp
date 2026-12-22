@@ -593,6 +593,50 @@ bool checkVoiceSteal(const juce::File& instrument) {
     return held > 0. && during <= 2.f * before && released < .01 * held;
 }
 
+// The first note after a load starts as the second one does, a third with Tone turned down does not, and no callback
+// allocates, on Full and on Lite.
+bool checkVoiceRest(const juce::File& instrument) {
+    bool same = true;
+    for (const int lite : {0, 2}) {
+        LiveWDFPluginProcessor processor(false);
+        processor.timedFallback_ = false;
+        processor.prepareToPlay(kSampleRate, 128);
+        processor.setBlockLite(false, lite);
+        if (!processor.loadCircuitFromFile(instrument))
+            return false;
+        juce::AudioBuffer<float> block(2, 128);
+        std::array<std::vector<float>, 3> hits;
+        long long allocations = 0;
+        for (int b = 0; b < 4500; ++b) {
+            const int at = b % 1500;
+            if (b == 3000)
+                processor.getAPVTS().getParameter("pot_3")->setValueNotifyingHost(0.f);
+            auto& hit = hits[static_cast<size_t>(b / 1500)];
+            juce::MidiBuffer midi;
+            if (at == 10)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(100)), 0);
+            if (at == 30)
+                midi.addEvent(juce::MidiMessage::noteOff(1, 36), 0);
+            block.clear();
+            const auto before = threadUsage().allocs;
+            processor.processBlock(block, midi);
+            allocations += threadUsage().allocs - before;
+            if (at == 10 || at == 11)
+                hit.insert(hit.end(), block.getReadPointer(0), block.getReadPointer(0) + 128);
+        }
+        float first = 0.f, turned = 0.f, peak = 1e-20f;
+        for (size_t i = 0; i < hits[1].size(); ++i) {
+            first = std::max(first, std::abs(hits[0][i] - hits[1][i]));
+            turned = std::max(turned, std::abs(hits[2][i] - hits[1][i]));
+            peak = std::max(peak, std::abs(hits[1][i]));
+        }
+        const double firstDb = juce::Decibels::gainToDecibels(first / peak, -200.f), turnedDb = juce::Decibels::gainToDecibels(turned / peak, -200.f);
+        std::printf("%s: against the second hit, the first %.1f dB, a turned one %.1f dB; %lld allocations\n", lite ? "Lite" : "Full", firstDb, turnedDb, allocations);
+        same = same && firstDb < -90. && turnedDb > -40. && allocations == 0; // untouched, hits repeat within -102 dB
+    }
+    return same;
+}
+
 // A note held while the block goes Full, Lite, Full plays the voice Lite in between and stays one note: no 256-sample
 // window past the attack falls below a third of the held level, as one would after a retrigger or a Lite that missed the note.
 bool checkVoiceLiteSwitch(const juce::File& voice) {
@@ -3293,6 +3337,7 @@ const BenchCommand commands[] = {
     {"--check-keyed-gate", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkKeyedGate(f)); }},
     {"--check-held-midi", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkHeldMidi(f)); }},
     {"--check-voice-steal", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceSteal(f)); }},
+    {"--check-voice-rest", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceRest(f)); }},
     {"--check-voice-lite-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkVoiceLiteSwitch(f)); }},
     {"--check-polyphony", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPolyphony(f)); }},
     {"--check-power-amp-in", true, 5, 5, [](const juce::File& f, int, char** a) { return ok(livewdf::checkAmpJacks(f, juce::File(a[3]), juce::File(a[4]), false)); }},
