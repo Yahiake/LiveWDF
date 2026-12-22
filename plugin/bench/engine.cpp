@@ -164,7 +164,8 @@ bool checkStereoLink(const juce::File& file) {
     constexpr int block = 128, n = 576 * block, hit = n / 3;
     const auto play = [&](const std::vector<std::pair<const char*, float>>& settings, bool stereo, bool burstRight) {
         livewdf::LiveWDFPluginProcessor unit;
-        unit.setNonRealtime(true);
+        unit.timedFallback_ = false;
+        unit.setNonRealtime(std::string_view(settings.front().first) != "lite_dynamics" || settings.front().second == 0.f);
         for (const auto& [id, value] : settings) {
             auto* parameter = unit.getAPVTS().getParameter(id);
             parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
@@ -541,7 +542,16 @@ bool checkPreviewPad(const juce::File& factoryPreset) {
     old.removeChild(old.getChildWithProperty("id", "preview_pad"), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    return pad->getValue() == 0.f;
+    if (pad->getValue() != 0.f) return false;
+    // A Lite that holds no engine takes the pad too.
+    processor.setNonRealtime(false);
+    set("lite_eqs", 2);
+    for (int i = 0; i < 1000 && !processor.litePlaying(); ++i)
+        livewdf::LikeApp::tick(processor), processor.processBlock(block, midi);
+    set("preview_pad", 1);
+    for (int i = 0; i < 20; ++i)
+        processor.processBlock(block, midi);
+    return processor.litePlaying();
 }
 
 bool checkExternalImpedanceDefaults() {

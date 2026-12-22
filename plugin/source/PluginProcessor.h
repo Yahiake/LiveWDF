@@ -423,6 +423,7 @@ public:
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
+    bool liteAllowed() const { return !isNonRealtime() && compiledPreviewRequested(); }
     enum class MainsSupply { drawn, sagging, stiff };
     MainsSupply mainsSupplyRequested() const;
 
@@ -714,6 +715,9 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
+    // The Lites play the whole device. Chosen by hand they hold no Full engine; what needs one reloads the device.
+    bool liteWhole_ = false;
+    bool liteByChoice() const { return liteAllowed() && blockLite(false) == 2 && (!(liteFitted() & 2) || blockLite(true) == 2); }
     // Each Lite and its fallback's adapting copy come with a device's load, so a place never loaded has none; the preamp's
     // copy only with a preamp stand-in to adapt.
     std::unique_ptr<SectionModel> lightLeft_, lightRight_;
@@ -801,7 +805,7 @@ private:
     // Whether a switch waits out its window: Auto's do. LIVEWDF_SWITCH_WINDOW: every switch does, so a render can script one.
     bool switchWaits() const {
         static const bool always = std::getenv("LIVEWDF_SWITCH_WINDOW") != nullptr;
-        return always || (compiledPreviewRequested() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
+        return always || (liteAllowed() && (blockLite(false) == 1 || (!host_ && blockLite(true) == 1)));
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
@@ -822,6 +826,7 @@ private:
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
     bool usesOutputEffects() const noexcept;
+    void buildOutputEffects();
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
     bool reopenDevice_ = false;
@@ -1295,7 +1300,7 @@ private:
                             std::vector<AcSource>& acSourcesOut,
                             wdf::Circuit& settledControlCircuit,
                             std::optional<bool>& previewPentodePairs,
-                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr);
+                            std::optional<wdf::Circuit>* settledRightCircuit = nullptr, bool engines = true);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LiveWDFPluginProcessor)
 };

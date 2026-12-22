@@ -282,6 +282,8 @@ target_link_libraries(LiveWDF_PluginBench PRIVATE
 if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_output_effects_state COMMAND LiveWDF_PluginBench --check-output-effects-state)
     add_test(NAME livewdf_output_effect_controls COMMAND LiveWDF_PluginBench --check-output-effect-controls)
+    add_test(NAME livewdf_reverb_first_use COMMAND LiveWDF_PluginBench --check-reverb-first-use)
+    set_tests_properties(livewdf_reverb_first_use PROPERTIES ENVIRONMENT "LIVEWDF_NO_HELPERS=1")
     add_test(NAME livewdf_factory_output_irs COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Orange Rockerverb 50w.livewdf"
         --check-factory-output-irs)
@@ -388,6 +390,9 @@ if(LIVEWDF_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf" --check-lite-switch-moves)
     add_test(NAME livewdf_full_ready COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-full-ready)
+    add_test(NAME livewdf_offline_plays_full COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf" --check-offline-full
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Marshall JCM800 2203.livewdf" "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/EHX Small Stone Issue J.livewdf")
     add_test(NAME livewdf_switch_parameters COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-switch-parameters)
     add_test(NAME livewdf_slot_quality COMMAND LiveWDF_PluginBench
