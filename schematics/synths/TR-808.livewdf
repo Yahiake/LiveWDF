@@ -38991,13 +38991,6 @@
       "model": {
         "file": "tr-808-low-conga-lite.json"
       }
-    },
-    {
-      "id": "cl_k_o19",
-      "type": "voice",
-      "model": {
-        "file": "tr-808-claves-lite.json"
-      }
     }
   ]
 }
