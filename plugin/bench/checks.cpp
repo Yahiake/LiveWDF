@@ -2118,6 +2118,7 @@ bool checkThrowCover(const juce::File& drive) {
     if (!p.loadCircuitFromFile(drive))
         return false;
     p.setBlockLite(false, 0), p.setBlockLite(true, 0);
+    setParameter(p, "pot_0", .8f); // a settled knob move swaps the live transfer the contacts glide on
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
@@ -2127,7 +2128,7 @@ bool checkThrowCover(const juce::File& drive) {
         for (int b = 0; b < 148; ++b) {
             if (b % 37 == 0) {
                 LikeApp::tick(p);
-                if ((p.sideState_ != 0 || p.warming()) && std::chrono::steady_clock::now() < until)
+                if ((p.sideState_ != 0 || p.warming() || p.leftEngine_->hasAdjustedLiveTransfer()) && std::chrono::steady_clock::now() < until)
                     b = 0, std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
             for (int i = 0; i < 128; ++i, ++sample)
