@@ -770,6 +770,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         row.seen.assign(seen.begin(), seen.end()), row.gain.assign(gain.begin(), gain.end());
     }
     auto kind = gb::Kind::rectifier;
+    bool slowBeside = false;
     const auto miss = [&](const gb::Values& p, const Row& row, bool inGain, Vec& out, size_t samples) {
         gb::Detector detector;
         auto v = p;
@@ -794,7 +795,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     bound(gb::driveDb, -80, 100), bound(gb::lowCutHz, std::log(.2), std::log(500.)), bound(gb::shelfLow, -30, 30), bound(gb::shelfHigh, -30, 30);
     bound(gb::shelfHz, std::log(50.), std::log(18000.)), bound(gb::shelfQ, std::log(.1), std::log(5.)), bound(gb::ceiling, std::log(.02), std::log(1e4)), bound(gb::bias, -2, 2);
     bound(gb::blockHz, std::log(.2), std::log(500.)), bound(gb::highCutHz, std::log(1000.), std::log(23000.)), bound(gb::drop, -5, 200), bound(gb::softness, std::log(.01), std::log(5.));
-    bound(gb::attack, std::log(1e-7), std::log(5.)), bound(gb::release, std::log(1e-4), std::log(20.)), bound(gb::coupling, 0, 5);
+    bound(gb::attack, std::log(1e-7), std::log(5.)), bound(gb::release, std::log(1e-4), std::log(20.)), bound(gb::coupling, 0, 5), bound(gb::memory, std::log(1e-3), std::log(20.));
     bound(gb::average, std::log(1e-6), std::log(1.)), bound(gb::slope, -12, 6), bound(gb::holdFor, std::log(1e-5), std::log(5.));
     // `free` of p's values on `use` rows, each row's own offsets kept
     std::vector<gb::Values> offsets(rows.size());
@@ -977,6 +978,22 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             p = fitted(fitted(p, timing, {0}, false, 5), shape, {0}, false, 10);
         base = bestOf(starts, 0, 1)[0];
         base = fitted(base, shape, {0}, true, 20);
+        if (kind != gb::Kind::gate && !trails && rms(base, rows[0]) > .5) {  // an automatic release: a slow capacitor beside the first
+            starts.clear();
+            for (const double coupling : {.2, 1., 4.})
+                for (const double slow : {.03, .2, 1., 5.})
+                    for (const double release : {.02, .1, .5, 2.})
+                        starts.push_back(base), starts.back()[gb::coupling] = coupling, starts.back()[gb::memory] = std::log(slow), starts.back()[gb::release] = std::log(release);
+            auto two = shape;
+            two.insert(two.end(), {gb::coupling, gb::memory});
+            starts = bestOf(starts, 0, 3);
+            for (auto& p : starts)
+                p = fitted(p, two, {0}, false, 15);
+            const auto p = fitted(bestOf(starts, 0, 1)[0], two, {0}, true, 20);
+            log("dynamics: with a slow capacitor beside the first " + std::to_string(rms(p, rows[0])) + " dB rms of gain, without it " + std::to_string(rms(base, rows[0])));
+            if (rms(p, rows[0]) < .7 * rms(base, rows[0]))
+                base = p, shape = two, slowBeside = true;
+        }
         if (kind == gb::Kind::rectifier && rms(base, rows[0]) > .7) {  // no rectifier: transistors pumping the capacitor may be
             const auto rectifier = std::exchange(base, flat);
             const double off = rms(rectifier, rows[0]);
@@ -1001,7 +1018,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             base = fitted(bestOf(starts, 0, 1)[0], pumped, {0}, true, 20);
             log("dynamics: transistors pumping the capacitor " + std::to_string(rms(base, rows[0])) + " dB rms of gain, a rectifier charging it " + std::to_string(off));
             if (rms(base, rows[0]) < off)
-                timing = {gb::drop, gb::slope, gb::attack, gb::release}, shape = pumped;
+                timing = {gb::drop, gb::slope, gb::attack, gb::release}, shape = pumped, slowBeside = false;
             else
                 kind = gb::Kind::rectifier, base = rectifier;
         }
@@ -1077,8 +1094,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     extended.insert(extended.end(), {gb::softness, kind == gb::Kind::logarithmic || gates ? gb::average : gb::ceiling, gb::lowCutHz});
     if (kind == gb::Kind::rectifier)
         extended.push_back(gb::bias);
-    if (trails)
+    if (trails || slowBeside)
         extended.push_back(gb::coupling);
+    if (slowBeside)
+        extended.push_back(gb::memory);
     std::vector<std::vector<double>> throwOffsets(gb::count);
     for (size_t r = knobRows; r < rows.size() && !cancel; ++r) {
         std::vector<gb::Values> starts;
