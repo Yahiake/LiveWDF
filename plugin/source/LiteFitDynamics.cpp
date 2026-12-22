@@ -1295,8 +1295,18 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     double energy = 1e-20;
                     for (const double v : fronts[t])
                         energy += v * v / stride;
-                    for (size_t i = 0; i < x.size(); i += stride)
-                        residual.push_back(((front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t])) / shares[t][i] - fronts[t][i]) / std::sqrt(energy));
+                    // each 10 ms at its own best gain: the level is the detector's to get right, the clip only answers for the distortion
+                    for (size_t from = 0; from < x.size(); from += rate / 100) {
+                        const size_t to = std::min<size_t>(from + rate / 100, x.size());
+                        const size_t begin = residual.size();
+                        double cc = 1e-20, cf = 0;
+                        for (size_t i = from; i < to; i += stride) {
+                            const double c = (front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t])) / shares[t][i];
+                            cc += c * c, cf += c * fronts[t][i], residual.push_back(c);
+                        }
+                        for (size_t i = from, at = begin; i < to; i += stride, ++at)
+                            residual[at] = (cf / cc * residual[at] - fronts[t][i]) / std::sqrt(energy);
+                    }
                 }
             };
             const auto lossAt = [&](bool front, int knee, const Vec& ceilings) {
