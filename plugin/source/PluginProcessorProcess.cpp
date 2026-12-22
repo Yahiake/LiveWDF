@@ -1140,7 +1140,7 @@ struct LiveWDFPluginProcessor::ChunkRun {
     std::atomic<bool> rightFadeCut = false;
 
     void retryPaddedPreview() {
-        p.leftEngine_->retryBipolarPreviewAfterAttenuation();
+        if (p.leftEngine_) p.leftEngine_->retryBipolarPreviewAfterAttenuation();
         if (p.rightEngine_) p.rightEngine_->retryBipolarPreviewAfterAttenuation();
     }
     bool advanceControls(bool applyToEngines) {
@@ -2125,7 +2125,7 @@ bool LiveWDFPluginProcessor::prepareBlock(juce::AudioBuffer<float>& buffer, juce
     const bool previewLoading = lock.owns_lock() && leftEngine_ && compiledPreview && !isNonRealtime() &&
         outputOnlyPreviewAllowed_ && !previewPrepared_ && (previewLoadOverruns_ >= 4 || sideState_.load(std::memory_order_relaxed) == 1) && !liteOnly();
     const bool circuitBypassed = *apvts_.getRawParameterValue("circuit_bypass") > 0.5f || !hasCircuit();
-    const bool canProcess = !circuitBypassed && lock.owns_lock() && (leftEngine_ || liteAlone_) && outNodeIndex_ >= 0
+    const bool canProcess = !circuitBypassed && lock.owns_lock() && (leftEngine_ || liteWhole_) && outNodeIndex_ >= 0
         && !(activeOversampler && numSamples > samplesPerBlock_) && !previewLoading;
     // Keep untrimmed separate channels in the history, including at Mix 100%.
     // Host bypass can then return the delayed original input immediately.

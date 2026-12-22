@@ -714,8 +714,8 @@ private:
     int autosaveTicks_ = 0;
     std::unique_ptr<wdf::Engine> leftEngine_;
     std::unique_ptr<wdf::Engine> rightEngine_;
-    // Lites that play the whole device, chosen by hand: no Full engine is built until another choice reloads with one.
-    bool liteWhole_ = false, attemptedLiteAlone_ = false, liteAlone_ = false;
+    // The Lites play the whole device. Chosen by hand they hold no Full engine; what needs one reloads the device.
+    bool liteWhole_ = false;
     bool liteByChoice() const { return compiledPreviewRequested() && blockLite(false) == 2 && (!(liteFitted() & 2) || blockLite(true) == 2); }
     // Each Lite and its fallback's adapting copy come with a device's load, so a place never loaded has none; the preamp's
     // copy only with a preamp stand-in to adapt.

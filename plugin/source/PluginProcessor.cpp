@@ -1386,7 +1386,7 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (!isNonRealtime())
         deriveEqLight(waitsForTails());
     // A DSP device or a failed load has no engine to inspect, and its audio needs the same lock.
-    if (!isNonRealtime() && !currentDoc_.components.empty() && leftEngine_) {
+    if (!isNonRealtime() && !currentDoc_.components.empty() && (leftEngine_ || settledTransferJob_.valid())) {
         const auto audioRevision = audioTransferRevision_.exchange(noAudioSinceTick, std::memory_order_relaxed);
         prepareSettledLiveTransfer(audioRevision != noAudioSinceTick);
         if (!settledTransferJob_.valid() && !settledTransferPublished_ &&
@@ -1421,10 +1421,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
     const auto requestedSection = static_cast<AmpSection>(std::lround(
         apvts_.getRawParameterValue("power_amp")->load(std::memory_order_relaxed)));
     const bool powerAmpChanged = ampSection_ && requestedSection != *ampSection_;
-    const bool liteAloneChanged = attemptedLiteAlone_ != (liteWhole_ && liteByChoice());
-    const bool profileChanged = (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_
-            && (!voiceLoaded_ || (currentDoc_.instrument && !currentDoc_.instrument->voices.empty())))
-        || attemptedPreampLite_ != preampLiteChoice();
+    const bool profileChanged = liteSwitched();
     const bool profileControlsChanged = powerAmpProfileAvailable_
         && attemptedProfileActive_ != powerAmpProfileControlsAtDefaults();
     const bool mainsHumChanged = mainsSupply_ && mainsSupplyRequested() != *mainsSupply_;
@@ -1473,7 +1470,7 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         (*apvts_.getRawParameterValue("grid_current") > 0.5f) != attemptedGridCurrent_ ||
         liteFallback::on.load(std::memory_order_relaxed) != attemptedLiteFallback_ ||
         attemptedStereoLink_ != (*apvts_.getRawParameterValue("stereo") > 0.5f && currentDoc_.linkable()) ||
-        powerAmpChanged || profileChanged || liteAloneChanged || profileControlsChanged || mainsHumChanged
+        powerAmpChanged || profileChanged || profileControlsChanged || mainsHumChanged
         || attemptedLoopSplit_ != loopHas(chainOrder(), false) || attemptedPowerAmpIn_ != powerAmpIn() || gatedSwitchChanged
         || unitsChanged_.exchange(false)
         || (*apvts_.getRawParameterValue("stereo") > 0.5f ? unitsFolded_ : unitsSplit_))) {
@@ -1492,6 +1489,12 @@ void LiveWDFPluginProcessor::applyPendingCircuitOptions() {
         currentFile_ = circuitFile;
         if (reloadUnderCopy)
             sideLeft_.store(static_cast<int>(kCopyWarm * sampleRate_), std::memory_order_relaxed), sideState_.store(7, std::memory_order_relaxed);
+    }
+    // From Auto the same Lites play on, so only the engines go.
+    if (leftEngine_ && liteWhole_ && liteByChoice()) {
+        std::unique_ptr<wdf::Engine> left, right;
+        const auto lock = lockEngines();
+        left.swap(leftEngine_), right.swap(rightEngine_);
     }
     // A headless export can start before the UI timer has prepared a live plan.
     // Only offline processing may perform setup here.
@@ -2202,7 +2205,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             noiseGate_.prepare(sampleRate_);
             leftEngine_.reset();
             rightEngine_.reset();
-            liteWhole_ = attemptedLiteAlone_ = liteAlone_ = false;
+            liteWhole_ = false;
             lfoEngine_.reset();
             lfoRight_.reset();
             if (dsp != Dsp::nam || dsp_.load(std::memory_order_relaxed) != Dsp::nam) {
@@ -2345,8 +2348,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
     modeTerms_ = false;
     const bool newLiteOnly = (preampLight && (profileActive || !hasPowerAmp || section != AmpSection::both))
         || (profileActive && (section == AmpSection::powerAmp || lightSection->type == "amp"));
-    liteWhole_ = (newLiteOnly || dynamicsWhole) && !newTremolo && !attemptedStereoLink_;
-    const bool liteAlone = attemptedLiteAlone_ = liteWhole_ && liteByChoice();
+    const bool liteWhole = (newLiteOnly || dynamicsWhole) && !newTremolo && !attemptedStereoLink_;
+    const bool liteAlone = liteWhole && liteByChoice();
     buildEngineFromDoc(playbackDoc, effectiveFs, portPositions, fixtureNames, newLeft, newRight, inSrcIdx, outIdx, outputBias, baseSources,
                        acSources, newSettledControlCircuit, newPreviewPentodePairs, &newSettledRightCircuit, !liteAlone);
 
@@ -2691,7 +2694,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         dynamicsSense_ = dynamicsSense;
         dynamicsSenseRight_ = dynamicsSenseRight;
         dynamicsWhole_ = dynamicsWhole;
-        liteAlone_ = liteAlone;
+        liteWhole_ = liteWhole;
         std::swap(modulation_, newModulation);
         std::swap(bbd_, newBbd);
         std::swap(modulationRight_, modulationRight);
@@ -3692,7 +3695,7 @@ void LiveWDFPluginProcessor::measureStaticGain() {
             staticGainDb_.store(result.db, std::memory_order_relaxed);
         measuredStaticGainKey_ = std::move(result.key);
     }
-    if (!dynamicsCircuit_.load(std::memory_order_relaxed) || (!leftEngine_ && !liteAlone_) || inSourceIndex_ < 0 || outNodeIndex_ < 0)
+    if (!dynamicsCircuit_.load(std::memory_order_relaxed) || (!leftEngine_ && !liteWhole_) || inSourceIndex_ < 0 || outNodeIndex_ < 0)
         return;
 
     // The scale the circuit last played at, so a slot in the middle of the chain measures at the volts it gets.
@@ -4204,7 +4207,7 @@ bool LiveWDFPluginProcessor::settling() const {
 bool LiveWDFPluginProcessor::liteSwitched() const {
     return (attemptedPowerAmpProfile_ != liteRequested(liteSwitch_) && !lfoEngine_
             && (!voiceLoaded_ || (currentDoc_.instrument && !currentDoc_.instrument->voices.empty())))
-        || attemptedPreampLite_ != preampLiteChoice() || attemptedLiteAlone_ != (liteWhole_ && liteByChoice());
+        || attemptedPreampLite_ != preampLiteChoice();
 }
 
 bool LiveWDFPluginProcessor::fullReady() const {
