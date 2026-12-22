@@ -2180,6 +2180,7 @@ bool checkThrowCover(const juce::File& drive) {
     juce::AudioBuffer<float> block(2, 128);
     juce::MidiBuffer midi;
     long long sample = 0;
+    float last = 0.f, step = 0.f;
     const auto level = [&] {
         double power = 0.;
         const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
@@ -2193,6 +2194,8 @@ bool checkThrowCover(const juce::File& drive) {
                 for (int ch = 0; ch < 2; ++ch)
                     block.setSample(ch, i, .05f * static_cast<float>(std::sin(2. * kPi * 220. * static_cast<double>(sample) / kSampleRate)));
             p.processBlock(block, midi);
+            for (int i = 0; i < 128; ++i)
+                step = std::max(step, std::abs(block.getSample(0, i) - std::exchange(last, block.getSample(0, i))));
             power += b >= 111 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
         }
         return 10. * std::log10(power / 37. + 1e-30);
@@ -2204,8 +2207,11 @@ bool checkThrowCover(const juce::File& drive) {
     const double full = level();
     late = true;
     const double cover = level();
-    std::printf("Full %.2f dB, moved %.2f, its cover %.2f (%lld stretches)\n", before, full, cover, p.profileFallbacks());
-    return !p.litePlaying() && p.profileFallbacks() > 0 && std::abs(full - before) > 3. && std::abs(cover - full) < 1.;
+    step = 0.f, level();
+    const float still = std::exchange(step, 0.f);
+    p.setSwitchGroupPosition(at, 2), level();
+    std::printf("Full %.2f dB, moved %.2f, its cover %.2f (%lld stretches), moved back under it %.2f of its largest step\n", before, full, cover, p.profileFallbacks(), step / still);
+    return !p.litePlaying() && p.profileFallbacks() > 0 && std::abs(full - before) > 3. && std::abs(cover - full) < 1. && step < 1.2f * still;
 }
 
 // A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the note as
