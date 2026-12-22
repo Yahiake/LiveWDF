@@ -424,7 +424,19 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             return out.empty() ? 0 : toneDb(out[0].data() + dwell / 2, dwell / 2);
         };
         if (gates = passes(farthest()) > passes(restVolts) + 6; gates) {
-            drive = 1, tail = tones({{.7, 1000.}}, rate / 4);
+            // where it opens as the tone grows, the test levels go from 36 dB under to 24 over that
+            constexpr int step = rate / 10;
+            std::vector<float> grows;
+            for (int db = -96; db <= 0; db += 3)
+                for (const float v : tones({{std::pow(10., db / 20.), 1000.}}, step))
+                    grows.push_back(v);
+            const auto moves = rendered({drawn}, grows, atControl);
+            if (moves.empty())
+                return fail("the control did not render");
+            const auto [least, most] = std::ranges::minmax(moves[0]);
+            const auto opens = std::ranges::find_if(moves[0], [&](float v) { return std::abs(v - moves[0][0]) > .5f * (most - least); }) - moves[0].begin();
+            drive = std::pow(10., (24. - 96. + 3. * static_cast<double>(opens / step)) / 20.);
+            tail = tones({{.7 * drive, 1000.}}, rate / 4);
             tail.resize(tail.size() * 2);
             y = rendered({drawn}, tail, atControl);
             if (y.empty())
@@ -759,7 +771,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (seen)
                 seen->push_back(20 * (lit.empty() ? volts / span : lit[0].part.illumination(volts)));
             if (gain)
-                gain->push_back(-20 * std::log10(cell.at(at).first));
+                gain->push_back(std::max(-20 * std::log10(cell.at(at).first), -50.));  // a gate's shut is shut
         }
     };
     for (auto& row : rows) {
