@@ -210,7 +210,7 @@ private:
     greybox::OutputStage outputStage_;
     int clipOrder_ = 0, grid_ = 0;
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
-    double direction_ = 1., preGain_ = 1., makeup_ = 1., control_ = 0.;
+    double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
 };
 

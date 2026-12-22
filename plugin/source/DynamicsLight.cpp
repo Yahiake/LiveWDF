@@ -236,7 +236,7 @@ void DynamicsLight::update() noexcept {
                                                                 : curveAt(curve.values, control, control.position);
         }
         detector_.set(parameters, direction_, rate_);
-        preGain_ = std::pow(10., parameters[preDb] / 20.), makeup_ = std::pow(10., parameters[makeupDb] / 20.);
+        preTarget_ = std::pow(10., parameters[preDb] / 20.), makeupTarget_ = std::pow(10., parameters[makeupDb] / 20.);
         outputStage_.set(parameters, clipOrder_, grid_, rate_);
         dirty_ = false;
         return;
@@ -254,7 +254,7 @@ void DynamicsLight::reset() noexcept {
     pre_.z1 = pre_.z2 = low_.z1 = low_.z2 = post_.z1 = post_.z2 = 0.;
     if (!whole_)
         return;
-    detector_ = {}, outputStage_.reset();
+    detector_ = {}, outputStage_.reset(), preGain_ = 0.;
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
@@ -293,8 +293,12 @@ void DynamicsLight::setKnob(int index, float position) noexcept {
 void DynamicsLight::processWhole(float* samples, int frames) noexcept {
     if (dirty_)
         update();
+    if (preGain_ <= 0.)
+        preGain_ = preTarget_, makeup_ = makeupTarget_;
+    const double glide = -std::expm1(-1. / (.01 * rate_));  // a turned level knob steps once a block, which would buzz
     const auto& cell = cells_[cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)))];
     for (int n = 0; n < frames; ++n) {
+        preGain_ += glide * (preTarget_ - preGain_), makeup_ += glide * (makeupTarget_ - makeup_);
         const auto [attenuation, senseShare] = cell.at(control_);
         const double out = preGain_ * pre_.process(samples[n]) / attenuation;
         control_ = detector_(out * senseShare);
