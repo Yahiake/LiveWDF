@@ -590,6 +590,8 @@ private:
     static int helperThreads() noexcept;
     static bool noHelpers() noexcept;
     bool firstInChain_ = true, lastInChain_ = true;
+    bool lineIn_ = false, lineOut_ = false; // the neighbour on that side meets this device at line level
+    std::atomic<bool> lineLevel_{false};
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
