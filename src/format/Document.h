@@ -254,7 +254,7 @@ struct ProfileSection {
     std::vector<Port> ports;
     std::vector<std::string> held;  // rails frozen across the cut
     std::string modelFile, modelInline, fingerprint;
-    std::map<std::string, int> when{};  // switch label -> throw the model was fitted at; none: the drawn throws
+    std::map<std::string, int> when{};  // switch label -> throw the model was fitted at, -1 any; none: the drawn throws
     // A tremolo the Lite plays beside it, fitted with it off: the parts `sw` gates plus `parts` run exactly, and `gain` (an
     // LDR shunting a pot's wiper, or part:pin at a grid biased from the rail `bias`) sets the gain at the cut.
     struct Tremolo {
@@ -742,6 +742,9 @@ struct LiveWDFDocument {
     /// switch inside must be at the throw it was drawn with, which is the one the shipped profiles were fitted at, or at the
     /// throw the section's `when` names. A tremolo's parts play beside the Lite, so its switch may be on.
     bool sectionSwitchedAsFitted(const ProfileSection& section) const;
+    /// What the switches that only scale or flip the output (`liteGain`, a gain per throw: "1|-1") make of a Lite's output;
+    /// one model plays at all their throws.
+    double liteGain() const;
     /// A hash of the section's parts, their values and its port nets; a model prepared for other ones is stale.
     std::string sectionFingerprint(const ProfileSection& section) const;
     /// This saved copy of a factory circuit becomes `drawn`, the factory file as it ships now, so its Lites fit the circuit
