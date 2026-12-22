@@ -570,6 +570,16 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
     }
     base[gb::rest] = rows[0].rest;
+    // the control goes further than at any of these settings where every knob asks for more: the element's table has to reach there
+    const auto depth = [&](size_t r) { return direction * std::accumulate(rows[r].control.begin(), rows[r].control.end(), 0.); };
+    std::vector<std::vector<double>> deepest(2, drawn);
+    for (size_t q = 0; q < knobs; ++q)
+        deepest[0][q] = 0, deepest[1][q] = 1;
+    for (size_t m = 0; m < moved.size(); ++m)
+        deepest[0][moved[m]] = deepest[1][moved[m]] = positions[depth(1 + 2 * m) > depth(2 + 2 * m) ? 1 + 2 * m : 2 + 2 * m][moved[m]] < drawn[moved[m]] ? 0 : 1;
+    for (const auto& volts : rendered(deepest, signal, atControl))
+        for (const double v : volts)
+            low = std::min(low, v), high = std::max(high, v);
     log("dynamics: Full's sense and control at " + std::to_string(rows.size()) + " settings");
     if (!photocells.empty())
         low = 0, high = std::ranges::max(photocells, {}, [](const auto& c) { return c.part.referenceVolts; }).part.referenceVolts;
@@ -1211,8 +1221,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 tops.push_back(places[i]), makeups.push_back(1), pres.push_back(1);
             }
         }
-        for (size_t m = 0; m < moved.size(); ++m) {  // where the detector does least, so the output is loudest
-            const auto depth = [&](size_t r) { return std::accumulate(rows[r].control.begin(), rows[r].control.end(), 0., [&](double sum, float v) { return sum + std::abs(v - rows[r].rest); }); };
+        for (size_t m = 0; m < moved.size(); ++m) {  // where the element takes least, so the output is loudest
             const size_t q = moved[m], r = depth(1 + 2 * m) < depth(2 + 2 * m) ? 1 + 2 * m : 2 + 2 * m;
             tops[1][q] = positions[r][q] < drawn[q] ? 0 : 1;
             for (size_t i = 1; i < places.size(); ++i)
