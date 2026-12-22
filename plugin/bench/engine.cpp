@@ -46,12 +46,24 @@ struct Reference {
     std::string inputName;
 };
 
+/// Every throw contact of a `switch_res` at `selected`, as the plug-in sets them: the selected contact closed, the rest open.
+std::vector<std::pair<std::string, double>> switchContacts(const wdf::SchematicComponent& comp, int selected) {
+    std::vector<std::pair<std::string, double>> contacts;
+    const int closed = wdf::switchResContact(comp, selected);
+    for (int position = 0; position < wdf::switchResThrowCount(comp); ++position) {
+        const int contact = wdf::switchResContact(comp, position);
+        contacts.emplace_back(comp.id + "_" + static_cast<char>('A' + contact),
+                              contact == closed ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+    }
+    return contacts;
+}
+
 /// Build the direct engine exactly as `buildEngineFromDoc` does, then apply the
 /// live controls the processor says are in force. Returns false with `why` set
 /// when the document does not build.
 bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
                     const std::map<std::string, double>& pots,
-                    const std::map<std::string, bool>& switches,
+                    const std::map<std::string, int>& switches,
                     Reference& ref, std::string& why) {
     wdf::Circuit c;
     try {
@@ -130,14 +142,13 @@ bool buildReference(const wdf::LiveWDFDocument& doc, double fs,
             varResUpdates.emplace_back(varRes, position);
     }
 
-    // The same SPDT throws: one label is one switch, both resistor branches.
-    for (const auto& [id, throwB] : switches) {
-        const int resA = ref.engine->resIndexByName(id + "_A");
-        const int resB = ref.engine->resIndexByName(id + "_B");
-        if (resA < 0 || resB < 0)
+    for (const auto& comp : doc.components) {
+        const auto it = comp.type == "switch_res" ? switches.find(comp.id) : switches.end();
+        if (it == switches.end())
             continue;
-        resistorUpdates.emplace_back(resA, throwB ? wdf::kSpdtOpenOhms : wdf::kSpdtClosedOhms);
-        resistorUpdates.emplace_back(resB, throwB ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms);
+        for (const auto& [name, ohms] : switchContacts(comp, it->second))
+            if (const int res = ref.engine->resIndexByName(name); res >= 0)
+                resistorUpdates.emplace_back(res, ohms);
     }
     if (!ref.engine->setParametersByIndex(potUpdates, varResUpdates, resistorUpdates)) {
         why = "reference control settings could not be applied";
@@ -153,7 +164,8 @@ bool checkStereoLink(const juce::File& file) {
     constexpr int block = 128, n = 576 * block, hit = n / 3;
     const auto play = [&](const std::vector<std::pair<const char*, float>>& settings, bool stereo, bool burstRight) {
         livewdf::LiveWDFPluginProcessor unit;
-        unit.setNonRealtime(true);
+        unit.timedFallback_ = false;
+        unit.setNonRealtime(std::string_view(settings.front().first) != "lite_dynamics" || settings.front().second == 0.f);
         for (const auto& [id, value] : settings) {
             auto* parameter = unit.getAPVTS().getParameter(id);
             parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
@@ -262,7 +274,7 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
     }
 
     const auto pots = processor.getLivePotPositions();
-    const auto switches = processor.getLiveSwitchStates();
+    const auto switches = processor.getLiveSwitchPositions();
     const auto& doc = processor.getCurrentDocument();
 
     Reference ref;
@@ -294,7 +306,7 @@ AuditStats runOne(const juce::File& file, int blockSize, const AuditCase& testCa
                     ++infoToFill->potMismatches;
             } else if (comp.type == "switch_res") {
                 const auto it = switches.find(comp.id);
-                if (it != switches.end() && it->second != wdf::switchResSelectsB(comp))
+                if (it != switches.end() && it->second != wdf::switchResPosition(comp))
                     ++infoToFill->switchMismatches;
             }
         }
@@ -530,7 +542,16 @@ bool checkPreviewPad(const juce::File& factoryPreset) {
     old.removeChild(old.getChildWithProperty("id", "preview_pad"), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    return pad->getValue() == 0.f;
+    if (pad->getValue() != 0.f) return false;
+    // A Lite that holds no engine takes the pad too.
+    processor.setNonRealtime(false);
+    set("lite_eqs", 2);
+    for (int i = 0; i < 1000 && !processor.litePlaying(); ++i)
+        livewdf::LikeApp::tick(processor), processor.processBlock(block, midi);
+    set("preview_pad", 1);
+    for (int i = 0; i < 20; ++i)
+        processor.processBlock(block, midi);
+    return processor.litePlaying();
 }
 
 bool checkExternalImpedanceDefaults() {
@@ -1603,7 +1624,7 @@ int runRuntimeCheck(const juce::File& file) {
 
     // The same live controls the plugin applies every block.
     const auto pots = processor.getLivePotPositions();
-    const auto switches = processor.getLiveSwitchStates();
+    const auto switches = processor.getLiveSwitchPositions();
 
     for (const auto& comp : doc.components) {
         if (comp.type == "pot") {
@@ -1640,20 +1661,13 @@ int runRuntimeCheck(const juce::File& file) {
             const auto it = switches.find(comp.id);
             if (it == switches.end())
                 continue;
-            const bool throwB = it->second;
-            const double a = throwB ? wdf::kSpdtOpenOhms : wdf::kSpdtClosedOhms;
-            const double b = throwB ? wdf::kSpdtClosedOhms : wdf::kSpdtOpenOhms;
-            switchUpdates.emplace_back(comp.id + "_A", a);
-            switchUpdates.emplace_back(comp.id + "_B", b);
-
-            if (const auto handleA = runtime->parameters().find(comp.id + "_A"))
-                batch.push_back({*handleA, a});
-            else
-                ++missingHandles;
-            if (const auto handleB = runtime->parameters().find(comp.id + "_B"))
-                batch.push_back({*handleB, b});
-            else
-                ++missingHandles;
+            for (const auto& [name, ohms] : switchContacts(comp, it->second)) {
+                switchUpdates.emplace_back(name, ohms);
+                if (const auto handle = runtime->parameters().find(name))
+                    batch.push_back({*handle, ohms});
+                else
+                    ++missingHandles;
+            }
         }
     }
 
@@ -1772,12 +1786,20 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
         std::fprintf(stderr, "no voice Lite profile\n");
         return 1;
     }
+    int notes[] = {48, 55, 60, 67, 55};
+    std::vector<wdf::LiveWDFDocument> sets;
+    if (wdf::LiveWDFDocument shared; doc.instrument && doc.makeVoiceDocuments(shared, sets, error))
+        for (size_t k = 0; k < sets.size(); ++k)
+            if (const auto& set = doc.instrument->voices[k]; set.out == section->id && !set.notes.empty()) {
+                std::ranges::fill(notes, set.notes.front());
+                doc = sets[k];
+                break;
+            }
     const auto circuit = doc.toCircuit();
     wdf::MidiCv cv(doc, circuit.src, fs);
-    const int notes[] = {48, 55, 60, 67, 55}, noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
+    const int noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
     std::vector<float> out(static_cast<size_t>(total));
     std::vector<double> volts(block), cost;
-    std::vector<float> velocity(static_cast<size_t>(block), 1.f);
     for (int start = 0; start < total; start += block) {
         for (int i = 0; i < 5; ++i)
             for (const auto [at, on] : {std::pair{i * noteSamples, true}, std::pair{i * noteSamples + noteSamples * 9 / 10, false}})
@@ -1786,17 +1808,9 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
                     cv.play(at - start, bytes, 3);
                 }
         cv.finish(block);
-        const float* midi[6]{};
-        for (const auto& port : cv.ports()) {
-            midi[static_cast<size_t>(port.kind)] = port.buffer.data();
-            if (port.kind == wdf::MidiCv::Kind::velocity) // the voice Lite takes velocity as 0..1, each drawn port has its own volts
-                for (size_t n = 0; n < velocity.size(); ++n)
-                    velocity[n] = port.buffer[n] / static_cast<float>(port.volts);
-        }
-        midi[static_cast<size_t>(wdf::MidiCv::Kind::velocity)] = velocity.data();
         voice.setKnob("Cutoff", 0.5 + 0.35 * start / total);
         const auto t0 = std::chrono::steady_clock::now();
-        voice.process(midi, volts.data(), block);
+        voice.process(cv.ports(), volts.data(), block);
         cost.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
         for (int n = 0; n < block && start + n < total; ++n)
             out[static_cast<size_t>(start + n)] = static_cast<float>(volts[static_cast<size_t>(n)] / doc.outputFullScaleVolts());

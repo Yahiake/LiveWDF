@@ -25,6 +25,9 @@ grid-aligned starts that nobody had decided. Pools are made only with `tools/lit
    are not knobs.
 8. Mix per piece: 50 % corners (every knob at 0 or 1, spread 0.08), 20 % around the default (spread 0.12),
    30 % anywhere (uniform). So every knob is seen at both extremes and in combinations.
+   The in-app pool's extra rows (LitePool.cpp) hold each knob alone at its low end (0, a level knob at rule 9's 0.02) as
+   often as alone at 1, and all knobs low as often as all at 1, level knobs then at default: knob-at-0 rows were missing and
+   every fit was dark with a tone knob at 0 (2026-12-21).
 9. Level knobs are measured, not named: a knob is a level knob only if turning it to 0 (others at default) drops the
    output more than 40 dB below the default render. Of those, at most one is low (< 0.15) in a piece, drawn log-uniform
    between 0.02 and 0.15; the others are moved up. Every other knob (tone, drive, EQ band gain) reaches 0 and 1.

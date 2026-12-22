@@ -851,7 +851,25 @@ struct ReversePlanProbe : wdf::Engine {
         return buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false),
                                        std::vector<bool>(nBjt_, false), true, negativeReverse);
     }
+    bool prepareBufferedVariant() {
+        bool negativeReverse = false;
+        return buildLoadedJunctionPlan(std::vector<bool>(nOpAmp_, false),
+                                       std::vector<bool>(nBjt_, true), false, negativeReverse);
+    }
 };
+}
+
+TEST_CASE("An idle corrected transistor declines a linear buffer plan", "[engine][circuit-plan][bjt]") {
+    wdf::Circuit c;
+    c.addSrc("rail", "0", 5.);
+    c.addRes("rail", "collector", 470.);
+    c.addRes("base", "0", 330.);
+    c.addRes("emitter", "0", 220.);
+    c.addBjt("collector", "base", "emitter",
+             wdf::withLowCurrentCorrections(wdf::makeEM(1e-14, 200., 4., 1., 1.), 100., 1e-12, 1.5), "Q");
+
+    ReversePlanProbe preview(c, 48000.);
+    CHECK_FALSE(preview.prepareBufferedVariant());
 }
 
 TEST_CASE("Guarded reverse transport returns to physical solving before BJT saturation",
