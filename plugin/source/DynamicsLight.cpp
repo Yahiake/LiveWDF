@@ -139,6 +139,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         next.direction_ = number(whole["direction"], 1.);
         next.kind_ = static_cast<greybox::Kind>(std::ranges::find(greybox::kinds, whole["detector"].asString("rectifier")) - std::begin(greybox::kinds)), next.dry_ = number(whole["dry"], 0.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false), next.inputOrder_ = std::clamp(whole["input_clip_order"].asInt(0), 0, 4);
+        next.inputClipFirst_ = whole["input_clip_before_level"].asBool(false);
         next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
         for (const auto& control : whole["controls"].arrVal)
             next.controls.push_back({control["name"].asString(""), control["throws"].asInt(0), number(control["default"], 0.),
@@ -326,7 +327,8 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
     for (int n = 0; n < frames; ++n) {
         preGain_ += glide * (preTarget_ - preGain_), makeup_ += glide * (makeupTarget_ - makeup_), dryGain_ += glide * (dryTarget_ - dryGain_);
         const auto [attenuation, senseShare] = cell.at(control_);
-        const double in = preGain_ * pre_.process(samples[n]), out = (inputOrder_ > 0 ? inputClip_(in) : in) / attenuation;
+        const double heard = pre_.process(samples[n]), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
+        const double out = in / attenuation;
         control_ = detector_(out * senseShare);
         if (!photocells_.empty())
             control_ = greybox::light(photocells_, control_);

@@ -219,6 +219,7 @@ private:
     int clipOrder_ = 0, grid_ = 0;
     greybox::OutputClip inputClip_;
     int inputOrder_ = 0;
+    bool inputClipFirst_ = false;
     greybox::Kind kind_ = greybox::Kind::rectifier;
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
