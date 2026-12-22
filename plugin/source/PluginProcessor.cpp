@@ -478,6 +478,10 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
         if (slot)
             slot->prepareToPlay(sampleRate, samplesPerBlock);
 
+    // Hosts prepare several times while they probe bus layouts. Engines no block has played are still as built; the
+    // latency of an oversampled one needs a build after the oversamplers' first preparation.
+    const bool asBuilt = builtRate_ == sampleRate && !playedSinceBuild_ && dsp_.load(std::memory_order_relaxed) == Dsp::none
+        && (oversamplersPrepared_ || currentOversamplingFactor_ == 1);
     oversampler2x_->initProcessing(static_cast<size_t>(samplesPerBlock));
     oversampler4x_->initProcessing(static_cast<size_t>(samplesPerBlock));
     oversampler8x_->initProcessing(static_cast<size_t>(samplesPerBlock));
@@ -535,7 +539,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     // path because a document can come from anywhere, so put it back. A host
     // changing the device rate or block size must not kill the Reload button.
     const juce::File circuitFile = currentFile_;
-    if (!currentDoc_.components.empty()) {
+    if (!currentDoc_.components.empty() && !asBuilt) {
         loadCircuitDocument(currentDoc_, false);
     }
     currentFile_ = circuitFile;
@@ -2862,6 +2866,8 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
         previewLoadOverruns_ = 0;
         outputOnlyPreviewAllowed_ = outputOnly;
         ++engineGeneration_;
+        builtRate_ = sampleRate_;
+        playedSinceBuild_ = false;
         std::swap(currentDoc_, playedDoc);
         dsp_.store(Dsp::none, std::memory_order_relaxed);
         nam_.reset();

@@ -845,6 +845,8 @@ private:
     void buildOutputEffects();
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
+    double builtRate_ = 0.;        // the host rate the engines were built at
+    bool playedSinceBuild_ = false; // under engineMutex_
     bool reopenDevice_ = false;
     int silentTicks_ = 0, reopens_ = 0;
     std::atomic<bool> preparing_{false};
