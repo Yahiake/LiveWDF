@@ -3042,6 +3042,7 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
                     for (int position = 0; position < wdf::switchResThrowCount(*comp); ++position)
                         names.push_back(member.id + "_" + static_cast<char>('A' + wdf::switchResContact(*comp, position)));
                     voices_->mapSwitch(static_cast<int>(i), names);
+                    voices_->mapLiteSwitch(static_cast<int>(i), switchGroupsInCircuit_[i].name, wdf::switchResThrowCount(*comp));
                 }
                 switchTargets_.push_back({i, std::move(resistors)});
                 if (std::ranges::any_of(lfo, [](int index) { return index >= 0; }))
