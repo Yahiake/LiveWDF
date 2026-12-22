@@ -5,6 +5,7 @@
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteOsc.h"
 #include "VoiceLiteSawVco.h"
+#include "VoiceLiteSem.h"
 #include "VoiceLiteUtil.h"
 #include "VoiceLiteVca.h"
 
@@ -32,6 +33,10 @@ std::map<std::string, Factory>& registry() {
         {"sweep", [] { return std::make_unique<Sweep>(); }},
         {"bridged-t", [] { return std::make_unique<BridgedT>(); }},
         {"tone-level", [] { return std::make_unique<ToneLevel>(); }},
+        {"sync-vco", [] { return std::make_unique<SyncVco>(); }},
+        {"ads", [] { return std::make_unique<Ads>(); }},
+        {"sem-mixer", [] { return std::make_unique<SemMixer>(); }},
+        {"sem-select", [] { return std::make_unique<SemSelect>(); }},
     };
     return types;
 }
