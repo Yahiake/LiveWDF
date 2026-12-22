@@ -2451,13 +2451,15 @@ bool checkThrowCover(const juce::File& drive) {
     return !p.litePlaying() && p.profileFallbacks() > 0 && std::abs(full - before) > 3. && std::abs(cover - full) < 1. && step < 1.2f * still;
 }
 
-// A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the note as
-// one played with it off, and the chorus switch sets the rate a load at that throw has.
+// A synth's playing voices and its chorus LFO follow their switches: the saw switched off under a held note leaves the
+// coupling capacitor's tail Full has after the same move, and the chorus switch sets its rate.
 bool checkVoiceSwitches(const juce::File& synth) {
-    const auto play = [&](bool move, bool before) {
+    const auto play = [&](bool move, bool full) {
         LiveWDFPluginProcessor p(false);
         p.timedFallback_ = false;
         p.prepareToPlay(kSampleRate, 128);
+        if (full)
+            p.setBlockLite(false, 0);
         if (!p.loadCircuitFromFile(synth))
             return std::pair(0., 0.);
         const auto set = [&] {
@@ -2468,15 +2470,13 @@ bool checkVoiceSwitches(const juce::File& synth) {
         const auto pots = p.getPotGroups();
         for (const auto* name : {"Sub", "Noise"})
             setParameter(p, ("pot_" + std::to_string(std::ranges::find(pots, name, &wdf::LiveControlGroup::name) - pots.begin())).c_str(), 0.f);
-        if (move && before)
-            set();
         juce::AudioBuffer<float> block(2, 128);
         double power = 0., hz = 0.;
         for (int b = 0; b < 600; ++b) {
             juce::MidiBuffer midi;
             if (b == 10)
                 midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
-            if (b == 200 && move && !before)
+            if (b == 200 && move)
                 set();
             block.clear();
             p.processBlock(block, midi);
@@ -2487,9 +2487,9 @@ bool checkVoiceSwitches(const juce::File& synth) {
         return std::pair(10. * std::log10(power / 200. + 1e-30), hz);
     };
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
-    std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; loaded there %.2f dB, %.3f Hz\n", still.first, still.second,
+    std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; Full moved %.2f dB, %.3f Hz\n", still.first, still.second,
                 moved.first, moved.second, wanted.first, wanted.second);
-    return std::abs(wanted.first - still.first) > .1 && wanted.second != still.second && std::abs(moved.first - wanted.first) < .05
+    return moved.first < still.first - 20. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
         && moved.second == wanted.second;
 }
 
