@@ -368,10 +368,15 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
                                                .getChildFile("Marshall JCM800 2203.livewdf"));
 }
 
-// The cab and reverb when on, and beside an amp so a click on them plays at once; an echo device's echo.
+// The cab when on, and beside an amp so a click on it plays at once; the reverb when on; an echo device's echo.
 bool LiveWDFPluginProcessor::usesOutputEffects() const noexcept {
     const auto settings = outputEffectSettings();
     return echoDevice() || (!host_ && (settings.cabinet || settings.reverbLevel > 0.f || (hasCircuit() && ampSection_)));
+}
+
+void LiveWDFPluginProcessor::buildOutputEffects() {
+    if (usesOutputEffects())
+        outputEffects_.use(!host_ && outputEffectSettings().reverbLevel > 0.f);
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
@@ -487,8 +492,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.reverbThread = !noHelpers();
-    if (usesOutputEffects())
-        outputEffects_.use();
+    buildOutputEffects();
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -648,6 +652,21 @@ bool LiveWDFPluginProcessor::unitPlaying(int unit) const noexcept {
         return slotPlaying(unit);
     const auto settings = outputEffectSettings();
     return unit == chain::cabUnit ? settings.cabinet : unit == chain::reverbUnit && settings.reverbLevel > 0.0f;
+}
+
+// Whether both channels hold one signal at a place: a mono amp folds its input and copies its output across, and every
+// unit since keeps the two alike. Unsure counts as no.
+bool LiveWDFPluginProcessor::lanesEqualAt(int place) const noexcept {
+    const auto mono = [](const LiveWDFPluginProcessor& unit) {
+        const auto dsp = unit.dsp_.load(std::memory_order_relaxed);
+        return unit.apvts_.getRawParameterValue("stereo")->load(std::memory_order_relaxed) <= 0.5f && unit.linkOut_ < 0
+            && (dsp == Dsp::none || dsp == Dsp::nam);
+    };
+    if (place <= ampAt_ || !mono(*this) || (slots_[chain::ampSlot] && !mono(*slots_[chain::ampSlot])))
+        return false;
+    return std::all_of(order_.begin() + ampAt_ + 1, order_.begin() + place, [&](int unit) {
+        return unit == chain::loopEnd || (unit < chain::cabUnit && (!slots_[static_cast<size_t>(unit)] || mono(*slots_[static_cast<size_t>(unit)])));
+    });
 }
 
 // Without `playing`, a loaded circuit counts even while bypassed, so a bypass toggle never rebuilds the amp. A cable at
@@ -1091,7 +1110,7 @@ void LiveWDFPluginProcessor::playUnits(juce::AudioBuffer<float>& buffer, int fro
         }
         if (unit == chain::cabUnit || unit == chain::reverbUnit)
             outputEffects_.process(juce::dsp::AudioBlock<float>(buffer), outputEffectSettings(), waitsForTails(),
-                                   1 << (unit - chain::cabUnit));
+                                   1 << (unit - chain::cabUnit), unit == chain::cabUnit && lanesEqualAt(i));
         // A bypassed echo plays silent, so it comes back without its old repeats.
         else if (circuit && (slotPlaying(unit) || circuit->echoDevice())) {
             const auto begin = std::chrono::steady_clock::now();
@@ -1323,8 +1342,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
-    if (std::unique_lock lock(loadMutex_, std::try_to_lock); lock.owns_lock() && usesOutputEffects())
-        outputEffects_.use();
+    if (std::unique_lock lock(loadMutex_, std::try_to_lock); lock.owns_lock())
+        buildOutputEffects();
     const bool helpers = !noHelpers();
     if (helpers && *apvts_.getRawParameterValue("stereo") > 0.5f)
         rightWorker_.start();

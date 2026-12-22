@@ -2629,6 +2629,46 @@ static bool checkOutputEffectControls() {
            close(shortened.getSample(0, 16080), 0.0f);
 }
 
+// The reverb is built when its level first leaves 0: dry until then, and settled it plays as one loaded at that level.
+static bool checkReverbFirstUse() {
+    constexpr int blockSize = 128, turnAt = 40, settledAt = 1300, blocks = 1400;
+    const auto render = [](float before, float after) {
+        livewdf::LiveWDFPluginProcessor rig(false);
+        const auto set = [&](const char* id, float value) { rig.getAPVTS().getParameter(id)->setValueNotifyingHost(value); };
+        set("cab_enabled", 1.0f);
+        set("reverb_mix", before);
+        rig.prepareToPlay(kSampleRate, blockSize);
+        juce::AudioBuffer<float> audio(2, blocks * blockSize);
+        juce::Random random(1);
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                audio.setSample(ch, i, ch == 0 ? 0.2f * random.nextFloat() - 0.1f : audio.getSample(0, i));
+        juce::MidiBuffer midi;
+        for (int b = 0; b < blocks; ++b) {
+            if (b == turnAt)
+                set("reverb_mix", after);
+            if (b == turnAt + 10)
+                livewdf::LikeApp::tick(rig);
+            juce::AudioBuffer<float> block(audio.getArrayOfWritePointers(), 2, b * blockSize, blockSize);
+            rig.processBlock(block, midi);
+        }
+        return audio;
+    };
+    const auto apart = [](const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, int from, int to) {
+        float most = 0.0f;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = from * blockSize; i < to * blockSize; ++i)
+                most = std::max(most, std::abs(a.getSample(ch, i) - b.getSample(ch, i)));
+        return most;
+    };
+    const auto dry = render(0.0f, 0.0f), loaded = render(0.5f, 0.5f), turned = render(0.0f, 0.5f);
+    const float wet = apart(loaded, dry, 0, blocks), waiting = apart(turned, dry, 0, turnAt + 10);
+    const float coming = apart(turned, dry, turnAt + 10, settledAt), settled = apart(turned, loaded, settledAt, blocks);
+    std::printf("reverb adds %.3g; turned up it adds %.3g before it is built, at most %.3g coming in, and settles within %.3g\n",
+                wet, waiting, coming, settled);
+    return wet > 0.01f && waiting == 0.0f && coming < 1.5f * wet && settled < 1.e-5f;
+}
+
 static bool checkFactoryOutputIrState(const juce::File& amp) {
     livewdf::LiveWDFPluginProcessor source;
     for (bool reverb : {false, true}) {
@@ -2993,6 +3033,7 @@ namespace {
 
 const BenchCommand commands[] = {
     {"--check-output-effect-controls", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectControls()); }},
+    {"--check-reverb-first-use", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkReverbFirstUse()); }},
     {"--check-output-effects-state", false, 2, 2, [](const juce::File&, int, char**) { return ok(checkOutputEffectsState()); }},
     {"--check-amp-cuts", false, 4, 4, [](const juce::File&, int, char** a) { return ok(livewdf::checkAmpCuts(juce::File(a[2]), juce::File(a[3]))); }},
     {"--check-two-drives", false, 3, 3, [](const juce::File&, int, char** a) { return ok(livewdf::checkTwoDrives(juce::File(a[2]))); }},

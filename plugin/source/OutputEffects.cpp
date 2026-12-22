@@ -1,5 +1,6 @@
 #include "OutputEffects.h"
 #include "Leslie.h"
+#include "SharedConvolution.h"
 #include "SplitReverb.h"
 #include "CabShape.h"
 #include "FactoryImpulseData.h"
@@ -16,7 +17,6 @@ namespace livewdf {
 namespace {
 using Buffer = juce::AudioBuffer<float>;
 using Block = juce::dsp::AudioBlock<float>;
-using Convolution = juce::dsp::Convolution;
 
 constexpr double cabinetRate = 44100.0;
 constexpr double hallSeconds = 2.5;
@@ -399,20 +399,62 @@ struct OutputEffects::PreparedRoom {
     size_t history = 0, drain = 0;
 };
 
+// While both lanes carry one signal through one response, only the left lane is convolved. The right lane then plays its
+// difference to the left, silent so far, so a signal that turns stereo carries on without a gap in its history. A cab that
+// starts on a stereo signal plays both lanes as they are.
+struct OutputEffects::Cabinet {
+    Cabinet(const Impulse& cab, CabinetShape shape, const juce::dsp::ProcessSpec& spec) {
+        auto response = cabinetResponse(cab, shape, spec.sampleRate);
+        const auto* left = response.getReadPointer(0);
+        oneResponse = std::equal(left, left + response.getNumSamples(), response.getReadPointer(response.getNumChannels() - 1));
+        const auto chunk = std::min(spec.maximumBlockSize, 256u);
+        convolution.load(std::move(response), cab.samples.getNumSamples() > 0 ? spec.sampleRate : cabinetRate,
+                         {spec.sampleRate, chunk, spec.numChannels});
+        history = static_cast<size_t>(convolution.size()) + spec.maximumBlockSize;
+    }
+
+    void clear() noexcept {
+        cleared = convolution.tryReset();
+        started = false;
+        rightDrain = 0;
+    }
+
+    void process(Block block, bool lanesEqual) noexcept {
+        if (!cleared && !(cleared = convolution.tryReset()))
+            return void(block.clear());
+        if (!std::exchange(started, true))
+            leftOnly = lanesEqual && oneResponse && block.getNumChannels() == 2;
+        if (!leftOnly)
+            return convolution.process(block);
+        auto left = block.getSingleChannelBlock(0), right = block.getSingleChannelBlock(1);
+        if (!lanesEqual) {
+            right.subtract(left);
+            rightDrain = history;
+        } else if (rightDrain > 0) {
+            right.clear();
+            rightDrain -= std::min(rightDrain, block.getNumSamples());
+        } else {
+            convolution.process(left);
+            return void(right.copyFrom(left));
+        }
+        convolution.process(block);
+        right.add(left);
+    }
+
+    SharedConvolution convolution;
+    bool oneResponse = false, leftOnly = false, started = false, cleared = true;
+    size_t history = 0, rightDrain = 0;
+};
+
 struct OutputEffects::Prepared {
     Prepared(const juce::dsp::ProcessSpec& spec, const Impulse& cab, CabinetShape shape, const Impulse& room,
-             float size, std::uint64_t revision, bool thread)
-        : sampleRate(spec.sampleRate), echo(spec, maxEchoDelayMs + Chorus::echoSweepMs + 1.0f), chorus(spec), preDelay(spec, maxPreDelayMs),
+             float size, std::uint64_t revision, bool thread, bool withRoom)
+        : sampleRate(spec.sampleRate), impulseRevision(revision), cabinet(std::make_unique<Cabinet>(cab, shape, spec)), echo(spec, maxEchoDelayMs + Chorus::echoSweepMs + 1.0f), chorus(spec), preDelay(spec, maxPreDelayMs),
           scratch(3 * static_cast<int>(spec.numChannels), static_cast<int>(std::min(spec.maximumBlockSize, 256u))),
           fadeScratch(static_cast<int>(spec.numChannels), scratch.getNumSamples()),
-          reverb(std::make_unique<PreparedRoom>(spec, room, size, revision, thread)) {
-        const auto stereo = Convolution::Stereo::yes;
-        cabinetResponseRate = cab.samples.getNumSamples() > 0 ? spec.sampleRate : cabinetRate;
-        cabinet.loadImpulseResponse(cabinetResponse(cab, shape, spec.sampleRate), cabinetResponseRate,
-                                    stereo, Convolution::Trim::no, Convolution::Normalise::no);
-        cabinet.prepare({spec.sampleRate, static_cast<juce::uint32>(scratch.getNumSamples()), spec.numChannels});
-        cabinetHistory = static_cast<size_t>(cabinet.getCurrentIRSize()) + spec.maximumBlockSize;
-    }
+          reverb(withRoom ? std::make_unique<PreparedRoom>(spec, room, size, revision, thread) : nullptr) {}
+
+    int roomFrames() const noexcept { return reverb ? reverb->frames : 0; }
 
     void beginRoomSwap(PreparedRoom* room, bool offline) noexcept {
         fading = std::move(reverb);
@@ -420,12 +462,29 @@ struct OutputEffects::Prepared {
         fadeRemaining = offline ? 0 : std::max(1, delaySamples(sampleRate, 30.0f));
     }
 
-    void process(Block audio, const Settings& settings, bool offline, int parts) noexcept {
+    void beginCabinetSwap(Cabinet* next, bool offline) noexcept {
+        oldCabinet = std::exchange(cabinet, std::unique_ptr<Cabinet>(next));
+        cabinetFade = offline ? 0 : std::max(1, delaySamples(sampleRate, 50.0f));
+    }
+
+    void fadeFrom(Block old, Block now, int& remaining, float ms) const noexcept {
+        const int frames = static_cast<int>(now.getNumSamples()), length = std::max(1, delaySamples(sampleRate, ms));
+        for (size_t ch = 0; ch < now.getNumChannels(); ++ch) {
+            const auto* oldSamples = old.getChannelPointer(ch);
+            auto* newSamples = now.getChannelPointer(ch);
+            for (int i = 0; i < frames; ++i)
+                newSamples[i] = std::lerp(newSamples[i], oldSamples[i],
+                                          static_cast<float>(std::max(0, remaining - i)) / static_cast<float>(length));
+        }
+        remaining = std::max(0, remaining - frames);
+    }
+
+    void process(Block audio, const Settings& settings, bool offline, int parts, bool lanesEqual) noexcept {
         if (parts == allParts && !settings.cabinet && settings.echoLevel == 0.0f && settings.reverbLevel == 0.0f
-            && cabDrain == 0 && reverb->drain == 0) {
+            && cabDrain == 0 && (!reverb || reverb->drain == 0)) {
             echo.reset();
             preDelay.reset();
-            fadeRemaining = 0;
+            fadeRemaining = cabinetFade = 0;
             return;
         }
         const int echoDelay = std::max(1, delaySamples(sampleRate, std::clamp(settings.echoDelayMs, 0.0f, maxEchoDelayMs)));
@@ -440,13 +499,24 @@ struct OutputEffects::Prepared {
             };
             const bool cab = parts & cabinetPart, echoing = parts & echoPart, room = parts & reverbPart;
             if (cab && settings.cabinet) {
-                cabinet.process(juce::dsp::ProcessContextReplacing<float>(block));
-                cabDrain = cabinetHistory;
-            } else if (cab && cabDrain > 0) {
-                auto wet = lane(0);
-                wet.clear();
-                cabinet.process(juce::dsp::ProcessContextReplacing<float>(wet));
-                cabDrain -= std::min(cabDrain, frames);
+                if (cabinetFade > 0) {
+                    auto old = lane(0);
+                    old.copyFrom(block);
+                    oldCabinet->process(old, lanesEqual);
+                    cabinet->process(block, lanesEqual);
+                    fadeFrom(old, block, cabinetFade, 50.0f);
+                } else {
+                    cabinet->process(block, lanesEqual);
+                }
+                cabDrain = cabinet->history;
+            } else if (cab) {
+                cabinetFade = 0;
+                if (cabDrain > 0) {
+                    auto wet = lane(0);
+                    wet.clear();
+                    cabinet->process(wet, true);
+                    cabDrain -= std::min(cabDrain, frames);
+                }
             }
             if (echoing && settings.echoLevel > 0.0f) {
                 auto wet = lane(1);
@@ -471,25 +541,18 @@ struct OutputEffects::Prepared {
             }
 
             auto wet = lane(2);
-            if (room && settings.reverbLevel > 0.0f) {
+            if (room && settings.reverbLevel > 0.0f && reverb) {
                 wet.copyFrom(block);
                 preDelay.process(wet, reverbDelay, 0.0f);
                 if (fadeRemaining > 0) {
                     auto oldWet = Block(fadeScratch).getSubsetChannelBlock(0, wet.getNumChannels()).getSubBlock(0, frames);
                     oldWet.copyFrom(wet);
-                    fading->reverb->process(oldWet, offline);
+                    if (fading)
+                        fading->reverb->process(oldWet, offline);
+                    else
+                        oldWet.clear();
                     reverb->reverb->process(wet, offline);
-                    const int fadeLength = std::max(1, delaySamples(sampleRate, 30.0f));
-                    for (size_t ch = 0; ch < wet.getNumChannels(); ++ch) {
-                        const auto* oldSamples = oldWet.getChannelPointer(ch);
-                        auto* newSamples = wet.getChannelPointer(ch);
-                        for (size_t i = 0; i < frames; ++i) {
-                            const float weight = static_cast<float>(std::max(0, fadeRemaining - static_cast<int>(i)))
-                                               / static_cast<float>(fadeLength);
-                            newSamples[i] = std::lerp(newSamples[i], oldSamples[i], weight);
-                        }
-                    }
-                    fadeRemaining = std::max(0, fadeRemaining - static_cast<int>(frames));
+                    fadeFrom(oldWet, wet, fadeRemaining, 30.0f);
                 } else {
                     reverb->reverb->process(wet, offline);
                 }
@@ -498,7 +561,7 @@ struct OutputEffects::Prepared {
             } else if (room) {
                 preDelay.reset();
                 fadeRemaining = 0;
-                if (reverb->drain > 0) {
+                if (reverb && reverb->drain > 0) {
                     wet.clear();
                     reverb->reverb->process(wet, offline);
                     reverb->drain -= std::min(reverb->drain, frames);
@@ -523,8 +586,9 @@ struct OutputEffects::Prepared {
         }
     }
 
-    double sampleRate, cabinetResponseRate;
-    Convolution cabinet;
+    double sampleRate;
+    const std::uint64_t impulseRevision;
+    std::unique_ptr<Cabinet> cabinet, oldCabinet;
     Delay echo;
     Chorus chorus;
     Delay preDelay;
@@ -533,8 +597,8 @@ struct OutputEffects::Prepared {
     double tapeDelay = 0.0;
     Buffer scratch, fadeScratch;
     std::unique_ptr<PreparedRoom> reverb, fading;
-    size_t cabinetHistory = 0, cabDrain = 0;
-    int fadeRemaining = 0;
+    size_t cabDrain = 0;
+    int fadeRemaining = 0, cabinetFade = 0;
 };
 
 OutputEffects::OutputEffects() = default;
@@ -548,17 +612,21 @@ void OutputEffects::prepare(const juce::dsp::ProcessSpec& spec, float reverbSize
     reverbSize_ = requestedReverbSize_ = validRoomSize(reverbSize);
     reverbSizeFailed_ = false;
     if (used_)
-        active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread);
-    updateTailLengths(active_ ? active_->reverb->frames : 0);
+        active_ = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread, roomUsed_);
+    updateTailLengths(active_ ? active_->roomFrames() : 0);
 }
 
-void OutputEffects::use() {
+void OutputEffects::use(bool reverb) {
     std::lock_guard lock(setupMutex_);
-    if (std::exchange(used_, true) || prepared_.sampleRate <= 0.0)
+    const bool firstRoom = reverb && !std::exchange(roomUsed_, true);
+    if (std::exchange(used_, true) || prepared_.sampleRate <= 0.0) {
+        if (firstRoom)
+            publishRoom(reverbSize_);
         return;
+    }
     spec_ = prepared_;
-    auto next = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread);
-    updateTailLengths(next->reverb->frames);
+    auto next = std::make_unique<Prepared>(spec_, cabinet_, cabinetShape_, reverb_, reverbSize_, impulseRevision_, reverbThread, roomUsed_);
+    updateTailLengths(next->roomFrames());
     publish(std::move(next));
 }
 
@@ -587,7 +655,7 @@ void OutputEffects::publish(std::unique_ptr<Prepared> next) {
     // A queued shape belongs to the impulse this one replaces.
     delete pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel);
     if (next) {
-        impulseRevision_ = next->reverb->impulseRevision;
+        impulseRevision_ = next->impulseRevision;
         reclaim();
         delete pending_.exchange(next.release(), std::memory_order_acq_rel);
     }
@@ -706,18 +774,17 @@ void OutputEffects::applyCabinetShape(float tightness, float transparency) {
         return;
     cabinetShape_ = shape;
     if (spec_.sampleRate > 0.0)
-        delete pendingCabinet_.exchange(new Buffer(cabinetResponse(cabinet_, shape, spec_.sampleRate)),
-                                        std::memory_order_acq_rel);
+        delete pendingCabinet_.exchange(new Cabinet(cabinet_, shape, spec_), std::memory_order_acq_rel);
 }
 
 void OutputEffects::setImpulse(bool room, Impulse impulse) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, cabinetShape_, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1, reverbThread);
+        next = std::make_unique<Prepared>(spec_, room ? cabinet_ : impulse, cabinetShape_, room ? impulse : reverb_, reverbSize_, impulseRevision_ + 1, reverbThread, roomUsed_);
     (room ? reverb_ : cabinet_) = std::move(impulse);
     if (room) reverbSizeFailed_ = false;
-    updateTailLengths(next ? next->reverb->frames : 0);
+    updateTailLengths(next ? next->roomFrames() : 0);
     publish(std::move(next));
 }
 
@@ -788,12 +855,12 @@ void OutputEffects::restore(juce::ValueTree& state) {
     std::lock_guard lock(setupMutex_);
     std::unique_ptr<Prepared> next;
     if (spec_.sampleRate > 0.0)
-        next = std::make_unique<Prepared>(spec_, cabinet, cabinetShape_, reverb, size, impulseRevision_ + 1, reverbThread);
+        next = std::make_unique<Prepared>(spec_, cabinet, cabinetShape_, reverb, size, impulseRevision_ + 1, reverbThread, roomUsed_);
     cabinet_ = std::move(cabinet);
     reverb_ = std::move(reverb);
     reverbSize_ = requestedReverbSize_ = size;
     reverbSizeFailed_ = false;
-    updateTailLengths(next ? next->reverb->frames : 0);
+    updateTailLengths(next ? next->roomFrames() : 0);
     publish(std::move(next));
 }
 
@@ -822,8 +889,12 @@ void OutputEffects::applyReverbSize(float ratio, bool immediate) {
     if (reverbSize_ == ratio || reverbSizeFailed_
         || (!immediate && juce::Time::getMillisecondCounter() - reverbSizeChangedAt_ < 150u))
         return;
+    publishRoom(ratio);
+}
+
+void OutputEffects::publishRoom(float ratio) {
     std::unique_ptr<PreparedRoom> room;
-    if (spec_.sampleRate > 0.0) {
+    if (roomUsed_ && spec_.sampleRate > 0.0) {
         try {
             room = std::make_unique<PreparedRoom>(spec_, reverb_, ratio, impulseRevision_, reverbThread);
         } catch (const std::exception&) {
@@ -863,31 +934,30 @@ void OutputEffects::clear(int parts) noexcept {
     if (!active_)
         return;
     if (parts & cabinetPart)
-        active_->cabinet.reset();
+        active_->cabinet->clear(), active_->cabinetFade = 0;
     if (parts & echoPart)
         active_->echo.reset(), active_->chorus.reset();
-    if (parts & reverbPart)
-        active_->reverb->reverb->clear(), active_->preDelay.reset(), active_->fadeRemaining = 0;
+    if (parts & reverbPart) {
+        if (active_->reverb)
+            active_->reverb->reverb->clear();
+        active_->preDelay.reset(), active_->fadeRemaining = 0;
+    }
 }
 
-void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts) noexcept {
+void OutputEffects::process(Block block, const Settings& settings, bool offline, int parts, bool lanesEqual) noexcept {
     // A slot plays only its echo, so it takes its first build here.
     if (parts == allParts || (parts == echoPart && !active_))
         takePending();
     if (!active_) return;
     // Wait for a pending impulse swap, whose cabinet is already shaped.
-    if ((parts & cabinetPart) && pending_.load(std::memory_order_acquire) == nullptr
+    if ((parts & cabinetPart) && !active_->oldCabinet && pending_.load(std::memory_order_acquire) == nullptr
         && retiredCabinet_.load(std::memory_order_acquire) == nullptr) {
-        if (auto* response = pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel)) {
-            // The convolution crossfades to the new response itself.
-            active_->cabinet.loadImpulseResponse(std::move(*response), active_->cabinetResponseRate, Convolution::Stereo::yes,
-                                                 Convolution::Trim::no, Convolution::Normalise::no);
-            retiredCabinet_.store(response, std::memory_order_release);
-        }
+        if (auto* next = pendingCabinet_.exchange(nullptr, std::memory_order_acq_rel))
+            active_->beginCabinetSwap(next, offline);
     }
-    if ((parts & reverbPart) && !active_->fading && retiredRoom_.load(std::memory_order_acquire) == nullptr) {
+    if ((parts & reverbPart) && !active_->fading && active_->fadeRemaining == 0 && retiredRoom_.load(std::memory_order_acquire) == nullptr) {
         if (auto* room = pendingRoom_.exchange(nullptr, std::memory_order_acq_rel)) {
-            const auto revision = active_->reverb->impulseRevision;
+            const auto revision = active_->impulseRevision;
             if (room->impulseRevision == revision) {
                 active_->beginRoomSwap(room, offline);
             } else {
@@ -900,7 +970,9 @@ void OutputEffects::process(Block block, const Settings& settings, bool offline,
             }
         }
     }
-    active_->process(block, settings, offline, parts);
+    active_->process(block, settings, offline, parts, lanesEqual);
+    if ((parts & cabinetPart) && active_->oldCabinet && active_->cabinetFade == 0)
+        retiredCabinet_.store(active_->oldCabinet.release(), std::memory_order_release);
     if ((parts & reverbPart) && active_->fading && active_->fadeRemaining == 0)
         retiredRoom_.store(active_->fading.release(), std::memory_order_release);
 }

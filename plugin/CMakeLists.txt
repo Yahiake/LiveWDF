@@ -133,6 +133,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/CabShape.h
         source/SplitReverb.cpp
         source/SplitReverb.h
+        source/SharedConvolution.h
         source/RealtimeHint.cpp
         source/RealtimeHint.h
         source/RigPresets.cpp
@@ -282,6 +283,8 @@ target_link_libraries(LiveWDF_PluginBench PRIVATE
 if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_output_effects_state COMMAND LiveWDF_PluginBench --check-output-effects-state)
     add_test(NAME livewdf_output_effect_controls COMMAND LiveWDF_PluginBench --check-output-effect-controls)
+    add_test(NAME livewdf_reverb_first_use COMMAND LiveWDF_PluginBench --check-reverb-first-use)
+    set_tests_properties(livewdf_reverb_first_use PROPERTIES ENVIRONMENT "LIVEWDF_NO_HELPERS=1")
     add_test(NAME livewdf_factory_output_irs COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Orange Rockerverb 50w.livewdf"
         --check-factory-output-irs)

@@ -587,6 +587,7 @@ private:
     juce::MidiBuffer slotMidi_;
     bool slotPlaying(int index) const noexcept;
     bool unitPlaying(int unit) const noexcept;
+    bool lanesEqualAt(int place) const noexcept;
     bool loopHas(const chain::Order& order, bool playing) const noexcept;
     bool powerAmpIn() const noexcept;
     void arrangeChain() noexcept;
@@ -825,6 +826,7 @@ private:
     float calibrationFade_ = 1.f;
     void prepare(double sampleRate, int samplesPerBlock);
     bool usesOutputEffects() const noexcept;
+    void buildOutputEffects();
     std::optional<std::pair<double, int>> pendingPrepare_;
     std::atomic<bool> playedSincePrepare_{false};
     bool reopenDevice_ = false;
@@ -925,7 +927,8 @@ private:
     int inSourceIndex_ = -1;
     int outNodeIndex_ = -1;
     /// A linked stereo unit's right input and output in its one engine, or -1.
-    int linkIn_ = -1, linkOut_ = -1;
+    int linkIn_ = -1;
+    std::atomic<int> linkOut_{-1}; // the audio thread reads other units' outside their lock
     bool attemptedStereoLink_ = false;
 
     /// The voltage the circuit makes at its output when the input is at full

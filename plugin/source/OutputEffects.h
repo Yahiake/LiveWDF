@@ -25,9 +25,9 @@ public:
     ~OutputEffects();
 
     void prepare(const juce::dsp::ProcessSpec&, float reverbSize);
-    /// Builds the cab, reverb and echo at their first use, so a device that never plays them holds no impulses and no
-    /// loader threads. Off the audio thread; the audio thread takes them at its next block.
-    void use();
+    /// Builds the cab and echo at their first use, and the reverb at its own, so a device that never plays them holds no
+    /// impulses. Off the audio thread; the audio thread takes them at its next block and fades the reverb in.
+    void use(bool reverb = false);
     bool reverbThread = true; // off, the reverb's tail renders on the calling thread
     void release();
     void reclaim();
@@ -61,7 +61,8 @@ public:
     /// The rig plays each part at its own place in the chain, possibly on several threads at once; the cab and reverb
     /// parts are 1 << (unit - cabUnit), and the Delay slot's echo devices play the echo part.
     enum Part { cabinetPart = 1, reverbPart = 2, echoPart = 4, allParts = 7 };
-    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts) noexcept;
+    void process(juce::dsp::AudioBlock<float>, const Settings&, bool offline, int parts = allParts,
+                 bool lanesEqual = false) noexcept; // lanesEqual: both channels hold the same signal
     void clear(int parts) noexcept;
     /// Before the parts play on their own: takes a new prepared set, once per block.
     void takePending() noexcept;
@@ -77,6 +78,7 @@ private:
         float makeupDb = 0.0f;
     };
     struct Prepared;
+    struct Cabinet;
     struct PreparedRoom;
 
     struct CabinetShape {
@@ -89,17 +91,18 @@ private:
     static juce::AudioBuffer<float> atRate(const Impulse&, double rate);
     void publish(std::unique_ptr<Prepared>);
     void setImpulse(bool reverb, Impulse);
+    void publishRoom(float ratio);
     void updateTailLengths(int roomFrames = 0);
     void releasePrepared();
 
     mutable std::mutex setupMutex_;
     Impulse cabinet_, reverb_;
     juce::dsp::ProcessSpec spec_{}, prepared_{};
-    bool used_ = false;
+    bool used_ = false, roomUsed_ = false;
     std::unique_ptr<Prepared> active_;
     std::atomic<Prepared*> pending_{nullptr}, retired_{nullptr};
     std::atomic<PreparedRoom*> pendingRoom_{nullptr}, retiredRoom_{nullptr};
-    std::atomic<juce::AudioBuffer<float>*> pendingCabinet_{nullptr}, retiredCabinet_{nullptr};
+    std::atomic<Cabinet*> pendingCabinet_{nullptr}, retiredCabinet_{nullptr};
     CabinetShape cabinetShape_;
     std::uint64_t impulseRevision_ = 0;
     float reverbSize_ = 1.0f, requestedReverbSize_ = 1.0f;
