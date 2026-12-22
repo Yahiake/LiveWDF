@@ -25,7 +25,7 @@
 namespace wdf {
 
 std::string LiveWDFDocument::toJson() const {
-    json::Value root(json::Type::Object);
+    json::Value root(extra);
         root["version"] = version;
         root["name"] = name;
         root["category"] = category;
@@ -222,6 +222,14 @@ bool LiveWDFDocument::fromJson(const std::string& jsonStr, LiveWDFDocument& doc,
     json::Value root;
         if (!json::Value::parse(jsonStr, root, error))
             return false;
+
+        static const std::set<std::string> known{"version", "name", "category", "author", "description", "powerAmpProfile", "profileSections",
+            "instrument", "allowPreviewInputPad", "previewPadDb", "oversampling", "tolerances", "io", "inputNode", "outputNode", "groundNode",
+            "probes", "components", "wires", "layout"};
+        doc.extra.clear();
+        for (const auto& [key, block] : root.objVal)
+            if (!known.contains(key))
+                doc.extra[key] = block;
 
         doc.version = root["version"].asInt(1);
         doc.name = root["name"].asString("Untitled Circuit");
