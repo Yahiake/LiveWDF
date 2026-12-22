@@ -122,11 +122,11 @@ bool isDynamicsCategory(const std::string& category) {
     return name.contains("dynamics") || name.contains("compress") || name.contains("suppress");
 }
 
-// Guitar pedals in the same categories take the -20 dBu instrument reference.
+// Guitar pedals in the same categories take the -20 dBu instrument reference, .87 V, and a circuit stating none takes 1 V.
 bool isLineLevel(const wdf::LiveWDFDocument& doc) {
     static constexpr std::string_view studio[] = {"Dynamics", "EQ", "Studio EQ", "Enhancement", "Preamp"};
-    return std::ranges::find(studio, doc.category) != std::end(studio)
-        && std::abs(doc.inputVoltsPerFullScale() * doc.kReferenceMillivolts - 77.5) > .01;
+    const double volts = doc.inputVoltsPerFullScale();
+    return std::ranges::find(studio, doc.category) != std::end(studio) && (volts < .87 || volts > 1.);
 }
 
 // -60 dBFS, far below a compressor's threshold.
