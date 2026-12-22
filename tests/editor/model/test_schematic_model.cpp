@@ -674,6 +674,8 @@ TEST_CASE("A sheet survives the file format: model -> JSON -> model",
     std::string error;
     REQUIRE(wdf::LiveWDFDocument::fromJson(json, parsed, error));
 
+    parsed.tolerances["res"] = "1% gauss3";
+    parsed.instrument.emplace().priority = "low";
     parsed.roles["eq"]["in"] = "SW1";
 
     Schematic reloaded;
@@ -691,8 +693,13 @@ TEST_CASE("A sheet survives the file format: model -> JSON -> model",
     CHECK(reloaded.findPart(resId)->properties.at("label") == "Rin");
     CHECK(reloaded.findPart(capId)->visual.rotation == 1);
 
-    REQUIRE(wdf::LiveWDFDocument::fromJson(reloaded.toDocument().toJson(), parsed, error));
-    CHECK(parsed.roles["eq"]["in"].asString() == "SW1");
+    // An edit and a Save keep what the canvas does not draw.
+    reloaded.findPart(resId)->values["value"] = 2200.0;
+    wdf::LiveWDFDocument saved;
+    REQUIRE(wdf::LiveWDFDocument::fromJson(reloaded.toDocument().toJson(), saved, error));
+    CHECK(saved.tolerances == parsed.tolerances);
+    CHECK((saved.instrument && saved.instrument->priority == "low"));
+    CHECK(saved.roles["eq"]["in"].asString() == "SW1");
 
     CHECK(netOfPin(reloaded, resId, 1) == netOfPin(s, resId, 1));
     CHECK(netOfPin(reloaded, capId, 0) == netOfPin(s, capId, 0));
