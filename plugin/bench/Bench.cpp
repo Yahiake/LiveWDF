@@ -50,6 +50,9 @@ bool waitForBenchmarkPlan(LiveWDFPluginProcessor& processor, juce::AudioBuffer<f
             block.clear();
             processor.processBlock(block, midi);
         }
+        // An amp on Lite in both sections solves nothing, so it has no plan to wait for.
+        if (processor.powerAmpProfileActive_ && processor.liteOnly())
+            return true;
         const bool installed = preview ? processor.previewPrepared_ || !processor.leftEngine_ :
             processor.leftEngine_->circuitPlanPrepared() && processor.rightEngine_->circuitPlanPrepared();
         if (installed) {
