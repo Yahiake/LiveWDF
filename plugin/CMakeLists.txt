@@ -396,7 +396,7 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_switch_parameters COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Line Preamp EH10023.livewdf" --check-switch-parameters)
     add_test(NAME livewdf_slot_switch_move_full COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-slot-switch-move "Compressor In / Out" 1 0)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/MCI JH-400B Mic Preamp 43E241.livewdf" --check-slot-switch-move "Mic pad" 1 0)
     add_test(NAME livewdf_slot_switch_move_lite COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf" --check-slot-switch-move "Compressor In / Out" 1 2)
     add_test(NAME livewdf_slot_switch_move_eq COMMAND LiveWDF_PluginBench

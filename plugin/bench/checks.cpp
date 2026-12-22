@@ -2145,23 +2145,29 @@ bool checkSwitchParameters(const juce::File& drive) {
     return restored.slot(1).getSwitchGroupPosition(at) == 1 && restoredSensitivity->getValue() == sensitivity->getValue();
 }
 
+// Plays 128 samples of a sine and returns their mean square; `step`, where given, keeps the largest step in them.
+static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak, double hz, float* last = nullptr, float* step = nullptr) {
+    static juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < 128; ++i, ++sample)
+        for (int ch = 0; ch < 2; ++ch)
+            block.setSample(ch, i, static_cast<float>(peak * std::sin(2. * kPi * hz * static_cast<double>(sample) / kSampleRate)));
+    p.processBlock(block, midi);
+    for (int i = 0; step && i < 128; ++i)
+        *step = std::max(*step, std::abs(block.getSample(0, i) - std::exchange(*last, block.getSample(0, i))));
+    return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
+}
+
 // A switch moved in a playing rig slot is heard on Full and on Lite alike: the slot plays as one loaded at the new throw does,
 // takes the move back, and still follows a later Lite or Full choice.
 bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot) {
-    juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
     long long sample = 0;
     const auto tick = [&](LiveWDFPluginProcessor& p) {
         LikeApp::tick(p);
         double power = 0.;
-        for (int b = 0; b < 37; ++b) {
-            for (int i = 0; i < 128; ++i, ++sample)
-                for (int ch = 0; ch < 2; ++ch)
-                    block.setSample(ch, i, .3f * static_cast<float>(std::sin(2. * kPi * 100. * static_cast<double>(sample) / kSampleRate)));
-            p.processBlock(block, midi);
-            power += block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
-        }
-        return power / 37.;
+        for (int b = 0; b < 37; ++b)
+            power += playTone(p, sample, .3, 100.) / 37.;
+        return power;
     };
     const auto level = [&](LiveWDFPluginProcessor& p) {
         auto& unit = p.slot(slot);
@@ -2174,27 +2180,25 @@ bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int
             power = t == 30 ? tick(p) : power + tick(p);
         return 10. * std::log10(power / 10. + 1e-30);
     };
-    const auto load = [&](LiveWDFPluginProcessor& p, int at) {
+    int index = 0;
+    const auto load = [&](LiveWDFPluginProcessor& p) {
         p.timedFallback_ = false;
         setParameter(p, "match_output", 0.f);
         p.prepareToPlay(kSampleRate, 128);
         auto& unit = p.slot(slot);
         if (!unit.loadCircuitFromFile(device))
-            return -1;
+            return false;
         unit.setBlockLite(false, lite);
         if (slot == chain::ampSlot) // no reload here: the contacts glide on the transfer a settled knob move swapped in
             setParameter(p, "pot_0", .3f);
         const auto groups = unit.getSwitchGroups();
-        const auto found = std::ranges::find(groups, name.toStdString(), &wdf::LiveControlGroup::name);
-        const int index = found == groups.end() ? -1 : static_cast<int>(found - groups.begin());
-        if (at >= 0)
-            unit.setSwitchGroupPosition(index, at);
-        return index;
+        index = static_cast<int>(std::ranges::find(groups, name.toStdString(), &wdf::LiveControlGroup::name) - groups.begin());
+        return index < static_cast<int>(groups.size());
     };
     LiveWDFPluginProcessor p(false), fresh(false);
-    const int index = load(p, -1);
-    if (index < 0 || load(fresh, to) != index)
+    if (!load(p) || !load(fresh))
         return false;
+    fresh.slot(slot).setSwitchGroupPosition(index, to);
     auto& unit = p.slot(slot);
     const int from = unit.getSwitchGroupPosition(index);
     const double before = level(p), wanted = level(fresh);
@@ -2221,8 +2225,6 @@ bool checkThrowCover(const juce::File& drive) {
     if (!p.loadCircuitFromFile(drive))
         return false;
     p.setBlockLite(false, 0), p.setBlockLite(true, 0);
-    juce::AudioBuffer<float> block(2, 128);
-    juce::MidiBuffer midi;
     long long sample = 0;
     float last = 0.f, step = 0.f;
     const auto level = [&] {
@@ -2234,15 +2236,10 @@ bool checkThrowCover(const juce::File& drive) {
                 if ((p.sideState_ != 0 || p.warming()) && std::chrono::steady_clock::now() < until)
                     b = 0, std::this_thread::sleep_for(std::chrono::milliseconds(2));
             }
-            for (int i = 0; i < 128; ++i, ++sample)
-                for (int ch = 0; ch < 2; ++ch)
-                    block.setSample(ch, i, .05f * static_cast<float>(std::sin(2. * kPi * 220. * static_cast<double>(sample) / kSampleRate)));
-            p.processBlock(block, midi);
-            for (int i = 0; i < 128; ++i)
-                step = std::max(step, std::abs(block.getSample(0, i) - std::exchange(last, block.getSample(0, i))));
-            power += b >= 111 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
+            const double now = playTone(p, sample, .05, 220., &last, &step);
+            power += b >= 111 ? now / 37. : 0.;
         }
-        return 10. * std::log10(power / 37. + 1e-30);
+        return 10. * std::log10(power + 1e-30);
     };
     const auto groups = p.getSwitchGroups();
     const int at = static_cast<int>(std::ranges::find(groups, "Line sensitivity", &wdf::LiveControlGroup::name) - groups.begin());

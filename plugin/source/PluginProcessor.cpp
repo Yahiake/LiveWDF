@@ -3475,10 +3475,7 @@ void LiveWDFPluginProcessor::setSwitchGroupPosition(int index, int position) {
     }
     const bool fittedThrow = changed && std::ranges::find(liteSectionSwitches_, switchGroupsInCircuit_[static_cast<size_t>(index)].name)
         != liteSectionSwitches_.end();
-    const auto& group = switchGroupsInCircuit_[static_cast<size_t>(index)];
-    const bool cableSwitch = std::ranges::any_of(inputJacks(), [&](const Jack& jack) { return jack.switchName == juce::String(group.name); });
-    bool reload = changed && host_ && slotIndex_ != chain::ampSlot && dynamicsCircuit_.load(std::memory_order_relaxed) && !cableSwitch
-        && playedSincePrepare_.load(std::memory_order_relaxed);
+    bool reload = false;
     for (const auto& member : switchGroupsInCircuit_[static_cast<size_t>(index)].members)
         reload = reload || (changed && std::ranges::any_of(currentDoc_.components, [&](const auto& comp) {
                 const auto gate = comp.properties.find("enabledBy");
