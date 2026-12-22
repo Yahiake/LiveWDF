@@ -32,7 +32,7 @@
         "threshold": "THRESH",
         "ratio": {"id": "LIMIT", "values": [null, null]},
         "attack": "ATTACK",
-        "release": "RECOVERY",
+        "release": {"id": "RECOVERY", "values": [200, 400, 600, 4000, 8000]},
         "makeup": "OUTPUT",
         "in": {"id": "COMPRESS", "values": [1, 0]}
       }
