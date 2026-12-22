@@ -352,11 +352,38 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         for (const double top : {1., 4., 16.})
             for (const float v : tones({{top, 1000.}}, rate / 4))
                 x.push_back(v);
-        const auto y = rendered({drawn}, x, [](const Doc& d) { return d; });
+        const auto gain = [&](const std::vector<float>& y, int part, double amplitude) { return 10 * std::log10(meanSquare(y.data() + part * rate / 4 + rate / 8, rate / 8) + 1e-20) - 20 * std::log10(amplitude); };
+        auto y = rendered({drawn}, x, [](const Doc& d) { return d; });
         if (y.empty())
             return fail("Full did not render");
-        const auto gain = [&](int part, double amplitude) { return 10 * std::log10(meanSquare(y[0].data() + part * rate / 4 + rate / 8, rate / 8) + 1e-20) - 20 * std::log10(amplitude); };
-        for (int part = 1; part < 4 && gain(part, drive) > gain(0, .003) - 20; ++part)
+        // a device that hardly works as drawn has nothing to fit there: the laws start where one knob makes it work instead
+        const auto works = [](const std::vector<float>& moves) {
+            const auto [least, most] = std::ranges::minmax(moves);
+            return static_cast<double>(most) - static_cast<double>(least);
+        };
+        if (const auto asDrawn = rendered({drawn}, x, atControl); !asDrawn.empty()) {
+            std::vector<std::vector<double>> tried;
+            std::vector<size_t> whose;
+            for (size_t q = 0; q < knobs; ++q)
+                for (const double end : {0., 1.})
+                    tried.push_back(turned(q, (drawn[q] + end) / 2)), tried.push_back(turned(q, end)), whose.insert(whose.end(), 2, q);
+            const auto moves = rendered(tried, x, atControl);
+            size_t best = 0;
+            for (size_t i = 1; i < moves.size(); ++i)
+                best = works(moves[i]) > 1.5 * works(moves[best]) ? i : best;
+            if (!moves.empty() && works(moves[best]) > 10 * works(asDrawn[0])) {
+                const size_t q = whose[best];
+                drawn = tried[best], controls[q].defaultPosition = drawn[q], controls[q].position = static_cast<float>(drawn[q]);
+                for (auto& p : doc.components)
+                    if (std::ranges::find(members[q], p.id) != members[q].end())
+                        p.values["pos"] = drawn[q];
+                y = rendered({drawn}, x, [](const Doc& d) { return d; });
+                if (y.empty())
+                    return fail("Full did not render");
+                log("dynamics: as drawn it hardly works, so the laws start from " + controls[q].name + " at " + std::to_string(drawn[q]));
+            }
+        }
+        for (int part = 1; part < 4 && gain(y[0], part, drive) > gain(y[0], 0, .003) - 20; ++part)
             drive = std::pow(4., part);
         drive = std::min(drive, 16.);
     }
@@ -476,7 +503,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const auto atRest = [&](const std::vector<float>& a) { return [&a](size_t) { return static_cast<double>(a[0]); }; };
         const double swing = apart(y[0], atRest(y[0]));
         // what a control lets past the gain element: the part of the output that stays when the element shuts. A throw with nothing else is a bypass
-        const double shut = gates ? y[0][0] : farthest();
+        double shut = gates ? y[0][0] : farthest();
+        std::vector<std::vector<double>> ends;  // the control shuts the element further at some knob's end
+        for (size_t q = 0; q < knobs && !gates; ++q)
+            ends.push_back(turned(q, 0)), ends.push_back(turned(q, 1));
+        for (const auto& volts : rendered(ends, tail, atControl))
+            for (const double v : volts)
+                shut = (v - restVolts) * (farthest() - restVolts) > 0 && std::abs(v - restVolts) > std::abs(shut - restVolts) ? v : shut;
         const auto shutOut = levelsAt(places, [&](const Doc& d) { return cutAt(d, shut); });
         if (shutOut.empty())
             return fail("the shut cut did not render");
