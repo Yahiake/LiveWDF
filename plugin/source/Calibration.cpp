@@ -215,18 +215,22 @@ void Calibration::noteAudioCpu(bool ownApp) noexcept {
 #endif
 }
 
-void Calibration::start(bool again) {
-    if (running())
-        return;
+bool Calibration::load() {
     for (int cpu = 0; cpu < static_cast<int>(performances.size()); ++cpu)
         performances[static_cast<size_t>(cpu)].store(performance(cpu), std::memory_order_relaxed);
     if (const auto saved = speeds(store());
-        !again && !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
+        !saved.isEmpty() && saved.size() <= static_cast<int>(factors_.size())) {
         const auto allowed = allowedCpus();
         for (int i = 0; i < saved.size(); ++i)
             factors_[static_cast<size_t>(i)].store(allowed[static_cast<size_t>(i)] ? saved[i].getDoubleValue() : 0.);
-        return;
+        return true;
     }
+    return false;
+}
+
+void Calibration::start(bool again) {
+    if (running() || (load() && !again))
+        return;
     // Set only while measuring: the audio thread goes silent for it.
     if (running_.exchange(true))
         return;

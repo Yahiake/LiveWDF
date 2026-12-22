@@ -1994,6 +1994,36 @@ bool checkFullReady(const juce::File& device) {
     return !midLoad && settles();
 }
 
+// In a HOME without stored core speeds, a host that opens the editor hears the device from its first block.
+bool checkPlaysWithEditor(const juce::File& device) {
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_VST3);
+    LiveWDFPluginProcessor p(false);
+    juce::AudioProcessor::setTypeOfNextNewPlugin(juce::AudioProcessor::wrapperType_Undefined);
+    const auto canPlay = [&] {
+        LikeApp::tick(p);
+        const auto* parameter = p.getAPVTS().getParameter("can_play");
+        return parameter != nullptr && parameter->getValue() > .5f;
+    };
+    const bool early = canPlay();
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(device))
+        return false;
+    const std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditorAndMakeActive());
+    juce::AudioBuffer<float> block(2, 128);
+    juce::MidiBuffer midi;
+    const auto start = std::chrono::steady_clock::now();
+    const auto seconds = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
+    int blocks = 0;
+    do {
+        for (int i = 0; i < 128; ++i)
+            for (int ch = 0; ch < 2; ++ch)
+                block.setSample(ch, i, .1f * std::sin(.03f * static_cast<float>(i)));
+        p.processBlock(block, midi);
+    } while (++blocks && block.getMagnitude(0, 128) < 1e-4f && seconds() < 30.);
+    std::printf("first sound in block %d, %.3f s after the editor opened\n", blocks, seconds());
+    return blocks == 1 && !early && canPlay();
+}
+
 // Offline with Accurate export off every block plays Full at the Preview solve, whatever its choice, and its Lite again live.
 bool checkOfflineFull(const std::vector<juce::File>& devices) {
     const auto play = [](const juce::File& device, float choice, bool offline, bool& back) {
@@ -3169,6 +3199,7 @@ const BenchCommand commands[] = {
     {"--check-eq-lite-clip", true, 3, 3, [](const juce::File& f, int, char**) { return ok(checkEqLiteClip(f)); }},
     {"--check-modulation-lite", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkModulationLite(f)); }},
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
+    {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
     {"--check-offline-full", true, 3, 5, [](const juce::File& f, int n, char** a) {
         std::vector<juce::File> devices{f};
