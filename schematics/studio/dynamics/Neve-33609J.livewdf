@@ -25,6 +25,27 @@
       "MAKEUP"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "CTH",
+        "ratio": "CRATIO",
+        "release": {"id": "CREC", "values": [100, 400, 800, 1500, null, null]},
+        "makeup": "MAKEUP",
+        "in": {"id": "CENGAGE", "values": [1, 0]}
+      },
+      {
+        "source": "panel",
+        "kind": "limiter",
+        "threshold": "LTH",
+        "attack": {"id": "LFAST", "values": [null, null]},
+        "release": {"id": "LREC", "values": [50, 100, 200, 800, null, null]},
+        "in": {"id": "LENGAGE", "values": [1, 0]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

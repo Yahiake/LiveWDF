@@ -24,6 +24,20 @@
       "RECOVERY"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "THRESH",
+        "ratio": {"id": "LIMIT", "values": [null, null]},
+        "attack": "ATTACK",
+        "release": "RECOVERY",
+        "makeup": "OUTPUT",
+        "in": {"id": "COMPRESS", "values": [1, 0]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

@@ -32,6 +32,33 @@
       "RX7"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "CTH",
+        "ratio": "CRATIO",
+        "attack": "CATK",
+        "release": "CREL",
+        "makeup": "OUTPUT",
+        "in": {"id": "CMODE", "values": [1, 0]}
+      },
+      {
+        "source": "panel",
+        "kind": "limiter",
+        "in": {"id": "LMODE", "values": [1, 0]}
+      },
+      {
+        "source": "panel",
+        "kind": "expander",
+        "threshold": "XTH",
+        "attack": "RX7",
+        "release": "XREL",
+        "in": {"id": "EXP", "values": [1, 0]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",

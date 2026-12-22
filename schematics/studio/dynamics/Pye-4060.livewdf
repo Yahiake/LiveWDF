@@ -22,6 +22,18 @@
       "RATIO"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "THRESH_IN",
+        "ratio": {"id": "RATIO", "values": [null, 2, 3, 5, null]},
+        "release": "DECAY",
+        "in": {"id": "ENGAGE", "values": [1, 0]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",
