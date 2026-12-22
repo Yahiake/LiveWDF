@@ -473,8 +473,10 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             std::vector<RenderJob> jobs;
             for (size_t i = 0; i < some.size(); ++i)
                 jobs.push_back({&cuts[i], {}, louder.data(), heard[i].data()});
-            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))
-                continue;
+            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))  // one probe that does not render fails them all
+                for (size_t i = 0; i < some.size(); ++i)
+                    if (!renderJobs({jobs[i]}, {}, static_cast<int>(louder.size()), 1, callTimers, cancel))
+                        std::ranges::fill(heard[i], 0.f), log("dynamics: a probe at " + some[i].first + "." + std::to_string(some[i].second) + " does not render");
             for (size_t i = 0; i < some.size(); ++i) {
                 const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
                 if (quiet < -90 || std::abs(loudly - quiet - 20) > .5) {
