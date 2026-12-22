@@ -422,7 +422,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
-    "model": "2N3904"
+    "model": "2N3906"
    },
    "visual": {
     "x": 84,
@@ -548,10 +548,10 @@
    "id": "V19",
    "type": "rail",
    "values": {
-    "dc": 5.0
+    "dc": -15.0
    },
    "properties": {
-    "label": "5"
+    "label": "-15"
    },
    "visual": {
     "x": 111,
@@ -789,7 +789,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
-    "model": "2N3904"
+    "model": "2N3906"
    },
    "visual": {
     "x": 182,
@@ -1114,7 +1114,7 @@
    "type": "bjt",
    "values": {},
    "properties": {
-    "model": "2N3904"
+    "model": "2N3906"
    },
    "visual": {
     "x": 70,
