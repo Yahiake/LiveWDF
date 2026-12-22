@@ -814,8 +814,10 @@ bool checkPolyphony(const juce::File& voice) {
                 finite = finite && std::isfinite(static_cast<double>(block.getSample(ch, i)));
     }
     // Forced late with the first knob turned down, a Full pool plays every voice's Lite at that knob: its sums are the
-    // Lite pool's, sample for sample.
+    // Lite pool's, sample for sample, and going there and back takes no larger step.
+    std::array<float, 3> steps{};
     const auto lateSums = [&](int lite) {
+        float last = 0.f;
         LiveWDFPluginProcessor unit(false);
         unit.timedFallback_ = false;
         unit.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(1.f);
@@ -833,11 +835,14 @@ bool checkPolyphony(const juce::File& voice) {
             for (int n : {60, 64, 67, 72})
                 if (b == 10)
                     midi.addEvent(juce::MidiMessage::noteOn(1, n, static_cast<juce::uint8>(100)), 0);
-            late = b >= 100;
+            late = b >= 100 && b < 116;
             block.clear();
             unit.processBlock(block, midi);
             const auto& port = *std::ranges::find(unit.midiCv_.ports(), wdf::MidiCv::Kind::voices, &wdf::MidiCv::Port::kind);
-            if (b >= 110) // past the fade to the Lite
+            for (size_t i = 0; i < 128; ++i)
+                if (const float x = port.buffer[i], from = std::exchange(last, x); b >= 90)
+                    steps[static_cast<size_t>(lite)] = std::max(steps[static_cast<size_t>(lite)], std::abs(x - from));
+            if (b >= 110 && late) // past the fade to the Lite
                 sums.insert(sums.end(), port.buffer.begin(), port.buffer.begin() + 128);
         }
         return sums;
@@ -848,14 +853,14 @@ bool checkPolyphony(const juce::File& voice) {
         difference += (full[i] - lite[i]) * (full[i] - lite[i]), power += lite[i] * lite[i];
     const double late = !full.empty() && full.size() == lite.size() && power > 0. ? 10. * std::log10(difference / power + 1e-30) : 0.;
     std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, allocations %lld, reused %d %d %d %d, notes %d %d %d %d, "
-                "late Full blocks vs the Lite pool %.1f dB\n", maxSounding, maxLevel, finite ? "yes" : "no", allocations,
+                "late Full blocks vs the Lite pool %.1f dB, largest step %.2f of its\n", maxSounding, maxLevel, finite ? "yes" : "no", allocations,
                 reused.size() > 0 ? reused[0] : -1, reused.size() > 1 ? reused[1] : -1,
                 reused.size() > 2 ? reused[2] : -1, reused.size() > 3 ? reused[3] : -1,
                 assigned.size() > 0 ? assigned[0] : -1, assigned.size() > 1 ? assigned[1] : -1,
-                assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late);
+                assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late, steps[0] / steps[2]);
     return finite && maxSounding >= 2 && maxLevel > 1e-6 && allocations == 0
         && reused == std::vector<int>({60, 67, 72, 76})
-        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60.;
+        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60. && steps[0] < 1.2f * steps[2];
 }
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
