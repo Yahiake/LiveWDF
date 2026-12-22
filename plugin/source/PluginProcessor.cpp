@@ -368,10 +368,15 @@ LiveWDFPluginProcessor::LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int
                                                .getChildFile("Marshall JCM800 2203.livewdf"));
 }
 
-// The cab and reverb when on, and beside an amp so a click on them plays at once; an echo device's echo.
+// The cab when on, and beside an amp so a click on it plays at once; the reverb when on; an echo device's echo.
 bool LiveWDFPluginProcessor::usesOutputEffects() const noexcept {
     const auto settings = outputEffectSettings();
     return echoDevice() || (!host_ && (settings.cabinet || settings.reverbLevel > 0.f || (hasCircuit() && ampSection_)));
+}
+
+void LiveWDFPluginProcessor::buildOutputEffects() {
+    if (usesOutputEffects())
+        outputEffects_.use(!host_ && outputEffectSettings().reverbLevel > 0.f);
 }
 
 LiveWDFPluginProcessor::~LiveWDFPluginProcessor() {
@@ -487,8 +492,7 @@ void LiveWDFPluginProcessor::prepare(double sampleRate, int samplesPerBlock) {
     cutFor_ = ~0ull;
     fallbackSampleCost_ = 1. / sampleRate; // unlearned, a sample costs its whole period
     outputEffects_.reverbThread = !noHelpers();
-    if (usesOutputEffects())
-        outputEffects_.use();
+    buildOutputEffects();
     outputEffects_.prepare({sampleRate, static_cast<juce::uint32>(std::max(1, samplesPerBlock)),
                             static_cast<juce::uint32>(std::max(1, getMainBusNumOutputChannels()))},
                            reverbSize_->load(std::memory_order_relaxed) * 0.01f);
@@ -1327,8 +1331,8 @@ void LiveWDFPluginProcessor::timerCallback() {
     if (host_ == nullptr)
         updateReportedLatency();
     outputEffects_.reclaim();
-    if (std::unique_lock lock(loadMutex_, std::try_to_lock); lock.owns_lock() && usesOutputEffects())
-        outputEffects_.use();
+    if (std::unique_lock lock(loadMutex_, std::try_to_lock); lock.owns_lock())
+        buildOutputEffects();
     const bool helpers = !noHelpers();
     if (helpers && *apvts_.getRawParameterValue("stereo") > 0.5f)
         rightWorker_.start();
