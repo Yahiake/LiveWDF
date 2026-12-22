@@ -4,7 +4,7 @@
   "category": "Dynamics",
   "powerAmpProfile": "neve-33609j.json",
   "author": "LiveWDF",
-  "description": "One channel based on Neve EX11475. A four-diode bridge and balanced pad lead through JFET buffers and transformer equivalents to the makeup and output stage. Compressor and limiter use independent feedback paths, thresholds and RC memories. The compressor sidechain amplifier TR2/TR15 and its threshold switch are drawn from EX11475; the BA340-C signal stage and the detectors after it use bounded amplifier equivalents, with a fixed reference standing in for the TR5 threshold detector. Threshold, ratio, recovery and make-up are stepped switches. Stereo link, remote control, meters and power regulation are excluded.",
+  "description": "One channel based on Neve EX11475. A four-diode bridge and balanced pad lead through JFET buffers and transformer equivalents to the makeup and output stage. Compressor and limiter use independent feedback paths, thresholds and RC memories. The compressor sidechain amplifier TR2/TR15 and its threshold switch are drawn from EX11475; the BA340-C signal stage and the detectors after it use bounded amplifier equivalents, with a fixed reference standing in for the TR5 threshold detector. Threshold, ratio, recovery and make-up are stepped switches. With Stereo circuits on, both channels link: each keeps its own detectors and memories, and their diodes meet on the one control line, so the larger reduction drives both bridges. The link switch, remote control, meters and power regulation are excluded.",
   "io": {
     "groundNode": "0",
     "inputNode": "in",
@@ -1466,7 +1466,7 @@
     {
       "id": "RCV0",
       "type": "res",
-      "properties": {},
+      "properties": {"channel": "both"},
       "values": {
         "value": 100000.0
       },
