@@ -722,15 +722,15 @@ bool checkVoiceLiteSwitch(const juce::File& voice) {
     return lowest > .3 && inLite > -40.;
 }
 
-// The drum kit plays on its Lites, but for the claves: every instrument sounds on its own note, louder with an accent, and dies away.
+// The drum kit plays on its Lites alone: every instrument sounds on its own note, louder with an accent, and dies away.
 bool checkKitLite(const juce::File& kit) {
     LiveWDFPluginProcessor processor(false);
     processor.timedFallback_ = false;
     processor.prepareToPlay(kSampleRate, 128);
     processor.setBlockLite(false, 2);
-    if (!processor.loadCircuitFromFile(kit) || !processor.voices_)
+    if (!processor.loadCircuitFromFile(kit) || !processor.voices_ || !processor.voices_->lite())
         return false;
-    bool good = std::ranges::count_if(processor.voices_->voices_, [](const auto& voice) { return !voice->engine; }) == 9;
+    bool good = true;
     juce::AudioBuffer<float> block(2, 128);
     for (const auto& set : processor.getCurrentDocument().instrument->voices) {
         std::array<float, 3> peaks{}; // a soft hit, a loud one, and what is left of it

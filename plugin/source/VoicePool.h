@@ -39,8 +39,8 @@ public:
     ~VoicePool();
 
     bool lite() const noexcept { return lite_; }
-    /// Full voices that a late block hands to their Lites, as a Full device hands its rest to its Lite; one without holds its last volts.
-    bool covered() const noexcept { return !lite_ && std::ranges::any_of(voices_, [](const auto& voice) { return voice->liteVoice != nullptr; }); }
+    /// Full voices that a late block hands to their Lites, as a Full device hands its rest to its Lite.
+    bool covered() const noexcept { return !lite_ && !voices_.empty() && std::ranges::all_of(voices_, [](const auto& voice) { return voice->liteVoice != nullptr; }); }
 
     /// Message thread, before the pool plays.
     void startHelpers(int helpers);
@@ -167,7 +167,6 @@ private:
     std::vector<Job*> lanes_;
     std::vector<char> busy_, posted_;
     friend bool checkPolyphony(const juce::File& voice);
-    friend bool checkKitLite(const juce::File& kit);
 };
 
 }  // namespace livewdf
