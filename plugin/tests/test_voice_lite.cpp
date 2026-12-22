@@ -86,8 +86,12 @@ bool squareEdgesKeepTheirShare() {
 } // namespace
 
 int main(int, char** argv) {
-    if (!ladderBounded() || !drumRings(argv[1]) || !squareEdgesKeepTheirShare())
-        return 1;
+    if (!ladderBounded())
+        return std::puts("ladder bounded contract failed"), 1;
+    if (!drumRings(argv[1]))
+        return std::puts("drum ring contract failed"), 1;
+    if (!squareEdgesKeepTheirShare())
+        return std::puts("square edge contract failed"), 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
         {"id": "osc", "type": "mixer", "lag": 3, "rout": {"out": 1000.0},
