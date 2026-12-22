@@ -1842,7 +1842,7 @@ void LiveWDFPluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce
         blendStandbyLite(standbyTap, standbyLite.getReadPointer(0), standbyDone, numSamples);
     publishProbes(run.lastLeft, run.settings.out);
     signalActivity_.store(std::min(1.0f, maxAbsOut * 0.5f), std::memory_order_relaxed);
-    if (compiledPreview && !previewPrepared_ && std::chrono::steady_clock::now() - solveStart >
+    if (timed && compiledPreview && !previewPrepared_ && std::chrono::steady_clock::now() - solveStart >
             std::chrono::duration<double>(numSamples / sampleRate_))
         ++previewLoadOverruns_;
     if (activeOversampler) {

@@ -2889,6 +2889,7 @@ static int writeState(int argc, char** argv) {
         return false;
     };
     const auto render = [](LiveWDFPluginProcessor& rig) {
+        rig.timedFallback_ = false;
         rig.releaseResources();
         rig.prepareToPlay(kSampleRate, 128);
         juce::AudioBuffer<float> block(2, 128);
