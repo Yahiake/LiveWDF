@@ -44,7 +44,7 @@
         },
         {
           "shape": "high-shelf",
-          "freq": {"id": "SW_AIR", "values": [673, 1310, 2560, 4910, 8170]},
+          "freq": {"id": "SW_AIR", "source": "panel", "values": [2500, 5000, 10000, 20000, 40000]},
           "gain": {"id": "P_AIR_GAIN", "points": [[0, 0], [0.1, 1.6], [0.25, 3.3], [0.5, 5.4], [0.75, 8.1], [0.9, 11.8], [1, 19.6]],
                    "scale": [{"id": "SW_AIR_OUT", "values": [1, 0]}]}
         }
