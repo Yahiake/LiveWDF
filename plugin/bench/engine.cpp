@@ -541,7 +541,13 @@ bool checkPreviewPad(const juce::File& factoryPreset) {
     old.removeChild(old.getChildWithProperty("id", "preview_pad"), nullptr);
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), saved);
     processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    return pad->getValue() == 0.f;
+    if (pad->getValue() != 0.f) return false;
+    // A Preview export takes the pad on a Lite that holds no engine too.
+    set("lite_eqs", 2);
+    processor.processBlock(block, midi);
+    set("preview_pad", 1);
+    processor.processBlock(block, midi);
+    return processor.litePlaying();
 }
 
 bool checkExternalImpedanceDefaults() {
