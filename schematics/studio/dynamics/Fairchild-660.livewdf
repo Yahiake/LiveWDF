@@ -20,6 +20,16 @@
       "Time Constant"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "threshold": "R10A",
+        "release": {"id": "TC_A", "values": [300, 800, 2000, 5000, null, null]}
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",
