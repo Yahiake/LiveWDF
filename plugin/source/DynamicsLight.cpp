@@ -305,7 +305,9 @@ greybox::Values DynamicsLight::valuesOf(const Sidechain& side) const noexcept {
 void DynamicsLight::update() noexcept {
     if (whole_) {
         using namespace greybox;
+        restGlide_ += parameters[rest];
         parameters = valuesOf(first_);
+        restGlide_ -= parameters[rest];
         detector_.set(parameters, direction_, first_.kind, rate_);
         if (twoSidechains_) {
             auto second = valuesOf(second_);
@@ -377,11 +379,11 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         return;
     }
     if (preGain_ <= 0.)
-        preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_;
-    const double glide = -std::expm1(-1. / (.01 * rate_));  // a turned level knob steps once a block, which would buzz
+        preGain_ = preTarget_, makeup_ = makeupTarget_, dryGain_ = dryTarget_, restGlide_ = 0.;
+    const double glide = -std::expm1(-1. / (.01 * rate_));  // a turned knob steps the levels and the rest volts once a block, which would buzz
     const auto& cell = cells_[cellSwitch_ < 0 ? 0 : static_cast<size_t>(std::lround(controls[static_cast<size_t>(cellSwitch_)].position * static_cast<float>(cells_.size() - 1)))];
     for (int n = 0; n < frames; ++n) {
-        preGain_ += glide * (preTarget_ - preGain_), makeup_ += glide * (makeupTarget_ - makeup_), dryGain_ += glide * (dryTarget_ - dryGain_);
+        preGain_ += glide * (preTarget_ - preGain_), makeup_ += glide * (makeupTarget_ - makeup_), dryGain_ += glide * (dryTarget_ - dryGain_), restGlide_ -= glide * restGlide_;
         const auto [attenuation, senseShare] = cell.at(control_);
         const double heard = pre_.process(samples[n]), in = inputOrder_ <= 0 ? preGain_ * heard : inputClipFirst_ ? preGain_ * inputClip_(heard) : inputClip_(preGain_ * heard);
         const double out = in / attenuation * (valve_ > 0. ? cell.bend(control_, valve_ * in) : 1.);
@@ -390,9 +392,10 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
             const double other = secondDetector_(out * senseShare);
             control_ = direction_ > 0. ? std::max(control_, other) : std::min(control_, other);
         }
+        control_ += restGlide_;
         if (!photocells_.empty())
             control_ = greybox::light(photocells_, control_);
-        const double driven = (clipFirst_ ? makeup_ * outputStage_(out) : outputStage_(makeup_ * out)) + dryGain_ * samples[n];
+        const double dry = dryGain_ * samples[n], driven = clipFirst_ ? makeup_ * outputStage_(out) + dry : outputStage_(makeup_ * out + dry);
         samples[n] = static_cast<float>(post_.process(low_.process(driven)));
     }
     // A bad host sample would stay in the filters and mute the device for good.
