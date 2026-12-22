@@ -342,7 +342,7 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
     }
     // A bad host sample would stay in the filters and mute the device for good.
     if (frames > 0 && !std::isfinite(control_ + samples[frames - 1]))
-        reset();
+        reset(), std::fill_n(samples, frames, 0.f);
 }
 
 // The state a biquad holds after a constant input forever.
