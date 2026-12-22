@@ -397,6 +397,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         drive = banded ? 1 : std::min(drive, 16.);
     }
     // each control's level at the sense and at the output with the control net held at rest: six points over a knob's travel, every throw
+    double shut = 0;  // the control volts that shut the element furthest
+    std::complex<double> through;  // and what it lets past then
     double restVolts = 0;  // where the gain element is open: a compressor's at rest, a gate's over its loudest tone
     bool gates = false;
     const auto openCut = [&](const Doc& d) { return cutAt(d, restVolts); };
@@ -524,7 +526,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const auto atRest = [&](const std::vector<float>& a) { return [&a](size_t) { return static_cast<double>(a[0]); }; };
         const double swing = apart(y[0], atRest(y[0]));
         // what a control lets past the gain element: the part of the output that stays when the element shuts. A throw with nothing else is a bypass
-        double shut = gates ? y[0][0] : farthest();
+        shut = gates ? y[0][0] : farthest();
         std::vector<std::vector<double>> ends;  // the control shuts the element further at some knob's end
         for (size_t q = 0; q < knobs && !gates; ++q)
             ends.push_back(turned(q, 0)), ends.push_back(turned(q, 1));
@@ -534,7 +536,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const auto shutOut = levelsAt(places, [&](const Doc& d) { return cutAt(d, shut); });
         if (shutOut.empty())
             return fail("the shut cut did not render");
-        const auto through = shutOut[0] / openOut[0];
+        through = shutOut[0] / openOut[0];
         for (size_t i = 1; i < places.size(); ++i) {
             const auto q = owner[i];
             const auto dry = (shutOut[i] - through * openOut[i]) / (1. - through), wet = openOut[i] - dry;
@@ -1206,9 +1208,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         auto dryPlaces = places;
         for (auto& place : dryPlaces)
             place[*blend] = places[dryest][*blend];
-        const auto level = levelsAt(dryPlaces, openCut);
-        if (level.empty())
+        auto level = levelsAt(dryPlaces, [&](const Doc& d) { return cutAt(d, shut); });
+        const auto open = levelsAt(dryPlaces, openCut);
+        if (level.empty() || open.empty())
             return fail("the dry path did not render");
+        for (size_t i = 0; i < level.size(); ++i)  // a dry knob of its own leaves the wet in
+            level[i] = (level[i] - through * open[i]) / (1. - through);
         for (size_t i = 0; i < places.size(); ++i)
             dryDb[i] = i && owner[i] != *blend ? decibels(level[i] / level[0]) : std::max(decibels(dryPart[i] / dryPart[dryest]), -80.);
         base[gb::dryDb] = decibels(dryPart[dryest] * dryScale) + dryDb[0];
