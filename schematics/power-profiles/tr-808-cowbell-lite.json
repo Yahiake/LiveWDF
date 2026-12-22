@@ -1,0 +1,28 @@
+{
+  "kind": "voice",
+  "fingerprint": "",
+  "sampleRate": 48000,
+  "tables": {},
+  "out": "output.out",
+  "modules": [
+    {"id": "strike", "type": "strike", "params": {"width_s": 0.001, "plain": 6.895, "accent_low": 6.864, "accent_high": 14.933, "c": 1e-12, "r_through": 0, "r_ground": 1000000.0, "r_load": 22000.0, "r_off": 2400, "off_volts": 0.5, "diode_is": 0, "most": 13.1}, "knobs": {"accent": "Accent"}},
+    {"id": "metal", "type": "square-bank", "params": {"hz": [540.4, 799.6], "duty": [0.5, 0.5], "volts": [0.0375, 0.0375], "tap_volts": 0.297}, "knobs": {}},
+    {"id": "env", "type": "hit-env", "params": {"c": 4.7e-07, "r_charge": 1000, "drop": 0.6, "r_slow": 33000.0, "c_slow": 1e-06}, "knobs": {}},
+    {"id": "gate1", "type": "noise-gate", "params": {"is": 3.577e-14, "bf": 238.2, "br": 12.89, "nf": 1.01, "c_in": 1e-05, "r_in": 2062, "r_bias": 470000.0, "bias": 15, "r_emitter": 100, "r_load": 100000.0, "c_load": 2.2e-09, "rest_in": 0.235, "diode_is": 4.352e-09, "diode_n": 1.9039}, "knobs": {}},
+    {"id": "gate2", "type": "noise-gate", "params": {"is": 3.577e-14, "bf": 238.2, "br": 12.89, "nf": 1.01, "c_in": 1e-05, "r_in": 2062, "r_bias": 470000.0, "bias": 15, "r_emitter": 100, "r_load": 100000.0, "c_load": 2.2e-09, "rest_in": 0.235, "diode_is": 4.352e-09, "diode_n": 1.9039}, "knobs": {}},
+    {"id": "output", "type": "network", "params": {"parts": [{"r": 10000.0, "a": "in1", "b": "a"}, {"c": 2.2e-09, "a": "a", "b": "x"}, {"r": 10000.0, "a": "in2", "b": "b"}, {"c": 2.2e-09, "a": "b", "b": "x"}, {"r": 2200.0, "a": "x", "b": ""}, {"c": 3.3e-09, "a": "x", "b": "o"}, {"c": 1e-08, "a": "x", "b": "n"}, {"r": 470000.0, "a": "n", "b": "o"}, {"opamp": "o", "minus": "n", "plus": ""}, {"c": 1e-06, "a": "o", "b": "l1"}, {"r": 8200.0, "a": "l1", "b": "l2"}, {"pot": 0, "side": "upper", "a": "l2", "b": "w", "ohms": 5000.0, "taper": "Log", "mid": 0.15}, {"pot": 0, "side": "lower", "a": "w", "b": "", "ohms": 5000.0, "taper": "Log", "mid": 0.15}, {"c": 2.2e-08, "a": "w", "b": "p"}, {"r": 22000.0, "a": "p", "b": ""}], "out": "p"}, "knobs": {"knob1": "CB Level"}}
+  ],
+  "wires": [
+    {"from": "midi.trigger", "to": "strike.trigger"},
+    {"from": "midi.accent", "to": "strike.accent"},
+    {"from": "strike.pulse", "to": "env.pulse"},
+    {"from": "gate1.load", "to": "gate2.load"},
+    {"from": "gate2.load", "to": "env.load"},
+    {"from": "metal.first", "to": "gate1.in"},
+    {"from": "metal.second", "to": "gate2.in"},
+    {"from": "env.out", "to": "gate1.env"},
+    {"from": "env.out", "to": "gate2.env"},
+    {"from": "gate1.out", "to": "output.in1"},
+    {"from": "gate2.out", "to": "output.in2"}
+  ]
+}

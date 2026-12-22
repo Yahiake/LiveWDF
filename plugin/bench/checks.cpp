@@ -787,6 +787,20 @@ bool checkKitLite(const juce::File& kit) {
         std::printf("%s: soft %.4f, loud %.4f, after %.6f\n", set.out.c_str(), peaks[0], peaks[1], peaks[2]);
         good = good && peaks[0] > .003f && peaks[1] > 1.3f * peaks[0] && peaks[1] < 1.f && peaks[2] < .1f * peaks[1];
     }
+    // An open hat rings on, but not past a closed one.
+    std::array<float, 2> ring{};
+    for (int choked = 0; choked < 2; ++choked)
+        for (int b = 0; b < 1500; ++b) {
+            juce::MidiBuffer midi;
+            if (b == 0 || (choked && b == 20))
+                midi.addEvent(juce::MidiMessage::noteOn(1, b ? 42 : 46, static_cast<juce::uint8>(80)), 0);
+            block.clear();
+            processor.processBlock(block, midi);
+            if (b >= 100 && b < 140)
+                ring[static_cast<size_t>(choked)] = std::max(ring[static_cast<size_t>(choked)], block.getMagnitude(0, 128));
+        }
+    std::printf("open hat after 0.3 s: %.4f, choked %.4f\n", ring[0], ring[1]);
+    good = good && ring[1] < .5f * ring[0];
     return good;
 }
 

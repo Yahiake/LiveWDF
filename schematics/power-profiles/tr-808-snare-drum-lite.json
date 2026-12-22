@@ -20,7 +20,7 @@
     {"from": "strike.shaped", "to": "tone1.plus"},
     {"from": "strike.pulse", "to": "tone2.plus"},
     {"from": "strike.pulse", "to": "env.pulse"},
-    {"from": "gate.load", "to": "env.load"},
+    {"from": "gate.load", "to": "env.slow_load"},
     {"from": "noise.white", "to": "gate.in"},
     {"from": "env.slow", "to": "gate.env"},
     {"from": "gate.out", "to": "highpass.in"},

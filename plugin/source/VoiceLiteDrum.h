@@ -4,7 +4,7 @@
 // Physically-Informed, Circuit-Bendable, Digital Model of the Roland TR-808 Bass Drum Circuit"): `strike`, the trigger
 // pulse at the accent's height through its shaper; `sweep`, the switch that raises the pitch for a few milliseconds and
 // kicks the resonator when it lets go; `bridged-t`, its ringing op-amp; `tone-level`, the output's low-pass and pot;
-// `resonator`, the other voices' bridged-T; `hit-env`, a capacitor the pulse charges; `noise-gate`, the transistor that
+// `resonator`, the other voices' bridged-T; `hit-env`, a capacitor the pulse charges; `hold-env`, one that holds a second down; `noise-gate`, the transistor that
 // chops noise with it; `two-pole`, a filter of two resistors and two capacitors; `sum-amp`, the summing op-amp with the
 // level pot in its feedback.
 
@@ -55,7 +55,7 @@ public:
         gc_ = 2. * p["c"].asDouble() * sampleRate, gThrough_ = drum::conductance(p["r_through"].asDouble()), gGround_ = 1. / p["r_ground"].asDouble();
         gBeyond_ = drum::conductance(p["r_beyond"].asDouble());
         gLoad_ = 1. / p["r_load"].asDouble(), gOff_ = 1. / p["r_off"].asDouble(), offVolts_ = p["off_volts"].asDouble();
-        is_ = p["diode_is"].asDouble(), nvt_ = p["diode_n"].asDouble() * drum::vt;
+        is_ = p["diode_is"].asDouble(), nvt_ = p["diode_n"].asDouble() * drum::vt, most_ = p["most"].asDouble(15.);
         return width_ > 0 && gc_ > 0. && (is_ == 0. || nvt_ > 0.);
     }
 
@@ -64,7 +64,7 @@ public:
     void step(const double* in, const double* knob, double* out) noexcept override {
         const bool high = in[0] > 2.5;
         if (high && !was_)
-            left_ = width_, height_ = in[1] > 2.5 ? low_ + (high_ - low_) * knob[0] : plain_;
+            left_ = width_, height_ = std::min(in[1] > 2.5 ? low_ + (high_ - low_) * knob[0] : plain_, most_);
         was_ = high;
         if (left_ == 0 && std::abs(y_) < 1e-9) {
             y_ = current_ = pulse_ = out[0] = out[1] = 0.;
@@ -87,7 +87,7 @@ public:
 private:
     int width_ = 0, left_ = 0;
     bool was_ = false;
-    double plain_ = 0., low_ = 0., high_ = 0., height_ = 0., gc_ = 0., gThrough_ = 0., gGround_ = 0., gLoad_ = 0., gOff_ = 0., offVolts_ = 0.;
+    double plain_ = 0., low_ = 0., high_ = 0., most_ = 0., height_ = 0., gc_ = 0., gThrough_ = 0., gGround_ = 0., gLoad_ = 0., gOff_ = 0., offVolts_ = 0.;
     static constexpr double diodeDrop = .45;
     double gBeyond_ = 0., is_ = 0., nvt_ = 0., y_ = 0., current_ = 0., pulse_ = 0.; // gBeyond_: what a diode adds above its drop
 };
@@ -323,41 +323,81 @@ private:
 
 class HitEnv final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"pulse", "load"}; }
+    std::vector<std::string> inputs() const override { return {"pulse", "load", "slow_load", "share", "choke"}; }
     std::vector<std::string> knobs() const override { return {"amount", "decay"}; }
     std::vector<std::string> outputs() const override { return {"out", "slow"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        const double c = p["c"].asDouble(), slowC = p["c_slow"].asDouble();
-        perC_ = 1. / (c * sampleRate), perSlow_ = drum::conductance(slowC * sampleRate), gSlow_ = drum::conductance(p["r_slow"].asDouble());
+        const double c = p["c"].asDouble();
+        perC_ = 1. / (c * sampleRate), perSlow_ = drum::conductance(p["c_slow"].asDouble() * sampleRate), gSlow_ = drum::conductance(p["r_slow"].asDouble());
         charge_ = 1. - std::exp(-1. / (p["r_charge"].asDouble() * c * sampleRate)), drop_ = p["drop"].asDouble(), full_ = p["full"].asDouble();
         rLeak_ = p["r_leak"].asDouble(), gLeak_ = drum::conductance(rLeak_), rEnd_ = p["r_end"].asDouble();
+        gFollower_ = drum::conductance(p["r_follower"].asDouble()), perHold_ = drum::conductance(p["c_hold"].asDouble() * sampleRate);
+        gDischarge_ = drum::conductance(p["r_discharge"].asDouble()), gShare_ = drum::conductance(p["r_share"].asDouble());
         amount_.load(p["amount"]), decay_.load(p["decay"]);
         return perC_ > 0. && charge_ > 0.;
     }
-    void reset(const double*, const double*, double* out) noexcept override { v_ = slow_ = out[0] = out[1] = 0.; }
+    void reset(const double*, const double*, double* out) noexcept override { v_ = slow_ = out[0] = out[1] = 0., hold_ = turnOn; }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         if (amount_.ohms > 0. && amount_.moved(knob[0]))
             share_ = (amount_.lower() + rEnd_) / (amount_.ohms + rEnd_);
         if (decay_.ohms > 0. && decay_.moved(knob[1]))
-            gLeak_ = 1. / (rLeak_ + decay_.lower());
-        const double across = (v_ - slow_) * gSlow_, load = in[1], to = full_ > 0. ? (in[0] > drop_) * full_ : share_ * in[0] - drop_;
-        v_ += std::max(to - v_, 0.) * charge_ - (across + v_ * gLeak_ + (gSlow_ > 0. ? 0. : load)) * perC_;
-        slow_ += (across - load) * perSlow_;
-        out[0] = v_, out[1] = slow_;
+            (perHold_ > 0. ? gHold_ : gLeak_) = 1. / (rLeak_ + decay_.lower());
+        double leak = v_ * gLeak_; // `share`: another capacitor on the same trigger, through the diodes' leakage
+        if (perHold_ > 0.) {
+            // The decay's timer: struck to zero, it lets the envelope go when it has crept up to a transistor's threshold. `choke` turns on a second one.
+            hold_ = in[0] > drop_ ? 0. : std::min(hold_ + (supply - hold_) * gHold_ * perHold_, turnOn);
+            leak = in[4] > turnOn ? v_ * gDischarge_ : std::min(v_ * gDischarge_, 3.577e-14 * std::exp(hold_ / (1.01 * drum::vt)));
+        }
+        const double held = gFollower_ > 0. ? std::max(v_ - vbe, 0.) : v_, across = (held - slow_) * gSlow_;
+        const double to = full_ > 0. ? (in[0] > drop_) * full_ : share_ * in[0] - drop_;
+        v_ += std::max(to - v_, 0.) * charge_ - (leak + (v_ - in[3]) * gShare_ + in[1] + (gFollower_ > 0. ? held * gFollower_ : across)) * perC_;
+        slow_ += (across - in[2]) * perSlow_;
+        out[0] = gFollower_ > 0. ? std::max(v_ - vbe, 0.) : v_, out[1] = slow_;
     }
 
 private:
+    static constexpr double vbe = .6, turnOn = .65, supply = 15.;
     drum::Pot amount_, decay_;
     double perC_ = 0., perSlow_ = 0., gSlow_ = 0., charge_ = 0., drop_ = 0., full_ = 0., rLeak_ = 0., gLeak_ = 0., rEnd_ = 0., share_ = 1.;
-    double v_ = 0., slow_ = 0.;
+    double gFollower_ = 0., perHold_ = 0., gHold_ = 0., gDischarge_ = 0., gShare_ = 0., hold_ = turnOn, v_ = 0., slow_ = 0.;
+};
+
+/// A struck capacitor that keeps a transistor on; while it is on a second one runs down, and out is how far it is below the supply.
+class HoldEnv final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"pulse"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        const double c = p["c"].asDouble() * sampleRate, hold = p["c_hold"].asDouble() * sampleRate;
+        leak_ = std::exp(-1. / (p["r_leak"].asDouble() * c)), perC_ = 1. / c, drop_ = p["drop"].asDouble(), outDrop_ = p["out_drop"].asDouble();
+        rCollector_ = p["r_collector"].asDouble(), bf_ = p["bf"].asDouble();
+        fall_ = 1. / (p["r_hold"].asDouble() * hold), rise_ = 1. / (rCollector_ * hold);
+        base_.load(p["r_base"].asDouble(), p["is"].asDouble() / bf_, p["nf"].asDouble() * drum::vt);
+        return c > 0. && hold > 0. && rCollector_ > 0.;
+    }
+    void reset(const double*, const double*, double* out) noexcept override { v_ = out[0] = 0., held_ = supply; }
+
+    void step(const double* in, const double*, double* out) noexcept override {
+        const double base = base_.current(v_), collector = std::max(supply - bf_ * base * rCollector_, 0.);
+        v_ = std::max(v_ * leak_ - base * perC_, in[0] - drop_);
+        held_ += collector > held_ + drop_ ? (collector - drop_ - held_) * rise_ : (collector - held_) * fall_;
+        out[0] = std::max(supply - held_ - outDrop_, 0.);
+    }
+
+private:
+    static constexpr double supply = 15.;
+    drum::Junction base_;
+    double leak_ = 0., perC_ = 0., drop_ = 0., outDrop_ = 0., rCollector_ = 0., bf_ = 0., fall_ = 0., rise_ = 0., v_ = 0., held_ = supply;
 };
 
 class NoiseGate final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"in", "env", "in2"}; }
+    std::vector<std::string> inputs() const override { return {"in", "env", "in2", "load"}; }
     std::vector<std::string> outputs() const override { return {"out", "load", "collector"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
@@ -368,17 +408,20 @@ public:
         bias_ = p["bias"].asDouble(), supply_ = p["supply"].asDouble(), drop_ = p["drop"].asDouble();
         share_ = p["share"].asDouble(1.), share2_ = p["share2"].asDouble();
         rNode_ = 1. / (gIn_ + gBias_), re_ = p["r_emitter"].asDouble();
-        gLoad_ = 1. / p["r_load"].asDouble(), gHold_ = p["c_load"].asDouble() * sampleRate, rOut_ = 1. / (gLoad_ + gHold_);
+        gLoad_ = 1. / p["r_load"].asDouble(), gHold_ = p["c_load"].asDouble() * sampleRate, gOut_ = drum::conductance(p["r_out"].asDouble()), rOut_ = 1. / (gLoad_ + gHold_ + gOut_);
+        perCout_ = gOut_ * drum::conductance(p["c_out"].asDouble() * sampleRate);
         if (!(is > 0. && bf_ > 0. && br > 0. && nvt > 0. && gHold_ >= 0.))
             return false;
         const double rb = p["r_base"].asDouble() + re_, starved = is * (1. / bf_ + 1. / br);
         active_.load(rNode_ + rb + bf_ * re_, is / bf_, nvt), starved_.load(rNode_ + rb, starved, nvt);
         drum::Junction still;
-        still.load(1. / gBias_ + rb, starved, nvt), rest_ = still.current(bias_) / gBias_ - bias_;
+        still.load(1. / gBias_ + rb, starved, nvt), rest_ = still.current(bias_) / gBias_ - bias_ + p["rest_in"].asDouble();
+        if (const double diode = p["diode_is"].asDouble(); diode > 0.)
+            feed_.load(rOut_, diode, p["diode_n"].asDouble() * drum::vt);
         return true;
     }
     void reset(const double*, const double*, double* out) noexcept override {
-        cap_ = rest_, v_ = out[0] = supply_, out[1] = 0., out[2] = supply_;
+        cap_ = rest_, v_ = supply_, coupled_ = gOut_ > 0. ? v_ : 0., out[0] = v_ - coupled_, out[1] = 0., out[2] = supply_;
     }
 
     // The noise reaches the base through its capacitor; the collector is fed from the envelope, or from the supply with only
@@ -388,19 +431,22 @@ public:
         const double input = share_ * in[0] + share2_ * in[2], open = (gIn_ * (input - cap_) + gBias_ * bias) * rNode_;
         double base = active_.current(open), collector = bf_ * base;
         // Out of current the collector sits on its floor and the base junction takes what is left.
-        if (const double most = std::max((supply - drop_ - saturated) * gLoad_ + (v_ - drop_ - saturated) * gHold_, 0.); collector > most)
+        const double unloaded = (gHold_ * v_ + supply * gLoad_ + gOut_ * coupled_) * rOut_;
+        if (const double most = feed_.is > 0. ? feed_.current(unloaded) : std::max((unloaded - drop_ - saturated) / rOut_, 0.); collector > most)
             collector = most, base = starved_.current(open - most * re_);
-        v_ = (gHold_ * v_ + supply * gLoad_ - collector) * rOut_;
+        v_ = unloaded - collector * rOut_;
         const double at = open - base * rNode_;
         cap_ += (input - cap_ - at) * gIn_ * perCin_;
-        out[0] = v_, out[1] = (supply - v_) * gLoad_, out[2] = std::max(v_ - drop_, 0.);
+        coupled_ += (v_ - coupled_) * perCout_;
+        out[0] = v_ - coupled_, out[1] = (supply - v_) * gLoad_ + in[3], out[2] = std::max(v_ - drop_, 0.);
     }
 
 private:
     static constexpr double saturated = .05;
-    drum::Junction active_, starved_;
+    drum::Junction active_, starved_, feed_;
     double bf_ = 0., perCin_ = 0., gIn_ = 0., gBias_ = 0., bias_ = 0., supply_ = 0., drop_ = 0., rNode_ = 0., re_ = 0.;
     double rest_ = 0., gLoad_ = 0., gHold_ = 0., rOut_ = 0., share_ = 1., share2_ = 0., cap_ = 0., v_ = 0.;
+    double gOut_ = 0., perCout_ = 0., coupled_ = 0.; // a capacitor and resistor the collector drives
 };
 
 class TwoPole final : public Module {
