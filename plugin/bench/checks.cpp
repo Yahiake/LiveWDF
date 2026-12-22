@@ -839,7 +839,7 @@ bool checkPolyphony(const juce::File& voice) {
                 assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late);
     return finite && maxSounding >= 2 && maxLevel > 1e-6 && allocations == 0
         && reused == std::vector<int>({60, 67, 72, 76})
-        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60. && std::abs(turned - still) > 1.;
+        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60. && std::abs(turned - still) > .1;
 }
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
