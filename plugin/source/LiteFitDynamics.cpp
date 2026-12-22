@@ -723,19 +723,21 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         if (r && scaled) {
             if (reaches[r].empty())
                 continue;
-            double least = INFINITY;
-            for (double scale = 0; scale < 1e3; scale = scale > 0 ? scale * 1.005 : 1e-3) {
+            const auto off = [&](double scale) {
                 double worst = 0;
                 for (size_t i = 0; i < reaches[r].size(); ++i) {
                     const auto [attenuation, share] = cells[0].at(rows[r].rest + scale * (reaches[r][i] - rows[r].rest));
-                    worst = std::max({worst, std::abs(20 * std::log10(attenuation) - probed[r][i][0]), std::abs(20 * std::log10(share) - probed[r][i][1])});
+                    const double drawnDb = 20 * std::log10(attenuation), db = probed[r][i][0];
+                    if (std::min(drawnDb, db) < 60)  // past that only what leaks through is left
+                        worst = std::max({worst, std::abs(drawnDb - db), std::abs(20 * std::log10(share) - probed[r][i][1])});
                 }
-                if (worst < least - 1e-9)
+                return worst;
+            };
+            double least = off(1);
+            for (double scale = 0; least > .1 && scale < 1e3; scale = scale > 0 ? scale * 1.005 : 1e-3)
+                if (const double worst = off(scale); worst < least - 1e-9)
                     least = worst, rows[r].span = scale;
-            }
             log("dynamics: " + rows[r].name + " takes " + std::to_string(rows[r].span) + " of the control to the element, " + std::to_string(least) + " dB off");
-            if (std::abs(rows[r].span - 1) < .01)
-                rows[r].span = 1;
             if (least < .3 || !cellSwitch.empty())
                 continue;
             rows[r].span = 1;
@@ -1041,6 +1043,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                                     starts.push_back(p);
                                 }
             auto coupled = shape;
+            std::erase(coupled, gb::bias);  // two balanced diodes
             coupled.push_back(gb::load);
             starts = bestOf(starts, 0, 3);
             for (auto& p : starts)
@@ -1100,6 +1103,13 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             shape.insert(shape.end(), {gb::coupling, gb::memory});
             base = fitted(p, shape, {0}, true, 15);
         }
+    // a throw that hands more of the control on shows the detector's knee at a larger scale
+    for (size_t r = knobRows; r < rows.size(); ++r)
+        if (rows[r].span > 1.5 && rms(base, rows[r]) > 1.3 * rms(base, rows[0]) + .05)
+            if (const auto p = fitted(base, shape, {0, r}, true, 25); std::max(rms(p, rows[0]), rms(p, rows[r])) < rms(base, rows[r])) {
+                log("dynamics: fitted at " + rows[r].name + " too: " + std::to_string(rms(base, rows[r])) + " -> " + std::to_string(rms(p, rows[r])) + " dB rms of gain there");
+                base = p;
+            }
     log("dynamics: detector at the defaults " + std::to_string(rms(base, rows[0])) + " dB rms of gain; drive " + std::to_string(base[gb::driveDb]) + " dB, drop " +
         std::to_string(base[gb::drop]) + " V, slope " + std::to_string(std::exp(base[gb::slope])) + " V, averaging " + std::to_string(std::exp(base[gb::average])) + " s, attack " + std::to_string(std::exp(base[gb::attack])) + " s, release " + std::to_string(std::exp(base[gb::release])) + " s, coupling " +
         std::to_string(base[gb::coupling]));
@@ -1186,6 +1196,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     if (kind == gb::Kind::rectifier)
         extended.push_back(gb::bias);
     extended.push_back(gb::coupling);
+    if (kind == gb::Kind::coupled)
+        extended.push_back(gb::load);
     if (!trails)
         extended.push_back(gb::memory);
     for (size_t r = knobRows; r < rows.size() && !cancel; ++r) {
@@ -1200,9 +1212,17 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             if (rms(same, rows[r]) < rms(p, rows[r]))
                 p = same;
         }
+        if (rms(p, rows[r]) > enough)  // another capacitor: its charge, its release and what the coupling capacitors bring move together
+            for (const double times : {-2.2, -1.1, 1.1, 2.2}) {
+                auto other = base;
+                other[gb::attack] += times, other[gb::release] += times, other[gb::load] += times;
+                if (rms(other, rows[r]) < rms(p, rows[r]))
+                    p = other;
+            }
+        const auto from = p;
         for (const auto f : {gb::release, gb::driveDb, gb::drop, gb::attack})  // most throws move one value, or none
             if (rms(p, rows[r]) > enough && std::ranges::find(timing, f) != timing.end())
-                if (const auto one = refit(base, {f}, r); rms(one, rows[r]) < rms(p, rows[r]))
+                if (const auto one = refit(from, {f}, r); rms(one, rows[r]) < rms(p, rows[r]))
                     p = one;
         if (rms(p, rows[r]) > enough) {
             std::vector<gb::Values> starts{p};
