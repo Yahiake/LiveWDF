@@ -187,6 +187,19 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     for (const auto& [_, net] : p.pins)
                         if (net != controlNet && !supply.contains(net) && std::ranges::find(order, net) == order.end())
                             order.push_back(net);
+    // what the cut leaves hanging on nothing would make the circuit singular, so it goes too
+    auto tied = supply;
+    tied.insert(controlNet);
+    for (size_t before = 0; before != tied.size();) {
+        before = tied.size();
+        for (const auto& p : parts)
+            if (!removed(p) && std::ranges::any_of(p.pins, [&](const auto& pin) { return tied.contains(pin.second); }))
+                for (const auto& [_, net] : p.pins)
+                    tied.insert(net);
+    }
+    for (const auto& p : parts)
+        if (member(p) && !removed(p) && std::ranges::none_of(p.pins, [&](const auto& pin) { return tied.contains(pin.second); }))
+            gone.push_back(p.id);
     Pin sense;
     if (controlPin.first.empty())
         return fail("the sidechain's control has no kept part");
