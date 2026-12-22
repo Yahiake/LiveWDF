@@ -6,6 +6,16 @@
       "model": {
         "file": "aphex-aural-exciter-type-b.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "aphex-aural-exciter-type-b.json"
+      },
+      "when": {
+        "Operating Level": 1
+      }
     }
   ],
   "author": "LiveWDF",
