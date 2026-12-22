@@ -44,7 +44,7 @@ public:
 
     /// Message thread, before the pool plays.
     void startHelpers(int helpers);
-    /// Off the audio thread, after a load's setControls: the engines take the controls, a rebuild that allocates.
+    /// Off the audio thread, after a load's setControls: the engines take the controls and get ready for live moves, which allocates.
     void settle();
     /// Audio thread, in time order, beside the shared MidiCv's own `play`.
     void play(int offset, const std::uint8_t* bytes, int size) noexcept;

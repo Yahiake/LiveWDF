@@ -138,7 +138,7 @@ void VoicePool::settle() {
     for (auto& voice : voices_) {
         takeControls(*voice);
         if (voice->engine)
-            voice->turn();
+            voice->turn(), voice->engine->prepareLiveControls();
     }
 }
 
@@ -347,7 +347,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 voice.held = x;
                 lo = std::min(lo, x), hi = std::max(hi, x);
                 sum[s] += x;
-                liteSum_[s] += voice.covered ? voice.liteOutput[s] : 0.;
+                liteSum_[s] += voice.covered ? voice.liteOutput[s] : x;
             }
             aborted_ += voice.aborted.exchange(0, std::memory_order_relaxed);
             if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
