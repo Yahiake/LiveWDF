@@ -414,7 +414,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (const auto pin = pinOn(net, false); !pin.first.empty())
                 nets.push_back(pin);
         const auto batch = static_cast<size_t>(std::max(threads, 1));
-        for (size_t from = 0; from < nets.size() && follows.size() < (controls.size() > knobs ? 6 : 1); from += batch) {
+        for (size_t from = 0; from < nets.size() && follows.size() < 8; from += batch) {
             const std::span some(nets.begin() + static_cast<std::ptrdiff_t>(from), std::min(batch, nets.size() - from));
             std::vector<Doc> cuts;
             for (const auto& pin : some)
@@ -449,17 +449,26 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                     db.push_back(decibels(toneAt(out.data() + dwell / 2, dwell / 2, hz)));
             return db;
         };
+        // and where a knob that leaves Full's control alone (a level behind the loop) does not turn it
+        auto outside = drawn;
+        for (size_t q = 0; q < knobs; ++q) {
+            const auto end = turned(q, drawn[q] < .75 ? 1 : 0);
+            if (const auto held = rendered({end}, tail, atControl); !held.empty() && apart(held[0], [&](size_t i) { return static_cast<double>(y[0][i]); }) < .02 * std::abs(farthest() - y[0][0]))
+                outside[q] = end[q];
+        }
         sense = follows[0];
-        if (const auto out = thrownAt.size() > 1 ? heardAt(openCut) : Vec{}; !out.empty()) {
-            double least = INFINITY;
-            for (const auto& pin : follows) {
-                const auto seen = heardAt([&](const Doc& d) { return probeAt(openCut(d), pin); });
-                double moves = 0;
+        const auto out = thrownAt.size() > 1 ? heardAt(openCut) : Vec{};
+        double least = INFINITY;
+        for (const auto& pin : follows) {
+            double moves = 0;
+            if (const auto seen = out.empty() ? Vec{} : heardAt([&](const Doc& d) { return probeAt(openCut(d), pin); }); !seen.empty())
                 for (size_t i = 2; i < seen.size(); ++i)
                     moves += std::abs(out[i] - seen[i] - out[i % 2] + seen[i % 2]);
-                if (!seen.empty() && moves < least - .1)
-                    least = moves, sense = pin;
-            }
+            if (outside != drawn)
+                if (const auto ends = rendered({drawn, outside}, tail, [&](const Doc& d) { return probeAt(d, pin); }); ends.size() == 2)
+                    moves += 10 * std::abs(toneDb(ends[1].data() + rate / 8, rate / 8) - toneDb(ends[0].data() + rate / 8, rate / 8));
+            if (moves < least - .1)
+                least = moves, sense = pin;
         }
         openOut = levelsAt(places, openCut), openSensed = levelsAt(places, [&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (openOut.empty() || openSensed.empty())
