@@ -212,7 +212,7 @@ class InventoryAndRecordingChecks(unittest.TestCase):
 class DeviceRoleChecks(unittest.TestCase):
     """The `roles` block: what a host's EQ and compressor displays read from a device file."""
     WORDS = {'shape': {'off', 'bell', 'low-shelf', 'high-shelf', 'notch',
-                       *(f'{side}-pass-{slope}' for side in ('high', 'low') for slope in (12, 18, 24))},
+                       *(f'{side}-pass-{slope}' for side in ('high', 'low') for slope in (6, 12, 18, 24))},
              'kind': {'compressor', 'limiter', 'expander', 'gate', 'de-esser'},
              'source': {'circuit', 'panel'}}
     MARK = re.compile(r'[+-]?[\d.]+ ?(k?Hz|dB|dBu|us|ms|s)|[\d.]+:1')
@@ -223,7 +223,10 @@ class DeviceRoleChecks(unittest.TestCase):
             controls = {part['id']: part for part in sheet['components'] if part['type'] in ('pot', 'varres', 'switch_res')}
 
             def check(role, value):
-                if isinstance(value, list):
+                if role == 'buttons':
+                    for button, _ in value:
+                        self.assertEqual(controls[button]['type'], 'switch_res')
+                elif isinstance(value, list):
                     for entry in value:
                         check(role, entry)
                 elif role in self.WORDS and isinstance(value, str):

@@ -1323,6 +1323,16 @@
       "Range"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "de-esser",
+        "range": "R50",
+        "sidechain-filter": "R7A"
+      }
+    ]
+  },
   "name": "dbx 902 De-Esser",
   "outputNode": "out",
   "tolerances": {

@@ -19,6 +19,17 @@
       "SW3"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "ratio": {"id": "SW3", "values": [null, null]},
+        "makeup": "R1",
+        "drive": "SENS"
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",
