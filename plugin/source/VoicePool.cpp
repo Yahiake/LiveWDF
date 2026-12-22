@@ -32,6 +32,7 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
         if (cv.ports()[p].kind != wdf::MidiCv::Kind::shared)
             feeds.emplace_back(cv.ports()[p].source, static_cast<int>(p));
     output.resize(wdf::MidiCv::kMaxBlock);
+    held = s.rest;
 }
 
 void VoicePool::Voice::cover(int n) noexcept {
@@ -41,18 +42,22 @@ void VoicePool::Voice::cover(int n) noexcept {
     covered = true;
 }
 
+void VoicePool::Voice::turn() noexcept {
+    if (revision == wanted)
+        return;
+    revision = wanted;
+    if (switched != switchedWanted) {
+        switched = switchedWanted;
+        engine->setParametersByIndex(pots, varRes, resistors);
+    } else {
+        engine->setLiveControls(pots, varRes);
+    }
+}
+
 void VoicePool::Voice::run() noexcept {
     if (capSteps == 0)
         return;
-    if (revision != wanted) {
-        revision = wanted;
-        if (switched != switchedWanted) {
-            switched = switchedWanted;
-            engine->setParametersByIndex(pots, varRes, resistors);
-        } else {
-            engine->setLiveControls(pots, varRes);
-        }
-    }
+    turn();
     engine->useRoutes(mode);
     engine->setDeadline(cutoff);
     engine->capBlockWork(std::max(0, capSteps));
@@ -117,6 +122,26 @@ void VoicePool::startHelpers(int helpers) {
     lanes_.reserve(jobs_.size() + 1);
     busy_.assign(workers_.size(), false);
     posted_.assign(workers_.size(), false);
+}
+
+void VoicePool::takeControls(Voice& voice) noexcept {
+    if (voice.wanted == revision_)
+        return;
+    const auto& controls = controls_[static_cast<size_t>(voice.set)];
+    std::ranges::copy(controls.liteMoves, voice.liteMoves.begin());
+    std::ranges::copy(controls.pots, voice.pots.begin());
+    std::ranges::copy(controls.varRes, voice.varRes.begin());
+    if (voice.switchedWanted != controls.switched)
+        std::ranges::copy(controls.resistors, voice.resistors.begin()), voice.switchedWanted = controls.switched;
+    voice.wanted = revision_;
+}
+
+void VoicePool::settle() {
+    for (auto& voice : voices_) {
+        takeControls(*voice);
+        if (voice->engine)
+            voice->turn(), voice->engine->prepareLiveControls();
+    }
 }
 
 void VoicePool::mapControl(int group, const std::string& id, bool varRes) {
@@ -262,14 +287,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                                              : sharedIn_[static_cast<size_t>(-1 - column)].data();
             std::copy_n(from, n, voice.block.begin() + static_cast<std::ptrdiff_t>(j * n));
         }
-        if (const auto& controls = controls_[static_cast<size_t>(voice.set)]; voice.wanted != revision_) {
-            std::ranges::copy(controls.liteMoves, voice.liteMoves.begin());
-            std::ranges::copy(controls.pots, voice.pots.begin());
-            std::ranges::copy(controls.varRes, voice.varRes.begin());
-            if (voice.switchedWanted != controls.switched)
-                std::ranges::copy(controls.resistors, voice.resistors.begin()), voice.switchedWanted = controls.switched;
-            voice.wanted = revision_;
-        }
+        takeControls(voice);
         voice.done.store(0, std::memory_order_relaxed);
         voice.stop.store(false, std::memory_order_relaxed);
         // The helpers first, so this thread, which plays the shared part after, takes the smallest share.
@@ -335,7 +353,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
                 voice.held = x;
                 lo = std::min(lo, x), hi = std::max(hi, x);
                 sum[s] += x;
-                liteSum_[s] += voice.covered ? voice.liteOutput[s] : 0.;
+                liteSum_[s] += voice.covered ? voice.liteOutput[s] : x;
             }
             aborted_ += voice.aborted.exchange(0, std::memory_order_relaxed);
             if (live && voice.note < 0 && (voice.quiet = hi - lo < quietVolts_ ? voice.quiet + samples : 0) >= kQuietSamples)
