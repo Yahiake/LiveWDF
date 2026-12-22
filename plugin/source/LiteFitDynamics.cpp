@@ -1248,7 +1248,9 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     Vec preOffset(places.size()), makeupDb(places.size()), dryDb(places.size());
     double dry = 0;  // the dry input's sign
     if (blend) {  // its level over the mix knob's travel, and over the other controls' with the mix knob at its dry end
-        const auto dryest = static_cast<size_t>(std::ranges::max_element(dryPart, {}, [](const auto& d) { return std::abs(d); }) - dryPart.begin());
+        size_t dryest = 0;
+        for (size_t i = 0; i < places.size(); ++i)
+            dryest = owner[i] == *blend && std::abs(dryPart[i]) > std::abs(dryPart[dryest]) ? i : dryest;
         auto dryPlaces = places;
         for (auto& place : dryPlaces)
             place[*blend] = places[dryest][*blend];
