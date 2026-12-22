@@ -9,6 +9,7 @@
 #include "format/MidiCv.h"
 
 #include <array>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
@@ -45,6 +46,12 @@ public:
 using Factory = std::function<std::unique_ptr<Module>()>;
 /// Module types by their registry name ("saw-vco", "ladder4", "adsr", "vca", ...): each type's file registers itself.
 std::map<std::string, Factory>& registry();
+
+/// f(x) for the last x asked: most knobs and many control volts stand still, and their laws cost an exponential or a search.
+struct Held {
+    double at = NAN, value = 0.;
+    template <class F> double operator()(double x, F&& f) noexcept { return x == at ? value : (value = f(at = x)); }
+};
 
 /// Piecewise-linear table, clamped at the ends: the form of every knob map.
 double table(const std::vector<double>& knots, const std::vector<double>& values, double x) noexcept;
