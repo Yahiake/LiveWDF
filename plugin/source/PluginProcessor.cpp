@@ -2366,8 +2366,9 @@ bool LiveWDFPluginProcessor::loadCircuitDocument(const wdf::LiveWDFDocument& doc
             wdf::Circuit voiceControl;
             std::optional<bool> voicePairs;
             const auto& set = doc.instrument->voices[k];
-            const auto own = voiceLites_.find(setLites || lightSection == nullptr ? set.out : lightSection->id);
-            auto voiceJson = voiceFitted && own != voiceLites_.end() ? own->second : std::string{};
+            auto voiceJson = !voiceFitted ? std::string{} : setLites ? voiceLites_[set.out] : lightJson;
+            if (!livewdf::voicelite::Voice{}.load(voiceJson, effectiveFs))
+                voiceJson.clear();
             const bool voiceLite = !voiceJson.empty() && attemptedPowerAmpProfile_;
             if (!voiceLite) {
                 buildEngineFromDoc(voiceDocs[k], effectiveFs, portPositions, voiceFixtures, voiceEngine, unused, voiceIn, voiceOut, voiceBias,
