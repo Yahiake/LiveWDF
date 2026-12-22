@@ -89,6 +89,13 @@ void greybox::Photocell::prepare(double rate) noexcept {
     conductance = dark;
 }
 
+void greybox::OutputStage::set(const Values& p, int order, int grid, double rate) noexcept {
+    clip_ = {std::exp(p[clipUp]), std::exp(p[clipDown]), order};
+    grid_ = grid, volts_ = grid ? std::exp(p[gridVolts]) : 1e9;
+    charge_ = -std::expm1(-1. / (rate * std::exp(p[gridCharge]))), keep_ = std::exp(-1. / (rate * std::exp(p[gridRelease])));
+    pass_ = std::exp(-2. * std::numbers::pi * 2. / rate);
+}
+
 double greybox::light(std::vector<Photocell>& cells, double volts) noexcept {
     double sum = 0., lit = 0.;
     for (size_t i = 0; i < cells.size(); ++i) {
@@ -119,7 +126,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         next.whole_ = true;
         next.direction_ = number(whole["direction"], 1.);
         next.clipFirst_ = whole["clip_before_makeup"].asBool(false);
-        next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4);
+        next.clipOrder_ = std::clamp(whole["clip_order"].asInt(0), 0, 4), next.grid_ = std::clamp(whole["clip_grid"].asInt(0), -1, 1);
         for (const auto& control : whole["controls"].arrVal)
             next.controls.push_back({control["name"].asString(""), control["throws"].asInt(0), number(control["default"], 0.),
                                      static_cast<float>(number(control["default"], 0.)), control["taper"].asString("Linear"),
@@ -230,7 +237,7 @@ void DynamicsLight::update() noexcept {
         }
         detector_.set(parameters, direction_, rate_);
         preGain_ = std::pow(10., parameters[preDb] / 20.), makeup_ = std::pow(10., parameters[makeupDb] / 20.);
-        outputClip_ = {std::exp(parameters[clipUp]), std::exp(parameters[clipDown]), clipOrder_};
+        outputStage_.set(parameters, clipOrder_, grid_, rate_);
         dirty_ = false;
         return;
     }
@@ -247,7 +254,7 @@ void DynamicsLight::reset() noexcept {
     pre_.z1 = pre_.z2 = low_.z1 = low_.z2 = post_.z1 = post_.z2 = 0.;
     if (!whole_)
         return;
-    detector_ = {}, clippedIn_ = blocked_ = 0., blockKeep_ = std::exp(-2. * std::numbers::pi * 2. / rate_);
+    detector_ = {}, outputStage_.reset();
     for (auto& cell : photocells_)
         cell.prepare(rate_);
     update();
@@ -293,11 +300,7 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
         control_ = detector_(out * senseShare);
         if (!photocells_.empty())
             control_ = greybox::light(photocells_, control_);
-        double driven = makeup_ * out;
-        if (clipOrder_) {  // the output coupling capacitor takes the bias a lopsided clip makes
-            const double level = clipFirst_ ? makeup_ * outputClip_(out) : outputClip_(driven);
-            driven = blocked_ = blockKeep_ * (blocked_ + level - clippedIn_), clippedIn_ = level;
-        }
+        const double driven = clipFirst_ ? makeup_ * outputStage_(out) : outputStage_(makeup_ * out);
         samples[n] = static_cast<float>(post_.process(low_.process(driven)));
     }
 }

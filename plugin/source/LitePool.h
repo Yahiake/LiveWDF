@@ -49,6 +49,9 @@ struct RenderJob {
     float* out;
     const juce::MidiBuffer* midi = nullptr;
     int samples = 0;  // renderJobs' samples if 0
+    // further rows, and the volts of a dynamics cut's LIGHT_CONTROL rail, each held an equal share of the render: one load for them all
+    std::vector<std::vector<double>> then{};
+    std::vector<double> rail{};
 };
 bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::string>& ids, int samples, int threads, bool callTimers,
                 const std::atomic<bool>& cancel);

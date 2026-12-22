@@ -18,10 +18,11 @@ namespace livewdf {
 /// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
 enum Param { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
-             coupling, memory, share, rest, clipUp, clipDown, count };
+             coupling, memory, share, rest, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
-                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_clip_up", "log_clip_down"};
+                                             "log_release_s", "coupling", "log_memory_s", "memory_share", "rest_v", "log_clip_up", "log_clip_down",
+                                             "log_grid_v", "log_grid_charge_s", "log_grid_release_s"};
 using Values = std::array<double, count>;
 
 /// A knob's law on a parameter: `scale` times the log of its track fraction plus an end resistance, over what a load on the wiper
@@ -46,9 +47,11 @@ struct Clip {
 /// 1 + (x / ceiling)^(2^order).
 struct OutputClip {
     double up = 1e9, down = 1e9;
-    int order = 1;
+    int order = 0;
     double operator()(double x) const noexcept {
         const double u = x / (x > 0. ? up : down);
+        if (std::abs(u) < .1 && order > 2)
+            return x;
         double root = u * u;
         for (int i = 1; i < order; ++i)
             root *= root;
@@ -57,6 +60,26 @@ struct OutputClip {
             root = std::sqrt(root);
         return x / root;
     }
+};
+
+/// An output stage: the clip behind a coupling capacitor that a conducting grid charges on one side (`grid`: -1, 1, 0 for none), which
+/// shifts the bias under loud passages and lets it back after them, and an output capacitor that takes the mean a lopsided clip makes.
+class OutputStage {
+public:
+    void set(const Values& p, int order, int grid, double rate) noexcept;
+    void reset() noexcept { bias_ = in_ = out_ = 0.; }
+    double operator()(double x) noexcept {
+        if (clip_.order == 0)
+            return x;
+        const double driven = x - bias_, over = grid_ * driven - volts_, level = clip_(driven);
+        bias_ = keep_ * bias_ + (over > 0. ? grid_ * charge_ * over : 0.);
+        out_ = pass_ * (out_ + level - in_), in_ = level;
+        return out_;
+    }
+
+private:
+    OutputClip clip_;
+    double grid_ = 0., volts_ = 1e9, charge_ = 0., keep_ = 0., pass_ = 1., bias_ = 0., in_ = 0., out_ = 0.;
 };
 
 /// The sense net's volts to the gain element's control volts, one sample: a coupling low cut, a shelving pole pair, a high cut, the
@@ -184,10 +207,10 @@ private:
     std::vector<greybox::Photocell> photocells_;
     std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_
     int cellSwitch_ = -1;
-    greybox::OutputClip outputClip_;
-    int clipOrder_ = 0;
+    greybox::OutputStage outputStage_;
+    int clipOrder_ = 0, grid_ = 0;
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
-    double direction_ = 1., preGain_ = 1., makeup_ = 1., control_ = 0., clippedIn_ = 0., blocked_ = 0., blockKeep_ = 1.;
+    double direction_ = 1., preGain_ = 1., makeup_ = 1., control_ = 0.;
     void update() noexcept;
 };
 

@@ -135,7 +135,7 @@ struct PoolWorker {
         return false;
     }
     bool render(const std::vector<std::string>& ids, const std::vector<double>& row, const float* in, float* out, int samples, const std::atomic<bool>& cancel,
-                const juce::MidiBuffer* notes = nullptr) {
+                const juce::MidiBuffer* notes = nullptr, const std::vector<std::vector<double>>& then = {}, const std::vector<double>& rail = {}) {
         auto piece = doc;  // from the loaded knobs, so a knob an earlier row set and this one leaves out (a dead one) is back at its default
         for (size_t k = 0; k < ids.size(); ++k)
             std::ranges::find(piece.components, ids[k], &wdf::SchematicComponent::id)->values["pos"] = row[k];
@@ -143,8 +143,22 @@ struct PoolWorker {
             return false;
         processor.easeOffset_ = {};  // no ease from the worker's last piece: a piece renders the same on any worker
         processor.heardGeneration_ = ~0ull;
+        size_t railAt = 0;
+        if (!rail.empty()) {
+            const auto sources = piece.toCircuit().src;
+            railAt = static_cast<size_t>(std::ranges::find(sources, std::string("LIGHT_CONTROL"), &wdf::Src::name) - sources.begin());
+            processor.outputOnlyPreviewAllowed_ = false;  // that Preview is a function of the input alone
+        }
+        const auto groups = then.empty() ? std::vector<wdf::LiveControlGroup>{} : wdf::potControlGroups(piece);
         for (int at = 0; at < samples && !cancel; at += block) {
             const int frames = std::min(block, samples - at);
+            if (!rail.empty())
+                processor.baseSourceValues_[railAt] = rail[static_cast<size_t>(at) * rail.size() / static_cast<size_t>(samples)];
+            if (const size_t shares = then.size() + 1, now = static_cast<size_t>(at) * shares / static_cast<size_t>(samples);
+                now > 0 && static_cast<size_t>(std::max(at - block, 0)) * shares / static_cast<size_t>(samples) != now)
+                for (size_t g = 0; g < groups.size(); ++g)
+                    if (const auto id = std::ranges::find(ids, groups[g].members.front().id); id != ids.end())
+                        processor.getAPVTS().getParameter(processor.potParameterId(static_cast<int>(g)))->setValueNotifyingHost(static_cast<float>(then[now - 1][static_cast<size_t>(id - ids.begin())]));
             wet.setSize(2, frames, false, false, true);
             for (int c = 0; c < 2; ++c)
                 wet.copyFrom(c, 0, in + at, frames);
@@ -168,7 +182,7 @@ bool renderJobs(const std::vector<RenderJob>& jobs, const std::vector<std::strin
             if (!worker->load(*(worker->loaded = jobs[i].document), 2.f))
                 return false;
         }
-        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi);
+        return worker->render(ids, jobs[i].row, jobs[i].in, jobs[i].out, jobs[i].samples ? jobs[i].samples : samples, cancel, jobs[i].midi, jobs[i].then, jobs[i].rail);
     });
 }
 
