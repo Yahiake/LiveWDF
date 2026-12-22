@@ -845,6 +845,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             base[gb::ceiling] = highest[gb::ceiling], base[gb::softness] = std::log(.02 * swing), base[gb::slope] = std::log(perDb * 20 / std::numbers::ln10);
             bound(gb::softness, std::log(1e-4 * swing), std::log(swing));
         }
+        const auto flat = base;
         auto shaped = base;
         if (response.size() > 6) {
             const std::vector<gb::Param> four{gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ};
@@ -892,16 +893,16 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         base = bestOf(starts, 0, 1)[0];
         base = fitted(base, shape, {0}, true, 20);
         if (!logarithmic && rms(base, rows[0]) > .7) {  // no rectifier: transistors pumping the capacitor may be
-            const auto rectifier = std::exchange(base, shaped);
+            const auto rectifier = std::exchange(base, flat);
             const double off = rms(rectifier, rows[0]);
             kind = gb::Kind::pump;
-            base[gb::ceiling] = highest[gb::ceiling], base[gb::bias] = 0, base[gb::driveDb] = 0;
+            base[gb::ceiling] = highest[gb::ceiling], base[gb::bias] = 0, base[gb::driveDb] = 0, base[gb::lowCutHz] = base[gb::blockHz] = 0;
             starts.clear();
-            for (double drop = loud; drop > .01 * loud; drop /= 1.3)
-                for (double slope = .01; slope < 3; slope *= 2)
+            for (double drop = loud; drop > .05 * loud; drop /= 1.06)  // a few percent off, and the pump is many dB off
+                for (double slope = .01; slope < 2; slope *= 1.6)
                     for (const double release : {.1, .5, 2.})
                         starts.push_back(base), starts.back()[gb::drop] = drop, starts.back()[gb::slope] = std::log(slope * reach / loud), starts.back()[gb::release] = std::log(release);
-            const std::vector<gb::Param> pumped{gb::drop, gb::slope, gb::release, gb::lowCutHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::highCutHz};
+            const std::vector<gb::Param> pumped{gb::drop, gb::slope, gb::release, gb::lowCutHz, gb::blockHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::highCutHz};
             starts = bestOf(starts, 0, 3);
             for (auto& p : starts)
                 p = fitted(p, pumped, {0}, false, 15);
