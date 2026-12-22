@@ -490,6 +490,9 @@ if(LIVEWDF_BUILD_TESTS)
     endforeach()
     set_tests_properties(livewdf_unpaced_uncut_off PROPERTIES FIXTURES_SETUP unpaced_uncut)
     set_tests_properties(livewdf_unpaced_uncut_on PROPERTIES FIXTURES_REQUIRED unpaced_uncut)
+    add_test(NAME livewdf_write_state_no_deadline COMMAND LiveWDF_PluginBench --write-state "${CMAKE_CURRENT_BINARY_DIR}/write-state"
+        eq Lite "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/BBE 482i Sonic Maximizer Channel B.livewdf")
+    set_tests_properties(livewdf_write_state_no_deadline PROPERTIES ENVIRONMENT "LIVEWDF_NO_HELPERS=1;LIVEWDF_BLOCK_DEADLINE=0.05")
     add_test(NAME livewdf_audit COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Tweed Champ 5F1.livewdf" --audit)
     # Each test installs the factory schematics in its own documents folder, never the user's, and none races another.
