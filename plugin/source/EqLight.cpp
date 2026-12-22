@@ -655,6 +655,35 @@ std::unique_ptr<EqLight::Model> EqLight::warpCorrection(const wdf::Circuit& circ
     return nullptr;
 }
 
+std::optional<EqCurve> EqLight::curve(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
+                                      const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
+                                      const Model* warp) try {
+    wdf::Engine base(circuit, rate), probe(circuit, rate);
+    double outputDc = 0.;
+    std::string error;
+    const auto linear = linearise(base, probe, pots, varRes, resistors, sources, input, static_cast<size_t>(output), outputDc, error);
+    if (!linear)
+        return std::nullopt;
+    std::array<float, 256> impulse{1.f};
+    if (warp)
+        SuperSimplePowerAmp(warp->layers).process(impulse.data(), static_cast<int>(impulse.size()));
+    EqCurve curve;
+    for (int i = 0; i < EqCurve::points; ++i) {
+        const double hz = 20. * std::pow(1000., i / (EqCurve::points - 1.));
+        const Complex z = std::polar(1., 2. * std::numbers::pi * hz / rate);
+        Complex correction = 0.;
+        for (size_t n = impulse.size(); n-- > 0;)
+            correction = correction / z + static_cast<double>(impulse[n]);
+        const Complex h = correction * linear->row(linear->n).at(resolvent(linear->a, linear->b, linear->n, z));
+        curve.hz[i] = static_cast<float>(hz);
+        curve.db[i] = static_cast<float>(20. * std::log10(std::max(std::abs(h), 1e-10)));
+        curve.degrees[i] = static_cast<float>(std::arg(h) * 180. / std::numbers::pi);
+    }
+    return curve;
+} catch (const std::exception&) {
+    return std::nullopt;
+}
+
 void EqLight::offer(const Model& model) {
     auto fresh = std::make_unique<Model>(model);
     const std::lock_guard lock(mutex_);

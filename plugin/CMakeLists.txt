@@ -127,6 +127,7 @@ foreach(plugin IN LISTS livewdf_plugins)
         source/FittedRate.h
         source/EqLight.cpp
         source/EqLight.h
+        source/HostDisplay.cpp
         source/OutputEffects.cpp
         source/OutputEffects.h
         source/CabShape.cpp
@@ -391,6 +392,8 @@ if(LIVEWDF_BUILD_TESTS)
         --check-rigs-load-on-phone-stack "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/rigs")
     add_test(NAME livewdf_eq_lite_clip COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-lite-clip)
+    add_test(NAME livewdf_eq_curve COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Maag EQ4-500 Parallel Circuit Model.livewdf" --check-eq-curve "Air Gain" .8 "160 Hz Gain" .3)
     add_test(NAME livewdf_eq_lite_failed_move COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Trident A-Range 1038 Four-Band EQ ED3001.livewdf" --check-eq-lite-failed-move)
     add_test(NAME livewdf_modulation_lite COMMAND LiveWDF_PluginBench

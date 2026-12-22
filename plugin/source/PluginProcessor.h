@@ -13,6 +13,7 @@
 #include "KeepAwake.h"
 #include "CpuMeter.h"
 #include "EqLight.h"
+#include "Snapshot.h"
 #include "LiteAdapt.h"
 #include "BbdLite.h"
 #include "ModulationLite.h"
@@ -81,6 +82,10 @@ bool on();
 void load();
 void save(bool enabled);
 }
+
+class LiveWDFPluginProcessor;
+/// What a VST3 host reads through IEqCurve.
+std::unique_ptr<juce::VST3ClientExtensions> makeHostDisplay(LiveWDFPluginProcessor& processor);
 
 class LiveWDFPluginProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -255,6 +260,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "LiveWDF"; }
+    juce::VST3ClientExtensions* getVST3ClientExtensions() override { return hostDisplay_.get(); }
     bool acceptsMidi() const override { return chain::synth; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -421,6 +427,9 @@ public:
     /// Compression in dB (0 or below) of a dynamics circuit: VU-averaged, and as the level followers read it now.
     bool showsGainReduction() const noexcept { return dynamicsCircuit_.load(std::memory_order_relaxed); }
     float getGainReductionDb() const noexcept { return gainReductionDb_.load(std::memory_order_relaxed); }
+    /// An EQ's response at its current knobs, computed off the audio thread while it is asked for; 0 while there is none.
+    bool showsEqCurve() const noexcept { return eqCircuit_.load(std::memory_order_relaxed); }
+    std::uint32_t eqCurve(EqCurve& curve) noexcept;
     float getInstantGainReductionDb() const noexcept { return instantGainReductionDb_.load(std::memory_order_relaxed); }
 
     bool compiledPreviewRequested() const;
@@ -521,6 +530,7 @@ private:
     double unitCutoffShare(int blockSamples, bool liteStandIn) noexcept;
 
     LiveWDFPluginProcessor(LiveWDFPluginProcessor* host, int slotIndex, bool loadDefaultAmp);
+    std::unique_ptr<juce::VST3ClientExtensions> hostDisplay_;
     LiveWDFPluginProcessor* host_ = nullptr;
     AdaptWorker adaptWorker_; // the chain's; outlives every slot's adapted Lite
     KeepAwake keepAwake_;
@@ -1245,11 +1255,16 @@ private:
     std::future<StaticGain> staticGainJob_;
     std::vector<double> observedStaticGainKey_, measuredStaticGainKey_;
     void measureStaticGain();
+    void measureEqCurve();
     void followSwitchParameters();
     void swapThrowLite();
     std::vector<double> controlMoves(std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
                                      std::vector<std::pair<int, double>>& resistors) const;
     void deriveEqLight(bool wait);
+    std::atomic<bool> eqCircuit_{false}, eqCurveAsked_{false};
+    std::vector<double> eqCurveKey_;
+    std::future<EqCurve> eqCurveJob_;
+    Snapshot<EqCurve> eqCurve_;
     // A right unit with its own values gets its own layers in `right`.
     struct EqDerivation { std::unique_ptr<EqLight::Model> model, warp; std::string error, warpError; std::unique_ptr<EqDerivation> right; };
     std::future<EqDerivation> eqJob_;

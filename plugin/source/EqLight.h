@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EqCurve.h"
 #include "SuperSimplePowerAmp.h"
 
 #include <atomic>
@@ -42,6 +43,10 @@ public:
                                                  const Moves& varRes, const Moves& resistors,
                                                  const std::vector<double>& sources, size_t input, int output,
                                                  std::string& error);
+    /// The response of the circuit's step at `rate`, with `warp` after it when that plays; none when it does not linearise.
+    static std::optional<EqCurve> curve(const wdf::Circuit& circuit, double rate, const Moves& pots, const Moves& varRes,
+                                        const Moves& resistors, const std::vector<double>& sources, size_t input, int output,
+                                        const Model* warp);
 
     void offer(const Model& model);
     void clear();
