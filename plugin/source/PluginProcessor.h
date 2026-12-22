@@ -308,6 +308,7 @@ public:
     /// timers skip their work while a load runs.
     void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {}, const void* target = nullptr);
     bool loading() const noexcept { return loading_.valid(); }
+    void startCalibration() const;
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
     bool selectFactoryOutputImpulse(bool reverb, juce::StringRef id);
@@ -677,6 +678,7 @@ private:
     // A Lite switch the loaded engines do not play yet.
     bool liteSwitched() const;
     bool fullReady() const;
+    bool canPlay() const;
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;
@@ -884,7 +886,7 @@ private:
     bool settledTransferPublished_ = false;
     bool initialTransferPending_ = false;
     bool previewPrepared_ = false; // eligibility was evaluated for these control/transfer revisions
-    int previewLoadOverruns_ = 0;
+    std::atomic<int> previewLoadOverruns_{0};
     long long previewLinearRevision_ = -1, previewControlRevision_ = -1;
     bool outputOnlyPreviewAllowed_ = false;
     // The timer can service an idle engine directly. During playback the

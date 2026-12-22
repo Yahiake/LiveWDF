@@ -689,7 +689,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         };
         chain_.onCable = [replug](const ChainView::Cable& cable) { replug(cable.to, cable.jack, cable.from); };
         chain_.onUnplug = [replug](int slot, int jack) { replug(slot, jack, std::nullopt); };
-        Calibration::start();
+        processor_.startCalibration();
         // Hidden until some device is flagged unfinished.
         addChildComponent(experimentalBtn_);
         experimentalBtn_.setVisible(!chain::experimentalDevices.empty());

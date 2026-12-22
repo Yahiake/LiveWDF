@@ -303,6 +303,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         params.push_back(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", true,
             juce::AudioParameterBoolAttributes().withAutomatable(false)));
+    // Read-only for the host, set by the timer: 0 while a block would play silence or dry in place of the devices. Last,
+    // as hosts may save automation by index.
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"can_play", 1}, "Can play", false,
+        juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
 
     return { params.begin(), params.end() };
 }
@@ -706,6 +710,12 @@ int LiveWDFPluginProcessor::helperThreads() noexcept {
 bool LiveWDFPluginProcessor::noHelpers() noexcept {
     static const bool off = juce::SystemStats::getEnvironmentVariable("LIVEWDF_NO_HELPERS", {}) == "1";
     return off;
+}
+
+// Measuring mutes the audio, so in a host only the user starts it.
+void LiveWDFPluginProcessor::startCalibration() const {
+    const bool hosted = wrapperType != wrapperType_Standalone && wrapperType != wrapperType_Undefined;
+    hosted || noHelpers() ? void(Calibration::load()) : Calibration::start();
 }
 
 // With a loop the amp's power section is a stage of its own before the cab.
@@ -1288,8 +1298,9 @@ int LiveWDFPluginProcessor::effectiveOversamplingChoice(const wdf::LiveWDFDocume
 
 // Changes to grid current or sample rate rebuild the engines.
 void LiveWDFPluginProcessor::timerCallback() {
-    if (auto* ready = host_ || quickRig_ ? nullptr : apvts_.getParameter("full_ready"); ready && (ready->getValue() > .5f) != fullReady())
-        ready->setValueNotifyingHost(1.f - ready->getValue());
+    for (const auto& [id, value] : {std::pair{"full_ready", &LiveWDFPluginProcessor::fullReady}, std::pair{"can_play", &LiveWDFPluginProcessor::canPlay}})
+        if (auto* ready = host_ || quickRig_ ? nullptr : apvts_.getParameter(id); ready && (ready->getValue() > .5f) != (this->*value)())
+            ready->setValueNotifyingHost(1.f - ready->getValue());
     // A load on the worker holds the load locks; the timers wait for it, as they did while it ran on this thread.
     if (host_ ? host_->loading() : !finishLoad())
         return;
@@ -3803,6 +3814,7 @@ void LiveWDFPluginProcessor::updateGainReduction(double inputPower, double outpu
 void LiveWDFPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     std::lock_guard<std::recursive_mutex> loadLock(loadMutex_);
     auto state = apvts_.copyState();
+    state.removeChild(state.getChildWithProperty("id", "can_play"), nullptr);
     // A slot's quality is its lite_block, saved in the slot's own state; a switch's throw is in its device's document.
     for (auto* parameter : getParameters())
         if (auto* own = dynamic_cast<juce::RangedAudioParameter*>(parameter); dynamic_cast<SlotQuality*>(own) || dynamic_cast<SwitchThrow*>(own))
@@ -4254,6 +4266,21 @@ bool LiveWDFPluginProcessor::fullReady() const {
         if (slotPlaying(i) && !ready(i == chain::ampSlot ? *this : *slots_[static_cast<size_t>(i)]))
             return false;
     return !loopSplit_ || ready(*slots_[chain::ampSlot]);
+}
+
+bool LiveWDFPluginProcessor::canPlay() const {
+    std::unique_lock lock(loadMutex_, std::try_to_lock);
+    if (!lock.owns_lock() || !oversamplersPrepared_ || Calibration::running() || preparing_.load(std::memory_order_acquire) || loading())
+        return false;
+    // As prepareBlock's previewLoading, whose block is silent.
+    const auto waits = [](const LiveWDFPluginProcessor& unit) {
+        return unit.leftEngine_ && unit.compiledPreviewRequested() && !unit.isNonRealtime() && unit.outputOnlyPreviewAllowed_
+            && !unit.previewPrepared_ && unit.previewLoadOverruns_ >= 4 && unit.sideState_.load(std::memory_order_relaxed) == 0 && !unit.liteOnly();
+    };
+    for (int i = 0; i < static_cast<int>(slots_.size()); ++i)
+        if (slotPlaying(i) && waits(i == chain::ampSlot ? *this : *slots_[static_cast<size_t>(i)]))
+            return false;
+    return !loopSplit_ || !waits(*slots_[chain::ampSlot]);
 }
 
 void LiveWDFPluginProcessor::serviceQuickRigs() {
