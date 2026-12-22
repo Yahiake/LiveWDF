@@ -26914,7 +26914,7 @@
   },
   "profileSections": [
     {
-      "id": "voice",
+      "id": "x_out",
       "type": "voice",
       "model": {
         "file": "sequential-prophet-5-lite.json"
