@@ -14,11 +14,11 @@
     "notes": [],
     "out": "VOICE",
     "in": [
-     "LFO",
      "NOISE"
     ],
     "parts": [
      "KCV_SAW",
+     "IC11",
      "IC15_Q",
      "KCV",
      "GATE",
@@ -131,8 +131,7 @@
      "VR7",
      "VR7_MPX",
      "VR8",
-     "VR8_MPX",
-     "TR8"
+     "VR8_MPX"
     ]
    }
   ]

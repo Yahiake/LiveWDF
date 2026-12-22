@@ -180,12 +180,11 @@ void Voice::reset() noexcept {
 void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept {
     using Kind = wdf::MidiCv::Kind;
     std::array<const float*, midiNames.size()> midi{};
-    size_t shared = 8;
     for (const auto& port : ports) {
         if (port.kind == Kind::adsr)
             midi[7] = port.buffer.data();
-        else if (port.kind == Kind::shared && shared < midi.size())
-            midi[shared++] = port.buffer.data();
+        else if (port.kind == Kind::lfo || port.kind == Kind::shared)
+            midi[port.kind == Kind::lfo ? 8 : 9] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;
