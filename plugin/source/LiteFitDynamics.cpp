@@ -390,22 +390,33 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         restVolts = y[0][0];
         // the sense: the first of those nets where the cut leaves the audio as loud as in Full and ten times louder for ten times the input
         // (a log amplifier's or a rectifier's output is no sense)
-        const auto ten = tones({{.03, 1000.}}, dwell);
-        std::vector<Pin> follows;
-        for (size_t at = 0; at < order.size() && follows.size() < 6; ++at) {
-            const auto pin = pinOn(order[at], false);
-            if (pin.first.empty())
+        auto louder = soft;
+        for (const float v : soft)
+            louder.push_back(10 * v);
+        std::vector<Pin> follows, candidates;
+        for (const auto& net : order)
+            if (const auto pin = pinOn(net, false); !pin.first.empty())
+                candidates.push_back(pin);
+        const auto batch = static_cast<size_t>(std::max(threads, 1));
+        for (size_t from = 0; from < candidates.size() && follows.size() < (controls.size() > knobs ? 6 : 1); from += batch) {
+            const std::span some(candidates.begin() + static_cast<std::ptrdiff_t>(from), std::min(batch, candidates.size() - from));
+            std::vector<Doc> cuts;
+            for (const auto& pin : some)
+                cuts.push_back(probeAt(openCut(doc), pin));
+            std::vector<std::vector<float>> heard(some.size(), std::vector<float>(louder.size()));
+            std::vector<RenderJob> jobs;
+            for (size_t i = 0; i < some.size(); ++i)
+                jobs.push_back({&cuts[i], {}, louder.data(), heard[i].data()});
+            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))
                 continue;
-            const Doc whole = probeAt(doc, pin), cut = probeAt(openCut(doc), pin);
-            std::array<std::vector<float>, 3> heard;
-            heard.fill(std::vector<float>(dwell));
-            if (!renderJobs({{&whole, {}, soft.data(), heard[0].data()}, {&cut, {}, soft.data(), heard[1].data()}, {&cut, {}, ten.data(), heard[2].data()}}, {}, dwell, threads, callTimers, cancel))
-                continue;
-            std::array<double, 3> db{};
-            for (size_t i = 0; i < 3; ++i)
-                db[i] = toneDb(heard[i].data() + dwell / 2, dwell / 2);
-            if (db[1] > -90 && std::abs(db[0] - db[1]) < .2 && std::abs(db[2] - db[1] - 20) < .5)
-                follows.push_back(pin);
+            for (size_t i = 0; i < some.size(); ++i) {
+                const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
+                if (quiet < -90 || std::abs(loudly - quiet - 20) > .5)
+                    continue;
+                const auto whole = rendered({drawn}, soft, [&](const Doc& d) { return probeAt(d, some[i]); });
+                if (!whole.empty() && std::abs(toneDb(whole[0].data() + dwell / 2, dwell / 2) - quiet) < .2)
+                    follows.push_back(some[i]);
+            }
         }
         if (follows.empty())
             return fail("no net of the sidechain follows the audio");
