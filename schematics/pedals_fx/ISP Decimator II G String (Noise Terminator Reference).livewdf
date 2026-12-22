@@ -1350,6 +1350,16 @@
       "Unity Trim"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "gate",
+        "threshold": "Threshold",
+        "in": {"id": "Bypass", "values": [1, 0]}
+      }
+    ]
+  },
   "name": "ISP Decimator II G String (Noise Terminator Reference)",
   "outputNode": "out",
   "tolerances": {

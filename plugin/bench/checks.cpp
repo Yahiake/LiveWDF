@@ -2330,6 +2330,45 @@ static double playTone(LiveWDFPluginProcessor& p, long long& sample, double peak
     return block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128);
 }
 
+// A studio device on a stereo bus plays each side by itself until the switch is set, and a session stored with it off stays mono.
+bool checkStereoDefault(const juce::File& device) {
+    const auto play = [&](float lite, const juce::MemoryBlock* session) {
+        LiveWDFPluginProcessor p(false);
+        p.timedFallback_ = false;
+        p.prepareToPlay(kSampleRate, 128);
+        if (session)
+            p.setStateInformation(session->getData(), static_cast<int>(session->getSize()));
+        for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+            setParameter(p, id, lite);
+        setParameter(p, "noise_hum", 0.f);
+        if (!p.loadCircuitFromFile(device))
+            return std::pair{0.f, 0.f};
+        juce::AudioBuffer<float> block(2, 128);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 750; ++b) {
+            LikeApp::tick(p);
+            block.clear();
+            for (int i = 0; i < 128; ++i)
+                block.setSample(0, i, static_cast<float>(.125 * std::sin(2. * kPi * 1000. * (128 * b + i) / kSampleRate)));
+            p.processBlock(block, midi);
+        }
+        return std::pair{juce::Decibels::gainToDecibels(block.getRMSLevel(0, 0, 128), -200.f), juce::Decibels::gainToDecibels(block.getRMSLevel(1, 0, 128), -200.f)};
+    };
+    LiveWDFPluginProcessor off(false);
+    off.loadCircuitFromFile(device);
+    setParameter(off, "stereo", 0.f);
+    juce::MemoryBlock session;
+    off.getStateInformation(session);
+    bool good = true;
+    for (const float lite : {0.f, 2.f}) {
+        const auto [left, right] = play(lite, nullptr);
+        const auto [monoLeft, monoRight] = play(lite, &session);
+        std::printf("%s, left input only: fresh %.1f / %.1f dBFS, stored off %.1f / %.1f dBFS\n", lite > 0.f ? "Lite" : "Full", left, right, monoLeft, monoRight);
+        good = good && left > -60.f && right < left - 60.f && monoLeft > -60.f && monoRight == monoLeft;
+    }
+    return good;
+}
+
 // A line-level device in front of another reads the gain it has alone.
 bool checkLineLevel(const juce::File& device, const juce::File& next) {
     const auto gain = [](const juce::File* slot, const juce::File& amp) {
@@ -3514,6 +3553,7 @@ const BenchCommand commands[] = {
     {"--check-full-ready", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkFullReady(f)); }},
     {"--check-plays-with-editor", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPlaysWithEditor(f)); }},
     {"--check-switch-parameters", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSwitchParameters(f)); }},
+    {"--check-stereo-default", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkStereoDefault(f)); }},
     {"--check-line-level", true, 4, 4, [](const juce::File& f, int, char** a) { return ok(livewdf::checkLineLevel(f, juce::File(a[3]))); }},
     {"--check-slot-switch-move", true, 6, 7, [](const juce::File& f, int argc, char** a) {
         return ok(livewdf::checkSlotSwitchMove(f, a[3], std::atoi(a[4]), std::atoi(a[5]), argc > 6 ? livewdf::chain::ampSlot : 0)); }},

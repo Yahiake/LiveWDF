@@ -465,6 +465,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_dynamics_lite_pump COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Dyna Comp CA3080.livewdf" --check-dynamics-lite-programme
         "${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/guitarjam-di/strat-neck-middle-di.wav")
+    add_test(NAME livewdf_stereo_default COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/SSL 4000 82E26 Mix Amplifier.livewdf"
+        --check-stereo-default)
     add_test(NAME livewdf_stereo_link COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/dynamics/SSL-4000-G-Bus-Compressor.livewdf"
         --check-stereo-link)

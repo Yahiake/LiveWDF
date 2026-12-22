@@ -2928,6 +2928,17 @@
       "Warmth"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "makeup": "VR2",
+        "drive": "VR1",
+        "in": {"id": "SW5", "values": [0, 1, 1, 1]}
+      }
+    ]
+  },
   "name": "Empirical Labs FATSO EL7",
   "tolerances": {
     "cap": "5% gauss3",
