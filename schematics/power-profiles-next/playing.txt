@@ -5,8 +5,6 @@ api-2520-lossless-combining-amplifier-inputs-2.json
 api-2520-lossless-combining-amplifier-inputs-3.json
 api-2520-lossless-combining-amplifier.json
 api-325-line-amplifier.json
-api-550a-proportional-q-circuit-model.json
-api-560-graphic-eq-gyrator-model.json
 bbe-482i-sonic-maximizer-channel-b.json
 boss-ge-7-equalizer.json
 boss-pq-4-parametric-eq.json
@@ -20,10 +18,8 @@ fender-princeton-reverb-aa1164-whole.json
 fender-twin-reverb-ab763-whole.json
 fuzz-face-silicon.json
 gates-sta-level-m5167.json
-gml-8200-series-ii-circuit-model.json
 harrison-32-series-3232-channel-eq.json
 helios-type-69-musicland-eq.json
-maag-eq4-500-parallel-circuit-model.json
 manley-massive-passive-standard-circuit-model.json
 marshall-jtm45-whole.json
 matchless-dc30-whole.json
@@ -55,7 +51,6 @@ neve-ba283-mix-amplifier.json
 pultec-eqp-1a-program-equalizer.json
 pultec-meq-5-mid-range-equalizer.json
 roland-jc-120-whole.json
-sontec-mes-432c-9-circuit-model.json
 spl-transient-designer-9842-det-model.json
 ssl-4000-82e26-mix-amplifier.json
 ssl-4000-e-82e242-black-eq.json
