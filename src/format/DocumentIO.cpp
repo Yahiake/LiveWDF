@@ -860,6 +860,24 @@ bool LiveWDFDocument::makeVoiceDocuments(LiveWDFDocument& shared, std::vector<Li
     return fromJson(sharedDrawing.toJson(), shared, error);
 }
 
+void LiveWDFDocument::keepHeardParts() {
+    std::set<std::string> heard{outputNet()}, supply{groundNode};
+    for (const auto& part : components)
+        if (part.type == "rail")
+            for (const auto& [pin, net] : part.pins)
+                supply.insert(net);
+    const auto reached = [&](const SchematicComponent& part) { return std::ranges::any_of(part.pins, [&](const auto& pin) { return heard.contains(pin.second); }); };
+    for (size_t before = 0; before != heard.size();) {
+        before = heard.size();
+        for (const auto& part : components)
+            if (reached(part))
+                for (const auto& [pin, net] : part.pins)
+                    if (!supply.contains(net))
+                        heard.insert(net);
+    }
+    std::erase_if(components, [&](const auto& part) { return part.type != "rail" && part.type != "gnd" && !reached(part); });
+}
+
 LiveWDFDocument LiveWDFDocument::linkedStereo() const {
     const auto shared = [](const SchematicComponent& part) { return part.type == "rail" || onChannel(part, "both"); };
     std::set<std::string> common{groundNode};

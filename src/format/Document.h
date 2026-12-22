@@ -763,6 +763,8 @@ struct LiveWDFDocument {
     /// The parts every voice set shares, with a `voices` source on each set's `out` label, and one drawing per set with
     /// an Output on its `out` label and a `shared` source on each of its `in` labels.
     bool makeVoiceDocuments(LiveWDFDocument& shared, std::vector<LiveWDFDocument>& voices, std::string& error) const;
+    /// Drops the parts with no way to the output but over ground or a supply rail.
+    void keepHeardParts();
     /// Both lanes of a linked stereo unit as one netlist, the way the hardware links them: every part but rails
     /// and those marked `channel: both` gets a right-lane copy, joined to the left only on the nets shared parts,
     /// rails and ground are on. The copy's `in` and `out` are the right channel's.
