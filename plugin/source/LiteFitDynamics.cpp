@@ -58,11 +58,11 @@ std::vector<float> heldTone(std::initializer_list<std::pair<int, double>> sample
     return x;
 }
 
-// a 1 kHz tone's level under a Hann window, which the thump of a knob or a rail that moved before it does not reach
-std::complex<double> toneAt(const float* y, int n) {
+// a tone's level under a Hann window, which the thump of a knob or a rail that moved before it does not reach
+std::complex<double> toneAt(const float* y, int n, double hz = 1000) {
     std::complex<double> sum;
     for (int i = 0; i < n; ++i)
-        sum += static_cast<double>(y[i]) * (1 - std::cos(2 * std::numbers::pi * i / n)) * std::polar(1., -2 * std::numbers::pi * 1000. * i / rate);
+        sum += static_cast<double>(y[i]) * (1 - std::cos(2 * std::numbers::pi * i / n)) * std::polar(1., -2 * std::numbers::pi * hz * i / rate);
     return sum * std::complex(0., 2. / n);
 }
 double decibels(std::complex<double> level) { return 20 * std::log10(std::abs(level) + 1e-12); }
@@ -78,11 +78,12 @@ struct Row {
     std::vector<float> seen, gain;
 };
 
-// the law through a knob's measured offsets: its end resistance and load on log grids, the scale by least squares
-gb::KnobLaw knobLaw(const std::vector<std::pair<double, double>>& fractionOffset, double atDefault, double* miss = nullptr) {
+// the law through a knob's measured offsets: its end resistance and load on log grids, the scale by least squares; a ratio's is a divider's,
+// scale 1, in a loop
+gb::KnobLaw knobLaw(const std::vector<std::pair<double, double>>& fractionOffset, double atDefault, double* miss = nullptr, bool ratio = false) {
     gb::KnobLaw best;
     double least = INFINITY;
-    for (double load = 0; load < (fractionOffset.size() > 2 ? 20. : .01); load = load * 1.3 + .02)
+    for (double load = 0; ratio ? load > -1e3 : load < (fractionOffset.size() > 2 ? 20. : .01); load = load * 1.3 + (ratio ? -.02 : .02))
         for (double end = 1e-5; end < 30; end *= 1.1)
             for (const double at : {end, -1 - end}) {
                 double xy = 0, xx = 1e-12, sum = 0;
@@ -91,10 +92,11 @@ gb::KnobLaw knobLaw(const std::vector<std::pair<double, double>>& fractionOffset
                     const double x = gb::KnobLaw{1, at, load}.at(f, atDefault);
                     xy += weight(offset) * x * offset, xx += weight(offset) * x * x;
                 }
+                const double scale = ratio ? 1 : xy / xx;
                 for (const auto& [f, offset] : fractionOffset)
-                    sum += weight(offset) * std::pow(gb::KnobLaw{xy / xx, at, load}.at(f, atDefault) - offset, 2);
+                    sum += weight(offset) * std::pow(gb::KnobLaw{scale, at, load}.at(f, atDefault) - offset, 2);
                 if (sum < least)
-                    least = sum, best = {xy / xx, at, load};
+                    least = sum, best = {scale, at, load};
             }
     if (miss)
         *miss = std::sqrt(least / static_cast<double>(std::max<size_t>(fractionOffset.size(), 1)));
@@ -361,7 +363,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         drive = std::min(drive, 16.);
     }
     // each control's level at the sense and at the output with the control net held at rest: six points over a knob's travel, every throw
-    double restVolts = 0;
+    double restVolts = 0;  // where the gain element is open: a compressor's at rest, a gate's over its loudest tone
+    bool gates = false;
     const auto openCut = [&](const Doc& d) { return cutAt(d, restVolts); };
     std::vector<std::vector<double>> places{drawn};
     std::vector<size_t> owner{0};
@@ -377,46 +380,96 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     std::optional<size_t> blend;  // the knob that mixes the dry input in
     std::vector<std::vector<double>> positions{drawn};
     std::vector<size_t> moved;  // the knob of each pair of rows after the first
+    const auto apart = [&](const std::vector<float>& a, const auto& b) {
+        double worst = 0;
+        for (size_t i = 0; i < a.size(); ++i)
+            worst = std::max(worst, std::abs(static_cast<double>(a[i]) - b(i)));
+        return worst;
+    };
     {
         auto tail = tones({{drive * .7, 1000.}}, rate / 4);
         tail.resize(tail.size() * 2);
         auto y = rendered({drawn}, tail, atControl);
         if (y.empty())
             return fail("the control did not render");
+        const auto farthest = [&] { return static_cast<double>(*std::ranges::max_element(y[0], {}, [&](float v) { return std::abs(v - y[0][0]); })); };
         restVolts = y[0][0];
+        const auto passes = [&](double volts) {
+            const auto out = rendered({drawn}, soft, [&](const Doc& d) { return cutAt(d, volts); });
+            return out.empty() ? 0 : toneDb(out[0].data() + dwell / 2, dwell / 2);
+        };
+        if (gates = passes(farthest()) > passes(restVolts) + 6; gates) {
+            drive = 1, tail = tones({{.7, 1000.}}, rate / 4);
+            tail.resize(tail.size() * 2);
+            y = rendered({drawn}, tail, atControl);
+            if (y.empty())
+                return fail("the control did not render");
+            restVolts = farthest();
+        }
         // the sense: the first of those nets where the cut leaves the audio as loud as in Full and ten times louder for ten times the input
         // (a log amplifier's or a rectifier's output is no sense)
-        const auto ten = tones({{.03, 1000.}}, dwell);
-        for (size_t at = 0; at < order.size() && sense.first.empty(); ++at) {
-            const auto pin = pinOn(order[at], false);
-            if (pin.first.empty())
+        auto louder = soft;
+        for (const float v : soft)
+            louder.push_back(10 * v);
+        std::vector<Pin> follows, nets;
+        for (const auto& net : order)
+            if (const auto pin = pinOn(net, false); !pin.first.empty())
+                nets.push_back(pin);
+        const auto batch = static_cast<size_t>(std::max(threads, 1));
+        for (size_t from = 0; from < nets.size() && follows.size() < (controls.size() > knobs ? 6 : 1); from += batch) {
+            const std::span some(nets.begin() + static_cast<std::ptrdiff_t>(from), std::min(batch, nets.size() - from));
+            std::vector<Doc> cuts;
+            for (const auto& pin : some)
+                cuts.push_back(probeAt(openCut(doc), pin));
+            std::vector<std::vector<float>> heard(some.size(), std::vector<float>(louder.size()));
+            std::vector<RenderJob> jobs;
+            for (size_t i = 0; i < some.size(); ++i)
+                jobs.push_back({&cuts[i], {}, louder.data(), heard[i].data()});
+            if (!renderJobs(jobs, {}, static_cast<int>(louder.size()), threads, callTimers, cancel))
                 continue;
-            const Doc whole = probeAt(doc, pin), cut = probeAt(openCut(doc), pin);
-            std::array<std::vector<float>, 3> heard;
-            heard.fill(std::vector<float>(dwell));
-            if (!renderJobs({{&whole, {}, soft.data(), heard[0].data()}, {&cut, {}, soft.data(), heard[1].data()}, {&cut, {}, ten.data(), heard[2].data()}}, {}, dwell, threads, callTimers, cancel))
-                continue;
-            std::array<double, 3> db{};
-            for (size_t i = 0; i < 3; ++i)
-                db[i] = toneDb(heard[i].data() + dwell / 2, dwell / 2);
-            if (db[1] > -90 && std::abs(db[0] - db[1]) < .2 && std::abs(db[2] - db[1] - 20) < .5)
-                sense = pin;
+            for (size_t i = 0; i < some.size(); ++i) {
+                const double quiet = toneDb(heard[i].data() + dwell / 2, dwell / 2), loudly = toneDb(heard[i].data() + dwell + dwell / 2, dwell / 2);
+                if (quiet < -90 || std::abs(loudly - quiet - 20) > .5)
+                    continue;
+                const auto whole = rendered({drawn}, soft, [&](const Doc& d) { return probeAt(d, some[i]); });
+                if (!whole.empty() && std::abs(toneDb(whole[0].data() + dwell / 2, dwell / 2) - quiet) < .2)
+                    follows.push_back(some[i]);
+            }
         }
-        if (sense.first.empty())
+        if (follows.empty())
             return fail("no net of the sidechain follows the audio");
+        // of those the first in front of the sidechain's own switches: where no throw moves the output against it, at 40 Hz or 1 kHz
+        std::vector<std::vector<double>> thrownAt;
+        for (size_t i = 0; i < places.size(); ++i)
+            if (i == 0 || controls[owner[i]].throws)
+                thrownAt.push_back(places[i]);
+        const auto two = tones({{.003, 1000.}, {.003, 40.}}, dwell);
+        const auto heardAt = [&](const std::function<Doc(const Doc&)>& of) {
+            Vec db;
+            for (const auto& out : rendered(thrownAt, two, of))
+                for (const double hz : {40., 1000.})
+                    db.push_back(decibels(toneAt(out.data() + dwell / 2, dwell / 2, hz)));
+            return db;
+        };
+        sense = follows[0];
+        if (const auto out = thrownAt.size() > 1 ? heardAt(openCut) : Vec{}; !out.empty()) {
+            double least = INFINITY;
+            for (const auto& pin : follows) {
+                const auto seen = heardAt([&](const Doc& d) { return probeAt(openCut(d), pin); });
+                double moves = 0;
+                for (size_t i = 2; i < seen.size(); ++i)
+                    moves += std::abs(out[i] - seen[i] - out[i % 2] + seen[i % 2]);
+                if (!seen.empty() && moves < least - .1)
+                    least = moves, sense = pin;
+            }
+        }
         openOut = levelsAt(places, openCut), openSensed = levelsAt(places, [&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (openOut.empty() || openSensed.empty())
             return fail("the open cut did not render");
-        const auto apart = [&](const std::vector<float>& a, const auto& b) {
-            double worst = 0;
-            for (size_t i = 0; i < a.size(); ++i)
-                worst = std::max(worst, std::abs(static_cast<double>(a[i]) - b(i)));
-            return worst;
-        };
         const auto atRest = [&](const std::vector<float>& a) { return [&a](size_t) { return static_cast<double>(a[0]); }; };
         const double swing = apart(y[0], atRest(y[0]));
         // what a control lets past the gain element: the part of the output that stays when the element shuts. A throw with nothing else is a bypass
-        const double shut = *std::ranges::max_element(y[0], {}, [&](float v) { return std::abs(v - y[0][0]); });
+        const double shut = gates ? y[0][0] : farthest();
         const auto shutOut = levelsAt(places, [&](const Doc& d) { return cutAt(d, shut); });
         if (shutOut.empty())
             return fail("the shut cut did not render");
@@ -481,7 +534,17 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     gb::Values base{};
     double direction = 1, low = INFINITY, high = -INFINITY, swing = 0;
     {
-        auto senses = rendered(positions, signal, atSense), volts = rendered(positions, signal, atControl);
+        // a sense in front of the element is the same whatever the control does, so one render has every setting that leaves its level alone
+        auto senses = rendered({drawn}, signal, atSense);
+        const auto open = rendered({drawn}, signal, [&](const Doc& d) { return probeAt(openCut(d), sense); });
+        bool ahead = !senses.empty() && !open.empty() && apart(senses[0], [&](size_t i) { return static_cast<double>(open[0][i]); }) < 1e-3 * apart(open[0], [](size_t) { return 0.; });
+        for (size_t i = 0; i < places.size(); ++i)
+            ahead = ahead && (std::ranges::find(positions, places[i]) == positions.end() || std::abs(decibels(openSensed[i] / openSensed[0])) < .01);
+        if (ahead)
+            senses.resize(positions.size(), senses[0]);
+        else
+            senses = rendered(positions, signal, atSense);
+        auto volts = rendered(positions, signal, atControl);
         if (senses.empty() || volts.empty())
             return fail("the sense or the control did not render");
         for (size_t r = 0; r < positions.size(); ++r) {
@@ -528,6 +591,16 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             for (const auto* v : {&rows[r].sense, &rows[r].control})
                 if (FILE* f = std::fopen((std::string(to) + "/" + std::to_string(r) + (v == &rows[r].sense ? ".sense" : ".control")).c_str(), "wb"))
                     std::fwrite(v->data(), sizeof(float), v->size(), f), std::fclose(f);
+    // the control goes further than at any of these settings where every knob asks for more: the element's table has to reach there
+    const auto depth = [&](size_t r) { return direction * std::accumulate(rows[r].control.begin(), rows[r].control.end(), 0.); };
+    std::vector<std::vector<double>> deepest(2, drawn);
+    for (size_t q = 0; q < knobs; ++q)
+        deepest[0][q] = 0, deepest[1][q] = 1;
+    for (size_t m = 0; m < moved.size(); ++m)
+        deepest[0][moved[m]] = deepest[1][moved[m]] = positions[depth(1 + 2 * m) > depth(2 + 2 * m) ? 1 + 2 * m : 2 + 2 * m][moved[m]] < drawn[moved[m]] ? 0 : 1;
+    for (const auto& volts : rendered(deepest, signal, atControl))
+        for (const double v : volts)
+            low = std::min(low, v), high = std::max(high, v);
     log("dynamics: Full's sense and control at " + std::to_string(rows.size()) + " settings");
     if (!photocells.empty())
         low = 0, high = std::ranges::max(photocells, {}, [](const auto& c) { return c.part.referenceVolts; }).part.referenceVolts;
@@ -587,7 +660,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t r = 0; r < rows.size(); r = r ? r + 1 : knobRows) {
         const Doc d = thrown(rows[r].position);
         if (r) {
-            const auto few = table(d, {all[points - 1]}, rows[0].rest);
+            const auto few = table(d, {all[points - 1]}, restVolts);
             if (few.empty())
                 return fail("the gain element did not render");
             if (std::abs(few[0][0] - few[1][0] + 20 * std::log10(cells[0].attenuation.back())) < .05 &&
@@ -601,7 +674,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             std::vector<double> where;
             for (const size_t i : which)
                 where.push_back(all[i]);
-            const auto db = table(d, where, rows[0].rest);
+            const auto db = table(d, where, restVolts);
             for (size_t i = 0; i < which.size() && !db.empty(); ++i)
                 known[which[i]] = {std::pow(10., (db.back()[0] - db[i][0]) / 20), std::pow(10., (db[i][1] - db[i][0] - db.back()[1] + db.back()[0]) / 20)};
             return !db.empty();
@@ -661,12 +734,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         measured(row, signal.size(), [&](size_t i) { return slow += mix * (row.control[i] - slow), row.control[i] + base[gb::share] * (slow - row.control[i]); }, &seen, &gain);
         row.seen.assign(seen.begin(), seen.end()), row.gain.assign(gain.begin(), gain.end());
     }
-    bool logarithmic = false;
+    auto kind = gb::Kind::rectifier;
     const auto miss = [&](const gb::Values& p, const Row& row, bool inGain, Vec& out, size_t samples) {
         gb::Detector detector;
         auto v = p;
         v[gb::rest] = row.rest;
-        detector.set(v, direction, logarithmic, rate);
+        detector.set(v, direction, kind, rate);
         Vec played;
         played.reserve(row.seen.size());
         measured(row, samples, [&](size_t i) { return detector(row.sense[i]); }, inGain ? nullptr : &played, inGain ? &played : nullptr);
@@ -687,7 +760,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     bound(gb::shelfHz, std::log(50.), std::log(18000.)), bound(gb::shelfQ, std::log(.1), std::log(5.)), bound(gb::ceiling, std::log(.02), std::log(1e4)), bound(gb::bias, -2, 2);
     bound(gb::blockHz, std::log(.2), std::log(500.)), bound(gb::highCutHz, std::log(1000.), std::log(23000.)), bound(gb::drop, -5, 200), bound(gb::softness, std::log(.01), std::log(5.));
     bound(gb::attack, std::log(1e-7), std::log(5.)), bound(gb::release, std::log(1e-4), std::log(20.)), bound(gb::coupling, 0, 5);
-    bound(gb::average, std::log(1e-6), std::log(1.)), bound(gb::slope, -12, 6);
+    bound(gb::average, std::log(1e-6), std::log(1.)), bound(gb::slope, -12, 6), bound(gb::holdFor, std::log(1e-5), std::log(5.));
     // `free` of p's values on `use` rows, each row's own offsets kept
     std::vector<gb::Values> offsets(rows.size());
     const auto fitted = [&](gb::Values p, const std::vector<gb::Param>& free, const std::vector<size_t>& use, bool inGain, int iterations) {
@@ -790,7 +863,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (inDb)
                 perDb = slope, thresholdDb = -offset / slope;
         }
-        logarithmic = kindMiss[1] < .5 * kindMiss[0] && kindMiss[1] < .05;
+        const bool logarithmic = !gates && kindMiss[1] < .5 * kindMiss[0] && kindMiss[1] < .05;
         std::string curve;
         for (size_t k = pitches.size(); k < read.size(); ++k)
             curve += " " + std::to_string(read[k].second) + "@" + std::to_string(read[k].first).substr(0, 5);
@@ -798,11 +871,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         log("dynamics: a " + std::string(logarithmic ? "logarithmic detector" : "rectifier") + ", the control " + std::to_string(kindMiss[0]) + " of its top off a line on the sense's volts and " +
             std::to_string(kindMiss[1]) + " on its dB, " + std::to_string(perDb) + " V per dB over " + std::to_string(thresholdDb) + " dB");
         if (logarithmic) {
-            timing = {gb::driveDb, gb::slope, gb::attack, gb::release};
+            kind = gb::Kind::logarithmic, timing = {gb::driveDb, gb::slope, gb::attack, gb::release};
             shape = {gb::driveDb, gb::lowCutHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::blockHz, gb::highCutHz, gb::average, gb::slope, gb::softness, gb::attack, gb::release};
             base[gb::ceiling] = highest[gb::ceiling], base[gb::softness] = std::log(.02 * swing), base[gb::slope] = std::log(perDb * 20 / std::numbers::ln10);
             bound(gb::softness, std::log(1e-4 * swing), std::log(swing));
         }
+        const auto flat = base;
         auto shaped = base;
         if (response.size() > 6) {
             const std::vector<gb::Param> four{gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ};
@@ -844,11 +918,58 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                                         starts.push_back(p);
                                     }
                     }
+        if (gates) {
+            kind = gb::Kind::gate, timing = {gb::driveDb, gb::holdFor, gb::attack, gb::release};
+            shape = {gb::driveDb, gb::lowCutHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::ceiling, gb::average, gb::slope, gb::softness, gb::holdFor, gb::attack, gb::release};
+            base[gb::ceiling] = std::log(swing), base[gb::softness] = std::log(.02 * swing), base[gb::lowCutHz] = base[gb::blockHz] = 0;
+            bound(gb::ceiling, std::log(.3 * swing), std::log(3 * swing)), bound(gb::softness, std::log(1e-4 * swing), std::log(swing));
+            const auto opens = std::ranges::find_if(read.begin() + static_cast<std::ptrdiff_t>(pitches.size()), read.end(), [&](const auto& r) { return r.second > .5 * swing; });
+            const double openDb = opens == read.end() ? 0 : opens->first;
+            starts.clear();
+            for (const double over : {-9., -6., -3., 0., 3., 6.})
+                for (const double steep : {1., 6., 20.})  // dB from shut to open
+                    for (const double average : {1e-4, 3e-3, .02})
+                        for (const double hold : {1e-3, .03, .2})
+                            for (const double attack : {1e-5, 1e-3, .02})
+                                for (const double release : {.01, .05, .2, 1.}) {
+                                    auto p = base;
+                                    p[gb::driveDb] = over - openDb + steep, p[gb::slope] = std::log(swing / steep * 20 / std::numbers::ln10), p[gb::average] = std::log(average);
+                                    p[gb::holdFor] = std::log(hold), p[gb::attack] = std::log(attack), p[gb::release] = std::log(release), starts.push_back(p);
+                                }
+        }
         starts = bestOf(starts, 0, 3);
         for (auto& p : starts)
             p = fitted(fitted(p, timing, {0}, false, 5), shape, {0}, false, 10);
         base = bestOf(starts, 0, 1)[0];
         base = fitted(base, shape, {0}, true, 20);
+        if (kind == gb::Kind::rectifier && rms(base, rows[0]) > .7) {  // no rectifier: transistors pumping the capacitor may be
+            const auto rectifier = std::exchange(base, flat);
+            const double off = rms(rectifier, rows[0]);
+            kind = gb::Kind::pump;
+            base[gb::bias] = 0, base[gb::driveDb] = 0, base[gb::lowCutHz] = base[gb::blockHz] = 0;
+            starts.clear();
+            // the peaks the control moves at bound what the coupling capacitors swallow: a few percent off, and the pump is many dB off
+            double least = loud, most = 0;
+            for (size_t k = pitches.size(); k < read.size(); ++k)
+                if (const double peak = std::numbers::sqrt2 * std::pow(10., read[k].first / 20); read[k].second > .1 * swing)
+                    least = std::min(least, peak), most = std::max(most, peak);
+            for (double drop = 1.03 * most; drop > .75 * least; drop /= 1.03)
+                for (double slope = .01; slope < 6; slope *= 2)
+                    for (const double release : {.1, .5, 2.})
+                        for (const auto& [attack, top] : {std::pair{1e-7, 1e4}, std::pair{1e-3, 1.1 * swing}, std::pair{1e-2, 1.1 * swing}, std::pair{1e-2, 2 * swing}, std::pair{.1, 2 * swing}})
+                            starts.push_back(base), starts.back()[gb::drop] = drop, starts.back()[gb::slope] = std::log(slope * reach / loud), starts.back()[gb::release] = std::log(release),
+                                starts.back()[gb::attack] = std::log(attack), starts.back()[gb::ceiling] = std::log(top);
+            const std::vector<gb::Param> pumped{gb::drop, gb::slope, gb::attack, gb::ceiling, gb::release, gb::lowCutHz, gb::blockHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::highCutHz};
+            starts = bestOf(starts, 0, 3);
+            for (auto& p : starts)
+                p = fitted(p, pumped, {0}, false, 15);
+            base = fitted(bestOf(starts, 0, 1)[0], pumped, {0}, true, 20);
+            log("dynamics: transistors pumping the capacitor " + std::to_string(rms(base, rows[0])) + " dB rms of gain, a rectifier charging it " + std::to_string(off));
+            if (rms(base, rows[0]) < off)
+                timing = {gb::drop, gb::slope, gb::attack, gb::release}, shape = pumped;
+            else
+                kind = gb::Kind::rectifier, base = rectifier;
+        }
     }
     log("dynamics: detector at the defaults " + std::to_string(rms(base, rows[0])) + " dB rms of gain; drive " + std::to_string(base[gb::driveDb]) + " dB, drop " +
         std::to_string(base[gb::drop]) + " V, slope " + std::to_string(std::exp(base[gb::slope])) + " V, averaging " + std::to_string(std::exp(base[gb::average])) + " s, attack " + std::to_string(std::exp(base[gb::attack])) + " s, release " + std::to_string(std::exp(base[gb::release])) + " s, coupling " +
@@ -900,7 +1021,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 std::vector<std::pair<double, double>> offset;
                 for (const size_t e : {size_t{0}, size_t{1}})
                     offset.emplace_back(c.fraction(rows[at + e].position[q]), now[e][p] - base[p]);
-                curves.push_back({p, q, {}, knobLaw(offset, c.fraction(c.defaultPosition))});
+                curves.push_back({p, q, {}, knobLaw(offset, c.fraction(c.defaultPosition), nullptr, p == gb::slope)});
                 for (const size_t e : {size_t{0}, size_t{1}})
                     offsets[at + e][p] = curves.back().law.at(offset[e].first, c.fraction(c.defaultPosition));
             }
@@ -918,26 +1039,28 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     // each switch throw: its own four values
     auto extended = timing;
-    extended.insert(extended.end(), {gb::softness, logarithmic ? gb::average : gb::ceiling, gb::lowCutHz});
-    if (!logarithmic)
+    extended.insert(extended.end(), {gb::softness, kind == gb::Kind::logarithmic || gates ? gb::average : gb::ceiling, gb::lowCutHz});
+    if (kind == gb::Kind::rectifier)
         extended.push_back(gb::bias);
     if (trails)
         extended.push_back(gb::coupling);
     std::vector<std::vector<double>> throwOffsets(gb::count);
     for (size_t r = knobRows; r < rows.size() && !cancel; ++r) {
         std::vector<gb::Values> starts;
-        for (double gain = -18; gain <= 18; gain += 6)
-            for (const double drop : {-1., 0., 1.})
-                for (const double release : {-2., 0., 1.}) {
-                    starts.push_back(base);
-                    starts.back()[gb::driveDb] += gain, starts.back()[timing[1]] += drop, starts.back()[gb::release] += release;
-                }
-        auto p = fitted(bestOf(starts, r, 1)[0], timing, {r}, false, 12);
-        p = fitted(p, timing, {r}, true, 15);
-        if (rms(p, rows[r]) > 1.5 * rms(base, rows[0]) + .1) {  // an extreme throw moves the rectifier's knee and the second capacitor too
-            const auto wide = fitted(p, extended, {r}, true, 20);
-            p = rms(wide, rows[r]) < .8 * rms(p, rows[r]) ? wide : p;
+        for (const double gain : {-6., 0., 6.})
+            for (const double second : {-1., -.3, 0., .3, 1.})
+                for (const double release : {-3., -1.5, 0., 1.})
+                    for (const double cut : {0., 3.}) {  // a sidechain's high-pass throw
+                        starts.push_back(base);
+                        starts.back()[gb::driveDb] += gain, starts.back()[timing[1]] += second, starts.back()[gb::release] += release, starts.back()[gb::lowCutHz] += cut;
+                    }
+        starts = bestOf(starts, r, 2);
+        for (auto& p : starts) {
+            p = fitted(fitted(p, timing, {r}, false, 8), timing, {r}, true, 10);
+            if (rms(p, rows[r]) > 1.2 * rms(base, rows[0]) + .05)  // a throw may move the filter, the rectifier's knee and the second capacitor too
+                p = fitted(p, extended, {r}, true, 20);
         }
+        const auto p = rms(starts[0], rows[r]) < rms(starts[1], rows[r]) ? starts[0] : starts[1];
         for (const auto f : extended)
             offsets[r][f] = p[f] - base[f];
     }
@@ -1007,6 +1130,11 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         std::array<std::vector<std::pair<double, double>>, 4> offset;  // before the element, behind it, the rest volts, the dry input
         for (; i < places.size() && owner[i] == q; ++i) {
             const bool turns = std::ranges::find(moved, q) == moved.end();  // a knob of the detector's turns no level
+            if (c.name == bypassSwitch && std::lround(places[i][q] * (c.throws - 1)) == bypassThrow) {
+                for (auto& o : offset)
+                    o.emplace_back(places[i][q], 0);
+                continue;
+            }
             const double f = c.fraction(places[i][q]), before = turns ? decibels(openSensed[i] / openSensed[0]) : 0;
             preOffset[i] = before, makeupDb[i] = turns ? std::max(decibels(openOut[i] / openOut[0]) - before, -80.) : 0;
             offset[0].emplace_back(f, before), offset[1].emplace_back(f, makeupDb[i]), offset[2].emplace_back(f, rests[i] - rests[0]), offset[3].emplace_back(f, blend ? dryDb[i] - dryDb[0] : 0);
@@ -1114,6 +1242,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     // element hands on. The open cut would overdrive the stage as no reduced signal does, and the knee it asks for distorts at every level.
     bool clipFirst = false;
     int clipOrder = 0, clipGrid = 0, inputOrder = 0;
+    bool inputClipFirst = false;  // in front of the knob that sets the level into the element
     {
         std::vector<float> x;
         for (const double db : {-24, -12, -6, 0})
@@ -1138,6 +1267,13 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             } else if (places[i][q] == 0 && std::ranges::find(moved, q) != moved.end()) {
                 tops.push_back(places[i]), makeups.push_back(1), pres.push_back(1);
             }
+        }
+        for (size_t m = 0; m < moved.size(); ++m) {  // where the element takes least, so the output is loudest
+            const size_t q = moved[m], r = depth(1 + 2 * m) < depth(2 + 2 * m) ? 1 + 2 * m : 2 + 2 * m;
+            tops[1][q] = positions[r][q] < drawn[q] ? 0 : 1;
+            for (size_t i = 1; i < places.size(); ++i)
+                if (owner[i] == q && places[i][q] == tops[1][q])
+                    makeups[1] *= std::pow(10., makeupDb[i] / 20), pres[1] *= std::pow(10., preOffset[i] / 20);
         }
         const auto y = rendered(tops, x, [](const Doc& d) { return d; }), sensed = rendered(tops, x, atSense), volts = rendered(tops, x, atControl);
         if (y.empty() || sensed.empty() || volts.empty())
@@ -1167,39 +1303,49 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             std::vector<Vec> ahead(tops.size(), Vec(x.begin(), x.end()));
             for (auto& wave : ahead)
                 through(pre, wave);
-            const auto offInput = [&](int knee, const Vec& ceilings, Vec& residual) {
+            const auto offInput = [&](bool front, int knee, const Vec& ceilings, Vec& residual) {
                 const gb::OutputClip clip{std::exp(ceilings[0]), std::exp(ceilings[1]), knee};
                 for (size_t t = 0; t < tops.size(); ++t) {
                     double energy = 1e-20;
                     for (const double v : fronts[t])
                         energy += v * v / stride;
-                    for (size_t i = 0; i < x.size(); i += stride)
-                        residual.push_back((clip(ahead[t][i] * pres[t]) / shares[t][i] - fronts[t][i]) / std::sqrt(energy));
+                    // each 10 ms at its own best gain: the level is the detector's to get right, the clip only answers for the distortion
+                    for (size_t from = 0; from < x.size(); from += rate / 100) {
+                        const size_t to = std::min<size_t>(from + rate / 100, x.size());
+                        const size_t begin = residual.size();
+                        double cc = 1e-20, cf = 0;
+                        for (size_t i = from; i < to; i += stride) {
+                            const double c = (front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t])) / shares[t][i];
+                            cc += c * c, cf += c * fronts[t][i], residual.push_back(c);
+                        }
+                        for (size_t i = from, at = begin; i < to; i += stride, ++at)
+                            residual[at] = (cf / cc * residual[at] - fronts[t][i]) / std::sqrt(energy);
+                    }
                 }
             };
-            const auto lossAt = [&](int knee, const Vec& ceilings) {
+            const auto lossAt = [&](bool front, int knee, const Vec& ceilings) {
                 Vec residual;
-                offInput(knee, ceilings, residual);
+                offInput(front, knee, ceilings, residual);
                 return std::inner_product(residual.begin(), residual.end(), residual.begin(), 0.);
             };
-            double top = 0;
-            for (size_t t = 0; t < tops.size(); ++t)
-                for (const double v : ahead[t])
-                    top = std::max(top, std::abs(v) * pres[t]);
-            const double unclipped = lossAt(1, {20, 20});
+            const double unclipped = lossAt(false, 1, {20, 20});
             double least = .8 * unclipped;
-            for (const int knee : {1, 2, 4}) {
+            for (const auto& [front, knee] : unclipped < 1e-6 * static_cast<double>(tops.size()) ? std::vector<std::pair<bool, int>>{} : std::vector<std::pair<bool, int>>{{false, 1}, {false, 2}, {false, 4}, {true, 1}, {true, 2}, {true, 4}}) {
+                double top = 0;
+                for (size_t t = 0; t < tops.size(); ++t)
+                    for (const double v : ahead[t])
+                        top = std::max(top, std::abs(v) * (front ? 1 : pres[t]));
                 std::pair<double, double> start{INFINITY, 0};
                 for (double down = 0; down < 60; down += 3)
-                    start = std::min(start, {lossAt(knee, Vec(2, std::log(top) - down / 20 * std::numbers::ln10)), std::log(top) - down / 20 * std::numbers::ln10});
+                    start = std::min(start, {lossAt(front, knee, Vec(2, std::log(top) - down / 20 * std::numbers::ln10)), std::log(top) - down / 20 * std::numbers::ln10});
                 double loss = 0;
-                const auto v = leastSquares([&](const Vec& w, Vec& residual) { offInput(knee, w, residual); }, Vec(2, start.second), Vec(2, start.second - 4), Vec(2, start.second + 4), 25,
+                const auto v = leastSquares([&](const Vec& w, Vec& residual) { offInput(front, knee, w, residual); }, Vec(2, start.second), Vec(2, start.second - 4), Vec(2, start.second + 4), 25,
                                             threads, cancel, &loss);
                 if (loss < least)
-                    least = loss, inputOrder = knee, base[gb::inputUp] = v[0], base[gb::inputDown] = v[1];
+                    least = loss, inputOrder = knee, inputClipFirst = front, base[gb::inputUp] = v[0], base[gb::inputDown] = v[1];
             }
             log("dynamics: the element's input, the difference under what Full's hands on " + std::to_string(10 * std::log10(unclipped / static_cast<double>(tops.size()))) + " dB unclipped, " +
-                (inputOrder ? std::to_string(10 * std::log10(least / static_cast<double>(tops.size()))) + " dB with knee " + std::to_string(inputOrder) + ", ceilings " +
+                (inputOrder ? std::to_string(10 * std::log10(least / static_cast<double>(tops.size()))) + " dB " + (inputClipFirst ? "in front of" : "behind") + " the level knob with knee " + std::to_string(inputOrder) + ", ceilings " +
                                   std::to_string(std::exp(base[gb::inputUp])) + " and " + std::to_string(std::exp(base[gb::inputDown]))
                             : "left linear"));
         }
@@ -1289,8 +1435,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         s << "]";
     };
     s << R"({"format": "livewdf-dynamics-light", "version": 2, "device": ")" << document.name << R"(", "sample_rate": 48000, "whole": {"direction": )" << direction
-      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "logarithmic": )"
-      << (logarithmic ? "true" : "false") << R"(, "dry": )" << dry << R"(, "controls": [)";
+      << R"(, "clip_before_makeup": )" << (clipFirst ? "true" : "false") << R"(, "clip_order": )" << clipOrder << R"(, "clip_grid": )" << clipGrid << R"(, "input_clip_order": )" << inputOrder << R"(, "input_clip_before_level": )" << (inputClipFirst ? "true" : "false") << R"(, "detector": ")"
+      << gb::kinds[static_cast<size_t>(kind)] << '"' << R"(, "dry": )" << dry << R"(, "controls": [)";
     for (size_t q = 0; q < controls.size(); ++q)
         s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition
           << R"(, "taper": ")" << controls[q].taper << R"(", "taper_mid": )" << controls[q].taperMid << "}";
@@ -1321,7 +1467,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     bool comma = false;
     for (size_t p = 0; p < gb::count; ++p) {
         if (((p == gb::clipUp || p == gb::clipDown) && !clipOrder) || (p >= gb::gridVolts && !clipGrid) || ((p == gb::inputUp || p == gb::inputDown) && !inputOrder) ||
-            ((p == gb::average || p == gb::slope) && !logarithmic) || (p == gb::dryDb && !blend))
+            (p == gb::average && kind != gb::Kind::logarithmic && !gates) || (p == gb::holdFor && !gates) || (p == gb::slope && kind == gb::Kind::rectifier) || (p == gb::dryDb && !blend))
             continue;
         s << (std::exchange(comma, true) ? ", " : "") << '"' << gb::names[p] << R"(": {"base": )" << base[p];
         for (const bool law : {true, false}) {
