@@ -108,3 +108,4 @@ musitronics-mu-tron-iii-range-1-mode-1-drive-1.json
 musitronics-mu-tron-iii-range-1-mode-2-drive-0.json
 musitronics-mu-tron-iii-range-1-mode-2-drive-1.json
 neve-1073-mic-preamp-eh10023-mic-gain-6.json
+mxr-m108s-ten-band-eq-rev-e-reference-bypass.json
