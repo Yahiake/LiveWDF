@@ -180,8 +180,8 @@ private:
 
     greybox::Values base_{};
     std::vector<Curve> curves_;
-    std::array<double, 5> preShape_{1., 1., 1., 1000., .5}, postShape_{1., 1., 1., 1000., .5};
-    Biquad pre_, post_;
+    std::array<double, 5> preShape_{1., 1., 1., 1000., .5}, lowShape_{1., 1., 1., 1000., .5}, postShape_{1., 1., 1., 1000., .5};
+    Biquad pre_, low_, post_;
     greybox::Detector detector_;
     std::vector<greybox::Photocell> photocells_;
     std::vector<greybox::Cell> cells_;  // one, or one per throw of cellSwitch_

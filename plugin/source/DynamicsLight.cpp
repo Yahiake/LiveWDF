@@ -153,7 +153,7 @@ bool DynamicsLight::load(const std::string& json, double) {
         if (next.cells_.empty() || (next.cellSwitch_ >= 0 && (static_cast<size_t>(next.cellSwitch_) == next.controls.size() ||
                                                               next.controls[static_cast<size_t>(next.cellSwitch_)].throws != static_cast<int>(next.cells_.size()))))
             return false;
-        for (const auto& [shape, name] : {std::pair{&next.preShape_, "pre"}, {&next.postShape_, "post"}})
+        for (const auto& [shape, name] : {std::pair{&next.preShape_, "pre"}, {&next.lowShape_, "low"}, {&next.postShape_, "post"}})
             for (size_t i = 0; i < 5; ++i)
                 (*shape)[i] = number(whole[name].arrVal.size() == 5 ? whole[name].arrVal[i] : wdf::json::Value{}, (*shape)[i]);
         *this = std::move(next);
@@ -203,7 +203,7 @@ bool DynamicsLight::load(const std::string& json, double) {
 void DynamicsLight::prepare(double sampleRate) noexcept {
     rate_ = sampleRate;
     design(highPass_.b0, highPass_.b1, highPass_.b2, highPass_.a1, highPass_.a2, true, highPassHz_, highPassQ_, 0., rate_);
-    for (auto [shape, biquad] : {std::pair{&preShape_, &pre_}, {&postShape_, &post_}}) {
+    for (auto [shape, biquad] : {std::pair{&preShape_, &pre_}, {&lowShape_, &low_}, {&postShape_, &post_}}) {
         const auto c = greybox::analog(*shape, rate_);
         std::tie(biquad->b0, biquad->b1, biquad->b2, biquad->a1, biquad->a2) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
     }
@@ -236,7 +236,7 @@ void DynamicsLight::update() noexcept {
 void DynamicsLight::reset() noexcept {
     highPass_.z1 = highPass_.z2 = peak_.z1 = peak_.z2 = level_ = sense = 0.;
     settled_ = false;
-    pre_.z1 = pre_.z2 = post_.z1 = post_.z2 = 0.;
+    pre_.z1 = pre_.z2 = low_.z1 = low_.z2 = post_.z1 = post_.z2 = 0.;
     if (!whole_)
         return;
     detector_ = {}, clippedIn_ = blocked_ = 0., blockKeep_ = std::exp(-2. * std::numbers::pi * 2. / rate_);
@@ -296,7 +296,7 @@ void DynamicsLight::processWhole(float* samples, int frames) noexcept {
             const double level = clipFirst_ ? makeup_ * outputClip_(out) : outputClip_(driven);
             driven = blocked_ = blockKeep_ * (blocked_ + level - clippedIn_), clippedIn_ = level;
         }
-        samples[n] = static_cast<float>(post_.process(driven));
+        samples[n] = static_cast<float>(post_.process(low_.process(driven)));
     }
 }
 

@@ -816,13 +816,15 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
     }
 
-    // the paths in front of and behind the open element: a biquad each on the levels of a tone per third octave, 25 Hz to 16 kHz
-    std::array<double, 5> pre{}, post{};
+    // the paths in front of and behind the open element: biquads on the levels of a tone per third octave, 3 Hz to
+    // 16 kHz; behind it two, one for the coupling capacitors and transformer, whose rumble is all there is between notes
+    std::array<double, 5> pre{}, rumble{}, post{};
     {
         std::vector<double> bands;
-        for (double hz = 25; hz < 17000; hz *= std::pow(2., 1. / 3))
-            bands.push_back(std::round(hz));
-        const int settling = rate / 2;
+        for (double hz = 3; hz < 17000; hz *= std::pow(2., 1. / 3))
+            if (bands.empty() || std::round(hz) > bands.back())
+                bands.push_back(std::round(hz));
+        const int settling = rate;
         std::vector<float> chord(static_cast<size_t>(settling + rate));  // whole cycles of every tone in its last second
         for (size_t i = 0; i < chord.size(); ++i)
             for (size_t b = 0; b < bands.size(); ++b)
@@ -841,7 +843,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         const auto out = linear(openCut), sensed = linear([&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (out.empty() || sensed.empty())
             return fail("the open path did not render");
-        const auto path = [&](const std::vector<float>& x, const std::vector<float>& y, std::array<double, 5>& weights) {
+        const auto path = [&](const std::vector<float>& x, const std::vector<float>& y, std::vector<std::array<double, 5>*> sections) {
             Vec db;
             std::complex<double> middle;
             for (const double hz : bands) {
@@ -857,27 +859,40 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             const double g = std::pow(10., db[db.size() / 2] / 20);
             double least = INFINITY;
             Vec best;
-            for (const double hz : {40., 1000., 8000.}) {
+            const auto levelOf = [&](const Vec& w, double hz) {
+                const auto z = std::polar(1., -2 * std::numbers::pi * hz / rate);
+                double sum = 20 * std::log10(g);
+                for (size_t i = 0; i < w.size(); i += 5) {
+                    const auto c = gb::analog({w[i], w[i + 1], w[i + 2], std::exp(w[i + 3]), std::exp(w[i + 4])}, rate);
+                    sum += 20 * std::log10(std::abs((c[0] + c[1] * z + c[2] * z * z) / (1. + c[3] * z + c[4] * z * z)) + 1e-30);
+                }
+                return sum;
+            };
+            for (const double hz : {8., 40., 1000., 8000.}) {
+                Vec start, from, to;
+                for (size_t i = 0; i < sections.size(); ++i)
+                    for (const auto& [initial, bottom, top] : {std::tuple{1., -30., 30.}, {1., -30., 30.}, {1., -30., 30.}, {std::log(i ? 12000. : hz), std::log(2.), std::log(21000.)}, {std::log(.7), std::log(.1), std::log(5.)}})
+                        start.push_back(initial), from.push_back(bottom), to.push_back(top);
                 double loss = 0;
                 const auto p = leastSquares([&](const Vec& w, Vec& r) {
-                    const auto c = gb::analog({g * w[0], g * w[1], g * w[2], std::exp(w[3]), std::exp(w[4])}, rate);
-                    for (size_t b = 0; b < bands.size(); ++b) {
-                        const auto z = std::polar(1., -2 * std::numbers::pi * bands[b] / rate);
-                        r.push_back(20 * std::log10(std::abs((c[0] + c[1] * z + c[2] * z * z) / (1. + c[3] * z + c[4] * z * z)) + 1e-30) - db[b]);
-                    }
-                }, {1, 1, 1, std::log(hz), std::log(.7)}, {-30, -30, -30, std::log(15.), std::log(.1)}, {30, 30, 30, std::log(21000.), std::log(3.)}, 60, threads, cancel, &loss);
+                    for (size_t b = 0; b < bands.size(); ++b)
+                        r.push_back(levelOf(w, bands[b]) - db[b]);
+                }, start, from, to, 80, threads, cancel, &loss);
                 if (loss < least)
                     least = loss, best = p;
             }
             std::string list;
             for (const double v : db)
                 list += " " + std::to_string(v).substr(0, 5);
-            log("dynamics: path, dB per third octave from 25 Hz:" + list);
+            log("dynamics: path, dB per third octave from 3 Hz:" + list);
             const double sign = middle.real() < 0 ? -g : g;
-            weights = {sign * best[0], sign * best[1], sign * best[2], std::exp(best[3]), std::exp(best[4])};
+            for (size_t i = 0; i < sections.size(); ++i) {
+                const double scale = i ? 1 : sign;
+                *sections[i] = {scale * best[5 * i], scale * best[5 * i + 1], scale * best[5 * i + 2], std::exp(best[5 * i + 3]), std::exp(best[5 * i + 4])};
+            }
             return std::sqrt(least / static_cast<double>(bands.size()));
         };
-        const double before = path(chord, sensed[0], pre), after = path(sensed[0], out[0], post);
+        const double before = path(chord, sensed[0], {&pre}), after = path(sensed[0], out[0], {&rumble, &post});
         log("dynamics: the path to the sense " + std::to_string(before) + " dB rms off, from there to the output " + std::to_string(after));
     }
 
@@ -966,7 +981,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     for (size_t q = 0; q < controls.size(); ++q)
         s << (q ? ", " : "") << R"({"name": ")" << controls[q].name << R"(", "throws": )" << controls[q].throws << R"(, "default": )" << controls[q].defaultPosition
           << R"(, "taper": ")" << controls[q].taper << R"(", "taper_mid": )" << controls[q].taperMid << "}";
-    s << R"(], "pre": [)", list(pre), s << R"(, "post": [)", list(post), s << R"(, "photocells": [)";
+    s << R"(], "pre": [)", list(pre), s << R"(, "low": [)", list(rumble), s << R"(, "post": [)", list(post), s << R"(, "photocells": [)";
     for (size_t i = 0; i < photocells.size(); ++i)
         s << (i ? ", " : "") << R"({"dark_ohms": )" << 1 / photocells[i].dark << R"(, "bright_ohms": )" << photocells[i].part.brightOhms << R"(, "reference_v": )"
           << photocells[i].part.referenceVolts << R"(, "gamma": )" << photocells[i].part.gamma << R"(, "attack_s": )" << photocells[i].part.attackSeconds << R"(, "release_s": )"
