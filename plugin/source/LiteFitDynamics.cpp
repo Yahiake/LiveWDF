@@ -382,6 +382,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             places.push_back(turned(q, controls[q].throws ? static_cast<double>(i) / (controls[q].throws - 1) : travel[i])), owner.push_back(q);
     std::vector<std::complex<double>> openOut, openSensed, dryPart(places.size());
     std::complex<double> dryScale;  // the dry gain at the player's sum over its part of the output
+    double loaded = 1;
     std::string bypassSwitch;
     int bypassThrow = 0;
     double bypassGain = 1;
@@ -474,6 +475,12 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         openOut = levelsAt(places, openCut), openSensed = levelsAt(places, [&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (openOut.empty() || openSensed.empty())
             return fail("the open cut did not render");
+        // what the removed parts load the path from there to the output with
+        const auto asIs = [](const Doc& d) { return d; };
+        const auto fullOut = levelsAt({drawn}, asIs), fullSensed = levelsAt({drawn}, [&](const Doc& d) { return probeAt(d, sense); });
+        if (fullOut.empty() || fullSensed.empty())
+            return fail("the default did not render");
+        loaded = gates ? 1. : std::abs(fullOut[0] / fullSensed[0] / (openOut[0] / openSensed[0]));
         const auto atRest = [&](const std::vector<float>& a) { return [&a](size_t) { return static_cast<double>(a[0]); }; };
         const double swing = apart(y[0], atRest(y[0]));
         // what a control lets past the gain element: the part of the output that stays when the element shuts. A throw with nothing else is a bypass
@@ -483,6 +490,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             return fail("the shut cut did not render");
         const auto through = shutOut[0] / openOut[0];
         for (size_t i = 1; i < places.size(); ++i) {
+            if (std::abs(openOut[i] / openOut[0] - 1.) < .01)  // the element open, or let go of
+                continue;
             const auto q = owner[i];
             const auto dry = (shutOut[i] - through * openOut[i]) / (1. - through), wet = openOut[i] - dry;
             if (std::abs(dry) < 3 * std::abs(wet))
@@ -522,7 +531,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             }
         }
     }
-    log("dynamics: levels of " + std::to_string(places.size()) + " knob positions, " + std::to_string(moved.size()) + " knobs move the detector");
+    log("dynamics: the sidechain's load " + std::to_string(20 * std::log10(loaded)) + " dB; levels of " + std::to_string(places.size()) + " knob positions, " + std::to_string(moved.size()) + " knobs move the detector");
     const size_t knobRows = positions.size();
     std::vector<std::vector<double>> thrownTo;
     for (size_t q = knobs; q < controls.size(); ++q)
@@ -1388,9 +1397,12 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 y[0][i] = (y[0][i] - other[0][i]) / 2;
             return y;
         };
-        const auto out = linear(openCut), sensed = linear([&](const Doc& d) { return probeAt(openCut(d), sense); });
+        auto out = linear(openCut);
+        const auto sensed = linear([&](const Doc& d) { return probeAt(openCut(d), sense); });
         if (out.empty() || sensed.empty())
             return fail("the open path did not render");
+        for (auto& v : out[0])
+            v *= static_cast<float>(loaded);
         const auto path = [&](const std::vector<float>& x, const std::vector<float>& y, std::vector<std::array<double, 5>*> sections) {
             Vec db;
             std::complex<double> middle;
