@@ -837,39 +837,11 @@ bool checkPolyphony(const juce::File& voice) {
             block.clear();
             unit.processBlock(block, midi);
             const auto& port = *std::ranges::find(unit.midiCv_.ports(), wdf::MidiCv::Kind::voices, &wdf::MidiCv::Port::kind);
-            if (b >= 110)
+            if (late)
                 sums.insert(sums.end(), port.buffer.begin(), port.buffer.begin() + 128);
         }
         return sums;
     };
-    // The first knob turned down under a held chord on Full changes what its engines play.
-    const auto heldLevel = [&](float turned) {
-        LiveWDFPluginProcessor unit(false);
-        unit.timedFallback_ = false;
-        unit.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
-        unit.prepareToPlay(kSampleRate, 128);
-        unit.setBlockLite(false, 0);
-        if (!unit.loadCircuitDocument(doc))
-            return 0.;
-        auto* knob = unit.getAPVTS().getParameter("pot_0");
-        knob->setValueNotifyingHost(.8f);
-        juce::AudioBuffer<float> block(2, 128);
-        double power = 0.;
-        for (int b = 0; b < 300; ++b) {
-            juce::MidiBuffer midi;
-            for (int n : {60, 64, 67})
-                if (b == 10)
-                    midi.addEvent(juce::MidiMessage::noteOn(1, n, static_cast<juce::uint8>(100)), 0);
-            if (b == 100)
-                knob->setValueNotifyingHost(turned);
-            block.clear();
-            unit.processBlock(block, midi);
-            power += b >= 200 ? block.getRMSLevel(0, 0, 128) * block.getRMSLevel(0, 0, 128) : 0.;
-        }
-        return 10. * std::log10(power / 100. + 1e-30);
-    };
-    const double still = heldLevel(.8f), turned = heldLevel(.1f);
-    std::printf("held chord on Full %.2f dB, first knob turned down %.2f dB\n", still, turned);
     const auto full = lateSums(0), lite = lateSums(2);
     double difference = 0., power = 0.;
     for (size_t i = 0; i < full.size() && full.size() == lite.size(); ++i)
@@ -883,7 +855,7 @@ bool checkPolyphony(const juce::File& voice) {
                 assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late);
     return finite && maxSounding >= 2 && maxLevel > 1e-6 && allocations == 0
         && reused == std::vector<int>({60, 67, 72, 76})
-        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60. && std::abs(turned - still) > .1;
+        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60.;
 }
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input

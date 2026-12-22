@@ -14,8 +14,7 @@ public:
     void prepare(const Network& net, const Dense& elementTransfer, int nodes,
                  const std::vector<double>& rootTransfer, const std::vector<double>& impedance,
                  const std::vector<int>& resistors) {
-        ports_.clear(); // the storage stays: a voice rebuilds on the audio thread
-        active_.clear();
+        *this = {};
         if (resistors.empty() || nodes == 0)
             return;
         nodes_ = nodes;
