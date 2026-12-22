@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SuperSimplePowerAmp.h"
+#include "wdf/RuntimeKernels.h"
 
 #include <atomic>
 #include <memory>
@@ -31,8 +32,11 @@ public:
             double low, high, slew, held;
             std::vector<double> pushes;
         };
-        /// The step's Jacobian by columns: the states and then the input, each down the states and then the output.
-        std::vector<double> columns, state, next;
+        /// The step's Jacobian in the engine kernels' panels: from the states and the input to the next states and the output.
+        std::vector<wdf::detail::TransferPanel> panels;
+        std::vector<int> order;
+        std::vector<double> values, state, next;
+        size_t input = 0;
         std::vector<Limit> limits;
         double step(double volts) noexcept;
     };

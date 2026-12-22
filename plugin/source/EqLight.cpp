@@ -8,6 +8,7 @@
 #include <cmath>
 #include <complex>
 #include <numbers>
+#include <numeric>
 
 namespace livewdf {
 namespace {
@@ -151,23 +152,31 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
         error = "the circuit does not settle around its operating point";
         return nullptr;
     }
-    model->columns.resize(m * m);
-    for (size_t row = 0; row < m; ++row)
-        for (size_t column = 0; column < m; ++column) model->columns[column * m + row] = linear->jacobian[row * m + column];
-    model->state.resize(m);
-    model->next.resize(m);
+    constexpr size_t width = wdf::detail::transferPanelWidth;
+    const size_t rows = (m + width - 1) / width * width;
+    for (size_t first = 0; first < rows; first += width) {
+        model->panels.push_back({static_cast<int>(first), 0, static_cast<int>(m), first * m});
+        for (size_t column = 0; column < m; ++column)
+            for (size_t row = first; row < first + width; ++row)
+                model->values.push_back(row < m ? -linear->jacobian[row * m + column] : 0.);  // the kernel subtracts
+    }
+    model->order.resize(m);
+    std::iota(model->order.begin(), model->order.end(), 0);
+    model->state.resize(rows);
+    model->next.resize(rows);
+    model->input = n;
     for (size_t index = 0, first = n - static_cast<size_t>(base.opAmpCount()); first + index < n; ++index) {
         const auto& amp = base.opAmpModel(index);
         const double bias = base.opAmpPole(index);
-        const auto column = model->columns.begin() + static_cast<std::ptrdiff_t>((first + index) * m);
-        const double own = column[static_cast<std::ptrdiff_t>(first + index)];
+        const size_t pole = first + index;
+        const double own = linear->jacobian[pole * m + pole];
         if (!(std::abs(own) > 0.)) {
             error = "an op-amp's pole does not follow itself";
             return nullptr;
         }
-        auto& limit = model->limits.emplace_back(Model::Limit{first + index, amp.railLow() - bias, amp.railHigh() - bias,
-                                                              wdf::OpAmpEngineLaw::maxDv(amp, rate), 0., {column, column + static_cast<std::ptrdiff_t>(m)}});
-        for (auto& push : limit.pushes) push /= own;
+        auto& limit = model->limits.emplace_back(Model::Limit{pole, amp.railLow() - bias, amp.railHigh() - bias,
+                                                              wdf::OpAmpEngineLaw::maxDv(amp, rate), 0., std::vector<double>(rows)});
+        for (size_t row = 0; row < m; ++row) limit.pushes[row] = linear->jacobian[row * m + pole] / own;
     }
     return model;
 } catch (const std::exception& e) {
@@ -178,13 +187,9 @@ std::unique_ptr<EqLight::Model> EqLight::derive(const wdf::Circuit& circuit, dou
 // One sample of the linearised step, each op-amp's pole then held to its slew and rails as the engine holds it. Holding a
 // pole moves everything the op-amp drives in the same sample, as an offset in its law does: its column over its own entry.
 double EqLight::Model::step(double volts) noexcept {
-    const size_t m = state.size();
-    state[m - 1] = volts;
+    state[input] = volts;
     std::ranges::fill(next, 0.);
-    const auto add = [&](const double* column, double by) {
-        for (size_t row = 0; row < m; ++row) next[row] += column[row] * by;
-    };
-    for (size_t column = 0; column < m; ++column) add(&columns[column * m], state[column]);
+    wdf::detail::runtimeKernels().subtractTransferPanels(panels.data(), panels.size(), values.data(), order.data(), state.data(), next.data());
     for (auto& limit : limits) limit.held = 0.;
     // An op-amp's hold moves the others', so they settle together; a few passes bound the work.
     bool moved = true;
@@ -194,14 +199,14 @@ double EqLight::Model::step(double volts) noexcept {
             const double last = state[limit.pole], now = next[limit.pole], loose = now - limit.held;
             const double by = std::clamp(std::clamp(loose, last - limit.slew, last + limit.slew), limit.low, limit.high) - now;
             if (std::abs(by) > 1e-9) {
-                add(limit.pushes.data(), by);
+                for (size_t row = 0; row < next.size(); ++row) next[row] += limit.pushes[row] * by;
                 limit.held += by;
                 moved = true;
             }
         }
     }
     state.swap(next);
-    return state[m - 1];
+    return state[input];
 }
 
 // The 1x step bends the top end (the trapezoidal rule's frequency warp), so the FIR takes it to the same circuit's
