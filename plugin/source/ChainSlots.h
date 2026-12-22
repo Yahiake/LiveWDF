@@ -50,7 +50,7 @@ inline constexpr Option compressors[] = {
     {"Dan Armstrong Orange Squeezer", 158, 0, 476},
     {"Altec-436C", 863, 0, 798},
     {"SPL Transient Designer 9842 DET Model", 711},
-    {"dbx-160-VU", 657, 0, 1037},
+    {"dbx-160-VU", 657, 0, 29},
     {"Manley-Variable-Mu", 830, 0, 720},
     {"API-2500", 811, 0, 482},
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446, 0, 811},
@@ -63,14 +63,14 @@ inline constexpr Option compressors[] = {
     {"Gates-Sta-Level-M5167", 1662},
     {"EMI-RS124", 748, 0, 740},
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 726},
-    {"MXR Dyna Comp CA3080", 1337, 0, 1422},
+    {"MXR Dyna Comp CA3080", 1337, 0, 34},
     {"Fairchild-660", 2050, 0, 657},
     {"Teletronix-LA-2A", 2272, 0, 116},
     {"ADR-Compex-F760X-RS", 1246, 0, 219},
     {"UREI-1176LN-Rev-D", 6661, 0, 76},
-    {"Lindell-7X-500-VIN", 7950},
+    {"Lindell-7X-500-VIN", 7950, 0, 44},
     {"Drawmer-OC1", 450},
-    {"FMR-RNLA7239", 700}, // estimated from the Drawmer OC1 by Preview render time, not measured
+    {"FMR-RNLA7239", 700, 0, 36}, // 700 is estimated from the Drawmer OC1 by Preview render time, not measured
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
     {"UREI-LA-3A", 7421, 0, 766},
 };
