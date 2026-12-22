@@ -87,6 +87,7 @@ public:
         if (!blep.load(block["tables"]["blep"]) || lawV.size() < 2 || grid.size() < 2 || sawU.size() != grid.size() * kBins || triU.size() != sawU.size())
             return false;
         ring.assign(3 * static_cast<size_t>(blep.taps), 0.);
+        ev.reserve(1);
         gridIndex.resize(grid.size());
         for (size_t i = 0; i < grid.size(); ++i) gridIndex[i] = static_cast<double>(i);
         return true;

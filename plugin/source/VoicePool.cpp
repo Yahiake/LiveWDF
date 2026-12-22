@@ -164,6 +164,15 @@ void VoicePool::mapLiteControl(int group, const std::string& label) {
     }
 }
 
+void VoicePool::mapLiteSwitch(int group, const std::string& label, int throws) {
+    for (auto& set : controls_) {
+        set.liteSwitches.emplace_back(group, throws - 1);
+        set.liteMoves.emplace_back(label, 0.);
+    }
+    for (auto& voice : voices_)
+        voice->liteMoves.emplace_back(label, 0.);
+}
+
 void VoicePool::mapSwitch(int group, const std::vector<std::string>& resistors) {
     for (size_t k = 0; k < sets_.size(); ++k) {
         if (!sets_[k].engine)
@@ -210,6 +219,15 @@ void VoicePool::play(int offset, const std::uint8_t* bytes, int size) noexcept {
     if (size < 2)
         return;
     const int status = bytes[0] & 0xf0, note = bytes[1], velocity = size > 2 ? bytes[2] : 0;
+    // One voice for every note is a mono keyboard: its own MidiCv holds the keys and picks by the document's priority.
+    if (voices_.size() == 1 && sets_[0].spec.notes.empty()) {
+        auto& voice = *voices_[0];
+        voice.cv.play(offset, bytes, size);
+        voice.note = voice.cv.held();
+        if (voice.note >= 0)
+            voice.idle = false, voice.quiet = 0;
+        return;
+    }
     if (status == 0x90 && velocity > 0) {
         size_t set = sets_.size();
         for (size_t k = 0; k < sets_.size() && set == sets_.size(); ++k)
