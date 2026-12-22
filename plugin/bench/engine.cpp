@@ -621,9 +621,11 @@ bool checkExternalImpedanceDefaults() {
 }
 
 // An instrument has no audio input to compare, so it plays one held note in Accurate instead.
-int auditInstrument(const juce::File& file) {
+int auditInstrument(const juce::File& file, const wdf::LiveWDFDocument::Instrument& instrument) {
     std::printf("LiveWDF plugin audit  instrument  fs=%.0f Hz  circuit=%s\n", kSampleRate, file.getFileName().toRawUTF8());
     constexpr int blockSize = 128, noteOff = static_cast<int>(kSampleRate * 0.75);
+    const auto& sets = instrument.voices;
+    const int note = sets.empty() || sets.front().notes.empty() ? 60 : sets.front().notes.front(); // a drum kit has no voice for most notes
     livewdf::LiveWDFPluginProcessor processor;
     selectMode(processor, BenchMode::Accurate);
     processor.prepareToPlay(kSampleRate, blockSize);
@@ -639,9 +641,9 @@ int auditInstrument(const juce::File& file) {
         block.clear();
         midi.clear();
         if (start == 0)
-            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            midi.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)), 0);
         if (start <= noteOff && noteOff < start + blockSize)
-            midi.addEvent(juce::MidiMessage::noteOff(1, 60), noteOff - start);
+            midi.addEvent(juce::MidiMessage::noteOff(1, note), noteOff - start);
         processor.processBlock(block, midi);
         for (int i = 0; i < blockSize; ++i) {
             finite = finite && std::isfinite(block.getSample(0, i));
@@ -650,7 +652,7 @@ int auditInstrument(const juce::File& file) {
     }
     const long long rejects = processor.engineWork()[1];
     const bool pass = finite && rejects == 0 && peak > 1e-4 && peak < 4.0;
-    std::printf("  note 60 held 0.75 s of 1 s: peak %.6f  rejects %lld  finite %s  %s\n", peak, rejects,
+    std::printf("  note %d held 0.75 s of 1 s: peak %.6f  rejects %lld  finite %s  %s\n", note, peak, rejects,
                 finite ? "yes" : "no", pass ? "PASS" : "FAIL");
     return pass ? 0 : 1;
 }
@@ -659,7 +661,7 @@ int runAudit(const juce::File& file) {
     wdf::LiveWDFDocument doc;
     std::string error;
     if (wdf::LiveWDFDocument::loadFromFile(file.getFullPathName().toStdString(), doc, error) && doc.instrument)
-        return auditInstrument(file);
+        return auditInstrument(file, *doc.instrument);
     if (!checkPhysicalRouting()) {
         std::fprintf(stderr, "Physical voltage routing failed at 50%% wet/dry\n");
         return 1;
