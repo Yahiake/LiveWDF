@@ -1690,7 +1690,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     s << R"(], "parameters": {)";
     bool comma = false;
     for (size_t p = 0; p < gb::count; ++p) {
-        if (((p == gb::clipUp || p == gb::clipDown) && !clipOrder) || (p >= gb::gridVolts && !clipGrid) || ((p == gb::inputUp || p == gb::inputDown) && !inputOrder) ||
+        if (((p == gb::clipUp || p == gb::clipDown) && !clipOrder) || (p >= gb::gridVolts && p <= gb::gridRelease && !clipGrid) || ((p == gb::inputUp || p == gb::inputDown) && !inputOrder) ||
             (p == gb::average && kind != gb::Kind::logarithmic && !gates && !banded) || (p == gb::holdFor && !gates) || (p == gb::slope && kind == gb::Kind::rectifier) || (p == gb::dryDb && !blend))
             continue;
         s << (std::exchange(comma, true) ? ", " : "") << '"' << gb::names[p] << R"(": {"base": )" << base[p];
