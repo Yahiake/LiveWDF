@@ -2112,10 +2112,13 @@ Result fitFrom(std::uint32_t start, bool holdOut, Kind kind, const Pool& pool, i
 
         result.profileJson = model.profileJson(pool.fullScaleVolts);
         result.outcome = Result::Outcome::ok;
-        while (held.size() % lanes)
-            held.push_back(held.back());
-        if (!held.empty())
-            result.heldOutLoss = kernel.evaluate(model, pool, kernel.batch(pool, held, length, leadIn, true), nullptr);
+        const auto lossOn = [&](std::vector<int> rows) {
+            while (rows.size() % lanes)
+                rows.push_back(rows.back());
+            return kernel.evaluate(model, pool, kernel.batch(pool, rows, length, leadIn, true), nullptr);
+        };
+        if (!held.empty())  // the held-out rows are few: alone they passed over the start that was best on both and at every knob's end
+            result.loss = lossOn(held) + lossOn(kept);
         stage("export", 0, 0);
         return result;
     } catch (const Cancelled&) {

@@ -27,7 +27,7 @@ struct Result {
     enum class Outcome { ok, failed, notCovered, cancelled } outcome = Outcome::failed;
     std::string profileJson;  // the Lite as the player loads it, when ok
     std::string message;      // why it failed or which kind is not covered yet
-    double heldOutLoss = INFINITY;  // the fit's own loss on the rows it held out, when it did
+    double loss = INFINITY;   // the fit's own, on the rows it held out plus on those it trained on, when it held any out
     double heldOutMel = -1;   // mel % (the scorers' mel_pct) on pool pieces the fit never saw, when ok
 };
 

@@ -324,10 +324,10 @@ Result bestStart(int threads, const std::function<void(const std::string&)>& log
         fits[i] = fitFrom(static_cast<std::uint32_t>(i), starts > 1, threads / starts);
         return true;
     });
-    const auto loss = [](const Result& r) { return std::isfinite(r.heldOutLoss) ? r.heldOutLoss : INFINITY; };
+    const auto loss = [](const Result& r) { return std::isfinite(r.loss) ? r.loss : INFINITY; };
     const auto best = std::ranges::min_element(fits, {}, loss);
     for (size_t i = 0; log && i < fits.size(); i++)
-        log("start " + std::to_string(i) + " held-out loss " + std::to_string(loss(fits[i])) + (i == static_cast<size_t>(best - fits.begin()) ? ", kept" : ""));
+        log("start " + std::to_string(i) + " loss " + std::to_string(loss(fits[i])) + (i == static_cast<size_t>(best - fits.begin()) ? ", kept" : ""));
     return *best;
 }
 
