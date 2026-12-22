@@ -17,7 +17,7 @@ namespace livewdf {
 /// Full that bound it (identification by parts: Eichas and Zoelzer's optocoupler, AES 2016; the gain trace instead of the
 /// waveform: Thompson 2026), and the diode charging a capacitor has D'Angelo's closed form (DAFx-19).
 namespace greybox {
-enum Param { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
+enum Param : size_t { preDb, makeupDb, driveDb, lowCutHz, shelfLow, shelfHigh, shelfHz, shelfQ, ceiling, bias, blockHz, highCutHz, drop, softness, attack, release,
              coupling, memory, share, rest, clipUp, clipDown, gridVolts, gridCharge, gridRelease, count };
 inline constexpr const char* names[count] = {"pre_db", "makeup_db", "drive_db", "log_low_cut_hz", "shelf_low", "shelf_high", "log_shelf_hz", "log_shelf_q",
                                              "log_ceiling_v", "bias", "log_block_hz", "log_high_cut_hz", "drop_v", "log_softness_v", "log_attack_s",
