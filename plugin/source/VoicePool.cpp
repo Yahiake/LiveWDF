@@ -19,7 +19,6 @@ VoicePool::Voice::Voice(const Set& s, int index, const std::vector<wdf::Src>& sr
     }
     if (s.engine) {
         engine = std::make_unique<wdf::Engine>(*s.engine);
-        engine->prepareLiveControls();
         if (s.in >= 0 && s.out >= 0) {
             engine->prepareRoutes(static_cast<size_t>(s.in), s.out, wdf::route::forMode(wdf::route::Mode::previewLive),
                                   true, 0., false, true, nullptr, nullptr);
