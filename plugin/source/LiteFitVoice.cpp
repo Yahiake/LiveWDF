@@ -57,23 +57,33 @@ struct Hit {
     double hz = 0, sweep = 0, decay = 0, peak = 0, attack = 0;
     std::array<double, 10> octaves{};
 };
-Hit measure(const float* x, int length) {
+Hit measure(const float* from, int length) {
     Hit hit;
-    const auto level = [&](int from, int to) {
+    std::vector<float> x(from, from + length);
+    for (const float rest = x[noteOn - 1]; auto& sample : x)
+        sample -= rest;
+    const auto level = [&](int first, int last) {
         double top = 0;
-        for (int n = from; n < to; ++n)
-            top = std::max(top, std::abs(static_cast<double>(x[n])));
+        for (int n = first; n < last; ++n)
+            top = std::max(top, std::abs(static_cast<double>(x[static_cast<size_t>(n)])));
         return top;
     };
     hit.peak = level(noteOn, length), hit.attack = level(noteOn, noteOn + rate / 200);
     std::vector<std::array<double, 3>> cycles;  // middle, frequency and level between every other zero crossing
     std::vector<double> crossings;
-    for (int n = noteOn + 1; n < length; ++n)
-        if ((x[n - 1] < 0) != (x[n] < 0)) {
-            crossings.push_back(n - 1 + x[n - 1] / (static_cast<double>(x[n - 1]) - x[n]));
-            if (const auto k = crossings.size(); k > 2)
-                cycles.push_back({crossings[k - 2], rate / (crossings[k - 1] - crossings[k - 3]), level(static_cast<int>(crossings[k - 3]), n)});
-        }
+    // a crossing counts once the far side is reached: at the lowest level the samples' rounding crosses zero by itself
+    double zero = noteOn;
+    bool low = false;
+    for (int n = noteOn + 1; n < length; ++n) {
+        const double before = x[static_cast<size_t>(n - 1)], now = x[static_cast<size_t>(n)];
+        if ((before < 0) != (now < 0))
+            zero = n - 1 + before / (before - now);
+        if ((now < 0) == low || std::abs(now) < .003 * hit.peak)
+            continue;
+        low = !low, crossings.push_back(zero);
+        if (const auto k = crossings.size(); k > 2)
+            cycles.push_back({crossings[k - 2], rate / (crossings[k - 1] - crossings[k - 3]), level(static_cast<int>(crossings[k - 3]), n)});
+    }
     double settled = 0, count = 0;
     for (const auto& [at, hz, top] : cycles)
         if (top < .1 * hit.peak && top > .005 * hit.peak)
@@ -88,7 +98,7 @@ Hit measure(const float* x, int length) {
     }
     constexpr int order = 17;
     std::vector<float> bins(size_t{2} << order);
-    std::copy_n(x + noteOn, std::min(length - noteOn, 1 << order), bins.begin());
+    std::copy_n(x.data() + noteOn, std::min(length - noteOn, 1 << order), bins.begin());
     juce::dsp::FFT(order).performFrequencyOnlyForwardTransform(bins.data(), true);
     for (int k = 1; k < 1 << (order - 1); ++k)
         if (const int band = static_cast<int>(std::floor(std::log2(k * static_cast<double>(rate) / (1 << order) / 22.1))); band >= 0 && band < 10)
@@ -126,7 +136,6 @@ void play(voicelite::Voice& voice, wdf::MidiCv cv, const Note& note, const std::
     voice.reset();
     std::vector<double> volts(block);
     const auto events = note.events();
-    double rest = 0;
     for (int start = 0; start < length; start += block) {
         for (const auto& [at, status, velocity] : events)
             if (at >= start && at < start + block) {
@@ -135,10 +144,8 @@ void play(voicelite::Voice& voice, wdf::MidiCv cv, const Note& note, const std::
             }
         cv.finish(block);
         voice.process(cv.ports(), volts.data(), block);
-        if (start == 0)
-            rest = volts[0];  // Full's output is taken from its DC level too
         for (int n = 0; n < block; ++n)
-            out[start + n] = static_cast<float>((volts[static_cast<size_t>(n)] - rest) / fullScale);
+            out[start + n] = static_cast<float>(volts[static_cast<size_t>(n)] / fullScale);
     }
 }
 }  // namespace
