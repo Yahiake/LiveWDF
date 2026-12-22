@@ -1776,12 +1776,20 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
         std::fprintf(stderr, "no voice Lite profile\n");
         return 1;
     }
+    int notes[] = {48, 55, 60, 67, 55};
+    std::vector<wdf::LiveWDFDocument> sets;
+    if (wdf::LiveWDFDocument shared; doc.instrument && doc.makeVoiceDocuments(shared, sets, error))
+        for (size_t k = 0; k < sets.size(); ++k)
+            if (const auto& set = doc.instrument->voices[k]; set.out == section->id && !set.notes.empty()) {
+                std::ranges::fill(notes, set.notes.front());
+                doc = sets[k];
+                break;
+            }
     const auto circuit = doc.toCircuit();
     wdf::MidiCv cv(doc, circuit.src, fs);
-    const int notes[] = {48, 55, 60, 67, 55}, noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
+    const int noteSamples = static_cast<int>(0.4 * fs), total = noteSamples * 6;
     std::vector<float> out(static_cast<size_t>(total));
     std::vector<double> volts(block), cost;
-    std::vector<float> velocity(static_cast<size_t>(block), 1.f);
     for (int start = 0; start < total; start += block) {
         for (int i = 0; i < 5; ++i)
             for (const auto [at, on] : {std::pair{i * noteSamples, true}, std::pair{i * noteSamples + noteSamples * 9 / 10, false}})
@@ -1790,19 +1798,9 @@ int voiceLiteBench(const juce::File& document, const char* outPath) {
                     cv.play(at - start, bytes, 3);
                 }
         cv.finish(block);
-        const float* midi[6]{};
-        for (const auto& port : cv.ports()) {
-            if (port.kind == wdf::MidiCv::Kind::noise)
-                continue;
-            midi[static_cast<size_t>(port.kind)] = port.buffer.data();
-            if (port.kind == wdf::MidiCv::Kind::velocity) // the voice Lite takes velocity as 0..1, each drawn port has its own volts
-                for (size_t n = 0; n < velocity.size(); ++n)
-                    velocity[n] = port.buffer[n] / static_cast<float>(port.volts);
-        }
-        midi[static_cast<size_t>(wdf::MidiCv::Kind::velocity)] = velocity.data();
         voice.setKnob("Cutoff", 0.5 + 0.35 * start / total);
         const auto t0 = std::chrono::steady_clock::now();
-        voice.process(midi, volts.data(), block);
+        voice.process(cv.ports(), volts.data(), block);
         cost.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count());
         for (int n = 0; n < block && start + n < total; ++n)
             out[static_cast<size_t>(start + n)] = static_cast<float>(volts[static_cast<size_t>(n)] / doc.outputFullScaleVolts());

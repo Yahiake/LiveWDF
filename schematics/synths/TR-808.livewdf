@@ -38927,5 +38927,14 @@
       "HT Level",
       "HT Tuning"
     ]
-  }
+  },
+  "profileSections": [
+    {
+      "id": "bd_e44",
+      "type": "voice",
+      "model": {
+        "file": "tr-808-bass-drum-lite.json"
+      }
+    }
+  ]
 }
