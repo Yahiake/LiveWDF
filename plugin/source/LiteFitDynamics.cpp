@@ -1056,20 +1056,27 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             const auto rectifier = std::exchange(base, flat);
             const double off = rms(rectifier, rows[0]);
             kind = gb::Kind::pump;
-            base[gb::ceiling] = highest[gb::ceiling], base[gb::bias] = 0, base[gb::driveDb] = 0, base[gb::lowCutHz] = base[gb::blockHz] = 0;
+            base[gb::bias] = 0, base[gb::driveDb] = 0, base[gb::lowCutHz] = base[gb::blockHz] = 0;
             starts.clear();
-            for (double drop = loud; drop > .05 * loud; drop /= 1.06)  // a few percent off, and the pump is many dB off
-                for (double slope = .01; slope < 2; slope *= 1.6)
+            // the peaks the control moves at bound what the coupling capacitors swallow: a few percent off, and the pump is many dB off
+            double least = loud, most = 0;
+            for (size_t k = pitches.size(); k < read.size(); ++k)
+                if (const double peak = std::numbers::sqrt2 * std::pow(10., read[k].first / 20); read[k].second > .1 * swing)
+                    least = std::min(least, peak), most = std::max(most, peak);
+            for (double drop = 1.03 * most; drop > .75 * least; drop /= 1.03)
+                for (double slope = .01; slope < 6; slope *= 2)
                     for (const double release : {.1, .5, 2.})
-                        starts.push_back(base), starts.back()[gb::drop] = drop, starts.back()[gb::slope] = std::log(slope * reach / loud), starts.back()[gb::release] = std::log(release);
-            const std::vector<gb::Param> pumped{gb::drop, gb::slope, gb::release, gb::lowCutHz, gb::blockHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::highCutHz};
+                        for (const auto& [attack, top] : {std::pair{1e-7, 1e4}, std::pair{1e-3, 1.1 * swing}, std::pair{1e-2, 1.1 * swing}, std::pair{1e-2, 2 * swing}, std::pair{.1, 2 * swing}})
+                            starts.push_back(base), starts.back()[gb::drop] = drop, starts.back()[gb::slope] = std::log(slope * reach / loud), starts.back()[gb::release] = std::log(release),
+                                starts.back()[gb::attack] = std::log(attack), starts.back()[gb::ceiling] = std::log(top);
+            const std::vector<gb::Param> pumped{gb::drop, gb::slope, gb::attack, gb::ceiling, gb::release, gb::lowCutHz, gb::blockHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::highCutHz};
             starts = bestOf(starts, 0, 3);
             for (auto& p : starts)
                 p = fitted(p, pumped, {0}, false, 15);
             base = fitted(bestOf(starts, 0, 1)[0], pumped, {0}, true, 20);
             log("dynamics: transistors pumping the capacitor " + std::to_string(rms(base, rows[0])) + " dB rms of gain, a rectifier charging it " + std::to_string(off));
             if (rms(base, rows[0]) < off)
-                timing = {gb::drop, gb::slope, gb::release}, shape = pumped;
+                timing = {gb::drop, gb::slope, gb::attack, gb::release}, shape = pumped;
             else
                 kind = gb::Kind::rectifier, base = rectifier;
         }
@@ -1481,8 +1488,18 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                     double energy = 1e-20;
                     for (const double v : fronts[t])
                         energy += v * v / stride;
-                    for (size_t i = 0; i < x.size(); i += stride)
-                        residual.push_back(((front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t])) / shares[t][i] - fronts[t][i]) / std::sqrt(energy));
+                    // each 10 ms at its own best gain: the level is the detector's to get right, the clip only answers for the distortion
+                    for (size_t from = 0; from < x.size(); from += rate / 100) {
+                        const size_t to = std::min<size_t>(from + rate / 100, x.size());
+                        const size_t begin = residual.size();
+                        double cc = 1e-20, cf = 0;
+                        for (size_t i = from; i < to; i += stride) {
+                            const double c = (front ? pres[t] * clip(ahead[t][i]) : clip(ahead[t][i] * pres[t])) / shares[t][i];
+                            cc += c * c, cf += c * fronts[t][i], residual.push_back(c);
+                        }
+                        for (size_t i = from, at = begin; i < to; i += stride, ++at)
+                            residual[at] = (cf / cc * residual[at] - fronts[t][i]) / std::sqrt(energy);
+                    }
                 }
             };
             const auto lossAt = [&](bool front, int knee, const Vec& ceilings) {

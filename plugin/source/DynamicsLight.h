@@ -90,7 +90,8 @@ private:
 /// resistance, solved implicitly, with the release across it, and a second capacitor the gain element's pin reads a share of.
 /// A logarithmic one (an RMS cell, a log amplifier) has `slope` volts per neper of the level its power averages to for the rectifier.
 /// A pump (transistors behind small coupling capacitors, as in the Dyna Comp) adds `slope` volts per volt those capacitors follow the
-/// audio, which leaves them alone within `drop` either way; how full the capacitor is does not matter to it.
+/// audio, which leaves them alone within `drop` either way; how full the capacitor is matters only through
+/// what charges it: no faster than `attack` towards `ceiling`.
 /// A coupled one (the tube diodes of the vari-mus) has a coupling capacitor per half wave, 1 / `load` of the one it charges, which
 /// gives up the charge its diode passes on and gets it back through its leak.
 /// A switch between the capacitor and the gain element (a ratio's divider) scales the volts by `span`.
