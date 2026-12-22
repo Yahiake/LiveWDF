@@ -430,6 +430,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             return fail("the control did not render");
         const auto farthest = [&] { return static_cast<double>(*std::ranges::max_element(y[0], {}, [&](float v) { return std::abs(v - y[0][0]); })); };
         restVolts = y[0][0];
+        if (rendered({drawn}, soft, openCut).empty()) {
+            std::string without;
+            for (const auto& id : gone)
+                without += " " + id;
+            return fail("the circuit does not play with " + controlPin.first + "." + std::to_string(controlPin.second) + " held and without" + without);
+        }
         const auto passes = [&](double volts) {
             const auto out = rendered({drawn}, soft, [&](const Doc& d) { return cutAt(d, volts); });
             return out.empty() ? 0 : toneDb(out[0].data() + dwell / 2, dwell / 2);
