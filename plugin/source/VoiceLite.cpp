@@ -1,6 +1,7 @@
 #include "VoiceLite.h"
 
 #include "VoiceLiteAdsr.h"
+#include "VoiceLiteDco.h"
 #include "VoiceLiteDrum.h"
 #include "VoiceLiteFilters.h"
 #include "VoiceLiteOsc.h"
@@ -22,6 +23,8 @@ std::map<std::string, Factory>& registry() {
         {"contour", [] { return std::make_unique<Contour>(); }},
         {"glide-hold", [] { return std::make_unique<Glide>(); }},
         {"mixer", [] { return std::make_unique<Mixer>(); }},
+        {"dco", [] { return std::make_unique<Dco>(); }},
+        {"sum", [] { return std::make_unique<Sum>(); }},
         {"noise", [] { return std::make_unique<Noise>(); }},
         {"lfo", [] { return std::make_unique<Lfo>(); }},
         {"ring-mod", [] { return std::make_unique<RingMod>(); }},
@@ -163,7 +166,12 @@ void Voice::reset() noexcept {
 void Voice::process(std::span<const wdf::MidiCv::Port> ports, double* out, int samples) noexcept {
     using Kind = wdf::MidiCv::Kind;
     std::array<const float*, midiNames.size()> midi{};
+    size_t shared = 8;
     for (const auto& port : ports) {
+        if (port.kind == Kind::adsr)
+            midi[7] = port.buffer.data();
+        else if (port.kind == Kind::shared && shared < midi.size())
+            midi[shared++] = port.buffer.data();
         const bool trigger = port.kind == Kind::trigger;
         if (port.kind >= Kind::noise || (trigger && port.volts < port.low))
             continue;

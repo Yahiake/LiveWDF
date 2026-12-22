@@ -8067,5 +8067,14 @@
    }
   }
  ],
- "wires": []
+ "wires": [],
+ "profileSections": [
+  {
+   "id": "VOICE",
+   "type": "voice",
+   "model": {
+    "file": "roland-juno-60-lite.json"
+   }
+  }
+ ]
 }

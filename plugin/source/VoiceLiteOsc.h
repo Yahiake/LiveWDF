@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace livewdf::voicelite {
@@ -17,6 +18,23 @@ struct Blep {
     std::vector<double> step, ramp;
     int taps = 0, over = 0;
     double delay = 0.;
+
+    /// Without tables: a Blackman-windowed sinc's step and ramp, flat to about 15 kHz at 48 kHz.
+    void design() {
+        taps = 16, over = 64, delay = 8.;
+        const int size = taps * over;
+        step.assign(static_cast<size_t>(size), 0.), ramp = step;
+        double last = 0.;
+        for (int i = 1; i < size; ++i) {
+            const double x = M_PI * (static_cast<double>(i) / over - delay), w = 2. * M_PI * i / size;
+            const double pulse = (std::abs(x) < 1e-9 ? 1. : std::sin(x) / x) * (.42 - .5 * std::cos(w) + .08 * std::cos(2. * w));
+            step[static_cast<size_t>(i)] = step[static_cast<size_t>(i - 1)] + .5 * (pulse + std::exchange(last, pulse)) / over;
+        }
+        for (int i = 1; i < size; ++i)
+            ramp[static_cast<size_t>(i)] = ramp[static_cast<size_t>(i - 1)] + .5 * (step[static_cast<size_t>(i)] + step[static_cast<size_t>(i - 1)]) / (over * step.back());
+        const double total = step.back();
+        for (auto& v : step) v /= total;
+    }
 
     bool load(const wdf::json::Value& p) {
         taps = static_cast<int>(p["taps"].asDouble());
