@@ -1599,8 +1599,8 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
     double gridSwing = 0;  // of a valve, volts per unit in front of it
     {
         std::vector<float> x;
-        for (const double db : {-24, -12, -6, 0})
-            for (const float v : tones({{std::pow(10., db / 20), 1000.}}, rate / 5))
+        for (const auto& [db, hz] : {std::pair{-6., 100.}, {-24., 1000.}, {-12., 1000.}, {-6., 1000.}, {0., 1000.}, {6., 1000.}, {6., 100.}})  // a low note from rest first
+            for (const float v : tones({{std::pow(10., db / 20), hz}}, rate / 5))
                 x.push_back(v);
         size_t loudest = 0;
         const auto piece = static_cast<size_t>(pool.length);
