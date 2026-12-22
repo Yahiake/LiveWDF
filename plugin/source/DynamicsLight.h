@@ -77,6 +77,8 @@ public:
         if (grid_ == 0.) {  // only what the clip adds has a mean to take; the audio's rumble is not this stage's
             const double added = clip_(x) - x;
             out_ = pass_ * (out_ + added - in_), in_ = added;
+            if (const double held = added - out_, most = std::max(clip_.up, clip_.down); std::abs(held) > most)
+                out_ = added - std::copysign(most, held);  // the capacitor holds no more than the stage swings
             return x + out_;
         }
         const double driven = x - bias_, over = grid_ * driven - volts_, level = clip_(driven);
@@ -173,6 +175,10 @@ public:
     double quiescentVolts() const noexcept { return quiescent_; }
     bool whole() const noexcept { return whole_; }
     void processWhole(float* samples, int frames) noexcept;
+    /// Between two samples of a linked unit's lanes: both elements follow the detector that asks for more.
+    void link(DynamicsLight& other) noexcept {
+        control_ = other.control_ = direction_ > 0. ? std::max(control_, other.control_) : std::min(control_, other.control_);
+    }
     static void design(double& b0, double& b1, double& b2, double& a1, double& a2, bool highPass, double hz, double q,
                        double db, double rate) noexcept;
 
