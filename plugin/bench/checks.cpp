@@ -536,7 +536,6 @@ bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& 
 // The host's transfer curve is where Preview Full settles, and its meters move along it.
 bool checkCompressorCurve(const juce::File& file, const juce::String& settings, double within) {
     LiveWDFPluginProcessor device(false);
-    setParameter(device, "match_output", 0.f);
     if (!openDynamics(device, file, settings, false))
         return false;
     juce::AudioBuffer<float> block(2, 128);
@@ -548,7 +547,7 @@ bool checkCompressorCurve(const juce::File& file, const juce::String& settings, 
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     std::printf("attack %.2f to %.2f ms, release %.0f to %.0f ms\nin,curve_db,played_db,envelope,gain_reduction\n", curve.attackMs[0], curve.attackMs[1], curve.releaseMs[0], curve.releaseMs[1]);
-    const double toVolts = 20. * std::log10(wdf::LiveWDFDocument::kChainVoltsPerFullScale / device.getCurrentDocument().inputVoltsPerFullScale());
+    const double toVolts = 20. * std::log10(device.getCircuitOutputFullScaleVolts() / device.getCurrentDocument().inputVoltsPerFullScale());
     double worst = 0.;
     long long sample = 0;
     for (const double dbfs : {-40., -30., -20., -12., -6., 0.}) {
