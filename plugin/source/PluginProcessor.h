@@ -308,6 +308,7 @@ public:
     /// timers skip their work while a load runs.
     void loadAsync(std::function<bool()> load, std::function<void(bool)> done = {}, const void* target = nullptr);
     bool loading() const noexcept { return loading_.valid(); }
+    void startCalibration(bool editorShown) const;
 
     bool loadOutputImpulse(bool reverb, const juce::File& file);
     bool selectFactoryOutputImpulse(bool reverb, juce::StringRef id);
@@ -487,11 +488,14 @@ private:
     friend bool checkModulationLite(const juce::File& pedalFile);
     friend bool checkFullReady(const juce::File& device);
     friend bool checkSlotQuality(const juce::File& eq);
+    friend bool checkSlotSwitchMove(const juce::File& device, const juce::String& name, int to, int lite, int slot);
+    friend bool checkThrowCover(const juce::File& drive);
+    friend bool checkVoiceSwitches(const juce::File& synth);
     friend bool checkBbdHandover(const juce::File& pedalFile);
     friend bool checkLivePreviewPotMotion(const juce::File& file);
     friend bool checkGainReduction(const juce::File& file);
     friend bool checkHeldMidi(const juce::File& voice);
-    friend bool checkDynamicsLite(const juce::File& file, double loud, const juce::String& settings);
+    friend bool openDynamics(LiveWDFPluginProcessor&, const juce::File&, const juce::String&, bool lite);
     friend bool checkAmpJacks(const juce::File& amp, const juce::File& wav, const juce::File& device, bool loop);
     friend bool checkPolyphony(const juce::File& voice);
     juce::AudioProcessorValueTreeState apvts_;
@@ -678,6 +682,7 @@ private:
     // A Lite switch the loaded engines do not play yet.
     bool liteSwitched() const;
     bool fullReady() const;
+    bool canPlay() const;
 
     // Oversampling (1x bypass, 2x, 4x, 8x polyphase IIR, 2x/4x Halfband Butterworth IIR)
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler2x_;
@@ -775,7 +780,7 @@ private:
     void followRail(const float* out, int numSamples) noexcept;
     std::array<double, 2> powerAmpCutVolts_{1., 1.};
     double fallbackTapDc_ = 0.;
-    std::unique_ptr<LiteAdapt> liteAdapt_, preampAdapt_;
+    std::unique_ptr<LiteAdapt> liteAdapt_, preampAdapt_, throwAdapt_;
     float fallbackPhase_ = 0.f;
     // A Lite/Full switch while playing keeps a Lite-only path beside the main one for a window, then fades over (playSide):
     // the old Lite heard while Full warms up and proves it fits, or the new Lite warming up unheard before it takes over.
@@ -792,13 +797,16 @@ private:
     // 1 old Lite heard while Full is tried, 2 fading back to the main path, 3 done, 4 the other one running unheard,
     // 5 fading to it, 6 heard, 7 the reloaded slot warming up under its copy, 9 a dropped copy the audio thread lets go of.
     std::atomic<int> sideState_{0}, sideLeft_{0};
+    bool switchHandOver_ = false; // a switch move waits for its copy
+    bool handoverCopy_ = false;   // this is such a copy
     bool sideFull_ = false;
     float sideMix_ = 0.f;
     bool sideDelayed_ = false;
     int sideTailAt_ = 0;
     std::array<std::array<float, kFallbackCheck>, 2> sideTail_{};
     juce::AudioBuffer<float> sideIn_;
-    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kCopyWarm = .5;
+    static constexpr double kSwitchWindow = 2., kOverloadWindow = .25, kSwitchWarm = .05, kCopyWarm = .5;
+    static constexpr int kSideHeld = 1 << 30; // the audio thread waits for a tick to find it warm, however late
     bool liteOnly() const noexcept {
         return (preampLight_ && (powerAmpProfileActive_ || ampSection_ != AmpSection::both))
             || (powerAmpProfileActive_ && (ampSection_ == AmpSection::powerAmp || wholeLite_));
@@ -810,8 +818,11 @@ private:
     }
     std::unique_ptr<Side> buildSide();
     bool takeSideInput(const juce::AudioBuffer<float>& buffer) noexcept;
-    // Not yet playing as a switch asked: its Lite not derived, or Preview still loading under it.
-    bool settling(bool lite) const { return litePlaying() != lite || (!lite && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_); }
+    // Not yet playing as it was loaded to: its EQ Lite still being derived, or Preview still loading.
+    bool warming() const {
+        return eqLight_ && !eqDerived_ ? eqDerivedKey_.empty() || eqJob_.valid()
+                                       : !litePlaying() && compiledPreviewRequested() && outputOnlyPreviewAllowed_ && !previewPrepared_;
+    }
     std::unique_ptr<LiveWDFPluginProcessor> buildCopy();
     void fadeSide(juce::AudioBuffer<float>& buffer, const juce::AudioBuffer<float>& other) noexcept;
     void playWithCopy(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) noexcept;
@@ -885,7 +896,7 @@ private:
     bool settledTransferPublished_ = false;
     bool initialTransferPending_ = false;
     bool previewPrepared_ = false; // eligibility was evaluated for these control/transfer revisions
-    int previewLoadOverruns_ = 0;
+    std::atomic<int> previewLoadOverruns_{0};
     long long previewLinearRevision_ = -1, previewControlRevision_ = -1;
     bool outputOnlyPreviewAllowed_ = false;
     // The timer can service an idle engine directly. During playback the
@@ -1013,6 +1024,15 @@ private:
     std::vector<PotTarget> potTargets_;
     std::vector<SwitchTarget> switchTargets_;
     std::vector<std::pair<int, double>> potMoves_, varResMoves_, resistorMoves_;
+    // A moved switch's contacts glide in log-ohms on the pots' live path: no rebuild.
+    struct ContactGlide { int resistor; double from, to, ohms; };
+    std::vector<ContactGlide> contactGlides_;
+    int glideLeft_ = 0, glideLength_ = 1;
+    static constexpr double kSwitchGlide = .020;
+    double glideAt() const noexcept { return 1. - static_cast<double>(glideLeft_) / glideLength_; }
+    static double contactOhms(const ContactGlide& contact, double at) noexcept;
+    void appendContactMoves(std::vector<std::pair<int, double>>& moves, double at) const;
+    void glideContacts();
     // A modulation device's LFO part, solved beside the pedal while the Lite is heard. Entering Lite takes its states
     // from the full engine, leaving Lite hands them back, so the sweep is the same one in Lite and Full.
     ModulationLite modulation_, modulationRight_;
@@ -1044,8 +1064,8 @@ private:
     struct ControlStep { double scale, makeup; bool retry; int potRow; };
     static constexpr int kControlChunk = 1024;
     std::array<ControlStep, kControlChunk> controlLog_;
-    std::array<std::array<double, kMaxPotKnobs + numPorts>, kControlChunk / 8 + 2> potLog_;
-    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_;
+    std::array<std::array<double, kMaxPotKnobs + numPorts + 1>, kControlChunk / 8 + 2> potLog_;
+    std::vector<std::pair<int, double>> rightPotMoves_, rightVarResMoves_, rightResistorMoves_;
     BlockWorker rightWorker_;
     long long rightSeenNs_ = 0; // the right worker's job time at the last block
     struct OutputSample {
@@ -1055,7 +1075,7 @@ private:
     struct StepSettings { int in, out; double tolerance; };
     OutputSample exactStep(wdf::Engine& engine, std::vector<double>& sources, double input, const StepSettings& settings) noexcept;
     void replayStep(wdf::Engine& engine, std::vector<std::pair<int, double>>& pots, std::vector<std::pair<int, double>>& varRes,
-                    const ControlStep& step, const decltype(potLog_)& log) noexcept;
+                    std::vector<std::pair<int, double>>& resistors, const ControlStep& step, const decltype(potLog_)& log) noexcept;
     // Which engines and Lites play a block, decided once at its start.
     struct BlockRoute {
         bool profileOnly, lightOnly, modulationLite, modulationPlays, linked, lanesShared, processStereo;
@@ -1081,6 +1101,8 @@ private:
     double meanSquare(const juce::AudioBuffer<float>& buffer, std::array<double, 2>& state) const noexcept;
     void blendFallback(juce::AudioBuffer<float>& buffer, float* fallbackTap, float* rightTap, float* fallbackFlag, const float* standbyTap,
                        int standbyDone, bool standIn, bool timed, bool knobsMoved) noexcept;
+    void takeThrowCover() noexcept;
+    template <typename Play> void playThrowFade(juce::AudioBuffer<float>& part, Play&& play) noexcept;
     void playStandIn(juce::AudioBuffer<float>& heard, float* lite, float* flag, bool timed) noexcept;
     void playCutRest(juce::AudioBuffer<float>& buffer, int at) noexcept;
     void blendStandbyLite(float* standbyTap, const float* lite, int standbyDone, int numSamples) noexcept;

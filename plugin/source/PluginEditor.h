@@ -59,6 +59,7 @@ public:
 private:
     LiveWDFPluginProcessor& processor_;
     std::uint64_t restoredDocumentRevision_;
+    bool wasShown_ = false;
     const LiveWDFPluginProcessor* shown_ = nullptr;
 
     // Top Toolbar

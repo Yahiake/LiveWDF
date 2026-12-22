@@ -23,7 +23,11 @@ EditorWindow::EditorWindow()
     setContentOwned(&content_, false);
     setResizable(true, true);
     setResizeLimits(900, 600, 5000, 4000);
-    centreWithSize(1360, 860);
+    // X11 only knows the frame once the window is on screen, so its title bar is a guess.
+    const auto frame = getPeer()->getFrameSizeIfPresent();
+    const auto area = (frame ? *frame : juce::BorderSize<int>(40, 0, 0, 0))
+        .subtractedFrom(juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.toNearestInt());
+    setBounds(area.withSizeKeepingCentre(1360, 860).constrainedWithin(area));
     setVisible(true);
 }
 

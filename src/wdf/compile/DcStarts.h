@@ -15,7 +15,14 @@ struct DcStart {
 };
 
 void keepDcStartsIn(const std::string& utf8Folder);
-bool findDcStart(std::uint64_t key, std::size_t roots, DcStart& start);
-void keepDcStart(std::uint64_t key, const DcStart& start);
+// While one lives, compiles read and keep starts only among themselves, in memory and by `valued` (the topology with
+// its sources' values), so a render repeats bit for bit whatever this process or an earlier one compiled before (Prepare
+// Lite's fits).
+struct IsolatedDcStarts {
+    IsolatedDcStarts();
+    ~IsolatedDcStarts();
+};
+bool findDcStart(std::uint64_t key, std::uint64_t valued, std::size_t roots, DcStart& start);
+void keepDcStart(std::uint64_t key, std::uint64_t valued, const DcStart& start);
 
 } // namespace wdf::engine

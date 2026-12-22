@@ -26,6 +26,10 @@ bool parallel(int threads, size_t count, const std::atomic<bool>* cancel, const 
 
 // fastfit.lbfgs with torch's strong-Wolfe search; at most 1.25 evaluations per iteration
 Vec lbfgs(const Objective& objective, Vec x, int iterations, const std::function<void(int iteration, double loss, int evaluations)>& progress);
+// Levenberg and Marquardt's least squares, the Jacobian by forward differences, every point a job on idle threads; each parameter
+// stays in [low, high]. For a model of a few parameters whose residuals are cheap to play.
+Vec leastSquares(const std::function<void(const Vec& x, Vec& residuals)>& residuals, Vec x, const Vec& low, const Vec& high, int iterations, int threads,
+                 const std::atomic<bool>& cancel, double* loss = nullptr);
 // torch's Adam with a cosine rate down to 5 %; gradientOf(step, g) evaluates that step's batch
 void adam(Vec& x, int steps, double rate, const std::function<void(int step, Vec& gradient)>& gradientOf);
 

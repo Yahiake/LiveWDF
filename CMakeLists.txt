@@ -8,6 +8,8 @@ project(LiveWDF VERSION ${LIVEWDF_VERSION_NUMBER} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# A plugin can't count on the VC++ runtime being installed, so it is linked in.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 option(LIVEWDF_BUILD_TESTS "Build LiveWDF tests" ON)
 option(LIVEWDF_BUILD_GP50 "Build GP-50 support and tests" OFF)

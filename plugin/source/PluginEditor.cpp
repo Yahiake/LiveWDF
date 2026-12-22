@@ -689,7 +689,7 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
         };
         chain_.onCable = [replug](const ChainView::Cable& cable) { replug(cable.to, cable.jack, cable.from); };
         chain_.onUnplug = [replug](int slot, int jack) { replug(slot, jack, std::nullopt); };
-        Calibration::start();
+        processor_.startCalibration(false);
         // Hidden until some device is flagged unfinished.
         addChildComponent(experimentalBtn_);
         experimentalBtn_.setVisible(!chain::experimentalDevices.empty());
@@ -761,9 +761,21 @@ LiveWDFPluginEditor::LiveWDFPluginEditor(LiveWDFPluginProcessor& p)
     if (compactLayout) {
         setSize(380, 550);
     } else {
-        setSize(1080, 900);
+        constexpr int minHeight = 820;
+        int height = 900;
+        const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        if (processor_.wrapperType == juce::AudioProcessor::wrapperType_Standalone && screen != nullptr) {
+            // The app's title bar, muted-input bar and borders. A screen too low for the smallest layout shows it scaled down.
+            constexpr int around = 70;
+            const float scale = juce::jmin(1.0f, screen->userBounds.getHeight() / static_cast<float>(minHeight + around));
+            height = juce::jlimit(minHeight, height, static_cast<int>(screen->userBounds.getHeight()) - around);
+            // Once: the app builds a new editor when it resets its state.
+            if (static bool scaled = false; scale < 1.0f && !std::exchange(scaled, true))
+                juce::Desktop::getInstance().setGlobalScaleFactor(juce::Desktop::getInstance().getGlobalScaleFactor() * scale);
+        }
+        setSize(1080, height);
         setResizable(true, true);
-        setResizeLimits(1000, 820, 1800, 1500);
+        setResizeLimits(1000, minHeight, 1800, 1500);
     }
 
     // 10. Start UI update timer at 30 Hz
@@ -2125,6 +2137,8 @@ void LiveWDFPluginEditor::filesDropped(const juce::StringArray& files, int x, in
 // Timer Callback (Periodic UI Refresh)
 // -----------------------------------------------------------------------------
 void LiveWDFPluginEditor::timerCallback() {
+    if (chain::rig && !wasShown_ && (wasShown_ = isShowing()))
+        processor_.startCalibration(true);
     if (!keyboard_.enabled())
         keyboard_.releaseAll();
     if (processor_.loading())
