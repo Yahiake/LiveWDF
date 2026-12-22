@@ -432,7 +432,12 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_lite_fitted_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Mesa Boogie Triple Rectifier.livewdf" --check-lite-fitted-switch)
     add_test(NAME livewdf_lite_every_throw COMMAND LiveWDF_PluginBench
-        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/SSL 4000 E 82E291 Mic Line Amplifier.livewdf" --check-lite-every-throw)
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/SSL 4000 E 82E291 Mic Line Amplifier.livewdf" --check-lite-every-throw
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Fuzz Face.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR M108S Ten Band EQ (Rev E Reference).livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/enhancement/Aphex Aural Exciter Type B.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/MCI JH-400B Mic Preamp 43E241.livewdf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/Neve 1073 Mic Preamp EH10023.livewdf")
     add_test(NAME livewdf_modulation_lite_no_switch COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/MXR Phase 90 Script.livewdf" --check-modulation-lite)
     add_test(NAME livewdf_bbd_lite_handover COMMAND LiveWDF_PluginBench
@@ -448,6 +453,9 @@ if(LIVEWDF_BUILD_TESTS)
     add_test(NAME livewdf_amp_only_session COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/Fender Deluxe Reverb AB763.livewdf"
         --check-amp-only-session "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/pedals_fx/Ibanez TS_808.livewdf")
+    add_test(NAME livewdf_line_level COMMAND LiveWDF_PluginBench
+        "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/eq/Harrison 32-Series 3232 Channel EQ.livewdf"
+        --check-line-level "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/studio/preamps/API 2520 Lossless Combining Amplifier.livewdf")
     add_test(NAME livewdf_solid_state_power_amp COMMAND LiveWDF_PluginBench
         "${CMAKE_CURRENT_SOURCE_DIR}/../schematics/amps/ENGL E530.livewdf"
         --check-power-amp)

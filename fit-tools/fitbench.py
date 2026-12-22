@@ -127,7 +127,7 @@ def render(bench, doc, x, table, reset, flags, out, profiles):
 def playing(doc, sid):
     """The section of this id the player picks at the document's switch throws: a section declared per throw shares the plain one's id."""
     throws = {(c.get("properties", {}).get("label") or c["id"]): int(c.get("properties", {}).get("select", 0)) for c in doc["components"] if c["type"] == "switch_res"}
-    plays = [s for s in doc.get("profileSections") or [] if s["id"] == sid and all(throws.get(k) == int(v) for k, v in (s.get("when") or {}).items())]
+    plays = [s for s in doc.get("profileSections") or [] if s["id"] == sid and all(int(v) < 0 or throws.get(k) == int(v) for k, v in (s.get("when") or {}).items())]
     return max(plays, key=lambda s: len(s.get("when") or {}), default=None)
 
 

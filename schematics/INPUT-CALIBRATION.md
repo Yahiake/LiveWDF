@@ -8,6 +8,8 @@ With **Input from → Track** and **Output to → Track (level matched)** (the d
 
 To connect inserts at their simulated terminal voltages, choose **Output to → Next LiveWDF** on the sending instance and **Input from → Previous LiveWDF** on the receiving instance. Both use 13.8 V peak per full-scale sample. This places a +4 dBu studio alignment tone (1.228 V RMS) at −18 dBFS. Floating-point samples above 1.0 can carry higher terminal voltages between inserts. For example, 100 mV peak leaving a pedal arrives as 100 mV peak at the next preset, even if its native input alignment is different. Use unity DAW gain and zero output master/input trim between the two. Choose **Output to → Track (level matched)** at the end to return to the preset’s audition level. The controls also apply in standalone and offline rendering.
 
+In LiveWDF Rig, studio devices from the input on meet at their own references, so each plays at the level it has alone. From the first pedal or guitar amp on, the devices pass their volts.
+
 ## Source impedance and output load
 
 The player shows these controls on presets that define a range. **Source R** sets the series resistance of the device feeding the input. **Output load** sets the shunt resistance of the device receiving the output. The readout shows the effective external resistance. An ideal voltage source reads **0 Ω**. **Open** means no extra load across the output. The circuit's own input and output components still affect its impedance. Double-click to recall the preset's default.

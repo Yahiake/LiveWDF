@@ -5918,6 +5918,171 @@
    "when": {
     "Mic gain": 13
    }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-0.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 0
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-1.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 1
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-2.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 2
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-3.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 3
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-4.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 4
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-5.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 5
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-7.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 7
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-8.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 8
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-9.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 9
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-10.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 10
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-11.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 11
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-12.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 12
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-lo-mic-gain-13.json"
+   },
+   "when": {
+    "Impedance": 1,
+    "Mic gain": 13
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-14.json"
+   },
+   "when": {
+    "Mic gain": 14,
+    "Impedance": -1
+   }
+  },
+  {
+   "id": "drive",
+   "type": "drive",
+   "model": {
+    "file": "neve-1073-mic-preamp-eh10023-mic-gain-6.json"
+   },
+   "when": {
+    "Mic gain": 6,
+    "Impedance": -1
+   }
   }
  ],
  "tolerances": {

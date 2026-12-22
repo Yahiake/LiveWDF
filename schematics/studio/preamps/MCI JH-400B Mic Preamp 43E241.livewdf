@@ -6,6 +6,16 @@
       "model": {
         "file": "mci-jh-400b-mic-preamp-43e241.json"
       }
+    },
+    {
+      "id": "drive",
+      "type": "drive",
+      "model": {
+        "file": "mci-jh-400b-mic-preamp-43e241-pad.json"
+      },
+      "when": {
+        "Mic pad": 1
+      }
     }
   ],
   "author": "LiveWDF",
