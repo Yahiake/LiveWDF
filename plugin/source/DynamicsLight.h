@@ -232,7 +232,7 @@ private:
     greybox::Kind kind_ = greybox::Kind::rectifier;
     bool whole_ = false, clipFirst_ = false, dirty_ = true;
     int bypass_ = -1, bypassThrow_ = 0;  // the control and its throw
-    double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0.;
+    double bypassGain_ = 1., dry_ = 0., dryGain_ = 0., dryTarget_ = 0., restGlide_ = 0.;
     double direction_ = 1., preGain_ = 0., preTarget_ = 1., makeup_ = 1., makeupTarget_ = 1., control_ = 0.;
     void update() noexcept;
 };
