@@ -328,8 +328,8 @@ struct LiveWDFDocument {
     // Plugin Layout: Custom order of live controls (knobs & switches)
     std::vector<std::string> potOrder;
     std::vector<std::string> switchOrder;
-    /// What each control does, for a host's EQ and compressor displays; kept as written.
-    json::Value roles;
+    /// Top-level blocks no code here reads, such as `roles` (which control is a band's frequency, for a host); saved as loaded.
+    std::map<std::string, json::Value> extra;
 
     /// What a load had to say about the drawing, in Celine's sense: not a
     /// refusal (the sheet loaded and means what it draws) and not silence (the

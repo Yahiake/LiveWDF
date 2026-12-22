@@ -676,7 +676,7 @@ TEST_CASE("A sheet survives the file format: model -> JSON -> model",
 
     parsed.tolerances["res"] = "1% gauss3";
     parsed.instrument.emplace().priority = "low";
-    parsed.roles["eq"]["in"] = "SW1";
+    parsed.extra["roles"]["eq"]["in"] = "SW1";
 
     Schematic reloaded;
     reloaded.fromDocument(parsed);
@@ -699,7 +699,7 @@ TEST_CASE("A sheet survives the file format: model -> JSON -> model",
     REQUIRE(wdf::LiveWDFDocument::fromJson(reloaded.toDocument().toJson(), saved, error));
     CHECK(saved.tolerances == parsed.tolerances);
     CHECK((saved.instrument && saved.instrument->priority == "low"));
-    CHECK(saved.roles["eq"]["in"].asString() == "SW1");
+    CHECK(saved.extra["roles"]["eq"]["in"].asString() == "SW1");
 
     CHECK(netOfPin(reloaded, resId, 1) == netOfPin(s, resId, 1));
     CHECK(netOfPin(reloaded, capId, 0) == netOfPin(s, capId, 0));
