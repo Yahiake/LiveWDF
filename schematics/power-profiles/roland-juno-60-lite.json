@@ -292,7 +292,7 @@
    "to": "width.env"
   },
   {
-   "from": "midi.shared1",
+   "from": "midi.lfo",
    "to": "width.lfo"
   },
   {
@@ -304,7 +304,7 @@
    "to": "dco.width"
   },
   {
-   "from": "midi.shared2",
+   "from": "midi.shared",
    "to": "dco.noise"
   },
   {
@@ -312,7 +312,7 @@
    "to": "cutoff.env"
   },
   {
-   "from": "midi.shared1",
+   "from": "midi.lfo",
    "to": "cutoff.lfo"
   },
   {
