@@ -243,8 +243,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     addBool("stereo", 1, "Stereo circuits", false);
     addBool("two_cores", 1, "Two cores", true);
     // The layout has to exist before the document is known, so this is the ceiling: kMaxPotKnobs groups always get a
-    // parameter, and a document with more keeps their saved positions.
-    for (int i = 0; i < kMaxPotKnobs; ++i)
+    // parameter, and a document with more keeps their saved positions. Hosts index parameters by place, so the pots
+    // past the first 16 come last (below).
+    constexpr int potsBeforeTwentyFour = 16;
+    for (int i = 0; i < potsBeforeTwentyFour; ++i)
         addFloat("pot_" + juce::String(i), 1, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
     for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
         params.push_back(std::make_unique<SwitchThrow>("switch_" + juce::String(i), "Switch " + juce::String(i + 1)));
@@ -291,7 +293,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
         addBool(id + "_bypass", 4, name + "Bypass", false);
         addBool(id + "_makeup", 5, name + "Level match", false);
         params.push_back(std::make_unique<SlotQuality>(id + "_quality", name + "Quality"));
-        for (int i = 0; i < kMaxPotKnobs; ++i)
+        for (int i = 0; i < potsBeforeTwentyFour; ++i)
             addFloat(id + "_pot_" + juce::String(i), 4, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
         for (int i = 0; i < LiveWDFPluginProcessor::kMaxSwitches; ++i)
             params.push_back(std::make_unique<SwitchThrow>(id + "_switch_" + juce::String(i), name + "Switch " + juce::String(i + 1)));
@@ -299,6 +301,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout LiveWDFPluginProcessor::crea
     // Read-only for the host, set by the timer: 1 once every playing block plays as chosen, its Full plan compiled.
     params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"full_ready", 1}, "Full ready", false,
         juce::AudioParameterBoolAttributes().withAutomatable(false).withCategory(juce::AudioProcessorParameter::otherMeter)));
+    for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+        addFloat("pot_" + juce::String(i), 7, "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    for (int place = 1; const auto& slot : chain::circuitSlots) {
+        if (!chain::rig || &slot == &chain::circuitSlots[chain::ampSlot])
+            continue;
+        const juce::String id(slot.id), name = "Slot " + juce::String(place++) + " ";
+        for (int i = potsBeforeTwentyFour; i < kMaxPotKnobs; ++i)
+            addFloat(id + "_pot_" + juce::String(i), 7, name + "Pot " + juce::String(i + 1), 0.0f, 1.0f, 0.0f, 0.5f, dial);
+    }
     if (chain::synth && juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
         params.push_back(std::make_unique<juce::AudioParameterBool>(
             juce::ParameterID{"computer_keyboard", 1}, "Computer keyboard", true,
