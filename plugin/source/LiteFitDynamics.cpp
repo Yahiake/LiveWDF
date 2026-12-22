@@ -180,10 +180,10 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
         return best ? Pin{std::get<1>(*best), std::get<2>(*best)} : Pin{};
     };
     const Pin controlPin = pinOn(controlNet, true);
-    // where the sense may be: from the section's sense ports through its kept parts, then through any, never across the control, a supply or the input
+    // where the sense may be: from the section's sense ports through its kept parts, then through any, never across the control, a supply, the input or the output
     std::set<std::string> supply{doc.groundNode, doc.inputNet()};
     for (const auto& p : parts)
-        if (p.type == "rail")
+        if (p.type == "rail" || p.type == "out")
             for (const auto& [_, net] : p.pins)
                 supply.insert(net);
     std::vector<std::string> order;
@@ -730,7 +730,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
                 for (size_t i = 0; i < reaches[r].size(); ++i) {
                     const auto [attenuation, share] = cells[0].at(rows[r].rest + scale * (reaches[r][i] - rows[r].rest));
                     const double drawnDb = 20 * std::log10(attenuation), db = probed[r][i][0];
-                    if (std::min(drawnDb, db) < 60)  // past that only what leaks through is left
+                    if (std::min(drawnDb, db) < 40)  // past that Preview's tolerance is as loud as the tone
                         worst = std::max({worst, std::abs(drawnDb - db), std::abs(20 * std::log10(share) - probed[r][i][1])});
                 }
                 return worst;
@@ -810,7 +810,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             if (seen)
                 seen->push_back(20 * (lit.empty() ? volts / span : lit[0].part.illumination(volts)));
             if (gain)
-                gain->push_back(10 * std::log10(std::pow(cell.at(at).first, -2) + 1e-6));  // past 60 dB a burst's first cycles are only shut out
+                gain->push_back(10 * std::log10(std::pow(cell.at(at).first, -2) + 1e-4));  // past 40 dB a burst's first cycles are only shut out
         }
     };
     for (auto& row : rows) {
@@ -1028,7 +1028,7 @@ Result fitDynamics(const Doc& document, const wdf::ProfileSection& given, const 
             p = fitted(fitted(p, timing, {0}, false, 5), shape, {0}, false, 10);
         base = bestOf(starts, 0, 1)[0];
         base = fitted(base, shape, {0}, true, 20);
-        if (kind == gb::Kind::rectifier && rms(base, rows[0]) > .3) {  // the diodes may sit behind coupling capacitors small enough to give up their charge
+        if (kind == gb::Kind::rectifier && photocells.empty() && rms(base, rows[0]) > .3) {  // the diodes may sit behind coupling capacitors small enough to give up their charge
             const auto rectifier = std::exchange(base, flat);
             const double off = rms(rectifier, rows[0]);
             kind = gb::Kind::coupled;
