@@ -45,14 +45,14 @@
       "pot": "pwm",
       "ohms": 1e-09,
       "on": "mode",
-      "throw": 1
+      "throw": 0.5
      },
      {
       "volts": 2.5,
       "pot": "pwm",
       "ohms": 1e-09,
       "on": "mode",
-      "throw": 2
+      "throw": 1
      },
      {
       "in": "lfo",
@@ -60,7 +60,7 @@
       "ohms": 1e-09,
       "r": 2,
       "on": "mode",
-      "throw": 2
+      "throw": 1
      }
     ]
    },

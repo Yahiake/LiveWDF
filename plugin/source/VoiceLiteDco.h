@@ -11,7 +11,7 @@ namespace livewdf::voicelite {
 
 /// offset + rf * the sum of its `terms`. A term's volts, the input `in` or the constant `volts`, sit over a pot
 /// (`ohms`, `taper`, `mid`, turned by the knob `pot`) whose other end is at `low`, and reach the summing point through `r`.
-/// `on` is a switch that passes the term at `throw`, `invert` one that turns its sign, `tau_s` an RC before the pot.
+/// `on` is a switch that passes the term at `throw`, 0 for its first position and 1 for its last, `invert` one that turns its sign, `tau_s` an RC before the pot.
 class Sum final : public Module {
 public:
     std::vector<std::string> inputs() const override { return inputs_; }
@@ -34,7 +34,7 @@ public:
             Term term;
             term.in = index(inputs_, t["in"].asString()), term.volts = t["volts"].asDouble(0.), term.low = t["low"].asDouble(0.), term.r = t["r"].asDouble(1.);
             term.pot = index(knobs_, t["pot"].asString()), term.on = index(knobs_, t["on"].asString()), term.invert = index(knobs_, t["invert"].asString());
-            term.at = t["throw"].asInt(0);
+            term.at = t["throw"].asDouble(0.);
             term.track.load(t);
             if (const double tau = t["tau_s"].asDouble(0.); tau > 0.)
                 term.charge = 1. - std::exp(-1. / (tau * sampleRate));
@@ -55,7 +55,7 @@ public:
         double sum = 0.;
         for (auto& term : terms_) {
             term.held += (term.source(in, knob) - term.held) * term.charge;
-            if (term.on >= 0 && std::lround(knob[term.on]) != term.at)
+            if (term.on >= 0 && std::abs(knob[term.on] - term.at) > .25)
                 continue;
             if (term.pot >= 0 && term.track.moved(knob[term.pot])) {
                 const double lower = term.track.lower();
@@ -68,8 +68,8 @@ public:
 
 private:
     struct Term {
-        int in = -1, pot = -1, on = -1, invert = -1, at = 0;
-        double volts = 0., low = 0., r = 1., charge = 1., held = 0., share = 1., series = 0.;
+        int in = -1, pot = -1, on = -1, invert = -1;
+        double at = 0., volts = 0., low = 0., r = 1., charge = 1., held = 0., share = 1., series = 0.;
         drum::Pot track;
         double source(const double* from, const double* knob) const noexcept {
             const double v = in >= 0 ? from[in] : volts;
