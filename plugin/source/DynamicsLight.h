@@ -96,15 +96,16 @@ private:
 /// audio, which leaves them alone within `drop` either way; how full the capacitor is matters only through
 /// what charges it: no faster than `attack` towards `ceiling`.
 /// A gate is a logarithmic one that charges to `ceiling` at most and keeps its capacitor for `holdFor` after the level leaves.
-enum class Kind { rectifier, logarithmic, pump, gate };
-inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "gate"};
+/// A de-esser's is a logarithmic one of the band over `lowCutHz` (two poles) against the whole sense, which rests under `ceiling`.
+enum class Kind { rectifier, logarithmic, pump, gate, band };
+inline constexpr const char* kinds[] = {"rectifier", "logarithmic", "pump", "gate", "band"};
 class Detector {
 public:
     void set(const Values& p, double direction, Kind kind, double rate) noexcept;
     double operator()(double sense) noexcept;
 
 private:
-    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., top_ = 0.;
+    double low_ = 0., block_ = 0., high_ = 1., drive_ = 1., drop_ = 0., softness_ = .05, attack_ = 1., hold_ = 1., couple_ = 0., slow_ = 1., share_ = 0., rest_ = 0., average_ = 1., slope_ = 0., power_ = 0., coupled_ = 0., top_ = 0., whole_ = 0.;
     int holdFor_ = 0, held_ = 0;
     Kind kind_ = Kind::rectifier;
     double sign_ = 1., b0_ = 1., b1_ = 0., b2_ = 0., a1_ = 0., a2_ = 0.;

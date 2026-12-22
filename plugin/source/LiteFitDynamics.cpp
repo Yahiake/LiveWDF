@@ -48,11 +48,11 @@ std::vector<float> tones(std::initializer_list<std::pair<double, double>> amplit
 }
 
 // a 1 kHz sine held at one level in dBFS after another
-std::vector<float> heldTone(std::initializer_list<std::pair<int, double>> samplesDb) {
+std::vector<float> heldTone(std::initializer_list<std::pair<int, double>> samplesDb, double hz = 1000) {
     std::vector<float> x;
     for (const auto [samples, db] : samplesDb)
         for (int i = 0; i < samples; ++i)
-            x.push_back(static_cast<float>(std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * 1000 * static_cast<double>(x.size()) / 48000)));
+            x.push_back(static_cast<float>(std::pow(10., db / 20) * std::sin(2 * std::numbers::pi * hz * static_cast<double>(x.size()) / 48000)));
     return x;
 }
 
@@ -346,11 +346,20 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     report("measuring the control", 0);
 
     // how hot Full has to be played for 20 dB of reduction at the defaults, then the knobs whose turn the control follows there
-    double drive = 1;
+    double drive = 1, pitch = 1000;
+    bool banded = false;  // a de-esser: it hears how much of the sense is high, at any level
     {
-        auto x = tones({{.003, 1000.}}, rate / 4);
+        const auto swings = [&](double amplitude, double hz) {
+            const auto moves = rendered({drawn}, tones({{amplitude, hz}}, rate / 4), atControl);
+            return moves.empty() ? 0. : static_cast<double>(std::ranges::max(moves[0]) - std::ranges::min(moves[0]));
+        };
+        if (const double high = swings(.3, 6300); high > 3 * swings(.3, 1000))
+            pitch = 6300, banded = std::abs(high - swings(.05, 6300)) < .2 * high;
+    }
+    {
+        auto x = tones({{.003, pitch}}, rate / 4);
         for (const double top : {1., 4., 16.})
-            for (const float v : tones({{top, 1000.}}, rate / 4))
+            for (const float v : tones({{top, pitch}}, rate / 4))
                 x.push_back(v);
         const auto gain = [&](const std::vector<float>& y, int part, double amplitude) { return 10 * std::log10(meanSquare(y.data() + part * rate / 4 + rate / 8, rate / 8) + 1e-20) - 20 * std::log10(amplitude); };
         auto y = rendered({drawn}, x, [](const Doc& d) { return d; });
@@ -385,7 +394,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         }
         for (int part = 1; part < 4 && gain(y[0], part, drive) > gain(y[0], 0, .003) - 20; ++part)
             drive = std::pow(4., part);
-        drive = std::min(drive, 16.);
+        drive = banded ? 1 : std::min(drive, 16.);
     }
     // each control's level at the sense and at the output with the control net held at rest: six points over a knob's travel, every throw
     double restVolts = 0;  // where the gain element is open: a compressor's at rest, a gate's over its loudest tone
@@ -412,7 +421,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         return worst;
     };
     {
-        auto tail = tones({{drive * .7, 1000.}}, rate / 4);
+        auto tail = tones({{drive * .7, pitch}}, rate / 4);
         tail.resize(tail.size() * 2);
         auto y = rendered({drawn}, tail, atControl);
         if (y.empty())
@@ -469,12 +478,12 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                 if (quiet < -90 || std::abs(loudly - quiet - 20) > .5)
                     continue;
                 const auto whole = rendered({drawn}, soft, [&](const Doc& d) { return probeAt(d, some[i]); });
-                if (!whole.empty() && std::abs(toneDb(whole[0].data() + dwell / 2, dwell / 2) - quiet) < .2)
-                    follows.push_back(some[i]);
+                const double inFull = whole.empty() ? -200 : toneDb(whole[0].data() + dwell / 2, dwell / 2);
+                std::abs(inFull - quiet) < .2 ? follows.push_back(some[i]) : log("dynamics: no sense at " + some[i].first + "." + std::to_string(some[i].second) + ", the cut moves it " + std::to_string(quiet - inFull) + " dB");
             }
         }
         if (follows.empty())
-            return fail("no net of the sidechain follows the audio");
+            return fail("none of the sidechain's " + std::to_string(nets.size()) + " nets follows the audio");
         // of those the first in front of the sidechain's own switches: where no throw moves the output against it, at 40 Hz or 1 kHz
         std::vector<std::vector<double>> thrownAt;
         for (size_t i = 0; i < places.size(); ++i)
@@ -577,8 +586,8 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     report("measuring the detector", .1);
     std::vector<float> signal(pool.input.begin(), pool.input.begin() + std::min<std::ptrdiff_t>(6 * pool.length, std::ssize(pool.input)));
     for (const auto& x : {heldTone({{leadIn + 12000, -60.}, {12000, -54.}, {12000, -48.}, {12000, -42.}, {12000, -36.}, {12000, -30.}, {12000, -24.}, {12000, -18.},
-                                    {12000, -12.}, {12000, -6.}, {12000, 0.}}),
-                          heldTone({{leadIn + 24000, -50.}, {48000, -6.}, {96000, -50.}})})
+                                    {12000, -12.}, {12000, -6.}, {12000, 0.}}, pitch),
+                          heldTone({{leadIn + 24000, -50.}, {48000, -6.}, {96000, -50.}}, pitch)})
         signal.insert(signal.end(), x.begin(), x.end());
     for (auto& v : signal)
         v *= static_cast<float>(drive);
@@ -861,7 +870,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
         constexpr std::array<double, 14> pitches{40, 60, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 14000};
         std::vector<float> sweep;
         for (double db = -42; db <= 2; db += 4)
-            for (const float v : tones({{std::pow(10., db / 20) * drive, 1000.}}, tone))
+            for (const float v : tones({{std::pow(10., db / 20) * drive, pitch}}, tone))
                 sweep.push_back(v);
         const size_t levels = sweep.size();
         sweep.resize(levels + 2 * rate);  // the control lets go of the loudest level before the pitches
@@ -911,7 +920,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (inDb)
                 perDb = slope, thresholdDb = -offset / slope;
         }
-        const bool logarithmic = !gates && kindMiss[1] < .5 * kindMiss[0] && kindMiss[1] < .05;
+        const bool logarithmic = !gates && !banded && kindMiss[1] < .5 * kindMiss[0] && kindMiss[1] < .05;
         std::string curve;
         for (size_t k = pitches.size(); k < read.size(); ++k)
             curve += " " + std::to_string(read[k].second) + "@" + std::to_string(read[k].first).substr(0, 5);
@@ -983,6 +992,23 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
                                     auto p = base;
                                     p[gb::driveDb] = over - openDb + steep, p[gb::slope] = std::log(swing / steep * 20 / std::numbers::ln10), p[gb::average] = std::log(average);
                                     p[gb::holdFor] = std::log(hold), p[gb::attack] = std::log(attack), p[gb::release] = std::log(release), starts.push_back(p);
+                                }
+        }
+        if (banded) {
+            kind = gb::Kind::band, timing = {gb::driveDb, gb::slope, gb::lowCutHz, gb::attack, gb::release};
+            shape = {gb::driveDb, gb::lowCutHz, gb::shelfLow, gb::shelfHigh, gb::shelfHz, gb::shelfQ, gb::highCutHz, gb::ceiling, gb::average, gb::slope, gb::softness, gb::attack, gb::release};
+            bound(gb::lowCutHz, std::log(100.), std::log(15000.)), bound(gb::ceiling, std::log(1e-7 * loud), std::log(loud)), bound(gb::softness, std::log(1e-4 * swing), std::log(swing));
+            base[gb::softness] = std::log(.02 * swing);
+            starts.clear();
+            for (const double cut : {1000., 2000., 4000., 8000.})
+                for (double over = 2; over < 32; over += 4)  // dB of the band over the threshold when it is all there is
+                    for (const double average : {1e-3, 5e-3, .02})
+                        for (const double quiet : {1e-4, 1e-2})
+                            for (const double attack : {1e-6, 1e-3, .01})
+                                for (const double release : {1e-3, .02, .1}) {
+                                    auto p = base;
+                                    p[gb::lowCutHz] = std::log(cut), p[gb::driveDb] = over, p[gb::slope] = std::log(swing / over * 20 / std::numbers::ln10), p[gb::average] = std::log(average);
+                                    p[gb::ceiling] = std::log(quiet * loud), p[gb::attack] = std::log(attack), p[gb::release] = std::log(release), starts.push_back(p);
                                 }
         }
         starts = bestOf(starts, 0, 3);
@@ -1103,7 +1129,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     }
     // each switch throw: its own four values
     auto extended = timing;
-    extended.insert(extended.end(), {gb::softness, kind == gb::Kind::logarithmic || gates ? gb::average : gb::ceiling, gb::lowCutHz});
+    extended.insert(extended.end(), {gb::softness, kind == gb::Kind::logarithmic || gates || banded ? gb::average : gb::ceiling, gb::lowCutHz});
     if (kind == gb::Kind::rectifier)
         extended.push_back(gb::bias);
     if (trails || slowBeside)
@@ -1533,7 +1559,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
     bool comma = false;
     for (size_t p = 0; p < gb::count; ++p) {
         if (((p == gb::clipUp || p == gb::clipDown) && !clipOrder) || (p >= gb::gridVolts && !clipGrid) || ((p == gb::inputUp || p == gb::inputDown) && !inputOrder) ||
-            (p == gb::average && kind != gb::Kind::logarithmic && !gates) || (p == gb::holdFor && !gates) || (p == gb::slope && kind == gb::Kind::rectifier) || (p == gb::dryDb && !blend))
+            (p == gb::average && kind != gb::Kind::logarithmic && !gates && !banded) || (p == gb::holdFor && !gates) || (p == gb::slope && kind == gb::Kind::rectifier) || (p == gb::dryDb && !blend))
             continue;
         s << (std::exchange(comma, true) ? ", " : "") << '"' << gb::names[p] << R"(": {"base": )" << base[p];
         for (const bool law : {true, false}) {

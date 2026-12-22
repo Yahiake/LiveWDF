@@ -63,11 +63,11 @@ lite::Coefficients<double> greybox::analog(const std::array<double, 5>& w, doubl
 
 void greybox::Detector::set(const Values& p, double direction, Kind kind, double rate) noexcept {
     const auto keep = [&](Param hz) { return std::exp(-2. * std::numbers::pi * std::exp(p[hz]) / rate); };
-    low_ = keep(lowCutHz), block_ = keep(blockHz), high_ = 1. - keep(highCutHz);
+    low_ = keep(lowCutHz), block_ = keep(kind == Kind::band ? lowCutHz : blockHz), high_ = 1. - keep(highCutHz);
     const auto c = analog({p[shelfLow], 1., p[shelfHigh], std::exp(p[shelfHz]), std::exp(p[shelfQ])}, rate);
     std::tie(b0_, b1_, b2_, a1_, a2_) = std::tuple{c[0], c[1], c[2], c[3], c[4]};
     top_ = std::exp(p[ceiling]), holdFor_ = static_cast<int>(rate * std::exp(p[holdFor]));
-    clip_.set(kind == Kind::gate || kind == Kind::pump ? 1e4 : std::exp(p[ceiling]), p[bias]);
+    clip_.set(kind == Kind::gate || kind == Kind::pump || kind == Kind::band ? 1e4 : std::exp(p[ceiling]), p[bias]);
     drive_ = std::pow(10., p[driveDb] / 20.), drop_ = p[drop], softness_ = std::exp(p[softness]);
     attack_ = 1. / (1. + rate * std::exp(p[attack])), hold_ = std::exp(-1. / (rate * std::exp(p[release])));
     slow_ = -std::expm1(-1. / (rate * std::exp(p[memory]))), couple_ = p[coupling] * slow_, share_ = p[share], rest_ = p[rest], sign_ = direction;
@@ -90,6 +90,8 @@ double greybox::Detector::operator()(double sense) noexcept {
         if (kind_ != Kind::rectifier) {
             power_ += average_ * (out_ * out_ - power_);
             level = slope_ * .5 * std::log(power_ + 1e-20);
+            if (kind_ == Kind::band)
+                whole_ += average_ * (sense * sense - whole_), level -= slope_ * .5 * std::log(whole_ + top_ * top_);
             if (kind_ == Kind::gate)
                 level = std::min(level, top_), held_ = level > .5 * top_ ? holdFor_ : std::max(held_ - 1, 0);
         }
@@ -152,7 +154,7 @@ bool DynamicsLight::load(const std::string& json, double) {
             next.bypass_ = next.switchKnobIndex(bypass["switch"].asString(""), bypass["throws"].asInt(0));
             next.bypassThrow_ = bypass["throw"].asInt(0), next.bypassGain_ = number(bypass["gain"], 1.);
         }
-        if (next.kind_ > greybox::Kind::gate)
+        if (next.kind_ > greybox::Kind::band)
             return false;
         for (size_t p = 0; p < greybox::count; ++p) {
             const auto& entry = whole["parameters"][greybox::names[p]];
