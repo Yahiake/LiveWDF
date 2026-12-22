@@ -895,15 +895,31 @@ bool checkPolyphony(const juce::File& voice) {
     for (size_t i = 0; i < full.size() && full.size() == lite.size(); ++i)
         difference += (full[i] - lite[i]) * (full[i] - lite[i]), power += lite[i] * lite[i];
     const double late = !full.empty() && full.size() == lite.size() && power > 0. ? 10. * std::log10(difference / power + 1e-30) : 0.;
+    doc.instrument->voices.front().count = 10;
+    LiveWDFPluginProcessor capped(false);
+    capped.timedFallback_ = false;
+    capped.getAPVTS().getParameter("solve_quality")->setValueNotifyingHost(0.f);
+    capped.prepareToPlay(kSampleRate, 128);
+    int leastDone = 0;
+    if (capped.loadCircuitDocument(doc) && capped.voices_) {
+        juce::AudioBuffer<float> cappedBlock(2, 128);
+        juce::MidiBuffer tenNotes;
+        for (int note = 60; note < 70; ++note)
+            tenNotes.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)), 0);
+        capped.processBlock(cappedBlock, tenNotes);
+        leastDone = 128;
+        for (const auto& voice : capped.voices_->voices_)
+            leastDone = std::min(leastDone, voice->done.load(std::memory_order_relaxed));
+    }
     std::printf("polyphony: max %d voices sounding, peak %.6f, finite %s, allocations %lld, reused %d %d %d %d, notes %d %d %d %d, "
-                "late Full blocks vs the Lite pool %.1f dB, largest step %.2f of its\n", maxSounding, maxLevel, finite ? "yes" : "no", allocations,
+                "late Full blocks vs the Lite pool %.1f dB, largest step %.2f of its, ten voices at least %d samples\n", maxSounding, maxLevel, finite ? "yes" : "no", allocations,
                 reused.size() > 0 ? reused[0] : -1, reused.size() > 1 ? reused[1] : -1,
                 reused.size() > 2 ? reused[2] : -1, reused.size() > 3 ? reused[3] : -1,
                 assigned.size() > 0 ? assigned[0] : -1, assigned.size() > 1 ? assigned[1] : -1,
-                assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late, steps[0] / steps[2]);
+                assigned.size() > 2 ? assigned[2] : -1, assigned.size() > 3 ? assigned[3] : -1, late, steps[0] / steps[2], leastDone);
     return finite && maxSounding >= 2 && maxLevel > 1e-6 && allocations == 0
         && reused == std::vector<int>({60, 67, 72, 76})
-        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60. && steps[0] < 1.2f * steps[2];
+        && assigned == std::vector<int>({76, 79, 84, 88}) && late < -60. && steps[0] < 1.2f * steps[2] && leastDone >= 32;
 }
 
 // A gate's detector jack, cabled from the rig input or the host's sidechain bus, opens the gate on a tone the input
