@@ -1057,7 +1057,7 @@ Result prepareDynamicsLite(const Doc& document, const wdf::ProfileSection& given
             if (rms(p, rows[0]) < .7 * rms(base, rows[0]))
                 base = p, shape = two, slowBeside = true;
         }
-        if (kind == gb::Kind::rectifier && rms(base, rows[0]) > .7) {  // no rectifier: transistors pumping the capacitor may be
+        if (kind == gb::Kind::rectifier && rms(base, rows[0]) > .7 && std::ranges::any_of(parts, [&](const auto& p) { return removed(p) && p.type == "bjt"; })) {  // no rectifier: transistors pumping the capacitor may be
             const auto rectifier = std::exchange(base, flat);
             const double off = rms(rectifier, rows[0]);
             kind = gb::Kind::pump;
