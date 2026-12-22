@@ -5,112 +5,25 @@
   "tables": {},
   "out": "output.out",
   "modules": [
-    {
-      "id": "strike",
-      "type": "strike",
-      "params": {
-        "width_s": 0.001,
-        "plain": 4.298,
-        "accent_low": 4.26,
-        "accent_high": 14.049,
-        "c": 1.5e-8,
-        "r_through": 100000,
-        "r_ground": 4700,
-        "r_load": 10900,
-        "r_off": 2400,
-        "off_volts": 0.5,
-        "diode_is": 4.352e-9,
-        "diode_n": 1.9039
-      },
-      "knobs": {
-        "accent": "Accent"
-      }
-    },
-    {
-      "id": "body",
-      "type": "bridged-t",
-      "params": {
-        "c1": 3.52e-8,
-        "c2": 3.9e-8,
-        "r_bridge": 820000,
-        "r_shunt": 1000,
-        "plain": false,
-        "tom": true,
-        "plus_gain": 0.236111,
-        "r_ground": 0,
-        "r_base": 0,
-        "is": 0,
-        "bf": 0,
-        "br": 0,
-        "nf": 0,
-        "nr": 0,
-        "r_kick": 0,
-        "r_back": 820000,
-        "r_in": 0,
-        "r_feedback": 0,
-        "c_feedback": 0,
-        "decay": {
-          "ohms": 0,
-          "taper": "Linear"
-        },
-        "tuning": {
-          "ohms": 500,
-          "taper": "Linear"
-        },
-        "diode_is": 0.0000026,
-        "diode_n": 1.6,
-        "limit": 12.6
-      },
-      "knobs": {
-        "decay": "",
-        "tuning": "MT Tuning"
-      }
-    },
-    {
-      "id": "output",
-      "type": "mixer",
-      "params": {
-        "plain": true,
-        "rs": [
-          100000,
-          1000000000000,
-          1000000000000,
-          1000000000000
-        ],
-        "gains": [
-          1,
-          1,
-          1,
-          1
-        ],
-        "rload": 470000,
-        "level": {
-          "ohms": 100000,
-          "taper": "Log",
-          "mid": 0.15
-        }
-      },
-      "knobs": {
-        "vol1": "MT Level"
-      }
-    }
+    {"id": "strike", "type": "strike", "params": {"width_s": 0.001, "plain": 4.298, "accent_low": 4.26, "accent_high": 14.049, "c": 2.7e-09, "r_through": 0, "r_ground": 28800, "r_load": 4700, "r_off": 2400, "off_volts": 0.5, "diode_is": 4.352e-09, "diode_n": 1.9039}, "knobs": {"accent": "Accent"}},
+    {"id": "body", "type": "resonator", "params": {"c1": 3.52e-08, "c2": 3.9e-08, "r_bridge": 820000.0, "r_shunt": 1000, "r_back": 820000.0, "divide": 0.236111, "tuning": {"ohms": 500, "taper": "Linear"}, "diode_is": 2.6e-06, "diode_n": 1.6, "limit": 12.6, "gbw": 3000000.0}, "knobs": {"tuning": "MT Tuning"}},
+    {"id": "noise", "type": "noise", "params": {"sigma": 0.022361, "seed": 42, "flat": true, "white": [], "pink": [], "red": []}, "knobs": {}},
+    {"id": "pink", "type": "two-pole", "params": {"hz": 273.042, "damp": 1.35873, "gain": 1}, "knobs": {}},
+    {"id": "env", "type": "hit-env", "params": {"c": 3.3e-08, "r_charge": 4700, "drop": 0.55, "r_leak": 2200000.0}, "knobs": {}},
+    {"id": "gate", "type": "noise-gate", "params": {"is": 3.577e-14, "bf": 238.2, "br": 12.89, "nf": 1.01, "c_in": 4.7e-08, "r_in": 2705, "r_bias": 2200000.0, "r_base": 33000.0, "r_load": 4700, "supply": 15}, "knobs": {}},
+    {"id": "colour", "type": "two-pole", "params": {"hz": 272.171, "damp": 2.63543, "gain": 1.24153}, "knobs": {}},
+    {"id": "output", "type": "sum-amp", "params": {"r": [100000.0, 100000.0, 0], "c": [1.95e-08, 1.95e-08, 0], "limit": 12.7, "r_feedback": 470000.0, "c_feedback": 1e-09, "level": {"ohms": 100000.0, "taper": "Log", "mid": 0.15}}, "knobs": {"level": "MT Level"}}
   ],
   "wires": [
-    {
-      "from": "midi.trigger",
-      "to": "strike.trigger"
-    },
-    {
-      "from": "midi.accent",
-      "to": "strike.accent"
-    },
-    {
-      "from": "strike.pulse",
-      "to": "body.plus"
-    },
-    {
-      "from": "body.out",
-      "to": "output.in1"
-    }
+    {"from": "midi.trigger", "to": "strike.trigger"},
+    {"from": "midi.accent", "to": "strike.accent"},
+    {"from": "strike.shaped", "to": "body.plus"},
+    {"from": "body.inverted", "to": "output.in1"},
+    {"from": "strike.pulse", "to": "env.pulse"},
+    {"from": "noise.white", "to": "pink.in"},
+    {"from": "pink.low", "to": "gate.in"},
+    {"from": "env.out", "to": "gate.env"},
+    {"from": "gate.out", "to": "colour.in"},
+    {"from": "colour.band", "to": "output.in2"}
   ]
 }

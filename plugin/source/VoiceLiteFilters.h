@@ -275,7 +275,7 @@ class SallenKey final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"in", "cv"}; }
     std::vector<std::string> knobs() const override { return {"cutoff", "resonance"}; }
-    std::vector<std::string> outputs() const override { return {"out", "hp"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
@@ -287,7 +287,7 @@ public:
     void reset(const double* in, const double*, double* out) noexcept override {
         s1_ = d1_ = d2_ = y_ = 0.;
         s2_ = gin_ * in[0];
-        out[0] = s2_, out[1] = 0.;
+        out[0] = s2_;
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
@@ -301,7 +301,7 @@ public:
         d1_ = (x - v1) / vs_;
         d2_ = (v1 - y) / vs_;
         y_ = y;
-        out[0] = y, out[1] = x - v1;
+        out[0] = y;
     }
 
 private:

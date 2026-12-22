@@ -124,28 +124,14 @@ public:
 
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
-        rs = detail::vec(p["rs"]), rm = detail::vec(p["rm"]), gains = detail::vec(p["gains"]);
-        plain = p["plain"].asBool(false);
-        if (plain) {
-            levelOhms = p["level"]["ohms"].asDouble();
-            levelMid = p["level"]["mid"].asDouble();
-            levelTaper = wdf::potTaperNamed(p["level"]["taper"].asString());
-        }
+        rs = detail::vec(p["rs"]), rm = detail::vec(p["rm"]);
         rload = p["rload"].asDouble(), vk = p["vk"].asDouble(), a = p["a"].asDouble(2.);
-        return rs.size() == 4 && rload > 0 && (plain ? gains.size() == 4 : rm.size() == 4);
+        return rs.size() == 4 && rm.size() == 4 && rload > 0;
     }
     void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
         double num = 0., den = 1. / rload;
-        if (plain) {
-            for (int i = 0; i < 4; ++i)
-                num += gains[static_cast<size_t>(i)] * in[i] / rs[static_cast<size_t>(i)];
-            const double level = levelOhms > 0. ? wdf::Pot::resistances(levelOhms, knob[0], levelTaper, levelMid).second : 0.;
-            const double feedback = level > 0. ? 1. / (1. / rload + 1. / level) : rload;
-            out[0] = feedback * num;
-            return;
-        }
         for (int i = 0; i < 4; ++i) {
             const double p = std::clamp(knob[i], 1e-6, 1. - 1e-6);
             const double ra = rs[i] + kPot * (1 - p), rb = kPot * p;
@@ -158,10 +144,7 @@ public:
     }
 
 private:
-    std::vector<double> rs, rm, gains;
-    bool plain = false;
-    wdf::PotTaper levelTaper = wdf::PotTaper::Linear;
-    double levelOhms = 0., levelMid = 0.;
+    std::vector<double> rs, rm;
     double rload = 1., vk = 0., a = 2.;
 };
 
@@ -173,7 +156,7 @@ public:
 
     bool load(const wdf::json::Value& block, double) override {
         const auto& p = block["params"];
-        sigma = p["sigma"].asDouble(), seed = static_cast<uint64_t>(p["seed"].asDouble(1.));
+        sigma = p["sigma"].asDouble(), seed = static_cast<uint64_t>(p["seed"].asDouble(1.)), flat = p["flat"].asBool();
         for (int o = 0; o < 3; ++o) {
             sos[o].clear();
             for (const auto& row : p[outputs()[o]].arrVal) sos[o].push_back(detail::vec(row));
@@ -194,8 +177,9 @@ public:
     }
 
     void step(const double*, const double*, double* out) noexcept override {
-        const double u1 = uniform(), u2 = uniform();
-        const double x = sigma * std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * u2);
+        // `flat` is the engine's own white source: evenly spread, the same rms
+        const double u1 = uniform();
+        const double x = flat ? sigma * std::sqrt(3.) * (2. * u1 - 1.) : sigma * std::sqrt(-2 * std::log(u1)) * std::cos(2 * M_PI * uniform());
         for (int o = 0; o < 3; ++o) {
             double y = x;
             for (size_t s = 0; s < sos[o].size(); ++s) {
@@ -220,6 +204,7 @@ private:
     std::vector<std::vector<double>> sos[3];
     std::vector<double> z[3];
     double sigma = 0.;
+    bool flat = false;
     uint64_t seed = 1, state = 1;
 };
 

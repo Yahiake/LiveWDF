@@ -3,8 +3,10 @@
 // Drum voices struck by a trigger, each part's equations from the drawing's values (Werner, Abel and Smith, DAFx-14, "A
 // Physically-Informed, Circuit-Bendable, Digital Model of the Roland TR-808 Bass Drum Circuit"): `strike`, the trigger
 // pulse at the accent's height through its shaper; `sweep`, the switch that raises the pitch for a few milliseconds and
-// kicks the resonator when it lets go; `bridged-t`, the ringing op-amp (including the toms' tuning and diode arm);
-// `tone-level`, the output's low-pass and pot; `hit-env`, `square-bank`, `swing-vca` and `clap-burst`, the other voices.
+// kicks the resonator when it lets go; `bridged-t`, its ringing op-amp; `tone-level`, the output's low-pass and pot;
+// `resonator`, the other
+// voices' bridged-T; `hit-env`, a capacitor the pulse charges; `noise-gate`, the transistor that chops noise with it; `two-pole`, a
+// filter of two resistors and two capacitors; `sum-amp`, the summing op-amp with the level pot in its feedback.
 
 #include "VoiceLite.h"
 #include "devices/WrightOmega.h"
@@ -12,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace livewdf::voicelite {
 
@@ -26,6 +29,17 @@ struct Pot {
     double upper() const noexcept { return wdf::Pot::resistances(ohms, at, taper, mid).first; }
     double lower() const noexcept { return wdf::Pot::resistances(ohms, at, taper, mid).second; }
 };
+
+inline double conductance(double ohms) { return ohms > 0. ? 1. / ohms : 0.; } // a resistor left out of the profile is not there
+
+/// Current of a junction behind a resistor: is (exp(v / nvt) - 1), solved in closed form.
+struct Junction {
+    double is = 0., perVolt = 0., scale = 0., shift = 0.;
+    void load(double ohms, double saturation, double nvt) noexcept {
+        is = saturation, perVolt = 1. / nvt, scale = nvt / ohms, shift = std::log(is / scale) + is / scale;
+    }
+    double current(double volts) const noexcept { return scale * wdf::wrightOmega(shift + volts * perVolt) - is; }
+};
 } // namespace drum
 
 class Strike final : public Module {
@@ -38,10 +52,11 @@ public:
         const auto& p = block["params"];
         width_ = static_cast<int>(std::lround(p["width_s"].asDouble() * sampleRate));
         plain_ = p["plain"].asDouble(), low_ = p["accent_low"].asDouble(), high_ = p["accent_high"].asDouble();
-        gc_ = 2. * p["c"].asDouble() * sampleRate, gThrough_ = 1. / p["r_through"].asDouble(), gGround_ = 1. / p["r_ground"].asDouble();
+        gc_ = 2. * p["c"].asDouble() * sampleRate, gThrough_ = drum::conductance(p["r_through"].asDouble()), gGround_ = 1. / p["r_ground"].asDouble();
+        gBeyond_ = drum::conductance(p["r_beyond"].asDouble());
         gLoad_ = 1. / p["r_load"].asDouble(), gOff_ = 1. / p["r_off"].asDouble(), offVolts_ = p["off_volts"].asDouble();
         is_ = p["diode_is"].asDouble(), nvt_ = p["diode_n"].asDouble() * drum::vt;
-        return width_ > 0 && gc_ > 0. && is_ > 0. && nvt_ > 0.;
+        return width_ > 0 && gc_ > 0. && (is_ == 0. || nvt_ > 0.);
     }
 
     void reset(const double*, const double*, double* out) noexcept override { left_ = 0, was_ = false, y_ = current_ = pulse_ = out[0] = out[1] = 0.; }
@@ -61,7 +76,9 @@ public:
         const double g = on ? 1. : gLoad_ + drains * gOff_, j = on ? height_ : drains * offVolts_ * gOff_;
         const double sum = gc_ + gThrough_ + g, history = gc_ * y_ + current_;
         const double a = gGround_ + g - g * g / sum, b = g * (history + j) / sum - j + is_;
-        const double shaped = nvt_ * wdf::wrightOmega(b / (a * nvt_) + std::log(is_ / (a * nvt_))) - b / a;
+        double shaped = (is_ > 0. ? nvt_ * wdf::wrightOmega(b / (a * nvt_) + std::log(is_ / (a * nvt_))) : 0.) - b / a;
+        if (shaped > diodeDrop)
+            shaped = (diodeDrop * gBeyond_ - b) / (a + gBeyond_);
         y_ = (history + j - shaped * g) / sum;
         current_ = gc_ * y_ - history;
         out[0] = pulse_ = shaped + y_, out[1] = shaped;
@@ -71,7 +88,8 @@ private:
     int width_ = 0, left_ = 0;
     bool was_ = false;
     double plain_ = 0., low_ = 0., high_ = 0., height_ = 0., gc_ = 0., gThrough_ = 0., gGround_ = 0., gLoad_ = 0., gOff_ = 0., offVolts_ = 0.;
-    double is_ = 0., nvt_ = 0., y_ = 0., current_ = 0., pulse_ = 0.;
+    static constexpr double diodeDrop = .45;
+    double gBeyond_ = 0., is_ = 0., nvt_ = 0., y_ = 0., current_ = 0., pulse_ = 0.; // gBeyond_: what a diode adds above its drop
 };
 
 class Sweep final : public Module {
@@ -120,61 +138,50 @@ private:
 class BridgedT final : public Module {
 public:
     std::vector<std::string> inputs() const override { return {"plus", "env", "kick"}; }
-    std::vector<std::string> knobs() const override { return {"decay", "tuning"}; }
+    std::vector<std::string> knobs() const override { return {"decay"}; }
     std::vector<std::string> outputs() const override { return {"out", "comm"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
         dt_ = 1. / sampleRate, perC1_ = 1. / p["c1"].asDouble(), perC2_ = 1. / p["c2"].asDouble(), gBridge_ = 1. / p["r_bridge"].asDouble();
-        plain_ = p["plain"].asBool(), tom_ = p["tom"].asBool();
-        plusGain_ = p["plus_gain"].asDouble(1.);
-        rShunt_ = p["r_shunt"].asDouble(), limit_ = p["limit"].asDouble(12.6);
-        const auto conductance = [](double r) { return r > 0. ? 1. / r : 0.; };
-        gShunt_ = conductance(rShunt_), gKick_ = conductance(p["r_kick"].asDouble()), gBack_ = conductance(p["r_back"].asDouble());
-        gIn_ = conductance(p["r_in"].asDouble()), gFeedback_ = conductance(p["r_feedback"].asDouble());
-        const double feedbackC = p["c_feedback"].asDouble();
-        perCFeedback_ = feedbackC > 0. ? 1. / feedbackC : 0.;
-        decay_.load(p["decay"]), tuning_.load(p["tuning"]);
-        diodeIs_ = p["diode_is"].asDouble(), diodeNvt_ = p["diode_n"].asDouble() * drum::vt;
+        gShunt_ = 1. / p["r_shunt"].asDouble(), gKick_ = 1. / p["r_kick"].asDouble(), gBack_ = 1. / p["r_back"].asDouble(), limit_ = p["limit"].asDouble();
+        gIn_ = 1. / p["r_in"].asDouble(), gFeedback_ = 1. / p["r_feedback"].asDouble(), perCFeedback_ = 1. / p["c_feedback"].asDouble();
+        decay_.load(p["decay"]);
         const double rg = p["r_ground"].asDouble(), rb = p["r_base"].asDouble();
         const double is = p["is"].asDouble(), bf = p["bf"].asDouble(), br = p["br"].asDouble(), nf = p["nf"].asDouble(), nr = p["nr"].asDouble();
-        drive_ = rb > 0. ? bf / rb : 0., parallel_ = rg > 0. ? 1. / (gShunt_ + 1. / rg) : 0.;
+        drive_ = bf / rb, parallel_ = 1. / (gShunt_ + 1. / rg);
         // Below ground the switch's transistor conducts backwards out of its resting base and shortens the resistance to
         // ground: the pitch's fall as the ringing dies (its Ebers-Moll law stepped over the base voltage).
-        if (!plain_ && !tom_) {
-            if (!(rg > 0. && rb > 0. && is > 0. && bf > 0. && br > 0. && nf > 0. && nr > 0.))
-                return false;
-            std::vector<double> volts, current;
-            for (double drop = 20.; drop > 1e-10; drop *= .94) {
-                const double base = .044 - drop, forward = is * std::expm1(base / (nf * drum::vt)), reverse = br * (drop / rb - forward / bf);
-                const double collector = base - nr * drum::vt * std::log1p(reverse / is), i = collector / rg + forward - reverse * (1. + 1. / br);
-                const double at = collector + i / gShunt_;
-                if (at >= 0.)
-                    break;
-                volts.push_back(at), current.push_back(i);
-            }
-            volts.push_back(0.), current.push_back(0.);
-            if (!std::ranges::is_sorted(volts))
-                return false;
-            for (size_t k = 0; k < law_.size(); ++k)
-                law_[k] = table(volts, current, (static_cast<double>(k) - cells) / perVolt);
+        std::vector<double> volts, current;
+        for (double drop = 20.; drop > 1e-10; drop *= .94) {
+            const double base = .044 - drop, forward = is * std::expm1(base / (nf * drum::vt)), reverse = br * (drop / rb - forward / bf);
+            const double collector = base - nr * drum::vt * std::log1p(reverse / is), i = collector / rg + forward - reverse * (1. + 1. / br);
+            const double at = collector + i / gShunt_;
+            if (at >= 0.)
+                break;
+            volts.push_back(at), current.push_back(i);
         }
-        return perC1_ > 0. && perC2_ > 0. && rShunt_ > 0. && limit_ > 0.;
+        volts.push_back(0.), current.push_back(0.);
+        if (!std::ranges::is_sorted(volts))
+            return false;
+        for (size_t k = 0; k < law_.size(); ++k)
+            law_[k] = table(volts, current, (static_cast<double>(k) - cells) / perVolt);
+        return perC1_ > 0. && perC2_ > 0. && perCFeedback_ > 0. && limit_ > 0.;
     }
 
     void reset(const double* in, const double* knob, double* out) noexcept override {
-        x_ = {}, plus_ = plusGain_ * in[0], env_ = in[1], out[0] = out[1] = 0.;
-        turn(knob);
+        x_ = {}, plus_ = in[0], env_ = in[1], out[0] = out[1] = 0.;
+        turn(knob[0]);
     }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
-        turn(knob);
-        const double input = plusGain_ * in[0], plus = .5 * (plus_ + input), env = .5 * (env_ + in[1]), kick = in[2];
+        turn(knob[0]);
+        const double plus = .5 * (plus_ + in[0]), env = .5 * (env_ + in[1]), kick = in[2];
         const auto a = slope(x_, plus_, env_, kick), b = slope(moved(a, .5), plus, env, kick);
-        const auto c = slope(moved(b, .5), plus, env, kick), d = slope(moved(c, 1.), input, in[1], kick);
+        const auto c = slope(moved(b, .5), plus, env, kick), d = slope(moved(c, 1.), in[0], in[1], kick);
         for (size_t i = 0; i < x_.size(); ++i)
             x_[i] += dt_ / 6. * (a[i] + 2. * (b[i] + c[i]) + d[i]);
-        plus_ = input, env_ = in[1];
+        plus_ = in[0], env_ = in[1];
         out[0] = std::clamp(plus_ - x_[0] - x_[1], -limit_, limit_);
         out[1] = out[0] + x_[1];
     }
@@ -183,22 +190,12 @@ private:
     using State = std::array<double, 3>; // the volts on the two arms' capacitors and on the decay's
     static constexpr int cells = 1024, perVolt = 128;
 
-    void turn(const double* knob) noexcept {
-        if (perCFeedback_ > 0. && decay_.moved(knob[0]))
+    void turn(double position) noexcept {
+        if (decay_.moved(position))
             gDecay_ = 1. / decay_.lower(), backOhms_ = 1. / (gFeedback_ + gDecay_);
-        if (tom_ && tuning_.moved(knob[1]))
-            gShunt_ = 1. / (rShunt_ + tuning_.upper());
     }
     State moved(const State& by, double share) const noexcept { return {x_[0] + share * dt_ * by[0], x_[1] + share * dt_ * by[1], x_[2] + share * dt_ * by[2]}; }
     double shunt(double volts, double env) const noexcept {
-        if (plain_)
-            return volts * gShunt_;
-        if (tom_) {
-            const double v = std::abs(volts), r = tuning_.ohms;
-            const double diode = diodeIs_ > 0. && diodeNvt_ > 0. && r > 0.
-                ? diodeNvt_ / r * wdf::wrightOmega(std::log(diodeIs_ * r / diodeNvt_) + (v + diodeIs_ * r) / diodeNvt_) - diodeIs_ : 0.;
-            return volts * gShunt_ + std::copysign(diode, volts);
-        }
         const double collector = drive_ * std::max(env - .62, 0.);
         if (volts >= 0.)
             return (volts - std::max((volts * gShunt_ - collector) * parallel_, 0.)) * gShunt_;
@@ -210,18 +207,15 @@ private:
     }
     State slope(const State& x, double plus, double env, double kick) const noexcept {
         const double out = std::clamp(plus - x[0] - x[1], -limit_, limit_), comm = out + x[1];
-        const double back = tom_ ? -out : perCFeedback_ > 0. ? -(out * gIn_ + x[2] * gDecay_) * backOhms_ : 0.;
-        const double bridge = -(x[0] + x[1]) * gBridge_;
+        const double back = -(out * gIn_ + x[2] * gDecay_) * backOhms_, bridge = -(x[0] + x[1]) * gBridge_;
         return {bridge * perC1_, (bridge - shunt(comm, env) - (comm - kick) * gKick_ - (comm - back) * gBack_) * perC2_, -(back + x[2]) * gDecay_ * perCFeedback_};
     }
 
-    drum::Pot decay_, tuning_;
+    drum::Pot decay_;
     std::array<double, cells + 1> law_{};
     State x_{};
     double dt_ = 0., perC1_ = 0., perC2_ = 0., gBridge_ = 0., gShunt_ = 0., parallel_ = 0., drive_ = 0., gKick_ = 0., gBack_ = 0., gIn_ = 0., gFeedback_ = 0.;
-    bool plain_ = false, tom_ = false;
-    double rShunt_ = 0., diodeIs_ = 0., diodeNvt_ = 0.;
-    double gDecay_ = 0., backOhms_ = 0., perCFeedback_ = 0., limit_ = 0., plusGain_ = 1., plus_ = 0., env_ = 0.;
+    double gDecay_ = 0., backOhms_ = 0., perCFeedback_ = 0., limit_ = 0., plus_ = 0., env_ = 0.;
 };
 
 class ToneLevel final : public Module {
@@ -267,160 +261,217 @@ private:
     double divide_ = 0., tap_ = 0., kTone_ = 0., kIn_ = 0., kOut_ = 0., low_ = 0., in_ = 0., out_ = 0.;
 };
 
+class Resonator final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"plus", "in"}; }
+    std::vector<std::string> knobs() const override { return {"tuning"}; }
+    std::vector<std::string> outputs() const override { return {"out", "inverted"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        k1_ = .5 / (p["c1"].asDouble() * sampleRate), k2_ = .5 / (p["c2"].asDouble() * sampleRate), gBridge_ = 1. / p["r_bridge"].asDouble();
+        rShunt_ = p["r_shunt"].asDouble(), gShunt_ = 1. / rShunt_, gBack_ = drum::conductance(p["r_back"].asDouble());
+        drop_ = p["drop"].asDouble(), divide_ = p["divide"].asDouble(1.), limit_ = p["limit"].asDouble();
+        lag_ = sampleRate / (std::numbers::pi * p["gbw"].asDouble()), share_ = 1. / (1. + lag_);
+        tuning_.load(p["tuning"]), is_ = p["diode_is"].asDouble(), nvt_ = p["diode_n"].asDouble() * drum::vt;
+        if (is_ > 0. && (nvt_ <= 0. || tuning_.ohms <= 0.))
+            return false;
+        return k1_ > 0. && k2_ > 0. && gBridge_ > 0. && rShunt_ > 0. && limit_ > 0. && lag_ > 0.;
+    }
+    void reset(const double*, const double*, double* out) noexcept override { h1_ = h2_ = comm_ = y_ = error_ = out[0] = out[1] = 0.; }
+
+    // Both capacitors by the trapezoid as in the circuit's engine. The op-amp's finite bandwidth costs its output the slope
+    // over 2 pi gbw, which decides whether the claves' feedback rings on or grows; at its rail it no longer drives its input.
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        if (tuning_.ohms > 0. && tuning_.moved(knob[0])) {
+            const double upper = tuning_.upper();
+            gShunt_ = 1. / (rShunt_ + upper), past_ = rShunt_ * gShunt_, rPast_ = tuning_.lower() + past_ * upper, diode_.load(rPast_, is_, nvt_);
+        }
+        const double plus = divide_ * (drop_ > 0. ? std::max(in[0] - drop_, 0.) : in[0]), open = (plus + lag_ * y_ + error_) * share_;
+        double x1 = 0., x2 = 0., y = 0.;
+        for (bool again = true; again;) {
+            double g = gShunt_ + gBack_, j = 0.;
+            if (is_ > 0.) {
+                // The diode pair bridges r_shunt into the tuning pot, so a loud hit starts higher: its tangent at `comm_`.
+                const double forward = diode_.current(past_ * std::abs(comm_)), pair = 1. + is_ / (forward + is_);
+                const double slope = past_ * past_ * pair / (rPast_ + nvt_ / (forward + is_));
+                j = std::copysign(past_ * forward * pair, comm_) - slope * comm_, g += slope;
+            }
+            const double a = 1. + k1_ * gBridge_, b = a - 1., c = h1_ + k1_ * in[1];
+            const auto solve = [&](double d, double e, double f) { x2 = (a * f - d * c) / (a * e - b * d), x1 = (c - b * x2) / a; };
+            solve(k2_ * (gBridge_ - (g + gBack_) * share_), 1. + k2_ * (gBridge_ + g * (1. - share_) - gBack_ * share_),
+                  h2_ + k2_ * (in[1] - j - (g + gBack_) * open));
+            if (y = open - (x1 + x2) * share_; std::abs(y) > limit_) {
+                y = std::copysign(limit_, y);
+                solve(k2_ * gBridge_, 1. + k2_ * (gBridge_ + g), h2_ + k2_ * (in[1] - j - (g + gBack_) * y));
+            }
+            again = is_ > 0. && std::abs(y + x2 - comm_) > .05; // a strike's jump takes a new tangent
+            comm_ = y + x2;
+        }
+        h1_ = 2. * x1 - h1_, h2_ = 2. * x2 - h2_;
+        error_ = std::abs(y) < limit_ ? lag_ * (y - y_) - error_ : 0., y_ = y;
+        out[0] = y, out[1] = -y;
+    }
+
+private:
+    drum::Pot tuning_;
+    drum::Junction diode_;
+    double k1_ = 0., k2_ = 0., gBridge_ = 0., rShunt_ = 0., gShunt_ = 0., gBack_ = 0., drop_ = 0., divide_ = 1., limit_ = 0.;
+    double is_ = 0., nvt_ = 0., past_ = 0., rPast_ = 0., h1_ = 0., h2_ = 0., comm_ = 0.;
+    double lag_ = 0., share_ = 0., y_ = 0., error_ = 0.;
+};
+
 class HitEnv final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"pulse", "choke"}; }
-    std::vector<std::string> knobs() const override { return {"decay"}; }
+    std::vector<std::string> inputs() const override { return {"pulse", "load"}; }
+    std::vector<std::string> knobs() const override { return {"amount", "decay"}; }
     std::vector<std::string> outputs() const override { return {"out", "slow"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        rate_ = sampleRate, drop_ = p["drop"].asDouble(), charge_ = p["charge"].asDouble(1.);
-        c_ = p["c"].asDouble(), r_ = p["r"].asDouble(), slowC_ = p["slow_c"].asDouble(), slowR_ = p["slow_r"].asDouble();
-        decay_.load(p["decay"]);
-        return rate_ > 0. && c_ > 0. && r_ > 0.;
+        const double c = p["c"].asDouble(), slowC = p["c_slow"].asDouble();
+        perC_ = 1. / (c * sampleRate), perSlow_ = drum::conductance(slowC * sampleRate), gSlow_ = drum::conductance(p["r_slow"].asDouble());
+        charge_ = 1. - std::exp(-1. / (p["r_charge"].asDouble() * c * sampleRate)), drop_ = p["drop"].asDouble(), full_ = p["full"].asDouble();
+        rLeak_ = p["r_leak"].asDouble(), gLeak_ = drum::conductance(rLeak_), rEnd_ = p["r_end"].asDouble();
+        amount_.load(p["amount"]), decay_.load(p["decay"]);
+        return perC_ > 0. && charge_ > 0.;
     }
-
-    void reset(const double*, const double* knob, double* out) noexcept override { env_ = slow_ = 0., turn(knob[0]), out[0] = out[1] = 0.; }
+    void reset(const double*, const double*, double* out) noexcept override { v_ = slow_ = out[0] = out[1] = 0.; }
 
     void step(const double* in, const double* knob, double* out) noexcept override {
-        turn(knob[0]);
-        if (in[0] > drop_)
-            env_ = std::max(env_, charge_ * (in[0] - drop_));
-        else
-            env_ *= release_;
-        if (in[1] > drop_)
-            env_ = 0.;
-        slow_ += (env_ - slow_) * slowK_;
-        out[0] = env_, out[1] = slow_;
+        if (amount_.ohms > 0. && amount_.moved(knob[0]))
+            share_ = (amount_.lower() + rEnd_) / (amount_.ohms + rEnd_);
+        if (decay_.ohms > 0. && decay_.moved(knob[1]))
+            gLeak_ = 1. / (rLeak_ + decay_.lower());
+        const double across = (v_ - slow_) * gSlow_, load = in[1], to = full_ > 0. ? (in[0] > drop_) * full_ : share_ * in[0] - drop_;
+        v_ += std::max(to - v_, 0.) * charge_ - (across + v_ * gLeak_ + (gSlow_ > 0. ? 0. : load)) * perC_;
+        slow_ += (across - load) * perSlow_;
+        out[0] = v_, out[1] = slow_;
     }
 
 private:
-    void turn(double position) noexcept {
-        if (!decay_.moved(position))
-            return;
-        release_ = std::exp(-1. / (rate_ * c_ * (r_ + decay_.lower())));
-        slowK_ = slowC_ > 0. && slowR_ > 0. ? -std::expm1(-1. / (rate_ * slowC_ * slowR_)) : 1.;
-    }
-    drum::Pot decay_;
-    double rate_ = 0., drop_ = 0., charge_ = 1., c_ = 0., r_ = 0., slowC_ = 0., slowR_ = 0.;
-    double release_ = 0., slowK_ = 1., env_ = 0., slow_ = 0.;
+    drum::Pot amount_, decay_;
+    double perC_ = 0., perSlow_ = 0., gSlow_ = 0., charge_ = 0., drop_ = 0., full_ = 0., rLeak_ = 0., gLeak_ = 0., rEnd_ = 0., share_ = 1.;
+    double v_ = 0., slow_ = 0.;
 };
 
-class SquareBank final : public Module {
+class NoiseGate final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {}; }
-    std::vector<std::string> outputs() const override { return {"out"}; }
+    std::vector<std::string> inputs() const override { return {"in", "env", "in2"}; }
+    std::vector<std::string> outputs() const override { return {"out", "load", "collector"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        high_ = p["high"].asDouble(), low_ = p["low"].asDouble();
-        const auto& periods = p["periods_s"].arrVal;
-        const auto& weights = p["weights"].arrVal;
-        if (periods.empty() || periods.size() > phase_.size() || weights.size() != periods.size())
+        const double is = p["is"].asDouble(), br = p["br"].asDouble(), nvt = p["nf"].asDouble() * drum::vt;
+        bf_ = p["bf"].asDouble();
+        perCin_ = 1. / (p["c_in"].asDouble() * sampleRate), gIn_ = 1. / (perCin_ + p["r_in"].asDouble()), gBias_ = 1. / p["r_bias"].asDouble();
+        bias_ = p["bias"].asDouble(), supply_ = p["supply"].asDouble(), drop_ = p["drop"].asDouble();
+        share_ = p["share"].asDouble(1.), share2_ = p["share2"].asDouble();
+        rNode_ = 1. / (gIn_ + gBias_), re_ = p["r_emitter"].asDouble();
+        gLoad_ = 1. / p["r_load"].asDouble(), gHold_ = p["c_load"].asDouble() * sampleRate, rOut_ = 1. / (gLoad_ + gHold_);
+        if (!(is > 0. && bf_ > 0. && br > 0. && nvt > 0. && gHold_ >= 0.))
             return false;
-        count_ = periods.size();
-        for (size_t i = 0; i < count_; ++i)
-            increment_[i] = 1. / (sampleRate * periods[i].asDouble()), weight_[i] = weights[i].asDouble();
-        return std::ranges::all_of(increment_.begin(), increment_.begin() + static_cast<std::ptrdiff_t>(count_), [](double x) { return x > 0. && x < .5; });
+        const double rb = p["r_base"].asDouble() + re_, starved = is * (1. / bf_ + 1. / br);
+        active_.load(rNode_ + rb + bf_ * re_, is / bf_, nvt), starved_.load(rNode_ + rb, starved, nvt);
+        drum::Junction still;
+        still.load(1. / gBias_ + rb, starved, nvt), rest_ = still.current(bias_) / gBias_ - bias_;
+        return true;
+    }
+    void reset(const double*, const double*, double* out) noexcept override {
+        cap_ = rest_, v_ = out[0] = supply_, out[1] = 0., out[2] = supply_;
     }
 
-    void reset(const double*, const double*, double* out) noexcept override { phase_.fill(0.), out[0] = 0.; }
-
-    void step(const double*, const double*, double* out) noexcept override {
-        double sum = 0.;
-        for (size_t i = 0; i < count_; ++i) {
-            const double p = phase_[i], next = p + increment_[i], edge = p < .5 ? .5 : 1.;
-            const double before = p < .5 ? high_ : low_, after = p < .5 ? low_ : high_;
-            const double fraction = next < edge ? 1. : (edge - p) / increment_[i];
-            sum += weight_[i] * (before * fraction + after * (1. - fraction));
-            phase_[i] = next >= 1. ? next - 1. : next;
-        }
-        out[0] = sum;
-    }
-
-private:
-    std::array<double, 6> increment_{}, weight_{}, phase_{};
-    size_t count_ = 0;
-    double high_ = 0., low_ = 0.;
-};
-
-class SwingVca final : public Module {
-public:
-    std::vector<std::string> inputs() const override { return {"in", "env"}; }
-    std::vector<std::string> outputs() const override { return {"out"}; }
-
-    bool load(const wdf::json::Value& block, double) override {
-        const auto read = [](const wdf::json::Value& from, std::vector<double>& to) {
-            to.clear();
-            for (const auto& value : from.arrVal)
-                to.push_back(value.asDouble());
-        };
-        const auto& p = block["params"];
-        read(p["input"], input_), read(p["env"], env_), read(p["table"], table_);
-        const auto rises = [](const std::vector<double>& x) {
-            return std::adjacent_find(x.begin(), x.end(), std::greater_equal{}) == x.end();
-        };
-        return input_.size() >= 2 && env_.size() >= 2 && rises(input_) && rises(env_) && table_.size() == input_.size() * env_.size();
-    }
-
-    void reset(const double* in, const double* knob, double* out) noexcept override { step(in, knob, out); }
-
+    // The noise reaches the base through its capacitor; the collector is fed from the envelope, or from the supply with only
+    // the bias coming from the envelope.
     void step(const double* in, const double*, double* out) noexcept override {
-        const auto cell = [](const std::vector<double>& knots, double x, size_t& at, double& mix) {
-            const auto upper = std::upper_bound(knots.begin(), knots.end(), std::clamp(x, knots.front(), knots.back()));
-            at = std::clamp<size_t>(static_cast<size_t>(upper - knots.begin()), 1, knots.size() - 1) - 1;
-            mix = (std::clamp(x, knots.front(), knots.back()) - knots[at]) / (knots[at + 1] - knots[at]);
-        };
-        size_t x = 0, e = 0;
-        double wx = 0., we = 0.;
-        cell(input_, in[0], x, wx), cell(env_, in[1], e, we);
-        const auto at = [&](size_t ee, size_t xx) { return table_[ee * input_.size() + xx]; };
-        out[0] = (at(e, x) * (1. - wx) + at(e, x + 1) * wx) * (1. - we)
-               + (at(e + 1, x) * (1. - wx) + at(e + 1, x + 1) * wx) * we;
+        const double bias = bias_ > 0. ? bias_ : in[1], supply = supply_ > 0. ? supply_ : in[1];
+        const double input = share_ * in[0] + share2_ * in[2], open = (gIn_ * (input - cap_) + gBias_ * bias) * rNode_;
+        double base = active_.current(open), collector = bf_ * base;
+        // Out of current the collector sits on its floor and the base junction takes what is left.
+        if (const double most = std::max((supply - drop_ - saturated) * gLoad_ + (v_ - drop_ - saturated) * gHold_, 0.); collector > most)
+            collector = most, base = starved_.current(open - most * re_);
+        v_ = (gHold_ * v_ + supply * gLoad_ - collector) * rOut_;
+        const double at = open - base * rNode_;
+        cap_ += (input - cap_ - at) * gIn_ * perCin_;
+        out[0] = v_, out[1] = (supply - v_) * gLoad_, out[2] = std::max(v_ - drop_, 0.);
     }
 
 private:
-    std::vector<double> input_, env_, table_;
+    static constexpr double saturated = .05;
+    drum::Junction active_, starved_;
+    double bf_ = 0., perCin_ = 0., gIn_ = 0., gBias_ = 0., bias_ = 0., supply_ = 0., drop_ = 0., rNode_ = 0., re_ = 0.;
+    double rest_ = 0., gLoad_ = 0., gHold_ = 0., rOut_ = 0., share_ = 1., share2_ = 0., cap_ = 0., v_ = 0.;
 };
 
-class ClapBurst final : public Module {
+class TwoPole final : public Module {
 public:
-    std::vector<std::string> inputs() const override { return {"trigger"}; }
-    std::vector<std::string> outputs() const override { return {"burst", "tail"}; }
+    std::vector<std::string> inputs() const override { return {"in"}; }
+    std::vector<std::string> outputs() const override { return {"low", "band", "high"}; }
 
     bool load(const wdf::json::Value& block, double sampleRate) override {
         const auto& p = block["params"];
-        for (const auto& time : p["times_s"].arrVal)
-            times_.push_back(static_cast<int>(std::lround(time.asDouble() * sampleRate)));
-        burstDecay_ = std::exp(-1. / (p["burst_tau_s"].asDouble() * sampleRate));
-        tailDecay_ = std::exp(-1. / (p["tail_tau_s"].asDouble() * sampleRate));
-        height_ = p["height"].asDouble(1.);
-        return !times_.empty() && std::ranges::is_sorted(times_) && burstDecay_ > 0. && tailDecay_ > 0.;
+        g_ = std::numbers::pi * p["hz"].asDouble() / sampleRate, damp_ = p["damp"].asDouble(), gain_ = p["gain"].asDouble(1.);
+        solve_ = 1. / (1. + g_ * (g_ + damp_));
+        return g_ > 0. && damp_ > 0.;
     }
-
-    void reset(const double*, const double*, double* out) noexcept override { at_ = -1, next_ = 0, was_ = false, burst_ = tail_ = out[0] = out[1] = 0.; }
-
+    void reset(const double* in, const double*, double* out) noexcept override { band_ = out[1] = out[2] = 0., low_ = in[0], out[0] = gain_ * in[0]; }
     void step(const double* in, const double*, double* out) noexcept override {
-        const bool high = in[0] > 2.5;
-        if (high && !was_)
-            at_ = 0, next_ = 0, tail_ = height_;
-        was_ = high;
-        if (at_ >= 0) {
-            if (next_ < times_.size() && at_ == times_[next_])
-                burst_ = height_, ++next_;
-            ++at_;
-        }
-        out[0] = burst_, out[1] = tail_;
-        burst_ *= burstDecay_, tail_ *= tailDecay_;
+        const double high = (in[0] - low_ - (g_ + damp_) * band_) * solve_, band = band_ + g_ * high, low = low_ + g_ * band;
+        band_ = band + g_ * high, low_ = low + g_ * band;
+        out[0] = gain_ * low, out[1] = gain_ * band, out[2] = gain_ * high;
     }
 
 private:
-    std::vector<int> times_;
-    int at_ = -1;
-    size_t next_ = 0;
-    bool was_ = false;
-    double burstDecay_ = 0., tailDecay_ = 0., height_ = 1., burst_ = 0., tail_ = 0.;
+    double g_ = 0., damp_ = 0., solve_ = 0., gain_ = 1., band_ = 0., low_ = 0.;
+};
+
+class SumAmp final : public Module {
+public:
+    std::vector<std::string> inputs() const override { return {"in1", "in2", "in3", "mute"}; }
+    std::vector<std::string> knobs() const override { return {"blend", "level"}; }
+    std::vector<std::string> outputs() const override { return {"out"}; }
+
+    bool load(const wdf::json::Value& block, double sampleRate) override {
+        const auto& p = block["params"];
+        half_ = .5 / sampleRate, gFeedback_ = 1. / p["r_feedback"].asDouble(), cFeedback_ = p["c_feedback"].asDouble();
+        const auto &r = p["r"].arrVal, &c = p["c"].arrVal;
+        if (r.size() != legs || c.size() != legs)
+            return false;
+        for (size_t i = 0; i < legs; ++i)
+            c_[i] = c[i].asDouble(), leg(i, r[i].asDouble());
+        rBlend_ = p["r_blend"].asDouble(), blend_.load(p["blend"]), level_.load(p["level"]);
+        limit_ = p["limit"].asDouble(), beta_ = p["mute_beta"].asDouble(), pinch_ = p["mute_vto"].asDouble();
+        return cFeedback_ > 0. && level_.ohms > 0. && limit_ > 0.;
+    }
+    void reset(const double*, const double*, double* out) noexcept override { state_ = {}, out_ = out[0] = 0.; }
+
+    void step(const double* in, const double* knob, double* out) noexcept override {
+        if (blend_.ohms > 0. && blend_.moved(knob[0])) {
+            // the pot joins two legs and its wiper goes on through r_blend: each leg's transfer resistance to the sum
+            const double a = blend_.lower(), b = blend_.upper(), across = a + b;
+            leg(0, a + rBlend_ * across / b), leg(1, b + rBlend_ * across / a);
+        }
+        if (level_.moved(knob[1]))
+            gLevel_ = 1. / level_.lower();
+        double current = 0.;
+        for (size_t i = 0; i < legs; ++i)
+            if (g_[i] > 0.) {
+                const double v = (in[i] - state_[i]) * k_[i];
+                current += (in[i] - v - state_[i]) * g_[i];
+                state_[i] += 2. * v;
+            }
+        const double g = gFeedback_ + gLevel_ + 2. * beta_ * std::max(pinch_ - in[3], 0.), a = half_ / cFeedback_;
+        const double y = std::clamp((out_ - a * current) / (1. + a * g), -limit_, limit_);
+        out_ = 2. * y - out_;
+        out[0] = y;
+    }
+
+private:
+    static constexpr size_t legs = 3;
+    void leg(size_t i, double ohms) { g_[i] = drum::conductance(ohms), k_[i] = c_[i] > 0. ? half_ / (ohms * c_[i] + half_) : 0.; }
+    drum::Pot blend_, level_;
+    std::array<double, legs> c_{}, g_{}, k_{}, state_{};
+    double half_ = 0., rBlend_ = 0., gFeedback_ = 0., cFeedback_ = 0., gLevel_ = 0., limit_ = 0., beta_ = 0., pinch_ = 0., out_ = 0.;
 };
 
 } // namespace livewdf::voicelite

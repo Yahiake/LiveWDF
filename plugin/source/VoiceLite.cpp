@@ -32,10 +32,11 @@ std::map<std::string, Factory>& registry() {
         {"sweep", [] { return std::make_unique<Sweep>(); }},
         {"bridged-t", [] { return std::make_unique<BridgedT>(); }},
         {"tone-level", [] { return std::make_unique<ToneLevel>(); }},
+        {"resonator", [] { return std::make_unique<Resonator>(); }},
         {"hit-env", [] { return std::make_unique<HitEnv>(); }},
-        {"square-bank", [] { return std::make_unique<SquareBank>(); }},
-        {"swing-vca", [] { return std::make_unique<SwingVca>(); }},
-        {"clap-burst", [] { return std::make_unique<ClapBurst>(); }},
+        {"noise-gate", [] { return std::make_unique<NoiseGate>(); }},
+        {"two-pole", [] { return std::make_unique<TwoPole>(); }},
+        {"sum-amp", [] { return std::make_unique<SumAmp>(); }},
     };
     return types;
 }

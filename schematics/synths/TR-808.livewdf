@@ -37334,11 +37334,11 @@
       "type": "src",
       "values": {
         "dc": 0.0,
-        "rmsVolts": 0.002
+        "volts": 0.002
       },
       "properties": {
         "label": "Noise Junction",
-        "noise": "white"
+        "cv": "white"
       },
       "visual": {
         "x": 64,

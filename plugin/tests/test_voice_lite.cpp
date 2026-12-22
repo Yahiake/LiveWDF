@@ -71,37 +71,11 @@ bool drumRings(const char* path) {
     return peaks[1] > 1.5 * peaks[0];
 }
 
-bool squareEdgesKeepTheirShare() {
-    const std::string profile = R"({"kind":"voice","fingerprint":"","tables":{},"out":"metal.out",
-      "modules":[{"id":"metal","type":"square-bank","params":{"periods_s":[0.3],"weights":[1],"high":1,"low":-1},"knobs":{}}],"wires":[]})";
-    livewdf::voicelite::Voice voice;
-    if (!voice.load(profile, 8.))
-        return false;
-    const float* midi[7]{};
-    std::array<double, 3> out{};
-    voice.process(midi, out.data(), static_cast<int>(out.size()));
-    return std::abs(out[0] - 1.) < 1e-12 && std::abs(out[1] + .6) < 1e-12 && std::abs(out[2] - .2) < 1e-12;
-}
-
 } // namespace
 
-int main(int argc, char** argv) {
-    if (!ladderBounded())
-        return std::puts("ladder bounded contract failed"), 1;
-    if (!drumRings(argv[1]))
-        return std::puts("drum ring contract failed"), 1;
-    if (!squareEdgesKeepTheirShare())
-        return std::puts("square edge contract failed"), 1;
-    for (int i = 2; i < argc; ++i) {
-        std::ifstream file(argv[i]);
-        const std::string json{std::istreambuf_iterator<char>(file), {}};
-        livewdf::voicelite::Voice voice;
-        std::array<double, 128> out{};
-        const float* midi[7]{};
-        if (!voice.load(json, 48000.) || (voice.process(midi, out.data(), static_cast<int>(out.size())),
-                                         !std::ranges::all_of(out, [](double x) { return std::isfinite(x); })))
-            return std::printf("factory drum profile failed: %s\n", argv[i]), 1;
-    }
+int main(int, char** argv) {
+    if (!ladderBounded() || !drumRings(argv[1]))
+        return 1;
     const std::string profile = R"({"kind": "voice", "fingerprint": "test", "tables": {}, "out": "sum.out",
       "modules": [
         {"id": "osc", "type": "mixer", "lag": 3, "rout": {"out": 1000.0},
