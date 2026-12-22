@@ -72,6 +72,11 @@ public:
     double operator()(double x) noexcept {
         if (clip_.order == 0)
             return x;
+        if (grid_ == 0.) {  // only what the clip adds has a mean to take; the audio's rumble is not this stage's
+            const double added = clip_(x) - x;
+            out_ = pass_ * (out_ + added - in_), in_ = added;
+            return x + out_;
+        }
         const double driven = x - bias_, over = grid_ * driven - volts_, level = clip_(driven);
         bias_ = keep_ * bias_ + (over > 0. ? grid_ * charge_ * over : 0.);
         out_ = pass_ * (out_ + level - in_), in_ = level;
