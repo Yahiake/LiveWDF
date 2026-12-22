@@ -48,7 +48,7 @@ struct CircuitSlot {
 
 inline constexpr Option compressors[] = {
     {"Dan Armstrong Orange Squeezer", 158, 0, 476},
-    {"Altec-436C", 863, 0, 798},
+    {"Altec-436C", 863, 0, 45},
     {"SPL Transient Designer 9842 DET Model", 711},
     {"dbx-160-VU", 657, 0, 1037},
     {"Manley-Variable-Mu", 830, 0, 720},
@@ -56,12 +56,12 @@ inline constexpr Option compressors[] = {
     {"Origin Effects Cali76 FET Compressor (Circuit Approximation)", 446, 0, 811},
     {"dbx 902 De-Esser", 1013, 0, 715},
     {"Empirical Labs FATSO EL7", 1093},
-    {"Pye-4060", 1087, 0, 488},
+    {"Pye-4060", 1087, 0, 28},
     {"SSL-4000-G-Bus-Compressor", 992, 0, 572},
     {"SSL-G-Comp-500", 1400},
     {"Neve-33609J", 1256, 0, 618},
     {"Gates-Sta-Level-M5167", 1662},
-    {"EMI-RS124", 748, 0, 740},
+    {"EMI-RS124", 748, 0, 47},
     {"Diamond CPR-1 (Quartz Reference)", 802, 0, 726},
     {"MXR Dyna Comp CA3080", 1337, 0, 1422},
     {"Fairchild-660", 2050, 0, 657},
@@ -72,7 +72,7 @@ inline constexpr Option compressors[] = {
     {"Drawmer-OC1", 450},
     {"FMR-RNLA7239", 700}, // estimated from the Drawmer OC1 by Preview render time, not measured
     {"Boss CS-3 Compression Sustainer (August 1986)", 2504, 0, 868},
-    {"UREI-LA-3A", 7421, 0, 766},
+    {"UREI-LA-3A", 7421, 0, 42},
 };
 /// A Neural Amp Modeler capture the player loads from a file, offered in the drive and amp slots; desktop only for now.
 /// Its cost is an A1 standard capture's until a file loads and is timed.

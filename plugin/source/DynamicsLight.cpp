@@ -151,7 +151,7 @@ void greybox::Cell::integrate() {
 double greybox::Cell::bend(double control, double swing) const noexcept {
     const auto place = [&](double volts) {
         const double scaled = (volts - from) / step;
-        const size_t i = std::min(static_cast<size_t>(std::max(scaled, 0.)), gain.size() - 2);
+        const size_t i = std::min(static_cast<size_t>(std::max(0., scaled)), gain.size() - 2);
         return std::pair{i, scaled - static_cast<double>(i)};
     };
     const auto upTo = [&](double volts) {
