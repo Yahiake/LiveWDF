@@ -1988,6 +1988,45 @@ bool checkLiteSwitchMoves(const juce::File& pedalFile) {
     return pedal.litePlaying() && !liteWhileMoved("Effect / Bypass") && liteWhileMoved("Color") && pedal.litePlaying();
 }
 
+// On Lite every throw of a device's switches plays a Lite and builds no Full engine; a reversed phase turns the Lite's output over.
+bool checkLiteEveryThrow(const juce::File& device) {
+    LiveWDFPluginProcessor p(false);
+    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
+        setParameter(p, id, 2.f);
+    p.prepareToPlay(kSampleRate, 128);
+    if (!p.loadCircuitFromFile(device))
+        return false;
+    juce::AudioBuffer<float> drawn(2, 128), moved(2, 128);
+    const auto play = [&](juce::AudioBuffer<float>& block) {
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 400; ++b) {
+            LikeApp::tick(p);
+            for (int i = 0; i < 128; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    block.setSample(ch, i, .05f * std::sin(juce::MathConstants<float>::twoPi * static_cast<float>(i) / 128.f));
+            p.processBlock(block, midi);
+        }
+    };
+    play(drawn);
+    const auto groups = p.getSwitchGroups();
+    for (int g = 0; g < static_cast<int>(groups.size()); ++g) {
+        const int from = p.getSwitchGroupPosition(g);
+        for (int at = 0; at < p.getSwitchGroupThrowCount(g); ++at) {
+            p.setSwitchGroupPosition(g, at);
+            play(moved);
+            double product = 0.;
+            for (int i = 0; i < 128; ++i)
+                product += static_cast<double>(drawn.getSample(0, i)) * moved.getSample(0, i);
+            if (p.leftEngine_ || !p.litePlaying() || (groups[static_cast<size_t>(g)].name == "Phase" && (product > 0.) != (at == from))) {
+                std::fprintf(stderr, "%s throw %d plays no Lite of its own\n", groups[static_cast<size_t>(g)].name.c_str(), at);
+                return false;
+            }
+        }
+        p.setSwitchGroupPosition(g, from);
+    }
+    return true;
+}
+
 // The host's full_ready: 1 on an empty instance, 0 from a load on Full until its plan is in, 1 at once on the device's
 // Lite, which holds no Full engine until Full is asked for, and 0 while a load runs.
 bool checkFullReady(const juce::File& device) {
@@ -3433,6 +3472,7 @@ const BenchCommand commands[] = {
     }},
     {"--check-slot-quality", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkSlotQuality(f)); }},
     {"--check-lite-switch-moves", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteSwitchMoves(f)); }},
+    {"--check-lite-every-throw", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteEveryThrow(f)); }},
     {"--check-lite-fitted-switch", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkLiteFittedSwitch(f)); }},
     {"--check-bbd-handover", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkBbdHandover(f)); }},
     {"--check-power-amp", true, 3, 3, [](const juce::File& f, int, char**) { return ok(livewdf::checkPowerAmp(f)); }},
