@@ -109,7 +109,7 @@ Roots eigenvalues(std::vector<double> matrix, int n) {
                 nn -= 2;
                 continue;
             }
-            if (its == 300)  // 30 falls short on the Massive Passive's repeated poles
+            if (its == 300)  // the Massive Passive needs more than the usual 30
                 return {};
             if (its > 0 && its % 10 == 0) {
                 t += x;
