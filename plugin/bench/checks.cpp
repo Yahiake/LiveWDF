@@ -1917,15 +1917,22 @@ bool checkFullReady(const juce::File& device) {
         }
         return false;
     };
-    const auto lite = [&](float choice) {
+    const auto choose = [&](float choice) {
         for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
             setParameter(p, id, choice);
+    };
+    const auto lite = [&](float choice) {
+        choose(choice);
         return p.loadCircuitFromFile(device);
     };
-    if (!ready() || !lite(0.f) || ready() || !settles() || !lite(2.f) || !ready() || p.leftEngine_)
+    if (!ready() || !lite(0.f) || ready() || !settles() || !lite(2.f) || !ready() || p.leftEngine_ || !lite(1.f))
         return false;
-    for (const auto* id : LiveWDFPluginProcessor::liteSwitches)
-        setParameter(p, id, 0.f);
+    // Lite asked for while Auto plays it drops the engine without a reload, which would click.
+    const auto generation = LikeApp::generation(p);
+    choose(2.f);
+    if (!ready() || p.leftEngine_ || LikeApp::generation(p) != generation)
+        return false;
+    choose(0.f);
     if (ready() || !settles() || !p.leftEngine_ || p.litePlaying())
         return false;
     std::promise<void> gate;
