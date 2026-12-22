@@ -36,7 +36,7 @@
         "threshold": "THRESH",
         "ratio": {"id": "RATIO_FF", "values": [1.5, 2, 3, 4, 6, 10, 100]},
         "knee": {"id": "KNEE", "values": [null, null, null]},
-        "attack": "ATTACK",
+        "attack": {"id": "ATTACK", "values": [0.03, 0.1, 0.3, 1, 3, 10, 30]},
         "release": {"id": "RELEASE", "values": [50, 100, 200, 500, 1000, 2000, null]},
         "makeup": "MAKEUP",
         "in": {"id": "BYPASS", "values": [1, 0]}
