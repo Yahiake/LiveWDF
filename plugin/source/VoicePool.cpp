@@ -294,7 +294,7 @@ void VoicePool::finish(int samples, wdf::MidiCv& sums, std::chrono::steady_clock
             lanes[static_cast<size_t>(engines++) % lanes.size()]->share.push_back(&voice);
         ++sounding_;
     }
-    // Each engine gets the block cap: splitting it can leave a drum kit's voices too few steps to emit one sample.
+    // The cap counts work per device, so each engine gets it whole; split, ten struck drums could not solve one sample each.
     for (auto* lane : lanes)
         for (auto* voice : lane->share) {
             voice->samples = samples, voice->maxIter = maxIter, voice->tol = tol, voice->cutoff = cutoff, voice->mode = mode;
