@@ -86,6 +86,9 @@ public:
     /// A completed input attenuation can make a tripped plan usable before silence.
     void retryBipolarPreviewAfterAttenuation() noexcept;
     void releaseBipolarPreview() noexcept;
+    /// A bipolar Preview follows moving pots, not a moving switch contact: the solver plays until the next one is prepared.
+    bool setLiveControls(const std::vector<std::pair<int, double>>& pots, const std::vector<std::pair<int, double>>& rheostats,
+                         const std::vector<std::pair<int, double>>& resistors = {});
     // The caller has validated the worker's topology and controls for this engine.
     void adoptBipolarPreview(Engine& prepared) noexcept;
 

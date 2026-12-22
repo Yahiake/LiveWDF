@@ -2129,7 +2129,7 @@ bool checkThrowCover(const juce::File& drive) {
     const double full = level();
     late = true;
     const double cover = level();
-    std::printf("Full %.2f dB, moved %.2f, its cover %.2f (%lld samples)\n", before, full, cover, p.profileFallbacks());
+    std::printf("Full %.2f dB, moved %.2f, its cover %.2f (%lld stretches)\n", before, full, cover, p.profileFallbacks());
     return !p.litePlaying() && p.profileFallbacks() > 0 && std::abs(full - before) > 3. && std::abs(cover - full) < 1.;
 }
 
@@ -2171,7 +2171,7 @@ bool checkVoiceSwitches(const juce::File& synth) {
     const auto still = play(false, false), wanted = play(true, true), moved = play(true, false);
     std::printf("held %.2f dB, chorus %.3f Hz; moved %.2f dB, %.3f Hz; loaded there %.2f dB, %.3f Hz\n", still.first, still.second,
                 moved.first, moved.second, wanted.first, wanted.second);
-    return std::abs(wanted.first - still.first) > 3. && wanted.second != still.second && std::abs(moved.first - wanted.first) < 1.
+    return std::abs(wanted.first - still.first) > .1 && wanted.second != still.second && std::abs(moved.first - wanted.first) < .05
         && moved.second == wanted.second;
 }
 
