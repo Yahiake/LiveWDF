@@ -147,6 +147,12 @@ void knob(Ctx& c, const var& k) {
     const auto* kind = std::find_if(std::begin(kinds), std::end(kinds), [&](const Kind& x) { return style == x.name; });
     const auto body = colour(k["colour"], style == "alu" ? Colour(0xFFCDD1D4) : Colour(0xFF1C1C1C));
 
+    // The printed scale, 0 to 10, while the knob has its true size.
+    if (k.hasProperty("ticks") && r <= d / 2)
+        for (int i = 0; i <= 10; ++i) {
+            const float to = juce::degreesToRadians(-135.0f + 27.0f * static_cast<float>(i));
+            stroke(c, polar(centre, r * 1.15f, to), polar(centre, r * 1.32f, to), 0.4f, colour(k["ticks"], Colours::white));
+        }
     dropShadow(c, Rect(2 * r, 2 * r).withCentre(centre));
     disc(c, centre, r, body);
     if (kind != std::end(kinds))
@@ -569,6 +575,9 @@ void render(Graphics& g, Rect area, const var& look) {
                 if (&a != &b && a["at"].isArray() && b["at"].isArray() && a["t"] != "led" && b["t"] != "led")
                     least = std::min(least, 0.9f * Pt(size.x * static_cast<float>(a["at"][0]), size.y * static_cast<float>(a["at"][1]))
                                                        .getDistanceFrom({size.x * static_cast<float>(b["at"][0]), size.y * static_cast<float>(b["at"][1])}));
+    // A synth's knobs have their true size once there is room to read the lettering between them.
+    if (form == "synth" && k > 1.2f)
+        least = 0.0f;
     Ctx c{g, look, {0, 0, size.x, size.y}, 1.0f / k, std::max(1.0f, area.getHeight() * 0.012f) / k, least, colour(look["body"], Colour(0xFF888888))};
     enclosure(c, form, size, depth, handle);
     if (const auto* items = look["items"].getArray())
