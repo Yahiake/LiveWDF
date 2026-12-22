@@ -21,6 +21,19 @@
       "Ratio"
     ]
   },
+  "roles": {
+    "dynamics": [
+      {
+        "source": "panel",
+        "kind": "compressor",
+        "ratio": {"id": "RATIO", "values": [4, 8, 12, 20, null]},
+        "attack": "R55",
+        "release": "R56",
+        "makeup": "R23",
+        "drive": "R1"
+      }
+    ]
+  },
   "components": [
     {
       "id": "IN",
